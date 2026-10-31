@@ -9,6 +9,7 @@ import { versionChecks } from "../../checks/upload-job.ts";
 import { readCaseMailbox } from "../../context/mailbox.ts";
 import { documentProcessing } from "../../documents/processing.ts";
 import { checkSourceVersions } from "../../documents/source-check.ts";
+import { countDiscard } from "../../drafts/operations.ts";
 import { askForCodeJob } from "../../email/access-codes.ts";
 import { exportJobKinds } from "../../exports/assemble.ts";
 import { applyInBackground, undoInBackground } from "../../imports/apply.ts";
@@ -70,6 +71,7 @@ export const jobKinds: Record<string, JobKind> = kindsByName([
   ...exportJobKinds,
   applyInBackground,
   undoInBackground,
+  countDiscard,
   askForCodeJob,
 ]);
 

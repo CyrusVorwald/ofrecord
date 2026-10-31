@@ -1,5 +1,5 @@
+import { csvFile } from "@ofrecord/schemas/csv";
 import { describe, expect, it } from "vitest";
-import { csvFile } from "../audit-package/csv.ts";
 import { readSheet, SheetProblem } from "./csv.ts";
 
 describe("reading a CSV file to import", () => {

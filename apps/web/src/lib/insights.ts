@@ -1,3 +1,4 @@
+import { CSV_BOM, csvCell } from "@ofrecord/schemas/csv";
 import {
   defaultPercentiles,
   type InsightMeasure,
@@ -344,15 +345,7 @@ export function drillOf(insight: Insight, mark: Mark): QueryFilter | null {
   return parts.length === 1 ? (parts[0] as QueryFilter) : { and: parts };
 }
 
-/** A group's name, and its count with the rows under each percentile, as the table and CSV read it. */
-const cell = (value: string | number) => {
-  const text = String(value);
-  // A spreadsheet runs text that starts with these as a formula (OWASP CSV injection).
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-};
-
-/** The answer as a spreadsheet file's text (RFC 4180, CRLF), with its coverage line last, as Linear exports a table. */
+/** The answer as a spreadsheet file's text (RFC 4180, CRLF, a byte-order mark), with its coverage line last, as Linear exports a table. */
 export function csvOf(insight: Insight): string {
   const head = [insight.slice?.name ?? "Group", "Count"];
   const rows = insight.groups.map((g) => [g.name, String(g.count), ...extra(insight, g)]);
@@ -364,8 +357,9 @@ export function csvOf(insight: Insight): string {
       `Over ${percentileName(insight.percentiles.at(-1) ?? 90).toLowerCase()}`,
     );
   else head.push(...segments);
-  const lines = [head, ...rows].map((r) => r.map(cell).join(","));
-  return `${[...lines, cell(insight.coverage.note)].join("\r\n")}\r\n`;
+  // The one CSV writer, as the server's files are (eow-c I5): its formula guard and byte-order mark.
+  const lines = [head, ...rows].map((r) => r.map((v) => csvCell(v)).join(","));
+  return `${CSV_BOM}${[...lines, csvCell(insight.coverage.note)].join("\r\n")}\r\n`;
 }
 
 function extra(insight: Insight, g: Group): string[] {

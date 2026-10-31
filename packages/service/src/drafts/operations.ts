@@ -1,15 +1,27 @@
-import type { OperationDefinition } from "@ofrecord/schemas";
+import type { ActorKind, OperationDefinition } from "@ofrecord/schemas";
 import { contracts as all } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/drafts";
 import { sameReviewedInput } from "@ofrecord/schemas/draft-input";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { respan } from "@ofrecord/schemas/provenance";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { invalid, invalidRequest, notFound, notPermitted, ServiceError } from "../errors.ts";
+import {
+  databaseCode,
+  invalid,
+  invalidRequest,
+  notFound,
+  notPermitted,
+  refused,
+  ServiceError,
+} from "../errors.ts";
+import { defineJobKind } from "../jobs/define.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
+import { inSavepoint } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { rows } from "../session/index.ts";
+import { one, rows } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import { detailOf } from "./detail.ts";
 import { freeTextPaths } from "./findings.ts";
@@ -155,8 +167,14 @@ const discardDraft = implement(contracts.discardDraft, {
               resolved_at = ${ctx.now}, resolved_by_actor_id = ${ctx.actor.id}
             WHERE id = ${row.id}`,
       );
-      await recordOutcome(ctx.tx, row.id, ctx.actor.id);
       await recordEvent(ctx, row, "discarded", { reason: input.reason ?? null });
+      // Counted once the Undo window passed, should it stand (eow-c C8, I4).
+      await countDiscard.enqueue(
+        ctx.tx,
+        scopeOf(ctx),
+        { draft_id: row.id, owner_actor_id: ctx.actor.id, at: ctx.now.toISOString() },
+        { runAt: new Date(ctx.now.getTime() + UNDO_HOLD_MS) },
+      );
       await audit(ctx.tx, scopeOf(ctx), {
         kind: "draft.discarded",
         actorId: ctx.actor.id,
@@ -176,6 +194,91 @@ const discardDraft = implement(contracts.discardDraft, {
     }
     const after = await readDraft(ctx.tx, row.id);
     return summaryOf(ctx, after);
+  },
+});
+
+/**
+ * Counts a discard once its Undo window has passed (wave 7, eow-c C8; interaction standard FB-1):
+ * the Draft's outcome, which process health reads, is written as its person, only if the Draft is
+ * still discarded, under its row lock, which `restore-draft` takes too. From then the database
+ * keeps the Draft discarded (migration 0151).
+ */
+export const countDiscard = defineJobKind({
+  name: "count-draft-discard",
+  // One a discard, so a discard after an Undo waits its own window.
+  payload: z.object({ draft_id: z.string(), owner_actor_id: z.string(), at: z.string() }),
+  key: (p) => `count-draft-discard:${p.draft_id}:${p.at}`,
+  maxAttempts: 5,
+  leaseSeconds: 60,
+  async perform(job, worker) {
+    const owner = await worker.transaction((ctx) =>
+      one<{ id: string; display_name: string; kind: ActorKind }>(
+        ctx.tx,
+        sql`SELECT id, display_name, kind FROM actors WHERE id = ${job.payload.owner_actor_id}`,
+      ),
+    );
+    if (!owner) return;
+    await worker.actingAs(
+      { id: owner.id, kind: owner.kind, displayName: owner.display_name },
+      async (ctx) => {
+        const row = await one<{ status: string }>(
+          ctx.tx,
+          sql`SELECT status FROM drafts WHERE id = ${job.payload.draft_id} FOR UPDATE`,
+        );
+        if (row?.status === "discarded")
+          await recordOutcome(ctx.tx, job.payload.draft_id, owner.id);
+      },
+    );
+  },
+});
+
+/** Why a Draft cannot be restored: sent, or its discard no longer held. */
+const NOT_RESTORABLE = {
+  late: `This draft was discarded more than ${UNDO_HOLD_MS / 1000} seconds ago, so it stays discarded.`,
+  sent: "This draft was sent, so there is nothing to restore.",
+};
+
+/**
+ * Undoes a discard while it is held (wave 7, eow-c C8): the Draft back to open as it was, recorded
+ * as a change of its own ("restored"), so the toast's Undo, and ⌘Z or the page's Restore after it
+ * closes, put it back on the server. Its person's own, from OfRecord's pages.
+ */
+const restoreDraft = implement(contracts.restoreDraft, {
+  scope: "own",
+  async handler(ctx, input) {
+    const row = await readDraft(ctx.tx, input.draft_id, true);
+    if (row.status === "open") return summaryOf(ctx, row);
+    const held =
+      row.status === "discarded" &&
+      row.resolved_at !== null &&
+      ctx.now.getTime() - row.resolved_at.getTime() < UNDO_HOLD_MS;
+    if (!held)
+      throw refused({
+        code: "draft-not-restorable",
+        message: row.status === "discarded" ? NOT_RESTORABLE.late : NOT_RESTORABLE.sent,
+      });
+    try {
+      await inSavepoint(ctx, (inner) =>
+        inner.tx.execute(
+          sql`UPDATE drafts SET status = 'open', discard_reason = NULL, resolved_at = NULL, resolved_by_actor_id = NULL
+               WHERE id = ${row.id}`,
+        ),
+      );
+    } catch (error) {
+      // Its outcome was counted already: the database keeps it discarded (migration 0151).
+      if (databaseCode(error) !== "23514") throw error;
+      throw refused({ code: "draft-not-restorable", message: NOT_RESTORABLE.late });
+    }
+    await recordEvent(ctx, row, "restored");
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "draft.restored",
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "draft",
+      subjectId: row.id,
+      detail: { operation: row.operation },
+    });
+    return summaryOf(ctx, await readDraft(ctx.tx, row.id));
   },
 });
 
@@ -238,5 +341,6 @@ export const draftOperations = [
   updateDraft,
   sendDraft,
   discardDraft,
+  restoreDraft,
   auditDraft,
 ];

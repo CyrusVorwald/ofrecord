@@ -1,8 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
-import { ensureRole, REVOKE_HOLD_MS } from "../organization/writes.ts";
+import { ensureRole } from "../organization/writes.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
@@ -559,7 +560,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     // The repair waits out the Undo window (wave 7, SA-1), then runs.
     await h.drain();
     expect(await approval()).toEqual([{ status: "open" }]);
-    h.clock.advance(REVOKE_HOLD_MS);
+    h.clock.advance(UNDO_HOLD_MS);
     await h.drain();
     expect(await approval()).toEqual([{ status: "no_longer_needed" }]);
     await h.grantRole("approver", "Approver");
@@ -598,7 +599,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         project_id: g.project_id,
         reason: "Undo of the revoke a moment before.",
       });
-    h.clock.advance(REVOKE_HOLD_MS);
+    h.clock.advance(UNDO_HOLD_MS);
     await h.drain();
     expect(await state()).toEqual(before);
   });

@@ -1,5 +1,5 @@
 import { IMPORT_MAX_COLUMNS, IMPORT_MAX_ROWS } from "@ofrecord/schemas/contracts/imports";
-import { unguarded } from "../audit-package/csv.ts";
+import { unguarded } from "@ofrecord/schemas/csv";
 
 /**
  * A spreadsheet's text read as CSV (RFC 4180, wave 7, OR-7): fields split by commas, a field in

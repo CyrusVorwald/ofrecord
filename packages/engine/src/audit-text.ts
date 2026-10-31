@@ -283,6 +283,7 @@ const sentences: Record<string, Sentence> = {
   "draft.made": () => "A draft was made for a person to send.",
   "draft.sent": () => "Sent a draft.",
   "draft.discarded": () => "Discarded a draft.",
+  "draft.restored": () => "Restored a draft it had discarded.",
   "draft.audit_opened": () => "Opened a draft for audit.",
   "permission_rule.saved": () => "Saved a permission rule.",
   "permission_rule.removed": () => "Removed a permission rule.",

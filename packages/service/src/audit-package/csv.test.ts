@@ -1,6 +1,6 @@
+import { CSV_BOM, type CsvValue, csvCell, csvFile } from "@ofrecord/schemas/csv";
 import { describe, expect, it } from "vitest";
 import { parseCsv } from "../testing/audit-scenario.ts";
-import { CSV_BOM, type CsvValue, csvCell, csvFile } from "./csv.ts";
 
 describe("csvCell", () => {
   it("leaves plain text alone", () => {

@@ -1,3 +1,4 @@
+import { MULTI_VALUE_SEPARATOR } from "@ofrecord/schemas/csv";
 import { checkElement } from "@ofrecord/schemas/value-checks";
 import { optionsOf } from "../records/values.ts";
 
@@ -18,8 +19,11 @@ export interface ImportAttribute {
 export interface CellLookups {
   /** Each referenced Object's Records by lowercase name: their ids. */
   records(objectId: string, name: string): string[];
-  /** A Member's Actor by lowercase email. */
-  actor(email: string): string | undefined;
+  /**
+   * The Members a person's cell names, by lowercase email, or by name where no email matches
+   * (eow-c C9: an export writes a person by name): their Actors.
+   */
+  actors(said: string): string[];
 }
 
 export type Cell = { value: unknown } | { problem: string } | { blank: true };
@@ -110,11 +114,15 @@ const readers: Record<string, Reader> = {
         : `More than one record is named ${text}, so ${a.name} cannot tell which.`,
     );
   },
+  // A person by their email, or by a name one Member alone has, as an export writes them (C9).
   actor_reference: (a, text, lookups) => {
-    const actor = lookups.actor(text.toLowerCase());
-    return actor
-      ? { value: { actor_id: actor } }
-      : fail(`No member has the email ${text}, for ${a.name}.`);
+    const found = lookups.actors(text.toLowerCase());
+    if (found.length === 1) return { value: { actor_id: found[0] } };
+    return fail(
+      found.length === 0
+        ? `No member has the email or name ${text}, for ${a.name}.`
+        : `More than one member is named ${text}, so ${a.name} cannot tell which.`,
+    );
   },
 };
 
@@ -124,7 +132,7 @@ const element: Reader = (a, text, lookups) =>
 
 /**
  * A cell as the Attribute's value: one element, or for an Attribute of several values (Choices
- * among them) the cell split at semicolons. Each element is read by its type; the first
+ * among them) the cell split at semicolons, the mark an export writes them with (C9). Each element is read by its type; the first
  * that cannot be is the cell's problem.
  */
 export function cellValue(
@@ -142,7 +150,7 @@ export function cellValue(
   const several = a.is_multi_value;
   const parts = several
     ? text
-        .split(";")
+        .split(MULTI_VALUE_SEPARATOR)
         .map((p) => p.trim())
         .filter(Boolean)
     : [text];

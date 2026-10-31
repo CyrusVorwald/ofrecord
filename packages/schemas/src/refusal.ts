@@ -42,6 +42,7 @@ export const refusalCodes = [
   "decision-superseded",
   "delegate-not-permitted",
   "document-archived",
+  "draft-not-restorable",
   "evidence-already-added",
   "evidence-full",
   "evidence-missing",

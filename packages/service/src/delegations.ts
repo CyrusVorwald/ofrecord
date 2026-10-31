@@ -8,16 +8,13 @@ import {
 } from "@ofrecord/engine";
 import { type DelegationRow, delegableKinds } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/assignments";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "./audit/log.ts";
 import { invalidFields, notFound, notPermitted, refused } from "./errors.ts";
 import { actorNames } from "./members.ts";
-import {
-  createNotices,
-  DELEGATION_ENDED_HOLD_MS,
-  withdrawDelegationEnded,
-} from "./notifications/index.ts";
+import { createNotices, withdrawDelegationEnded } from "./notifications/index.ts";
 import { idPage } from "./pagination.ts";
 import { effectivePermissions, readAllCases } from "./permissions.ts";
 import { implement, type OperationContext } from "./registry/definition.ts";
@@ -205,7 +202,7 @@ async function tellDelegates(ctx: OperationContext, made: Stored[], ended?: "bac
         // An end is keyed by its instant, so a second partial end of one group is told too (N2).
         key: ended ? `${kind}:${key}:${ctx.now.toISOString()}` : `${kind}:${key}`,
         // Held for the Undo window of what ended it, and dropped at send if undone (review B1).
-        ...(ended ? { sendAfter: new Date(ctx.now.getTime() + DELEGATION_ENDED_HOLD_MS) } : {}),
+        ...(ended ? { sendAfter: new Date(ctx.now.getTime() + UNDO_HOLD_MS) } : {}),
         actorId: d.to_actor_id,
         // A group across projects belongs to none of them; one alone, to its project.
         projectId: projects.length === 1 ? (projects[0] as string) : null,
