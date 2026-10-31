@@ -1,43 +1,26 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ReadDialog } from "@/components/layers";
 import type { FinalFocus } from "@/lib/layer-focus";
 
 type Values = [label: string, value: string][];
 
 /**
- * A secret the server answers once (ADR 0014): each value in full, with Copy, and the one line that
- * says it is not shown again, as GitHub and Stripe show a new secret; then Done. The first Copy
- * takes focus as it shows, since copying is the one thing to do here (wave 7, slice C; KB-4).
- * Where it ends a dialog's own form (Install app, Add webhook), it takes the form's place.
- */
-export function SecretOnce({
-  title,
-  values,
-  onDone,
-}: {
-  title: string;
-  values: Values;
-  onDone: () => void;
-}) {
-  return (
-    <section aria-label={title} className="flex flex-col gap-3 rounded-lg border p-4 text-sm">
-      <h2 className="font-medium">{title}</h2>
-      <SecretValues values={values} onDone={onDone} />
-    </section>
-  );
-}
-
-/**
- * A secret rotated from a page (an App's, a webhook's), shown once in a dialog over the page, as
- * Stripe's Roll key shows the new key in its own modal, so nothing on the page moves to make room
- * for it (final review S9). Done, Escape and Back close it; focus returns to what opened it.
+ * A secret the server answers once (ADR 0014), shown in a dialog over the page, as Stripe's Roll
+ * key shows the new key in its own modal, so nothing on the page moves for it (final review S9):
+ * each value in full, with Copy, the line that it is not shown again, then Done. Only Done closes
+ * it while nothing was copied: Escape, Back or a press outside asks first, "Close without
+ * copying?", Keep it open the default (review M3); once a value was copied they close it. The
+ * first Copy takes focus as it shows (KB-4); focus returns to what opened it.
  */
 export function SecretDialog({
+  title = "The new secret",
   values,
   onDone,
   finalFocus,
 }: {
+  title?: string | undefined;
   /** The new secret, or null while none is shown. */
   values: Values | null;
   onDone: () => void;
@@ -46,20 +29,50 @@ export function SecretDialog({
   // The values stay drawn while the dialog closes, after the caller has let them go.
   const shown = useRef(values);
   if (values) shown.current = values;
+  const [copied, setCopied] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const done = () => {
+    setAsking(false);
+    setCopied(false);
+    onDone();
+  };
   return (
-    <ReadDialog
-      open={values !== null}
-      onOpenChange={(open) => !open && onDone()}
-      title="The new secret"
-      finalFocus={finalFocus}
-    >
-      <SecretValues values={shown.current ?? []} onDone={onDone} />
-    </ReadDialog>
+    <>
+      <ReadDialog
+        open={values !== null}
+        onOpenChange={(open) => {
+          if (open) return;
+          if (copied) done();
+          else setAsking(true);
+        }}
+        title={title}
+        finalFocus={finalFocus}
+      >
+        <SecretValues values={shown.current ?? []} onCopied={() => setCopied(true)} onDone={done} />
+      </ReadDialog>
+      <ConfirmDialog
+        open={asking}
+        title="Close without copying?"
+        text="You won't be able to see this secret again."
+        action="Close"
+        cancelLabel="Keep it open"
+        onConfirm={done}
+        onCancel={() => setAsking(false)}
+      />
+    </>
   );
 }
 
 /** The values, each with Copy, the line that they are not shown again, and Done. */
-function SecretValues({ values, onDone }: { values: Values; onDone: () => void }) {
+function SecretValues({
+  values,
+  onCopied,
+  onDone,
+}: {
+  values: Values;
+  onCopied: () => void;
+  onDone: () => void;
+}) {
   const [copied, setCopied] = useState<string | null>(null);
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus(), []);
@@ -83,7 +96,10 @@ function SecretValues({ values, onDone }: { values: Values; onDone: () => void }
                 onClick={() =>
                   navigator.clipboard
                     .writeText(value)
-                    .then(() => setCopied(label))
+                    .then(() => {
+                      setCopied(label);
+                      onCopied();
+                    })
                     .catch(() => {})
                 }
               >
