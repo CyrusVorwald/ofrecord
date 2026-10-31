@@ -130,7 +130,7 @@ export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
  * cell of a new row, counts nothing (eow-b review R2-S2). Measured so the import's one transaction,
  * which holds the records it updates, stays under about 60 seconds. A larger file is split, or
  * fewer of its columns mapped. 30,000 values while each insert checked its owner and Attribute row
- * by row, about 1 ms a value; 300,000 once the table checks them once a statement (migration 0149,
+ * by row, about 1 ms a value; 300,000 once the table checks them once a statement (migration 0150,
  * eow-b, 29 and 30 October, other lanes' tests running at a load average of 11 to 30): 3,000 rows
  * of 100 columns created in 11 to 33 s but every value updated in 47 to 150 s, which a replaced
  * value counting twice refuses; 1,500 rows of 100 updated, 300,000 weighed, in 19 to 22 s, then 13

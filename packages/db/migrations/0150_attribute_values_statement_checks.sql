@@ -72,4 +72,33 @@ END
 $fn$;--> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION attribute_values_check_scope() FROM PUBLIC;--> statement-breakpoint
 CREATE TRIGGER "attribute_values_check_scope" AFTER INSERT ON "attribute_values" REFERENCING NEW TABLE AS new_values FOR EACH STATEMENT EXECUTE FUNCTION attribute_values_check_scope();--> statement-breakpoint
-CREATE TRIGGER "attribute_values_check_scope_update" AFTER UPDATE ON "attribute_values" REFERENCING NEW TABLE AS new_values FOR EACH STATEMENT EXECUTE FUNCTION attribute_values_check_scope();
+CREATE TRIGGER "attribute_values_check_scope_update" AFTER UPDATE ON "attribute_values" REFERENCING NEW TABLE AS new_values FOR EACH STATEMENT EXECUTE FUNCTION attribute_values_check_scope();--> statement-breakpoint
+-- A value closed touches its Record (0149's `records_touch_changed`); an update that only moves
+-- the uniqueness flag, as `attributes_apply_uniqueness` does for every current value of an
+-- Attribute made unique or not, closes nothing and touches, and locks, no Record. 0149 locked
+-- every Record holding a value of that Attribute after `update-attribute` had taken the Attribute
+-- `FOR UPDATE`, the other order from every writer of values, which locks its Records, then the
+-- Attribute's uniqueness `FOR KEY SHARE`, so `update-record` or `update-records` beside it
+-- deadlocked (eow-b, part 5's merge). This statement trigger reads the rows before and after, and
+-- stamps and locks only the Records whose values' `active_until` changed. Its name sorts after
+-- `attribute_values_check_scope_update`, so the check refuses before any Record is touched, as on
+-- insert `attribute_values_check_scope` sorts before `attribute_values_touch_record_set`; renaming
+-- either would reverse that.
+CREATE FUNCTION records_touch_closed() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $fn$
+BEGIN
+  PERFORM 1 FROM records r
+    WHERE r.id IN (SELECT DISTINCT c.record_id FROM changed c JOIN before b ON b.id = c.id
+                    WHERE c.record_id IS NOT NULL AND c.active_until IS DISTINCT FROM b.active_until)
+    ORDER BY r.id FOR NO KEY UPDATE;
+  UPDATE records r SET updated_at = c.at
+    FROM (SELECT c.record_id, max(GREATEST(c.active_from, COALESCE(c.active_until, c.active_from))) AS at
+            FROM changed c JOIN before b ON b.id = c.id
+           WHERE c.record_id IS NOT NULL AND c.active_until IS DISTINCT FROM b.active_until
+           GROUP BY c.record_id) c
+   WHERE r.id = c.record_id AND r.updated_at < c.at;
+  RETURN NULL;
+END
+$fn$;--> statement-breakpoint
+DROP TRIGGER attribute_values_touch_record_closed ON "attribute_values";--> statement-breakpoint
+CREATE TRIGGER attribute_values_touch_record_closed AFTER UPDATE ON "attribute_values" REFERENCING OLD TABLE AS before NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION records_touch_closed();

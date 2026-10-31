@@ -354,7 +354,7 @@ const ownerKey = (owner: { record_id: string } | { case_id: string }) =>
  * The uniqueness of each Attribute a write is about to write values of, read as it stands and
  * locked `FOR KEY SHARE` until the write commits. `update-attribute` takes the Attribute `FOR
  * UPDATE`, so a change of its uniqueness waits for the write, and the flag sent with each value is
- * the one the table's statement check holds it to (migration 0149; eow-b review N1). In id order,
+ * the one the table's statement check holds it to (migration 0150; eow-b review N1). In id order,
  * as every lock of several rows is taken, and before the write closes any value (R2-S1). It is the
  * lock the value's `attribute_id` foreign key takes at the first insert anyway, as the table's
  * owner and outside row security, taken earlier: it opens no way to hold an Attribute there was not.

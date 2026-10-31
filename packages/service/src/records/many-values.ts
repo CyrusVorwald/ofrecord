@@ -186,7 +186,7 @@ export async function setManyValues(
     attributes.filter((a) => uniqueness.get(a.id) ?? a.is_unique).map((a) => [a.id, a]),
   );
   // The Attribute's uniqueness written with each value, which the table's check holds to it, so
-  // the insert runs no trigger of its own per row (migration 0149).
+  // the insert runs no trigger of its own per row (migration 0150).
   const insert = (chunk: readonly ValueRow[]) =>
     tx.execute(
       sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, record_id, value, ordinal, active_from, channel, history_id, enforced_unique, created_by_actor_id)
