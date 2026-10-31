@@ -14,6 +14,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
 import { assembleExport, exportDeadline, LIST_EXPORT_DEADLINE_MS, readsList } from "./assemble.ts";
+import { tooManyRows } from "./limits.ts";
 import {
   type CaseListInput,
   caseListCsv,
@@ -46,7 +47,7 @@ const cases: Noun = { one: "case", many: "cases" };
 const tooLarge = (noun: Noun) =>
   refused({
     code: "export-too-large",
-    message: `An export holds at most ${contracts.LIST_EXPORT_MAX_ROWS.toLocaleString("en-US")} ${noun.many}. Narrow the filter or the search.`,
+    message: tooManyRows(noun.many),
   });
 
 /** What the file and its export say the list is: the View's name, else the list's own. */

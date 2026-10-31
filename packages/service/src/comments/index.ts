@@ -41,6 +41,7 @@ const after = (ctx: OperationContext, commentId: string, gap = sql`interval '1 m
 async function subjectProject(
   ctx: OperationContext,
   input: { case_id?: string | undefined; record_id?: string | undefined },
+  write = false,
 ) {
   if (input.case_id) {
     const c = await one<{ project_id: string }>(
@@ -50,9 +51,13 @@ async function subjectProject(
     if (!c) throw caseNotFound();
     return c.project_id;
   }
+  // A comment's Record is held until it commits, and is never one an import's Undo archived
+  // (eow-c C1, C15): an Undo that waits for it then finds the comment and keeps the Record.
   const r = await one<{ project_id: string | null }>(
     ctx.tx,
-    sql`SELECT project_id FROM records WHERE id = ${input.record_id}`,
+    write
+      ? sql`SELECT project_id FROM records WHERE id = ${input.record_id} AND archived_at IS NULL FOR KEY SHARE`
+      : sql`SELECT project_id FROM records WHERE id = ${input.record_id}`,
   );
   if (!r) throw notFound("That record was not found.");
   return r.project_id;
@@ -211,7 +216,7 @@ async function noticeMentions(
 export const createComment = implement(contracts.createComment, {
   scope: "handler",
   async handler(ctx, input) {
-    const projectId = await subjectProject(ctx, input);
+    const projectId = await subjectProject(ctx, input, true);
     ctx.require("project.write", projectId);
     checkBody(input.body);
     await refuseArchived(ctx.tx, projectId);

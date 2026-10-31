@@ -341,7 +341,7 @@ export const delegateAcrossProjects = contract({
   confirmation: "Delegate these decisions in every project named.",
   errors: ["delegate-not-permitted", "project-archived"],
   description:
-    "Makes one delegation in each project named, as `delegate` makes one, all or none: a project where the delegation could not be made refuses them all, naming it. They share a `group_id` and revoking one revokes them all.",
+    "Makes one delegation in each project named, as `delegate` makes one, all or none: a project where the delegation could not be made refuses them all, naming it. They share a `group_id` and revoking one revokes them all. The caller decides in each project for their own, or manages assignments in each for another's (`from_actor_id`).",
 });
 
 export const revokeDelegation = contract({

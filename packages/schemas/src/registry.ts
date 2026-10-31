@@ -51,6 +51,13 @@ export interface OperationDefinition<
   output: Out;
   permissions: readonly PermissionName[];
   /**
+   * Permissions some inputs need beyond `permissions`, which the handler checks (wave 7, eow-c
+   * C5): a bulk form's `project.export`, as a package of several cases needs. An App granted the
+   * operation holds them with it, as it holds `permissions`, so asking for the operation asks for
+   * them.
+   */
+  bulkPermissions?: readonly PermissionName[];
+  /**
    * Plain-language template for tiers 2 to 4: `{field}` reads the input, and `{difference}` says
    * what the command does, as the rest of the sentence the template opens ("{outcome} {difference}":
    * "Approve satisfies Budget review.").

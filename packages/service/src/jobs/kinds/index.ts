@@ -11,7 +11,7 @@ import { documentProcessing } from "../../documents/processing.ts";
 import { checkSourceVersions } from "../../documents/source-check.ts";
 import { askForCodeJob } from "../../email/access-codes.ts";
 import { exportJobKinds } from "../../exports/assemble.ts";
-import { applyInBackground } from "../../imports/apply.ts";
+import { applyInBackground, undoInBackground } from "../../imports/apply.ts";
 import { resurfaceInbox } from "../../inbox/index.ts";
 import { selfReminder } from "../../inbox/remind-me.ts";
 import { teamsJobKinds } from "../../meetings/teams.ts";
@@ -69,6 +69,7 @@ export const jobKinds: Record<string, JobKind> = kindsByName([
   ...teamsJobKinds,
   ...exportJobKinds,
   applyInBackground,
+  undoInBackground,
   askForCodeJob,
 ]);
 

@@ -30,6 +30,7 @@ export const draftEventKinds = [
   "reviewed_again",
   "sent",
   "discarded",
+  "restored",
   "superseded",
 ] as const;
 export const draftOutcomeKinds = ["sent_as_is", "sent_edited", "discarded"] as const;

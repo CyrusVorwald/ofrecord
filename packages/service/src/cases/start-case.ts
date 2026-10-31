@@ -221,7 +221,8 @@ async function resolveRecord(
   if (input.record_id) {
     const record = await one<{ id: string; object_id: string; project_id: string | null }>(
       ctx.tx,
-      sql`SELECT id, object_id, project_id FROM records WHERE id = ${input.record_id} FOR UPDATE`,
+      // A Record an import's Undo archived is gone, as every read but its history says (eow-c C1).
+      sql`SELECT id, object_id, project_id FROM records WHERE id = ${input.record_id} AND archived_at IS NULL FOR UPDATE`,
     );
     if (
       !record ||

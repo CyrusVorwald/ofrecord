@@ -495,9 +495,33 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       expect(done.counts.create).toBe(many);
       const told = (await inbox("admin")).items.flatMap((g) => [g.main, ...g.others]);
       expect(told.find((n) => n.import?.id === job.id)?.reason).toMatch(/is done: [\d,]+ created/);
-      // Undone from its list like any import, confirmed since it is more than 15 records.
-      const undone = await h.run<Job>("undo-import", "admin", { import_id: job.id, confirm: true });
-      expect(undone.status).toBe("undone");
+      // Undone from its list like any import, confirmed since it is more than 15 records, and as
+      // large as its apply, so in the background too (eow-c C10): applied until the job runs.
+      const undoing = await h.run<Job & { undoing_at: string | null }>("undo-import", "admin", {
+        import_id: job.id,
+        confirm: true,
+      });
+      expect(undoing).toMatchObject({ status: "applied" });
+      expect(undoing.undoing_at).not.toBeNull();
+      const again = await failure(
+        h.run("undo-import", "admin", { import_id: job.id, confirm: true }),
+      );
+      expect((again as ServiceError).details.refusal).toMatchObject({ code: "import-done" });
+      await h.drain();
+      const undone = await h.run<Job & { undoing_at: string | null }>("get-import", "admin", {
+        import_id: job.id,
+      });
+      expect(undone).toMatchObject({ status: "undone", undoing_at: null });
+      const archived = await h.sql("system", (tx) =>
+        tx.execute(
+          sql`SELECT count(*)::int AS n FROM records WHERE import_id = ${job.id} AND archived_at IS NOT NULL`,
+        ),
+      );
+      expect(archived.rows).toEqual([{ n: many }]);
+      const toldUndone = (await inbox("admin")).items.flatMap((g) => [g.main, ...g.others]);
+      expect(toldUndone.filter((n) => n.import?.id === job.id).map((n) => n.reason)).toContainEqual(
+        expect.stringMatching(new RegExp(`is undone: ${many.toLocaleString("en-US")} archived`)),
+      );
     });
 
     it("refuses an import past the values one transaction writes, saying how to split it (R3-S1)", async () => {

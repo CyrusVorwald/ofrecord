@@ -97,10 +97,21 @@ const createImport = implement(contracts.createImport, {
   },
 });
 
+/**
+ * A draft is mapped and reviewed by the person who started it, as only they apply, discard or
+ * restore it (owner, 31 October; final review C13): a colleague's choice would change what the
+ * importer then imports under their own name.
+ */
+function requireImporter(ctx: OperationContext, job: { created_by_actor_id: string }) {
+  if (job.created_by_actor_id !== ctx.actor.id)
+    throw notPermitted("Only the person who started this import changes it.");
+}
+
 const mapImport = implement(contracts.mapImport, {
   scope: "handler",
   async handler(ctx, input) {
     const { job, attributes } = await draftOf(ctx, input.import_id);
+    requireImporter(ctx, job);
     limitPlans(ctx, job.id);
     const issues = mappingIssues(input.mapping, job.columns.length, attributes);
     if (issues.length) throw invalidFields(issues);
@@ -148,6 +159,7 @@ const reviewImport = implement(contracts.reviewImport, {
   scope: "handler",
   async handler(ctx, input) {
     const { job, attributes } = await draftOf(ctx, input.import_id);
+    requireImporter(ctx, job);
     limitPlans(ctx, job.id);
     const slug = job.mapping[input.column];
     const a = slug ? attributes.find((x) => x.slug === slug) : undefined;
@@ -186,7 +198,7 @@ const listImports = implement(contracts.listImports, {
         p,
       ) => sql`SELECT j.id, j.file_name, j.status, j.row_count, j.outcome, j.created_at, j.created_by_actor_id,
                         j.applied_at, j.applied_by_actor_id, j.undo_until, j.undone_at, j.undone_by_actor_id,
-                        j.applying_at
+                        j.applying_at, j.undoing_at
                    FROM import_jobs j WHERE j.object_id = ${object.id} AND j.discarded_at IS NULL
                     AND ${p.after} ${p.tail}`,
     );

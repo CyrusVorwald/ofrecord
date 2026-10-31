@@ -126,6 +126,20 @@ async function loadRecord(ctx: OperationContext, recordId: string, lock = sql``)
   return record;
 }
 
+/**
+ * A Record a write changes, locked: one an import's Undo archived is gone, as every read but its
+ * history treats it, so a write answers it as a missing one (wave 7, eow-c C1). Locked first and
+ * filtered after, so a write that waited on that Undo reads the archived row and is refused.
+ */
+async function loadLiveRecord(ctx: OperationContext, recordId: string) {
+  const record = await one<RecordColumns>(
+    ctx.tx,
+    sql`SELECT ${recordColumns} FROM records WHERE id = ${recordId} AND archived_at IS NULL FOR UPDATE`,
+  );
+  if (!record) throw notFound("That record was not found.");
+  return record;
+}
+
 /** The Record a single reference value names, or null for any other value. */
 const referencedId = (type: string, value: unknown): string | null => {
   if (type !== "record_reference" || Array.isArray(value)) return null;
@@ -1253,6 +1267,32 @@ export async function afterRecordsChange(
 }
 
 /**
+ * Who last changed one of a Record's values (eow-c C12): the person of its newest `record.updated`
+ * naming it, which a clear writes as a set does, though a clear writes no value row; else the
+ * writer of its newest value row. Read as the System, since only their name is said, and only of a
+ * value the caller reads.
+ */
+async function lastChangedBy(ctx: OperationContext, recordId: string, a: AttributeDef) {
+  return asSystem(ctx.tx, ctx.session, async (tx) => {
+    const changed = await one<{ actor: string }>(
+      tx,
+      sql`SELECT created_by_actor_id AS actor FROM events
+           WHERE type = 'record.updated' AND subject_id = ${recordId} AND payload -> 'attributes' ? ${a.slug}
+           ORDER BY sequence DESC LIMIT 1`,
+    );
+    return (
+      changed ??
+      (await one<{ actor: string }>(
+        tx,
+        sql`SELECT created_by_actor_id AS actor FROM attribute_values
+             WHERE record_id = ${recordId} AND attribute_id = ${a.id}
+             ORDER BY active_from DESC, id DESC LIMIT 1`,
+      ))
+    );
+  });
+}
+
+/**
  * Refuses a change whose `expected` values no longer hold (wave 7), as an Undo sends them, and a
  * value changed in place sends what its field opened with: someone changed the value since, and
  * replacing it would erase their change without a word. Answers 409 at the value, naming who:
@@ -1268,12 +1308,7 @@ async function requireExpected(
   for (const [slug, value] of Object.entries(expected)) {
     const a = attributes.find((x) => x.slug === slug);
     if (!a || canonical(now[slug] ?? null) === canonical(value ?? null)) continue;
-    const by = await one<{ actor: string }>(
-      ctx.tx,
-      sql`SELECT created_by_actor_id AS actor FROM attribute_values
-           WHERE record_id = ${recordId} AND attribute_id = ${a.id}
-           ORDER BY active_from DESC, id DESC LIMIT 1`,
-    );
+    const by = await lastChangedBy(ctx, recordId, a);
     const name = by
       ? by.actor === ctx.actor.id
         ? "You"
@@ -1301,7 +1336,7 @@ export const updateRecord = implement(contracts.updateRecord, {
   async handler(ctx, input) {
     // The read takes the Record's lock: values are read then closed then inserted, and the lock
     // serializes writers.
-    const record = await loadRecord(ctx, input.record_id, sql`FOR UPDATE`);
+    const record = await loadLiveRecord(ctx, input.record_id);
     ctx.require("project.write", record.project_id);
     await refuseArchived(ctx.tx, record.project_id);
     // The values' instant is read once the Record is locked, since a package holds a share lock on
@@ -1426,7 +1461,9 @@ function byPlace(judged: readonly { record: RecordColumns; attributes: Attribute
 async function judgeBatch(ctx: OperationContext, asked: ReadonlyMap<string, Asked>) {
   const found = await rows<RecordColumns>(
     ctx.tx,
+    // One an import's Undo archived is not found, as `update-record` answers it (eow-c C1).
     sql`SELECT ${recordColumns} FROM records WHERE id = ANY(${uuidArray([...asked.keys()])})
+           AND archived_at IS NULL
          ORDER BY id FOR UPDATE`,
   );
   const errors: [string, ServiceError][] = [...asked.keys()]

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -44,6 +44,11 @@ export const records = pgTable(
     /** Null for Records of Organization-level Objects. */
     projectId: uuid("project_id"),
     objectId: uuid("object_id").notNull(),
+    /**
+     * The import that made the Record, if one did (wave 7, eow-c C10): the only Records an import's
+     * Undo may archive, which the archive guard reads by key. Written once, at insert.
+     */
+    importId: uuid("import_id"),
     archivedAt: archivedAt(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -58,6 +63,8 @@ export const records = pgTable(
       c.index(t.objectId, t.id),
       // An object's records last changed first, as the records list opens (wave 7, records-lists 5.5).
       c.index(t.objectId, t.updatedAt, t.id),
+      // The Records an import made, which its Undo archives (wave 7, eow-c C10).
+      index("records_import_id_idx").on(t.importId).where(sql`${t.importId} is not null`),
     ];
   },
 );

@@ -20,6 +20,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
 import { integerArray, uuidArray } from "../sql.ts";
+import { isBulk } from "./bulk.ts";
 import { buildBundle, packageBundle } from "./bundle.ts";
 import { bundleCsvFiles } from "./csv.ts";
 import { addCitedFiles, type PackageFile, planPackageFiles } from "./files.ts";
@@ -353,9 +354,9 @@ async function generateAuditPackageJob(
       await markFailed(ctx, row.id, AUDIT_PACKAGE_REVOKED_REASON);
       return null;
     }
-    // A package of several cases is a bulk export: its requester must still export (review R2-8).
+    // A bulk package (`isBulk`): its requester must still export (review R2-8; eow-c C16, C17).
     if (
-      row.case_id === null &&
+      isBulk(row) &&
       !(await holds(ctx.tx, row.generated_by_actor_id, "project.export", row.project_id))
     ) {
       await markFailed(ctx, row.id, AUDIT_PACKAGE_EXPORT_REVOKED_REASON);

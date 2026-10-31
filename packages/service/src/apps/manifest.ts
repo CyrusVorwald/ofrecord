@@ -161,7 +161,7 @@ export const sensitiveOperations = (scopes: readonly ResolvedScope[]): string[] 
 
 /**
  * The permissions an App Actor holds in each of its Projects: reading the Project, every Case
- * there when a Scope reads Cases, and what each granted operation declares, with what the engine's commands rest on: completing an
+ * there when a Scope reads Cases, and what each granted operation declares (its bulk form's too), with what the engine's commands rest on: completing an
  * Assignment to decide, and writing to start a Case, add Evidence, or set a fact.
  */
 export function impliedPermissions(granted: readonly string[]): string[] {
@@ -174,7 +174,10 @@ export function impliedPermissions(granted: readonly string[]): string[] {
     out.add("project.cases.read_all");
   for (const name of granted) {
     const op = byName.get(name);
-    for (const p of op?.permissions ?? []) if (p.startsWith("project.")) out.add(p);
+    // A bulk form's permissions come with the operation (eow-c C5): an App asking for packages of
+    // several cases holds `project.export`, as every Role that reads holds it by default (0147).
+    for (const p of [...(op?.permissions ?? []), ...(op?.bulkPermissions ?? [])])
+      if (p.startsWith("project.")) out.add(p);
     if (name === "decide" || name === "reconfirm") out.add("project.assignments.complete");
     if (["start-case", "add-evidence", "set-fact"].includes(name)) out.add("project.write");
   }

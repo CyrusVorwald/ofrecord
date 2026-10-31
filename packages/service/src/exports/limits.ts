@@ -1,5 +1,6 @@
 import { MAX_EXPORTED_EVENTS } from "@ofrecord/schemas/contracts/audit";
 import { MAX_EXPORT_BYTES } from "@ofrecord/schemas/contracts/exports";
+import { LIST_EXPORT_MAX_ROWS } from "@ofrecord/schemas/limits";
 
 /**
  * The limits an export holds to (wave 7): the most bytes one file may hold and the most events one
@@ -7,3 +8,10 @@ import { MAX_EXPORT_BYTES } from "@ofrecord/schemas/contracts/exports";
  * them refuse, rather than build a gigabyte.
  */
 export const exportLimits = { bytes: MAX_EXPORT_BYTES, events: MAX_EXPORTED_EVENTS };
+
+/**
+ * What a list too long to export is told, when it is asked for and again when its file is built
+ * in the background (eow-c C18), since it may have grown between the two.
+ */
+export const tooManyRows = (many: string) =>
+  `An export holds at most ${LIST_EXPORT_MAX_ROWS.toLocaleString("en-US")} ${many}. Narrow the filter or the search.`;
