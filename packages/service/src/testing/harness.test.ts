@@ -30,6 +30,30 @@ describe.skipIf(!hasDatabase())("the test harness", () => {
     );
   });
 
+  it("ends a drain still running when its harness closes, naming what is still due", async () => {
+    const other = await createHarness();
+    await other.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO jobs (id, organization_id, kind, payload, run_at, created_by_actor_id) VALUES (gen_random_uuid(), ${other.organization.organizationId}, 'kind-left-at-close', '{}', ${other.clock.now()}, ${other.people.admin.id})`,
+      ),
+    );
+    let calls = 0;
+    const slow = {
+      runOnce: async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return 1;
+      },
+    } as unknown as Worker;
+    const drained = expect(other.drain(slow)).rejects.toThrow(
+      /^The harness closed while a drain ran; still due: .*kind-left-at-close \(1\)/,
+    );
+    while (calls < 3) await new Promise((resolve) => setTimeout(resolve, 10));
+    await other.close();
+    await drained;
+    expect(calls).toBeLessThan(DRAIN_PASSES);
+  });
+
   it("ends a drain whose fan-out is exactly as deep as its passes", async () => {
     let left = DRAIN_PASSES;
     const deep = { runOnce: async () => (left-- > 0 ? 1 : 0) } as unknown as Worker;
