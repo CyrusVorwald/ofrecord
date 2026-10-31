@@ -54,45 +54,64 @@ export const memberKey = (email: string): string => email.toLowerCase();
 /** The archived Forms and Policies a definition may not name (wave 7, review B1). */
 const archivedOf = (references: References) => new Set(references.archived ?? []);
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
+/** The values of `values` that `known` lacks, in their order. */
+const missing = (values: Iterable<string>, known: ReadonlySet<string>): string[] =>
+  [...values].filter((v) => !known.has(v));
+
+/** The slugs of the Policies a definition may cite. */
+const policySlugs = (references: References) => new Set(references.policies.map((p) => p.slug));
+
+/**
+ * Every id and slug a definition names that does not exist: the intake Form, then each
+ * Requirement's references in its fields' order, then each Stage's, each Milestone's, and impact's.
+ */
 function referenceFindings(n: Normalized, references: References): Finding[] {
-  const out: Finding[] = [];
-  const policySlugs = references.policies.map((p) => p.slug);
-  const documentTypeSlugs = references.documentTypes.map((d) => d.slug);
+  const policies = policySlugs(references);
+  const documentTypes = new Set(references.documentTypes.map((d) => d.slug));
+  const forms = new Set(references.forms);
+  const roles = new Set(references.roles);
   const requirementIds = new Set(n.order);
   const milestoneIds = new Set(n.milestones.keys());
+  const dependencies = new Set([...requirementIds, ...milestoneIds]);
   const d = n.definition;
   const archived = archivedOf(references);
-  if (!references.forms.includes(d.intake))
-    out.push(findings.unknownReference(d.name, d.intake, undefined, archived.has(d.intake)));
-  for (const r of n.requirements.values()) {
-    const miss = (name: string) =>
-      out.push(findings.unknownReference(r.name, name, r.id, archived.has(name)));
-    for (const dep of r.dependsOn ?? [])
-      if (!requirementIds.has(dep) && !milestoneIds.has(dep)) miss(dep);
-    for (const x of unknownNamed(r.assignment, references)) miss(x);
-    for (const p of r.cites ?? []) if (!policySlugs.includes(p)) miss(p);
-    for (const doc of r.requires?.documents ?? [])
-      if (!documentTypeSlugs.includes(doc.type)) miss(doc.type);
-    for (const form of r.requires?.forms ?? []) if (!references.forms.includes(form)) miss(form);
-    for (const role of r.plannableBy ?? []) if (!references.roles.includes(role)) miss(role);
-    for (const other of r.distinctFrom ?? []) if (!requirementIds.has(other)) miss(other);
-    for (const o of r.outcomes) for (const id of o.returns) if (!requirementIds.has(id)) miss(id);
-  }
-  for (const s of n.stages.values()) {
-    for (const id of s.requirements)
-      if (!requirementIds.has(id)) out.push(findings.unknownReference(s.name, id));
-    if (s.entersWhen && !milestoneIds.has(s.entersWhen))
-      out.push(findings.unknownReference(s.name, s.entersWhen));
-    if (!milestoneIds.has(s.completesAt)) out.push(findings.unknownCompletion(s.name));
-  }
-  for (const m of n.milestones.values()) {
-    for (const id of m.requires)
-      if (!requirementIds.has(id)) out.push(findings.unknownReference(m.name, id));
-  }
-  for (const id of Object.keys(d.impact?.perRequirement ?? {}))
-    if (!requirementIds.has(id)) out.push(findings.unknownReference(d.name, id));
-  return out;
+  const named = (r: NormalizedRequirement) => [
+    ...missing(r.dependsOn ?? [], dependencies),
+    ...unknownNamed(r.assignment, references),
+    ...missing(r.cites ?? [], policies),
+    ...missing(
+      (r.requires?.documents ?? []).map((doc) => doc.type),
+      documentTypes,
+    ),
+    ...missing(r.requires?.forms ?? [], forms),
+    ...missing(r.plannableBy ?? [], roles),
+    ...missing(r.distinctFrom ?? [], requirementIds),
+    ...missing(
+      r.outcomes.flatMap((o) => o.returns),
+      requirementIds,
+    ),
+  ];
+  return [
+    ...missing([d.intake], forms).map((form) =>
+      findings.unknownReference(d.name, form, undefined, archived.has(form)),
+    ),
+    ...[...n.requirements.values()].flatMap((r) =>
+      named(r).map((name) => findings.unknownReference(r.name, name, r.id, archived.has(name))),
+    ),
+    ...[...n.stages.values()].flatMap((s) => [
+      ...[
+        ...missing(s.requirements, requirementIds),
+        ...missing(s.entersWhen ? [s.entersWhen] : [], milestoneIds),
+      ].map((id) => findings.unknownReference(s.name, id)),
+      ...(milestoneIds.has(s.completesAt) ? [] : [findings.unknownCompletion(s.name)]),
+    ]),
+    ...[...n.milestones.values()].flatMap((m) =>
+      missing(m.requires, requirementIds).map((id) => findings.unknownReference(m.name, id)),
+    ),
+    ...missing(Object.keys(d.impact?.perRequirement ?? {}), requirementIds).map((id) =>
+      findings.unknownReference(d.name, id),
+    ),
+  ];
 }
 
 /** Whether whom the assignment asks can satisfy its rule: someone named, enough of them, no role under `all`. */
@@ -340,10 +359,9 @@ function applicabilityFindings(r: NormalizedRequirement, references: References)
  * not exist is `attributeFindings`'.
  */
 function tableFindings(t: RuleTable, references: References): Finding[] {
-  const policies = references.policies.map((p) => p.slug);
   return [
-    ...(t.cites ?? []).flatMap((p) =>
-      policies.includes(p) ? [] : [findings.unknownReference(t.name, p)],
+    ...missing(t.cites ?? [], policySlugs(references)).map((p) =>
+      findings.unknownReference(t.name, p),
     ),
     ...t.inputs.flatMap((input, j) => {
       const attribute = attributeOf(references, input.attribute);
