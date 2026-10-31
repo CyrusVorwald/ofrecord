@@ -1,3 +1,4 @@
+import { commentNotice } from "@ofrecord/engine";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -111,7 +112,11 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     const told = () =>
       h
         .mailTo("reviewer")
-        .then((all) => all.filter((m) => m.text.startsWith("Riley Requester commented on Case")));
+        .then((all) =>
+          all.filter((m) =>
+            m.text.startsWith(commentNotice.lead("commented", "Riley Requester", at.case.number)),
+          ),
+        );
     const before = (await told()).length;
     await h.drain();
     // A comment's notice waits, as a mention's does, so an edit or a read settles first.
@@ -121,7 +126,7 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     const [mail] = (await told()).slice(before);
     expect(mail?.subject).toBe("Emailed comment, 30,000.00 USD");
     expect(mail?.text).toContain(
-      `Riley Requester commented on Case ${at.case.number}.\n\n> The vendor confirmed the delivery date.`,
+      `${commentNotice.lead("commented", "Riley Requester", at.case.number)}\n\n> The vendor confirmed the delivery date.`,
     );
     expect(mail?.text).toContain(encodeURIComponent(`#comment-${comment.id}`));
     await h.run("update-notification-preferences", "reviewer", { commented: "off" });

@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { recordStatements } from "@ofrecord/db/testing";
+import { caseStateChange, inboxReason } from "@ofrecord/engine";
 import type { ViewRow } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -142,7 +143,9 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
     const small = await h.startPurchase({ amount: "500", vendor: "Small vendor" });
     const big = await h.startPurchase({ amount: "50000", vendor: "Big vendor" });
     await h.drain();
-    expect(await matches("requester")).toEqual([[big.case.id, "Now matches Large purchases."]]);
+    expect(await matches("requester")).toEqual([
+      [big.case.id, inboxReason("view_matched", { what: "Large purchases" })],
+    ]);
 
     // A change that makes a case match tells once; another while it still matches does not.
     const record = (small.case as { record_id: string }).record_id;
@@ -194,8 +197,11 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
     const told = (await matches("admin")).filter(([id]) => id === ending.case.id);
     expect(told.map(([, reason]) => reason)).toEqual(
       expect.arrayContaining([
-        "Now matches Large purchases.",
-        "Ended as closed in Large purchases.",
+        inboxReason("view_matched", { what: "Large purchases" }),
+        inboxReason("view_matched", {
+          what: "Large purchases",
+          status: caseStateChange({ kind: "ended", state: "closed" }) ?? undefined,
+        }),
       ]),
     );
     // Turned off again, a state change tells no one.

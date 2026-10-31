@@ -1,3 +1,4 @@
+import { commentNotice, inboxReason, noticeLead } from "@ofrecord/engine";
 import type { NotificationPreferences } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
@@ -272,17 +273,18 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
       failure(h.run("update-notification-preferences", "reviewer", input));
     const refused = await refusal({ assigned: "off" });
     expect(refused.code).toBe("invalid");
-    expect(JSON.stringify(refused.details)).toContain("are always sent at once");
+    expect(refused.details.issues).toEqual([expect.objectContaining({ path: ["assigned"] })]);
     const zone = await refusal({ time_zone: "Mars/Olympus" });
     expect(zone.code).toBe("invalid");
-    expect(JSON.stringify(zone.details)).toContain("Choose a time zone such as Europe/London.");
+    expect(zone.details.issues).toEqual([expect.objectContaining({ path: ["time_zone"] })]);
     // Turned off, the kinds that may be still leave an assignment's notice to go at once.
     await set("reviewer", { mentioned: "off", replied: "off", checks_ceiling_raised: "off" });
     const before = (await h.mailTo("reviewer")).length;
     await h.submittedPurchase({ vendor: "Still asked" });
     await h.drain();
     const asked = (await h.mailTo("reviewer")).slice(before);
-    expect(asked.some((m) => m.text.includes("is waiting on you."))).toBe(true);
+    const [lead] = noticeLead("assigned", { requirement: "Budget review", caseNumber: 1 });
+    expect(asked.some((m) => m.text.includes(lead as string))).toBe(true);
     await set("reviewer", { mentioned: "daily", replied: "daily", checks_ceiling_raised: "daily" });
   });
 
@@ -320,7 +322,11 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     expect(tokyo?.subject).toBe("Your OfRecord summary: 2 cases with new comments");
     expect(tokyo?.text).toContain("see the quote for Held.");
     expect(tokyo?.text).toContain(
-      "Riley Requester mentioned you: @Rowan Reviewer, see the quote for Tokyo one.",
+      commentNotice.summaryLine(
+        "mentioned",
+        "Riley Requester",
+        "@Rowan Reviewer, see the quote for Tokyo one.",
+      ),
     );
     expect(tokyo?.text).not.toContain("Tokyo read");
     // Through sign-in, to the case and to My work; never an emailed link.
@@ -382,7 +388,19 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     const [summary] = (await summaries("requester")).slice(before);
     expect(summary?.subject).toContain("with new comments and decisions");
     expect(summary?.text).toContain(
-      "Rowan Reviewer chose Approve on Budget review.\nRowan Reviewer chose Approve on Legal review.\nRowan Reviewer commented: Legal is fine for Summarized.",
+      [
+        inboxReason("decided", {
+          by: "Rowan Reviewer",
+          outcome: "Approve",
+          requirement: "Budget review",
+        }),
+        inboxReason("decided", {
+          by: "Rowan Reviewer",
+          outcome: "Approve",
+          requirement: "Legal review",
+        }),
+        commentNotice.summaryLine("commented", "Rowan Reviewer", "Legal is fine for Summarized."),
+      ].join("\n"),
     );
     // The case's link opens the first notice's place: the requirement decided.
     expect(summary?.text).toContain(
@@ -415,7 +433,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     await runDigests();
     const [summary] = (await summaries("requester")).slice(before);
     expect(summary?.subject).toContain("with new view matches");
-    expect(summary?.text).toContain("Now matches Large purchases.");
+    expect(summary?.text).toContain(inboxReason("view_matched", { what: "Large purchases" }));
     expect(summary?.text).toContain(encodeURIComponent(`/cases/${big.case.id}`));
     await set("requester", { view_matched: "off" });
     await h.run("unsubscribe-view", "requester", {

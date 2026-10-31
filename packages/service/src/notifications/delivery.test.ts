@@ -1,3 +1,4 @@
+import { deliveryFailure } from "@ofrecord/engine";
 import type { DeliveryReport } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -121,10 +122,12 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
       { project_id: h.organization.projectId, case_id: at.case.id },
     );
     // The record says what happened; what to do is worded for each reader.
-    expect(history.items.map((e) => e.reason)).toContain("Ada Approver's notice bounced.");
+    expect(history.items.map((e) => e.reason)).toContain(
+      deliveryFailure.sentence("bounced", "Ada Approver"),
+    );
     const told = (await h.mailTo("requester")).at(-1);
     expect(told?.text).toContain(
-      "Ada Approver's notice bounced. Check the address with them, or ask an admin to reassign Approval.",
+      `${deliveryFailure.sentence("bounced", "Ada Approver")} ${deliveryFailure.next("bounced", "Approval", false, "invite")}`,
     );
     const noteFor = async (person: Person) =>
       (
@@ -146,7 +149,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
       ).delivery_failures[row?.raised_requirement_id as string];
     // The requester may not reassign, so is not offered it; a Member reads the address.
     expect(await noteFor("requester")).toEqual({
-      sentence: `Ada Approver's notice to ${h.people.approver.email} bounced. Check the address with them, or ask an admin to reassign Approval. Acknowledge this once it is sorted out.`,
+      sentence: `${deliveryFailure.sentence("bounced", "Ada Approver", h.people.approver.email)} ${deliveryFailure.next("bounced", "Approval", false, "invite")} ${deliveryFailure.acknowledge}`,
       address: h.people.approver.email,
       reassign_requirement_id: null,
       delivery_failure_id: row?.id,
@@ -158,7 +161,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     // Whoever manages the Project's Assignments is offered Reassign on the approval, and not Send
     // again: a Member's address that still bounces waits for their invitation at the right one.
     expect(await noteFor("admin")).toEqual({
-      sentence: `Ada Approver's notice to ${h.people.approver.email} bounced. Check the address with them and invite them at the right one, or reassign Approval. Acknowledge this once it is sorted out.`,
+      sentence: `${deliveryFailure.sentence("bounced", "Ada Approver", h.people.approver.email)} ${deliveryFailure.next("bounced", "Approval", true, "invite")} ${deliveryFailure.acknowledge}`,
       address: h.people.approver.email,
       reassign_requirement_id: "approval",
       delivery_failure_id: row?.id,
@@ -232,7 +235,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
       const [row] = await failures(at.case.id);
       expect(row).toMatchObject({ failure: "blocked", said: "Inactive recipient." });
       expect((await h.mailTo("requester")).at(-1)?.text).toContain(
-        "Ada Approver's notice was blocked. Check the address with them, or ask an admin to reassign Approval.",
+        `${deliveryFailure.sentence("blocked", "Ada Approver")} ${deliveryFailure.next("blocked", "Approval", false, "invite")}`,
       );
       // A nudge, not a gate: the approval still ends the case with the acknowledgement open.
       const ended = await h.decide<{ case: { final_state: string | null } }>(
@@ -262,7 +265,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     );
     expect(raised?.waitingOn).toEqual([h.people.admin.id]);
     expect((await h.mailTo("admin")).at(-1)?.text).toContain(
-      "Riley Requester marked their notice as spam. Ask them another way, or reassign Quote.",
+      `${deliveryFailure.sentence("complained", "Riley Requester")} ${deliveryFailure.next("complained", "Quote", true)}`,
     );
     // The Admin's own notice of that acknowledgement bounces too: recorded, never raised again.
     const second = await sentNotice(started.case.id, "admin");
@@ -463,7 +466,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
       }>("get-case", "admin", { project_id: h.organization.projectId, case_id: at.case.id })
     ).delivery_failures[failure?.raised_requirement_id as string];
     expect(note).toMatchObject({
-      sentence: `Ada Approver's notice to ${h.people.approver.email} could not be delivered for now. Send it again later, or reassign Approval. Acknowledge this once it is sorted out.`,
+      sentence: `${deliveryFailure.sentence("bounced", "Ada Approver", h.people.approver.email, false)} ${deliveryFailure.next("bounced", "Approval", true, "later")} ${deliveryFailure.acknowledge}`,
       may_send_again: true,
       send_again_after: new Date(h.clock.now().getTime() + 3_600_000).toISOString(),
     });
