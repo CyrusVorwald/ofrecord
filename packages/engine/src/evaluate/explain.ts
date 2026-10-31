@@ -293,19 +293,20 @@ export const pendingOf = (
  */
 function waitingOnWords(input: {
   actorIds: readonly string[];
-  role: string | null;
+  /** The Roles whose pool it asks, any order; none when it asks no pool. */
+  roles: readonly string[];
   poolAsksReader: boolean;
   reader?: string | undefined;
   actors: Record<string, string>;
   /** The decisions it still needs; one unless said. */
   pending?: number | undefined;
 }): string | null {
-  const { actorIds, role, reader, actors } = input;
+  const { actorIds, reader, actors } = input;
   const ids = [...actorIds].sort((x, y) => Number(y === reader) - Number(x === reader));
   const named = ids.map((id) => actorName(actors, id, reader));
   const pooled = input.poolAsksReader && reader !== undefined && !actorIds.includes(reader);
   if (pooled) named.unshift("you");
-  if (role !== null) named.push(anyoneWith([role], pooled));
+  if (input.roles.length) named.push(anyoneWith([...input.roles].sort(byCodeUnit), pooled));
   return named.length ? joinAsked(named, input.pending ?? 1) : null;
 }
 
@@ -338,7 +339,8 @@ export const waitingOnShort = (
    */
   conjunction = (input.pending ?? 1) <= 1 ? "or" : "and",
 ): string => {
-  const { actorIds, role, reader, actors } = input;
+  const { actorIds, reader, actors } = input;
+  const role = input.roles.length ? joinNames([...input.roles].sort(byCodeUnit), "or") : null;
   const ids = [...actorIds].sort((x, y) => Number(y === reader) - Number(x === reader));
   const people = ids.map((id) => actorName(actors, id, reader));
   if (input.poolAsksReader && reader !== undefined && !actorIds.includes(reader))
@@ -395,7 +397,7 @@ const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): 
   heldWords(a, state, waitingOn(a), reader) ??
   waitingOnWords({
     actorIds: waitingOn(a),
-    role: null,
+    roles: [],
     poolAsksReader: false,
     reader,
     actors: state.names.actors,

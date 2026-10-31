@@ -1588,7 +1588,7 @@ describe("how the engine writes", () => {
     const phrase = (fields: Partial<Parameters<typeof waitingOnPhrase>[0]>) =>
       waitingOnPhrase({
         actorIds: [],
-        role: null,
+        roles: [],
         poolAsksReader: false,
         actors: names.actors,
         ...fields,
@@ -1612,8 +1612,8 @@ describe("how the engine writes", () => {
     expect(phrase({ actorIds: ["sam", "lee"], pending: pendingOf({ atLeast: 2 }, 1) })).toBe(
       "waiting on Sam Lee or Lee Park",
     );
-    expect(phrase({ role: "Approver" })).toBe("waiting on anyone with the Approver role");
-    expect(phrase({ role: "Approver", poolAsksReader: true, reader: "kim" })).toBe(
+    expect(phrase({ roles: ["Approver"] })).toBe("waiting on anyone with the Approver role");
+    expect(phrase({ roles: ["Approver"], poolAsksReader: true, reader: "kim" })).toBe(
       "waiting on you or anyone else with the Approver role",
     );
     // A pool that asks no one, as the case page says of it.
@@ -1640,8 +1640,8 @@ describe("how the engine writes", () => {
     const sentences = [
       phrase({ actorIds: ["kim", "ana"], reader: "ana" }),
       phrase({ actorIds: ["sam", "lee"] }),
-      phrase({ role: name.role }),
-      phrase({ role: name.role, poolAsksReader: true, reader: "kim" }),
+      phrase({ roles: [name.role] }),
+      phrase({ roles: [name.role], poolAsksReader: true, reader: "kim" }),
       phrase({}),
     ].map((p) => `${capitalize(p)}.`);
     expectWritten(sentences, [...sampleNames, ...Object.values(names.actors)]);
@@ -1651,7 +1651,7 @@ describe("how the engine writes", () => {
     const short = (fields: Partial<Parameters<typeof waitingOnShort>[0]>) =>
       waitingOnShort({
         actorIds: [],
-        role: null,
+        roles: [],
         poolAsksReader: false,
         actors: names.actors,
         ...fields,
@@ -1659,9 +1659,9 @@ describe("how the engine writes", () => {
     expect(short({ actorIds: ["ana"], reader: "ana" })).toBe("You");
     expect(short({ actorIds: ["sam"] })).toBe("Sam Lee");
     expect(short({ actorIds: ["kim", "ana"], reader: "ana" })).toBe("You or Kim Chen");
-    expect(short({ role: "Approver" })).toBe("Approver role");
-    expect(short({ role: "Approver or Finance" })).toBe("Approver or Finance role");
-    expect(short({ role: "Approver", poolAsksReader: true, reader: "kim" })).toBe(
+    expect(short({ roles: ["Approver"] })).toBe("Approver role");
+    expect(short({ roles: ["Finance", "Approver"] })).toBe("Approver or Finance role");
+    expect(short({ roles: ["Approver"], poolAsksReader: true, reader: "kim" })).toBe(
       "You or the Approver role",
     );
     expect(short({ actorIds: ["sam", "lee", "kim"] })).toBe("Sam Lee or 2 others");
@@ -1671,15 +1671,15 @@ describe("how the engine writes", () => {
     );
     // A Role is never counted as one of the others.
     expect(
-      short({ actorIds: ["sam"], role: "Approver", poolAsksReader: true, reader: "kim" }),
+      short({ actorIds: ["sam"], roles: ["Approver"], poolAsksReader: true, reader: "kim" }),
     ).toBe("You, Sam Lee, or the Approver role");
-    expect(short({ actorIds: ["sam", "lee", "kim"], role: "Approver" })).toBe(
+    expect(short({ actorIds: ["sam", "lee", "kim"], roles: ["Approver"] })).toBe(
       "Sam Lee, 2 others, or the Approver role",
     );
     // Where any one's decision settles it, the people join with "or".
     expect(
       waitingOnShort(
-        { actorIds: ["sam", "kim"], role: null, poolAsksReader: false, actors: names.actors },
+        { actorIds: ["sam", "kim"], roles: [], poolAsksReader: false, actors: names.actors },
         "or",
       ),
     ).toBe("Sam Lee or Kim Chen");
