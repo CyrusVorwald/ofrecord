@@ -148,24 +148,23 @@ interface Lane {
 }
 
 /**
- * Built at startup, once a token is had; null, logged, when none is, so capture is unavailable
- * until a restart.
+ * Built at startup, which asks for the first token so the first session need not wait for it. When
+ * none comes, that is logged and the port is still built: each stream asks again, and the session's
+ * first write is refused with the metadata server's own port error until a token comes (quality api
+ * C-5).
  */
 export async function googleTranscription(
   options: GoogleTranscriptionOptions,
-): Promise<TranscriptionPort | null> {
+): Promise<TranscriptionPort> {
   const fixed = options.accessToken;
   const token = fixed
     ? async () => fixed
     : metadataTokens(options.metadataUrl ?? "http://metadata.google.internal");
-  try {
-    await token();
-  } catch (error) {
+  await token().catch((error: Error) => {
     (options.log ?? console.error)(
-      `Capture is unavailable until a restart. ${(error as Error).message}`,
+      `No token yet for capture: each session asks for one until it comes. ${error.message}`,
     );
-    return null;
-  }
+  });
   return {
     describe: () => description,
     open: (open) => googleSession(options, token, open.language, open.offsetMs ?? {}),

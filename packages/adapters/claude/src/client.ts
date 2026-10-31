@@ -120,14 +120,15 @@ export type ClaudeClient = (deadline: Deadline) => Promise<{ api: Anthropic; dro
  * key goes as `x-api-key`. With federation the first token is exchanged now and held in memory
  * alone (`heldToken`), renewed beside the calls in its last two minutes, a call waiting for the
  * renewal, within its own time limit, only in the last 30 seconds, and dropped after a 401; it goes
- * as a bearer, never with a key. When the exchange at startup fails, the failure is logged as
- * `what` and the answer is null, so the process starts with that method absent and a restart
- * brings it back.
+ * as a bearer, never with a key. The first exchange is made at startup so the first call need not
+ * wait for it; when it fails, the failure is logged for `what` and the client is still made, each
+ * call asking for a token until one comes, and refused with the exchange's own port error until
+ * then (quality api C-5).
  */
 export async function claudeClient(
   options: ClaudeOptions,
   { host, what, maxBytes }: { host: string; what: string; maxBytes: number },
-): Promise<ClaudeClient | null> {
+): Promise<ClaudeClient> {
   const baseURL = options.url ?? `https://${host}`;
   const common = {
     baseURL,
@@ -156,16 +157,13 @@ export async function claudeClient(
     mandatoryMs: SERVES_UNTIL_MS,
     clock,
   });
-  let first: string;
-  try {
-    first = await held.get();
-  } catch (error) {
+  await held.get().catch((error: Error) => {
     (options.log ?? console.error)(
-      `${what} unavailable until a restart. ${(error as Error).message}`,
+      `No token yet for ${what}: each call asks for one until it comes. ${error.message}`,
     );
-    return null;
-  }
-  const client = new Anthropic({ ...common, apiKey: null, authToken: first });
+  });
+  // Each call names the token it holds (below).
+  const client = new Anthropic({ ...common, apiKey: null, authToken: null });
   const late = (d: Deadline) => () =>
     new PortError("timeout", `The ${EXCHANGE} did not answer within ${d.timeoutMs} ms.`);
   return async (deadline) => {

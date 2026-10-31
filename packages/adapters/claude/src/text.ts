@@ -205,16 +205,15 @@ function read(raw: Anthropic.Message, latencyMs: number): CompletionOutput & { o
 
 /**
  * Built at startup. With federation, the first token is exchanged then; when that fails, the
- * failure is logged and the answer is null: the process starts with text completion absent.
+ * failure is logged and each call asks again until a token comes (`claudeClient`).
  */
-export async function claudeText(options: ClaudeOptions): Promise<TextCompletionPort | null> {
+export async function claudeText(options: ClaudeOptions): Promise<TextCompletionPort> {
   // A round's stream carries its text, thinking and tool input: 8 MiB is far past what it sends.
   const client = await claudeClient(options, {
     host: CLAUDE_TEXT.host,
-    what: "Text completion is",
+    what: "text completion",
     maxBytes: 8 * 1024 * 1024,
   });
-  if (!client) return null;
   return {
     describe: () => description,
     async complete(input, options = {}) {

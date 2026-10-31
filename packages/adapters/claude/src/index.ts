@@ -197,16 +197,15 @@ function read(
 
 /**
  * Built at startup. With federation, the first token is exchanged then; when that fails, the
- * failure is logged and the answer is null: the process starts with typed decisions absent, and a
- * restart brings them back. Every call is one `POST`, never retried, a refusal included.
+ * failure is logged and each call asks again until a token comes (`claudeClient`). Every call is
+ * one `POST`, never retried, a refusal included.
  */
-export async function claudeModel(options: ClaudeOptions): Promise<ModelPort | null> {
+export async function claudeModel(options: ClaudeOptions): Promise<ModelPort> {
   const client = await claudeClient(options, {
     host: CLAUDE.host,
-    what: "Typed decisions are",
+    what: "typed decisions",
     maxBytes: 1024 * 1024,
   });
-  if (!client) return null;
   return {
     describe: () => description,
     async answer(input) {

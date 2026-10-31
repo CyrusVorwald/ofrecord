@@ -381,8 +381,8 @@ function federation(settings: Env) {
 /**
  * Typed decisions (A): none, the committed fixture, an endpoint the deployment authorized, or a
  * provider's adapter, `jev` or `claude`, only at the host, model, and region the profile lists (ADR
- * 0009). An endpoint that does not describe its model, or a token exchange that fails at startup,
- * leaves them absent.
+ * 0009). An endpoint that does not describe its model leaves them absent. A token exchange that
+ * fails at startup does not: the adapter is built, and each call asks again (quality api C-5).
  */
 const buildModel = (l: Loading, kms: KmsPort) =>
   build<ModelPort | undefined>("model_decisions", l.spec.adapters.model_decisions, {
@@ -394,7 +394,7 @@ const buildModel = (l: Loading, kms: KmsPort) =>
     claude: async () => {
       const entry = allowedModelService(l.spec, { adapter: "claude", ...CLAUDE });
       const credentials = await claudeCredentials(l, kms, entry);
-      return (await claudeModel({ credentials })) ?? undefined;
+      return claudeModel({ credentials });
     },
     fixture: () => fixtureModel({ source: resolve(repoRoot, "dev/model-answers.json") }),
     endpoint: async () => {
@@ -441,15 +441,16 @@ const buildText = (l: Loading, kms: KmsPort) =>
         console.log("No Anthropic key is configured: the committed replies serve text completion.");
         return textFixture();
       }
-      return (await claudeText({ credentials })) ?? undefined;
+      return claudeText({ credentials });
     },
   });
 
 /**
  * Transcription for meeting capture (ADR 0009, section 4): none, the scripted fixture the demo
  * meeting plays, a device's own text, Speech-to-Text at the host, model, and region the profile
- * lists, or the agency's endpoint at the host it lists. One that cannot start is absent, and capture
- * says it is unavailable.
+ * lists, or the agency's endpoint at the host it lists. An endpoint that cannot describe its model
+ * is absent, and capture says it is unavailable; Speech-to-Text with no token at startup is built,
+ * and each session asks again (quality api C-5).
  */
 const buildTranscription = (l: Loading, kms: KmsPort) =>
   build<TranscriptionPort | undefined>("transcription", l.spec.adapters.transcription, {
@@ -469,10 +470,7 @@ const buildTranscription = (l: Loading, kms: KmsPort) =>
       const project = l.settings.GOOGLE_STT_PROJECT;
       if (!project) throw new Error("The google-stt adapter needs GOOGLE_STT_PROJECT.");
       const token = l.dev ? await kms.getSecret("google-stt-token").catch(() => "") : "";
-      return (
-        (await googleTranscription({ project, ...(token && { accessToken: token.trim() }) })) ??
-        undefined
-      );
+      return googleTranscription({ project, ...(token && { accessToken: token.trim() }) });
     },
     endpoint: async () => {
       const url = l.settings.SPEECH_ENDPOINT_URL;
