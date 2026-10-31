@@ -3198,7 +3198,7 @@ describe("vetoes and their override", () => {
     const offered = evaluate(s, now, actors.kim).actions.filter(
       (a) => a.requirementId === "budget",
     );
-    expect(offered.map((a) => a.command)).toEqual(["reassign"]);
+    expect(offered.map((a) => a.command)).toEqual(["reassign", "remind"]);
     // Named as standard, a requirement says nothing of its enforcement.
     const standard = withRequirement("budget", { enforcement: "standard" });
     expect(definitionSentences(standard, references).requirements.budget).not.toMatch(

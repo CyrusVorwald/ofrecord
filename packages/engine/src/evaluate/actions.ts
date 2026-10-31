@@ -3,13 +3,21 @@ import { isJudgement } from "@ofrecord/schemas/lists";
 import type { CommandInput } from "../commands/context.ts";
 import { refusals } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
-import { isActive, isDecidable, isHeld, isPending, isReopenable, isWorkable } from "../status.ts";
+import {
+  isActive,
+  isDecidable,
+  isHeld,
+  isPending,
+  isReopenable,
+  isWorkable,
+  noOneCanAct,
+} from "../status.ts";
 import { conditionHolds, provideOf } from "./conditions.ts";
 import { SUBMITTED } from "./decisions.ts";
 import { delegatorsOf } from "./delegations.ts";
 import { actorName, heldBy, requirementName, waitsFor } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
-import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
+import { type CaseAnalysis, type RequirementAnalysis, waitingOn } from "./requirements.ts";
 
 /** Permissions from docs/tenancy-and-authorization.md. */
 export const permissions = {
@@ -459,6 +467,28 @@ function claimActions(
   return [release ? { ...claim, release } : claim];
 }
 
+/**
+ * Why `actor` may not remind the people a Requirement waits on (wave 7, CL-3): it is not pending,
+ * the actor neither started the case nor manages assignments, or it waits on no one. What the
+ * command alone knows, whom the reminder reaches and when the last one went, is the command's.
+ */
+export function remindRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+): Refusal | null {
+  if (!isPending(a.status)) return refusals.notOpen(a.spec.name, "reminded", a.status);
+  if (state.submitterId !== actor.id && !actor.permissions.includes(permissions.manageAssignments))
+    return refusals.remindNotAllowed(actorName(state.names.actors, actor.id), a.spec.name);
+  if (noOneCanAct({ status: a.status, waitingOn: waitingOn(a) }))
+    return refusals.remindNoOne(a.spec.name);
+  return null;
+}
+
+/** The basis a reminder takes: managing assignments, else reading the case the Actor started. */
+export const remindAuthority = (actor: Actor): Authority =>
+  actor.permissions.includes(permissions.manageAssignments) ? "assignments.manage" : "project.read";
+
 /** What the Actor may do now on one active Requirement. */
 function requirementActions(
   a: RequirementAnalysis,
@@ -481,6 +511,8 @@ function requirementActions(
     out.push({ command: "add-evidence", requirementId: id });
   if (reassignRefusal(a, actor, state) === null)
     out.push({ command: "reassign", requirementId: id, authority: reassignAuthority(actor) });
+  if (remindRefusal(a, actor, state) === null)
+    out.push({ command: "remind", requirementId: id, authority: remindAuthority(actor) });
   if (overrideRefusal(a, actor, state, analysis) === null)
     out.push({ command: "override-veto", requirementId: id, authority: "override" });
   out.push(...claimActions(a, actor, state, analysis));

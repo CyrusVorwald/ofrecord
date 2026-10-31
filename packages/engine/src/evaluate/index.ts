@@ -29,14 +29,13 @@ import {
   stageExplanation,
   statusExplanation,
   triggerSentence,
-  waitingOn,
   whereItStands,
   whoDecides,
   whyRequired,
   whyYouMayAct,
 } from "./explain.ts";
 import { noOneInvitedSentence, uninvitedPartyOf } from "./names.ts";
-import { analyze, type CaseAnalysis, type RequirementAnalysis } from "./requirements.ts";
+import { analyze, type CaseAnalysis, type RequirementAnalysis, waitingOn } from "./requirements.ts";
 
 /**
  * One pure function over the Case state (docs/case-model.md, Evaluation). `actor` gives the actions

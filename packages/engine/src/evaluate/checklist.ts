@@ -3,9 +3,9 @@ import type { CaseState } from "../state.ts";
 import { isWorkable } from "../status.ts";
 import { capitalize, count, joinNames, theMilestone } from "../text.ts";
 import { barredRefusal } from "./actions.ts";
-import { dueSentenceOf, remaining, waitingOn } from "./explain.ts";
+import { dueSentenceOf, remaining } from "./explain.ts";
 import { actorName, milestoneName, requirementName, waitsFor } from "./names.ts";
-import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
+import { type CaseAnalysis, type RequirementAnalysis, waitingOn } from "./requirements.ts";
 
 /**
  * What must be true before a decision completes a Requirement, one line per condition it has, as

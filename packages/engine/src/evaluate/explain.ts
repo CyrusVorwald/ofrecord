@@ -56,7 +56,7 @@ import {
 } from "./names.ts";
 import type { Pause } from "./pauses.ts";
 import { policiesInForce } from "./policies.ts";
-import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
+import { type CaseAnalysis, type RequirementAnalysis, waitingOn } from "./requirements.ts";
 
 export const decisionRef = (d: Decision): DecisionRef => ({
   id: d.id,
@@ -255,13 +255,6 @@ export function remaining(a: RequirementAnalysis): RequirementEvaluation["remain
       : "";
   return { needed, decided, pending, sentence };
 }
-
-/**
- * Who is asked and may still decide: not holding a place already, as a delegate or as the Actor
- * acted for, and not barred by separation of duties, so no one is asked who would be refused.
- */
-export const waitingOn = (a: RequirementAnalysis): string[] =>
-  a.asked.filter((id) => !a.decisions.placed.has(id) && !a.barred.has(id));
 
 /**
  * How the people asked for one Requirement are joined, decided once for every surface by how many

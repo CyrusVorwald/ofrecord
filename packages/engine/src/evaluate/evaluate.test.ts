@@ -1403,6 +1403,19 @@ describe("evaluate", () => {
     );
   });
 
+  it("offers remind to whoever started the case and to a manager, never to another person", () => {
+    const s = caseWith({ submitterId: "ana", decisions: [decision(2, "documents", "ana")] });
+    const reminds = (actor: Actor) =>
+      evaluate(s, now, actor)
+        .actions.filter((a) => a.command === "remind")
+        .map((a) => [a.requirementId, a.authority]);
+    expect(reminds(actors.ana)).toContainEqual(["budget", "project.read"]);
+    expect(reminds(actors.kim)).toContainEqual(["budget", "assignments.manage"]);
+    expect(reminds(actors.sam)).toEqual([]);
+    // Never on a requirement that is done.
+    expect(reminds(actors.kim).map(([id]) => id)).not.toContain("documents");
+  });
+
   it("lists the actions an Actor may take", () => {
     const s = caseWith({ decisions: [decision(2, "documents", "ana")] });
     const sam = evaluate(s, now, actors.sam).actions;
