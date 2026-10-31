@@ -9,6 +9,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { operationTitle } from "../packages/schemas/src/operation-text.ts";
+import { operations } from "../packages/schemas/src/operations.ts";
 import { lintCopies } from "./lib/biome.ts";
 
 /** The files `rule` reports, from one run over `files`. */
@@ -418,6 +420,17 @@ describe("the internal words (interaction standard CP-1)", () => {
       w.endsWith("s?") ? [w.slice(0, -2), `${w.slice(0, -2)}s`] : [w],
     );
     assert.deepEqual([...expanded, ...labels].sort(), [...forms].sort());
+  });
+
+  it("titles every operation without a form the table lists, as people read the titles (final review S10)", () => {
+    const forms = rows().flatMap((r) => r.forms);
+    const said = Object.keys(operations)
+      .map((name) => [name, operationTitle(name)] as const)
+      .filter(([, title]) =>
+        // A title starts with its capital, so a form is matched in either case but "Take", a label's.
+        forms.some((form) => new RegExp(`\\b${form}\\b`, form === "Take" ? "" : "i").test(title)),
+      );
+    assert.deepEqual(said, []);
   });
 
   it("refuses every form the glossary's table lists, in copy, and passes what the table says instead", () => {

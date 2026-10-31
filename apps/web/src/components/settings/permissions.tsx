@@ -36,13 +36,13 @@ import {
   type Option,
   offeredSentence,
   offeredUpTo,
-  operationWords,
   type ProjectName,
   type RuleDraft,
   type RuleExample,
   ruleDraft,
   ruleInput,
   ruleLayerWords,
+  ruleOperationWords,
   ruleSentence,
   writeOperations,
 } from "@/lib/permissions";
@@ -666,7 +666,7 @@ function Examples({
   const opOptions = (current: string) =>
     (named.length ? [...new Set([...named, current])] : writeOperations().map((o) => o.value))
       .filter((o) => o !== "")
-      .map((o) => [o, operationWords(o)] as const);
+      .map((o) => [o, ruleOperationWords(o)] as const);
   const set = (i: number, change: Partial<RuleExample>) =>
     onChange(examples.map((e, at) => (at === i ? { ...e, ...change } : e)));
   return (
