@@ -1,5 +1,7 @@
+import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, within } from "storybook/test";
+import { Facts } from "@/components/facts";
 import { keys } from "@/lib/keys";
 import {
   attributeRow,
@@ -9,6 +11,7 @@ import {
   returnedAsks,
   storyCase,
 } from "@/testing/stories";
+import { useFactCells } from "./case-facts";
 import { ReturnedAsks } from "./returned-asks";
 
 const withAsks = (asked: ReturnType<typeof returnedAsks>) =>
@@ -155,15 +158,28 @@ const fieldAsked = (() => {
   };
 })();
 
+/** The asks above the step's facts, as the case page draws them. */
+function AsksAndFacts(args: { detail: CaseDetail; requirementId: string }) {
+  const { cells, bar } = useFactCells(args.detail);
+  return (
+    <div className="flex flex-col gap-4">
+      <ReturnedAsks {...args} />
+      <Facts facts={cells("requirement", args.detail.facts)} />
+      {bar("requirement")}
+    </div>
+  );
+}
+
 /**
- * An ask about a field offers "Change" and the field's name, which opens that fact in a layer on
- * the button, so the requester answers it where it is read and the asks under it stay still (wave
- * 7, CMP-2; final review S9). Vendor is the record's, so the field opens with the bar that saves
- * the record's changes together; Escape gives focus back to the button.
+ * An ask about a field offers "Change" and the field's name, which opens the value's own field
+ * where the value is shown, as pressing the value does (CT-1; wave 7, CMP-2; final review S9):
+ * nothing is inserted under the ask. Vendor is the record's, so the field opens with the bar that
+ * saves the record's changes together.
  */
 export const ChangeTheField: Story = {
   name: "Change the field",
   args: { detail: fieldAsked },
+  render: (args) => <AsksAndFacts {...args} />,
   parameters: {
     queries: [
       ...caseQueries(),
@@ -172,20 +188,14 @@ export const ChangeTheField: Story = {
     ],
   },
   play: async ({ canvas, userEvent }) => {
-    const change = await canvas.findByRole("button", { name: "Change Vendor" });
-    const asks = canvas.getAllByRole("listitem");
-    const last = asks[asks.length - 1] as HTMLElement;
-    const was = last.getBoundingClientRect();
-    await userEvent.click(change);
-    const form = await screen.findByRole("form", { name: "Edit Vendor" });
-    await waitFor(() => expect(form).toBeVisible());
+    const ask = canvas.getAllByRole("listitem")[0] as HTMLElement;
+    const was = ask.getBoundingClientRect();
+    await userEvent.click(await canvas.findByRole("button", { name: "Change Vendor" }));
+    const form = await canvas.findByRole("form", { name: "Edit Vendor" });
     await expect(within(form).getByRole("textbox", { name: /^Vendor/ })).toHaveValue("Northwind");
     await expect(
-      screen.getByText("Saving re-checks the open cases that use this record."),
+      canvas.getByText("Saving re-checks the open cases that use this record."),
     ).toBeVisible();
-    await expect(last.getBoundingClientRect()).toEqual(was);
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(form).not.toBeInTheDocument());
-    await waitFor(() => expect(change).toHaveFocus());
+    await expect(ask.getBoundingClientRect()).toEqual(was);
   },
 };

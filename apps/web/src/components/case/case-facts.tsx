@@ -37,7 +37,7 @@ const ASK_MS = 300;
 export type FactPlace = "heading" | "details" | "requirement";
 
 /** The id of a fact's button where it shows, which a closed field returns focus to. */
-const factId = (place: FactPlace, slug: string) => `fact-${place}-${slug}`;
+export const factId = (place: FactPlace, slug: string) => `fact-${place}-${slug}`;
 
 /** The case's fields by Attribute key, and which of them are its Record's. */
 type FactFields = {
@@ -200,49 +200,6 @@ function RecordBar({
       <SaveChanges edits={edits} rechecks={recordEdits.rechecks} />
       {edits.write.failed && edits.open.size === 0 && <ErrorMessage error={edits.write.failed} />}
     </>
-  );
-}
-
-/**
- * A fact's field opened from somewhere else, under a Return's ask: the case's own value as
- * `ChangeFact` changes it, its Record's as the facts do, with its own Save bar. `onClose` hears it
- * close, sent or left as it was.
- */
-export function FactField({
-  detail,
-  field,
-  focusId,
-  onClose,
-}: {
-  detail: CaseDetail;
-  field: ValueField;
-  /** Where focus returns once the field closes. */
-  focusId: string;
-  onClose: () => void;
-}) {
-  const facts = useFactFields(detail);
-  const { record, rechecks, edits } = useCaseRecordEdits(detail, facts, () => focusId);
-  // Opened once as it mounts; closed, saved or left, once it had shown.
-  const opened = useRef(false);
-  const shown = useRef(false);
-  const ofRecord = facts.onRecord.has(field.slug);
-  const isOpen = edits.open.has(field.slug);
-  useEffect(() => {
-    if (!ofRecord || opened.current) return;
-    opened.current = true;
-    edits.actions.open(field.slug);
-  }, [ofRecord, edits.actions, field.slug]);
-  useEffect(() => {
-    if (isOpen) shown.current = true;
-    else if (shown.current) onClose();
-  }, [isOpen, onClose]);
-  if (!ofRecord) return <ChangeFact detail={detail} field={field} onClose={onClose} />;
-  if (!isOpen) return null;
-  return (
-    <div className="flex flex-col gap-2">
-      <RecordValueEditor record={record} field={field} edits={edits} />
-      <SaveChanges edits={edits} rechecks={rechecks} />
-    </div>
   );
 }
 

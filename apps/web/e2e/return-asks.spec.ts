@@ -124,16 +124,21 @@ test("the requester answers a field's ask by changing the record's value in plac
   const { requester, requesting, mine } = await asRequester(browser, person, atApproval.caseId);
   const ask = mine.getByText("Still to do: Change Vendor.");
   await expect(ask).toBeVisible();
-  // The field opens in a layer on its button, so the ask and the button stay where they were
-  // (final review S9).
-  // Found while the layer it opens makes the page behind inert, as a phone's sheet does.
-  const change = mine.getByRole("button", { name: "Change Vendor", includeHidden: true });
+  // The step's checks are read after the page shows, their line above the asks (measured once in).
+  await expect(mine.getByText(/^What you submit is checked for/)).toBeVisible();
+  // The field opens where the value is shown, as pressing the value opens it, so nothing is
+  // inserted under the ask and the ask and the button stay where they were (final review S9).
+  const change = mine.getByRole("button", { name: "Change Vendor" });
   const [askWas, changeWas] = [await boxOf(ask), await boxOf(change)];
   await change.click();
   const form = mine.getByRole("form", { name: "Edit Vendor" });
   await expect(form).toBeVisible();
-  await expectInPlace(ask, askWas, "the ask, as its field opens");
-  await expectInPlace(change, changeWas, "Change Vendor, as its field opens");
+  // From 768 px the value shows beside the asks; on a phone the page is brought to the value,
+  // below, as a link to it would, and its field is in view.
+  if ((mine.viewportSize()?.width ?? 0) >= 768) {
+    await expectInPlace(ask, askWas, "the ask, as its field opens");
+    await expectInPlace(change, changeWas, "Change Vendor, as its field opens");
+  } else await expect(form).toBeInViewport();
   const field = form.getByRole("textbox", { name: /^Vendor/ });
   await expect(field).toBeFocused();
   await field.fill(`Contoso ${atApproval.run}`);
