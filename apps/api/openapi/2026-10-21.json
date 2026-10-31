@@ -24859,6 +24859,9 @@
       }
     ],
     "x-ofrecord-snapshot": {
+      "hand_edits": [
+        "quality sweep engine E-5 (2026-10-31): a finding's code lists the open enum of finding codes, edited by hand at that one field, since --update would call it a break; every code counts from this version, as the field always served any of them"
+      ],
       "allowed_breaking": {
         "changes": [
           "request-property-max-properties-set",
