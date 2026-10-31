@@ -25,7 +25,9 @@ export default defineConfig({
   // The runner owns the server it tests: started here and stopped after, never one already
   // listening, so a server left on the port fails the run instead of being tested.
   webServer: {
-    command: "node src/main.ts",
+    // A slot's own <db>_e2e is made again first, migrated and seeded, so each run starts from a
+    // known state (apps/api/src/e2e-database.ts); CI's database is left as its steps made it.
+    command: "node src/e2e-database.ts && node src/main.ts",
     cwd: "../api",
     // No Anthropic key, whatever .env holds: the committed replies serve the assistant, so the
     // tests are deterministic and call out to no one (ADR 0009, section 2).
