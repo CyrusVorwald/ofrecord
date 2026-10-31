@@ -53,89 +53,154 @@ type IdentityExternal = (typeof adapterNames.identity_external)[number];
 type AuditFilings = (typeof adapterNames.audit_filings)[number];
 type Transcription = (typeof adapterNames.transcription)[number];
 
+/** What one deployment shape allows and defaults to: one row of `shapes`. */
+interface ShapeRule {
+  /** The typed-decision adapters it may select (docs/deployment-profiles.md, Checks per shape). */
+  model_decisions: readonly ModelDecisions[];
+  /** The text completion adapters, in SaaS only under a provider's signed terms (ADR 0009, section 1). */
+  model_text: readonly ModelText[];
+  /** `checks_ceiling` when the file leaves it out. */
+  checks_ceiling: ChecksCeiling;
+  /** What an Organization with no ceiling of its own is at; a deployment the customer runs opts in. */
+  organization_default: "profile" | "off";
+  /**
+   * Whether MCP is served when the file says nothing (MCP per shape), and whether clients may name
+   * themselves by a metadata document OfRecord reads, an outbound call a boundary does not make.
+   */
+  mcp: boolean;
+  /**
+   * Where a webhook or a callback may send (ADR 0014, section 2; Webhooks per shape): local
+   * receivers too, over http; any public host over https, never a private or reserved address; or
+   * only the hosts `allowed_services.webhooks` lists, inside the agency's network or out, over https.
+   */
+  webhooks: "local" | "public" | "listed";
+  /** External Participants' links when the file leaves `identity_external` out (2): off where an approving agency must turn them on. */
+  identity_external: IdentityExternal;
+  /** The audit filings adapters it may select: a boundary calls nothing outside it, so a file or nothing (docs/public-records-plan.md). */
+  audit_filings: readonly AuditFilings[];
+  /**
+   * The transcription adapters it may select: SaaS relays to Speech-to-Text or takes a device's
+   * text; a boundary takes a device's text, its agency's own endpoint, or Speech-to-Text only once
+   * the agency's authorization lists it, which the profile then lists too (question 38).
+   */
+  transcription: readonly Transcription[];
+  /**
+   * A shape the customer runs inside its own boundary: a chat platform reaches it only by a path
+   * the agency authorized, and it calls no public Google service.
+   */
+  boundary: boolean;
+  /** The local fakes (Teams, Slack, Graph, the context fixture) the dev profile serves itself. */
+  local_fakes: boolean;
+  /** Where Slack may be: any host, GovSlack alone (FedRAMP High, Impact Level 4), or none (IL5). */
+  slack: "any" | "govslack" | "none";
+  /** Self-serve sign-up where `organization_mode` is `multi-tree` (Self-serve sign-up per shape). */
+  sign_up: boolean;
+  /** Runs behind a proxy, so sign-up's limit per address needs `OFRECORD_PROXY_HOPS`. */
+  behind_proxy: boolean;
+  /** The Teams app's registration serves many tenants, so Graph is asked with no home tenant. */
+  many_tenants: boolean;
+  /** An Organization claims its Microsoft tenant by its administrator's consent (static review SB-1). */
+  tenant_consent: boolean;
+  /** Meeting capture where an Organization sets none (wave 6): a transcript, or off until turned on. */
+  meeting_capture: "transcript" | "off";
+  /** Whether people may connect a calendar where the Organization sets nothing. */
+  calendar_reading: boolean;
+  /** Whether a meeting platform may tell it a transcript is ready; a boundary takes nothing inbound and asks after the meeting ends (ADR 0005). */
+  platform_notifications: boolean;
+}
+
+/** The rows the dev and SaaS shapes share apart from their adapters, defaults, and fakes. */
+const hosted = {
+  boundary: false,
+  slack: "any",
+  sign_up: true,
+  tenant_consent: true,
+  meeting_capture: "transcript",
+  calendar_reading: true,
+  platform_notifications: true,
+} as const;
+
+/** The rows every boundary shape shares. */
+const inBoundary = {
+  model_decisions: ["endpoint", "none"],
+  model_text: ["endpoint", "none"],
+  organization_default: "off",
+  mcp: false,
+  webhooks: "listed",
+  audit_filings: ["file", "none"],
+  transcription: ["device", "endpoint", "google-stt", "none"],
+  boundary: true,
+  local_fakes: false,
+  sign_up: false,
+  behind_proxy: false,
+  many_tenants: false,
+  tenant_consent: false,
+  meeting_capture: "off",
+  calendar_reading: false,
+  platform_notifications: false,
+} as const;
+
 /**
- * Per shape: the typed-decision and text completion adapters a profile may select (text completion
- * in SaaS only under a provider's signed terms, ADR 0009, section 1), its `checks_ceiling` when the file
- * leaves it out, and what an Organization with no ceiling of its own is at. A deployment the
- * customer runs opts in. docs/deployment-profiles.md, Checks per shape, is this table.
+ * What differs between deployment shapes, in one place: each row is what the shape allows and what
+ * it defaults to. docs/deployment-profiles.md prints its per-shape tables from these rows (Checks,
+ * Self-serve sign-up, MCP, Webhooks per shape).
  */
 export const shapes = {
   dev: {
+    ...hosted,
     model_decisions: ["fixture", "endpoint", "jev", "claude", "none"],
     model_text: ["fixture", "claude", "endpoint", "none"],
     checks_ceiling: "decide",
     organization_default: "profile",
     mcp: true,
+    webhooks: "local",
+    identity_external: "magic-link",
+    audit_filings: adapterNames.audit_filings,
+    transcription: adapterNames.transcription,
+    local_fakes: true,
+    behind_proxy: false,
+    many_tenants: false,
   },
   saas: {
+    ...hosted,
     model_decisions: ["jev", "claude", "none"],
     model_text: ["claude", "none"],
     checks_ceiling: "require",
     organization_default: "profile",
     mcp: true,
+    webhooks: "public",
+    identity_external: "magic-link",
+    audit_filings: ["fac", "file", "none"],
+    transcription: ["google-stt", "device", "none"],
+    local_fakes: false,
+    behind_proxy: true,
+    many_tenants: true,
   },
   "state-local": {
-    model_decisions: ["endpoint", "none"],
-    model_text: ["endpoint", "none"],
+    ...inBoundary,
     checks_ceiling: "advise",
-    organization_default: "off",
-    mcp: false,
+    identity_external: "magic-link",
+    slack: "any",
   },
   "federal-civilian": {
-    model_decisions: ["endpoint", "none"],
-    model_text: ["endpoint", "none"],
+    ...inBoundary,
     checks_ceiling: "require",
-    organization_default: "off",
-    mcp: false,
+    identity_external: "none",
+    slack: "govslack",
   },
-  il5: {
-    model_decisions: ["endpoint", "none"],
-    model_text: ["endpoint", "none"],
-    checks_ceiling: "off",
-    organization_default: "off",
-    mcp: false,
-  },
-} as const satisfies Record<
-  string,
-  {
-    model_decisions: readonly ModelDecisions[];
-    model_text: readonly ModelText[];
-    checks_ceiling: ChecksCeiling;
-    organization_default: "profile" | "off";
-    /**
-     * Whether MCP is served when the file says nothing (docs/deployment-profiles.md, MCP per
-     * shape), and whether clients may name themselves by a metadata document OfRecord reads, an
-     * outbound call a boundary does not make.
-     */
-    mcp: boolean;
-  }
->;
+  il5: { ...inBoundary, checks_ceiling: "off", identity_external: "none", slack: "none" },
+} as const satisfies Record<string, ShapeRule>;
 type Shape = keyof typeof shapes;
 
-/**
- * Per shape, where a webhook or a callback may send (ADR 0014, section 2; docs/deployment-profiles.md,
- * Webhooks per shape): dev, local receivers too, over http; SaaS, any public host over https,
- * never a private or reserved address; a boundary, only the hosts `allowed_services.webhooks`
- * lists, inside the agency's network or out, over https.
- */
-const webhookShapes: Record<Shape, "local" | "public" | "listed"> = {
-  dev: "local",
-  saas: "public",
-  "state-local": "listed",
-  "federal-civilian": "listed",
-  il5: "listed",
-};
+/** A file's shape's row. */
+export const shapeOf = (spec: Pick<ProfileFile, "shape">): ShapeRule => shapes[spec.shape];
 
-/**
- * Meeting capture where an Organization sets none (wave 6; DECISIONS.md, ADR 0018 group): a
- * transcript in dev and SaaS, off in every boundary shape until an administrator turns it on.
- */
-export const meetingCaptureDefault = (spec: ProfileFile): "off" | "transcript" =>
-  spec.shape === "dev" || spec.shape === "saas" ? "transcript" : "off";
+/** Meeting capture where an Organization sets none (wave 6; DECISIONS.md, ADR 0018 group). */
+export const meetingCaptureDefault = (spec: ProfileFile) => shapeOf(spec).meeting_capture;
 
 /** The destinations a profile's webhooks and callbacks may reach. */
 export function webhookDestinations(spec: ProfileFile) {
-  const kind = webhookShapes[spec.shape];
+  const kind = shapeOf(spec).webhooks;
   if (kind === "local") return { hosts: null, private_addresses: true, http: true };
   if (kind === "public") return { hosts: null, private_addresses: false, http: false };
   return {
@@ -144,44 +209,6 @@ export function webhookDestinations(spec: ProfileFile) {
     http: false,
   };
 }
-
-/**
- * Per shape, External Participants' links when the file leaves `identity_external` out (2;
- * docs/deployment-profiles.md): off where an approving agency must turn them on.
- */
-const identityExternalShapes: Record<Shape, IdentityExternal> = {
-  dev: "magic-link",
-  saas: "magic-link",
-  "state-local": "magic-link",
-  "federal-civilian": "none",
-  il5: "none",
-};
-
-/**
- * Per shape, the audit filings adapters a profile may select: a boundary calls nothing outside it,
- * so it reads a file or nothing (docs/public-records-plan.md, The adapters).
- */
-const auditFilingsShapes: Record<Shape, readonly AuditFilings[]> = {
-  dev: adapterNames.audit_filings,
-  saas: ["fac", "file", "none"],
-  "state-local": ["file", "none"],
-  "federal-civilian": ["file", "none"],
-  il5: ["file", "none"],
-};
-
-/**
- * Per shape, the transcription adapters a profile may select (docs/deployment-profiles.md, Ports and
- * adapters): SaaS relays to Speech-to-Text or takes a device's text; a boundary takes a device's
- * text, its agency's own endpoint, or Speech-to-Text only once the agency's authorization lists it,
- * which the profile then lists too (question 38).
- */
-const transcriptionShapes: Record<Shape, readonly Transcription[]> = {
-  dev: adapterNames.transcription,
-  saas: ["google-stt", "device", "none"],
-  "state-local": ["device", "endpoint", "google-stt", "none"],
-  "federal-civilian": ["device", "endpoint", "google-stt", "none"],
-  il5: ["device", "endpoint", "google-stt", "none"],
-};
 
 /** The adapters that call a provider the profile must list (ADR 0009, ADR 0010), and their ports. */
 const listed: readonly string[] = ["jev", "claude", "fac"];
@@ -376,14 +403,8 @@ const profileFileSchema = z
         timestamps: z.array(timestampService).max(1).default([]),
         transcription: z.array(speechService).max(1).default([]),
       })
-      .default({
-        model_decisions: [],
-        model_text: [],
-        audit_filings: [],
-        webhooks: [],
-        timestamps: [],
-        transcription: [],
-      }),
+      // Parsed from nothing, so each list takes its own default (C-15).
+      .prefault({}),
   })
   .superRefine((file, ctx) => {
     const refuse = (path: (string | number)[], message: string) =>
@@ -403,7 +424,7 @@ const profileFileSchema = z
     const allowances = {
       model_decisions: shapes[file.shape].model_decisions,
       model_text: shapes[file.shape].model_text,
-      audit_filings: auditFilingsShapes[file.shape],
+      audit_filings: shapes[file.shape].audit_filings,
     };
     for (const [port, allowed] of Object.entries(allowances) as [Listing, readonly string[]][]) {
       const selected = file.adapters[port];
@@ -430,9 +451,6 @@ const profileFileSchema = z
 
 export type ProfileFile = z.infer<typeof profileFileSchema>;
 
-/** Shapes a customer runs, where a chat platform reaches OfRecord only by a path the agency authorized. */
-const boundaryShapes: readonly Shape[] = ["state-local", "federal-civilian", "il5"];
-
 type ChatPlace = {
   inbound_authorized: boolean;
   cloud?: string;
@@ -446,7 +464,7 @@ type ChatPlace = {
  * Teams' inbound path gets, since Teams then cannot reach it.
  */
 export const teamsSurface = (shape: Shape, place: ChatPlace): "bot" | "tab" =>
-  place.surface ?? (boundaryShapes.includes(shape) && !place.inbound_authorized ? "tab" : "bot");
+  place.surface ?? (shapes[shape].boundary && !place.inbound_authorized ? "tab" : "bot");
 type Problem = [(string | number)[], string];
 
 /** The place a platform's block names, as its fake reads it: `cloud` for Teams, `host` for Slack. */
@@ -457,15 +475,16 @@ const placeOf = (place: ChatPlace) => place.cloud ?? place.host;
  * so a federal boundary uses it, and an IL5 boundary has no Slack at all.
  */
 function slackHostProblem(shape: Shape, host: string | undefined): Problem | undefined {
-  if (shape === "il5")
+  const slack = shapes[shape].slack;
+  if (slack === "none")
     return [
       ["adapters", "chat"],
-      "is an il5 profile: GovSlack is authorized to Impact Level 4, so it has no Slack.",
+      `is an ${shape} profile: GovSlack is authorized to Impact Level 4, so it has no Slack.`,
     ];
-  if (shape === "federal-civilian" && host !== "slack-gov.com")
+  if (slack === "govslack" && host !== "slack-gov.com")
     return [
       ["chat", "slack", "host"],
-      "is a federal-civilian profile, which uses GovSlack, slack-gov.com.",
+      `is a ${shape} profile, which uses GovSlack, slack-gov.com.`,
     ];
   return undefined;
 }
@@ -482,13 +501,13 @@ function platformProblems(
 ): Problem[] {
   const name = platform === "teams" ? "Teams" : "Slack";
   if (!place) return [[["chat", platform], `selects ${platform} but names where ${name} is.`]];
-  if (placeOf(place) === "local" && shape !== "dev")
+  if (placeOf(place) === "local" && !shapes[shape].local_fakes)
     return [[["chat", platform], `uses the local fake ${name}, which only the dev profile may.`]];
   const host = platform === "slack" ? slackHostProblem(shape, place.host) : undefined;
   if (host) return [host];
   // A tab takes nothing inbound, so it needs no authorization.
   if (platform === "teams" && teamsSurface(shape, place) === "tab") return [];
-  if (boundaryShapes.includes(shape) && !place.inbound_authorized)
+  if (shapes[shape].boundary && !place.inbound_authorized)
     return [
       [
         ["chat", platform, "inbound_authorized"],
@@ -534,7 +553,7 @@ function contextProblems(file: {
   chat: { teams?: ChatPlace | undefined };
 }): [(string | number)[], string][] {
   const out: [(string | number)[], string][] = [];
-  if (file.shape !== "dev" && file.adapters.context_sources.includes("fixture"))
+  if (!shapes[file.shape].local_fakes && file.adapters.context_sources.includes("fixture"))
     out.push([["adapters", "context_sources"], "names fixture, which only the dev shape serves."]);
   const wants =
     file.adapters.context_sources.some((s) => s === "outlook" || s === "teams") ||
@@ -550,7 +569,7 @@ function contextProblems(file: {
   const teams = file.meeting_platforms.teams ?? file.chat.teams;
   if (!teams)
     out.push([["adapters", "context_sources"], "reads Microsoft 365 but names no Teams cloud."]);
-  else if (teams.cloud === "local" && file.shape !== "dev")
+  else if (teams.cloud === "local" && !shapes[file.shape].local_fakes)
     out.push([
       ["adapters", "context_sources"],
       "uses the local fake Graph, which only the dev profile may.",
@@ -576,12 +595,12 @@ function meetingPlatformProblems(file: {
     file.adapters.calendars.includes("microsoft");
   if (needsTeams && !teams)
     out.push([["meeting_platforms", "teams"], "selects Teams meetings but names no cloud."]);
-  if (teams?.cloud === "local" && file.shape !== "dev" && needsTeams)
+  if (teams?.cloud === "local" && !shapes[file.shape].local_fakes && needsTeams)
     out.push([
       ["meeting_platforms", "teams"],
       "uses the local fake Teams, which only the dev profile may.",
     ]);
-  if (file.adapters.calendars.includes("google") && boundaryShapes.includes(file.shape))
+  if (file.adapters.calendars.includes("google") && shapes[file.shape].boundary)
     out.push([
       ["adapters", "calendars"],
       `is a ${file.shape} profile, which calls no public Google service; connect Outlook calendars through Graph instead.`,
@@ -589,16 +608,11 @@ function meetingPlatformProblems(file: {
   return out;
 }
 
-/** Whether people may connect a calendar where the Organization sets nothing: dev and SaaS. */
-export const calendarReadingDefault = (spec: ProfileFile) =>
-  spec.shape === "dev" || spec.shape === "saas";
+/** Whether people may connect a calendar where the Organization sets nothing. */
+export const calendarReadingDefault = (spec: ProfileFile) => shapeOf(spec).calendar_reading;
 
-/**
- * Whether a meeting platform may tell the deployment a transcript is ready: dev and SaaS. A
- * boundary takes nothing inbound and asks after the meeting ends (ADR 0005).
- */
-export const platformNotifications = (spec: ProfileFile) =>
-  spec.shape === "dev" || spec.shape === "saas";
+/** Whether a meeting platform may tell the deployment a transcript is ready (ADR 0005). */
+export const platformNotifications = (spec: ProfileFile) => shapeOf(spec).platform_notifications;
 
 /**
  * Refuses a provider call the profile does not list: one entry must name the adapter, host, model,
@@ -626,7 +640,7 @@ function transcriptionProblems(file: {
   allowed_services: { transcription: SpeechService[] };
 }): Problem[] {
   const selected = file.adapters.transcription;
-  const allowed = transcriptionShapes[file.shape];
+  const allowed: readonly Transcription[] = shapes[file.shape].transcription;
   const [entry] = file.allowed_services.transcription;
   if (!allowed.includes(selected))
     return [
@@ -685,7 +699,7 @@ export function allowedRegistryService(spec: ProfileFile, used: z.infer<typeof r
  * `identity_external`, or its shape's when it leaves it out.
  */
 export const participantLinks = (spec: ProfileFile): boolean =>
-  (spec.adapters.identity_external ?? identityExternalShapes[spec.shape]) === "magic-link";
+  (spec.adapters.identity_external ?? shapeOf(spec).identity_external) === "magic-link";
 
 /** Parses a profile file, naming the file, the field, and the allowed values on failure. */
 export function parseProfileFile(text: string, fileName: string): ProfileFile {

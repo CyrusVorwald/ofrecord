@@ -68,7 +68,7 @@ import {
   parseProfileFile,
   participantLinks,
   platformNotifications,
-  shapes,
+  shapeOf,
   teamsSurface,
   timestampAnchors,
   timestampAuthority,
@@ -342,7 +342,7 @@ async function microsoftContextOptions(l: Loading, kms: KmsPort) {
     appId,
     appSecret: await kms.getSecret("teams-app-secret"),
     clock: l.clock,
-    ...(l.spec.shape === "saas" ? {} : { homeTenant: tenantId }),
+    ...(shapeOf(l.spec).many_tenants ? {} : { homeTenant: tenantId }),
   };
 }
 
@@ -569,7 +569,7 @@ async function buildMeetingPlatforms(l: Loading, kms: KmsPort) {
   if (!(place && (wantsTeams || wantsOutlook))) return {};
   const { cloud, appId, tenantId } = teamsRegistration(l, place.cloud);
   const appSecret = await kms.getSecret("teams-app-secret");
-  const shared = l.spec.shape === "saas";
+  const shared = shapeOf(l.spec).many_tenants;
   return {
     ...(wantsTeams && {
       teams: graphMeetings({
@@ -598,7 +598,7 @@ async function buildMicrosoftTenant(l: Loading, kms: KmsPort) {
     l.spec.adapters.calendars.includes("microsoft") ||
     l.spec.adapters.context_sources.some((s) => s === "outlook" || s === "teams") ||
     l.spec.adapters.context_search.includes("microsoft");
-  if (!(place && microsoftApps && (l.spec.shape === "saas" || l.dev))) return undefined;
+  if (!(place && microsoftApps && shapeOf(l.spec).tenant_consent)) return undefined;
   const { cloud, appId } = teamsRegistration(l, place.cloud);
   const appSecret = await kms.getSecret("teams-app-secret");
   return microsoftTenantConsent({ cloud, appId, appSecret, clock: l.clock });
@@ -763,7 +763,7 @@ function checkSettings(l: Loading): void {
   // Behind a proxy every socket peer is the proxy, so sign-up's limit per address would be one for
   // everyone; SaaS runs behind one, so it must say how many entries its proxies append.
   if (
-    l.spec.shape === "saas" &&
+    shapeOf(l.spec).behind_proxy &&
     signUpOffered(l.spec) &&
     l.settings.OFRECORD_PROXY_HOPS === undefined
   )
@@ -772,9 +772,9 @@ function checkSettings(l: Loading): void {
     );
 }
 
-/** Self-serve sign-up is offered in the dev and SaaS shapes of many trees, nowhere else (DECISIONS.md). */
+/** Self-serve sign-up is offered where the shape offers it, in many trees, nowhere else (DECISIONS.md). */
 const signUpOffered = (spec: Pick<ProfileFile, "shape" | "organization_mode">) =>
-  (spec.shape === "dev" || spec.shape === "saas") && spec.organization_mode === "multi-tree";
+  shapeOf(spec).sign_up && spec.organization_mode === "multi-tree";
 
 /** What sign-up reads of the profile and the environment. */
 const signUpOf = (l: Loading): Profile["signUp"] => ({
@@ -857,7 +857,7 @@ export async function loadProfile({
     // verify the domains an Organization lets people join by (owner, 22 October).
     domainRecords: systemDomainRecords(),
   };
-  const shape = shapes[spec.shape];
+  const shape = shapeOf(spec);
   const signUp = signUpOf(l);
   return {
     name: spec.profile,
