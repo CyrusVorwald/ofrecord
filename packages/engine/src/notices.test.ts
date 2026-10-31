@@ -180,7 +180,7 @@ describe("how notices are worded", () => {
       "1,204 earlier comments are not shown.",
       "Add what is still needed: Quote.",
       "Add what is still needed: Quote and Justification.",
-      `${name.actor} returned Case 12 to you from a requirement no longer on the case.`,
+      `${name.actor} returned Case 12 to you from a step no longer on the case.`,
       `${name.requirement} is open again.`,
     ]);
     expectWritten(sentences, [...sampleNames, "OfRecord"]);
@@ -264,7 +264,7 @@ describe("how notices are worded", () => {
       `${by} replied to your comment: Done.`,
       `${by} commented.`,
       `${by} chose Approve on ${name.requirement}.`,
-      "Someone chose an outcome on a requirement.",
+      "Someone chose an outcome on a step.",
       "OfRecord could not track the deadline for Budget review.",
       "Checks are now allowed up to decide.",
       `Now matches ${name.other}.`,

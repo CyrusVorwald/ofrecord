@@ -474,7 +474,7 @@ const away = (settingInForce: StoredRun["settingInForce"]) =>
 /** A run of each result, each reason it could not run, and each way past it. */
 export const runSamples: StoredRun[] = [
   stored(),
-  stored({ advice: "Attach the signed quote." }),
+  stored({ advice: "Add the signed quote." }),
   stored({ steering: true, cut: true }),
   stored({ steering: true, document: undefined }),
   stored({ compared: { ...compared, outcome: false } }),

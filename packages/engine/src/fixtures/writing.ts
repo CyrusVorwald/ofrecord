@@ -11,7 +11,8 @@ import { policies } from "./state.ts";
  */
 const nouns = [
   "Cases?",
-  "Requirements?",
+  // The model's word for a step, in any case, is an internal word below.
+  "Steps?",
   "Stages?",
   "Milestones?",
   "Records?",
@@ -35,6 +36,14 @@ const nouns = [
 ];
 const capitalNoun = new RegExp(`\\b(?:${[...nouns, "Someone"].join("|")})\\b`, "g");
 
+/**
+ * The model's words a person never reads (docs/glossary.md, Internal words; interaction standard
+ * CP-1), as `tools/biome/internal-words.grit` refuses them in the source's literals: held here too
+ * for the sentences the engine composes around names.
+ */
+const internalWord =
+  /\b(?:requirements?|rationale|attach(?:es|ed|ing)?|bind evidence|binding evidence|evidence binding|log in|magic link|past due|pools?|unsent (?:words|text)|case evaluation|its evaluation|claim (?:assignment|it|this)|decision table)\b/i;
+
 /** What a sentence breaks, once the names in it are set aside. */
 export function breaches(sentence: string, names: readonly string[]): string[] {
   const out: string[] = [];
@@ -50,6 +59,8 @@ export function breaches(sentence: string, names: readonly string[]): string[] {
   if (/["“”‘]|(^|[\s(])'|'($|[\s.,;:)])/.test(text)) out.push("quotation mark");
   if (!sentence.trim().endsWith(".")) out.push("no full stop");
   if (sentence.includes("—")) out.push("em-dash");
+  const internal = text.match(internalWord);
+  if (internal) out.push(`internal word "${internal[0]}"`);
   if (/(^|[.!?]\s+)[a-z]/.test(text)) out.push("lowercase opening");
   if (/\b(?!sign-in\b|for-profit\b)[a-z]+(?:-[a-z0-9]+)+\b/.test(text)) out.push("raw id");
   return out;
