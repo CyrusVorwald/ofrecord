@@ -1,7 +1,8 @@
-import type { ProcessDefinition, Refusal } from "@ofrecord/schemas";
+import type { ProcessDefinition, Refusal, Requirement } from "@ofrecord/schemas";
 import type { WorkingCalendar } from "../calendar.ts";
 import { type CommandInput, run } from "../commands/run.ts";
 import { HOUR_MS } from "../dates.ts";
+import { conditionId, provideOf, verifyOf } from "../evaluate/conditions.ts";
 import type { HistorySentenceEntry } from "../history-sentence.ts";
 import type {
   Actor,
@@ -70,6 +71,38 @@ export function caseWith(
     names,
     lastSequence: 1,
     ...patch,
+  };
+}
+
+/**
+ * Who may act on each Requirement of `definition`, by `holders` of an assignment policy: each
+ * Requirement and each first Condition an Outcome may set eligible to its policy's people, each
+ * discretionary one plannable by its Roles' holders, and each escalation's people named.
+ */
+export function staffedBy(
+  definition: ProcessDefinition,
+  holders: (policy: Requirement["assignment"]) => string[],
+): Pick<CaseState, "eligibility" | "plannable" | "escalationEligibility"> {
+  const each = (f: (r: Requirement) => string[]) =>
+    Object.fromEntries(definition.requirements.map((r) => [r.id, f(r)]));
+  return {
+    eligibility: {
+      ...each((r) => holders(r.assignment)),
+      ...Object.fromEntries(
+        definition.requirements.flatMap((r) =>
+          (r.outcomes ?? []).flatMap(({ condition: c }) =>
+            c
+              ? [
+                  [provideOf(conditionId(r.id, 1)), holders(c.owner)],
+                  [verifyOf(conditionId(r.id, 1)), holders(c.verifier)],
+                ]
+              : [],
+          ),
+        ),
+      ),
+    },
+    plannable: each((r) => (r.plannableBy ?? []).flatMap((role) => holders({ role }))),
+    escalationEligibility: each((r) => (r.escalation ? holders(r.escalation.to) : [])),
   };
 }
 
