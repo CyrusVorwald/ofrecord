@@ -1,4 +1,4 @@
-import { canonical } from "@ofrecord/engine";
+import { canonical, coverageNote, replaySentence, rowNoun } from "@ofrecord/engine";
 import type {
   getInsight,
   getQueryRun,
@@ -7,6 +7,7 @@ import type {
   replayQueryRun,
 } from "@ofrecord/schemas/contracts/insights";
 import type { getProcessHealth } from "@ofrecord/schemas/contracts/processes";
+import { CHOOSE_A_STAGE, measures } from "@ofrecord/schemas/insights";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
@@ -215,10 +216,10 @@ describe.skipIf(!hasDatabase())("insights", () => {
     expect(lately.points.map((p) => p.value).sort()).toEqual([80, 90]);
     const never = await read("admin", at({ measure: "time_in_stage", stages: ["no-such-stage"] }));
     expect(never.total).toBe(0);
-    expect(never.note).toBe("None of these cases was in the stages chosen.");
+    expect(never.note).toBe(measures.time_in_stage.empty);
     await expect(read("admin", at({ measure: "time_in_stage" }))).rejects.toMatchObject({
       status: 400,
-      message: "Choose at least one stage.",
+      message: CHOOSE_A_STAGE,
     });
   });
 
@@ -243,9 +244,7 @@ describe.skipIf(!hasDatabase())("insights", () => {
       }),
     );
     expect(budget.total).toBe(0);
-    expect(budget.note).toBe(
-      "No person has decided a review or an approval on these cases, so there is no time to decide.",
-    );
+    expect(budget.note).toBe(measures.time_to_decide.empty);
   });
 
   it("buckets a date slice and draws a burn-up in weeks", async () => {
@@ -276,9 +275,18 @@ describe.skipIf(!hasDatabase())("insights", () => {
 
   it("counts only a requester's own cases and says so", async () => {
     const own = await read("requester", { measure: "cases", slice: "none" });
-    expect(own.coverage.note).toContain("Only your own cases are counted.");
+    // The note is the engine's from the coverage's count and instant, and says when only the
+    // reader's own cases are counted.
+    const noteOf = (c: { counted: number; as_of: string | null }, own: boolean) =>
+      coverageNote({
+        subject: "cases",
+        counted: c.counted,
+        asOf: c.as_of === null ? null : new Date(c.as_of),
+        own,
+      });
+    expect(own.coverage.note).toBe(noteOf(own.coverage, true));
     const all = await read("admin", { measure: "cases", slice: "none" });
-    expect(all.coverage.note).not.toContain("Only your own");
+    expect(all.coverage.note).toBe(noteOf(all.coverage, false));
     expect(own.query_hash).not.toBe(all.query_hash);
   });
 
@@ -337,7 +345,11 @@ describe.skipIf(!hasDatabase())("insights", () => {
     expect(replayed).toMatchObject({
       same_rows: true,
       same_numbers: true,
-      sentence: "Replayed: same 2 decisions, same numbers.",
+      sentence: replaySentence(
+        { added: [], unreadable: [], no_longer_match: [], same_numbers: true },
+        2,
+        rowNoun("decisions"),
+      ),
       run: { replays_run_id: kept.id },
     });
     await expect(

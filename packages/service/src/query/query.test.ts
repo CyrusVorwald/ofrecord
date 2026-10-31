@@ -1,4 +1,5 @@
 import { allOf, type QueryFilter } from "@ofrecord/schemas/query";
+import { filterRefusal } from "@ofrecord/schemas/query-check";
 import { type MatchContext, matches, type QueryRow } from "@ofrecord/schemas/query-match";
 import { sql } from "drizzle-orm";
 import fc from "fast-check";
@@ -119,16 +120,18 @@ describe.skipIf(!hasDatabase())("the case query", () => {
         (e: unknown) =>
           isServiceError(e, "invalid") ? { message: e.message, issues: e.details.issues } : e,
       );
+    // The sentences are the shared filter check's, which its own test pins; here, the check's own
+    // answer, at its path.
+    const catalog = await h.sql("admin", (tx) =>
+      queryCatalog({ tx } as unknown as OperationContext, { projectId }),
+    );
+    const owner = (filter: QueryFilter, asOf: boolean) =>
+      filterRefusal(filter, { subject: "cases", fieldOf: catalog.fieldOf, asOf })?.message;
+    const contains = owner({ field: "attribute:amount", op: "contains", value: "1" }, false);
+    expect(contains).toBeDefined();
     expect(await refused({ field: "attribute:amount", op: "contains", value: "1" })).toEqual({
-      message:
-        "Amount cannot use contains; choose is, is not, less than, more than, between, is empty, or is not empty.",
-      issues: [
-        {
-          path: ["filter"],
-          message:
-            "Amount cannot use contains; choose is, is not, less than, more than, between, is empty, or is not empty.",
-        },
-      ],
+      message: contains,
+      issues: [{ path: ["filter"], message: contains }],
     });
     expect(
       await refused({
@@ -138,14 +141,15 @@ describe.skipIf(!hasDatabase())("the case query", () => {
         ],
       }),
     ).toMatchObject({
-      message: "No field is called attribute:budget_code.",
       issues: [{ path: ["filter", "and", 1] }],
     });
+    const nowOnly = owner({ field: "delivery_failed", op: "is", value: true }, true);
+    expect(nowOnly).toBeDefined();
     expect(
       await list({ delivery_failed: true, as_of: new Date().toISOString() }).catch(
         (e: Error) => e.message,
       ),
-    ).toBe("Delivery failed is known only now; clear the as of time or this filter.");
+    ).toBe(nowOnly);
   });
 
   it("reads the list as of an instant: values, state, and the Cases that existed then, with its coverage", async () => {

@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { organizationOnlyText } from "@ofrecord/schemas/permission-text";
 import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -308,7 +309,7 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
     await fails(
       h.run("change-role", "admin", { role_grant_id: viewer.id, role_id: roles.Admin }),
       "invalid",
-      "Admin is granted across the organization.",
+      organizationOnlyText("Admin"),
     );
     await h.run("revoke-role", "admin", { role_grant_id: viewer.id });
   });

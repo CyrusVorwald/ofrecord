@@ -1,4 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { refusals } from "@ofrecord/engine";
+import { organizationOnlyText } from "@ofrecord/schemas/permission-text";
 import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -199,7 +201,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       await fails(
         grant(by, approver, "Admin", projectId),
         "invalid",
-        "Admin is granted across the organization.",
+        organizationOnlyText("Admin"),
       );
     }
     await fails(
@@ -315,7 +317,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     await fails(
       invite("reviewer", "quinn@example.com", "Admin", projectId),
       "invalid",
-      "Admin is granted across the organization.",
+      organizationOnlyText("Admin"),
     );
     await fails(invite("reviewer", "quinn@example.com", "Contributor", null), "not_permitted");
     await fails(invite("approver", "quinn@example.com", "Contributor", projectId), "not_permitted");
@@ -684,7 +686,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     await fails(
       archive(),
       "project-has-open-cases",
-      "Facilities and Grounds has 1 open case. Close it before archiving it.",
+      refusals.projectHasOpenCases("Facilities and Grounds", 1).message,
     );
     const at = { project_id: facilities, case_id: started.case.id };
     await h.run("close-case", "admin", { ...at, reason: "Bought elsewhere." });
@@ -703,8 +705,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       (await h.run<Page<Project>>("list-projects", "admin", input)).items.map((p) => p.id);
     expect(await listed({})).not.toContain(facilities);
     expect(await listed({ include_archived: true })).toContain(facilities);
-    const sentence =
-      "Facilities and Grounds is archived, so its cases can be read but nothing starts or changes in it.";
+    const sentence = refusals.projectArchived("Facilities and Grounds").message;
     await fails(start(), "project-archived", sentence);
     await fails(h.run("close-case", "admin", { ...at, reason: "Again." }), "project-archived");
     // An upload there tells someone who cannot see the Project nothing of it, not that it is archived.
