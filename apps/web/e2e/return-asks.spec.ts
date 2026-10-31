@@ -124,34 +124,32 @@ test("the requester answers a field's ask by changing the record's value in plac
   const { requester, requesting, mine } = await asRequester(browser, person, atApproval.caseId);
   const ask = mine.getByText("Still to do: Change Vendor.");
   await expect(ask).toBeVisible();
-  // The step's checks are read after the page shows, their line above the asks (measured once in).
-  await expect(mine.getByText(/^What you submit is checked for/)).toBeVisible();
-  // The field opens where the value is shown, as pressing the value opens it, so nothing is
-  // inserted under the ask and the ask and the button stay where they were (final review S9).
+  // The field opens in a popover on its button, needing the value drawn nowhere else, so the ask
+  // and the button stay where they were (final review S9, B1).
   const change = mine.getByRole("button", { name: "Change Vendor" });
   const [askWas, changeWas] = [await boxOf(ask), await boxOf(change)];
   await change.click();
-  const form = mine.getByRole("form", { name: "Edit Vendor" });
-  await expect(form).toBeVisible();
-  // From 768 px the value shows beside the asks; on a phone the page is brought to the value,
-  // below, as a link to it would, and its field is in view.
-  if ((mine.viewportSize()?.width ?? 0) >= 768) {
-    await expectInPlace(ask, askWas, "the ask, as its field opens");
-    await expectInPlace(change, changeWas, "Change Vendor, as its field opens");
-  } else await expect(form).toBeInViewport();
-  const field = form.getByRole("textbox", { name: /^Vendor/ });
+  const layer = mine.getByRole("dialog", { name: "Still to do: Change Vendor." });
+  await expect(layer).toBeVisible();
+  await expectInPlace(ask, askWas, "the ask, as its field opens");
+  await expectInPlace(change, changeWas, "Change Vendor, as its field opens");
+  // Its own Save, never the page's bar.
+  await expect(mine.getByRole("region", { name: "Changes to save" })).toHaveCount(0);
+  const field = layer.getByRole("textbox", { name: /^Vendor/ });
   await expect(field).toBeFocused();
   await field.fill(`Contoso ${atApproval.run}`);
   // Vendor is the record's: saving it re-checks the cases that use the record, and says so first.
   await expect(
-    mine.getByText(/^Saving re-checks the (1 )?open cases? that uses? this record\.$/),
+    layer.getByText(/^Saving re-checks the (1 )?open cases? that uses? this record\.$/),
   ).toBeVisible();
   const sent = mine.waitForResponse(
     (r) => r.request().method() === "PATCH" && /\/records\/[^/]+$/.test(new URL(r.url()).pathname),
   );
-  await field.press("Enter");
+  await layer.getByRole("button", { name: "Save" }).click();
   const response = await sent;
   expect(response.status()).toBe(200);
+  await expect(layer).toHaveCount(0);
+  await expect(change.or(mine.getByText("Done: Change Vendor."))).toBeVisible();
   // What the field opened with goes with the change, so a change made since is not replaced unseen.
   expect(response.request().postDataJSON()).toMatchObject({
     values: { vendor: `Contoso ${atApproval.run}` },
@@ -168,5 +166,29 @@ test("the requester answers a field's ask by changing the record's value in plac
     )
     .toContain(`Contoso ${atApproval.run}`);
   expect(await axe(mine)).toEqual([]);
+  await requesting.close();
+});
+
+test("an ask about the field that names the case opens it too, though no fact draws it (final review B1)", async ({
+  browser,
+  atApproval,
+  person,
+}) => {
+  test.setTimeout(90_000);
+  await api(atApproval.approver.ctx).post(`${atApproval.casePath}/decide`, {
+    requirement_id: "approval",
+    outcome: "Return",
+    rationale: `The item is named wrong ${atApproval.run}.`,
+    asks: [{ about: { field: "item" }, origin: "named" }],
+  });
+  const { requesting, mine } = await asRequester(browser, person, atApproval.caseId);
+  const change = mine.getByRole("button", { name: "Change Item" });
+  await change.click();
+  const layer = mine.getByRole("dialog", { name: "Still to do: Change Item." });
+  await expect(layer.getByRole("textbox", { name: /^Item/ })).toBeFocused();
+  expect(await axe(mine)).toEqual([]);
+  await mine.keyboard.press("Escape");
+  await expect(layer).toHaveCount(0);
+  await expect(change).toBeFocused();
   await requesting.close();
 });

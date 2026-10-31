@@ -1,17 +1,19 @@
-import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
-import { Facts } from "@/components/facts";
+import { expect, screen, userEvent, waitFor } from "storybook/test";
 import { keys } from "@/lib/keys";
+import { json } from "@/testing/fixtures";
+import { layerShown } from "@/testing/stability";
 import {
   attributeRow,
   caseQueries,
   commenter,
   factFieldQueries,
+  mockApi,
+  phone,
+  recordRow,
   returnedAsks,
   storyCase,
 } from "@/testing/stories";
-import { useFactCells } from "./case-facts";
 import { ReturnedAsks } from "./returned-asks";
 
 const withAsks = (asked: ReturnType<typeof returnedAsks>) =>
@@ -135,8 +137,8 @@ export const NotYetResubmitted: Story = {
   },
 };
 
-/** The requester's case, its Vendor asked for, the reader one who may change the record's values. */
-const fieldAsked = (() => {
+/** A case whose Return asked about `slug`, its value `value`, the reader one who may change it. */
+const askedAbout = (slug: string, label: string, value: unknown) => {
   const asked = returnedAsks(["to_do"]);
   const base = storyCase();
   return {
@@ -146,56 +148,135 @@ const fieldAsked = (() => {
           ...asked,
           asks: asked.asks.map((a) => ({
             ...a,
-            about: { field: "vendor" },
-            attribute: "vendor",
-            sentence: "Sentinel still to do: change Vendor.",
+            about: { field: slug },
+            attribute: slug,
+            sentence: `Sentinel still to do: change ${label}.`,
           })),
         },
       },
     }),
-    values: { vendor: "Northwind" },
+    values: value === undefined ? {} : { [slug]: value },
     evaluation: base.evaluation,
   };
-})();
+};
 
-/** The asks above the step's facts, as the case page draws them. */
-function AsksAndFacts(args: { detail: CaseDetail; requirementId: string }) {
-  const { cells, bar } = useFactCells(args.detail);
-  return (
-    <div className="flex flex-col gap-4">
-      <ReturnedAsks {...args} />
-      <Facts facts={cells("requirement", args.detail.facts)} />
-      {bar("requirement")}
-    </div>
-  );
+const recordQueries = [
+  ...caseQueries(),
+  [keys.session(), commenter()],
+  ...factFieldQueries([
+    attributeRow(1, "item", "text", {}, { name: "Item" }),
+    attributeRow(2, "vendor", "text", {}, { name: "Vendor" }),
+    attributeRow(3, "reference", "text", {}, { name: "Reference" }),
+  ]),
+];
+
+let sent: Record<string, unknown>[] = [];
+const recordWrites = () => {
+  sent = [];
+  return mockApi([
+    [
+      /PATCH \/api\/v1\/records\/[^/]+$/,
+      (_request, body) => {
+        sent.push(body);
+        return json(200, { ...recordRow(1), values: body.values as Record<string, unknown> });
+      },
+    ],
+  ]);
+};
+
+/** Opens the ask's Change and answers its popover's field, once settled. */
+async function opened(label: string) {
+  const change = await screen.findByRole("button", { name: `Change ${label}` });
+  await userEvent.click(change);
+  const layer = await layerShown("dialog");
+  return { change, layer, field: layer.getByRole("textbox", { name: new RegExp(`^${label}`) }) };
 }
 
 /**
- * An ask about a field offers "Change" and the field's name, which opens the value's own field
- * where the value is shown, as pressing the value does (CT-1; wave 7, CMP-2; final review S9):
- * nothing is inserted under the ask. Vendor is the record's, so the field opens with the bar that
- * saves the record's changes together.
+ * Change and the field's name opens that one field in a popover on the button, with its own Save
+ * and Cancel (final review B1): the ask stays where it is above it, Save sends that value alone with
+ * what it opened with as `expected`, never the page's Save bar, and focus returns to the button.
  */
 export const ChangeTheField: Story = {
   name: "Change the field",
-  args: { detail: fieldAsked },
-  render: (args) => <AsksAndFacts {...args} />,
-  parameters: {
-    queries: [
-      ...caseQueries(),
-      [keys.session(), commenter()],
-      ...factFieldQueries([attributeRow(2, "vendor", "text", {}, { name: "Vendor" })]),
-    ],
-  },
-  play: async ({ canvas, userEvent }) => {
+  args: { detail: askedAbout("vendor", "Vendor", "Northwind") },
+  parameters: { queries: recordQueries },
+  beforeEach: recordWrites,
+  play: async ({ canvas }) => {
     const ask = canvas.getAllByRole("listitem")[0] as HTMLElement;
     const was = ask.getBoundingClientRect();
-    await userEvent.click(await canvas.findByRole("button", { name: "Change Vendor" }));
-    const form = await canvas.findByRole("form", { name: "Edit Vendor" });
-    await expect(within(form).getByRole("textbox", { name: /^Vendor/ })).toHaveValue("Northwind");
+    const { change, layer, field } = await opened("Vendor");
+    await expect(field).toHaveValue("Northwind");
     await expect(
-      canvas.getByText("Saving re-checks the open cases that use this record."),
+      layer.getByText("Saving re-checks the open cases that use this record."),
     ).toBeVisible();
     await expect(ask.getBoundingClientRect()).toEqual(was);
+    await expect(screen.queryByRole("region", { name: "Changes to save" })).toBeNull();
+    await userEvent.clear(field);
+    await userEvent.type(field, "Contoso");
+    await userEvent.click(layer.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        expect.objectContaining({
+          values: { vendor: "Contoso" },
+          expected: { vendor: "Northwind" },
+        }),
+      ]),
+    );
+    await waitFor(() => expect(change).toHaveFocus());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** An empty value is changed the same way: no value drawn anywhere is needed (B1). */
+export const EmptyField: Story = {
+  name: "Empty field",
+  args: { detail: askedAbout("reference", "Reference", undefined) },
+  parameters: { queries: recordQueries },
+  beforeEach: recordWrites,
+  play: async () => {
+    const { layer, field } = await opened("Reference");
+    await expect(field).toHaveValue("");
+    await userEvent.type(field, "PO-17");
+    await userEvent.click(layer.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        expect.objectContaining({ values: { reference: "PO-17" }, expected: { reference: null } }),
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** The value that names the case, never drawn among its facts, is changed the same way (B1). */
+export const NamingField: Story = {
+  name: "Naming field",
+  args: { detail: askedAbout("item", "Item", "Desks") },
+  parameters: { queries: recordQueries },
+  beforeEach: recordWrites,
+  play: async () => {
+    const { layer, field, change } = await opened("Item");
+    await expect(field).toHaveValue("Desks");
+    await userEvent.click(layer.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(change).toHaveFocus());
+    await expect(sent).toEqual([]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** On a phone the field is a sheet titled by the ask, its sentence the sheet's heading (B1). */
+export const OnAPhone: Story = {
+  name: "On a phone",
+  globals: phone,
+  args: { detail: askedAbout("vendor", "Vendor", "Northwind") },
+  parameters: { queries: recordQueries },
+  beforeEach: recordWrites,
+  play: async () => {
+    const { layer } = await opened("Vendor");
+    await expect(
+      layer.getByRole("heading", { name: "Sentinel still to do: change Vendor." }),
+    ).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };

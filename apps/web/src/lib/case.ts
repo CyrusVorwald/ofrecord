@@ -63,6 +63,25 @@ export const submitting = ({ evaluation }: CaseDetail) =>
     .filter((r) => r.kind === "submission" && evaluation.waitingOnYou.includes(r.id))
     .map((r) => r.id);
 
+/**
+ * The reader's own open Assignment on each submission waiting on them, read with the case (its
+ * `checked_for` line opens the step), so the line is there as the step shows and never arrives
+ * above the step's asks after it (final review, the late line's 48 px).
+ */
+export const myAssignmentOptions = (detail: CaseDetail, requirementId: string, reader: string) => {
+  const mine = submitting(detail).includes(requirementId)
+    ? detail.assignments.find(
+        (a) => a.requirement_id === requirementId && (a.assignee_actor_id ?? reader) === reader,
+      )
+    : undefined;
+  return queryOptions({
+    queryKey: keys.assignment(detail.case.id, mine?.id ?? ""),
+    queryFn: ({ signal }) =>
+      apiFetch("get-assignment", { assignment_id: mine?.id ?? "" }, { signal }),
+    enabled: mine !== undefined,
+  });
+};
+
 export type Preview = Extract<Output<CaseCommandName>, { dry_run: true }>;
 
 /** What a command would change, before it runs: the server's answer for this exact body. */
