@@ -1,6 +1,7 @@
 import { refusals, removeConfirmation } from "@ofrecord/engine";
 import type { Issue, MemberRow, ProjectRow, RoleGrantRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
+import { organizationOnlyText } from "@ofrecord/schemas/permission-text";
 import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -199,7 +200,7 @@ async function checkedGrants(
     if (g.project_id !== null && !projects.has(g.project_id))
       throw notFound("That project was not found.");
     if (g.project_id !== null && role.permissions.some((p) => p.startsWith("org.")))
-      issues.push({ path: pathOf(i), message: `${role.name} is granted across the organization.` });
+      issues.push({ path: pathOf(i), message: organizationOnlyText(role.name) });
     return { roleId: g.role_id, projectId: g.project_id };
   });
   requireAdministration(ctx, checked);
