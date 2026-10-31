@@ -45,6 +45,7 @@ import { clearNewRecord } from "../unsent/index.ts";
 import { valueCheckOptions } from "../value-era.ts";
 import { archiveRefusal, clearedDefaultRefusal, listAttributeUses } from "./attribute-uses.ts";
 import { displayNameOf, mayBeNamed, recordDisplayNames } from "./display-name.ts";
+import { setManyValues } from "./many-values.ts";
 import {
   type AttributeDef,
   type AttributeTypeName,
@@ -1408,6 +1409,16 @@ async function judgeRecordChange(
 
 type Asked = z.output<typeof contracts.updateRecords.input>["records"][number];
 
+/** The judged records by Project and Object, each group written by one `setManyValues`, in id order. */
+function byPlace(judged: readonly { record: RecordColumns; attributes: AttributeDef[] }[]) {
+  const groups = new Map<string, (RecordColumns & { attributes: AttributeDef[] })[]>();
+  for (const { record, attributes } of judged) {
+    const key = `${record.project_id ?? ""}:${record.object_id}`;
+    groups.set(key, [...(groups.get(key) ?? []), { ...record, attributes }]);
+  }
+  return [...groups.values()];
+}
+
 /**
  * The records an `update-records` may change, each locked in id order and judged; those it may
  * not, each with why. Nothing is written yet.
@@ -1461,24 +1472,37 @@ const updateRecords = implement(contracts.updateRecords, {
     const changes: { recordId: string; previous: Record<string, Fact> }[] = [];
     const before = new Map<string, Record<string, unknown>>();
     const moved = new Map<string, string[]>();
-    for (const { record, attributes } of judged) {
-      const values = (asked.get(record.id) as Asked).values;
-      const held = await readValues(ctx.tx, { record_id: record.id }, attributes, null);
-      before.set(
-        record.id,
-        Object.fromEntries(Object.keys(values).map((k) => [k, held[k] ?? null])),
-      );
-      const { changed, previous } = await setValues(
+    // In a few statements a Project and Object, as an import writes (review R2-S1), so the values'
+    // trigger stamps each record once, whatever the batch's size.
+    for (const group of byPlace(judged)) {
+      const { attributes, project_id } = group[0] as RecordColumns & { attributes: AttributeDef[] };
+      const current = await readRecordValues(
         ctx.tx,
-        { ...scopeOf(ctx), now, channel: ctx.channel, projectId: record.project_id },
-        { record_id: record.id },
-        attributes,
-        values,
+        group.map((r) => ({ id: r.id, attributes })),
+        null,
       );
-      moved.set(record.id, changed);
-      if (!changed.length) continue;
-      changes.push({ recordId: record.id, previous });
-      ctx.emit([recordUpdated(record, changed, now)]);
+      const writes = group.map((record, i) => {
+        const values = (asked.get(record.id) as Asked).values;
+        const held = current[i] ?? {};
+        before.set(
+          record.id,
+          Object.fromEntries(Object.keys(values).map((k) => [k, held[k] ?? null])),
+        );
+        return { record_id: record.id, values, current: held };
+      });
+      const written = await setManyValues(
+        ctx.tx,
+        { ...scopeOf(ctx), now, channel: ctx.channel, projectId: project_id },
+        attributes,
+        writes,
+      );
+      group.forEach((record, i) => {
+        const { changed, previous } = written[i] ?? { changed: [], previous: {} };
+        moved.set(record.id, changed);
+        if (!changed.length) return;
+        changes.push({ recordId: record.id, previous });
+        ctx.emit([recordUpdated(record, changed, now)]);
+      });
     }
     await afterRecordsChange(ctx, changes);
     const items = await withValues(
