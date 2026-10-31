@@ -140,7 +140,7 @@ test("the requester reminds whom a requirement waits on, recorded on the case, o
   );
   await expect(dialog).toContainText("A notice cannot be unsent, so there is no undo.");
   await dialog.getByRole("button", { name: "Remind" }).click();
-  await expect(dialog).toContainText("Reminded about 1 of 1 requirement.");
+  await expect(dialog).toContainText("Reminded about 1 of 1 step.");
   await dialog.getByRole("button", { name: "Done" }).click();
   // Recorded on the case.
   await page.goto(`${list}/${atReviews.caseId}?tab=history`);

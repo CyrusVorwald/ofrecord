@@ -74,7 +74,7 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   await page.getByRole("button", { name: "Freeze" }).click();
   await expect(page.getByText("Frozen as version 1")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Add to" }).click();
-  await page.getByRole("menuitem", { name: "The case, toward no requirement" }).click();
+  await page.getByRole("menuitem", { name: "The case, toward no step" }).click();
   await expect(page.getByText("Added as evidence")).toBeVisible({ timeout: 15_000 });
 
   // 5. The policy lists the citing sentence under Cited in pages and comments.

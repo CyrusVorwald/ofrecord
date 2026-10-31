@@ -847,11 +847,14 @@ function useParties(projectId: string, choosing: boolean, chosen: string | undef
   const one = useQuery({ ...recordOptions(chosen ?? ""), enabled: chosen !== undefined && !all });
   /** Warms the parties' read as the reader reaches for Filter, drawing nothing (RL-9, ST-1). */
   const prefetchParties = () =>
-    void client.fetchQuery(objectList(projectId)).then((objects) => {
-      const found = objects.items.find(isParty);
-      if (found)
-        return client.prefetchQuery(records.listOptions({ object_id: found.id, limit: 200 }));
-    }, () => {});
+    void client.fetchQuery(objectList(projectId)).then(
+      (objects) => {
+        const found = objects.items.find(isParty);
+        if (found)
+          return client.prefetchQuery(records.listOptions({ object_id: found.id, limit: 200 }));
+      },
+      () => {},
+    );
   return { parties: all ?? one.data?.items, prefetchParties };
 }
 

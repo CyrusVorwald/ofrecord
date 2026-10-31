@@ -239,26 +239,13 @@ export const Offline: Story = {
 };
 
 /** On a phone it is a sheet at the foot of the screen, full width, its act in view. */
-/**
- * What was typed is kept through Escape for its own subject only: a dialog kept on the page while
- * the subject changes (j to the next case) opens empty for the next (review M1).
- */
-export const NextSubject: Story = {
-  name: "A new subject starts empty",
+export const Phone: Story = {
+  globals: { viewport: { value: "phone" } },
   play: async ({ canvas }) => {
-    const action = canvas.getByRole("button", { name: "New project" });
-    await userEvent.click(action);
-    const name = await screen.findByLabelText("Name");
-    await userEvent.type(name, "Case one's words");
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await userEvent.click(action);
-    await expect(await screen.findByLabelText("Name")).toHaveValue("Case one's words");
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await userEvent.click(canvas.getByRole("button", { name: "Next case" }));
-    await userEvent.click(action);
-    await expect(await screen.findByLabelText("Name")).toHaveValue("");
+    const sheet = await openSheet(canvas.getByRole("button", { name: "New project" }), "dialog");
+    await expect(sheet.getBoundingClientRect().width).toBe(window.innerWidth);
+    const act = within(sheet).getByRole("button", { name: "Create project" });
+    await expect(act.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
   },
 };
 
@@ -285,12 +272,25 @@ export const BackWhileSending: Story = {
   },
 };
 
-export const Phone: Story = {
-  globals: { viewport: { value: "phone" } },
+/**
+ * What was typed is kept through Escape for its own subject only: a dialog kept on the page while
+ * the subject changes (j to the next case) opens empty for the next (review M1).
+ */
+export const NextSubject: Story = {
+  name: "A new subject starts empty",
   play: async ({ canvas }) => {
-    const sheet = await openSheet(canvas.getByRole("button", { name: "New project" }), "dialog");
-    await expect(sheet.getBoundingClientRect().width).toBe(window.innerWidth);
-    const act = within(sheet).getByRole("button", { name: "Create project" });
-    await expect(act.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    const action = canvas.getByRole("button", { name: "New project" });
+    await userEvent.click(action);
+    const name = await screen.findByLabelText("Name");
+    await userEvent.type(name, "Case one's words");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(action);
+    await expect(await screen.findByLabelText("Name")).toHaveValue("Case one's words");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Next case" }));
+    await userEvent.click(action);
+    await expect(await screen.findByLabelText("Name")).toHaveValue("");
   },
 };

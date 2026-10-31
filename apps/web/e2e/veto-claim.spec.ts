@@ -78,7 +78,7 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
 
     await test.step("on the case page she releases it, and it is the pool's again", async () => {
       await page.goto(`${casePage}?requirement=legal`);
-      await expect(legal.getByText("You assigned yourself this requirement.")).toBeVisible();
+      await expect(legal.getByText("You assigned yourself this step.")).toBeVisible();
       await expect(legal.getByText("Assigned to you", { exact: true })).toBeVisible();
       await legal.getByRole("button", { name: "Unassign me" }).click();
       await expect(legal.getByText("Unassigned", { exact: true })).toBeVisible();

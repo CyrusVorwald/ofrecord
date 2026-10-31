@@ -70,7 +70,7 @@ const brief = (fields: Partial<Brief> = {}): Brief => ({
     content: {
       type: "doc",
       content: [
-        heading("What each open requirement needs"),
+        heading("What each open step needs"),
         {
           type: "bulletList",
           attrs: {},
