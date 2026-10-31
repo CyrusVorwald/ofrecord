@@ -86,6 +86,253 @@ export interface PartChange {
   part: string | null;
 }
 
+type Names = ReturnType<typeof sentenceNames>;
+
+/** What the sentences about one part read beside the two versions: the names of what they name. */
+interface Versions {
+  before: ProcessDefinition | null;
+  after: ProcessDefinition;
+  names: Names;
+}
+
+/** What `now` names that `was` did not, and the reverse, each a sentence about `subject`. */
+function delta(
+  subject: string,
+  was: string[] = [],
+  now: string[] = [],
+  [gained, lost]: [string, string],
+  show: (id: string) => string,
+): string[] {
+  const added = now.filter((x) => !was.includes(x));
+  const gone = was.filter((x) => !now.includes(x));
+  return [
+    ...(added.length ? [`${subject} ${gained} ${joinNames(added.map(show))}.`] : []),
+    ...(gone.length ? [`${subject} ${lost} ${joinNames(gone.map(show))}.`] : []),
+  ];
+}
+
+/** `sentence` when `changed`, else nothing. */
+const said = (changed: boolean, sentence: () => string): string[] => (changed ? [sentence()] : []);
+
+/**
+ * The parts of one list, matched by id: each in `now`'s order added, renamed, or changed as
+ * `changes` says, then each removed, then the order when `plural` names a list whose order is told;
+ * every sentence tagged with its part, the order with none.
+ */
+function each<T extends { id: string; name: string }>(
+  was: T[] = [],
+  now: T[] = [],
+  [noun, plural]: [string, string | null],
+  changes: (p: T, q: T) => string[],
+  added = (q: T) => `${q.name}${noun} added.`,
+): PartChange[] {
+  const prior = new Map(was.map((p) => [p.id, p]));
+  const kept = new Set(now.map((q) => q.id));
+  const tagged = (part: string | null) => (sentence: string) => ({ sentence, part });
+  const order = (list: T[]) => list.map((x) => x.id).filter((id) => prior.has(id) && kept.has(id));
+  return [
+    ...now.flatMap((q) => {
+      const p = prior.get(q.id);
+      const sentences = p
+        ? [
+            ...said(p.name !== q.name, () => `${p.name}${noun} renamed to ${q.name}.`),
+            ...changes(p, q),
+          ]
+        : [added(q)];
+      return sentences.map(tagged(q.id));
+    }),
+    ...was.filter((p) => !kept.has(p.id)).map((p) => tagged(p.id)(`${p.name}${noun} removed.`)),
+    ...(plural && !same(order(was), order(now))
+      ? [tagged(null)(`The order of the ${plural} changed.`)]
+      : []),
+  ];
+}
+
+const documentsOf = (r: Requirement) => [...new Set(r.requires?.documents?.map((d) => d.type))];
+const stageOf = (d: ProcessDefinition | null, id: string) =>
+  d?.stages?.find((s) => s.requirements.includes(id));
+
+/** One field of a requirement compared: the sentences its change says, about `r`, its name. */
+type RequirementCheck = (p: Requirement, q: Requirement, r: string, v: Versions) => string[];
+
+/** Each field of a requirement a version may change, in the order the changes are told. */
+const requirementChecks: RequirementCheck[] = [
+  (p, q, r) => said(p.kind !== q.kind, () => `${r} is now ${withArticle(q.kind)}.`),
+  (p, q, r, { names }) =>
+    said(
+      !same(p.assignment, q.assignment),
+      () => `${r} is now asked of ${askedWords(q, names.attributes) || "no one"}.`,
+    ),
+  (p, q, r) =>
+    said(!same(p.satisfiedBy, q.satisfiedBy), () => `${r} now needs ${decisionsNeeded(q)}.`),
+  (p, q, r, { names }) =>
+    delta(r, p.dependsOn, q.dependsOn, ["now waits for", "no longer waits for"], names.part),
+  (p, q, r, { names }) =>
+    said(!same(p.appliesWhen, q.appliesWhen), () =>
+      q.appliesWhen
+        ? `${r} now applies when ${describeApplicability(q.appliesWhen, names)}.`
+        : `${r} now applies to every case.`,
+    ),
+  (p, q, r, { names }) =>
+    delta(
+      r,
+      documentsOf(p),
+      documentsOf(q),
+      ["now asks for", "no longer asks for"],
+      (t) => `the ${typeName(names.types, t)}`,
+    ),
+  (p, q, r, { names }) =>
+    delta(
+      r,
+      p.requires?.forms,
+      q.requires?.forms,
+      ["now asks for", "no longer asks for"],
+      (f) => `the ${formResponseLabel(names, f)}`,
+    ),
+  (p, q, r, { names }) =>
+    delta(r, p.cites, q.cites, ["now cites", "no longer cites"], (s) => names.policies[s] ?? s),
+  (p, q, r, { names }) =>
+    delta(
+      r,
+      p.distinctFrom,
+      q.distinctFrom,
+      ["now needs a different decider from", "no longer needs a different decider from"],
+      names.part,
+    ),
+  (p, q, r) =>
+    said(
+      !!p.distinctFromSubmitter !== !!q.distinctFromSubmitter,
+      () =>
+        `${r} may ${q.distinctFromSubmitter ? "no longer" : "now"} be decided by the person who submitted the case.`,
+    ),
+  (p, q, r, { names }) => {
+    const [dueWas, due] = [deadlineWords(p, names.attributes), deadlineWords(q, names.attributes)];
+    return said(dueWas !== due, () =>
+      due === undefined
+        ? `${r} no longer has a deadline.`
+        : `${r} is now due ${due}${dueWas === undefined ? "" : `, not ${formerDeadline(p, q, dueWas)}`}.`,
+    );
+  },
+  (p, q, r, { names }) => {
+    const opens = dayWords(q.opensFrom, names.attributes);
+    return said(dayWords(p.opensFrom, names.attributes) !== opens, () =>
+      opens ? `${r} now opens ${opens}.` : `${r} no longer waits for an opening day.`,
+    );
+  },
+  (p, q, r, { names }) =>
+    said(!same(p.escalation, q.escalation), () =>
+      q.escalation
+        ? `${r} is now ${escalationWords(q, names.attributes)}.`
+        : `${r} no longer escalates.`,
+    ),
+  (p, q, r, { names }) =>
+    said(!same(p.fallback, q.fallback), () =>
+      q.fallback
+        ? `${r} is now ${fallbackWords(q, names.attributes)}.`
+        : `${r} no longer names a fallback.`,
+    ),
+  (p, q, r) => {
+    const [bound, binds] = [p.enforcement ?? "standard", q.enforcement ?? "standard"];
+    return said(bound !== binds, () =>
+      binds === "standard" ? `${r} is no longer ${bound}.` : `${r} is now ${binds}.`,
+    );
+  },
+  (p, q, r) => switched(r, p, q),
+  (p, q, r) =>
+    (
+      [
+        [p, q, "now"],
+        [q, p, "no longer"],
+      ] as const
+    ).flatMap(([from, to, words]) => {
+      const roles = (to.plannableBy ?? []).filter((x) => !from.plannableBy?.includes(x));
+      return said(roles.length > 0, () => `${r} may ${words} be added by ${anyoneWith(roles)}.`);
+    }),
+  (p, q, r) =>
+    said((p.description ?? "") !== (q.description ?? ""), () =>
+      q.description ? `${r} has a new description.` : `${r} no longer has a description.`,
+    ),
+  (_, q, r, { before, after }) => {
+    const [was, now] = [stageOf(before, q.id), stageOf(after, q.id)];
+    return said(was?.id !== now?.id, () =>
+      now ? `${r} is now in ${theStage(now.name)}.` : `${r} is now in no stage.`,
+    );
+  },
+  (p, q, r) => said(!same(p.outcomes, q.outcomes), () => `The outcomes of ${r} changed.`),
+  (p, q, r) => said(!same(settingsOf(p), settingsOf(q)), () => `Other settings of ${r} changed.`),
+];
+
+/** What a version changes of one requirement it keeps. */
+const requirementChanges = (p: Requirement, q: Requirement, v: Versions): string[] =>
+  requirementChecks.flatMap((check) => check(p, q, q.name, v));
+
+type Stage = NonNullable<ProcessDefinition["stages"]>[number];
+type Milestone = ProcessDefinition["milestones"][number];
+
+/** What a version changes of one stage it keeps: where it begins and where it completes. */
+function stageChanges(p: Stage, q: Stage, { names }: Versions): string[] {
+  const s = capitalize(theStage(q.name));
+  return [
+    ...said(
+      p.entersWhen !== q.entersWhen,
+      () =>
+        `${s} now begins ${q.entersWhen ? `at ${names.milestone(q.entersWhen)}` : "when the case starts"}.`,
+    ),
+    ...said(
+      p.completesAt !== q.completesAt,
+      () => `${s} now completes at ${names.milestone(q.completesAt)}.`,
+    ),
+  ];
+}
+
+/** What a version changes of one milestone it keeps: what it requires and how it ends the case. */
+function milestoneChanges(p: Milestone, q: Milestone, { names }: Versions): string[] {
+  const m = capitalize(theMilestone(q.name));
+  return [
+    ...delta(m, p.requires, q.requires, ["now requires", "no longer requires"], names.part),
+    ...said(p.final !== q.final, () =>
+      q.final ? `${m} now ends the case as ${q.final}.` : `${m} no longer ends the case.`,
+    ),
+  ];
+}
+
+const shape = (t: RuleTable) => [t.inputs, t.output, t.hit ?? "unique"];
+
+/** What a version changes of one rule table it keeps: its shape, its rules, and what it cites. */
+const tableChanges = (p: RuleTable, q: RuleTable, { names }: Versions): string[] => [
+  ...said(
+    !same(shape(p), shape(q)),
+    () => `${q.name} is now ${tableClauses(q, names.attributes)}.`,
+  ),
+  ...said(!same(p.rules, q.rules), () => `The rules of ${q.name} changed.`),
+  ...delta(
+    q.name,
+    p.cites,
+    q.cites,
+    ["now cites", "no longer cites"],
+    (s) => names.policies[s] ?? s,
+  ),
+];
+
+/** What a version changes of the process itself; nothing against no version. */
+function processChanges(before: ProcessDefinition | null, after: ProcessDefinition): string[] {
+  if (!before) return [];
+  const rest = (d: ProcessDefinition) => [d.name, d.impact];
+  return [
+    ...said(before.intake !== after.intake, () => "The intake form changed."),
+    ...said(
+      (before.description ?? "") !== (after.description ?? ""),
+      () => "The description of the process changed.",
+    ),
+    ...said(!same(before.reminders, after.reminders), () =>
+      after.reminders
+        ? `Reminders now come ${remindersWords(after.reminders)}.`
+        : "Reminders now follow the organization's default.",
+    ),
+    ...said(!same(rest(before), rest(after)), () => "Other settings of the process changed."),
+  ];
+}
+
 /**
  * `definitionChanges`, each sentence with the part it is about (wave 7, inline-reveal-2: an
  * editor's open part shows its own changes beside its fields).
@@ -96,172 +343,31 @@ export function definitionChangesByPart(
   references: Pick<References, "policies" | "attributes" | "documentTypes" | "formFields">,
 ): PartChange[] {
   const names = sentenceNames(references, before ? [before, after] : [after]);
-  const { policies, types, attributes, milestone, part } = names;
-  const out: PartChange[] = [];
-  /** The part the sentences being told are about, null outside one. */
-  let current: string | null = null;
-  const push = (...sentences: string[]) => {
-    for (const sentence of sentences) out.push({ sentence, part: current });
-  };
-  /** What `now` names that `was` did not, and the reverse, each a sentence about `subject`. */
-  const delta = (
-    subject: string,
-    was: string[] = [],
-    now: string[] = [],
-    [gained, lost]: [string, string],
-    show: (id: string) => string = part,
-  ) => {
-    const added = now.filter((x) => !was.includes(x));
-    const gone = was.filter((x) => !now.includes(x));
-    if (added.length) push(`${subject} ${gained} ${joinNames(added.map(show))}.`);
-    if (gone.length) push(`${subject} ${lost} ${joinNames(gone.map(show))}.`);
-  };
-  const each = <T extends { id: string; name: string }>(
-    was: T[] = [],
-    now: T[] = [],
-    [noun, plural]: [string, string | null],
-    changes: (p: T, q: T) => void,
-    added = (q: T) => `${q.name}${noun} added.`,
-  ) => {
-    const prior = new Map(was.map((p) => [p.id, p]));
-    for (const q of now) {
-      current = q.id;
-      const p = prior.get(q.id);
-      if (!p) push(added(q));
-      else {
-        if (p.name !== q.name) push(`${p.name}${noun} renamed to ${q.name}.`);
-        changes(p, q);
-      }
-    }
-    const kept = new Set(now.map((q) => q.id));
-    for (const p of was) {
-      current = p.id;
-      if (!kept.has(p.id)) push(`${p.name}${noun} removed.`);
-    }
-    current = null;
-    const order = (list: T[]) =>
-      list.map((x) => x.id).filter((id) => prior.has(id) && kept.has(id));
-    if (plural && !same(order(was), order(now))) push(`The order of the ${plural} changed.`);
-  };
-  const stageOf = (d: ProcessDefinition | null, id: string) =>
-    d?.stages?.find((s) => s.requirements.includes(id));
-  const documents = (r: Requirement) => [...new Set(r.requires?.documents?.map((d) => d.type))];
-
-  each(
-    before?.requirements,
-    after.requirements,
-    ["", null],
-    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-    (p, q) => {
-      const r = q.name;
-      if (p.kind !== q.kind) push(`${r} is now ${withArticle(q.kind)}.`);
-      if (!same(p.assignment, q.assignment))
-        push(`${r} is now asked of ${askedWords(q, attributes) || "no one"}.`);
-      if (!same(p.satisfiedBy, q.satisfiedBy)) push(`${r} now needs ${decisionsNeeded(q)}.`);
-      delta(r, p.dependsOn, q.dependsOn, ["now waits for", "no longer waits for"]);
-      if (!same(p.appliesWhen, q.appliesWhen))
-        push(
-          q.appliesWhen
-            ? `${r} now applies when ${describeApplicability(q.appliesWhen, names)}.`
-            : `${r} now applies to every case.`,
-        );
-      const asked = (t: string) => `the ${typeName(types, t)}`;
-      delta(r, documents(p), documents(q), ["now asks for", "no longer asks for"], asked);
-      const form = (f: string) => `the ${formResponseLabel(names, f)}`;
-      delta(r, p.requires?.forms, q.requires?.forms, ["now asks for", "no longer asks for"], form);
-      delta(r, p.cites, q.cites, ["now cites", "no longer cites"], (s) => policies[s] ?? s);
-      delta(r, p.distinctFrom, q.distinctFrom, [
-        "now needs a different decider from",
-        "no longer needs a different decider from",
-      ]);
-      if (!!p.distinctFromSubmitter !== !!q.distinctFromSubmitter)
-        push(
-          `${r} may ${q.distinctFromSubmitter ? "no longer" : "now"} be decided by the person who submitted the case.`,
-        );
-      const [dueWas, due] = [deadlineWords(p, attributes), deadlineWords(q, attributes)];
-      if (dueWas !== due)
-        push(
-          due === undefined
-            ? `${r} no longer has a deadline.`
-            : `${r} is now due ${due}${dueWas === undefined ? "" : `, not ${formerDeadline(p, q, dueWas)}`}.`,
-        );
-      const opens = dayWords(q.opensFrom, attributes);
-      if (dayWords(p.opensFrom, attributes) !== opens)
-        push(opens ? `${r} now opens ${opens}.` : `${r} no longer waits for an opening day.`);
-      if (!same(p.escalation, q.escalation))
-        push(
-          q.escalation
-            ? `${r} is now ${escalationWords(q, attributes)}.`
-            : `${r} no longer escalates.`,
-        );
-      if (!same(p.fallback, q.fallback))
-        push(
-          q.fallback
-            ? `${r} is now ${fallbackWords(q, attributes)}.`
-            : `${r} no longer names a fallback.`,
-        );
-      const [bound, binds] = [p.enforcement ?? "standard", q.enforcement ?? "standard"];
-      if (bound !== binds)
-        push(binds === "standard" ? `${r} is no longer ${bound}.` : `${r} is now ${binds}.`);
-      push(...switched(r, p, q));
-      for (const [from, to, words] of [
-        [p, q, "now"],
-        [q, p, "no longer"],
-      ] as const) {
-        const roles = (to.plannableBy ?? []).filter((x) => !from.plannableBy?.includes(x));
-        if (roles.length) push(`${r} may ${words} be added by ${anyoneWith(roles)}.`);
-      }
-      if ((p.description ?? "") !== (q.description ?? ""))
-        push(q.description ? `${r} has a new description.` : `${r} no longer has a description.`);
-      const [was, now] = [stageOf(before, q.id), stageOf(after, q.id)];
-      if (was?.id !== now?.id)
-        push(now ? `${r} is now in ${theStage(now.name)}.` : `${r} is now in no stage.`);
-      if (!same(p.outcomes, q.outcomes)) push(`The outcomes of ${r} changed.`);
-      if (!same(settingsOf(p), settingsOf(q))) push(`Other settings of ${r} changed.`);
-    },
-    (q) => `${q.name} added: ${requirementClauses(q, names, after.milestones)}.`,
-  );
-  each(before?.stages, after.stages, [" stage", "stages"], (p, q) => {
-    const s = capitalize(theStage(q.name));
-    if (p.entersWhen !== q.entersWhen)
-      push(
-        `${s} now begins ${q.entersWhen ? `at ${milestone(q.entersWhen)}` : "when the case starts"}.`,
-      );
-    if (p.completesAt !== q.completesAt) push(`${s} now completes at ${milestone(q.completesAt)}.`);
-  });
-  each(before?.milestones, after.milestones, [" milestone", "milestones"], (p, q) => {
-    const m = capitalize(theMilestone(q.name));
-    delta(m, p.requires, q.requires, ["now requires", "no longer requires"]);
-    if (p.final !== q.final)
-      push(q.final ? `${m} now ends the case as ${q.final}.` : `${m} no longer ends the case.`);
-  });
-  const shape = (t: RuleTable) => [t.inputs, t.output, t.hit ?? "unique"];
-  each(
-    before?.tables,
-    after.tables,
-    ["", null],
-    (p, q) => {
-      if (!same(shape(p), shape(q))) push(`${q.name} is now ${tableClauses(q, attributes)}.`);
-      if (!same(p.rules, q.rules)) push(`The rules of ${q.name} changed.`);
-      delta(q.name, p.cites, q.cites, ["now cites", "no longer cites"], (s) => policies[s] ?? s);
-    },
-    (q) => `${q.name} added: ${tableClauses(q, attributes)}.`,
-  );
-  push(...checkNotes(before, after, true));
-  if (before) {
-    if (before.intake !== after.intake) push("The intake form changed.");
-    if ((before.description ?? "") !== (after.description ?? ""))
-      push("The description of the process changed.");
-    if (!same(before.reminders, after.reminders))
-      push(
-        after.reminders
-          ? `Reminders now come ${remindersWords(after.reminders)}.`
-          : "Reminders now follow the organization's default.",
-      );
-    const rest = (d: ProcessDefinition) => [d.name, d.impact];
-    if (!same(rest(before), rest(after))) push("Other settings of the process changed.");
-  }
-  return out;
+  const v: Versions = { before, after, names };
+  return [
+    ...each(
+      before?.requirements,
+      after.requirements,
+      ["", null],
+      (p, q) => requirementChanges(p, q, v),
+      (q) => `${q.name} added: ${requirementClauses(q, names, after.milestones)}.`,
+    ),
+    ...each(before?.stages, after.stages, [" stage", "stages"], (p, q) => stageChanges(p, q, v)),
+    ...each(before?.milestones, after.milestones, [" milestone", "milestones"], (p, q) =>
+      milestoneChanges(p, q, v),
+    ),
+    ...each(
+      before?.tables,
+      after.tables,
+      ["", null],
+      (p, q) => tableChanges(p, q, v),
+      (q) => `${q.name} added: ${tableClauses(q, names.attributes)}.`,
+    ),
+    ...[...checkNotes(before, after, true), ...processChanges(before, after)].map((sentence) => ({
+      sentence,
+      part: null,
+    })),
+  ];
 }
 
 /**
