@@ -175,21 +175,6 @@ const actions: PageAction[] = [
     control: button("Add webhook"),
     layer: "dialog",
   },
-  // eow-e (final review S9): a rotated secret shows once in a dialog over the page.
-  {
-    name: "A webhook, Rotate secret",
-    at: async (page) => {
-      const hook = await api(page.request).post<{ id: string }>("/api/v1/webhooks", {
-        url: `http://127.0.0.1:9/layout-${marker()}`,
-      });
-      await page.goto(`/settings/webhooks/${hook.id}`);
-      return async () => {
-        await page.request.delete(`/api/v1/webhooks/${hook.id}`);
-      };
-    },
-    control: button("Rotate secret"),
-    layer: "dialog",
-  },
   // records-lists (inline-reveal phase 3): each turned on as it became a layer.
   {
     name: "Parties, Add attribute",
@@ -251,6 +236,41 @@ for (const action of actions)
       await made?.();
     }
   });
+
+/**
+ * A webhook's rotated secret shows once in a dialog over the page (final review S9), never a block
+ * inserted above its facts: the control and the facts stay where they were, focus is in the dialog
+ * on Copy, and Escape gives it back to Rotate secret. The Secret fact's own line then says the old
+ * one still signs, which lies wholly below the control (ST-1).
+ */
+test("a webhook's Rotate secret shows the new secret in a dialog and moves nothing", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("admin");
+  const hook = await api(page.request).post<{ id: string }>("/api/v1/webhooks", {
+    url: `http://127.0.0.1:9/layout-${marker()}`,
+  });
+  try {
+    await page.goto(`/settings/webhooks/${hook.id}`);
+    const control = button("Rotate secret")(page);
+    const address = page.getByText("Address", { exact: true });
+    await expect(control).toBeVisible();
+    const [controlWas, addressWas] = [await boxOf(control), await boxOf(address)];
+    await control.click();
+    const dialog = page.getByRole("dialog", { name: "The new secret" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Copy the signing secret" })).toBeFocused();
+    await expectInPlace(control, controlWas, "Rotate secret");
+    await expectInPlace(address, addressWas, "the webhook's facts");
+    await expectAxeLightAndDark(page);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(control).toBeFocused();
+  } finally {
+    await page.request.delete(`/api/v1/webhooks/${hook.id}`);
+  }
+});
 
 /**
  * A change of the working calendar moves nothing under it (final review S9): the open deadlines it
