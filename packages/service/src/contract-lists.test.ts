@@ -194,6 +194,8 @@ const schemasOwned: Record<string, string> = {
   assignmentSorts: "The orders list-assignments offers; nothing stores them.",
   accessCodeStates:
     "Where a participant's access code stands, read from access_codes' lock and current row (cases/access-codes.ts); no column lists it.",
+  auditSubjectKinds:
+    "What an audit event is about, stored in audit_events.subject_kind as text the service alone writes, typed as AuditSubjectKind at its one writer (audit/log.ts), so the compiler checks each; the web names each (final review SA-3).",
   apiVersions:
     "The API versions this deployment serves (ADR 0015); the API resolves a request's against it, and nothing stores them yet.",
   assignmentDueGroups:
