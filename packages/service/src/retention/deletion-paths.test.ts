@@ -31,7 +31,7 @@ interface Path {
 }
 
 const register: Record<string, Path> = {
-  "sql.ts": {
+  "maintenance.ts": {
     sites: 4,
     verdict: "skipped",
     why: "The 30-day unsent purge: a held row is passed over by the trigger unsent_texts_hold_delete. The webhook delivery log (two) and expired tokens, links, and sessions are not material: ids and headers, never content, and what an event said stays in the change feed.",
