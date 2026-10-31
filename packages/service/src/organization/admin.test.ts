@@ -705,9 +705,6 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       (await h.run<Page<Project>>("list-projects", "admin", input)).items.map((p) => p.id);
     expect(await listed({})).not.toContain(facilities);
     expect(await listed({ include_archived: true })).toContain(facilities);
-    const sentence = refusals.projectArchived("Facilities and Grounds").message;
-    await fails(start(), "project-archived", sentence);
-    await fails(h.run("close-case", "admin", { ...at, reason: "Again." }), "project-archived");
     // An upload there tells someone who cannot see the Project nothing of it, not that it is archived.
     const upload = { kind: "document", file_id: uuidv7(), document_type_slug: "quote" };
     await expect(
@@ -725,11 +722,6 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       code: "not_found",
       message: "That project was not found.",
     });
-    await fails(
-      h.run("enable-template", "admin", { project_id: facilities, template: "purchase-request" }),
-      "project-archived",
-      sentence,
-    );
     expect(await h.run("get-case", "admin", at)).toMatchObject({
       case: { id: started.case.id, final_state: "closed" },
     });

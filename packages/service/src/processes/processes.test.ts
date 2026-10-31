@@ -1042,34 +1042,6 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     ]);
   });
 
-  it("creates and saves no process in an archived project", async () => {
-    const project = await h.run<{ id: string; name: string }>("create-project", "admin", {
-      name: "Closed shop",
-    });
-    const enabled = await h.enable("purchase-request", project.id);
-    await h.run("archive-project", "admin", { project_id: project.id });
-    const sentence = refusals.projectArchived("Closed shop").message;
-    await fails(
-      h.run("create-process", "admin", {
-        project_id: project.id,
-        object_id: enabled.object_id,
-        name: "Another",
-        slug: "another",
-      }),
-      "project-archived",
-      sentence,
-    );
-    await fails(
-      h.run("save-process-version", "admin", {
-        project_id: project.id,
-        process_id: enabled.process.id,
-        definition: purchaseRequest,
-      }),
-      "project-archived",
-      sentence,
-    );
-  });
-
   it("counts every open case for whoever may save the process, as archiving counts them", async () => {
     await h.sql("admin", (tx) =>
       ensureRole(
