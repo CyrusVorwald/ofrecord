@@ -281,20 +281,17 @@ test("a webhook's Rotate secret shows the new secret in a dialog and moves nothi
 });
 
 /**
- * A change of the working calendar moves nothing under it (final review S9): the open deadlines it
- * leaves on an earlier calendar are said by a standing row at the section's foot, whose line
- * changes in place, never a banner pushing Reminders and the sections after it down.
+ * A change of the working calendar moves nothing under it (final review S9, review M4): the open
+ * deadlines it leaves on the earlier calendar are said by the save's own line, its room held under
+ * the controls, never a banner pushing Reminders and the sections after it down.
  */
 test("a working calendar change moves nothing under the calendar", async ({ page, signedIn }) => {
   await signedIn("admin");
   await page.goto("/settings/organization");
   const reminders = page.getByRole("heading", { name: "Reminders" });
-  const row = page.getByText("Open deadlines", { exact: true });
-  await expect(row).toBeVisible();
-  await expect(page.getByText(/open deadline/).last()).toBeVisible();
   const saturday = page.getByRole("checkbox", { name: "Saturday" });
   await saturday.scrollIntoViewIfNeeded();
-  const [remindersWas, rowWas] = [await boxOf(reminders), await boxOf(row)];
+  const remindersWas = await boxOf(reminders);
   const saved = () =>
     page.waitForResponse(
       (r) => r.request().method() === "PATCH" && r.url().endsWith("/organization/settings"),
@@ -308,7 +305,6 @@ test("a working calendar change moves nothing under the calendar", async ({ page
   await first;
   await counted;
   await expectInPlace(reminders, remindersWas, "Reminders, after a calendar change");
-  await expectInPlace(row, rowWas, "the open deadlines' row, after a calendar change");
   await expect(saturday).toBeEnabled();
   const back = saved();
   await saturday.click();

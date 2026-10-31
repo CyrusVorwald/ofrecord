@@ -370,9 +370,9 @@ export const CalendarInForce: Story = {
 
 /**
  * Each part saves on its own, said in a toast with Undo (the owner's walkthrough, 22 October): a
- * day off saved at once; the Open deadlines row at the section's foot says how many still count on
- * an earlier calendar, with Move them, asked first, the one step that changes open cases' dates;
- * the row's line changes in place, so nothing under it moves (final review S9).
+ * day off saved at once; the save's own line, its room held under the controls, says how many open
+ * deadlines still count on the earlier calendar, with Move them, asked first, the one step that
+ * changes open cases' dates; nothing under it moves (final review S9, review M4).
  */
 export const CalendarSavesEachPart: Story = {
   beforeEach: () => {
@@ -407,7 +407,7 @@ export const CalendarSavesEachPart: Story = {
     await expect(await body.findByText("Deadlines now count Monday to Thursday")).toBeVisible();
     await expect(body.getByRole("button", { name: "Undo" })).toBeVisible();
     await expect(
-      await section.findByText("7 open deadlines in 3 cases still count on an earlier calendar."),
+      await section.findByText("7 open deadlines in 3 cases still count on the earlier calendar."),
     ).toBeVisible();
     await expect(reminders.getBoundingClientRect()).toEqual(was);
     await userEvent.click(section.getByRole("button", { name: "Move them" }));
@@ -419,7 +419,7 @@ export const CalendarSavesEachPart: Story = {
       ),
     ).toBeVisible();
     await userEvent.click(question.getByRole("button", { name: "Move 7 deadlines" }));
-    await expect(await section.findByText(/^Moved 7 open deadlines in 3 cases\./)).toBeVisible();
+    await expect(await section.findByText("Moved 7 open deadlines in 3 cases.")).toBeVisible();
   },
 };
 
