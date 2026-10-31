@@ -1,5 +1,6 @@
 import {
   authorizationUrl,
+  byCodeUnit,
   type CalendarEvent,
   type CalendarPort,
   calendarRefusal,
@@ -74,7 +75,7 @@ export function microsoftCalendar(options: MicrosoftCalendarOptions): CalendarPo
         view,
         CALENDAR_PAGES,
       );
-      return listed.map(eventOf).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+      return listed.map(eventOf).sort((a, b) => byCodeUnit(a.startsAt, b.startsAt));
     },
   };
 }

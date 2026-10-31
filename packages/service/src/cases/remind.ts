@@ -1,5 +1,6 @@
-import { byCodeUnit, delegationStanding } from "@ofrecord/engine";
+import { delegationStanding } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sql } from "drizzle-orm";
 import { holdersOf } from "../permissions.ts";
 import { rows, type Tx } from "../session/index.ts";

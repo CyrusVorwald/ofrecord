@@ -1,6 +1,6 @@
 import { crc32, inflateRawSync } from "node:zlib";
-import { byCodeUnit } from "@ofrecord/engine";
 import type { AuditBundle } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { evidenceLabel } from "../audit-package/html.ts";

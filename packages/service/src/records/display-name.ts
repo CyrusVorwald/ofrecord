@@ -1,4 +1,5 @@
-import { byCodeUnit, caseLabel } from "@ofrecord/engine";
+import { caseLabel } from "@ofrecord/engine";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { type SQL, sql } from "drizzle-orm";
 import type { OutboundEvent } from "../events.ts";
 import { rows, type Tx } from "../session/index.ts";

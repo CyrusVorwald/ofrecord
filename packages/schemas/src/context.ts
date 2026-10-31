@@ -1,3 +1,4 @@
+import { byCodeUnit } from "./order.ts";
 /**
  * The context item's vocabulary (ADR 0016, section 1; ADR 0014, section 7; docs/data-model.md,
  * Context): what came from which app, and how it reached a Case. Zod-free, so the web may import it.
@@ -141,10 +142,10 @@ export function groupBySource<T extends Groupable>(
     groups.set(item.source, list);
   }
   return [...groups.entries()]
-    .sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b))
+    .sort(([a], [b]) => order(a) - order(b) || byCodeUnit(a, b))
     .map(([source, list]) => ({
       source,
       words: contextSourceWords[source as ContextSource] ?? source,
-      items: [...list].sort((x, y) => y.occurred_at.localeCompare(x.occurred_at)),
+      items: [...list].sort((x, y) => byCodeUnit(y.occurred_at, x.occurred_at)),
     }));
 }

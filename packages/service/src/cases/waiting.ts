@@ -1,5 +1,4 @@
 import {
-  byCodeUnit,
   codeHoldWords,
   joinNames,
   pendingOf,
@@ -7,6 +6,7 @@ import {
   waitingOnShort,
 } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { causeSentence, type StoredCause } from "./no-one.ts";
 
 /** What one open Requirement's rows say of whom it asks, as every list reads them. */

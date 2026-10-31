@@ -1,6 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
-  byCodeUnit,
   definitionChanges,
   definitionChangesByPart,
   definitionSentences,
@@ -23,6 +22,7 @@ import type {
   Requirement,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/processes";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { pluralOf } from "@ofrecord/schemas/plural";
 import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
 import { sql } from "drizzle-orm";

@@ -1,5 +1,4 @@
 import {
-  byCodeUnit,
   type CheckEnvironment,
   PROVEN_AT,
   provingSentence,
@@ -11,6 +10,7 @@ import {
 import type { ModelDescription } from "@ofrecord/ports";
 import type { Check, ProcessDefinition } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
 import { asSystem } from "../permissions.ts";

@@ -1,7 +1,7 @@
 import type { Outline, ProcessDefinition } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { describe, expect, it } from "vitest";
 import { purchaseRequest, references } from "./fixtures/purchase-request.ts";
-import { byCodeUnit } from "./text.ts";
 import { verify } from "./verify.ts";
 
 /** Verification of a Process version's Outlines (docs/process-definition.md, Outlines). */

@@ -1,4 +1,5 @@
 import type { ConditionSpec, RequirementStatus } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import {
   ALWAYS,
   addWorkingDays,
@@ -16,7 +17,6 @@ import {
 } from "../definition.ts";
 import type { CaseState, Change, Reassignment } from "../state.ts";
 import { isHeld, isPending, isWorkable } from "../status.ts";
-import { byCodeUnit } from "../text.ts";
 import { applies } from "./applicability.ts";
 import { withdrawCodeTasks } from "./code-tasks.ts";
 import {

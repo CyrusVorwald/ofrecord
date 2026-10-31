@@ -8,6 +8,7 @@ import type {
   UnaryTests,
   VerificationReport,
 } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { attributeReferences } from "./attribute-references.ts";
 import { checksOf } from "./checks.ts";
 import { addCalendar } from "./dates.ts";
@@ -32,7 +33,6 @@ import { findings } from "./findings.ts";
 import { separated, sodPartners, staffing, staffingFindings } from "./staffing.ts";
 import type { References } from "./state.ts";
 import {
-  byCodeUnit,
   bySlug,
   canonical,
   count,

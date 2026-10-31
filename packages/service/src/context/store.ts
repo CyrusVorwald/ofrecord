@@ -15,6 +15,7 @@ import type {
   ContextOrigin,
   ContextVisibility,
 } from "@ofrecord/schemas/context";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { type SQL, sql } from "drizzle-orm";
 import { type AuditKind, audit } from "../audit/log.ts";
 import { caseNotFound, invalid } from "../errors.ts";
@@ -147,7 +148,7 @@ async function insertItem(
 
 /** The words an item shows first: a thread's oldest message, else its text. */
 const excerptSource = (c: ContextCandidate) => {
-  const [first] = c.parts ? [...c.parts].sort((a, b) => a.at.localeCompare(b.at)) : [];
+  const [first] = c.parts ? [...c.parts].sort((a, b) => byCodeUnit(a.at, b.at)) : [];
   return first ? first.text : c.text;
 };
 

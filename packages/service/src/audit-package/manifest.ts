@@ -1,9 +1,9 @@
-import { byCodeUnit } from "@ofrecord/engine";
 import {
   AUDIT_BUNDLE_SCHEMA_VERSION,
   type AuditManifest,
   type AuditPackageFormat,
 } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sha256Hex } from "../hash.ts";
 import type { PackageFile } from "./files.ts";
 import type { ZipEntry } from "./zip.ts";

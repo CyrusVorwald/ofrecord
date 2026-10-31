@@ -1,4 +1,5 @@
 import {
+  byCodeUnit,
   type Clock,
   type ContextAccess,
   type ContextCandidate,
@@ -294,7 +295,7 @@ export function teamsReader(graph: ReturnType<typeof graphReader>) {
     const replies = listed
       .map(of)
       .filter((m): m is TeamsMessage => m !== null)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      .sort((a, b) => byCodeUnit(a.createdAt, b.createdAt));
     return teamsCandidate(place, true, root ? [root, ...replies] : []);
   };
 }

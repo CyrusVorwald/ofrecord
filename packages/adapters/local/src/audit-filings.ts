@@ -3,6 +3,7 @@ import {
   type AuditFiling,
   type AuditFilingsPort,
   auditFilingsKept,
+  byCodeUnit,
   isIsoDay,
   isUei,
   PortError,
@@ -38,7 +39,7 @@ export function fileAuditFilings({ path }: { path: string }): AuditFilingsPort {
         throw new PortError("invalid_input", "Send a UEI of 12 letters and digits and a day.");
       return ((await read(signal))[uei] ?? [])
         .filter((f) => f.fiscalYearEnd >= since)
-        .toSorted((a, b) => b.fiscalYearEnd.localeCompare(a.fiscalYearEnd));
+        .toSorted((a, b) => byCodeUnit(b.fiscalYearEnd, a.fiscalYearEnd));
     },
   };
 }

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { byCodeUnit } from "@ofrecord/ports";
 
 /** Outlook on the web as the fake writes its links; `.test` is reserved, so nothing calls it. */
 export const FAKE_OUTLOOK_WEB = "https://outlook.ofrecord.test";
@@ -449,7 +450,7 @@ export function fakeGraph(options: FakeGraphOptions) {
   function inboxDelta(mailbox: string, messages: Json[], request: Request): Response {
     const token = new URL(request.url).searchParams.get("$deltatoken");
     const sorted = [...messages].sort((a, b) =>
-      String(a.receivedDateTime).localeCompare(String(b.receivedDateTime)),
+      byCodeUnit(String(a.receivedDateTime), String(b.receivedDateTime)),
     );
     const fresh = token === null ? filtered(sorted, request) : sorted.slice(Number(token));
     return json({

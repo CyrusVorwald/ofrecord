@@ -1,4 +1,5 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { checkNotes } from "../checks.ts";
 import { type NormalizedRequirement, normalize } from "../definition.ts";
 import { openAdditions, openClosureConditions } from "../evaluate/actions.ts";
@@ -7,7 +8,7 @@ import { milestoneName, requirementName } from "../evaluate/names.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
 import type { Change } from "../state.ts";
-import { byCodeUnit, canonical } from "../text.ts";
+import { canonical } from "../text.ts";
 import {
   countedDecisionIds,
   type Handler,

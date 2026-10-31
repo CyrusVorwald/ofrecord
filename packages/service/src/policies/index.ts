@@ -1,7 +1,8 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { byCodeUnit, normalize, refusals } from "@ofrecord/engine";
+import { normalize, refusals } from "@ofrecord/engine";
 import type { PolicyRow, PolicyVersionRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/policies";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import {

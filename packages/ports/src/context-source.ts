@@ -6,6 +6,7 @@
  */
 
 import type { DelegatedSignIn, RefreshGrant } from "./delegated.ts";
+import { byCodeUnit } from "./order.ts";
 
 /** The kinds an item may be; equal to `@ofrecord/schemas` context.ts `contextKinds`. */
 export const contextCandidateKinds = [
@@ -151,7 +152,7 @@ const PART_ID = "Message-ID: ";
 /** A thread's text from its messages, oldest first, each headed by its id so it can be merged. */
 export function threadText(parts: readonly ContextPart[]): string {
   return [...parts]
-    .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+    .sort((a, b) => byCodeUnit(a.at, b.at) || byCodeUnit(a.id, b.id))
     .map((p) => `${PART_ID}${p.id}\nAt: ${p.at}\n${p.text}`)
     .join(PART_BREAK);
 }

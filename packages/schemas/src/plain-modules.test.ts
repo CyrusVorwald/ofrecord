@@ -21,6 +21,7 @@ const plain: Record<string, readonly string[]> = {
   limits: [],
   lists: [],
   operations: [],
+  order: [],
   "operation-text": [],
   "page-text": [],
   "permission-text": [],

@@ -45,6 +45,12 @@ describe("a thread's messages", () => {
     expect(threadParts("Plain text, no messages.")).toEqual([]);
   });
 
+  it("orders messages sent at one instant by their ids' code units, never by locale", () => {
+    const at = "2026-10-02T14:05:00Z";
+    const parts = [m("<a@x>", at, "Lower."), m("<B@x>", at, "Upper.")];
+    expect(threadParts(threadText(parts)).map((p) => p.id)).toEqual(["<B@x>", "<a@x>"]);
+  });
+
   it("merges two reads so neither loses a message, the newer read's words for one both hold", () => {
     const stored = [m("<a@x>", "1", "A"), m("<b@x>", "2", "B old")];
     const merged = mergeParts(stored, [m("<b@x>", "2", "B new"), m("<c@x>", "3", "C")]);

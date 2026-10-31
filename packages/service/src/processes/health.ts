@@ -1,6 +1,5 @@
 import {
   addMeasures,
-  byCodeUnit,
   type CaseRun,
   coverageNote,
   type DraftFate,
@@ -21,6 +20,7 @@ import {
 } from "@ofrecord/engine";
 import type { ProcessDefinition, ReturnAskAbout, Stage } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/processes";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { documentLabel, keyOf } from "../checks/asks.ts";

@@ -11,7 +11,7 @@ import {
   type Stage,
   type Test,
 } from "@ofrecord/schemas";
-import { byCodeUnit } from "./text.ts";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 
 /** Defaults from docs/process-definition.md applied at verification and evaluation; the saved definition is as authored. */
 type ImpactTriggers = Required<Omit<ImpactPolicy, "perRequirement">>;
