@@ -75,7 +75,7 @@ function Page({ search, onFilter }: { search: SubjectSearch; onFilter: () => voi
   return (
     <SubjectListPage<Item>
       project={purchasing()}
-      title="Requirements"
+      title="Steps"
       noun={["requirement", "requirements"]}
       query={query}
       search={search}

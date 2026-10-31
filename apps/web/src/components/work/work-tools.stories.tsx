@@ -83,7 +83,7 @@ export const FilterAndChip: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Filter" }));
     const menu = within(await screen.findByRole("menu"));
     // The menu's labels are hidden while it opens.
-    for (const name of ["Deadline", "Whose", "Requirement", "Project", "Process"])
+    for (const name of ["Deadline", "Whose", "Step", "Project", "Process"])
       await waitFor(() => expect(menu.getByText(name)).toBeVisible());
     await expect(menu.getByRole("menuitemradio", { name: "Shared" })).toBeVisible();
     await userEvent.click(menu.getByRole("menuitemradio", { name: "Overdue" }));

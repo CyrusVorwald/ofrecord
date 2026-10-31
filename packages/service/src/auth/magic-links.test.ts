@@ -333,7 +333,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     const { secret, link } = await h.linkFor("approver", "sign-off");
     const page = await h.service.emailLanding(link, secret);
     expect(page.signIn).toMatchObject({ required: true, satisfied: false });
-    expect(page.recipient.whyYouMayAct).toBe("You are named on this requirement.");
+    expect(page.recipient.whyYouMayAct).toBe("You are named on this step.");
     expect(page.signIn.href).toBe(
       `/auth/sign-in?organization=${h.slug}&return_to=%2Femail%2F${secret}&login_hint=approver%40example.com`,
     );

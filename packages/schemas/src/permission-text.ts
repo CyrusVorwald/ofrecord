@@ -24,8 +24,8 @@ export const permissionText: Record<PermissionName, string> = {
   "project.write": "Starts cases, sets facts, adds documents and evidence, and comments.",
   "project.assignments.complete": "Decides what they are asked to decide.",
   "project.assignments.manage": "Reassigns anyone's assignment, and delegates for another member.",
-  "project.route": "Adds, removes, and reopens requirements, and closes and reopens cases.",
-  "project.waive": "Waives a mandatory or standard requirement, with a reason.",
+  "project.route": "Adds, removes, and reopens steps, and closes and reopens cases.",
+  "project.waive": "Waives a mandatory or standard step, with a reason.",
   "project.audit_package.generate": "Generates audit packages.",
   "project.override": "Sets aside a veto, with a reason.",
   "project.export":

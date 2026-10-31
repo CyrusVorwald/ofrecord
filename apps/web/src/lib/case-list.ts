@@ -509,7 +509,7 @@ export function emptyTitle(
     [STARTED_VIEW]: `You have not started a case in ${project}`,
     [FOLLOWING_VIEW]: `You follow no active case in ${project}`,
     overdue: `No active case in ${project} is overdue`,
-    [NO_ONE_VIEW]: `Every open requirement in ${project} has someone who can act`,
+    [NO_ONE_VIEW]: `Every open step in ${project} has someone who can act`,
     [DELIVERY_FAILED_VIEW]: `Every notice in ${project} reached its person`,
   };
   const title = view.row ? "No cases match this view" : inProject[view.id];

@@ -383,7 +383,7 @@ function AddToRequirement({ at, page }: { at: OnPage; page: PageDetail }) {
         <DropdownMenuItem
           onClick={() => void add.send({ kind: "document", document_version_id: versionId })}
         >
-          The case, toward no requirement
+          The case, toward no step
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

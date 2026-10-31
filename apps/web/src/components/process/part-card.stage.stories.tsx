@@ -50,9 +50,7 @@ export const Opens: Story = {
     await waitFor(() => expect(fields.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await expect(fields.getByRole("combobox", { name: "Entered at" })).toHaveValue("submitted");
     await expect(fields.getByRole("combobox", { name: "Completes at" })).toHaveValue("approved");
-    await expect(
-      canvas.getByText("A requirement joins this stage by its own Stage field."),
-    ).toBeVisible();
+    await expect(canvas.getByText("A step joins this stage by its own Stage field.")).toBeVisible();
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Entered at" }), "");
     await expect(
       within(fields.getByRole("combobox", { name: "Entered at" })).getByRole("option", {

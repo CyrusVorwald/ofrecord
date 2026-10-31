@@ -182,7 +182,7 @@ export const NoVersion: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("No version yet.")).toBeVisible();
     await expect(canvas.queryByRole("list", { name: "Versions" })).toBeNull();
-    await expect(canvas.getByText("No requirement in this project cites it.")).toBeVisible();
+    await expect(canvas.getByText("No step in this project cites it.")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "New version" })).toBeVisible();
   },
 };

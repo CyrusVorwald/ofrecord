@@ -262,7 +262,7 @@ function CitingRequirements({ project, slug }: { project: Project; slug: string 
           ))}
         </ListGroup>
       ) : (
-        <p className="text-muted-foreground">No requirement in this project cites it.</p>
+        <p className="text-muted-foreground">No step in this project cites it.</p>
       )}
     </Section>
   );

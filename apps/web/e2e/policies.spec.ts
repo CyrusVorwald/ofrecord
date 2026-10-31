@@ -61,7 +61,7 @@ test("an administrator creates a policy, saves a version in force today and one 
       /^Version 1In force/,
     ]);
     const cited = page.getByRole("list", { name: "Cited in this project" });
-    await expect(page.getByText("No requirement in this project cites it.")).toBeVisible();
+    await expect(page.getByText("No step in this project cites it.")).toBeVisible();
 
     // The purchase request's first requirement cites it, saved through the API.
     const calls = api(admin.ctx);

@@ -363,8 +363,8 @@ export const Search: Story = {
     await expect(search.getByRole("region", { name: "In OfRecord" })).toHaveTextContent(
       "Records retention",
     );
-    await userEvent.click(search.getByRole("button", { name: "Attach" }));
-    await expect(await search.findByRole("button", { name: "Attached" })).toBeDisabled();
+    await userEvent.click(search.getByRole("button", { name: "Add to case" }));
+    await expect(await search.findByRole("button", { name: "Added" })).toBeDisabled();
   },
 };
 

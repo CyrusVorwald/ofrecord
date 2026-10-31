@@ -69,7 +69,7 @@ const CLOSE_KEY = bind("Escape");
 /** Closing the requirement open on the case page, the last layer Escape closes. */
 const closeAction = (close: () => void): Action => ({
   id: "close-requirement",
-  label: "Close the requirement",
+  label: "Close the step",
   key: CLOSE_KEY,
   rank: ESCAPE_RANK.requirement,
   scope: "requirement",

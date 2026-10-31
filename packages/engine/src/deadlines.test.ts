@@ -270,14 +270,14 @@ describe("deadlines from a fact", () => {
   it("a moved deadline is recorded with its sentence", () => {
     const moved = recheck(submitted(), "2026-02-28");
     expect(sentenceOf(moved)).toBe(
-      "The requirements were rechecked after Audit accepted changed. Budget review is now due on 28 August 2026, not 30 September 2026.",
+      "The steps were rechecked after Audit accepted changed. Budget review is now due on 28 August 2026, not 30 September 2026.",
     );
     expect(sentenceOf(recheck(moved.state, null))).toBe(
-      "The requirements were rechecked after Audit accepted changed. Budget review no longer has a deadline.",
+      "The steps were rechecked after Audit accepted changed. Budget review no longer has a deadline.",
     );
     const unset = submitted({ facts: { amount: 30000, accepted: null } });
     expect(sentenceOf(recheck(unset, "2026-03-31"))).toBe(
-      "The requirements were rechecked after Audit accepted changed. Budget review is now due on 30 September 2026.",
+      "The steps were rechecked after Audit accepted changed. Budget review is now due on 30 September 2026.",
     );
     // `reopen-requirement` resets a deadline counted from the opening, and the history names the
     // instants, since it can move within a day.
@@ -386,7 +386,7 @@ describe("escalation", () => {
       overdue: true,
       eligible: ["sam", "lee"],
       waitingOn: ["sam", "lee"],
-      whyYouMayAct: "This requirement was escalated to you on 6 May 2026.",
+      whyYouMayAct: "This step was escalated to you on 6 May 2026.",
     });
     expect(evaluate(s, at(121), actors.lee).actions).toContainEqual({
       command: "decide",

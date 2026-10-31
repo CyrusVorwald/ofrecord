@@ -414,7 +414,7 @@ test("on a phone the tab strip starts at its first tab and the Decide bar hides 
   test.skip(testInfo.project.name !== "phone", "The strip and the bar are a phone's.");
   await page.goto(casePage(atApproval.caseId));
   // The first tab whole inside the screen, the rest past a faded edge (CP-8).
-  const first = await page.getByRole("tab", { name: "Requirements" }).boundingBox();
+  const first = await page.getByRole("tab", { name: "Steps" }).boundingBox();
   expect(first?.x).toBeGreaterThanOrEqual(0);
   await expect(page.getByRole("tablist")).toHaveAttribute("data-more-after", "true");
   // The last requirement row at the foot of the screen, under the bar, then given focus: it is

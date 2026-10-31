@@ -451,7 +451,7 @@ export function SignInSetting({ id, requirement: r, update }: SettingsProps) {
 const triggerLabels: Record<keyof ImpactTriggers, string> = {
   onEvidenceSuperseded: "When new evidence replaces evidence a decision named",
   onFactChange: "When a fact a decision rests on changes",
-  onDependencyReopen: "When a requirement it waits for is reopened",
+  onDependencyReopen: "When a step it waits for is reopened",
 };
 const effectWords = { reconfirm: "Ask again", keep: "Keep the decision" } as const;
 

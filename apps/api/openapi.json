@@ -54992,7 +54992,7 @@
           "policies"
         ],
         "x-ofrecord-assistant": "draft",
-        "x-ofrecord-confirmation": "Archive the policy. No requirement can cite it.",
+        "x-ofrecord-confirmation": "Archive the policy. No step can cite it.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
@@ -63432,7 +63432,7 @@
           "context"
         ],
         "x-ofrecord-assistant": "draft",
-        "x-ofrecord-confirmation": "Attach this to the case.",
+        "x-ofrecord-confirmation": "Add this to the case.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "context-account-needed",

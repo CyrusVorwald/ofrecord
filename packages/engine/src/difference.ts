@@ -190,7 +190,7 @@ function decisionLead(
   }
   if (r.status === "vetoed")
     return {
-      lead: `blocks ${r.name} until the veto is overridden or the requirement reopened`,
+      lead: `blocks ${r.name} until the veto is overridden or the step reopened`,
       named: [],
     };
   if (r.status === "satisfied") return { lead: `satisfies ${r.name}`, named: [] };

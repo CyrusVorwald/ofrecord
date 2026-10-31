@@ -82,14 +82,14 @@ const placeFits = (input: Named & { place: string }) =>
         : input.place === "version");
 const placeError = {
   message:
-    "A process's unsent words are its intake form's or its next version's; a form's and a policy's, their next version's; an object's, its new record's.",
+    "A process keeps typing for its intake form or its next version; a form and a policy, for their next version; an object, for its new record.",
   path: ["place"],
 };
 /** Words are at most UNSENT_TEXT_MAX; a version's draft, which is JSON, at most VERSION_DRAFT_MAX. */
 const fitsPlace = (input: { place: string; body: string }) =>
   input.place === "version" || input.body.length <= UNSENT_TEXT_MAX;
 const lengthError = {
-  message: `Unsent text is at most ${UNSENT_TEXT_MAX} characters.`,
+  message: `Typed text is kept up to ${UNSENT_TEXT_MAX} characters.`,
   path: ["body"],
 };
 

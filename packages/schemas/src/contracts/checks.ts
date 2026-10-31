@@ -241,7 +241,7 @@ export const runChecks = contract({
       })
       .refine(
         oneBody,
-        "Name a process, a form, and its values; a case and a requirement; or a document version.",
+        "Name a process, a form, and its values; a case and a step; or a document version.",
       ),
     ...bodies.map((fields) => fields.split(",")),
   ),

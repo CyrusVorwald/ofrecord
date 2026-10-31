@@ -74,8 +74,8 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
   const lead = leads
     .getByRole("listitem")
     .filter({ hasText: "Certificate of insurance for the retention review" });
-  await lead.getByRole("button", { name: "Attach" }).click();
-  await expect(lead.getByRole("button", { name: "Attached" })).toBeDisabled();
+  await lead.getByRole("button", { name: "Add to case" }).click();
+  await expect(lead.getByRole("button", { name: "Added" })).toBeDisabled();
   await page.getByRole("button", { name: "Close" }).click();
   const outlook = page.getByRole("region", { name: "Outlook" });
   await expect(outlook).toContainText("Certificate of insurance for the retention review");

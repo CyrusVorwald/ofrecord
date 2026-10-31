@@ -300,7 +300,7 @@ function ProcessTabContent({
       <Group
         level={2}
         title="Attributes"
-        sentence="The process's own facts, beside those of its object, which a requirement may test."
+        sentence="The process's own facts, beside those of its object, which a step may test."
       >
         <AttributeList
           owner={{ process_id: process.id }}

@@ -192,7 +192,7 @@ async function readCaseNow(run: TurnRun, plan: BriefPlan): Promise<CaseNow> {
 /** A return of the requirement with the asks given, through the Outcome that returns. */
 function returnWith(at: Json, requirement: Json | undefined, asks: Json[], text: string): Planned {
   const outcome = list(requirement?.outcomes).find((o) => o.effect === "returns");
-  if (!requirement || !outcome) return { refused: "That requirement cannot be returned." };
+  if (!requirement || !outcome) return { refused: "That step cannot be returned." };
   return {
     operation: "decide",
     input: { ...at, requirement_id: requirement.id, outcome: outcome.name, rationale: text, asks },

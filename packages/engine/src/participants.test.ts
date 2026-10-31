@@ -167,12 +167,12 @@ describe("an External Participant", () => {
       eligibility: { "q2-reports": ["dana", "rowan"], "q2-review": ["rowan"] },
       reassignments: [reassignment(1, "q2-reports", ["rowan"])],
     });
-    expect(why(reassigned)).toBe("You were asked to act on this requirement.");
+    expect(why(reassigned)).toBe("You were asked to act on this step.");
     expect(why(partyCase({ facts: { party: "unknown" } }))).toBe(
-      "You were asked to act on this requirement.",
+      "You were asked to act on this step.",
     );
     const { parties: _p, ...unnamed } = partyCase().names;
-    expect(why(partyCase({ names: unnamed }))).toBe("You were asked to act on this requirement.");
+    expect(why(partyCase({ names: unnamed }))).toBe("You were asked to act on this step.");
     // With no one invited, a Party with no name is not said.
     const nobody = partyCase({
       facts: { party: "unknown" },

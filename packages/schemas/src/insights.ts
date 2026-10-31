@@ -102,7 +102,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     slice: "state",
   },
   requirements: {
-    name: "Requirements by due date",
+    name: "Steps by due date",
     description: "Number of case requirements, by how each stands against its due time.",
     subject: "requirements",
     chart: "bars",
@@ -137,7 +137,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     chart: "dots",
     reads: "history",
     clock: true,
-    empty: "No requirement of these cases is open, so nothing has a time open.",
+    empty: "No step of these cases is open, so nothing has a time open.",
     slice: "requirement",
     implied: { field: "status", op: "any_of", value: ["open", "blocked", "needs_reconfirmation"] },
   },
@@ -204,7 +204,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     later: "No agent decision has been sampled yet; sampling comes with agents.",
   },
   opened_and_decided: {
-    name: "Requirements opened and closed",
+    name: "Steps opened and closed",
     description: "Requirements opened and closed over time, each counted from the start.",
     subject: "requirements",
     chart: "burn_up",

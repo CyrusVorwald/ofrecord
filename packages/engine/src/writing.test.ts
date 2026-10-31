@@ -153,6 +153,7 @@ import { unavailableSentence } from "./verify-checks.ts";
 const nouns = [
   "Cases?",
   "Requirements?",
+  "Steps?",
   "Stages?",
   "Milestones?",
   "Records?",
@@ -176,6 +177,14 @@ const nouns = [
 ];
 const capitalNoun = new RegExp(`\\b(?:${[...nouns, "Someone"].join("|")})\\b`, "g");
 
+/**
+ * The model's words a person never reads (docs/glossary.md, Internal words; interaction standard
+ * CP-1), as `tools/biome/internal-words.grit` refuses them in the source's literals: held here too
+ * for the sentences the engine composes around names.
+ */
+const internalWord =
+  /\b(?:requirements?|rationale|attach(?:es|ed|ing)?|bind(?:s|ing)?|log in|magic link|past due|pools?|unsent (?:words|text)|evaluations?|claim(?:s|ed)?|decision table)\b/i;
+
 /** What a sentence breaks, once the names in it are set aside. */
 function breaches(sentence: string, names: readonly string[]): string[] {
   const out: string[] = [];
@@ -191,6 +200,8 @@ function breaches(sentence: string, names: readonly string[]): string[] {
   if (/["“”‘]|(^|[\s(])'|'($|[\s.,;:)])/.test(text)) out.push("quotation mark");
   if (!sentence.trim().endsWith(".")) out.push("no full stop");
   if (sentence.includes("—")) out.push("em-dash");
+  const internal = text.match(internalWord);
+  if (internal) out.push(`internal word "${internal[0]}"`);
   if (/(^|[.!?]\s+)[a-z]/.test(text)) out.push("lowercase opening");
   if (/\b(?!sign-in\b|for-profit\b)[a-z]+(?:-[a-z0-9]+)+\b/.test(text)) out.push("raw id");
   return out;
@@ -230,6 +241,10 @@ describe("how the engine writes", () => {
     expect(breaches("Approval waits for itself", [])).toEqual(["no full stop"]);
     // "Step" is the on-screen word for a requirement (owner, 23 October 2026).
     expect(breaches("The next step is Approval.", [])).toEqual([]);
+    expect(breaches("That requirement is not on this case.", [])).toEqual([
+      'internal word "requirement"',
+    ]);
+    expect(breaches("Budget review is not on this case.", ["Budget review"])).toEqual([]);
     expect(breaches("Final Decision is reached.", ["Final Decision"])).toEqual([]);
     expect(breaches("Started by Someone on 1 May 2026.", [])).toEqual(['capitalized "Someone"']);
     expect(breaches("vendor-record-review is not on the case.", [])).toEqual([
@@ -987,7 +1002,7 @@ describe("how the engine writes", () => {
       ["separation-of-duties", `${name.actor} cannot decide ${r} because they submitted the case.`],
       ["no-delegation", `${name.actor} holds no delegation from ${name.other} for ${r}.`],
       ["already-decided", `${name.actor} has already decided ${r}.`],
-      ["unknown-requirement", "That requirement is not on this case."],
+      ["unknown-requirement", "That step is not on this case."],
       ["type-not-needed", `${r} asks for no budget.`],
       ["type-not-needed", `${r} asks for no document of that kind.`],
       ["requirement-removed", `${r} was removed from this case on 1 May 2026.`],
@@ -1045,7 +1060,7 @@ describe("how the engine writes", () => {
       ["waive-blocked", `${r} cannot be waived while it waits for ${name.other}.`],
       ["mandatory", `${r} is mandatory and cannot be removed.`],
       ["mandatory", `${r} is strict and cannot be waived.`],
-      ["vetoed", `${r} was vetoed. Override the veto or reopen the requirement first.`],
+      ["vetoed", `${r} was vetoed. Override the veto or reopen the step first.`],
       ["not-vetoed", `${r} has no veto to override.`],
       [
         "claim-shared",
@@ -1063,7 +1078,7 @@ describe("how the engine writes", () => {
         `Too few others may decide ${r} for ${name.actor} to step aside. Ask whoever manages assignments to reassign it.`,
       ],
       ["already-present", `${r} is already on this case.`],
-      ["requirement-unnamed", "Name the requirement to add."],
+      ["requirement-unnamed", "Name the step to add."],
       ["not-discretionary", `${r} is not added only when needed.`],
       ["invalid-requirement", `${r} waits for itself.`],
       ["reassign-not-eligible", `${name.actor} is not among the people asked on ${r}.`],
@@ -2022,7 +2037,7 @@ describe("how the engine writes", () => {
       "1,204 earlier comments are not shown.",
       "Add what is still needed: Quote.",
       "Add what is still needed: Quote and Justification.",
-      `${name.actor} returned Case 12 to you from a requirement no longer on the case.`,
+      `${name.actor} returned Case 12 to you from a step no longer on the case.`,
       `${name.requirement} is open again.`,
     ]);
     expectWritten(sentences, [...sampleNames, "OfRecord"]);
@@ -2107,7 +2122,7 @@ describe("how the engine writes", () => {
       `${by} replied to your comment: Done.`,
       `${by} commented.`,
       `${by} chose Approve on ${name.requirement}.`,
-      "Someone chose an outcome on a requirement.",
+      "Someone chose an outcome on a step.",
       "OfRecord could not track the deadline for Budget review.",
       "Checks are now allowed up to decide.",
       `Now matches ${name.other}.`,
@@ -2206,7 +2221,7 @@ describe("how the engine writes", () => {
       run({ result: "unavailable", unavailableReason: "model_error", settingInForce });
     const runs = [
       run(),
-      run({ advice: "Attach the signed quote." }),
+      run({ advice: "Add the signed quote." }),
       run({ steering: true, cut: true }),
       run({ steering: true, document: undefined }),
       run({ compared: { ...compared, outcome: false } }),
@@ -2557,11 +2572,11 @@ describe("how the engine writes", () => {
       "Budget review no longer escalates.",
       `It is due on 1 October 2026, 6 months and 1 day after ${name.attribute} (31 March 2026).`,
       `It was due on 1 October 2026, 6 months and 1 day after ${name.attribute} (31 March 2026).`,
-      "This requirement was escalated to you on 4 October 2026.",
+      "This step was escalated to you on 4 October 2026.",
       `It has no deadline until ${name.attribute} is set.`,
-      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 30 September 2026, not 31 August 2026.`,
-      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} no longer has a deadline.`,
-      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 4 May 2026, 10:00 UTC.`,
+      `The steps were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 30 September 2026, not 31 August 2026.`,
+      `The steps were rechecked after ${name.attribute} changed. ${name.requirement} no longer has a deadline.`,
+      `The steps were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 4 May 2026, 10:00 UTC.`,
       `${name.requirement} is overdue and was escalated to you.`,
     ]);
     expectWritten(sentences, [
@@ -2906,9 +2921,9 @@ describe("how the engine writes", () => {
       `Legal review was vetoed by ${name.actor}.`,
       "Approval waits for the Reviewed milestone.",
       "The Approved milestone waits for Approval and Legal review.",
-      `${name.outcome} blocks Legal review until the veto is overridden or the requirement reopened. Waiting on Sam Lee for Budget review.`,
+      `${name.outcome} blocks Legal review until the veto is overridden or the step reopened. Waiting on Sam Lee for Budget review.`,
       `Overriding the veto on Legal review returns Legal review to open. Waiting on Sam Lee for Budget review and on ${name.actor} for Legal review.`,
-      "You assigned yourself this requirement.",
+      "You assigned yourself this step.",
       `${name.actor} assigned themselves ${name.requirement}.`,
       `${name.actor} unassigned themselves from ${name.requirement}.`,
       `${name.actor} overrode the veto on ${name.requirement}: Covered by the agreement.`,
@@ -3794,7 +3809,7 @@ describe("how the engine writes", () => {
       "(no version in force today)",
       "It is due on",
       "days ago.",
-      "You were asked to act on this requirement.",
+      "You were asked to act on this step.",
       "stage is active",
       "stage begins at",
       "pending.",

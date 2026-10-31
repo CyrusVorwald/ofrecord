@@ -126,9 +126,7 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await page.goto(casePath);
     await expect(page.getByRole("heading", { level: 1, name: `Northwind ${run}` })).toBeVisible();
     // The two values were one change, so the case was re-checked once, for both.
-    const rechecked = page.getByText(
-      "The requirements were rechecked after Vendor and Amount changed.",
-    );
+    const rechecked = page.getByText("The steps were rechecked after Vendor and Amount changed.");
     await expect(async () => {
       await page.goto(casePath);
       await expect(rechecked).toBeVisible({ timeout: 2_000 });

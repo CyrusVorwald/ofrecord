@@ -33,7 +33,7 @@ export function offeredCaseActs(
 ): { act: Act; label: string }[] {
   const offers = (command: string) => detail.evaluation.actions.some((a) => a.command === command);
   return [
-    ...(offers("add-requirement") ? [{ act: "add", label: "Add requirement" } as const] : []),
+    ...(offers("add-requirement") ? [{ act: "add", label: "Add step" } as const] : []),
     ...(newer && offers("migrate-case")
       ? [{ act: "migrate", label: `Migrate to version ${newer.number}` } as const]
       : []),

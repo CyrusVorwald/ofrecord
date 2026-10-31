@@ -3,7 +3,7 @@ import { formatInstant, groupDigits } from "./text.ts";
 
 export const nouns: Record<QuerySubject, [one: string, many: string]> = {
   cases: ["case", "cases"],
-  requirements: ["requirement", "requirements"],
+  requirements: ["step", "steps"],
   decisions: ["decision", "decisions"],
   records: ["record", "records"],
 };

@@ -66,7 +66,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       sql`SELECT a.assignee_actor_id, a.assignee_role, a.due_at FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
            WHERE a.case_id = ${caseId} AND cr.requirement_id = ${requirementId} AND a.status = 'open' ORDER BY a.assignee_role`,
     );
-  /** How many cases process health counts overdue on a requirement. */
+  /** How many cases process health counts overdue on a step. */
   const healthOverdue = async (requirementId: string) =>
     (
       await h.run<z.output<typeof getProcessHealth.output>>("get-process-health", "admin", {
@@ -153,8 +153,8 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       .filter((e) => e.command === "reevaluate")
       .map((e) => e.sentence);
     expect(sentences).toEqual([
-      `The requirements were rechecked after Audit accepted changed. Budget review is now due on ${day(set?.dueOn)}.`,
-      `The requirements were rechecked after Audit accepted changed. Budget review is now due on ${day(moved?.dueOn)}, not ${day(set?.dueOn)}.`,
+      `The steps were rechecked after Audit accepted changed. Budget review is now due on ${day(set?.dueOn)}.`,
+      `The steps were rechecked after Audit accepted changed. Budget review is now due on ${day(moved?.dueOn)}, not ${day(set?.dueOn)}.`,
     ]);
     // The Audit package's timeline prints the same sentences.
     const bundle = await h.sql("admin", (tx) =>
@@ -273,7 +273,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     const why = (
       await h.run<CaseDetail>("get-case", "approver", { project_id: projectId, case_id: c.id })
     ).evaluation.requirements.find((r) => r.id === "budget")?.whyYouMayAct;
-    expect(why).toMatch(/^This requirement was escalated to you on /);
+    expect(why).toMatch(/^This step was escalated to you on /);
     // The case list's row names the escalation's pool beside the policy's.
     const listed = await h.run<{
       items: { id: string; summary: { open_requirements: { id: string; waiting_on: string }[] } }[];

@@ -56,19 +56,17 @@ describe("verify, on a definition's checks", () => {
     });
     expect(found(d, "check-decide-misplaced")).toEqual([
       blocking(
-        "Quote check is attached to Purchase request form, so it can advise or hold but not decide.",
+        "Quote check is set on Purchase request form, so it can advise or hold but not decide.",
       ),
       {
-        ...blocking(
-          "Total check is attached to the quote, so it can advise or hold but not decide.",
-        ),
+        ...blocking("Total check is set on the quote, so it can advise or hold but not decide."),
         checkIds: ["d"],
       },
     ]);
     const unlisted = withChecks({ forms: [{ form: "elsewhere", checks: [decider()] }] });
     expect(
       messages(unlisted, "check-decide-misplaced", { ...references, forms: ["elsewhere"] }),
-    ).toEqual(["Quote check is attached to elsewhere, so it can advise or hold but not decide."]);
+    ).toEqual(["Quote check is set on elsewhere, so it can advise or hold but not decide."]);
   });
 
   it("check-cannot-satisfy", () => {
@@ -360,12 +358,12 @@ describe("verify, on a definition's checks", () => {
     expect(found(d, "check-never-runs")).toEqual([
       {
         level: "warning",
-        message: "Supplier check is attached to Supplier form, which this process never asks for.",
+        message: "Supplier check is set on Supplier form, which this process never asks for.",
         checkIds: ["b"],
       },
       {
         level: "warning",
-        message: "Budget check is attached to the budget, which this process never asks for.",
+        message: "Budget check is set on the budget, which this process never asks for.",
         checkIds: ["d"],
       },
     ]);

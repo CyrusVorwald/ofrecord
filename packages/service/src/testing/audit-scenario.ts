@@ -407,7 +407,7 @@ export const SECTION_TITLES = [
   "Attribute history",
   "Actors",
   "Policy versions",
-  "Requirements",
+  "Steps",
   "Shares and comments",
   "Automated checks",
   "Certificate",

@@ -208,7 +208,7 @@ export function PartCard<S extends Part>({
       sentence={stage ? undefined : sentence}
       notes={partNotes(
         stage ? [] : editing.findings.filter((f) => f.milestoneIds?.includes(id)),
-        stage && <p>A requirement joins this stage by its own Stage field.</p>,
+        stage && <p>A step joins this stage by its own Stage field.</p>,
         renewOf(editing, section, id),
       )}
       actions={partActions(id, moves, move, remove)}

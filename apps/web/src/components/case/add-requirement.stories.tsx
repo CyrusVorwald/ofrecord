@@ -70,18 +70,18 @@ type Story = StoryObj<typeof meta>;
 export const DiscretionaryAndNew: Story = {
   name: "Discretionary and new",
   play: async ({ userEvent }) => {
-    const which = screen.getByRole("combobox", { name: "Requirement" });
+    const which = screen.getByRole("combobox", { name: "Step" });
     await expect([...(which as HTMLSelectElement).options].map((o) => o.text)).toEqual([
       "Security review",
-      "A new requirement",
+      "A new step",
     ]);
     await expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
     await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Vendor handles data.");
-    await userEvent.hover(screen.getByRole("button", { name: "Add requirement" }));
+    await userEvent.hover(screen.getByRole("button", { name: "Add step" }));
     await expect(await screen.findByText("Sentinel adding security.")).toBeVisible();
     await expect(sent.at(-1)).toMatchObject({ requirement_id: "security" });
 
-    await userEvent.selectOptions(which, "A new requirement");
+    await userEvent.selectOptions(which, "A new step");
     await expect(screen.getByRole("textbox", { name: "Name" })).toBeVisible();
     await expect(screen.getByRole("combobox", { name: "Kind" })).toHaveValue("review");
     await expect(
@@ -100,7 +100,7 @@ export const NewOnly: Story = {
   name: "New only",
   args: { detail: newOnly },
   play: async ({ userEvent }) => {
-    await expect(screen.queryByRole("combobox", { name: "Requirement" })).toBeNull();
+    await expect(screen.queryByRole("combobox", { name: "Step" })).toBeNull();
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), " Reviewed ");
     await userEvent.selectOptions(
       screen.getByRole("combobox", { name: "Kind" }),
@@ -108,7 +108,7 @@ export const NewOnly: Story = {
     );
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Who is asked" }), "Legal");
     await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
-    await userEvent.hover(screen.getByRole("button", { name: "Add requirement" }));
+    await userEvent.hover(screen.getByRole("button", { name: "Add step" }));
     await expect(await screen.findByText("Sentinel adding Reviewed.")).toBeVisible();
     // A milestone, a requirement, and a stage already hold reviewed to reviewed-3.
     await expect(sent.at(-1)).toMatchObject({
@@ -144,7 +144,7 @@ export const Added: Story = {
   play: async ({ userEvent }) => {
     const entries = screen.getByRole("status", { name: "Entries", hidden: true }).textContent;
     await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Vendor handles data.");
-    await userEvent.click(screen.getByRole("button", { name: "Add requirement" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add step" }));
     const address = screen.getByRole("status", { name: "Address", hidden: true });
     await waitFor(() => expect(address).toHaveTextContent("?requirement=security"));
     await expect(screen.getByRole("status", { name: "Entries", hidden: true })).toHaveTextContent(
@@ -170,7 +170,7 @@ export const NameProblem: Story = {
   },
   play: async ({ userEvent }) => {
     await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
-    await userEvent.click(screen.getByRole("button", { name: "Add requirement" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add step" }));
     const name = screen.getByRole("textbox", { name: "Name" });
     await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
     await expect(name).toHaveAccessibleDescription("Enter a name.");
@@ -199,7 +199,7 @@ export const InvalidRequirement: Story = {
   play: async ({ userEvent }) => {
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Insurance check");
     await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
-    await userEvent.click(screen.getByRole("button", { name: "Add requirement" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add step" }));
     // Said once, where the dry run's answer shows, beside the role the browser found missing.
     await expect(
       await screen.findByText("Sentinel Insurance check refers to Nobody, which does not exist."),

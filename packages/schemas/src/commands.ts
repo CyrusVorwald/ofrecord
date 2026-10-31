@@ -22,7 +22,7 @@ export type EvidenceKind = (typeof evidenceKinds)[number];
 const rationale = written(COMMENT_MAX, "reason");
 const reason = rationale.min(1, "Enter a reason.");
 // Each field says what it wants, absent or of the wrong type, in place of zod's own words.
-const requirementId = z.string({ error: "Choose a requirement." });
+const requirementId = z.string({ error: "Choose a step." });
 const giveReasons = "Give a reason for each check held.";
 
 /**
@@ -234,7 +234,7 @@ export const AddEvidence = z
     if (!b.file_id) return;
     if (!b.document_type_slug) at("document_type_slug", "Choose a document type.");
     if (b.original_name === undefined) at("original_name", "Enter the file's name.");
-    if (!b.requirement_id) at("requirement_id", "Choose a requirement.");
+    if (!b.requirement_id) at("requirement_id", "Choose a step.");
     if (b.role) at("role", "An uploaded file takes no role.");
     if (b.check_run_id && b.type_source !== "check")
       at("check_run_id", "Only a type a check proposed names its run.");
@@ -253,7 +253,7 @@ export const AddRequirement = z
   })
   .refine(
     (b) => !(b.requirement_id && b.requirement),
-    "Choose a requirement or describe a new one, not both.",
+    "Choose a step or describe a new one, not both.",
   );
 
 /** Removing, waiving, reopening, or overriding the veto on a Requirement: which one, and why. */

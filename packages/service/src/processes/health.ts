@@ -33,7 +33,7 @@ import { draftFates } from "./measures.ts";
 import { resolveDocumentReferences } from "./references.ts";
 
 /** Whose Decisions the measures judge. */
-const JUDGED = "Decisions by people on review and approval requirements.";
+const JUDGED = "Decisions by people on review and approval steps.";
 
 /**
  * Process health (docs/assisted-submission.md, Process health): how long each Requirement takes to

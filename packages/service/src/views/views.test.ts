@@ -363,7 +363,7 @@ describe.skipIf(!hasDatabase())("views", () => {
       ).rejects.toSatisfy(
         (e) =>
           isServiceError(e, "invalid") &&
-          e.message === "Choose a process before filtering by its stages or requirements.",
+          e.message === "Choose a process before filtering by its stages or steps.",
       );
     }
     const anchored = await h.run<View>("create-view", "requester", {

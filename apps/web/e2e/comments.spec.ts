@@ -136,10 +136,7 @@ test("a comment is written where the case opens, counted there, and stands in Hi
   const requester = await signedIn("requester");
   const driven = await startPurchase({ requester: requester.ctx, marker: run });
   await page.goto(`/projects/purchasing/cases/${driven.caseId}`);
-  await expect(page.getByRole("tab", { name: "Requirements" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(page.getByRole("tab", { name: "Steps" })).toHaveAttribute("aria-selected", "true");
   const comments = page.getByRole("region", { name: /^Comments/ });
   const field = comments.getByRole("textbox", { name: "Comment" });
   await field.click();

@@ -970,7 +970,7 @@ export const operations = {
     path: "/policies/{policy_id}/archive",
     pathFields: ["policy_id"],
     permissions: ["project.definitions.manage"],
-    confirmation: "Archive the policy. No requirement can cite it.",
+    confirmation: "Archive the policy. No step can cite it.",
     sensitive: ["removes"],
   },
   "restore-policy": {
@@ -2141,7 +2141,7 @@ export const operations = {
     path: "/projects/{project_id}/cases/{case_id}/context/attach",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.write"],
-    confirmation: "Attach this to the case.",
+    confirmation: "Add this to the case.",
     sensitive: ["lead"],
   },
   "list-conversations": {

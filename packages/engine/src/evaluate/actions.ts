@@ -34,10 +34,10 @@ export const commandPermissions: Partial<
 > = {
   "add-evidence": [permissions.write, "add evidence"],
   "set-fact": [permissions.write, "change this case"],
-  "remove-requirement": [permissions.route, "remove a requirement"],
-  "waive-requirement": [permissions.waive, "waive a requirement"],
+  "remove-requirement": [permissions.route, "remove a step"],
+  "waive-requirement": [permissions.waive, "waive a step"],
   "override-veto": [permissions.override, "override a veto"],
-  "reopen-requirement": [permissions.route, "reopen a requirement"],
+  "reopen-requirement": [permissions.route, "reopen a step"],
   "close-case": [permissions.route, "close this case"],
   "reopen-case": [permissions.route, "reopen this case"],
   "migrate-case": [permissions.route, "migrate this case"],

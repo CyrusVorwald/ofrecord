@@ -83,7 +83,7 @@ describe("an Insight's spec", () => {
       { measure: "opened_and_decided", slice: "state" },
       {
         path: "slice",
-        message: "Requirements opened and closed is drawn over time; it takes no slice or segment.",
+        message: "Steps opened and closed is drawn over time; it takes no slice or segment.",
       },
     ],
     [
@@ -91,7 +91,7 @@ describe("an Insight's spec", () => {
       { measure: "opened_and_decided", segment: "state" },
       {
         path: "slice",
-        message: "Requirements opened and closed is drawn over time; it takes no slice or segment.",
+        message: "Steps opened and closed is drawn over time; it takes no slice or segment.",
       },
     ],
     ["a burn-up as it is", { measure: "opened_and_decided" }, null],

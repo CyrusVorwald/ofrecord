@@ -310,7 +310,7 @@ const kindWords: Record<ReferenceTargetKind, string> = {
   policy_version: "Policy version",
   document_version: "Evidence version",
   decision: "Decision",
-  case_requirement: "Requirement",
+  case_requirement: "Step",
   transcript_segment: "Transcript segment",
   page_block: "Block of frozen page version",
   record: "Record",

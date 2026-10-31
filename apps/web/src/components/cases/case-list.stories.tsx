@@ -105,7 +105,7 @@ export const EveryOpenRequirementOnAPhone: Story = {
     await expect(shown(canvas.getAllByText("+2"))).toHaveLength(1);
     const due = shown(canvas.getAllByText("Sentinel 3 Oct"))[0] as HTMLElement;
     await expect(due.scrollWidth).toBeLessThanOrEqual(due.clientWidth);
-    await expect(canvas.getByRole("link")).toHaveAccessibleName(/and 2 more open requirements/);
+    await expect(canvas.getByRole("link")).toHaveAccessibleName(/and 2 more open steps/);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
     // Whom it waits on wraps rather than being cut (product principle 1).
     const who = shown(

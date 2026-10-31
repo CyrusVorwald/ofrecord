@@ -98,7 +98,7 @@ type Item = Parameters<typeof inGroup>[1][number];
 const COMMENT_KEY = bind("m");
 
 const caseTabActions = [
-  { value: "requirements", label: "Show requirements" },
+  { value: "requirements", label: "Show steps" },
   { value: "evidence", label: "Show evidence" },
   { value: "brief", label: "Show the brief" },
   { value: "pages", label: "Show pages" },
@@ -197,7 +197,7 @@ const requirementOpeners = (
     .map((r) => ({
       id: `requirement:${r.id}`,
       label: `Open ${r.name}`,
-      keywords: ["requirement"],
+      keywords: ["step", "requirement"],
       run: () => openRequirement(navigate, r.id),
     }));
 
@@ -235,7 +235,7 @@ function caseActions(
       ...tabActions(search.tab ?? "requirements", brief, navigate),
       ...historyActions(navigate, search.tab ?? "requirements", offer, mayComment),
     ]),
-    ...inGroup("Requirements", requirementOpeners(detail, search, navigate)),
+    ...inGroup("Steps", requirementOpeners(detail, search, navigate)),
     ...inGroup("Documents", documentOpeners(detail, search, navigate)),
   ];
 }
@@ -768,7 +768,7 @@ function CaseTabs({
         render={<TabsList variant="line" className="max-w-full justify-start md:-ml-1.5" />}
       >
         <TabsTrigger value="requirements" className="max-md:h-11">
-          Requirements
+          Steps
         </TabsTrigger>
         <TabsTrigger value="evidence" className="max-md:h-11">
           Evidence
@@ -782,7 +782,7 @@ function CaseTabs({
         </TabsTrigger>
       </ScrollStrip>
       <TabsContent value="requirements" className={panel}>
-        <h2 className="sr-only">Requirements</h2>
+        <h2 className="sr-only">Steps</h2>
         <div className="flex flex-col gap-4">
           <RequirementList detail={detail} />
         </div>

@@ -34,8 +34,8 @@ function RequirementsPage() {
   return (
     <SubjectListPage<Item>
       project={project}
-      title="Requirements"
-      noun={["requirement", "requirements"]}
+      title="Steps"
+      noun={["step", "steps"]}
       query={query}
       search={search}
       fields={fields}

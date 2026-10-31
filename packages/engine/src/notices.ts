@@ -192,7 +192,7 @@ export function noticeLead(
               returnedToYou(
                 r.byName,
                 caseLabel(input.caseNumber),
-                r.fromName ?? "a requirement no longer on the case",
+                r.fromName ?? "a step no longer on the case",
                 r.rationale,
               ),
             ),
@@ -559,26 +559,26 @@ export function inboxReason(
   },
 ): string {
   const by = input.by ?? SOMEONE;
-  const requirement = input.requirement ?? "A requirement";
+  const requirement = input.requirement ?? "A step";
   const quoting = (said: string) => (input.excerpt ? `${said}: ${input.excerpt}` : said);
   const reasons: Record<InboxReasonKind, () => string> = {
     assigned: () =>
       input.escalated
         ? `${requirement} was escalated to you after its deadline`
         : `${requirement} was assigned to you${input.fallback ? ", since no one else may decide it" : ""}`,
-    reassigned: () => `${by} reassigned ${input.requirement ?? "a requirement"} to you`,
+    reassigned: () => `${by} reassigned ${input.requirement ?? "a step"} to you`,
     returned: () => returnedToYou(by, "it", input.fromName, input.excerpt),
     overdue: () => `${requirement} passed its deadline`,
     reminder: () =>
       input.manual
-        ? `${by} asked you to look at ${input.requirement ?? "a requirement"}`
+        ? `${by} asked you to look at ${input.requirement ?? "a step"}`
         : `Reminder: ${requirement} was waiting on you`,
     due_soon: () => `Reminder: ${requirement}'s deadline was near`,
     mentioned: () => quoting(`${by} mentioned you`),
     replied: () => quoting(`${by} replied to your comment`),
     commented: () => quoting(`${by} commented`),
     decided: () =>
-      `${by} chose ${input.outcome ?? "an outcome"} on ${input.requirement ?? "a requirement"}`,
+      `${by} chose ${input.outcome ?? "an outcome"} on ${input.requirement ?? "a step"}`,
     job_failed: () => jobFailure.couldNot(input.what ?? "finish a job"),
     // `what` names what was exported: a list's name and how many it holds, or the organization.
     export_ready: () =>
@@ -598,7 +598,7 @@ export function inboxReason(
     // An open requirement no one is able to act on (wave 7), to who manages assignments, with
     // why as `what`: "No one can act on Site visit. No one holds the Program officer role."
     no_one_able: () =>
-      `No one can act on ${input.requirement ?? "a requirement"}${input.what ? `. ${input.what.replace(/\.$/, "")}` : ""}`,
+      `No one can act on ${input.requirement ?? "a step"}${input.what ? `. ${input.what.replace(/\.$/, "")}` : ""}`,
     // A reminder the reader set about a case came due (wave 7, IW-7), as Linear's issueReminder.
     self_reminder: () => "You asked to be reminded about this case",
     // Someone's decisions are the reader's while they are away (wave 7, D-5): `what` is the
@@ -814,7 +814,7 @@ export const noticeFooter = {
       caseNumber?: number | undefined;
     },
   ): string | undefined {
-    const req = input.requirement ?? "a requirement";
+    const req = input.requirement ?? "a step";
     const by = input.by ?? SOMEONE;
     const theCase = input.caseNumber === undefined ? "the case" : caseLabel(input.caseNumber);
     const reasons: Record<string, string> = {

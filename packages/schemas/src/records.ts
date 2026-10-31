@@ -46,7 +46,7 @@ export interface RetentionDefault {
  */
 export const retentionDefaults: Record<RetentionClass, RetentionDefault> = {
   case_file: {
-    holds: "Minutes, added transcripts and notes, frozen pages, and attached context",
+    holds: "Minutes, added transcripts and notes, frozen pages, and added context",
     keep: "As long as the case",
     citation: "The agency's own schedule for the case file",
     days: null,
@@ -82,7 +82,7 @@ export const retentionDefaults: Record<RetentionClass, RetentionDefault> = {
     days: null,
   },
   lead: {
-    holds: "A search result not attached",
+    holds: "A search result not added",
     keep: "Never stored",
     citation: "Not stored, so nothing to keep",
     days: null,

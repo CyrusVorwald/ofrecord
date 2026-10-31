@@ -39,7 +39,7 @@ export interface DefinitionHeader {
 const stops: Record<DefinitionKind, string> = {
   process: "No new case starts under it; open cases run on.",
   form: "No process can take it in.",
-  policy: "No requirement can cite it.",
+  policy: "No step can cite it.",
 };
 
 /** The input that names the definition to its writes, and the lists they change. */

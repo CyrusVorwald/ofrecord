@@ -8,7 +8,7 @@ const acts: Record<string, { title: string; act: string }> = {
   "create-page": { title: "New page", act: "Create page" },
   "save-page-revision": { title: "Page changes", act: "Save page" },
   "create-comment": { title: "New comment", act: "Post comment" },
-  "add-requirement": { title: "New requirement", act: "Add requirement" },
+  "add-requirement": { title: "New step", act: "Add step" },
   decide: { title: "Decision", act: "Decide" },
 };
 

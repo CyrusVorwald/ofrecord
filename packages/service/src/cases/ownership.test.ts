@@ -157,7 +157,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
     const resolved = await h.service.resolveMagicLink(secret);
     if (!resolved.ok) throw new Error(`The link did not open: ${resolved.reason}.`);
     const page = await h.service.emailLanding(resolved.link, secret);
-    expect(page.recipient.whyYouMayAct).toBe("You are named on this requirement.");
+    expect(page.recipient.whyYouMayAct).toBe("You are named on this step.");
     const seen = await h.run<{ case: { id: string } }>("get-case", quinn, {
       project_id: purchase.projectId,
       case_id: mine.case.id,
