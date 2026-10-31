@@ -686,17 +686,25 @@ function fixedConfig(
   ];
 }
 
+/**
+ * An Attribute to archive or restore, locked with its Object, the Object first, the order
+ * update-object takes them in, so a choice of it as the naming in flight commits first (runtime
+ * R1-13); the row and its instant read after the lock, as every instant an `as_of` read compares
+ * is; refused to whoever may not define where it lives.
+ */
+async function lockedAttribute(ctx: OperationContext, attributeId: string) {
+  await ctx.tx.execute(
+    sql`SELECT 1 FROM objects WHERE id = (SELECT object_id FROM attributes WHERE id = ${attributeId}) FOR UPDATE`,
+  );
+  const row = await loadAttributeRow(ctx, attributeId, sql`FOR UPDATE`);
+  await mayDefine(ctx, row.project_id);
+  return row;
+}
+
 const archiveAttribute = implement(contracts.archiveAttribute, {
   scope: "handler",
   async handler(ctx, input) {
-    // Its Object first, then the Attribute, the order update-object takes them in, so a choice of
-    // it as the naming that is in flight commits first and is then cleared below (runtime R1-13).
-    await ctx.tx.execute(
-      sql`SELECT 1 FROM objects WHERE id = (SELECT object_id FROM attributes WHERE id = ${input.attribute_id}) FOR UPDATE`,
-    );
-    // Locked, and the instant read after the lock, as every instant an `as_of` read compares is.
-    const row = await loadAttributeRow(ctx, input.attribute_id, sql`FOR UPDATE`);
-    await mayDefine(ctx, row.project_id);
+    const row = await lockedAttribute(ctx, input.attribute_id);
     if (row.is_builtin) throw invalid("A built-in attribute cannot be archived.");
     // Counted in every Project, as the System, so a use where the caller cannot read still holds it.
     const inUse = await archiveRefusal(ctx, row);
@@ -750,12 +758,7 @@ async function retitleOpenCases(
 const restoreAttribute = implement(contracts.restoreAttribute, {
   scope: "handler",
   async handler(ctx, input) {
-    // Its Object first, then the Attribute, the order archive-attribute takes them in.
-    await ctx.tx.execute(
-      sql`SELECT 1 FROM objects WHERE id = (SELECT object_id FROM attributes WHERE id = ${input.attribute_id}) FOR UPDATE`,
-    );
-    const row = await loadAttributeRow(ctx, input.attribute_id, sql`FOR UPDATE`);
-    await mayDefine(ctx, row.project_id);
+    const row = await lockedAttribute(ctx, input.attribute_id);
     if (!row.archived_at) return row;
     await ctx.tx.execute(
       sql`UPDATE attributes SET archived_at = NULL WHERE id = ${input.attribute_id}`,
