@@ -439,6 +439,7 @@ export const OverdueCaseOnly: Story = {
 
 const standardRows = {
   rows: [
+    caseRow(20, { summary: summary([{ ...approval, waiting_on_you: true }]) }),
     caseRow(21, { summary: summary([budget, approval]) }),
     caseRow(22, { summary: summary([approval]) }),
     caseRow(23, { final_state: "approved" }),
@@ -457,8 +458,14 @@ export const RowStandardWide: Story = {
   globals: wide,
   args: standardRows,
   play: async ({ canvas }) => {
-    const [first, second, ended] = rowsOf(canvas) as [HTMLElement, HTMLElement, HTMLElement];
-    await expectRows([first, second]);
+    const [mine, first, second, ended] = rowsOf(canvas) as HTMLElement[] as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
+    // Waiting on you's badge, 20 px, stays within the line (beside Insights it is its icon).
+    await expectRows([mine, first, second]);
     await expectRows([ended], { titleWeight: 400 });
   },
 };
@@ -469,8 +476,13 @@ export const RowStandardPhone: Story = {
   globals: phone,
   args: standardRows,
   play: async ({ canvas }) => {
-    const [first, second, ended] = rowsOf(canvas) as [HTMLElement, HTMLElement, HTMLElement];
-    await expectRows([first, second]);
+    const [mine, first, second, ended] = rowsOf(canvas) as HTMLElement[] as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
+    await expectRows([mine, first, second]);
     await expectRows([ended], { titleWeight: 400 });
   },
 };
