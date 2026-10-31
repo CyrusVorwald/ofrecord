@@ -1,8 +1,19 @@
-import type { ConditionSpec, ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { run } from "./commands/run.ts";
 import { consequence } from "./difference.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
+import {
+  condition,
+  conditional,
+  conditioned,
+  hint,
+  outcomes,
+  provide,
+  ready,
+  verifyId,
+  withCondition,
+} from "./fixtures/conditions.ts";
 import {
   names,
   purchaseRequest,
@@ -30,68 +41,12 @@ import { verify, verifyRequirement } from "./verify.ts";
  * approves with a condition Sam Lee provides and Lee Park verifies. Their sentences are in
  * writing.test.ts.
  */
-const hint = "Name what the vendor must send before the order goes out.";
-const condition = (blocks: ConditionSpec["blocks"] = { milestone: "approved" }): ConditionSpec => ({
-  text: hint,
-  owner: { role: "Requester" },
-  verifier: { role: "Legal" },
-  blocks,
-});
-const outcomes = (
-  c: ConditionSpec | undefined = condition(),
-): NonNullable<Requirement["outcomes"]> => [
-  { name: "Approve", effect: "satisfies" },
-  {
-    name: "Approve with conditions",
-    effect: "satisfies_with_condition",
-    ...(c ? { condition: c } : {}),
-  },
-  { name: "Return", effect: "returns", returns: ["documents"] },
-  { name: "Veto", effect: "vetoes" },
-];
-const conditional = (c?: ConditionSpec, patch: Partial<Requirement> = {}): ProcessDefinition =>
-  withRequirement("legal", { outcomes: outcomes(c), ...patch });
-
-const quote = document(2, "documents", "doc-quote", "v1", { documentTypeSlug: "quote" });
-const justification = document(3, "documents", "doc-just", "v1", {
-  documentTypeSlug: "justification",
-});
-const provide = "legal-condition-1-provide";
-const verifyId = "legal-condition-1-verify";
-/** Legal review open to Ana Ruiz, with the documents submitted and the budget approved. */
-const ready = (definition = conditional(), verifiers = ["lee"]): CaseState =>
-  caseWith({
-    definition,
-    evidence: [quote, justification],
-    decisions: [
-      decision(4, "documents", "ana", { outcome: "Submit" }),
-      decision(5, "budget", "sam"),
-    ],
-    eligibility: {
-      ...caseWith().eligibility,
-      legal: ["ana", "lee"],
-      [provide]: ["sam"],
-      [verifyId]: verifiers,
-      "legal-condition-2-provide": ["sam"],
-      "legal-condition-2-verify": ["lee"],
-    },
-    lastSequence: 5,
-  });
-
-const withCondition = decide("legal", "Approve with conditions", {
-  conditionText: "Provide the insurance certificate",
-});
 const close = { command: "close-case", reason: "No longer needed." } as const;
 const ok = okAt(at(10));
 const refused = refusedAt(at(10));
 type Ran = ReturnType<typeof ok>;
 const status = (r: Ran, id: string) => r.after.requirements.find((x) => x.id === id)?.status;
 const milestone = (r: Ran, id: string) => r.after.milestones.find((m) => m.id === id);
-/** Approval approved by Kim Chen, with the Condition set first. */
-const conditioned = (definition?: ProcessDefinition) => {
-  const set = ok(ready(definition), withCondition, actors.ana);
-  return { set, approved: ok(set.state, decide("approval", "Approve"), actors.kim, at(11)) };
-};
 
 describe("conditions", () => {
   it("makes the owner's and the verifier's requirements from the outcome and the decider's text", () => {
@@ -376,26 +331,6 @@ describe("conditions", () => {
     expect(status(returned, provide)).toBe("open");
     expect(status(returned, verifyId)).toBe("blocked");
     expect(returned.after.conditions?.[0]?.status).toBe("open");
-  });
-
-  it("a migration that drops the milestone an open condition blocks is refused", () => {
-    const { set } = conditioned();
-    const renamed: ProcessDefinition = {
-      ...conditional(),
-      milestones: conditional().milestones.map((m) =>
-        m.id === "approved" ? { ...m, id: "done" } : m,
-      ),
-      stages: conditional().stages?.map((s) =>
-        s.completesAt === "approved" ? { ...s, completesAt: "done" } : s,
-      ),
-    };
-    expect(
-      refused(set.state, { command: "migrate-case", definition: renamed }, actors.kim),
-    ).toEqual({
-      code: "condition-blocks-missing",
-      message:
-        "The Approved milestone is gone from the new version, and the condition Provide the insurance certificate still blocks it.",
-    });
   });
 
   it("refuses a condition outcome without its text, and text with any other outcome", () => {
