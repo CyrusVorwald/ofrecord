@@ -273,7 +273,7 @@ async function resolveRecord(
   if (input.record_id) return input.record_id;
   const recordId = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, created_by_actor_id) VALUES (${recordId}, ${ctx.session.organizationId}, ${input.project_id}, ${process.object_id}, ${ctx.now}, ${ctx.actor.id})`,
+    sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, updated_at, created_by_actor_id) VALUES (${recordId}, ${ctx.session.organizationId}, ${input.project_id}, ${process.object_id}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})`,
   );
   await setValues(
     ctx.tx,

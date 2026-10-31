@@ -104,23 +104,33 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
     h.run<Listed>("list-records", "reviewer", { object_id: objectId, ...input });
   const titles = (page: Listed) => page.items.map((r) => r.title);
 
-  it("orders by the last change, which a value set moves (records-lists 5.5)", async () => {
-    const changed = () => list({ sort: "updated", direction: "desc" });
-    expect(titles(await changed())).toEqual(["Clinic roof", "Arts week", "Bridge repair"]);
+  it("orders by the last change, which a value set moves, now and as of an instant on one clock (5.5, review N5)", async () => {
+    const changed = (asOf?: Date) =>
+      list({ sort: "updated", direction: "desc", ...(asOf ? { as_of: asOf.toISOString() } : {}) });
+    h.clock.advance(60_000);
+    const before = h.clock.now();
+    h.clock.advance(60_000);
+    await h.run("update-record", "admin", {
+      record_id: ids["Bridge repair"],
+      values: { code: "B-3" },
+    });
+    h.clock.advance(60_000);
     await h.run("update-record", "admin", {
       record_id: ids["Arts week"],
       values: { code: "A-10" },
     });
-    expect(titles(await changed())).toEqual(["Arts week", "Clinic roof", "Bridge repair"]);
+    const now = titles(await changed());
+    expect(now.slice(0, 2)).toEqual(["Arts week", "Bridge repair"]);
     expect(titles(await list({ sort: "updated", direction: "asc" })).at(-1)).toBe("Arts week");
-    // As of an instant, by the values set by then.
-    const asOf = await list({
-      sort: "updated",
-      direction: "desc",
-      as_of: h.clock.now().toISOString(),
-    });
-    expect(asOf.total).toBe(3);
-    await h.run("update-record", "admin", { record_id: ids["Arts week"], values: { code: "A-9" } });
+    // As of now, the same order; as of before both changes, neither leads.
+    h.clock.advance(1_000);
+    expect(titles(await changed(h.clock.now()))).toEqual(now);
+    expect(titles(await changed(before)).slice(0, 2)).not.toEqual(["Arts week", "Bridge repair"]);
+    for (const [title, code] of [
+      ["Bridge repair", "B-2"],
+      ["Arts week", "A-9"],
+    ] as const)
+      await h.run("update-record", "admin", { record_id: ids[title], values: { code } });
   });
 
   it("orders by an Attribute's value either way, a record with none last, and counts them all", async () => {

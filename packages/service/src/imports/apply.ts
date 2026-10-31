@@ -112,8 +112,8 @@ async function insertRecords(
 ) {
   for (let i = 0; i < ids.length; i += RECORDS_A_STATEMENT)
     await ctx.tx.execute(
-      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, created_by_actor_id)
-          SELECT id, ${ctx.session.organizationId}, ${job.project_id}, ${job.object_id}, ${now}, ${ctx.actor.id}
+      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, updated_at, created_by_actor_id)
+          SELECT id, ${ctx.session.organizationId}, ${job.project_id}, ${job.object_id}, ${now}, ${now}, ${ctx.actor.id}
             FROM unnest(${uuidArray(ids.slice(i, i + RECORDS_A_STATEMENT))}) AS id`,
     );
 }
