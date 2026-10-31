@@ -229,7 +229,6 @@ function baseStatusOf(
   return "open";
 }
 
-/** When a Requirement opened at `openedAt` falls due under `deadlineHours` (docs/process-definition.md, Deadlines). */
 /**
  * Who is asked and may still decide: not holding a place already, as a delegate or as the Actor
  * acted for, and not barred by separation of duties, so no one is asked who would be refused.
@@ -237,6 +236,7 @@ function baseStatusOf(
 export const waitingOn = (a: RequirementAnalysis): string[] =>
   a.asked.filter((id) => !a.decisions.placed.has(id) && !a.barred.has(id));
 
+/** When a Requirement opened at `openedAt` falls due under `deadlineHours` (docs/process-definition.md, Deadlines). */
 export const dueAtOf = (openedAt: Date | undefined, deadlineHours: number | undefined) =>
   openedAt && deadlineHours ? new Date(openedAt.getTime() + deadlineHours * HOUR_MS) : undefined;
 

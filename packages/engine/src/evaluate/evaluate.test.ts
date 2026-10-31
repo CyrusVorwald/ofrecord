@@ -1444,6 +1444,16 @@ describe("evaluate", () => {
     expect(reminds(actors.sam)).toEqual([]);
     // Never on a requirement that is done.
     expect(reminds(actors.kim).map(([id]) => id)).not.toContain("documents");
+    // Nor on one no one can act on, since a reminder would reach no one.
+    const unstaffed = caseWith({
+      submitterId: "ana",
+      decisions: [decision(2, "documents", "ana")],
+      eligibility: { ...caseWith().eligibility, budget: [] },
+    });
+    const ids = evaluate(unstaffed, now, actors.kim)
+      .actions.filter((a) => a.command === "remind")
+      .map((a) => a.requirementId);
+    expect(ids).not.toContain("budget");
   });
 
   it("says a pool of several roles once, in code-unit order, whatever order the roles came in", () => {
