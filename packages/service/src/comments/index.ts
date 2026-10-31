@@ -443,6 +443,29 @@ const resolveComment = implement(contracts.resolveComment, {
   },
 });
 
+/**
+ * Each resolve and reopen of a subject's threads, oldest first, as of an instant (wave 7, final
+ * review CMP-6): what the case's History tells in its place in time.
+ */
+const listThreadResolutions = implement(contracts.listThreadResolutions, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const projectId = await subjectProject(ctx, input);
+    ctx.permissions.requireOn(projectId, "read");
+    const at = input.as_of ?? null;
+    return pagedRowsBy<z.input<typeof contracts.ThreadResolutionRow>>(
+      ctx.tx,
+      input,
+      threadOrder(contracts.listThreadResolutions.name),
+      (p) =>
+        sql`SELECT id, comment_id, resolved, created_by_actor_id AS actor_id, created_at${p.keys}
+              FROM comment_resolutions
+             WHERE ${onSubject(input)} AND (${at}::timestamptz IS NULL OR created_at <= ${at}::timestamptz)
+               AND ${p.after} ${p.tail}`,
+    );
+  },
+});
+
 export const commentOperations = [
   createComment,
   listComments,
@@ -451,4 +474,5 @@ export const commentOperations = [
   listCommentVersions,
   deleteComment,
   resolveComment,
+  listThreadResolutions,
 ];

@@ -128,6 +128,21 @@ describe.skipIf(!hasDatabase())("comments", () => {
       "comment.resolved",
       "comment.unresolved",
     ]);
+    // Each act is read back in order, with who and when, for the case's History (final review
+    // CMP-6); as of before the reopen, the resolve alone.
+    type Act = { comment_id: string; resolved: boolean; actor_id: string; created_at: string };
+    const acts = await h.run<{ items: Act[] }>("list-thread-resolutions", "requester", {
+      case_id: caseId,
+    });
+    expect(acts.items.map((a) => [a.comment_id, a.resolved, a.actor_id])).toEqual([
+      [first.id, true, h.people.admin.id],
+      [first.id, false, h.people.requester.id],
+    ]);
+    const asOf = await h.run<{ items: Act[] }>("list-thread-resolutions", "requester", {
+      case_id: caseId,
+      as_of: resolved.resolved_at,
+    });
+    expect(asOf.items.map((a) => a.resolved)).toEqual([true]);
   });
 
   it("reopens a resolved thread on a reply, so no new word is folded away (review B1)", async () => {

@@ -13,7 +13,11 @@ const comment = (id: string, at: string, parent: string | null = null) => ({
 });
 const shape = (items: TimelineItem[]) =>
   items.map((i) =>
-    i.kind === "entry" ? i.entry.id : [i.comment.id, ...i.replies.map((r) => r.id)].join("+"),
+    i.kind === "entry"
+      ? i.entry.id
+      : i.kind === "resolution"
+        ? `${i.resolution.resolved ? "resolved" : "reopened"}:${i.resolution.comment_id}`
+        : [i.comment.id, ...i.replies.map((r) => r.id)].join("+"),
   );
 
 describe("the History feed", () => {
@@ -22,6 +26,33 @@ describe("the History feed", () => {
   it("interleaves comments with the entries by instant, an entry first on a tie", () => {
     const comments = [comment("c1", "08:00"), comment("c2", "10:00"), comment("c3", "11:00")];
     expect(shape(timeline(entries, comments, true))).toEqual(["c1", "e1", "e2", "c2", "c3"]);
+  });
+
+  it("tells each resolve and reopen in its place in time, of a thread the feed holds (CMP-6)", () => {
+    const act = (id: string, comment_id: string, resolved: boolean, at: string) => ({
+      id,
+      comment_id,
+      resolved,
+      actor_id: "a",
+      created_at: `2026-09-26T${at}:00.000Z`,
+    });
+    const comments = [comment("c1", "08:00")];
+    const acts = [act("x1", "c1", true, "09:30"), act("x2", "c1", false, "10:30")];
+    expect(shape(timeline(entries, comments, true, undefined, acts))).toEqual([
+      "c1",
+      "e1",
+      "resolved:c1",
+      "e2",
+      "reopened:c1",
+    ]);
+    // One later than the history read waits with the comments; one of a thread not held is left out.
+    expect(shape(timeline(entries, comments, false, undefined, acts))).toEqual([
+      "c1",
+      "e1",
+      "resolved:c1",
+      "e2",
+    ]);
+    expect(shape(timeline(entries, [], true, undefined, acts))).toEqual(["e1", "e2"]);
   });
 
   it("holds back a comment later than the last entry read until the history is read to its end", () => {

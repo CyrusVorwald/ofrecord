@@ -1148,6 +1148,12 @@ export const operations = {
     pathFields: ["comment_id"],
     permissions: ["project.write"],
   },
+  "list-thread-resolutions": {
+    method: "GET",
+    path: "/comment-resolutions",
+    pathFields: [],
+    permissions: ["project.read"],
+  },
   "mark-case-read": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/read",

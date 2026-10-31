@@ -173,6 +173,88 @@ export const WithComments: Story = {
 };
 
 /**
+ * A thread resolved, then reopened, each told in its place in time with who did it (final review
+ * CMP-6), as GitHub's timeline says a conversation was resolved; Show thread opens the thread and
+ * puts focus on its first comment.
+ */
+export const ThreadResolved: Story = {
+  name: "Thread resolved and reopened",
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [commentsKey, comments],
+      noPackages,
+      [
+        listKey,
+        {
+          pages: [
+            {
+              items: [
+                historyEntry({
+                  id: "0190a000-0000-7000-8000-000000000f01",
+                  sequence: 1,
+                  command: "start_case",
+                  sentence: "Sentinel Riley Requester started this case.",
+                  occurred_at: "2026-09-26T09:00:00.000Z",
+                }),
+                historyEntry({
+                  id: "0190a000-0000-7000-8000-000000000f02",
+                  sequence: 2,
+                  sentence: "Sentinel the second entry.",
+                  occurred_at: "2026-09-26T14:05:00.000Z",
+                }),
+              ],
+              next_cursor: null,
+            },
+          ],
+          pageParams: [undefined],
+        },
+      ],
+    ],
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET .*\/comment-resolutions/,
+        () =>
+          json(200, {
+            items: [
+              {
+                id: "0190a000-0000-7000-8000-0000000c0r01",
+                comment_id: comments.items[0]?.id,
+                resolved: true,
+                actor_id: people.ada.id,
+                created_at: "2026-09-26T11:00:00.000Z",
+              },
+              {
+                id: "0190a000-0000-7000-8000-0000000c0r02",
+                comment_id: comments.items[0]?.id,
+                resolved: false,
+                actor_id: people.rowan.id,
+                created_at: "2026-09-27T10:00:00.000Z",
+              },
+            ],
+            next_cursor: null,
+          }),
+      ],
+    ]),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByText(/Ada Approver resolved a thread/);
+    const rows = () =>
+      [...canvasElement.querySelectorAll("ol > li")].map((li) => li.textContent ?? "");
+    // After the comment it is about and before the next entry; the reopen after the comment later.
+    await expect(rows().findIndex((t) => t.includes("resolved a thread"))).toBe(2);
+    await expect(rows().findIndex((t) => t.includes("Rowan Reviewer reopened a thread"))).toBe(
+      rows().length - 1,
+    );
+    await userEvent.click(canvas.getAllByRole("button", { name: "Show thread" })[0] as HTMLElement);
+    await waitFor(() =>
+      expect(document.activeElement?.id).toBe(`comment-${comments.items[0]?.id}`),
+    );
+  },
+};
+
+/**
  * Offline with the history read but its comments never read, the audit package's section still
  * shows at the foot, saying generating one needs a connection: the comments' read is paused, which
  * settles it as a refusal would.

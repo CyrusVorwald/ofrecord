@@ -208,6 +208,18 @@ export const commentVersions = (subject: CommentSubject, commentId: string) => {
     queryFn: ({ signal }) => apiFetch("list-comment-versions", params, { signal }),
   });
 };
+/**
+ * Each resolve and reopen of a subject's threads, oldest first, for the History (final review
+ * CMP-6), read again whenever a thread's standing in the store changes (`standing`), so another's
+ * resolve and the reader's own once sent both reach it; as of an instant, the acts by then.
+ */
+export const threadResolutionList = (subject: CommentSubject, standing: string, asOf?: string) => {
+  const params = { ...subject, ...(asOf ? { as_of: asOf } : {}), limit: 200 } as const;
+  return queryOptions({
+    queryKey: keys.list("comment-resolutions", { ...params, standing }, "all"),
+    queryFn: ({ signal }) => apiFetch("list-thread-resolutions", params, { signal }),
+  });
+};
 /** Who can read a case, by name, whom a comment on it may mention; under the case. */
 export const readerList = (projectId: string, caseId: string) =>
   defineCollection("case-readers", "list-case-readers").listOptions({

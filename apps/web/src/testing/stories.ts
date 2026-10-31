@@ -813,6 +813,11 @@ const compareRoute: Route = [
  * nothing more, unless a story answers it itself.
  */
 const dryRunRoute: Route = [/^POST .*[?&]dry_run=true$/, () => json(200, { dry_run: true })];
+/** No thread resolved or reopened yet, unless a story says otherwise (final review CMP-6). */
+const resolutionsRoute: Route = [
+  /^GET .*\/comment-resolutions/,
+  () => json(200, { items: [], next_cursor: null }),
+];
 
 export function mockApi(handlers: Route[]) {
   unsentSaved.length = 0;
@@ -832,6 +837,7 @@ export function mockApi(handlers: Route[]) {
       versionDraftsRoute,
       compareRoute,
       dryRunRoute,
+      resolutionsRoute,
     ].find(([pattern]) => pattern.test(line));
     return handler
       ? handler[1](request, body)
