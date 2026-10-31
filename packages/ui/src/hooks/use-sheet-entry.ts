@@ -16,7 +16,8 @@ export function useSheetEntry(on: boolean, close: () => void) {
   const id = React.useId();
   const closeRef = React.useRef(close);
   closeRef.current = close;
-  const held = React.useRef<HTMLElement | null>(null);
+  // An item pressed, clicked again once the entry is popped, or a choice to make then.
+  const held = React.useRef<HTMLElement | (() => void) | null>(null);
   const replaying = React.useRef(false);
   React.useEffect(() => {
     if (!on) return;
@@ -26,7 +27,8 @@ export function useSheetEntry(on: boolean, close: () => void) {
       if (window.history.state?.[LAYER] === id) return;
       const item = held.current;
       held.current = null;
-      if (item?.isConnected) {
+      if (typeof item === "function") item();
+      else if (item?.isConnected) {
         replaying.current = true;
         item.click();
         replaying.current = false;
@@ -35,8 +37,19 @@ export function useSheetEntry(on: boolean, close: () => void) {
     };
     window.addEventListener("popstate", onPop);
     return () => {
+      const pending = held.current;
       held.current = null;
       window.removeEventListener("popstate", onPop);
+      // A choice held while the sheet closes on its own (a combobox closes as a value is chosen):
+      // its step back is already on its way, so it is made when that lands, and not stepped twice.
+      if (typeof pending === "function") {
+        const once = () => {
+          window.removeEventListener("popstate", once);
+          pending();
+        };
+        window.addEventListener("popstate", once);
+        return;
+      }
       if (window.history.state?.[LAYER] === id && window.location.href === pushedOn)
         window.history.back();
     };
@@ -64,5 +77,16 @@ export function useSheetEntry(on: boolean, close: () => void) {
     held.current = item;
     window.history.back();
   };
-  return { onClickCapture };
+  /**
+   * A choice made on the sheet another way than an item's press, as a combobox's option chosen
+   * by a press or by Enter: made once the sheet's entry is popped, as a held item is, so a choice
+   * that changes the address pushes from the page's own entry. At once while no entry is current.
+   */
+  const hold = (choose: () => void) => {
+    if (!on || window.history.state?.[LAYER] !== id) return choose();
+    if (held.current) return;
+    held.current = choose;
+    window.history.back();
+  };
+  return { onClickCapture, hold };
 }

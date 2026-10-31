@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { render } from "../testing/render.tsx";
 import {
   Combobox,
   ComboboxChip,
   ComboboxChips,
   ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
   ComboboxValue,
 } from "./combobox.tsx";
 
@@ -92,5 +98,75 @@ describe("a chip on a phone", () => {
     const unnamed = <ComboboxChip>Budget</ComboboxChip>;
     const plain = <ComboboxChip showRemove={false}>Budget</ComboboxChip>;
     expect([unnamed, plain]).toHaveLength(2);
+  });
+});
+
+/** A filter menu as the case list's: a trigger, a search field, and options, a sheet on a phone. */
+const Filter = ({ items, onPick }: { items: string[]; onPick: (item: string) => void }) => (
+  <Combobox
+    phoneSheet
+    items={items}
+    value={null}
+    onValueChange={(v: string | null) => v && onPick(v)}
+  >
+    <ComboboxTrigger>Filter</ComboboxTrigger>
+    <ComboboxContent phoneSheet aria-label="Filter">
+      <ComboboxInput showTrigger={false} aria-label="Filter by" />
+      <ComboboxList aria-label="Filters">
+        {(item: string) => (
+          <ComboboxItem key={item} value={item}>
+            {item}
+          </ComboboxItem>
+        )}
+      </ComboboxList>
+    </ComboboxContent>
+  </Combobox>
+);
+
+const sheet = async () => {
+  await expect.poll(() => document.querySelector("[data-slot=combobox-content]")).toBeTruthy();
+  return document.querySelector<HTMLElement>("[data-slot=combobox-content]") as HTMLElement;
+};
+const gone = () =>
+  expect.poll(() => document.querySelector("[data-slot=combobox-content][data-open]")).toBeNull();
+
+describe("a combobox sheet on a phone (records-lists RL-17, review S7)", () => {
+  it("sits at the screen's foot its full width, its options 44 px, no taller than it lists", async () => {
+    await render(<Filter items={["Active", "Overdue"]} onPick={() => {}} />);
+    (document.querySelector("[data-slot=combobox-trigger]") as HTMLElement).click();
+    const popup = await sheet();
+    await expect
+      .poll(() => {
+        const box = popup.getBoundingClientRect();
+        return [Math.round(box.left), Math.round(box.width), Math.round(box.bottom)];
+      })
+      .toEqual([0, window.innerWidth, window.innerHeight]);
+    for (const option of popup.querySelectorAll("[role=option]"))
+      expect(option.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    // Two options, so the sheet is short, never the screen's fixed share.
+    expect(popup.getBoundingClientRect().height).toBeLessThan(window.innerHeight * 0.5);
+  });
+
+  it("has a history entry of its own: Back and Escape close it with focus on Filter, and a choice is made once the entry is gone", async () => {
+    const picked: string[] = [];
+    await render(<Filter items={["Active", "Overdue"]} onPick={(v) => picked.push(v)} />);
+    const trigger = document.querySelector("[data-slot=combobox-trigger]") as HTMLElement;
+    trigger.click();
+    await sheet();
+    await expect.poll(() => window.history.state?.ofrecordLayer).toBeTruthy();
+    window.history.back();
+    await gone();
+    trigger.click();
+    await sheet();
+    await userEvent.keyboard("{Escape}");
+    await gone();
+    await expect.poll(() => window.history.state?.ofrecordLayer).toBeUndefined();
+    await expect.poll(() => document.activeElement).toBe(trigger);
+    trigger.click();
+    const popup = await sheet();
+    (popup.querySelectorAll("[role=option]")[1] as HTMLElement).click();
+    await expect.poll(() => picked).toEqual(["Overdue"]);
+    // Made after the sheet's entry was popped: the entry under it is the page's.
+    expect(window.history.state?.ofrecordLayer).toBeUndefined();
   });
 });
