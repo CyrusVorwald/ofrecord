@@ -50,9 +50,7 @@ export function CaseRow({
   const ended = row.final_state !== null;
   const requirements = summary.open_requirements;
   const shown = shows("open_requirements") ? requirements : [];
-  // Beside the title from 672 px of row, and first on the second line below it.
-  const marks = caseMarks(row);
-  const compactMarks = caseMarks(row, true, true);
+  const { marks, compactMarks, phoneMarks } = rowMarks(row, shows);
   // On a record's page a title that repeats the record's name says nothing; the process leads.
   const leadsWithProcess = subject !== undefined && row.title === subject;
   return (
@@ -130,7 +128,9 @@ export function CaseRow({
       )}
       {/* On a phone, a line for the marks and the process, where either shows. */}
       <span className="flex w-full min-w-0 items-baseline gap-x-3 overflow-hidden text-muted-foreground empty:hidden @2xl:contents">
-        {marks && <span className="flex shrink-0 items-baseline gap-1 @2xl:hidden">{marks}</span>}
+        {phoneMarks && (
+          <span className="flex shrink-0 items-baseline gap-1 @2xl:hidden">{phoneMarks}</span>
+        )}
         {showProcess && !leadsWithProcess && (
           <span className="max-w-1/2 shrink-0 truncate @2xl:w-40 @2xl:max-w-none">
             {row.process_name}
@@ -185,7 +185,7 @@ function RequirementLine({
 }) {
   const sentence = [
     `${r.name}, ${r.waiting_on}`,
-    ...(r.due_text ? [r.overdue ? "Overdue" : r.due_text] : []),
+    ...(r.due_text ? (r.overdue ? ["Overdue", r.due_text] : [r.due_text]) : []),
     ...(r.no_one_able_reason ? [r.no_one_able_reason.replace(/\.$/, "")] : []),
   ].join(". ");
   return (
@@ -220,7 +220,9 @@ function RequirementLine({
           <span className="shrink-0 whitespace-pre">
             <Separator />
             {r.overdue ? (
-              <Overdue />
+              // The day it was due, as Linear's date chip keeps it once past (IW-5); on a phone's
+              // one line whom it waits on keeps the room, and the day is in the step's sentence.
+              <Overdue day={r.due_short} dayClassName="@max-2xl:hidden" />
             ) : (
               <>
                 {/* The short date where the row is narrower than 56rem, as beside Insights. */}
@@ -244,26 +246,53 @@ function RequirementLine({
 
 /**
  * What sets a case apart in a list: whether it waits on the reader, whether no one can act on an
- * open requirement (CL-1), whether it is overdue where no requirement shown beside it says so, and
- * how it ended; false when none holds.
+ * open requirement (CL-1), whether it is overdue where no requirement line shown beside it says so,
+ * with the day its earliest late step was due (IW-5), and how it ended; false when none holds.
  */
-export function caseMarks(row: CaseListItem, requirementsShown = true, compact = false) {
+export function caseMarks(
+  row: CaseListItem,
+  { overdueShown = false, compact = false }: { overdueShown?: boolean; compact?: boolean } = {},
+) {
   const requirements = row.summary.open_requirements;
   const waitsOnYou = requirements.some((r) => r.waiting_on_you);
   // The server says why only to whoever manages assignments, who alone sees the mark (CL-1).
   const noOne = requirements.some((r) => r.no_one_able && r.no_one_able_reason !== null);
-  const overdue =
-    row.summary.overdue && !(requirementsShown && requirements.some((r) => r.overdue));
+  const overdue = row.summary.overdue && !overdueShown;
   return (
     (waitsOnYou || noOne || overdue || row.final_state !== null) && (
       <>
         {waitsOnYou && <WaitingOnYou compact={compact} />}
         {noOne && <NoOneCanAct />}
-        {overdue && <Overdue />}
+        {overdue && <Overdue day={earliestLate(requirements)} />}
         {row.final_state && <span>{caseStateLabels[row.final_state]}</span>}
       </>
     )
   );
+}
+
+/**
+ * The row's marks where each shows: beside the title from 672 px of row, as icons between 672 and
+ * 896 px, and on a phone's second line. Each leaves Overdue to the requirement lines only where
+ * they say it: every line from 672 px of row, the first alone on a phone, and none with the
+ * deadline or the requirements hidden (quality sweep K-1).
+ */
+function rowMarks(row: CaseListItem, shows: (column: string) => boolean) {
+  const requirements = row.summary.open_requirements;
+  const linesSayDue = shows("open_requirements") && shows("due");
+  const wide = { overdueShown: linesSayDue && requirements.some((r) => r.overdue) };
+  return {
+    marks: caseMarks(row, wide),
+    compactMarks: caseMarks(row, { ...wide, compact: true }),
+    phoneMarks: caseMarks(row, { overdueShown: linesSayDue && requirements[0]?.overdue === true }),
+  };
+}
+
+/** The short day of the earliest deadline its open steps have missed; none when none is listed. */
+export function earliestLate(requirements: readonly OpenRequirement[]): string | null {
+  const late = requirements
+    .filter((r) => r.overdue && r.due_at)
+    .sort((a, b) => (a.due_at as string).localeCompare(b.due_at as string));
+  return late[0]?.due_short ?? null;
 }
 
 /** A quiet dot between the parts of a requirement, a comma to a screen reader. */

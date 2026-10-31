@@ -931,7 +931,7 @@ const matching = (
               to: "/projects/$projectSlug/cases/$caseId",
               params: { projectSlug: project.slug, caseId: row.id },
             }),
-          { detail: row.title, marks: caseMarks(row, false) },
+          { detail: row.title, marks: caseMarks(row) },
         ),
         project: keyed.get(project.id),
       },

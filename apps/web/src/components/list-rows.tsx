@@ -362,16 +362,8 @@ export function DueCell({
 }) {
   const zone = useCalendarZone();
   const day = dueOn ? formatShortDate(dueOn) : dueAt ? formatShortDate(dueAt, zone) : null;
-  let shown: ReactNode = day;
-  // Once passed, the day it was due beside the mark, so seven months late does not read as a day
-  // late (IW-5), and the engine's sentence on hover.
-  if (overdue)
-    shown = (
-      <span className="inline-flex items-baseline gap-1">
-        <Overdue />
-        {day && <span>· {day}</span>}
-      </span>
-    );
+  // Once passed, the day it was due beside the mark (IW-5), and the engine's sentence on hover.
+  const shown: ReactNode = overdue ? <Overdue day={day} /> : day;
   const zoneSaid = day ? `Deadlines count in ${zone}` : undefined;
   return (
     <span

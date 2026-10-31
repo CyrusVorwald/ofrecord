@@ -369,7 +369,7 @@ function CaseCell({ shown }: { shown: ShownCase | undefined }) {
           {first.due_text && (
             <>
               {separator}
-              {first.overdue ? <Overdue /> : first.due_text}
+              {first.overdue ? <Overdue day={first.due_short} /> : first.due_text}
             </>
           )}
         </>

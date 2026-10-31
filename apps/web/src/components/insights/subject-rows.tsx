@@ -1,13 +1,20 @@
 import { timelinessWords } from "@ofrecord/schemas/query";
 import { NoOneCanAct, Overdue } from "@/components/status";
+import { useCalendarZone } from "@/hooks/use-calendar-zone";
 import type { Output } from "@/lib/api";
-import { formatAge, requirementStatusLabels } from "@/lib/format";
+import { formatAge, formatShortDate, requirementStatusLabels } from "@/lib/format";
 
 // The rows of the Requirements and Decisions lists (wave 7, CL-6): what the row is about leads,
 // and its case follows at the end, quieter, so a case's title no longer leads row after row.
 
 type RequirementItem = Output<"list-requirements">["items"][number];
 type DecisionItem = Output<"list-decisions">["items"][number];
+
+/** The day a late step was due, in the calendar's zone deadlines count in, as a case row says it (IW-5). */
+function useLateDay(dueAt: string | null): string | null {
+  const zone = useCalendarZone();
+  return dueAt ? formatShortDate(dueAt, zone) : null;
+}
 
 /**
  * "Budget review · Open · Overdue · Finance role · opened 3d", then, quieter at the end, "Case 12
@@ -19,6 +26,7 @@ export function RequirementLine({ requirement: r }: { requirement: RequirementIt
   // How it stands against its due time, while open or once decided; an ended case's says nothing.
   const timely = open || r.timeliness === "on_time" || r.timeliness === "late";
   const overdue = open && r.timeliness === "overdue";
+  const late = useLateDay(overdue ? r.due_at : null);
   const parts = [
     requirementStatusLabels[r.status as keyof typeof requirementStatusLabels] ?? r.status,
     ...(timely && !overdue ? [timelinessWords[r.timeliness]] : []),
@@ -41,7 +49,7 @@ export function RequirementLine({ requirement: r }: { requirement: RequirementIt
         {r.requirement_name}
       </span>
       <span className="flex min-w-0 items-baseline gap-x-2 text-muted-foreground">
-        {overdue && <Overdue />}
+        {overdue && <Overdue day={late} />}
         {r.no_one_able_reason && <NoOneCanAct />}
         <span aria-hidden className="truncate">
           {parts.join(" · ")}

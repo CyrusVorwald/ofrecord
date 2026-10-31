@@ -278,14 +278,56 @@ export const UnreadComments: Story = {
   },
 };
 
-/** A passed deadline shows the warning mark in place of the date. */
+/**
+ * A passed deadline shows the warning mark with the day it was due, as Linear's date chip keeps
+ * its date once past (IW-5); the tooltip and a screen reader say the engine's sentence.
+ */
 export const Overdue: Story = {
   args: oneRow({
     summary: summary([{ ...budget, due_at: "2026-09-24T09:00:00.000Z", overdue: true }], true),
   }),
   play: async ({ canvas }) => {
     await expect(canvas.getAllByText("Overdue")).toHaveLength(1);
+    await expect(canvas.getByText("· Sentinel 3 Oct")).toBeVisible();
     await expect(canvas.queryByText("Sentinel due 3 October")).toBeNull();
+  },
+};
+
+/**
+ * On a phone only the first step's line shows, so a case whose second step is the late one carries
+ * the mark itself, with that step's day (quality sweep K-1).
+ */
+export const SecondOverdueOnAPhone: Story = {
+  name: "Second step overdue, phone",
+  globals: phone,
+  args: oneRow({
+    summary: summary(
+      [legal, { ...budget, due_at: "2026-09-24T09:00:00.000Z", overdue: true }],
+      true,
+    ),
+  }),
+  play: async ({ canvas }) => {
+    await expect(shown(canvas.getAllByText("Overdue"))).toHaveLength(1);
+    await expect(shown(canvas.getAllByText("· Sentinel 3 Oct"))).toHaveLength(1);
+  },
+};
+
+/** With the Due column hidden, no step line says Overdue, so the case's own mark does (K-1). */
+export const OverdueDueHidden: Story = {
+  name: "Overdue, Due hidden",
+  globals: wide,
+  args: {
+    ...oneRow({
+      summary: summary([{ ...budget, due_at: "2026-09-24T09:00:00.000Z", overdue: true }], true),
+    }),
+    display: {
+      ...listDefaults,
+      columns: listDefaults.columns.filter((c) => c !== "due"),
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(shown(canvas.getAllByText("Overdue"))).toHaveLength(1);
+    await expect(shown(canvas.getAllByText("· Sentinel 3 Oct"))).toHaveLength(1);
   },
 };
 

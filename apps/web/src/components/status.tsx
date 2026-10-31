@@ -107,13 +107,28 @@ export function CaseStateGlyph({ state }: { state: FinalState | "active" }) {
   );
 }
 
-export const Overdue = () => (
-  <span
-    data-tone="warning"
-    className="inline-flex items-baseline gap-1 font-medium whitespace-nowrap text-warning"
-  >
-    <ClockAlertIcon aria-hidden className="size-3.5 shrink-0 self-center" />
-    Overdue
+/**
+ * The overdue mark, in amber with its glyph, and once given the day it was due after it, quieter,
+ * as Linear's due date chip keeps its date once past ("Overdue · 31 Mar"), so seven months late
+ * never reads as a day late (wave 7, IW-5).
+ */
+export const Overdue = ({
+  day,
+  dayClassName,
+}: {
+  day?: string | null | undefined;
+  /** Where the day gives way first, as a phone's row does to whom a step waits on. */
+  dayClassName?: string;
+}) => (
+  <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+    <span
+      data-tone="warning"
+      className="inline-flex items-baseline gap-1 font-medium whitespace-nowrap text-warning"
+    >
+      <ClockAlertIcon aria-hidden className="size-3.5 shrink-0 self-center" />
+      Overdue
+    </span>
+    {day && <span className={cn("text-muted-foreground tabular-nums", dayClassName)}>· {day}</span>}
   </span>
 );
 
