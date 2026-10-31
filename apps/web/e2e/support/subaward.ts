@@ -158,7 +158,9 @@ export async function addOnPage(page: Page, file: string, marker: string, type?:
   };
   const asks = page.getByLabel("What is it?");
   if (await asks.count()) {
-    if (type) await asks.selectOption({ label: type });
+    // One type alone is said, not offered (ET-10), so only a list is chosen from.
+    const offered = await asks.evaluate((e) => e.tagName === "SELECT");
+    if (type && offered) await asks.selectOption({ label: type });
     await page.locator('input[type="file"][name="file"]').setInputFiles(bytes);
     return;
   }

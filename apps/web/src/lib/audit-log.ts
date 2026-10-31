@@ -136,11 +136,14 @@ export interface AuditSubject {
   /** The subject by name where its kind alone does not say it: "Case 12". */
   subject_name: string | null;
   detail: Record<string, unknown>;
+  /** Who acted: a draft opens only for the one who wrote it. */
+  actor_id: string | null;
 }
 
 type Link = (
   event: AuditSubject & { subject_id: string },
   slug: string | undefined,
+  reader: string | undefined,
 ) => string | undefined;
 const page =
   (path: string): Link =>
@@ -165,7 +168,12 @@ const subjects: Record<AuditSubjectKind, { label: string; to?: Link }> = {
   context_item: { label: "Context" },
   delegation: { label: "Delegation", to: page("/settings/delegations") },
   delivery_failure: { label: "Failed delivery" },
-  draft: { label: "Draft", to: (e) => `/drafts/${e.subject_id}` },
+  // A draft is its writer's alone, so it links only for them; for anyone else it would not open.
+  draft: {
+    label: "Draft",
+    to: (e, _slug, reader) =>
+      reader && e.actor_id === reader ? `/drafts/${e.subject_id}` : undefined,
+  },
   export: { label: "Export", to: page("/settings/exports") },
   external_participant: { label: "Outside participant", to: page("/settings/members") },
   form: { label: "Form" },
@@ -209,11 +217,13 @@ const isKind = (kind: string): kind is AuditSubjectKind => Object.hasOwn(subject
 
 /**
  * The "On what" of a row (final review SA-3): the subject by name, "Case 12", else its kind's, and
- * a link where it is shown, a case's within its Project by `slugOf`; null with no subject.
+ * a link where it is shown, a case's within its Project by `slugOf`, a draft for its writer, the
+ * `reader`, alone; null with no subject.
  */
 export function onWhat(
   event: AuditSubject,
   slugOf: (projectId: string) => string | undefined = () => undefined,
+  reader?: string,
 ): { label: string; to?: string } | null {
   const kind = event.subject_kind;
   if (!kind) return null;
@@ -223,7 +233,7 @@ export function onWhat(
   const slug = event.project_id ? slugOf(event.project_id) : undefined;
   const to =
     known.to && event.subject_id
-      ? known.to({ ...event, subject_id: event.subject_id }, slug)
+      ? known.to({ ...event, subject_id: event.subject_id }, slug, reader)
       : undefined;
   return to ? { label, to } : { label };
 }
