@@ -15,7 +15,7 @@ import { putStreamed, type Reserved, storeReserved } from "../audit-package/stor
 import { measure, type Written, zipWriter } from "../audit-package/zip.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
-import { createNotice } from "../notifications/index.ts";
+import { createNotice, noticeKey } from "../notifications/index.ts";
 import { ERROR_IN_AUDIT_LOG } from "../notifications/templates.ts";
 import { type EffectivePermissions, effectivePermissions, readAllCases } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -161,7 +161,7 @@ async function markFailed(ctx: OperationContext, id: string, reason: string, tel
   if (!(failed && tell)) return;
   await createNotice(ctx.tx, scopeOf(ctx), {
     kind: "job_failed",
-    key: `export_failed:${id}`,
+    key: noticeKey.exportFailed(id),
     actorId: failed.created_by_actor_id,
     projectId: null,
     caseId: null,
@@ -580,7 +580,7 @@ async function readied(
   });
   await createNotice(ctx.tx, scopeOf(ctx), {
     kind: "export_ready",
-    key: `export_ready:${id}`,
+    key: noticeKey.exportReady(id),
     actorId: row.created_by_actor_id,
     projectId: null,
     caseId: null,

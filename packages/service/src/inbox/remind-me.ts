@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { invalidFields } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { createNotice, mayRead } from "../notifications/index.ts";
+import { createNotice, mayRead, noticeKey } from "../notifications/index.ts";
 import { caseIn } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -48,7 +48,7 @@ export const selfReminder = defineJobKind({
     if (!(await mayRead(ctx.tx, caseId, actorId))) return;
     await createNotice(ctx.tx, scopeOf(ctx), {
       kind: "self_reminder",
-      key: `self_reminder:${caseId}:${actorId}:${at}`,
+      key: noticeKey.selfReminder(caseId, actorId, at),
       actorId,
       projectId: came.project_id,
       caseId,

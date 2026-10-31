@@ -32,7 +32,7 @@ import {
   completeTask,
   raiseAcknowledgement,
 } from "../notifications/acknowledge.ts";
-import { createNotice, type NoticeKind } from "../notifications/index.ts";
+import { createNotice, type NoticeKind, noticeKey } from "../notifications/index.ts";
 import { asSystem as asSystemTx, holds } from "../permissions.ts";
 import { refuseArchived } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
@@ -330,7 +330,7 @@ async function releaseHeld(ctx: OperationContext, caseId: string, actorId: strin
     for (const n of held)
       await createNotice(tx, scope, {
         kind: n.kind as NoticeKind,
-        key: `access-code-released:${n.id}`,
+        key: noticeKey.accessCodeReleased(n.id),
         actorId,
         projectId: n.project_id,
         caseId,

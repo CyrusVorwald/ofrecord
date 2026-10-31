@@ -14,7 +14,7 @@ import type { z } from "zod";
 import { audit } from "./audit/log.ts";
 import { invalidFields, notFound, notPermitted, refused } from "./errors.ts";
 import { actorNames } from "./members.ts";
-import { createNotices, withdrawDelegationEnded } from "./notifications/index.ts";
+import { createNotices, noticeKey, withdrawDelegationEnded } from "./notifications/index.ts";
 import { idPage } from "./pagination.ts";
 import { effectivePermissions, readAllCases } from "./permissions.ts";
 import { implement, type OperationContext } from "./registry/definition.ts";
@@ -200,7 +200,7 @@ async function tellDelegates(ctx: OperationContext, made: Stored[], ended?: "bac
       return {
         kind,
         // An end is keyed by its instant, so a second partial end of one group is told too (N2).
-        key: ended ? `${kind}:${key}:${ctx.now.toISOString()}` : `${kind}:${key}`,
+        key: noticeKey.delegation(kind, key, ended ? ctx.now : undefined),
         // Held for the Undo window of what ended it, and dropped at send if undone (review B1).
         ...(ended ? { sendAfter: new Date(ctx.now.getTime() + UNDO_HOLD_MS) } : {}),
         actorId: d.to_actor_id,

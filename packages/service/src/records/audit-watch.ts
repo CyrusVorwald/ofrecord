@@ -13,7 +13,7 @@ import { z } from "zod";
 import { startCase } from "../cases/start-case.ts";
 import { refused, ServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { createNotice } from "../notifications/index.ts";
+import { createNotice, noticeKey } from "../notifications/index.ts";
 import { holdersOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
@@ -109,7 +109,7 @@ async function tell(
   for (const actor_id of await holdersOf(ctx.tx, "project.manage", sql`= ${t.project_id}::uuid`))
     await createNotice(ctx.tx, scopeOf(ctx), {
       kind: "job_failed",
-      key: `${job.kind}:${t.project_id}:${t.key}:${actor_id}`,
+      key: noticeKey.auditWatch(job.kind, t.project_id, t.key, actor_id),
       actorId: actor_id,
       projectId: t.project_id,
       caseId: null,

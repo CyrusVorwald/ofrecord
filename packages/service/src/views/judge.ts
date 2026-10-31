@@ -197,7 +197,7 @@ async function tell(
   await createNotices(ctx.tx, scopeOf(ctx), [
     {
       kind: "view_matched",
-      key: noticeKey.of("view_matched", `${s.view_id}:${c.id}:${at.toISOString()}`, s.actor_id),
+      key: noticeKey.viewMatched(s.view_id, c.id, at, s.actor_id),
       actorId: s.actor_id,
       projectId: c.project_id,
       caseId: c.id,

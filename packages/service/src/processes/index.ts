@@ -37,7 +37,7 @@ import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion, makeForm } from "../forms/index.ts";
 import { limitEngineReads } from "../limiter.ts";
-import { createNotice } from "../notifications/index.ts";
+import { createNotice, noticeKey } from "../notifications/index.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
 import { asSystem, ensureCheckActor, holdersOf } from "../permissions.ts";
@@ -751,7 +751,7 @@ async function tellWatchManagers(ctx: OperationContext, process: z.input<typeof 
   ))
     await createNotice(ctx.tx, scopeOf(ctx), {
       kind: "job_failed",
-      key: `process-archived:${process.id}:${ctx.now.toISOString()}:${actorId}`,
+      key: noticeKey.processArchived(process.id, ctx.now, actorId),
       actorId,
       projectId: process.project_id,
       caseId: null,

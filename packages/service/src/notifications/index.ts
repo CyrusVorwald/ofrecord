@@ -142,6 +142,34 @@ export const noticeKey = {
     `checks_ceiling_raised:${auditId}:${actorId}`,
   /** One summary per recipient per day of their own, by the date where they are. */
   digest: (actorId: string, day: string) => `digest:${actorId}:${day}`,
+  /** A reminder a Member set on a Case, by the instant it was set for (inbox/remind-me.ts). */
+  selfReminder: (caseId: string, actorId: string, at: string) =>
+    `self_reminder:${caseId}:${actorId}:${at}`,
+  /** A watched Process archived, to each manager told, by the instant it was archived. */
+  processArchived: (processId: string, at: Date, actorId: string) =>
+    `process-archived:${processId}:${at.toISOString()}:${actorId}`,
+  /** An export that failed, or is ready, told once to whoever asked for it. */
+  exportFailed: (exportId: string) => `export_failed:${exportId}`,
+  exportReady: (exportId: string) => `export_ready:${exportId}`,
+  /** An outside participant's receipt, by their Decision, and its acceptance, by what they sent. */
+  received: (decisionId: string) => `received:${decisionId}`,
+  accepted: (sentId: string) => `accepted:${sentId}`,
+  /** A notice held for its access code and sent again once the code is set, by the held notice. */
+  accessCodeReleased: (noticeId: string) => `access-code-released:${noticeId}`,
+  /** A Case newly matching a subscribed View, by the View, the Case, and when it matched. */
+  viewMatched: (viewId: string, caseId: string, at: Date, actorId: string) =>
+    `view_matched:${viewId}:${caseId}:${at.toISOString()}:${actorId}`,
+  /** An import applied in the background, by its job and the attempt that finished it. */
+  importDone: (jobId: string, attempt: string) => `import_done:${jobId}:${attempt}`,
+  /** An audit watch's finding, by the watch's job kind, its Project and finding, to each manager. */
+  auditWatch: (jobKind: string, projectId: string, findingKey: string, actorId: string) =>
+    `${jobKind}:${projectId}:${findingKey}:${actorId}`,
+  /**
+   * A delegation told to its delegate, by its group and delegate; an end also by its instant, so a
+   * second partial end of one group is told too.
+   */
+  delegation: (kind: "delegated" | "delegation_ended", groupKey: string, endedAt?: Date) =>
+    endedAt ? `${kind}:${groupKey}:${endedAt.toISOString()}` : `${kind}:${groupKey}`,
 };
 
 export interface NoticeInput {

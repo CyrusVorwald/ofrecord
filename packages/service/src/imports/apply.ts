@@ -10,7 +10,7 @@ import { z } from "zod";
 import { isServiceError, notPermitted, refused, ServiceError } from "../errors.ts";
 import type { OutboundEvent } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { createNotice } from "../notifications/index.ts";
+import { createNotice, noticeKey } from "../notifications/index.ts";
 import { asSystem } from "../permissions.ts";
 import { afterRecordChange, afterRecordsChange } from "../records/index.ts";
 import { namedIds, type RecordWrite, setManyValues } from "../records/many-values.ts";
@@ -408,7 +408,7 @@ async function toldImporter(
 ) {
   await createNotice(ctx.tx, scopeOf(ctx), {
     kind: "import_done",
-    key: `import_done:${job.id}:${attempt}`,
+    key: noticeKey.importDone(job.id, attempt),
     actorId: job.created_by_actor_id,
     projectId: null,
     caseId: null,
