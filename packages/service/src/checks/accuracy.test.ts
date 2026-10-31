@@ -1,4 +1,4 @@
-import { canonical } from "@ofrecord/engine";
+import { canonical, provingSentence, trackRecordSentence } from "@ofrecord/engine";
 import type { AnswerInput } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { CaseDetail, HeldCheck, ProcessDefinition } from "@ofrecord/schemas";
@@ -248,7 +248,7 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
   it("counts a result the sample hides as hidden, with no track record, then scores it once a person decides", async () => {
     expect(ofCheck(await accuracy("admin"), "terms-signed")).toMatchObject({
       setting: "decide",
-      proving: "This check is sampled at half until 60 of its runs are scored.",
+      proving: provingSentence(60),
       figures: { runs: { clear: 0, hidden: 1 }, hits: 0, from_sample: 0 },
     });
     const hidden = await h.run<CaseDetail>("get-case", "reviewer", {
@@ -300,8 +300,9 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
           definition,
         })
       ).findings.filter((f) => f.code === "check-setting-raised" || f.code === "check-unproven");
-    expect((await findings(withQuote({ setting: "require" }))).map((f) => f.message)).toEqual([
-      "Quote signed moves from advise to require. Reviewers agreed with it in 4 of 5 scored runs.",
+    // The engine words each finding, and its own test pins them; the figures are in the audit below.
+    expect((await findings(withQuote({ setting: "require" }))).map((f) => f.code)).toEqual([
+      "check-setting-raised",
     ]);
     // A threshold alone raises nothing, and is audited with the figures.
     expect(await findings(withQuote({ threshold: 0.7 }))).toEqual([]);
@@ -333,9 +334,7 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
           : r,
       ),
     } as ProcessDefinition;
-    expect((await findings(deciding)).map((f) => f.message)).toContain(
-      "Quote signed is set to decide but has 5 of the 60 scored runs it needs.",
-    );
+    expect((await findings(deciding)).map((f) => f.code)).toContain("check-unproven");
   });
 
   it("gives each shown run its own model's track record, the same to every reader, and none beside the requester's own submission", async () => {
@@ -359,12 +358,13 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
       (m) => m.model_name === "scripted",
     )?.figures;
     const scored = (first?.hits ?? 0) + (first?.misses ?? 0) + (first?.false_alarms ?? 0);
-    const line = `Reviewers agreed with this check in ${first?.hits} of ${scored} scored runs.`;
+    // The figures the accuracy read gives, in the engine's sentence: both reads must agree.
+    const line = trackRecordSentence({ hits: first?.hits ?? 0, scored });
     expect(scored).toBeGreaterThan(0);
     expect(await results("reviewer", accepted, "docs-signed")).toEqual([line]);
     expect(await results("approver", accepted, "docs-signed")).toEqual([line]);
     expect(await results("reviewer", own, "docs-signed")).toEqual([
-      "This check has no track record yet.",
+      trackRecordSentence({ hits: 0, scored: 0 }),
     ]);
     expect(await results("requester", own, "docs-signed")).toEqual([null]);
   });

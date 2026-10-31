@@ -1,4 +1,4 @@
-import { checkDecidedSentence } from "@ofrecord/engine";
+import { checkDecidedSentence, checkDecideNote, requesterSummary } from "@ofrecord/engine";
 import { ProviderRefusal } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type {
@@ -228,14 +228,14 @@ describe.skipIf(!hasDatabase())("a check that decides", () => {
     model({ confidence: 0.7 });
     const caseId = await started();
     const note = async () => (await caseOf(caseId, "reviewer")).requirement_check_notes.terms;
-    expect(await note()).toBe("A check may complete this without a person.");
+    expect(await note()).toBe(checkDecideNote({ ran: false, sampled: false }));
     // With no quote yet no check could decide it, so its notice goes at once.
     expect(await noticesOf(caseId)).toEqual([["terms", h.people.reviewer.id, 0]]);
     await bindTerms(caseId, sampledText(caseId, "A signed and dated quote.", false));
     await h.drain();
     expect(await checkDecisions(caseId)).toEqual([]);
     expect(await statusOf(caseId)).toBe("open");
-    const left = "A check looked at this and left it to a person.";
+    const left = checkDecideNote({ ran: true, sampled: false });
     expect(await note()).toBe(left);
     const assignment = await termsAssignment(caseId);
     expect(assignment?.status).toBe("open");
@@ -512,7 +512,7 @@ describe.skipIf(!hasDatabase())("a check that decides a submission", () => {
     const sampled = items.find((r) => r.check_id === "docs-signed");
     expect(sampled).toMatchObject({ result: "concern", sampled: true });
     expect(sampled?.requester_sentence).not.toBeNull();
-    expect(summary).not.toBe("The checks found nothing a reviewer is likely to send back.");
+    expect(summary).not.toBe(requesterSummary([]));
     const held = (await failure(submit(caseId))).details.checks as HeldCheck[];
     expect(held.map((c) => [c.check_run_id, c.result])).toEqual([[sampled?.id, "concern"]]);
     const named = await h.run<CheckRunView>("get-check-run", "requester", {

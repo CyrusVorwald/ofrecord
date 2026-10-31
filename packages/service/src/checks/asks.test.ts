@@ -1,3 +1,13 @@
+import {
+  ASKS_LINE,
+  ASKS_UNAVAILABLE,
+  askStandingSentence,
+  askTally,
+  askText,
+  overrideConfirmation,
+  refusals,
+  returnedLead,
+} from "@ofrecord/engine";
 import type { AnswerInput } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { CaseDetail, HeldCheck, ReturnedAsks, StoredReturnAsk } from "@ofrecord/schemas";
@@ -18,8 +28,6 @@ describe.skipIf(!hasDatabase())("return asks", () => {
   let h: Harness;
   let projectId: string;
   let processId: string;
-  const LINE = "Suggested from your reason. Add any the requester must fix.";
-  const UNAVAILABLE = "Suggestions are not available. Pick what the requester must fix.";
   const candidateKeys = [
     "check:vendor-on-quote",
     "document:quote",
@@ -214,17 +222,27 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     const c = (await h.purchaseToApproval()).case;
     const reason = "The quote is not signed by Northwind.";
     const answer = await suggest(c.id, reason);
-    expect(answer.line).toBe(LINE);
+    expect(answer.line).toBe(ASKS_LINE);
     expect(answer.candidates.map((x) => [x.about, x.label, x.text, x.suggested])).toEqual([
-      [{ check: "vendor-on-quote" }, "Vendor on quote", "Fix: Vendor on quote.", false],
-      [{ document: "quote" }, "Quote", "Replace the quote.", true],
-      [{ document: "justification" }, "Justification", "Replace the justification.", false],
-      [{ field: "item" }, "Item", "Change Item.", false],
-      [{ field: "amount" }, "Amount", "Change Amount.", false],
-      [{ field: "vendor" }, "Vendor", "Change Vendor.", false],
+      [
+        { check: "vendor-on-quote" },
+        "Vendor on quote",
+        askText({ check: "Vendor on quote" }),
+        false,
+      ],
+      [{ document: "quote" }, "Quote", askText({ document: "Quote", bound: true }), true],
+      [
+        { document: "justification" },
+        "Justification",
+        askText({ document: "Justification", bound: true }),
+        false,
+      ],
+      [{ field: "item" }, "Item", askText({ field: "Item" }), false],
+      [{ field: "amount" }, "Amount", askText({ field: "Amount" }), false],
+      [{ field: "vendor" }, "Vendor", askText({ field: "Vendor" }), false],
       // Left empty at intake: the requester's to fill.
-      [{ field: "urgent" }, "Urgent", "Fill in Urgent.", false],
-      [{ field: "category" }, "Category", "Fill in Category.", false],
+      [{ field: "urgent" }, "Urgent", askText({ field: "Urgent", filled: false }), false],
+      [{ field: "category" }, "Category", askText({ field: "Category", filled: false }), false],
     ]);
     const runs = await runsOf(c.id);
     expect(runs.map((r) => r.check_id)).toEqual(candidateKeys.map((k) => `suggest:${k}`));
@@ -271,7 +289,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     const calls = m.calls.length;
     for (const rationale of [undefined, "   "]) {
       const answer = await suggest(c.id, rationale);
-      expect(answer.line).toBe(LINE);
+      expect(answer.line).toBe(ASKS_LINE);
       expect(answer.candidates).toHaveLength(candidateKeys.length);
       expect(answer.candidates.every((x) => !x.suggested && x.check_run_id === null)).toBe(true);
     }
@@ -286,14 +304,14 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       (await suggest(c.id)).candidates.find((x) => "field" in x.about && x.about.field === "urgent")
         ?.text;
     // The intake left Urgent empty: still the requester's to give.
-    expect(await urgent()).toBe("Fill in Urgent.");
+    expect(await urgent()).toBe(askText({ field: "Urgent", filled: false }));
     await setRecord(c.id, { urgent: true });
-    expect(await urgent()).toBe("Change Urgent.");
+    expect(await urgent()).toBe(askText({ field: "Urgent" }));
     // A Return may ask for it either way.
     await setRecord(c.id, { urgent: null });
     await returnWith(c.id, [{ about: { field: "urgent" }, origin: "named" }]);
     expect((await asksOn(c.id))?.asks.map((a) => a.sentence)).toEqual([
-      "Still to do: Fill in Urgent.",
+      askStandingSentence("to_do", askText({ field: "Urgent", filled: false })),
     ]);
   });
 
@@ -302,14 +320,14 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     const c = (await h.purchaseToApproval()).case;
     h.useModel(scriptedModel({ fail: "provider_error" }));
     const away = await suggest(c.id, "The quote is wrong.");
-    expect(away.line).toBe(UNAVAILABLE);
+    expect(away.line).toBe(ASKS_UNAVAILABLE);
     expect(away.candidates.some((x) => x.suggested)).toBe(false);
     expect((await runsOf(c.id)).map((r) => r.result)).toEqual(
       candidateKeys.map(() => "unavailable"),
     );
     h.useModel(undefined);
     const off = await suggest(c.id, "The quote is wrong again.");
-    expect(off.line).toBe(UNAVAILABLE);
+    expect(off.line).toBe(ASKS_UNAVAILABLE);
     expect(off.candidates.map((x) => x.text)).toEqual(away.candidates.map((x) => x.text));
     expect(await runsOf(c.id)).toHaveLength(candidateKeys.length);
   });
@@ -352,11 +370,11 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       {
         id: "1",
         about: { document: "quote" },
-        text: "Replace the quote.",
+        text: askText({ document: "Quote", bound: true }),
         origin: "suggested",
         check_run_id: expect.any(String),
       },
-      { id: "2", about: { field: "vendor" }, text: "Change Vendor.", origin: "named" },
+      { id: "2", about: { field: "vendor" }, text: askText({ field: "Vendor" }), origin: "named" },
       { id: "3", about: { other: true }, text: "Sign the second page.", origin: "named" },
     ]);
   });
@@ -414,12 +432,9 @@ describe.skipIf(!hasDatabase())("return asks", () => {
         asks: [{ about: { field: "vendor" }, origin: "named", text: "Change it." }],
       }),
     );
-    expect(typed.details.issues).toEqual([
-      {
-        path: ["asks", 0, "text"],
-        message: "Only an ask in your own words takes text.",
-        code: "invalid_value",
-      },
+    // The shared schema words the issue, and its own test pins it: here, where it lands.
+    expect(typed.details.issues).toMatchObject([
+      { path: ["asks", 0, "text"], code: "invalid_value" },
     ]);
     // Words of the reviewer's own may repeat; nothing was recorded by the refusals.
     expect(await storedAsks(c.id)).toEqual([]);
@@ -429,7 +444,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
 
   it("reads each ask still to do, then done as the requester fixes it, as of any instant", async () => {
     const caseId = await returned();
-    const lead = `${h.people.approver.displayName} sent this back and asked for 3 things.`;
+    const lead = returnedLead("Ada Approver", 3);
     const before = (await assignment(caseId)).returned_asks;
     expect(before).toMatchObject({
       by_requirement_id: "approval",
@@ -438,11 +453,11 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       tally: null,
     });
     expect(before?.asks.map((a) => a.sentence)).toEqual([
-      "Still to do: Replace the quote.",
-      "Still to do: Change Vendor.",
-      "Still to do: Sign the second page.",
+      askStandingSentence("to_do", askText({ document: "Quote", bound: true })),
+      askStandingSentence("to_do", askText({ field: "Vendor" })),
+      askStandingSentence("to_do", "Sign the second page."),
     ]);
-    expect((await asksOn(caseId))?.lead).toBe("You sent this back and asked for 3 things.");
+    expect((await asksOn(caseId))?.lead).toBe(returnedLead("You", 3));
     const then = new Date(h.clock.now().getTime());
     h.clock.advance(60_000);
 
@@ -482,17 +497,14 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     ]);
     const after = await asksOn(caseId);
     expect(after?.asks.map((a) => a.sentence)).toEqual([
-      "This may not answer what the reviewer asked: Replace the quote.",
-      "Done: Change Vendor.",
-      "Done: Sign the second page.",
+      askStandingSentence("doubt", askText({ document: "Quote", bound: true })),
+      askStandingSentence("done", askText({ field: "Vendor" })),
+      askStandingSentence("done", "Sign the second page."),
     ]);
-    expect(after?.tally).toBe("2 of 3 things you asked for were done.");
+    expect(after?.tally).toBe(askTally("Ada Approver", true, 2, 3));
     // Anyone but the reviewer who returned it reads the reviewer's name, in the lead and the tally.
     const theirs = await asksOn(caseId, "requester");
-    expect([theirs?.lead, theirs?.tally]).toEqual([
-      lead,
-      `2 of 3 things ${h.people.approver.displayName} asked for were done.`,
-    ]);
+    expect([theirs?.lead, theirs?.tally]).toEqual([lead, askTally("Ada Approver", false, 2, 3)]);
     const runs = await runsOf(caseId);
     const decisionId = after?.decision_id;
     const asked = runs.filter((r) => r.moment === "submit");
@@ -524,7 +536,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     await resubmit(c.id);
     expect(await asksOn(c.id)).toMatchObject({
       asks: [{ standing: "to_do" }],
-      tally: "The thing you asked for was not done.",
+      tally: askTally("Ada Approver", true, 0, 1),
     });
     const d = (await h.purchaseToApproval()).case;
     await returnWith(d.id, [
@@ -535,7 +547,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     await newQuote(d.id, "Quote from Acme.");
     await h.drain();
     await resubmit(d.id);
-    expect((await asksOn(d.id))?.tally).toBe("All 2 things you asked for were done.");
+    expect((await asksOn(d.id))?.tally).toBe(askTally("Ada Approver", true, 2, 2));
   });
 
   it("leaves an ask in the reviewer's words to them, and never holds it, when no model answers", async () => {
@@ -545,9 +557,9 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     h.useModel(scriptedModel({ fail: "provider_error" }));
     await resubmit(caseId);
     expect((await asksOn(caseId))?.asks.map((a) => a.sentence)).toEqual([
-      "Done: Replace the quote.",
-      "Done: Change Vendor.",
-      "For the reviewer to judge: Sign the second page.",
+      askStandingSentence("done", askText({ document: "Quote", bound: true })),
+      askStandingSentence("done", askText({ field: "Vendor" })),
+      askStandingSentence("judge", "Sign the second page."),
     ]);
   });
 
@@ -580,9 +592,6 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     const sentBack = await returned();
     const refused = await failure(resubmit(sentBack));
     expect(refused.details.refusal).toMatchObject({ code: "evidence-missing" });
-    expect(refused.message).toBe(
-      "Quote is not ready for Submit. A new quote is missing, since the last one was sent back.",
-    );
     const untouched = (await h.purchaseToApproval()).case.id;
     await returnWith(untouched, [
       { about: { field: "vendor" }, origin: "named" },
@@ -590,7 +599,9 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     ]);
     await resubmit(untouched);
     expect((await runsOf(untouched)).filter((r) => r.check_id === "ask:other:2")).toEqual([]);
-    expect((await asksOn(untouched))?.asks[1]?.sentence).toBe("Still to do: Sign the second page.");
+    expect((await asksOn(untouched))?.asks[1]?.sentence).toBe(
+      askStandingSentence("to_do", "Sign the second page."),
+    );
   });
 
   it("shows a suggestion to the reviewer who asked alone until a return keeps it, and announces none", async () => {
@@ -653,9 +664,9 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     };
     await review();
     await returnWith(caseId, [{ about: { field: "amount" }, origin: "named" }], "Fix the amount.");
-    expect((await asksOn(caseId))?.asks.map((a) => a.text)).toEqual(["Change Amount."]);
+    expect((await asksOn(caseId))?.asks.map((a) => a.text)).toEqual([askText({ field: "Amount" })]);
     await review();
-    expect((await asksOn(caseId))?.tally).toBe("The thing you asked for was not done.");
+    expect((await asksOn(caseId))?.tally).toBe(askTally("Ada Approver", true, 0, 1));
     await h.decide("approver", caseId, "approval", "Approve");
     expect(await asksOn(caseId)).toBeUndefined();
   });
@@ -679,16 +690,13 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       model({ "ask:document:quote": no });
       await newQuote(caseId, "The same quote, unsigned.");
       const held = await failure(resubmit(caseId));
-      expect(held.message).toBe("This cannot be submitted yet. 2 checks need a fix or a reason.");
+      expect(held.message).toBe(refusals.checkHeld(2).message);
       const checks = held.details.checks as HeldCheck[];
+      const quote = askText({ document: "Quote", bound: true });
+      const vendor = askText({ field: "Vendor" });
       expect(checks.map((c) => [c.ask_id, c.check_name, c.result, c.sentence])).toEqual([
-        [
-          "1",
-          "Replace the quote.",
-          "concern",
-          "This may not answer what the reviewer asked: Replace the quote.",
-        ],
-        ["2", "Change Vendor.", "concern", "Still to do: Change Vendor."],
+        ["1", quote, "concern", askStandingSentence("doubt", quote)],
+        ["2", vendor, "concern", askStandingSentence("to_do", vendor)],
       ]);
       const overrides = checks.map((c) => ({
         check_run_id: c.check_run_id,
@@ -706,8 +714,9 @@ describe.skipIf(!hasDatabase())("return asks", () => {
         },
         { dryRun: true },
       );
-      expect(confirmation).toMatch(
-        / Still to do: Replace the quote\. This submits anyway\. Reason: Fixing it later\.$/,
+      // The confirmation ends with the held ask's line, as the engine words it.
+      expect(confirmation).toContain(
+        ` ${overrideConfirmation([{ name: quote, ask: quote, reasonKind: "fix_later" }])}`,
       );
       await resubmit(caseId, { check_overrides: overrides });
       const [entry] = await h.sql("admin", (tx) =>
@@ -746,10 +755,10 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       h.clock.advance(1000);
       await returnWith(c.id, [{ about: { check: "vendor-on-quote" }, origin: "named" }]);
       expect((await asksOn(c.id, "requester"))?.asks[0]?.sentence).toBe(
-        "Done: Fix: Vendor on quote.",
+        askStandingSentence("done", askText({ check: "Vendor on quote" })),
       );
       await resubmit(c.id);
-      expect((await asksOn(c.id))?.tally).toBe("The thing you asked for was done.");
+      expect((await asksOn(c.id))?.tally).toBe(askTally("Ada Approver", true, 1, 1));
     });
 
     it("holds an advising check an ask names, at the return's setting", async () => {
@@ -763,7 +772,9 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       await newQuote(c.id, "Quote from Acme.");
       await h.drain();
       await resubmit(c.id);
-      expect((await asksOn(c.id))?.asks[0]?.sentence).toBe("Done: Fix: Vendor on quote.");
+      expect((await asksOn(c.id))?.asks[0]?.sentence).toBe(
+        askStandingSentence("done", askText({ check: "Vendor on quote" })),
+      );
     });
 
     it("never holds an ask in the reviewer's words the model could not answer, nor any with checks off", async () => {

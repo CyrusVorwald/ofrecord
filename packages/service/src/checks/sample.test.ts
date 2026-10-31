@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { checkDecideNote, trackRecordSentence } from "@ofrecord/engine";
 import type {
   CaseDetail,
   Check,
@@ -25,7 +26,7 @@ import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts"
 import { decideChecks } from "./decide.ts";
 import { selected } from "./sample.ts";
 
-const SPOT_CHECK = "You are asked because this item was picked for a spot check.";
+const SPOT_CHECK = checkDecideNote({ ran: true, sampled: true });
 
 /** Runs `step` for each of `n` indexes, six at a time, answering each one's result in order. */
 async function inGroups<T>(n: number, step: (i: number) => Promise<T>): Promise<T[]> {
@@ -38,7 +39,7 @@ async function inGroups<T>(n: number, step: (i: number) => Promise<T>): Promise<
     );
   return out;
 }
-const LEFT = "A check looked at this and left it to a person.";
+const LEFT = checkDecideNote({ ran: true, sampled: false });
 
 /** The sample is reproducible from the record, and blind until a person decides (A12). */
 describe.skipIf(!hasDatabase())("sampling", () => {
@@ -408,7 +409,7 @@ describe.skipIf(!hasDatabase())("proving", () => {
       case_id: proven.case_id,
     });
     expect(read.evidence.flatMap((e) => e.checks).map((c) => c.track_record)).toContain(
-      "Reviewers agreed with this check in 60 of 60 scored runs.",
+      trackRecordSentence({ hits: 60, scored: 60 }),
     );
 
     // A new model version starts proving again, and its runs name it.

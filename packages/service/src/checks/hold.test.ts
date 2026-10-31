@@ -1,6 +1,14 @@
+import {
+  heldPrompt,
+  heldSentence,
+  overrideSentence,
+  refusals,
+  reviewerSentences,
+  type StoredRun,
+} from "@ofrecord/engine";
 import type { AnswerInput, ModelPort } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
-import type { CheckRunView, HeldCheck } from "@ofrecord/schemas";
+import { type CheckRunView, type HeldCheck, personOnlyMessage } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -29,8 +37,19 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
   let processVersionId: string;
   /** Model versions, so each model asks again where an earlier one stored a run. */
   let version = 0;
-  const HELD_ONE = "This cannot be submitted yet. 1 check needs a fix or a reason.";
-  const STALE = "This changed after it was checked. Check it again.";
+  const HELD_ONE = refusals.checkHeld(1).message;
+  const STALE = refusals.checkStale().message;
+  /** A stored run as the engine reads it, from literal facts, for the sentences expected of it. */
+  const stored = (run: Partial<StoredRun>): StoredRun => ({
+    name: "Vendor on quote",
+    settingInForce: "require",
+    result: "concern",
+    unavailableReason: null,
+    confidence: null,
+    steering: false,
+    cut: false,
+    ...run,
+  });
 
   /** Concern on a quote without "acme" or a vendor named "unknown", at `confidence` (0.9). */
   const model = (options: { confidence?: number; before?: () => Promise<void> } = {}) => {
@@ -203,8 +222,8 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
         requirement_name: "Quote",
         result: "concern",
         ask_id: null,
-        sentence: "The check Vendor on quote found a concern.",
-        prompt: "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
+        sentence: heldSentence(stored({})),
+        prompt: heldPrompt(stored({})),
       },
     ]);
     const refused = await h.auditDetails<{ code: string }>("command_refused", caseId);
@@ -255,10 +274,14 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
       reason_kind: "other",
       reason: why,
     });
-    expect(run.reviewer_sentences).toEqual([
-      "The check Vendor on quote found a concern. Confidence 90%.",
-      `${h.people.requester.displayName} submitted despite this concern. Reason: Other. ${why}`,
-    ]);
+    expect(run.reviewer_sentences).toEqual(
+      reviewerSentences(
+        stored({
+          confidence: 0.9,
+          override: { person: "Riley Requester", reasonKind: "other", reason: why },
+        }),
+      ),
+    );
     // A read as of before the submit shows no reason yet.
     const earlier = await h.run<CheckRunView>("get-check-run", "reviewer", {
       project_id: projectId,
@@ -274,7 +297,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
     const records = await count("records");
     const { checks } = await heldBy(h.run("start-case", "requester", startInput("Unknown vendor")));
     expect(checks.map((c) => [c.check_id, c.requirement_id, c.sentence])).toEqual([
-      ["vendor-named", null, "The check Vendor named found a concern."],
+      ["vendor-named", null, heldSentence(stored({ name: "Vendor named" }))],
     ]);
     expect([await count("cases"), await count("records")]).toEqual([cases, records]);
     const refused = await h.auditDetails<{ command: string; code: string }>(
@@ -427,12 +450,9 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
       processing.extractText = extractText;
     });
     const { checks: unreadable } = await heldBy(submit(blank.caseId));
+    const unreadableRun = stored({ result: "unavailable", unavailableReason: "no_text" });
     expect(unreadable.map((c) => [c.result, c.sentence, c.prompt])).toEqual([
-      [
-        "unavailable",
-        "This file has no readable text, so it could not be checked.",
-        "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
-      ],
+      ["unavailable", heldSentence(unreadableRun), heldPrompt(unreadableRun)],
     ]);
   });
 
@@ -469,14 +489,10 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
         requirement_id: "documents",
       });
       const { checks } = await heldBy(submit(caseId));
+      const timedOutRun = stored({ result: "unavailable", unavailableReason: "timeout" });
       // The advise check on the quote could not run either, and holds nothing.
       expect(checks.map((c) => [c.check_id, c.result, c.sentence, c.prompt])).toEqual([
-        [
-          "vendor-on-quote",
-          "unavailable",
-          "A check could not run. Give a reason to submit without it.",
-          null,
-        ],
+        ["vendor-on-quote", "unavailable", heldSentence(timedOutRun), heldPrompt(timedOutRun)],
       ]);
       await submit(caseId, { check_overrides: [reason(checks[0]?.check_run_id, "fix_later")] });
       const runs = (await runsOf(caseId)).items.filter((r) => r.result === "unavailable");
@@ -485,7 +501,10 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
       );
       const held = runs.find((r) => r.override);
       expect(held?.reviewer_sentences.at(-1)).toBe(
-        `${h.people.requester.displayName} submitted without this check. Reason: Fixing it later.`,
+        overrideSentence({
+          ...timedOutRun,
+          override: { person: "Riley Requester", reasonKind: "fix_later", reason: null },
+        })[0],
       );
 
       // A reason given past a time-out does not carry past the concern a re-ask then found.
@@ -514,7 +533,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
     const denied = await failure(past);
     expect([denied.code, denied.message]).toEqual([
       "not_permitted",
-      "Only a person can submit past a check.",
+      personOnlyMessage({ overridesChecks: true }),
     ]);
     expect(m.calls).toHaveLength(calls);
     expect(await h.auditDetails("command_refused", caseId)).toHaveLength(audits);

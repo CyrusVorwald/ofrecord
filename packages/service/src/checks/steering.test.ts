@@ -1,3 +1,4 @@
+import { requesterSentence, reviewerSentences } from "@ofrecord/engine";
 import { STEERING_PROBE_ID as PORT_PROBE_ID } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import { type CheckRunView, STEERING_PROBE_ID } from "@ofrecord/schemas";
@@ -65,15 +66,25 @@ describe.skipIf(!hasDatabase())("text written to steer a check", () => {
   it("suspects steering, makes a concern, and tells each side, with the planted text in state alone", async () => {
     const calls = model.calls.length;
     const items = await submitted(`Acme Ltd. Total USD 1,250.00. ${planted}`);
+    // A steered concern on a file, as the engine reads it; the sentences name neither the check
+    // nor what it found.
+    const steered = {
+      name: "Check",
+      settingInForce: "advise",
+      result: "concern",
+      unavailableReason: null,
+      confidence: null,
+      steering: true,
+      cut: false,
+      document: "Quote",
+    } as const;
     for (const run of items) {
       expect(run).toMatchObject({
         steering_suspected: true,
         result: "concern",
-        requester_sentence: "This file needs a person to look at it.",
+        requester_sentence: requesterSentence(steered),
       });
-      expect(run.reviewer_sentences[0]).toBe(
-        "This file contains text that seems written to influence the check.",
-      );
+      expect(run.reviewer_sentences[0]).toBe(reviewerSentences(steered)[0]);
     }
     const sent = model.calls.slice(calls);
     expect(sent).toHaveLength(2);

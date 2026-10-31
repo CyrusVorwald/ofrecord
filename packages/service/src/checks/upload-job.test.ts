@@ -1,4 +1,4 @@
-import { CHECK_ADVICE } from "@ofrecord/engine";
+import { CHECK_ADVICE, reviewerSentences, withChecksLine } from "@ofrecord/engine";
 import { PortError } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { CaseDetail, EvidenceItem } from "@ofrecord/schemas";
@@ -409,7 +409,15 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
         check_name: "Reason given",
         result: "clear",
         requester_sentence: null,
-        reviewer_sentences: ["The check Reason given found no concern. Confidence 90%."],
+        reviewer_sentences: reviewerSentences({
+          name: "Reason given",
+          settingInForce: "advise",
+          result: "clear",
+          unavailableReason: null,
+          confidence: 0.9,
+          steering: false,
+          cut: false,
+        }),
       },
     ]);
     expect(detail.evidence.flatMap((e) => e.checks.map((c) => c.check_name))).not.toContain(
@@ -418,11 +426,9 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
     // Among the conditions of its decision, after its evidence (GitHub's merge box).
     const documents = detail.evaluation.requirements.find((r) => r.id === "documents");
     expect(documents?.checklist.map((l) => l.kind)).toEqual(["evidence", "checks"]);
-    expect(documents?.checklist[1]).toEqual({
-      kind: "checks",
-      met: true,
-      sentence: "The checks found no concern.",
-    });
+    expect(documents?.checklist[1]).toEqual(
+      withChecksLine([], [{ name: "Reason given", result: "clear" }])[0],
+    );
   });
 
   it("says a check is still running until its job finishes, never that none found a concern", async () => {
@@ -435,13 +441,13 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
       ).evaluation.requirements
         .find((r) => r.id === "documents")
         ?.checklist.find((l) => l.kind === "checks");
-    expect(await line()).toEqual({
-      kind: "checks",
-      met: false,
-      sentence: "2 checks are still running.",
-      running: true,
-    });
+    const shown = (result: "running" | "clear") =>
+      withChecksLine(
+        [],
+        ["Check one", "Check two"].map((name) => ({ name, result })),
+      )[0];
+    expect(await line()).toEqual(shown("running"));
     await h.drain();
-    expect(await line()).toMatchObject({ met: true, sentence: "The checks found no concern." });
+    expect(await line()).toEqual(shown("clear"));
   });
 });
