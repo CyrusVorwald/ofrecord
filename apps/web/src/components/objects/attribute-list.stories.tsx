@@ -71,6 +71,9 @@ async function chooseType(
   await userEvent.click(
     list.getByRole("option", { name: new RegExp(`^${attributeTypeLabels[type]} `) }),
   );
+  // Gone, not only closing: a key pressed while the list still closes is the list's, as Escape
+  // closes the innermost layer, so the dialog would never hear it.
+  await waitFor(() => expect(screen.queryByRole("listbox", { name: "Types" })).toBeNull());
 }
 const card = (canvas: ReturnType<typeof within>, name: string) =>
   canvas.getByRole("button", { name: new RegExp(`^Sentinel ${name}`) });
