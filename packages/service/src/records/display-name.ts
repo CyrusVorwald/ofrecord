@@ -37,7 +37,7 @@ const titling = (v: SQL, a: SQL, asOf: Date | null) =>
  * name folds the same on every database: `\s` there follows the database's locale, under which a
  * no-break space may or may not count (quality B-6).
  */
-const SPACE =
+export const SPACE =
   "[\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]";
 /** A constant pattern as SQL text, not a parameter, so the same name in a SELECT and its GROUP BY is one expression. */
 const pattern = (p: string) => sql.raw(`'${p}'`);
