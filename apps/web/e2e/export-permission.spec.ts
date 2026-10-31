@@ -22,15 +22,14 @@ test("an administrator takes export from a role, and its holder is offered no Ex
   const run = marker();
   const { slug, removeAll } = await projectWithTwoCases(admin.ctx, "Export rights", run);
   const calls = api(admin.ctx);
+  const own = (await projectId(admin.ctx, slug)) as string;
+  // The role comes with the Subaward monitoring template, which a database seeded without the
+  // demo has only once some project enables it: this project does.
+  await calls.post(`/api/v1/projects/${own}/enable-template`, { template: "subaward-monitoring" });
   const roles = await calls.get<{ items: Role[] }>("/api/v1/roles?limit=200");
   const role = roles.items.find((r) => r.name === ROLE) as Role;
   try {
-    await grantRole(
-      admin.ctx,
-      "reviewer@example.com",
-      ROLE,
-      (await projectId(admin.ctx, slug)) as string,
-    );
+    await grantRole(admin.ctx, "reviewer@example.com", ROLE, own);
 
     await page.goto("/settings/roles");
     await page.getByText(ROLE, { exact: true }).click();
@@ -67,8 +66,7 @@ test("an administrator takes export from a role, and its holder is offered no Ex
     await expect(page.getByRole("menuitem", { name: "Export CSV" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     // The API says why.
-    const project = (await projectId(admin.ctx, slug)) as string;
-    const refused = await reviewer.ctx.post(`/api/v1/projects/${project}/case-export`, {
+    const refused = await reviewer.ctx.post(`/api/v1/projects/${own}/case-export`, {
       data: {},
     });
     expect(refused.status()).toBe(403);
