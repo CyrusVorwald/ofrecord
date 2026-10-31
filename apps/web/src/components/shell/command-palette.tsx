@@ -422,7 +422,12 @@ function createItems({
             goes(
               "new-case",
               "New case",
-              go(newCaseOffProject(startable, recall(session, "project")) as NavigateOptions),
+              go(
+                newCaseOffProject(startable, {
+                  organizationId: session.organization.id,
+                  lastProject: recall(session, "project"),
+                }) as NavigateOptions,
+              ),
               {
                 keywords: ["new", "start", "create"],
                 ...keyHint,

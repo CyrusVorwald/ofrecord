@@ -13,16 +13,26 @@ describe("New case", () => {
       processes: processes.map((slug) => ({ slug })),
     });
     localStorage.clear();
-    expect(newCaseOffProject([group("purchasing", "purchase-request")])).toMatchObject({
+    expect(
+      newCaseOffProject([group("purchasing", "purchase-request")], { organizationId: "o1" }),
+    ).toMatchObject({
       to: ".",
       mask: { params: { projectSlug: "purchasing" }, search: { process: "purchase-request" } },
     });
     const two = [group("purchasing", "purchase-request"), group("grants", "subaward")];
-    expect(newCaseOffProject(two)).toEqual({ to: "/new" });
-    rememberLastProcess("grants", "subaward");
-    expect(newCaseOffProject(two)).toMatchObject({ mask: { params: { projectSlug: "grants" } } });
+    expect(newCaseOffProject(two, { organizationId: "o1" })).toEqual({ to: "/new" });
+    rememberLastProcess("o1", "grants", "subaward");
+    expect(newCaseOffProject(two, { organizationId: "o1" })).toMatchObject({
+      mask: { params: { projectSlug: "grants" } },
+    });
+    // Another Organization's last process is its own.
+    expect(newCaseOffProject(two, { organizationId: "o2" })).toEqual({ to: "/new" });
     // One no longer startable is not opened.
-    expect(newCaseOffProject([two[0] as (typeof two)[number], group("other", "x")])).toEqual({
+    expect(
+      newCaseOffProject([two[0] as (typeof two)[number], group("other", "x")], {
+        organizationId: "o1",
+      }),
+    ).toEqual({
       to: "/new",
     });
   });
@@ -35,19 +45,23 @@ describe("New case", () => {
     });
     const two = [group("purchasing", "purchase-request", "travel"), group("grants", "subaward")];
     // Its form when it has one process; the choice of its processes when it has several.
-    expect(newCaseOffProject(two, "grants")).toMatchObject({
+    expect(newCaseOffProject(two, { organizationId: "o1", lastProject: "grants" })).toMatchObject({
       to: ".",
       mask: { params: { projectSlug: "grants" }, search: {} },
     });
-    expect(newCaseOffProject(two, "purchasing")).toMatchObject({
+    expect(
+      newCaseOffProject(two, { organizationId: "o1", lastProject: "purchasing" }),
+    ).toMatchObject({
       mask: { params: { projectSlug: "purchasing" }, search: {} },
     });
     // A Project the reader may no longer start in, or none remembered, lists every one.
-    expect(newCaseOffProject(two, "archived")).toEqual({ to: "/new" });
-    expect(newCaseOffProject(two)).toEqual({ to: "/new" });
+    expect(newCaseOffProject(two, { organizationId: "o1", lastProject: "archived" })).toEqual({
+      to: "/new",
+    });
+    expect(newCaseOffProject(two, { organizationId: "o1" })).toEqual({ to: "/new" });
     // The last process started still comes first.
-    rememberLastProcess("purchasing", "travel");
-    expect(newCaseOffProject(two, "grants")).toMatchObject({
+    rememberLastProcess("o1", "purchasing", "travel");
+    expect(newCaseOffProject(two, { organizationId: "o1", lastProject: "grants" })).toMatchObject({
       mask: { params: { projectSlug: "purchasing" }, search: { process: "travel" } },
     });
   });

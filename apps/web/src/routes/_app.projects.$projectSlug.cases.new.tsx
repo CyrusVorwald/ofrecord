@@ -12,7 +12,7 @@ import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { firstView } from "@/lib/case-list";
 import { newCaseSearch, processOptions, processToStart, startableProcesses } from "@/lib/intake";
-import { rememberLastProcess } from "@/lib/new-case";
+import { rememberLastProcess, useStartsElsewhere } from "@/lib/new-case";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
 import { projectList, useProject } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -77,6 +77,7 @@ function Start() {
   const startable = useSuspenseQuery(startableProcesses(project.id)).data.items;
   const search = Route.useSearch();
   const projects = useSuspenseQuery(projectList).data.items;
+  const elsewhere = useStartsElsewhere(session, projects, project.id);
   const process = processToStart(startable, search.process);
   if (process)
     return (
@@ -86,11 +87,7 @@ function Start() {
       />
     );
   return startable.length ? (
-    <ProcessChoice
-      projectSlug={project.slug}
-      processes={startable}
-      elsewhere={projects.some((p) => p.id !== project.id && mayStartCase(session, p))}
-    />
+    <ProcessChoice projectSlug={project.slug} processes={startable} elsewhere={elsewhere} />
   ) : (
     <NoProcess
       setUp={
@@ -126,6 +123,7 @@ function StartForm({
   back?: "new" | "project" | undefined;
 }) {
   const project = useProject();
+  const organizationId = useSession().organization.id;
   const navigate = Route.useNavigate();
   const { process, current_version, intake_form, object_attributes } = useSuspenseQuery(
     processOptions(project.id, processId),
@@ -163,7 +161,7 @@ function StartForm({
         checks={definition?.forms?.find((f) => f.form === definition.intake)?.checks}
         definition={definition}
         onStarted={async (detail) => {
-          rememberLastProcess(project.slug, process.slug);
+          rememberLastProcess(organizationId, project.slug, process.slug);
           // A submit says whom the case went to; the case then opens (wave 7).
           if (detail.sent) say(detail.sent);
           // The case opens on an access code to set first, its field focused (wave 7), else on
