@@ -70,8 +70,6 @@ export async function requirementKindOf(
   return found?.kind ?? null;
 }
 
-export const judgementKinds = new Set(["review", "approval"]);
-
 /** The confirmation a held write shows: its template filled from its input. */
 export const confirmationOf = (op: Operation, input: Record<string, unknown>): string =>
   confirmationText(

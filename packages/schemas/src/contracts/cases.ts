@@ -18,11 +18,12 @@ import {
   caseStates,
   checkRunResults,
   finalStates,
+  requirementKinds,
   signInFactors,
   typeSources,
 } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
-import { checkSettings, outcomeEffects, requirementKinds } from "../process-definition.ts";
+import { checkSettings, outcomeEffects } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { ReturnedAsks } from "../return-asks.ts";
 import { MAX_SLUG_LENGTH } from "../slug.ts";

@@ -121,6 +121,20 @@ const bindings: Record<string, () => void> = {
   renditionKinds: same(schemas.renditionKinds, stored.renditionKinds),
   requirementKinds: same(schemas.requirementKinds, stored.requirementKinds),
   delegableKinds: same(schemas.delegableKinds, stored.delegableKinds),
+  // The judgements, a review and an approval, among the kinds a column holds.
+  judgementKinds: () => {
+    same(schemas.judgementKinds, ["review", "approval"])();
+    within(schemas.judgementKinds, stored.requirementKinds)();
+  },
+  // The attribute types a date literal and a boolean literal are compared with.
+  dateAttributeTypes: () => {
+    same(schemas.dateAttributeTypes, ["date", "timestamp"])();
+    within(schemas.dateAttributeTypes, stored.attributeTypes)();
+  },
+  booleanAttributeTypes: () => {
+    same(schemas.booleanAttributeTypes, ["checkbox"])();
+    within(schemas.booleanAttributeTypes, stored.attributeTypes)();
+  },
   requirementOrigins: same(schemas.requirementOrigins, stored.requirementOrigins),
   // The column stores `blocked` and `ended` as `open` and `needs_reconfirmation` as `satisfied`
   // (the engine's `storedStatus`), so it holds the evaluation's statuses less those three.

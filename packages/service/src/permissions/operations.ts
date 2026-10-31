@@ -12,6 +12,7 @@ import {
   recordedLayers,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/permissions";
+import { isJudgement } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { placeOf } from "../drafts/place.ts";
@@ -25,13 +26,7 @@ import {
   modeInForce,
   type StoredRule,
 } from "../drafts/rules.ts";
-import {
-  isGatedChannel,
-  judgementKinds,
-  ownSessionOnly,
-  requirementKindOf,
-  tierReasons,
-} from "../drafts/tiers.ts";
+import { isGatedChannel, ownSessionOnly, requirementKindOf, tierReasons } from "../drafts/tiers.ts";
 import { invalid, notFound, refused } from "../errors.ts";
 import { implement, type Operation, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -430,7 +425,7 @@ async function placedAct(
     case_id: input.case_id,
     requirement_id: input.requirement_id,
   });
-  if (kind === null || judgementKinds.has(kind)) return act;
+  if (kind === null || isJudgement(kind)) return act;
   // An App's is on a Requirement the Process names it on, which the engine holds it to.
   const app = channelKindOf(input.channel) === "app";
   return { ...act, tier: 3, assistant: "draft", tierReasons: app ? [] : ["command"] };

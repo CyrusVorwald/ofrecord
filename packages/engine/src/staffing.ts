@@ -1,5 +1,6 @@
-import type { Finding } from "@ofrecord/schemas";
-import type { Normalized, NormalizedRequirement } from "./definition.ts";
+import type { Finding, ProcessDefinition } from "@ofrecord/schemas";
+import { isJudgement } from "@ofrecord/schemas/lists";
+import { type Normalized, type NormalizedRequirement, normalize } from "./definition.ts";
 import { findings } from "./findings.ts";
 import type { References } from "./state.ts";
 
@@ -19,6 +20,18 @@ export const separated = (r: NormalizedRequirement, n: Normalized) =>
   r.distinctFromSubmitter === true || sodPartners(r, n).length > 0;
 
 /**
+ * The ids of the reviews and approvals separation of duties keeps apart from someone that name no
+ * fallback: the ones a template's setup asks a fallback role for, and that verification warns of
+ * when it cannot count today's membership (docs/process-definition.md, Fallback).
+ */
+export function fallbackAsked(definition: ProcessDefinition): string[] {
+  const n = normalize(definition);
+  return [...n.requirements.values()]
+    .filter((r) => isJudgement(r.kind) && !r.fallback && separated(r, n))
+    .map((r) => r.id);
+}
+
+/**
  * Who could decide a review or approval today, as far as the membership read says (wave 7, AU-8):
  * the people its Role is held by in the Project, or the people it names, less as many of them as
  * separation of duties may keep apart: the person who submitted the case, where one of them may
@@ -27,7 +40,7 @@ export const separated = (r: NormalizedRequirement, n: Normalized) =>
  */
 export function staffing(r: NormalizedRequirement, n: Normalized, references: References) {
   const held = references.roleHolders;
-  if (!held || (r.kind !== "review" && r.kind !== "approval")) return undefined;
+  if (!held || !isJudgement(r.kind)) return undefined;
   const policy = r.assignment;
   const role = "role" in policy ? policy.role : undefined;
   // Named people are known by email, not as Actors: each of them may be kept apart.

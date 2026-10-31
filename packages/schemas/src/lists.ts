@@ -140,6 +140,23 @@ export const formFieldTypes = [
 ] as const;
 /** Attribute types that hold numbers; ordered comparisons apply to these only (DECISIONS.md). */
 export const numericAttributeTypes = ["number", "currency", "rating"] as const;
+/** Attribute types that hold a day or an instant; a date literal is compared with these only. */
+export const dateAttributeTypes = ["date", "timestamp"] as const;
+/** Attribute types that hold true or false; a boolean literal is compared with these only. */
+export const booleanAttributeTypes = ["checkbox"] as const;
+
+/** What a Requirement asks for: a review, an approval, a submission, or an acknowledgement. */
+export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
+export type RequirementKind = (typeof requirementKinds)[number];
+/**
+ * The kinds that are a person's judgement: only a person decides them, separation of duties and
+ * a missing deadline are findings on them, and drafting one is held at the highest tier.
+ */
+export const judgementKinds = ["review", "approval"] as const satisfies readonly RequirementKind[];
+export type JudgementKind = (typeof judgementKinds)[number];
+/** Whether a Requirement of `kind` is a judgement; callers holding a stored kind pass it as text. */
+export const isJudgement = (kind: string): kind is JudgementKind =>
+  (judgementKinds as readonly string[]).includes(kind);
 
 /** An Assignment's standing: open until its Requirement is decided, no longer needed, or cancelled. */
 export const assignmentStatuses = ["open", "completed", "no_longer_needed", "cancelled"] as const;

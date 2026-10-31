@@ -8,6 +8,7 @@ import type {
   UnaryTests,
   VerificationReport,
 } from "@ofrecord/schemas";
+import { isJudgement } from "@ofrecord/schemas/lists";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { attributeReferences } from "./attribute-references.ts";
 import { checksOf } from "./checks.ts";
@@ -116,8 +117,7 @@ function assignmentFindings(r: NormalizedRequirement): Finding[] {
 
 /** An App decides only a submission or acknowledgement, and alone (ADR 0014, section 1). */
 function appFindings(r: NormalizedRequirement): Finding[] {
-  if (r.kind === "review" || r.kind === "approval")
-    return [findings.nonHumanJudgement(r.name, r.id, r.kind)];
+  if (isJudgement(r.kind)) return [findings.nonHumanJudgement(r.name, r.id, r.kind)];
   if ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > 1)
     return [
       findings.unsatisfiable(
@@ -174,7 +174,9 @@ function requirementFindings(
     ...fallbackFindings(r, n, references),
     ...conditionFindings(r, n, references),
     ...((r.distinctFrom ?? []).includes(r.id) ? [findings.sodSelfReference(r.name, r.id)] : []),
-    ...(isJudgement(r) && !r.distinctFromSubmitter ? [findings.sodSubmitter(r.name, r.id)] : []),
+    ...(isJudgement(r.kind) && !r.distinctFromSubmitter
+      ? [findings.sodSubmitter(r.name, r.id)]
+      : []),
     ...(r.plannableBy?.length && !r.discretionary
       ? [findings.plannableNotDiscretionary(r.name, r.id)]
       : []),
@@ -389,9 +391,7 @@ function partyFindings(r: NormalizedRequirement, n: Normalized, references: Refe
   ].filter((c) => c.setting !== "advise");
   return [
     ...out,
-    ...(r.kind === "review" || r.kind === "approval"
-      ? [findings.partyAttributeJudgement(r.name, name, r.id, r.kind)]
-      : []),
+    ...(isJudgement(r.kind) ? [findings.partyAttributeJudgement(r.name, name, r.id, r.kind)] : []),
     ...("any" in r.satisfiedBy ? [] : [findings.partyAttributeSatisfaction(r.name, name, r.id)]),
     ...(r.requireSignIn ? [findings.partyAttributeSignIn(r.name, name, r.id)] : []),
     ...held.map((c) => findings.partyAttributeHeldCheck(r.name, name, r.id, c.name)),
@@ -409,9 +409,6 @@ function reminderFindings(n: Normalized, requirements: NormalizedRequirement[]):
     .filter((r) => r.deadlineBusinessDays !== undefined && first >= r.deadlineBusinessDays)
     .map((r) => findings.reminderAfterDeadline(r.name, r.id));
 }
-
-/** A review or an approval: the judgements separation of duties and deadlines are for. */
-const isJudgement = (r: { kind: string }) => r.kind === "review" || r.kind === "approval";
 
 /** The name of the Attribute a slug names, or the slug. */
 const attributeName = (slug: string, references: References): string =>
@@ -464,7 +461,7 @@ function deadlineFindings(r: NormalizedRequirement, references: References): Fin
   return [
     ...(kinds > 1 ? [findings.deadlineTwice(r.name, r.id)] : []),
     // A review or approval with none can wait forever, which is said.
-    ...(kinds === 0 && isJudgement(r) ? [findings.reviewWithoutDeadline(r.name, r.id)] : []),
+    ...(kinds === 0 && isJudgement(r.kind) ? [findings.reviewWithoutDeadline(r.name, r.id)] : []),
     ...countedFindings("deadline", due, r, references),
     ...countedFindings("opens", opens, r, references),
     ...(due && !due.months && !due.days
@@ -534,7 +531,7 @@ function fallbackFindings(
   if (!to)
     return (
       staffingFindings(r, n, references) ??
-      (isJudgement(r) && separated(r, n) ? [findings.fallbackMissing(r.name, r.id)] : [])
+      (isJudgement(r.kind) && separated(r, n) ? [findings.fallbackMissing(r.name, r.id)] : [])
     );
   const out: Finding[] = [];
   if (!r.distinctFromSubmitter && !r.distinctFrom?.length)

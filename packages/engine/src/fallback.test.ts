@@ -1,3 +1,4 @@
+import type { ProcessDefinition } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
@@ -5,7 +6,7 @@ import { definitionSentences } from "./definition-sentences.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { purchaseRequest, references, withRequirement } from "./fixtures/purchase-request.ts";
 import { actors, at, caseWith, decision } from "./fixtures/state.ts";
-import { assignments } from "./index.ts";
+import { assignments, fallbackAsked } from "./index.ts";
 import type { CaseState } from "./state.ts";
 import { verify } from "./verify.ts";
 
@@ -157,5 +158,33 @@ describe("fallback verification", () => {
       "unknown-reference",
       "Approval refers to Nobody, which does not exist.",
     ]);
+  });
+});
+
+describe("the fallbacks a setup asks for", () => {
+  /** What verification warns of, with references that carry no membership to count. */
+  const warned = (definition: ProcessDefinition) =>
+    verify(definition, references)
+      .findings.filter((f) => f.code === "fallback-missing")
+      .flatMap((f) => f.requirementIds ?? []);
+
+  it("are the reviews and approvals kept apart from someone that name no fallback", () => {
+    expect(fallbackAsked(purchaseRequest)).toEqual(["budget", "legal", "approval"]);
+    expect(fallbackAsked(fallsBack)).toEqual(["budget", "legal"]);
+  });
+
+  it("leave out a submission kept apart, and a rule naming only itself or no Requirement", () => {
+    const apart = withRequirement("documents", { distinctFromSubmitter: true });
+    expect(fallbackAsked(apart)).toEqual(["budget", "legal", "approval"]);
+    const nameless = withRequirement("budget", {
+      distinctFromSubmitter: false,
+      distinctFrom: ["budget", "nowhere"],
+    });
+    expect(fallbackAsked(nameless)).toEqual(["legal", "approval"]);
+  });
+
+  it("are what verification warns of while no membership was read", () => {
+    for (const definition of [purchaseRequest, fallsBack])
+      expect(warned(definition)).toEqual(fallbackAsked(definition));
   });
 });

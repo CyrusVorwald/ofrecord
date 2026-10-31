@@ -1,5 +1,9 @@
 import type { Finding, Literal, RuleTable, UnaryTests } from "@ofrecord/schemas";
-import { numericAttributeTypes } from "@ofrecord/schemas/lists";
+import {
+  booleanAttributeTypes,
+  dateAttributeTypes,
+  numericAttributeTypes,
+} from "@ofrecord/schemas/lists";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { addCalendar, DAY_MS, dayOf, isDateLiteral, parseDay } from "./dates.ts";
 import { leaves, type NormalizedRequirement } from "./definition.ts";
@@ -9,8 +13,8 @@ import type { Fact, References, Scalar } from "./state.ts";
 import { canonical, describeTests } from "./text.ts";
 
 const numericTypes = new Set<string>(numericAttributeTypes);
-const booleanTypes = new Set(["checkbox"]);
-const dateTypes = new Set(["date", "timestamp"]);
+const booleanTypes = new Set<string>(booleanAttributeTypes);
+const dateTypes = new Set<string>(dateAttributeTypes);
 
 export function literalMatchesType(literal: Literal, type: string): boolean {
   if (literal === null) return true;
