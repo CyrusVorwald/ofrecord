@@ -5,6 +5,7 @@ import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { asOwner, createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
 import { statementsOf } from "../testing/statements.ts";
+import { countsMoved } from "./apply.ts";
 
 interface Job {
   plan_version: number;
@@ -41,6 +42,19 @@ interface Job {
 // Wave 7, OR-7: a spreadsheet imported into an Object's Records as one job: planned, its values
 // reviewed in place, applied as create-record and update-record write, and undone for a day as one
 // compensating change.
+describe("what moved since an import's preview", () => {
+  it("lists each count that moved, joined as a list", () => {
+    expect(
+      countsMoved({ create: 1, update: 1, skip: 1 }, { create: 2, update: 0, skip: 1_200 }),
+    ).toBe(
+      "2 rows now create a record (1 before), 0 rows now update one (1 before), and 1,200 rows now are skipped (1 before)",
+    );
+    expect(countsMoved({ create: 1, update: 1, skip: 0 }, { create: 2, update: 0, skip: 0 })).toBe(
+      "2 rows now create a record (1 before) and 0 rows now update one (1 before)",
+    );
+  });
+});
+
 describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
   let h: Harness;
   let objectId: string;
@@ -228,7 +242,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     const moved = await failure(apply(job));
     expect(moved).toMatchObject({ code: "conflict" });
     expect(moved?.message).toBe(
-      "The records changed since the preview: 2 rows now create a record (1 before), and 0 rows now update one (1 before). Look over the plan and import again.",
+      "The records changed since the preview: 2 rows now create a record (1 before) and 0 rows now update one (1 before). Look over the plan and import again.",
     );
     await h.run("update-record", "admin", { record_id: acmeId, values: { code: "A-1" } });
   });
