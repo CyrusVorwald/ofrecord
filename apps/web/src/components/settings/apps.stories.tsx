@@ -352,6 +352,43 @@ export const Uninstall: Story = {
 };
 
 /**
+ * From the list, a row's menu Uninstalls too (SET-X1), asking first in the same dialog with what it
+ * stops; sent only once confirmed, the row stays where it was until the server answers, and focus
+ * comes back to it under Uninstalled. An uninstalled app's menu has no Uninstall.
+ */
+export const UninstallFromTheList: Story = {
+  name: "Uninstall from the list",
+  beforeEach: api(
+    [[/POST \/api\/v1\/installations\/[^/]+\/uninstall$/, () => json(200, gone)]],
+    [app(1, { status: "uninstalled", uninstalled_at: at, uninstalling: null }), waiting, gone],
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const body = within(document.body);
+    const row = within(canvas.getByRole("list", { name: "Installed apps" })).getAllByRole(
+      "link",
+    )[0] as HTMLElement;
+    row.focus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await userEvent.click(await body.findByRole("menuitem", { name: "Uninstall…" }));
+    const confirm = await layerShown("alertdialog");
+    await expect(confirm.getByText("Sentinel uninstall confirmation.")).toBeVisible();
+    await expect(sent).toEqual([]);
+    await userEvent.click(confirm.getByRole("button", { name: "Uninstall" }));
+    await waitFor(() => expect(sent).toEqual([{}]));
+    await waitFor(() => expect(body.queryByRole("alertdialog")).toBeNull());
+    const uninstalled = within(canvas.getByRole("list", { name: "Uninstalled apps" }));
+    const moved = uninstalled.getAllByRole("link")[0] as HTMLElement;
+    await expect(moved).toHaveTextContent("Sentinel app 1");
+    await waitFor(() => expect(moved).toHaveFocus());
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await expect(await body.findByRole("menuitem", { name: "Open" })).toBeVisible();
+    await expect(body.queryByRole("menuitem", { name: "Uninstall…" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
+  },
+};
+
+/**
  * Rotating the client secret asks first, since the old one stops at once; the new one shows once,
  * in a dialog over the page, which moves nothing on it (final review S9); Done gives focus back.
  */
