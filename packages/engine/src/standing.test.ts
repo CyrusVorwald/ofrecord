@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { withRequirement } from "./fixtures/purchase-request.ts";
 import { at, caseWith, decision, document, reassignment } from "./fixtures/state.ts";
-import { assignments, decisionEvidenceIds, evaluate, evidenceStanding } from "./index.ts";
+import { decisionEvidenceIds, desiredAssignments, evaluate, evidenceStanding } from "./index.ts";
 import type { EvidenceItem } from "./state.ts";
 
 const now = at(50);
@@ -134,20 +134,20 @@ describe("evidenceStanding", () => {
 
 describe("assignments", () => {
   it("names the Role a pool Assignment waits on", () => {
-    expect(assignments(caseWith(), now)).toEqual([
+    expect(desiredAssignments(caseWith(), now)).toEqual([
       { requirementId: "documents", assigneeActorId: null, assigneeRole: "Requester" },
     ]);
   });
 
   it("names no Role once someone is named, and names it again when the Requirement returns to its policy", () => {
     const named = caseWith({ reassignments: [reassignment(2, "documents", ["ana"])] });
-    expect(assignments(named, now)).toEqual([
+    expect(desiredAssignments(named, now)).toEqual([
       { requirementId: "documents", assigneeActorId: "ana" },
     ]);
     const returned = caseWith({
       reassignments: [reassignment(2, "documents", ["ana"]), reassignment(3, "documents", null)],
     });
-    expect(assignments(returned, now)).toEqual([
+    expect(desiredAssignments(returned, now)).toEqual([
       { requirementId: "documents", assigneeActorId: null, assigneeRole: "Requester" },
     ]);
   });
@@ -160,7 +160,7 @@ describe("assignments", () => {
         decision(4, "legal", "lee"),
       ],
     });
-    const approval = assignments(state, now).find((a) => a.requirementId === "approval");
+    const approval = desiredAssignments(state, now).find((a) => a.requirementId === "approval");
     expect(approval).toEqual({
       requirementId: "approval",
       assigneeActorId: null,
@@ -170,7 +170,7 @@ describe("assignments", () => {
     });
     const before = caseWith({ decisions: [decision(2, "documents", "ana")] });
     expect(
-      assignments(before, now).find((a) => a.requirementId === "budget")?.barredActorIds,
+      desiredAssignments(before, now).find((a) => a.requirementId === "budget")?.barredActorIds,
     ).toBeUndefined();
   });
 
@@ -184,7 +184,7 @@ describe("assignments", () => {
       eligibility,
       reassignments: [reassignment(3, "documents", ["kim"]), reassignment(2, "documents", ["sam"])],
     });
-    expect(assignments(latest, now)).toEqual([
+    expect(desiredAssignments(latest, now)).toEqual([
       { requirementId: "documents", assigneeActorId: "kim" },
     ]);
     const submitted = [decision(2, "documents", "ana")];
@@ -193,7 +193,7 @@ describe("assignments", () => {
       definition: three,
       decisions: [...submitted, decision(3, "budget", "sam"), decision(4, "budget", "lee")],
     });
-    expect(assignments(pool, now).find((a) => a.requirementId === "budget")).toEqual({
+    expect(desiredAssignments(pool, now).find((a) => a.requirementId === "budget")).toEqual({
       requirementId: "budget",
       assigneeActorId: null,
       assigneeRole: "Finance",
@@ -206,21 +206,21 @@ describe("assignments", () => {
       decisions: [...submitted, decision(3, "budget", "sam")],
       reassignments: [reassignment(2, "budget", ["sam", "lee"])],
     });
-    expect(assignments(named, now).filter((a) => a.requirementId === "budget")).toEqual([
+    expect(desiredAssignments(named, now).filter((a) => a.requirementId === "budget")).toEqual([
       { requirementId: "budget", assigneeActorId: "lee", dueAt: at(73) },
     ]);
     const unadded = caseWith({
       definition: withRequirement("legal", { discretionary: true }),
       decisions: submitted,
     });
-    expect(assignments(unadded, now).map((a) => a.requirementId)).toEqual(["budget"]);
+    expect(desiredAssignments(unadded, now).map((a) => a.requirementId)).toEqual(["budget"]);
   });
 
   it("names no Role under a members policy", () => {
     const state = caseWith({
       definition: withRequirement("documents", { assignment: { members: ["ana@example.com"] } }),
     });
-    expect(assignments(state, now)).toEqual([
+    expect(desiredAssignments(state, now)).toEqual([
       { requirementId: "documents", assigneeActorId: "ana" },
     ]);
   });

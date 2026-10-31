@@ -15,7 +15,7 @@ import {
 } from "./fixtures/purchase-request.ts";
 import { actors, at, caseWith, decision, document, newYork, okAt } from "./fixtures/state.ts";
 import { type HistorySentenceEntry, historySentence } from "./history-sentence.ts";
-import { assignments } from "./index.ts";
+import { desiredAssignments } from "./index.ts";
 import type { Actor, CaseState, References } from "./state.ts";
 import { verify } from "./verify.ts";
 
@@ -448,7 +448,7 @@ describe("escalation", () => {
     const early = decide(at(120));
     expect(early.ok ? null : early.refusal.code).toBe("not-eligible");
     expect(decide(at(121)).ok).toBe(true);
-    expect(assignments(s, at(120)).filter((a) => a.via === "escalated")).toEqual([]);
+    expect(desiredAssignments(s, at(120)).filter((a) => a.via === "escalated")).toEqual([]);
   });
 
   it("an escalated decider is barred by separation of duties", () => {
@@ -478,7 +478,9 @@ describe("escalation", () => {
       when,
     );
     expect(refused.ok ? null : refused.refusal.code).toBe("separation-of-duties");
-    expect(assignments(s, when).find((a) => a.requirementId === "approval" && a.via)).toEqual({
+    expect(
+      desiredAssignments(s, when).find((a) => a.requirementId === "approval" && a.via),
+    ).toEqual({
       requirementId: "approval",
       assigneeActorId: null,
       assigneeRole: "Finance lead",
@@ -515,7 +517,9 @@ describe("escalation", () => {
       waitingOn: ["sam"],
       explanation: expect.stringMatching(/^Waiting on Sam Lee\./),
     });
-    expect(assignments(moved.state, later).filter((a) => a.requirementId === "budget")).toEqual([
+    expect(
+      desiredAssignments(moved.state, later).filter((a) => a.requirementId === "budget"),
+    ).toEqual([
       {
         requirementId: "budget",
         assigneeActorId: null,
@@ -542,7 +546,7 @@ describe("escalation", () => {
     );
     expect(of(toSam.state, at(121))).toMatchObject({ waitingOn: ["sam", "kim", "lee"] });
     expect(
-      assignments(toSam.state, at(121))
+      desiredAssignments(toSam.state, at(121))
         .filter((a) => a.requirementId === "budget")
         .map((a) => [a.assigneeActorId, a.via]),
     ).toEqual([
@@ -554,7 +558,7 @@ describe("escalation", () => {
 
   it("two pools on one requirement are both asked", () => {
     const s = late();
-    const pools = assignments(s, at(121)).filter((a) => a.requirementId === "budget");
+    const pools = desiredAssignments(s, at(121)).filter((a) => a.requirementId === "budget");
     expect(pools).toEqual([
       { requirementId: "budget", assigneeActorId: null, assigneeRole: "Finance", dueAt: at(73) },
       {
@@ -574,7 +578,7 @@ describe("escalation", () => {
       escalationEligibility: { budget: ["sam", "lee"] },
     });
     expect(
-      assignments(named, at(121))
+      desiredAssignments(named, at(121))
         .filter((a) => a.requirementId === "budget")
         .map((a) => [a.assigneeActorId, a.assigneeRole, a.via]),
     ).toEqual([
@@ -619,7 +623,7 @@ describe("an opening day (2)", () => {
     const s = waiting();
     expect(of(s, at(10))).toMatchObject({ status: "blocked", blockedBy: [] });
     expect(of(s, at(10))?.explanation).toBe("Budget review waits for 31 May 2026.");
-    expect(assignments(s, at(10)).filter((a) => a.requirementId === "budget")).toEqual([]);
+    expect(desiredAssignments(s, at(10)).filter((a) => a.requirementId === "budget")).toEqual([]);
     // Its deadline from the fact reads while it waits.
     expect(of(s, at(10))?.dueSentence).toBe(
       "It is due on 30 June 2026, 3 months after Audit accepted (31 March 2026).",

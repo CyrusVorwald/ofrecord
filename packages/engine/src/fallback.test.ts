@@ -6,7 +6,7 @@ import { definitionSentences } from "./definition-sentences.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { purchaseRequest, references, withRequirement } from "./fixtures/purchase-request.ts";
 import { actors, at, caseWith, decision } from "./fixtures/state.ts";
-import { assignments, fallbackAsked } from "./index.ts";
+import { desiredAssignments, fallbackAsked } from "./index.ts";
 import type { CaseState } from "./state.ts";
 import { verify } from "./verify.ts";
 
@@ -48,7 +48,7 @@ describe("fallback approver", () => {
     expect(approval(s, "sam")?.whyYouMayAct).toBe(
       "You are asked because separation of duties leaves no one else to decide this.",
     );
-    expect(assignments(s, now).filter((a) => a.requirementId === "approval")).toEqual([
+    expect(desiredAssignments(s, now).filter((a) => a.requirementId === "approval")).toEqual([
       expect.objectContaining({ assigneeRole: "Approver", assigneeActorId: null }),
       expect.objectContaining({
         assigneeRole: "Finance",
@@ -79,11 +79,11 @@ describe("fallback approver", () => {
       eligibility: { ...caseWith().eligibility, approval: ["ana", "kim"] },
     });
     expect(approval(withKim)?.waitingOn).toEqual(["kim"]);
-    expect(assignments(withKim, now).some((a) => a.via === "fallback")).toBe(false);
+    expect(desiredAssignments(withKim, now).some((a) => a.via === "fallback")).toBe(false);
     // No one holds the Role at all: that is no separation of duties, so the fallback stays out.
     const empty = onlySubmitter({ eligibility: { ...caseWith().eligibility, approval: [] } });
     expect(approval(empty)?.waitingOn).toEqual([]);
-    expect(assignments(empty, now).some((a) => a.via === "fallback")).toBe(false);
+    expect(desiredAssignments(empty, now).some((a) => a.via === "fallback")).toBe(false);
   });
 
   it("asks no fallback the Process does not name", () => {

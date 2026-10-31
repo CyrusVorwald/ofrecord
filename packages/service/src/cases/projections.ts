@@ -3,7 +3,7 @@ import {
   type ClosedReason,
   closedReason,
   type Assignment as DesiredAssignment,
-  assignments as desiredAssignments,
+  desiredAssignments,
   evaluate,
 } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
