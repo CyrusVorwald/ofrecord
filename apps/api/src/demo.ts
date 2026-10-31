@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createDb } from "@ofrecord/db";
+import { z } from "zod";
 import { seedApps } from "./demo-apps.ts";
 import {
   activate,
@@ -16,6 +17,7 @@ import {
   items,
   keycloakAdminOf,
   type Person,
+  persons,
   projectWith,
   run,
   uploadDocument,
@@ -43,42 +45,49 @@ interface Purchases extends InProject {
 }
 
 /** How far a case goes: each stop is where it is left waiting. */
-type Path =
-  | "draft"
-  | "attached"
-  | "reviews"
-  | "legal"
-  | "approval"
-  | "approved"
-  | "rejected"
-  | "returned"
-  | "resubmitted"
-  | "withdrawn"
-  | "cancelled";
+const paths = z.enum([
+  "draft",
+  "attached",
+  "reviews",
+  "legal",
+  "approval",
+  "approved",
+  "rejected",
+  "returned",
+  "resubmitted",
+  "withdrawn",
+  "cancelled",
+]);
+type Path = z.infer<typeof paths>;
 
-interface DemoCase {
+/** A demo case as dev/demo-cases.json writes it, strict, so a misspelled key is refused (C-18). */
+const demoCaseSchema = z.strictObject({
   /** What is bought, which titles the case (OWN-4). */
-  item: string;
-  vendor: string;
-  amount: number;
-  category: "equipment" | "services" | "software";
-  reason: string;
-  path: Path;
+  item: z.string(),
+  vendor: z.string(),
+  amount: z.number().positive(),
+  category: z.enum(["equipment", "services", "software"]),
+  reason: z.string(),
+  path: paths,
   /** Days before now the case was started. */
-  daysAgo: number;
-  urgent?: boolean;
+  daysAgo: z.number().nonnegative(),
+  urgent: z.boolean().optional(),
   /** Once at Approval, the administrator asks the approver for a sign-off due in 24 hours. */
-  signOff?: true;
+  signOff: z.literal(true).optional(),
   /** Who files it and answers for its documents: the requester unless named. */
-  filer?: Person;
+  filer: persons.optional(),
   /** On a Return, what the decider says; the sites when absent. */
-  returnReason?: string;
+  returnReason: z.string().optional(),
   /**
    * The approver's client drafts the Approval (Wave 5 Drafts), and the approver sends it as
    * drafted, edited, or discards it, so process health has Drafts to count (wave 6).
    */
-  drafted?: "as_is" | "edited" | "discarded";
-}
+  drafted: z.enum(["as_is", "edited", "discarded"]).optional(),
+});
+type DemoCase = z.infer<typeof demoCaseSchema>;
+
+/** dev/demo-cases.json's shape. */
+export const demoCasesSchema = z.array(demoCaseSchema);
 
 /** How many jobs the demo's worker runs at once. */
 const DEMO_SLOTS = 8;
@@ -88,9 +97,9 @@ const filerOf = (c: DemoCase): Person => c.filer ?? "requester";
 const approverOf = (c: DemoCase): Person => (c.filer === "approver" ? "admin" : "approver");
 
 /** The cases, kept with the other development data; the first is the marker a second run looks for. */
-const demoCases = JSON.parse(
-  readFileSync(resolve(import.meta.dirname, "../../../dev/demo-cases.json"), "utf8"),
-) as DemoCase[];
+const demoCases = demoCasesSchema.parse(
+  JSON.parse(readFileSync(resolve(repoRoot, "dev/demo-cases.json"), "utf8")),
+);
 
 const usd = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2 });
 

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { addCalendar, formatDate } from "@ofrecord/engine";
+import { z } from "zod";
 import {
   asParticipant,
   DAY,
@@ -11,6 +12,7 @@ import {
   type InProject,
   items,
   type Person,
+  persons,
   projectWith,
   run,
   uploadDocument,
@@ -27,46 +29,79 @@ import {
  * so a fiscal year end moves once a year, on the first of a month, not each month; then moved by
  * days; then, with `months`, moved by calendar months, clamped to the month's last day.
  */
-interface When {
-  month?: number;
-  monthEnd?: number;
-  latest?: string;
-  monthsBefore?: number;
-  days?: number;
-  months?: number;
-}
+const whenSchema = z.strictObject({
+  month: z.int().optional(),
+  monthEnd: z.int().optional(),
+  latest: z
+    .string()
+    .regex(/^\d{2}-\d{2}$/)
+    .optional(),
+  monthsBefore: z.int().optional(),
+  days: z.int().optional(),
+  months: z.int().optional(),
+});
+type When = z.infer<typeof whenSchema>;
 
-/** A step's act, by a person, or by the subrecipient's participant from their emailed page. */
-type Step = { at: When; as: Person | "participant" } & (
-  | { decide: string; outcome: string; rationale?: string; condition?: string; asks?: unknown[] }
-  | { add: string; reason: string }
-  | { set: Record<string, unknown> }
-  | { upload: string; type: string; name: string; to: string; vars?: Record<string, string> }
-  | { disable: true }
-);
+const values = z.record(z.string(), z.unknown());
+const by = { at: whenSchema, as: z.union([persons, z.literal("participant")]) };
+/**
+ * A step's act, by a person, or by the subrecipient's participant from their emailed page. Each
+ * shape is strict, so a misspelled key is refused when the file is read rather than skipped
+ * (quality api C-18).
+ */
+const stepSchema = z.union([
+  z.strictObject({
+    ...by,
+    decide: z.string(),
+    outcome: z.string(),
+    rationale: z.string().optional(),
+    condition: z.string().optional(),
+    asks: z.array(values).optional(),
+  }),
+  z.strictObject({ ...by, add: z.string(), reason: z.string() }),
+  z.strictObject({ ...by, set: values }),
+  z.strictObject({
+    ...by,
+    upload: z.string(),
+    type: z.string(),
+    name: z.string(),
+    to: z.string(),
+    vars: z.record(z.string(), z.string()).optional(),
+  }),
+  z.strictObject({ ...by, disable: z.literal(true) }),
+]);
+type Step = z.infer<typeof stepSchema>;
 
-interface Subrecipient {
-  name: string;
-  uei: string;
+const subrecipientSchema = z.strictObject({
+  name: z.string(),
+  uei: z.string(),
   /** The person at it Avery Admin invites, on an `example` address. */
-  participant: { name: string; email: string };
+  participant: z.strictObject({ name: z.string(), email: z.string() }),
   /** The days its facts and documents name. */
-  dates: Record<string, When>;
+  dates: z.record(z.string(), whenSchema),
   /** What the FAC answers for its UEI, in the audit filings port's shape, with `{{name}}` days. */
-  filings?: Record<string, unknown>[];
-  cases: { process: string; at: When; values: Record<string, unknown>; steps: Step[] }[];
-}
+  filings: z.array(values).optional(),
+  cases: z.array(
+    z.strictObject({ process: z.string(), at: whenSchema, values, steps: z.array(stepSchema) }),
+  ),
+});
+type Subrecipient = z.infer<typeof subrecipientSchema>;
+
+/** dev/demo-subrecipients.json's shape. */
+export const seedFileSchema = z.strictObject({
+  project: z.strictObject({ name: z.string(), slug: z.string() }),
+  roles: z.partialRecord(persons, z.string()),
+  /** Each process's intake values every case shares. */
+  intake: z.record(z.string(), values),
+  /** The routine documents, by key, uploaded as `text:<key>`. */
+  texts: z.record(z.string(), z.string()),
+  subrecipients: z.array(subrecipientSchema),
+});
 
 const dev = resolve(import.meta.dirname, "../../../dev");
-const seed = JSON.parse(readFileSync(resolve(dev, "demo-subrecipients.json"), "utf8")) as {
-  project: { name: string; slug: string };
-  roles: Partial<Record<Person, string>>;
-  /** Each process's intake values every case shares. */
-  intake: Record<string, Record<string, unknown>>;
-  /** The routine documents, by key, uploaded as `text:<key>`. */
-  texts: Record<string, string>;
-  subrecipients: Subrecipient[];
-};
+const seed = seedFileSchema.parse(
+  JSON.parse(readFileSync(resolve(dev, "demo-subrecipients.json"), "utf8")),
+);
 
 /** The latest `MM-DD` on or before the bound. */
 function latestOn(bound: number, monthDay: string): number {
@@ -114,8 +149,9 @@ function tokensOf(s: Subrecipient, now: Date): Tokens {
   };
 }
 
-const valuesOf = <T = Record<string, unknown>>(values: T, t: Tokens) =>
-  JSON.parse(fill(JSON.stringify(values), t, iso)) as T;
+/** `v` with its `{{name}}` days filled, read back as `schema` says, never cast. */
+const valuesOf = <S extends z.ZodType>(schema: S, v: z.input<S>, t: Tokens): z.output<S> =>
+  schema.parse(JSON.parse(fill(JSON.stringify(v), t, iso)));
 
 /**
  * The `file` adapter's audit filings for the demo, each subrecipient's from its own fiscal year
@@ -124,7 +160,10 @@ const valuesOf = <T = Record<string, unknown>>(values: T, t: Tokens) =>
 export const renderAuditFilings = (now: Date) =>
   `${JSON.stringify(
     Object.fromEntries(
-      seed.subrecipients.map((s) => [s.uei, valuesOf(s.filings ?? [], tokensOf(s, now))]),
+      seed.subrecipients.map((s) => [
+        s.uei,
+        valuesOf(z.array(values), s.filings ?? [], tokensOf(s, now)),
+      ]),
     ),
     null,
     2,
@@ -204,15 +243,19 @@ async function act(
   if ("set" in step)
     return run(d, step.as, "update-record", {
       record_id: c.record_id,
-      values: valuesOf(step.set, t),
+      values: valuesOf(values, step.set, t),
     });
-  const { name, text } = documentOf(step, t, at);
-  return run(d, step.as, "add-evidence", {
-    ...on,
-    kind: "document",
-    document_version_id: (await uploadDocument(d, step.type, name, text, step.as)).versionId,
-    requirement_id: step.to,
-  });
+  if ("upload" in step) {
+    const { name, text } = documentOf(step, t, at);
+    return run(d, step.as, "add-evidence", {
+      ...on,
+      kind: "document",
+      document_version_id: (await uploadDocument(d, step.type, name, text, step.as)).versionId,
+      requirement_id: step.to,
+    });
+  }
+  const unknown: never = step;
+  throw new Error(`The demo has no act for ${JSON.stringify(unknown)}.`);
 }
 
 /**
@@ -231,7 +274,7 @@ async function seedCase(
     project_id: d.projectId,
     process_id: d.processes[c.process],
     intake_values: {
-      ...valuesOf({ ...seed.intake[c.process], ...c.values }, t),
+      ...valuesOf(values, { ...seed.intake[c.process], ...c.values }, t),
       party: { record_id: party.id },
     },
   });
