@@ -9,7 +9,7 @@ import type {
 import { checksCeilings, dateAttributeTypes, isJudgement } from "@ofrecord/schemas/lists";
 import { checkInputs, checksOf } from "./checks.ts";
 import type { Normalized, NormalizedRequirement } from "./definition.ts";
-import { findings } from "./findings.ts";
+import { CHECKS_UNAVAILABLE, findings } from "./findings.ts";
 import type { CheckEnvironment, References } from "./state.ts";
 import { bySlug, documentAsk, joinNames, renderLiteral, typeName } from "./text.ts";
 import { attributeOf } from "./verify-rules.ts";
@@ -206,7 +206,7 @@ function neverRuns(a: Attached, n: Normalized): boolean {
  */
 function deploymentFindings(a: Attached, environment: CheckEnvironment): Finding[] {
   const { model } = environment;
-  if (model === null || environment.ceiling === "off") return [findings.checksUnavailable(a)];
+  if (model === null || checksOff(environment)) return [findings.checksUnavailable(a)];
   const ceiling =
     !model.reportsConfidence && above(environment.ceiling, "advise")
       ? "advise"
@@ -260,14 +260,16 @@ const entryFindings = (d: ProcessDefinition, references: References): Finding[] 
 /** No adapter and a ceiling of off: the environment when the service passes none. */
 const unavailable: CheckEnvironment = { ceiling: "off", model: null, current: {}, figures: {} };
 
+/** Whether no Check runs: no model, or a ceiling of off. */
+export const checksOff = (environment: CheckEnvironment): boolean =>
+  environment.model === null || environment.ceiling === "off";
+
 /**
  * The line the Process author reads once while no Check runs, with no adapter or a ceiling of off
  * (docs/assisted-submission.md, The Process author); null while Checks run.
  */
 export const unavailableSentence = (environment = unavailable): string | null =>
-  environment.model === null || environment.ceiling === "off"
-    ? "Checks are unavailable in this deployment."
-    : null;
+  checksOff(environment) ? CHECKS_UNAVAILABLE : null;
 
 /** The findings about a definition's Checks (docs/assisted-submission.md, Verification). */
 export function checkFindings(n: Normalized, references: References): Finding[] {

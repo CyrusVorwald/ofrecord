@@ -90,7 +90,7 @@ export {
 } from "./evaluate/names.ts";
 export { dueAtOf, endOf } from "./evaluate/requirements.ts";
 /** The sentence of each verification finding, by code (docs/process-definition.md, Verification). */
-export { findings } from "./findings.ts";
+export { CHECKS_UNAVAILABLE, findings } from "./findings.ts";
 export { formChanges } from "./form-changes.ts";
 export * from "./history-sentence.ts";
 export * from "./insights.ts";
@@ -147,7 +147,12 @@ export {
 } from "./text.ts";
 export { tryOut, tryOutSummary } from "./try-out.ts";
 export { memberKey, startsWith, verify } from "./verify.ts";
-export { PROVEN_AT, raisedFrom, risesToDecide, unavailableSentence } from "./verify-checks.ts";
+export {
+  PROVEN_AT,
+  raisedFrom,
+  risesToDecide,
+  unavailableSentence,
+} from "./verify-checks.ts";
 export { requirementSpecOf };
 
 /**

@@ -3,9 +3,9 @@ import {
   ASKS_LINE,
   ASKS_UNAVAILABLE,
   CHECK_ADVICE,
+  CHECKS_UNAVAILABLE,
   decisionEvidenceIds,
   requesterSummary,
-  unavailableSentence,
 } from "@ofrecord/engine";
 import { isFinal, type PortError, ProviderRefusal } from "@ofrecord/ports";
 import type { Check, CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
@@ -203,7 +203,7 @@ async function lookup(
   if (ceiling === "off" || !model)
     throw refused({
       code: "checks-unavailable",
-      message: unavailableSentence() as string,
+      message: CHECKS_UNAVAILABLE,
     });
   const description = model.describe();
   const stored = await newestRuns(ctx.tx, planned, ctx.actor.id, {
