@@ -10,7 +10,7 @@ import { ActorName } from "@/components/actor-name";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
-import { ListGroup, ListRow } from "@/components/list-rows";
+import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
@@ -118,7 +118,8 @@ export function DefinitionSection({
           <ListRow
             layout="plain"
             {...(page ? { render: <Link {...page.link(r.key)} />, ...itemProps(r.key) } : {})}
-            className="max-md:flex-col max-md:items-start max-md:gap-1"
+            // The row standard (VS-1): one 44 px line from 768 px, its meta 12 px.
+            className={`text-xs max-md:flex-col max-md:items-start max-md:gap-1 md:items-center ${rowStandard.one}`}
           >
             {r.children}
           </ListRow>
@@ -182,7 +183,7 @@ export function DefinitionSection({
                 <ListRow
                   layout="plain"
                   {...(page ? { render: <Link {...page.link(r.key)} /> } : {})}
-                  className="max-md:flex-col max-md:items-start max-md:gap-1"
+                  className={`text-xs max-md:flex-col max-md:items-start max-md:gap-1 md:items-center ${rowStandard.one}`}
                 >
                   {r.children}
                 </ListRow>

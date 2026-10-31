@@ -14,6 +14,7 @@ import {
   templateList,
 } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { rowStandardStories } from "@/testing/rows";
 import { settled } from "@/testing/stability";
 import {
   administrator,
@@ -970,3 +971,8 @@ export const People: Story = {
     ).toBeVisible();
   },
 };
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Processes");
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;

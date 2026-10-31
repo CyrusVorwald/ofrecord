@@ -1,4 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { rowStandard } from "@/components/list-rows";
 import { mayRun, useSession } from "@/lib/session";
 import {
   type DefinitionSummary,
@@ -17,7 +18,9 @@ const row = (p: ProcessListItem, summary: DefinitionSummary | undefined) => ({
   name: p.name,
   children: (
     <>
-      <span className="min-w-0 font-medium break-words">{p.name}</span>
+      <span data-row-title className={`min-w-0 break-words ${rowStandard.title}`}>
+        {p.name}
+      </span>
       <span className="text-muted-foreground">
         {p.current_version_number === null
           ? "No version yet"
