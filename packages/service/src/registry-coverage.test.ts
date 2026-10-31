@@ -177,21 +177,6 @@ const emitsNothing: Record<string, string> = {
 };
 
 /**
- * Why a listed refusal waits: no test answers it yet, and the sub-lane that will add one, by the
- * operation's group, or `project-archived`, the guard every write in a Project shares.
- */
-const noTestYet = (lane: string) => `No test yet (sub-lane ${lane}).`;
-
-/**
- * The refusals an operation lists that no test answers yet, each `<operation>:<code>` with why. It
- * only shrinks: an entry a test answers, or the engine's command tests prove, fails until it is
- * removed (quality T:T1-d1, part 2).
- */
-const refusalsNotYetTested: Record<string, string> = {
-  "start-case:not-eligible": noTestYet("cases"),
-};
-
-/**
  * Runs last, as its own project in a later group (vitest.config.ts): every registered operation
  * answered a success in some test of this run (CLAUDE.md, Tests).
  */
@@ -236,7 +221,8 @@ describe.skipIf(!templateUrl())("registry coverage", () => {
   /**
    * The reverse: each refusal an operation lists is answered by a test of this run, or is one the
    * engine's command tests draw from that command (`engineProvenRefusals`), which the service
-   * passes through as the engine answers it. What is left waits, named, in `refusalsNotYetTested`.
+   * passes through as the engine answers it. None waits: each pair the last sweep found no test for
+   * was given one or, where no caller could draw it, left its operation's list (quality T:T1-d1).
    * Not checked here, only by reading (2026-10-31, no such raise found): a code the service raises
    * itself for that command, around `run`, needs a service test whatever the engine proves, since
    * the engine's list proves only the engine's own path.
@@ -250,10 +236,7 @@ describe.skipIf(!templateUrl())("registry coverage", () => {
     );
     const listed = operations.flatMap((o) => (o.errors ?? []).map((code) => `${o.name}:${code}`));
     const proven = (pair: string) => answered.has(pair) || engineProvenRefusals.has(pair);
-    expect(listed.filter((pair) => !proven(pair) && !(pair in refusalsNotYetTested))).toEqual([]);
-    expect(
-      Object.keys(refusalsNotYetTested).filter((pair) => !listed.includes(pair) || proven(pair)),
-    ).toEqual([]);
+    expect(listed.filter((pair) => !proven(pair))).toEqual([]);
   });
 });
 
