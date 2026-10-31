@@ -209,7 +209,7 @@ describe.skipIf(!hasDatabase())("update-records", () => {
     ).rejects.toMatchObject({
       code: "not_found",
       details: {
-        records: expect.arrayContaining([
+        refused_records: expect.arrayContaining([
           expect.objectContaining({ record_id: unknown }),
           expect.objectContaining({ record_id: other }),
         ]),

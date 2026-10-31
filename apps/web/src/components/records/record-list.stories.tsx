@@ -623,7 +623,7 @@ export const BulkEditUndoLeavesAll: Story = {
           "conflict",
           "Sam Lee changed Sentinel category since. This would replace their change.",
           {
-            records: [1, 2].map((n) => ({
+            refused_records: [1, 2].map((n) => ({
               record_id: recordRow(n).id,
               message: `${n === 1 ? "Sam Lee" : "Ada Approver"} changed Sentinel category since. This would replace their change.`,
               issues: [],

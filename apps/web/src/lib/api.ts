@@ -56,7 +56,7 @@ export class ApiError extends Error {
   /** The Checks that hold a submit, beside `check-held` (A). */
   readonly checks: HeldCheck[] | undefined;
   /** Each record a batch refused whole, with why, beside `update-records`' refusal (R2-S2). */
-  readonly records: ApiErrorBody["records"];
+  readonly refusedRecords: ApiErrorBody["refused_records"];
   /**
    * Beside the problems the browser found at the fields, what the server's dry run of the same
    * request refused that no field shows, a missing permission or an archived Project (owner, 24
@@ -76,7 +76,7 @@ export class ApiError extends Error {
     this.changes = body.changes;
     this.report = body.report;
     this.checks = body.checks;
-    this.records = body.records;
+    this.refusedRecords = body.refused_records;
     this.also = also;
   }
 }

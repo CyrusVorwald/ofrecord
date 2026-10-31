@@ -96,7 +96,7 @@ export const CONFLICT_CHANGES_LIMIT = 5;
  * What each field beside `error` holds: `issues` on 400 and on a 409 for a taken slug; `current`
  * and `changes` on a command's 409, the case as it now stands and what changed since the version
  * the client sent, addressed to the reader; `refusal` and `report` on 422, and `checks` on a
- * `check-held` 422, each Check that holds the submit; `records` on a refusal of `update-records`
+ * `check-held` 422, each Check that holds the submit; `refused_records` on a refusal of `update-records`
  * none of whose records may change, each record with why (records-lists re-check R2-S2).
  */
 export const errorDetails = {
@@ -106,7 +106,7 @@ export const errorDetails = {
   changes: z.array(z.string()).max(CONFLICT_CHANGES_LIMIT).optional(),
   report: VerificationReport.optional(),
   checks: z.array(HeldCheck).optional(),
-  records: since(
+  refused_records: since(
     z
       .array(z.object({ record_id: z.string(), message: z.string(), issues: z.array(Issue) }))
       .optional(),
