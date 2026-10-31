@@ -1,17 +1,17 @@
-import { existsSync, readFileSync } from "node:fs";
-import { templateUrl, testRun } from "@ofrecord/db/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Worker } from "../jobs/worker.ts";
-import { coverageFileFor } from "./coverage.ts";
+import { rows } from "../session/index.ts";
 import { createHarness, DRAIN_PASSES, type Harness, hasDatabase } from "./harness.ts";
 
 /** The harness's own promises: what `drain` and the coverage gate rest on. */
 describe.skipIf(!hasDatabase())("the test harness", () => {
   let h: Harness;
+  /** What this harness recorded for the coverage gate, its own and no other file's. */
+  const recorded: string[] = [];
 
   beforeAll(async () => {
-    h = await createHarness();
+    h = await createHarness({ record: (line) => recorded.push(line) });
   });
 
   afterAll(async () => {
@@ -25,11 +25,8 @@ describe.skipIf(!hasDatabase())("the test harness", () => {
       ),
     );
     const endless = { runOnce: async () => 1 } as unknown as Worker;
-    // Other kinds the shared database has due may be named beside it.
     await expect(h.drain(endless)).rejects.toThrow(
-      new RegExp(
-        `^Jobs were still due after ${DRAIN_PASSES} passes of the worker: .*kind-no-worker-runs \\(1\\)`,
-      ),
+      /^Jobs were still due when the drain stopped, after \d+ passes: .*kind-no-worker-runs \(1\)/,
     );
   });
 
@@ -40,16 +37,17 @@ describe.skipIf(!hasDatabase())("the test harness", () => {
   });
 
   it("does not count its own setup toward the coverage gate, only a test's calls", async () => {
-    // Every line the run recorded, repeats included: the gate's set would hide a second grant.
-    const file = coverageFileFor(templateUrl(), testRun());
-    const granted = () =>
-      existsSync(file)
-        ? readFileSync(file, "utf8")
-            .split("\n")
-            .filter((l) => l.startsWith("grant-role:")).length
-        : 0;
-    const before = granted();
+    const granted = () => recorded.filter((l) => l.startsWith("grant-role:")).length;
     await h.grantRole("reviewer", "Requester");
-    expect(granted()).toBe(before);
+    expect(granted()).toBe(0);
+    const [role] = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = 'Viewer'`),
+    );
+    await h.run("grant-role", "admin", {
+      member_id: h.people.reviewer.memberId,
+      role_id: role?.id,
+      project_id: h.organization.projectId,
+    });
+    expect(granted()).toBe(1);
   });
 });

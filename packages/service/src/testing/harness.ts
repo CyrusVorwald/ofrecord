@@ -112,7 +112,7 @@ export interface Harness {
   worker: Worker;
   /**
    * Runs a worker's due jobs (the harness's by default) until none is left; returns how many ran.
-   * Throws, naming the kinds still due, when jobs are due after `DRAIN_PASSES` passes, so a job that
+   * Throws, naming the kinds still due, when jobs are due after `DRAIN_PASSES` passes or `DRAIN_MS`, so a job that
    * queues itself without end fails the test instead of leaving work undone behind its asserts.
    */
   drain(other?: Worker): Promise<number>;
@@ -392,6 +392,11 @@ export interface HarnessOptions {
   /** Meeting platforms and calendars (wave 6, slice C); none by default. */
   meetingPlatforms?: Ports["meetingPlatforms"];
   calendars?: Ports["calendars"];
+  /**
+   * Where the harness records each operation a test runs and each event kind it emits, for the
+   * coverage gate (coverage.ts); a test of the harness itself passes its own.
+   */
+  record?: (line: string) => void;
 }
 
 const linkPattern = /\/email\/([A-Za-z0-9_-]{43})/;
@@ -421,14 +426,23 @@ export const inlineReview = (
 /**
  * The passes a drain runs before it asks what is still due. Twenty were too few for work that is
  * deep by design: the hourly summary chain catches up one slot a pass (notifications/digest.ts), so
- * a test that moves the clock on leaves it a pass per hour behind, and a webhook wait far behind
- * sends a batch a pass. A test that moves the clock a month on drains only its own kinds.
+ * a test that moves the clock on leaves it a pass per hour behind, 744 for a month, and a webhook
+ * wait far behind sends a batch a pass. A test that moves the clock a month on drains only its own
+ * kinds.
  */
 export const DRAIN_PASSES = 1000;
+
+/**
+ * How long a drain runs before it asks what is still due, well inside a test's 30 seconds
+ * (vitest.config.ts), so a job that queues itself without end fails with the kinds still due and
+ * not with the test's timeout: a pass takes about 20 ms, so a thousand take about as long.
+ */
+export const DRAIN_MS = 15_000;
 
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
   const url = databaseUrl();
   if (!url) throw new Error("No test database: the db package's global setup did not run");
+  const record = options.record ?? recordCovered;
   // Four sessions a file, not the server's ten: the test cluster serves every worktree's files at
   // once, three a run and several runs (end-of-wave fix list, 29 October).
   const { db, pool } = createDb(url, { max: 4 });
@@ -478,7 +492,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     ...(options.fetchClientMetadata ? { fetchClientMetadata: options.fetchClientMetadata } : {}),
     // The emit-coverage check (registry-coverage.test.ts) reads which operations and jobs wrote one.
     observeEvents: (subject, written) => {
-      if (written > 0) recordCovered(`${EMITTED}${subject.kind}:${subject.name}`);
+      if (written > 0) record(`${EMITTED}${subject.kind}:${subject.name}`);
     },
   };
   const service = createService(given);
@@ -565,17 +579,17 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     extra?: Partial<CallerContext>,
   ): Promise<{ status: number; body: T; replayed: boolean; syncId: number }> => {
     const context = typeof person === "string" ? caller(person, extra) : { ...person, ...extra };
-    const record = (line: string) => {
-      if (recorded) recordCovered(`${operation}:${line}`);
+    const note = (line: string) => {
+      if (recorded) record(`${operation}:${line}`);
     };
     try {
       const result = await service.execute(operation, context, input);
-      record(String(result.status));
+      note(String(result.status));
       return result as never;
     } catch (error) {
       const code = isServiceError(error) ? error.code : "error";
       const refusal = isServiceError(error, "refused") && (error.details.refusal as Refusal).code;
-      record(refusal ? `refused:${refusal}` : code);
+      note(refusal ? `refused:${refusal}` : code);
       throw error;
     }
   };
@@ -906,11 +920,14 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   };
   /** The kinds of the jobs still due now, with how many of each, to say what a drain left. */
   const dueKinds = async () => {
+    // This harness's Organization alone, the one its workers claim for: another harness on the
+    // clone keeps its own jobs.
     const due = await withSession(db, { worker: true }, (tx) =>
       rows<{ kind: string; n: number }>(
         tx,
         sql`SELECT kind, count(*)::int AS n FROM jobs
-             WHERE completed_at IS NULL AND run_at <= ${clock.now()} GROUP BY kind ORDER BY kind`,
+             WHERE organization_id = ${organization.organizationId} AND completed_at IS NULL
+               AND run_at <= ${clock.now()} GROUP BY kind ORDER BY kind`,
       ),
     );
     return due.map((d) => `${d.kind} (${d.n})`).join(", ") || "none";
@@ -918,16 +935,17 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   /** Runs `other`'s passes until one runs nothing; answers how many jobs ran. */
   const passes = async (other: Worker) => {
     let ran = 0;
-    for (let i = 0; ; i++) {
+    const started = Date.now();
+    for (let i = 1; ; i++) {
       const n = await other.runOnce();
       ran += n;
       if (n === 0) return ran;
       // Every pass so far ran a job: what is still due decides, so a fan-out exactly as deep as the
       // limit ends clean and one that never ends fails here, not in the asserts after it (G-24).
-      if (i === DRAIN_PASSES) {
+      if (i > DRAIN_PASSES || Date.now() - started > DRAIN_MS) {
         const left = await dueKinds();
         if (left === "none") return ran;
-        throw new Error(`Jobs were still due after ${DRAIN_PASSES} passes of the worker: ${left}.`);
+        throw new Error(`Jobs were still due when the drain stopped, after ${i} passes: ${left}.`);
       }
     }
   };
