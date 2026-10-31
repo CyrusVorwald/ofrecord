@@ -14,6 +14,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import {
   type ComponentProps,
   createContext,
+  Fragment,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
@@ -100,8 +101,15 @@ export function FormDialog({
   onOpenChangeComplete,
   headerAction,
   onKeyDown,
+  subject,
   children,
 }: {
+  /**
+   * What the form is about (a case's id): its typing is kept through Escape for that subject
+   * alone, and a dialog kept on the page while the subject changes (j to the next case) starts
+   * empty for the next (review M1).
+   */
+  subject?: string | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Once it has finished opening or closing, its animation done. */
@@ -123,9 +131,11 @@ export function FormDialog({
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
+  // While its form is sending it refuses to close, and Back finds it again (useLayerEntry).
   const change = (next: boolean) => {
-    if (!next && busy) return;
+    if (!next && busy) return false;
     onOpenChange(next);
+    return true;
   };
   useLayerEntry(open && history === "own", () => change(false));
   const stray = useStrayGuard(open);
@@ -157,7 +167,9 @@ export function FormDialog({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {headerAction}
-        <Busy.Provider value={setBusy}>{children}</Busy.Provider>
+        <Busy.Provider value={setBusy}>
+          <Fragment key={subject}>{children}</Fragment>
+        </Busy.Provider>
       </DialogContent>
     </Dialog>
   );

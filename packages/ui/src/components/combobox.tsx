@@ -8,8 +8,9 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@ofrecord/ui/components/input-group";
-import { useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
+import { useAtOpen, useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
+import { useVisualViewport } from "@ofrecord/ui/hooks/use-visual-viewport";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
 import * as React from "react";
@@ -22,7 +23,9 @@ const SheetContext = React.createContext<{
   phoneSheet: boolean;
   sheeted: boolean;
   field: React.RefObject<FieldInput | null>;
-}>({ phoneSheet: false, sheeted: false, field: { current: null } });
+  /** A chips field's chips, drawn again above the sheet's input so the chosen show there too. */
+  chips: React.RefObject<React.ReactNode>;
+}>({ phoneSheet: false, sheeted: false, field: { current: null }, chips: { current: undefined } });
 
 /** Whether a part is drawn inside the popup, where an input is the sheet's own. */
 const InPopup = React.createContext(false);
@@ -34,8 +37,12 @@ const InPopup = React.createContext(false);
  * the page's own entry; one of several (`multiple`) is made at once and the sheet stays. A field
  * whose input sits in the form (`ComboboxInput` outside the popup) shows, on a phone, a control of
  * the field's size with the value chosen, and the sheet holds the input at its top, so the sheet
- * never covers the field being typed in or sits under the keyboard. `phoneSheet={false}` keeps the
- * popup anchored on a phone too.
+ * never covers the field being typed in or sits under the keyboard. The sheet is the whole visible
+ * screen, sized from the visual viewport as a form's sheet is, its search at its top and its list
+ * scrolling under it, as iOS's pickers and Linear's selects are, so the keyboard covers neither the
+ * search nor the first options; a field of chips shows them above the search. The tap that opens it
+ * focuses an input at once, so iOS raises the keyboard on that tap, and the search takes the focus
+ * and the keyboard as it appears. `phoneSheet={false}` keeps the popup anchored on a phone too.
  */
 function Combobox<Value, Multiple extends boolean | undefined = false, Item = Value>({
   phoneSheet = true,
@@ -44,13 +51,21 @@ function Combobox<Value, Multiple extends boolean | undefined = false, Item = Va
   onValueChange,
   ...props
 }: ComboboxPrimitive.Root.Props<Value, Multiple, Item> & { phoneSheet?: boolean }) {
-  const phone = useIsMobile();
-  const sheeted = phoneSheet && phone;
   const field = React.useRef<FieldInput | null>(null);
+  const chips = React.useRef<React.ReactNode>(undefined);
+  const keyboard = React.useRef<HTMLInputElement | null>(null);
   // Open as the caller says, else as it last opened or closed, so Back can close it.
   const [shown, setShown] = React.useState(false);
   const isOpen = open ?? shown;
+  // A sheet or not is decided as it opens, so a turned phone keeps it and its entry.
+  const mobile = useIsMobile();
+  const sheeted = useAtOpen(isOpen, phoneSheet && mobile);
+  useVisualViewport(sheeted && isOpen);
   const change = (next: boolean, details: ComboboxPrimitive.Root.ChangeEventDetails) => {
+    // In the tap itself, an input takes focus, so iOS raises its keyboard now; the sheet's search
+    // takes it over as it appears (an input to an input keeps the keyboard up).
+    if (next && phoneSheet && window.matchMedia("(width < 48rem)").matches)
+      keyboard.current?.focus({ preventScroll: true });
     setShown(next);
     onOpenChange?.(next, details);
   };
@@ -60,7 +75,16 @@ function Combobox<Value, Multiple extends boolean | undefined = false, Item = Va
   // One of several is chosen in place, the sheet staying for the next.
   const holds = sheeted && !props.multiple;
   return (
-    <SheetContext.Provider value={{ phoneSheet, sheeted, field }}>
+    <SheetContext.Provider value={{ phoneSheet, sheeted, field, chips }}>
+      {phoneSheet && (
+        <input
+          ref={keyboard}
+          aria-hidden
+          tabIndex={-1}
+          data-slot="combobox-keyboard"
+          className="pointer-events-none fixed top-0 left-0 size-px opacity-0"
+        />
+      )}
       <ComboboxPrimitive.Root
         open={isOpen}
         onOpenChange={change}
@@ -200,7 +224,11 @@ function FieldTrigger({
 
 /** The input a phone's sheet holds for a field drawn in the form: at the sheet's top. */
 function SheetInput() {
-  const field = React.useContext(SheetContext).field.current;
+  const sheet = React.useContext(SheetContext);
+  const chips = sheet.chips.current;
+  // A field of chips: the chosen, each removable, then the search, as the field draws them.
+  if (chips !== undefined) return <ComboboxChips className="m-2 shrink-0">{chips}</ComboboxChips>;
+  const field = sheet.field.current;
   return field && <ComboboxInput showTrigger={false} {...field} />;
 }
 
@@ -235,7 +263,7 @@ function ComboboxContent({
         className={cn(
           "isolate z-50",
           phoneSheet &&
-            "max-md:fixed! max-md:inset-x-0! max-md:top-auto! max-md:bottom-0! max-md:transform-none!",
+            "max-md:fixed! max-md:inset-x-0! max-md:top-vv! max-md:bottom-auto! max-md:h-vv max-md:transform-none!",
         )}
       >
         <ComboboxPrimitive.Popup
@@ -244,9 +272,10 @@ function ComboboxContent({
           data-phone-sheet={phoneSheet || undefined}
           className={cn(
             "group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/30 *:data-[slot=input-group]:shadow-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-            // Below 768 px, as a menu is (CT-7): a bottom sheet the screen's width, sliding up from
-            // its foot, never taller than leaves a strip of the backdrop, its options 44 px.
-            "max-md:data-phone-sheet:max-h-[85dvh] max-md:data-phone-sheet:w-full max-md:data-phone-sheet:max-w-none max-md:data-phone-sheet:min-w-0 max-md:data-phone-sheet:rounded-b-none max-md:data-phone-sheet:pb-safe max-md:data-phone-sheet:*:data-[slot=input-group]:m-2 max-md:data-phone-sheet:*:data-[slot=input-group]:h-11 max-md:data-phone-sheet:**:data-[slot=combobox-list]:max-h-[calc(85dvh---spacing(16))] max-md:data-phone-sheet:**:data-[slot=combobox-item]:min-h-11 max-md:data-phone-sheet:duration-250 max-md:data-phone-sheet:data-open:fade-in-100 max-md:data-phone-sheet:data-open:zoom-in-100 max-md:data-phone-sheet:data-open:slide-in-from-bottom max-md:data-phone-sheet:data-closed:fade-out-100 max-md:data-phone-sheet:data-closed:zoom-out-100 max-md:data-phone-sheet:data-closed:slide-out-to-bottom",
+            // Below 768 px (CT-7, review M3): the whole visible screen, sized from the visual
+            // viewport so the keyboard never covers it, its search pinned at its top and its list
+            // filling the rest and scrolling, its options 44 px; it slides up from the foot.
+            "max-md:data-phone-sheet:flex max-md:data-phone-sheet:h-full max-md:data-phone-sheet:max-h-none max-md:data-phone-sheet:w-full max-md:data-phone-sheet:max-w-none max-md:data-phone-sheet:min-w-0 max-md:data-phone-sheet:flex-col max-md:data-phone-sheet:rounded-none max-md:data-phone-sheet:pb-safe max-md:data-phone-sheet:*:data-[slot=input-group]:m-2 max-md:data-phone-sheet:*:data-[slot=input-group]:h-11 max-md:data-phone-sheet:*:data-[slot=input-group]:shrink-0 max-md:data-phone-sheet:**:data-[slot=combobox-list]:max-h-none max-md:data-phone-sheet:**:data-[slot=combobox-list]:min-h-0 max-md:data-phone-sheet:**:data-[slot=combobox-list]:flex-1 max-md:data-phone-sheet:**:data-[slot=combobox-item]:min-h-11 max-md:data-phone-sheet:duration-250 max-md:data-phone-sheet:data-open:fade-in-100 max-md:data-phone-sheet:data-open:zoom-in-100 max-md:data-phone-sheet:data-open:slide-in-from-bottom max-md:data-phone-sheet:data-closed:fade-out-100 max-md:data-phone-sheet:data-closed:zoom-out-100 max-md:data-phone-sheet:data-closed:slide-out-to-bottom",
             className,
           )}
           {...props}
@@ -343,6 +372,9 @@ function ComboboxChips({
   className,
   ...props
 }: React.ComponentPropsWithRef<typeof ComboboxPrimitive.Chips> & ComboboxPrimitive.Chips.Props) {
+  const sheet = React.useContext(SheetContext);
+  const inPopup = React.useContext(InPopup);
+  if (sheet.sheeted && !inPopup) sheet.chips.current = props.children as React.ReactNode;
   return (
     <ComboboxPrimitive.Chips
       data-slot="combobox-chips"
@@ -402,6 +434,19 @@ function ComboboxChipsInput({
   label?: string | undefined;
 }) {
   const sheet = React.useContext(SheetContext);
+  const inPopup = React.useContext(InPopup);
+  if (inPopup) {
+    // The sheet's own copy of the field: the search itself, without the field's id.
+    const { id: _id, ...own } = props;
+    return (
+      <ComboboxPrimitive.Input
+        data-slot="combobox-chip-input"
+        className={cn("min-h-11 min-w-16 flex-1 text-base outline-none", className)}
+        {...own}
+        aria-label={label ?? props["aria-label"]}
+      />
+    );
+  }
   if (sheet.sheeted) {
     // On a phone the chips stay in the field and a press here opens the sheet, which holds the
     // input to find the next one by.

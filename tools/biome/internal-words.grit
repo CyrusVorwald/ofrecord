@@ -1,11 +1,14 @@
 language js
 
-// The model's words never reach a person (interaction standard CP-1): a sentence, a label or a
-// heading says what the glossary's Internal words table says instead (docs/glossary.md), as "step"
-// for "requirement" and "add" for "attach". What is not copy passes: a string that reads as an
-// identifier (lowercase with no space, or holding a path's or a key's punctuation), a placeholder
-// ("{requirement}"), an API description (`description:`, the API's own noun), SQL, and an
-// internal error's message. tools/biome-config.test.ts builds a case from each row of the table.
+// The model's words never reach a person (interaction standard CP-1): a sentence, a label, a
+// heading or a description a person reads says what the glossary's Internal words table says
+// instead (docs/glossary.md), as "step" for "requirement" and "add" for "attach". The words that are
+// also ordinary English ("a binding decision", "evaluation criteria", "claim") are refused only in
+// the phrases where they are the model's. What is not copy passes: a string that reads as an
+// identifier (lowercase with no space, or a path), a field named in backticks (`rationale`), a
+// placeholder ("{requirement}"), SQL, and an
+// internal error's message. tools/biome-config.test.ts holds this list and the table equal, both
+// ways.
 or {
   JsStringLiteralExpression(),
   JsTemplateChunkElement(),
@@ -13,13 +16,11 @@ or {
   JsxString()
 } as $s where {
   or {
-    $s <: r"(?s).*(?:^|[^\w{$])(?i:requirements?|rationale|attach(?:es|ed|ing)?|bind(?:s|ing)?|log in|magic link|past due|pools?|unsent (?:words|text)|evaluations?|claim(?:s|ed)?|decision table)(?:[^\w}]|$).*",
+    $s <: r"(?s).*(?:^|[^\w{$`])(?i:requirements?|rationale|attach|attaches|attached|attaching|bind evidence|binding evidence|evidence binding|log in|magic link|past due|pool|pools|unsent words|unsent text|case evaluation|its evaluation|claim assignment|claim it|claim this|decision table)(?:[^\w}`]|$).*",
     $s <: r"(?s)\s*[\"'`]?Take[\"'`]?\s*"
   },
-  not $s <: r"(?s)\s*[\"'`]?(?:[a-z0-9]+|\S*[/_:.$\-]\S*)[\"'`]?\s*",
-  not $s <: within JsPropertyObjectMember(name=$n) where {
-    $n <: r"[\"']?(?:description|id)[\"']?"
-  } ,
+  not $s <: r"(?s)\s*[\"'`]?(?:[a-z0-9_.:/\-]+|/\S*|\S*\$\S*)[\"'`]?\s*",
+  not $s <: within JsPropertyObjectMember(name=$n) where { $n <: r"[\"']?id[\"']?" } ,
   not $s <: within JsTemplateExpression(tag=$t) where { $t <: r"sql" } ,
   not $s <: within JsNewExpression(callee=$c) where { $c <: r"Error" } ,
   // The emailed page's form posts the API's own field.

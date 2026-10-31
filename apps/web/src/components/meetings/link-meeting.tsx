@@ -51,6 +51,7 @@ export function LinkMeetingDialog({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
+      subject={at.case_id}
       title="Link meeting"
       description={`A Teams meeting's transcript joins Case ${caseNumber} once the meeting ends.`}
     >

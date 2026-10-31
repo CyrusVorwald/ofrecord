@@ -148,7 +148,7 @@ export const createDocumentType = contract({
   archived: "allowed",
   confirmation: "Create the document type {name}.",
   description:
-    "Creates a document type that requirements can name; with `outside`, one an outside participant may send.",
+    "Creates a document type that steps can name; with `outside`, one an outside participant may send.",
 });
 
 /**

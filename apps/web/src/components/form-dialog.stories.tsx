@@ -18,11 +18,17 @@ function Section({
   refusal?: ApiError | undefined;
 }) {
   const [open, setOpen] = useState(false);
+  // What the form is about, as a case is to a dialog kept on its page while j moves to the next.
+  const [subject, setSubject] = useState("case-1");
   return (
     <div className="flex flex-col gap-4 p-4">
+      <Button variant="ghost" className="self-start" onClick={() => setSubject("case-2")}>
+        Next case
+      </Button>
       <FormDialog
         open={open}
         onOpenChange={setOpen}
+        subject={subject}
         title="New project"
         size="sm"
         trigger={
@@ -233,6 +239,52 @@ export const Offline: Story = {
 };
 
 /** On a phone it is a sheet at the foot of the screen, full width, its act in view. */
+/**
+ * What was typed is kept through Escape for its own subject only: a dialog kept on the page while
+ * the subject changes (j to the next case) opens empty for the next (review M1).
+ */
+export const NextSubject: Story = {
+  name: "A new subject starts empty",
+  play: async ({ canvas }) => {
+    const action = canvas.getByRole("button", { name: "New project" });
+    await userEvent.click(action);
+    const name = await screen.findByLabelText("Name");
+    await userEvent.type(name, "Case one's words");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(action);
+    await expect(await screen.findByLabelText("Name")).toHaveValue("Case one's words");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Next case" }));
+    await userEvent.click(action);
+    await expect(await screen.findByLabelText("Name")).toHaveValue("");
+  },
+};
+
+/**
+ * Back while the act is out leaves the dialog open, and its history entry back in place, so the
+ * next Back still finds it rather than leaving the page (review M4).
+ */
+export const BackWhileSending: Story = {
+  name: "Back while sending",
+  args: { onSend: fn(() => new Promise(() => {})) },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+    await userEvent.type(screen.getByLabelText("Name"), "Fleet");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Sending" })).toBeTruthy(),
+    );
+    const mark = window.history.state?.ofrecordLayer;
+    await expect(mark).toBeTruthy();
+    window.history.back();
+    await waitFor(() => expect(window.history.state?.ofrecordLayer).toBe(mark));
+    await expect(dialog).toBeVisible();
+  },
+};
+
 export const Phone: Story = {
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas }) => {

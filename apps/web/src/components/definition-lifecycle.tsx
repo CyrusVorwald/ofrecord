@@ -208,7 +208,8 @@ export function useDefinitionLifecycle({
           <FormDialog
             open={opened === "duplicate"}
             onOpenChange={(open) => !open && close()}
-            // The copy opens once the dialog is closed and its Back entry taken off (useBackCloses).
+            // The copy opens once the dialog has finished closing, focus and all; its navigation waits
+            // for the dialog's entry to be stepped off (lib/layer-history.ts in packages/ui).
             onOpenChangeComplete={(open) => {
               const slug = copied.current;
               copied.current = null;

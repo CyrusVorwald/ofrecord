@@ -103,7 +103,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
   },
   requirements: {
     name: "Steps by due date",
-    description: "Number of case requirements, by how each stands against its due time.",
+    description: "Number of case steps, by how each stands against its due time.",
     subject: "requirements",
     chart: "bars",
     reads: "rows",
@@ -121,7 +121,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
   },
   time_to_decide: {
     name: "Time to decide",
-    description: "Hours from a requirement opening to a person's decision on it.",
+    description: "Hours from a step opening to a person's decision on it.",
     subject: "decisions",
     chart: "dots",
     reads: "history",
@@ -132,7 +132,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
   },
   time_open: {
     name: "Time open",
-    description: "Hours from a requirement opening to now, for requirements still open.",
+    description: "Hours from a step opening to now, for steps still open.",
     subject: "requirements",
     chart: "dots",
     reads: "history",
@@ -205,7 +205,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
   },
   opened_and_decided: {
     name: "Steps opened and closed",
-    description: "Requirements opened and closed over time, each counted from the start.",
+    description: "Steps opened and closed over time, each counted from the start.",
     subject: "requirements",
     chart: "burn_up",
     reads: "rows",

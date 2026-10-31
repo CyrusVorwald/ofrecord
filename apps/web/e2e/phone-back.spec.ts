@@ -13,12 +13,23 @@ import { openPalette, phone } from "./support/page.ts";
 /** The browser's Back, as a phone's back gesture sends it. */
 const back = (page: Page) => page.evaluate(() => window.history.back());
 
-/** Presses Back with `layer` open: it closes, and the page is still at `address`. */
-async function backCloses(page: Page, layer: Locator, address: string) {
+/** Where the tab is in its history: the router's index of the current entry. */
+const position = (page: Page) =>
+  page.evaluate(() => (window.history.state as { __TSR_index?: number } | null)?.__TSR_index);
+
+/** How many entries the tab holds. */
+const entries = (page: Page) => page.evaluate(() => window.history.length);
+
+/**
+ * Presses Back with `layer` open: it closes, and the page is still at `address`, at the same place
+ * in the tab's history as before the layer opened (`at`), so the Back was the layer's own.
+ */
+async function backCloses(page: Page, layer: Locator, address: string, at?: number) {
   await expect(layer).toBeVisible();
   await back(page);
   await expect(layer).toBeHidden();
   expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(address);
+  if (at !== undefined) await expect.poll(() => position(page)).toBe(at);
 }
 
 const here = (page: Page) => new URL(page.url()).pathname + new URL(page.url()).search;
@@ -37,11 +48,13 @@ test("Back closes each kind of layer on a case and its list, and then leaves the
   await page.goto(list);
   await page.goto(casePage);
   await expect(page.getByRole("button", { name: "Case actions" })).toBeVisible();
+  const atCase = await position(page);
+  const held = await entries(page);
 
   // A menu's sheet.
   const actions = page.getByRole("button", { name: "Case actions" });
   await actions.click();
-  await backCloses(page, page.getByRole("menu"), casePage);
+  await backCloses(page, page.getByRole("menu"), casePage, atCase);
 
   // A form's dialog, a full-height sheet: Back closes it and keeps what was typed.
   const openAdd = async () => {
@@ -76,8 +89,16 @@ test("Back closes each kind of layer on a case and its list, and then leaves the
   );
 
   // The palette.
+  const atContext = await position(page);
   await openPalette(page);
-  await backCloses(page, page.getByRole("dialog", { name: /Search or go to|Command/ }), context);
+  await backCloses(
+    page,
+    page.getByRole("dialog", { name: /Search or go to|Command/ }),
+    context,
+    atContext,
+  );
+  // Six layers opened and closed left no entry of their own: one more for the context's address.
+  expect(await entries(page)).toBeLessThanOrEqual(held + 1);
 
   // The list: a row's long press opens its menu as a sheet, and the filter's list is a sheet too.
   await page.goto(list);
@@ -98,8 +119,9 @@ test("a question asked first closes by Back, and a layer that navigates returns 
 }) => {
   await signedIn("admin");
   await page.goto("/settings/profile");
+  const atProfile = await position(page);
   await page.getByRole("button", { name: "Sign out of other sessions" }).click();
-  await backCloses(page, page.getByRole("alertdialog"), "/settings/profile");
+  await backCloses(page, page.getByRole("alertdialog"), "/settings/profile", atProfile);
 
   // The palette goes somewhere: its entry gives way to the place, so one Back returns here.
   const field = await openPalette(page);
@@ -109,7 +131,10 @@ test("a question asked first closes by Back, and a layer that navigates returns 
     .first()
     .click();
   await expect.poll(() => here(page)).toBe("/work");
+  // Its entry took the palette's place: the place is the very next entry after the page.
+  expect(await position(page)).toBe((atProfile ?? 0) + 1);
   await back(page);
   await expect.poll(() => here(page)).toBe("/settings/profile");
   await expect(page.getByRole("dialog")).toBeHidden();
+  expect(await position(page)).toBe(atProfile);
 });

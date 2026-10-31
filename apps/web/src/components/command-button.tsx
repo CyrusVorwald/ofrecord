@@ -1,7 +1,7 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type ComponentProps, useSyncExternalStore } from "react";
+import { type ComponentProps, useRef, useSyncExternalStore } from "react";
 import { useOnline } from "@/lib/online";
 import { usePendingIndicator } from "@/lib/pending";
 
@@ -51,9 +51,10 @@ const reserve = "invisible col-start-1 row-start-1 h-0 overflow-hidden";
  * and disabled offline. It stays focusable while disabled, so focus is not lost when pressed, and
  * names its variant, so which of a panel's buttons leads can be read. `checking` says "Checking…"
  * while what the press would send waits for its confirmation (a decision, docs/client-
- * architecture.md, The Case page). It keeps the width of its widest label, the spinner sitting
- * in its own padding, so a change of label moves nothing beside it (interaction standard ST-1, review S7);
- * "Checking…" takes room only on a button that can check.
+ * architecture.md, The Case page). It keeps the width of its widest label, so a change of label
+ * moves nothing beside it (interaction standard ST-1, review S7): "Sending" at once, the spinner in
+ * its place past 300 ms; "Checking…" takes room on a button that can check, from the first time it
+ * is told.
  */
 export function CommandButton({
   pending,
@@ -65,6 +66,10 @@ export function CommandButton({
   const online = useOnline();
   const spinner = usePendingIndicator(pending);
   const shown = pending ? "sending" : checking ? "checking" : "label";
+  // A button that can check reserves "Checking…" from its first render that says so, and keeps
+  // it, so a caller that passes `checking` only some of the time never moves the row.
+  const checks = useRef(false);
+  if (checking !== undefined) checks.current = true;
   return (
     <Button
       data-variant={props.variant ?? "default"}
@@ -83,11 +88,16 @@ export function CommandButton({
         {shown !== "label" && (
           <span className={cell}>
             {pending ? (
-              <span className="relative">
-                {/* In the button's own padding, so its room takes no width (a phone's header). */}
-                {spinner && <Spinner aria-hidden className="absolute top-0.5 -left-4 size-3.5" />}
-                Sending
-              </span>
+              // "Sending" at once; past 300 ms the spinner takes its place in the same box, the
+              // word kept for assistive technology, so nothing reaches past the button's edge.
+              spinner ? (
+                <>
+                  <Spinner aria-hidden />
+                  <span className="sr-only">Sending</span>
+                </>
+              ) : (
+                "Sending"
+              )
             ) : (
               "Checking…"
             )}
@@ -95,9 +105,7 @@ export function CommandButton({
         )}
         {/* The other labels' widths, held by text no reader and no textContent sees. */}
         <span aria-hidden data-reserve="Sending" className={reserve} />
-        {checking !== undefined && (
-          <span aria-hidden data-reserve="Checking…" className={reserve} />
-        )}
+        {checks.current && <span aria-hidden data-reserve="Checking…" className={reserve} />}
       </span>
     </Button>
   );

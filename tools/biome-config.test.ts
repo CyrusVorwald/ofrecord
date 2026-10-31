@@ -348,6 +348,18 @@ describe("the internal words (interaction standard CP-1)", () => {
       .map(([, , say = "", forms = ""]) => ({ say, forms: forms.split(", ") }));
   };
 
+  it("lists in the plugin exactly the forms the glossary's table lists", () => {
+    const plugin = readFileSync(new URL("./biome/internal-words.grit", import.meta.url), "utf8");
+    const words = /\(\?i:([^)]*)\)/.exec(plugin)?.[1]?.split("|") ?? [];
+    const labels = /Take/.test(plugin) ? ["Take"] : [];
+    const forms = rows().flatMap((row) => row.forms);
+    // Each regular-expression form the plugin lists stands for one form of the table, and back.
+    const expanded = words.flatMap((w) =>
+      w.endsWith("s?") ? [w.slice(0, -2), `${w.slice(0, -2)}s`] : [w],
+    );
+    assert.deepEqual([...expanded, ...labels].sort(), [...forms].sort());
+  });
+
   it("refuses every form the glossary's table lists, in copy, and passes what the table says instead", () => {
     const table = rows();
     assert.ok(table.length >= 10, "the glossary's table is read");
@@ -389,7 +401,7 @@ describe("the internal words (interaction standard CP-1)", () => {
       [
         "packages/schemas/src/zz_described.ts",
         'export const a = { description: "Adds a requirement." };\n',
-        false,
+        true,
       ],
       [
         "apps/web/src/zz_placeholder.ts",
@@ -404,6 +416,22 @@ describe("the internal words (interaction standard CP-1)", () => {
       [
         "packages/service/src/zz_error.ts",
         'export const a = new Error("No such requirement here.");\n',
+        false,
+      ],
+      ["apps/web/src/zz_label.tsx", 'export const A = () => <h2>{"Requirements."}</h2>;\n', true],
+      [
+        "packages/schemas/src/zz_field.ts",
+        'export const a = "The reason (`rationale`) is kept.";\n',
+        false,
+      ],
+      [
+        "apps/web/src/zz_route.ts",
+        'export const a = "/projects/$projectSlug/requirements";\n',
+        false,
+      ],
+      [
+        "apps/web/src/zz_english.tsx",
+        "export const A = () => <p>A binding decision, the evaluation criteria, and a claim.</p>;\n",
         false,
       ],
       [

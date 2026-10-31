@@ -5,6 +5,7 @@ import { Pending } from "@/components/error-message";
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
 import { importOptions } from "@/lib/imports";
+import { useHeld } from "@/lib/pending";
 import { objectList, projectList } from "@/lib/tables";
 
 /**
@@ -27,6 +28,7 @@ function ImportByIdPage() {
   const objects = useQuery({ ...objectList(project?.id ?? ""), enabled: !!project });
   const object = objects.data?.items.find((o) => o.id === job.data?.object_id);
   const error = job.error ?? projects.error ?? objects.error;
+  const found = useHeld(project && object ? { project, object } : undefined);
   if (error instanceof ApiError && error.status === 404)
     return (
       <>
@@ -37,11 +39,11 @@ function ImportByIdPage() {
         />
       </>
     );
-  if (!project || !object) return <Pending error={error} what="import" text />;
+  if (!found) return <Pending error={error} what="import" text />;
   return (
     <Navigate
       to="/projects/$projectSlug/objects/$objectSlug/imports/$importId"
-      params={{ projectSlug: project.slug, objectSlug: object.slug, importId }}
+      params={{ projectSlug: found.project.slug, objectSlug: found.object.slug, importId }}
       replace
     />
   );

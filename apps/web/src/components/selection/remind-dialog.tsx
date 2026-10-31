@@ -2,7 +2,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { DialogForm, FormDialog, LayerFooter } from "@/components/form-dialog";
 import { ApiError } from "@/lib/api";
 import { sendEach } from "@/lib/bulk";
@@ -113,6 +113,15 @@ function Panel({
     queries: options.map((o, i) => ({ ...o, enabled: open && i < answered + PREVIEWS_AT_ONCE })),
   });
   const [sent, setSent] = useState<Map<string, Status> | null>(null);
+  const why = useId();
+  // Opened again after its results were shown (closed by Escape), it starts from the form.
+  const finished = useRef(false);
+  useEffect(() => {
+    if (open && finished.current) {
+      finished.current = false;
+      setSent(null);
+    }
+  }, [open]);
   const statuses = items.map((item, i) => sent?.get(item.id) ?? statusOf(previews[i]));
   const sendable = items.filter((_, i) => statuses[i]?.state === "shown");
   const reason = whyWaiting(statuses, sendable.length);
@@ -138,6 +147,7 @@ function Panel({
   };
   const sending = statuses.some((s) => s.state === "sending");
   const done = sent !== null && !sending;
+  finished.current = done;
   const reminded = statuses.filter((s) => s.state === "done").length;
   const list = (
     <>
@@ -185,12 +195,12 @@ function Panel({
       pending={sending}
       actProps={{
         disabled: reason !== undefined,
-        "aria-describedby": reason ? "remind-why" : undefined,
+        "aria-describedby": reason ? why : undefined,
       }}
     >
       {list}
       {reason && (
-        <p id="remind-why" className="text-sm text-muted-foreground">
+        <p id={why} className="text-sm text-muted-foreground">
           {reason}
         </p>
       )}

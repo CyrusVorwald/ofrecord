@@ -201,7 +201,7 @@ export const listInboxStandings = contract({
   }),
   permissions: [],
   description:
-    "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a requirement: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
+    "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a step: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
 });
 
 /**

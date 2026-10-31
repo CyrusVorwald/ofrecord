@@ -108,7 +108,8 @@ export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number
         ]}
         onAct={setAdding}
       />
-      {mayLink && <LinkForm at={at} open={adding === "link"} onClose={close} />}
+      {/* Keyed by the case, so a link typed on one never waits in the next one's (review M1). */}
+      {mayLink && <LinkForm key={at.case_id} at={at} open={adding === "link"} onClose={close} />}
       {mayLink && (
         <FormDialog
           open={adding === "search"}
@@ -124,6 +125,7 @@ export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number
         </FormDialog>
       )}
       <MeetingDialogs
+        key={at.case_id}
         at={at}
         caseNumber={caseNumber}
         open={adding?.startsWith("meeting:") ? (adding.slice(8) as MeetingAct) : null}

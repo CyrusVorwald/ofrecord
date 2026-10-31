@@ -558,7 +558,7 @@ export const listCases = contract({
   }),
   permissions: ["project.read"],
   description:
-    "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. Delivery failed keeps the active cases where a notice did not reach its person and that is not yet sorted out. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
+    "The cases of a project, each with its title, its active stages, the steps someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. Delivery failed keeps the active cases where a notice did not reach its person and that is not yet sorted out. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
 });
 
 export const getCase = contract({
@@ -572,7 +572,7 @@ export const getCase = contract({
   output: CaseDetail,
   permissions: ["project.read"],
   description:
-    "One case with its evaluation: stages, requirements with status and what remains, milestones, open assignments, evidence, and decisions.",
+    "One case with its `evaluation`: stages, steps with status and what remains, milestones, open assignments, evidence, and decisions.",
 });
 
 export const explainCase = contract({
@@ -602,7 +602,7 @@ export const explainCase = contract({
   }),
   permissions: ["project.read"],
   description:
-    "Plain-language answers: what blocks completion, why each requirement applies, and why the caller may act.",
+    "Plain-language answers: what blocks completion, why each step applies, and why the caller may act.",
 });
 
 export const getCaseHistory = contract({

@@ -249,21 +249,21 @@ The product's nouns are the ones this glossary defines, and the engine renders e
 
 ### Internal words
 
-The model's words a person never reads, in a label, a heading, a sentence, a notice, a page, or a generated document (interaction standard CP-1). `tools/biome/internal-words.grit` refuses each form in the third column in every string literal and JSX text of the web app, the API's pages, the engine, the service, and the schemas' messages, and the engine's sentences are held to it in `packages/engine/src/writing.test.ts`; `tools/biome-config.test.ts` builds a case from each row, so the lint and this table cannot drift apart. What is not copy passes: an identifier (an operation's name, a key, a path), a placeholder (`{requirement}`), an API description (`description:`, where the API's own noun stays), SQL, and an internal error's message.
+The model's words a person never reads, in a label, a heading, a sentence, a notice, a page, a generated document, or a human-readable sentence of the API (a description, a problem's message, a permission's text) (interaction standard CP-1). The API's identifiers keep the model's words: field names (`requirement_id`, `rationale`), operation names (`add-requirement`), routes (`/requirements`), and the Audit package's CSV column names, so links and files people rely on stay stable (DECISIONS.md). `tools/biome/internal-words.grit` refuses each form in the third column in every string literal and JSX text of the web app, the API's pages, the engine, the service, and the schemas, and the engine's sentences are held to it in `packages/engine/src/writing.test.ts`; `tools/biome-config.test.ts` builds a case from each row and holds the plugin's forms and this column equal, both ways. Where a word is also ordinary English ("a binding decision", "evaluation criteria", "a claim"), only the phrases that are the model's are refused. What is not copy passes: an identifier (an operation's name, a key, a path), a field named in backticks, a placeholder (`{requirement}`), SQL, and an internal error's message.
 
 | Internal word | Say instead | Forms the lint refuses |
 |---|---|---|
-| requirement | step | requirement, requirements, Requirement |
+| requirement | step | requirement, requirements |
 | rationale | reason | rationale |
 | attach | add | attach, attaches, attached, attaching |
-| bind | add | bind, binds, binding |
+| bind | add | bind evidence, binding evidence, evidence binding |
 | log in | sign in | log in |
 | magic link | link | magic link |
 | past due | overdue | past due |
 | pool | the people asked, "Anyone in Approvers" | pool, pools |
 | unsent words | what was typed and not sent | unsent words, unsent text |
-| evaluation | the steps and where each stands | evaluation, evaluations |
-| claim | assign to me | claim, claims, claimed |
+| evaluation (of a case) | where it stands | case evaluation, its evaluation |
+| claim (an assignment) | assign to me | claim assignment, claim it, claim this |
 | take, as a label | Assign to me | Take |
 | decision table | rule table | decision table |
 

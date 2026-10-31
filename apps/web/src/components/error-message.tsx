@@ -3,7 +3,7 @@ import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { textLink } from "@/components/tab-link";
 import { ApiError, isTransient } from "@/lib/api";
 import { useAnswer } from "@/lib/form-answer";
@@ -12,6 +12,29 @@ import { isSignedOut, signInHere } from "@/lib/session";
 
 /** The answers that are the reader's own to act on, which have nothing to report. */
 const readersOwn = "refused invalid not_permitted not_signed_in in_flight conflict".split(" ");
+
+/** When each part's placeholder first showed, by what it loads, and when it last left the page. */
+const starts = new Map<string, { at: number; left?: number }>();
+
+/**
+ * When the placeholder for `what` began: kept across a remount within a moment (its parent drawn
+ * again, a Suspense fallback shown anew), so its 350 ms wait and what follows run once, never
+ * again from zero, and it never blinks out and back (review S5).
+ */
+function useStartedAt(what: string) {
+  const [at] = useState(() => {
+    const was = starts.get(what);
+    const now = performance.now();
+    return was && (was.left === undefined || now - was.left < 200) ? was.at : now;
+  });
+  useEffect(() => {
+    starts.set(what, { at });
+    return () => {
+      starts.set(what, { at, left: performance.now() });
+    };
+  }, [what, at]);
+  return at;
+}
 
 /** The keys of a placeholder's rows, as many as a part's placeholder stands for. */
 const ROWS = ["a", "b", "c", "d", "e", "f", "g", "h"];
@@ -36,7 +59,7 @@ export function Pending({
   /** One line of text it stands for, as a sentence that says there is nothing yet. */
   text?: boolean;
 }) {
-  const late = useAfter(350);
+  const late = useAfter(Math.max(0, 350 - (performance.now() - useStartedAt(what))));
   if (error) return <ErrorMessage error={error} />;
   return (
     <div aria-busy="true" className="flex flex-col gap-2">

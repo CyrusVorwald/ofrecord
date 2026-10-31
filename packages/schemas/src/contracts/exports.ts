@@ -241,7 +241,7 @@ export const exportCases = contract({
   }),
   ...listExport,
   confirmation: "Export the cases as CSV.",
-  description: `The cases list-cases answers for the same filters, search, instant, and order, or only those of case_ids among them, as CSV: each case's number, title, process, state, active stages, the open requirements with whom each waits on and when it is due, the soonest due day, whether it is overdue, when it started and last changed, and the Attribute columns asked for, a number as its numeral and a date as its day. Only cases and values the caller can read. ${delivered}`,
+  description: `The cases list-cases answers for the same filters, search, instant, and order, or only those of case_ids among them, as CSV: each case's number, title, process, state, active stages, the open steps with whom each waits on and when it is due, the soonest due day, whether it is overdue, when it started and last changed, and the Attribute columns asked for, a number as its numeral and a date as its day. Only cases and values the caller can read. ${delivered}`,
 });
 
 /**
