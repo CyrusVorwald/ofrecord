@@ -37,6 +37,9 @@ export interface ListenOptions {
   answerMs?: number | undefined;
 }
 
+/** How long `close` waits for the server to answer its goodbye before destroying the socket. */
+const CLOSE_MS = 1_000;
+
 /** The connection said nothing in time, so it is treated as lost. */
 export class ListenerSilent extends Error {
   constructor(ms: number) {
@@ -153,7 +156,20 @@ export function listen({
       clearTimeout(probe);
       const current = client;
       client = undefined;
-      await current?.end().catch(() => {});
+      if (!current) return;
+      // pg's end waits for the server to answer, which a silent connection never does: a shutdown
+      // must not wait for its own backstop, so the socket is destroyed after a second.
+      let late: NodeJS.Timeout | undefined;
+      const ended = current.end().then(
+        () => true,
+        () => true,
+      );
+      const timedOut = new Promise<false>((done) => {
+        late = setTimeout(() => done(false), CLOSE_MS);
+      });
+      const done = await Promise.race([ended, timedOut]);
+      clearTimeout(late);
+      if (!done) current.connection.stream.destroy();
     },
   };
 }

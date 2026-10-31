@@ -43,6 +43,21 @@ describe.skipIf(!databaseUrl())("migrate", () => {
       }
     }));
 
+  it("keeps its limits off when the URL carries options of its own", async () => {
+    const url = new URL(databaseUrl() as string);
+    url.searchParams.set("options", "-c statement_timeout=1234 -c application_name=own-options");
+    const migrator = migratorPool(url.toString());
+    try {
+      const { rows } = await migrator.query<{ timeout: string; name: string }>(
+        "SELECT current_setting('statement_timeout') AS timeout, current_setting('application_name') AS name",
+      );
+      // Ours win, and the URL's own options still apply.
+      expect(rows[0]).toEqual({ timeout: "0", name: "own-options" });
+    } finally {
+      await migrator.end();
+    }
+  });
+
   it("refuses a database that applied a migration this checkout does not hold", () =>
     withPool(async (pool) => {
       const client = await pool.connect();

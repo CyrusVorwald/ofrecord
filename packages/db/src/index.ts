@@ -61,19 +61,9 @@ export function createDb(
 ) {
   const set = { ...serverPoolLimits, ...limits };
   const pool = new Pool({
-    connectionString,
     max: set.max,
     connectionTimeoutMillis: set.connectionTimeoutMs,
-    // As `-c` options, since pg leaves out a limit given as its own option when it is 0.
-    ...(atConnect
-      ? {
-          options: [
-            `-c lock_timeout=${set.lockTimeoutMs}`,
-            `-c statement_timeout=${set.statementTimeoutMs}`,
-            `-c idle_in_transaction_session_timeout=${set.idleInTransactionMs}`,
-          ].join(" "),
-        }
-      : {}),
+    ...(atConnect ? limitsAtConnect(connectionString, set) : { connectionString }),
   });
   limitsOf.set(pool, set);
   // pg-pool listens for errors only while a client is idle, so one Postgres ends while a
@@ -90,6 +80,25 @@ export function createDb(
     }),
   );
   return { db: orm(pool), pool };
+}
+
+/**
+ * The connection string and the `-c` options that send `limits` at connect. pg sends a limit given
+ * as its own option only when it is not 0, and an `options` in the URL replaces one given beside
+ * it, so the URL's own options are taken out and sent first, ours after: Postgres keeps the last
+ * value given for a setting.
+ */
+function limitsAtConnect(connectionString: string, limits: PoolLimits) {
+  const url = new URL(connectionString);
+  const own = url.searchParams.get("options");
+  url.searchParams.delete("options");
+  const options = [
+    ...(own ? [own] : []),
+    `-c lock_timeout=${limits.lockTimeoutMs}`,
+    `-c statement_timeout=${limits.statementTimeoutMs}`,
+    `-c idle_in_transaction_session_timeout=${limits.idleInTransactionMs}`,
+  ].join(" ");
+  return { connectionString: url.toString(), options };
 }
 
 /**
