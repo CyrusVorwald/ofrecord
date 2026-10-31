@@ -6,7 +6,7 @@ import {
   useInfiniteQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
@@ -15,6 +15,7 @@ import { ErrorMessage, Pending } from "@/components/error-message";
 import { RelativeTime } from "@/components/list-rows";
 import { ShowMore } from "@/components/show-more";
 import { useNow } from "@/hooks/use-now";
+import { followImport } from "@/lib/import-toast";
 import {
   type ImportJob,
   type ImportSummary,
@@ -26,7 +27,7 @@ import {
   undoConsequence,
 } from "@/lib/imports";
 import { keys } from "@/lib/keys";
-import { useSession } from "@/lib/session";
+import { mayUndoImport, useSession } from "@/lib/session";
 import { say } from "@/lib/toasts";
 import { sendWrite, useWrite } from "@/lib/writes";
 
@@ -39,7 +40,13 @@ const undoReads = { invalidates: [keys.lists("imports"), keys.lists("records")] 
  * Whether an import may still be undone, drawn again the moment its day ends rather than at the
  * next minute's tick (review N8).
  */
-export function useUndoOpen(job: Pick<ImportJob, "status" | "undo_until">): boolean {
+export function useUndoOpen(
+  job: Pick<
+    ImportJob,
+    "status" | "undo_until" | "undoing_at" | "created_by_actor_id" | "project_id"
+  >,
+): boolean {
+  const session = useSession();
   const now = useNow();
   const [, ended] = useState(0);
   const until = job.undo_until ? new Date(job.undo_until).getTime() : 0;
@@ -49,7 +56,8 @@ export function useUndoOpen(job: Pick<ImportJob, "status" | "undo_until">): bool
     const timer = setTimeout(() => ended((n) => n + 1), left);
     return () => clearTimeout(timer);
   }, [until, job.status]);
-  return mayUndo(job, new Date(Math.max(now.getTime(), Date.now())));
+  // Offered only to whoever may undo it, its importer or an administrator (C14).
+  return mayUndoImport(session, job) && mayUndo(job, new Date(Math.max(now.getTime(), Date.now())));
 }
 
 /**
@@ -66,6 +74,7 @@ export function UndoImport({
   counts,
   names,
   onUndone,
+  open,
 }: {
   /** The button's id, which the palette's Undo presses and focus returns to. */
   id?: string;
@@ -75,7 +84,10 @@ export function UndoImport({
   counts: ImportJob["counts"] | null;
   names: Names;
   onUndone?: (undone: ImportJob) => void;
+  /** The import's page, which a toast following an Undo in the background opens (eow-c C10). */
+  open: () => void;
 }) {
+  const queryClient = useQueryClient();
   const undo = useWrite("undo-import", undoReads);
   const [asking, setAsking] = useState(false);
   const buttonId = id ?? `undo-${importId}`;
@@ -97,6 +109,8 @@ export function UndoImport({
         onSuccess: (undone) => {
           setAsking(false);
           onUndone?.(undone);
+          // A large Undo is made in the background, followed in a toast as a large apply is.
+          if (undone.undoing_at) followImport(queryClient, undone, names, open, "undo");
         },
       },
     );
@@ -221,6 +235,7 @@ function ImportListRow({
   onGone: () => void;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const reader = useSession().actor.id;
   const open = useUndoOpen(item);
   const by = item.undone_by_actor_id ?? item.applied_by_actor_id ?? item.created_by_actor_id;
@@ -247,6 +262,12 @@ function ImportListRow({
           counts={item.counts}
           names={names}
           onUndone={(undone) => queryClient.setQueryData(importOptions(item.id).queryKey, undone)}
+          open={() =>
+            void navigate({
+              to: "/projects/$projectSlug/objects/$objectSlug/imports/$importId",
+              params: { ...params, importId: item.id },
+            })
+          }
         />
       )}
       {/* A draft is its importer's own: no one else is offered its Discard (review R2-S2). */}

@@ -61,6 +61,8 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   discarded_by_actor_id: null,
   applying_at: null,
   apply_error: null,
+  undoing_at: null,
+  undo_error: null,
   values: [],
   value_totals: [],
   kept: null,
@@ -82,6 +84,8 @@ describe("an import's list and its Undo (records-lists RL-6)", () => {
     undone_at: null,
     undone_by_actor_id: null,
     applying_at: null,
+    undoing_at: null,
+    project_id: null,
   };
   it("says what each import did, with its rows, as Attio and HubSpot count one (review N5)", () => {
     expect(importSummary({ ...summary, status: "draft", counts: null })).toBe(

@@ -101,6 +101,7 @@ import {
 import { starterOf } from "./starter.ts";
 import { caseFactsOf, keyFactsOf } from "./summary.ts";
 import { unattendedAt, unattendedCauseAt } from "./unattended-at.ts";
+import { heldAsks, waitingWords } from "./waiting.ts";
 
 /**
  * Case reads (docs/api-surface.md). `get-case` answers the one Case representation, CaseDetail
@@ -317,20 +318,6 @@ function listedRequirement(
   const { catalog, zone, at, held } = env;
   const dueAt = q.due_at ? new Date(q.due_at) : null;
   const day = endsDay(catalog.spec(q.id));
-  // No one can act by the engine's verdict, so whom it waits on is no one, whatever the pools say.
-  const noOne = q.unattended;
-  const asked = noOne ? [] : [...q.actor_ids].sort(byCodeUnit);
-  // An ask held for its code waits on whoever sets it, as the case page's headline says.
-  const actorIds = held ? [...held.setters].sort(byCodeUnit) : asked;
-  const waiting = {
-    actorIds,
-    role: !noOne && q.roles.length ? joinNames([...q.roles].sort(byCodeUnit), "or") : null,
-    poolAsksReader: !noOne && q.waiting_on_you,
-    reader: env.reader,
-    actors: env.actors,
-    // The decisions it still needs, which join whom it waits on as the case page does.
-    pending: pendingOf(catalog.spec(q.id)?.satisfiedBy, q.decided),
-  };
   return {
     id: q.id,
     name: requirementNameOf(q.name, catalog, q.id),
@@ -338,42 +325,20 @@ function listedRequirement(
     due_text: dueAt && dueText(dueAt, day, zone),
     due_short: dueAt && dueShort(dueAt, day, zone, at),
     overdue: dueAt !== null && dueAt.getTime() < at.getTime(),
-    waiting_on_actor_ids: actorIds,
     waiting_on_role: q.role,
-    waiting_on_you: held ? held.setters.includes(env.reader) : q.waiting_on_you,
-    waiting_on: held
-      ? `waiting on ${codeHoldWords({ held: asked, setters: held.setters, actors: env.actors, reader: env.reader })}`
-      : waitingOnPhrase(waiting),
-    waiting_on_short: waitingOnShort(waiting),
-    no_one_able: noOne,
-    // Why is for whoever can fix it; everyone else reads that it waits on no one.
-    no_one_able_reason: noOne && q.cause && env.manages ? causeSentence(q.cause, env.actors) : null,
+    ...waitingWords(
+      {
+        actor_ids: q.actor_ids,
+        roles: q.roles,
+        waiting_on_you: q.waiting_on_you,
+        unattended: q.unattended,
+        cause: q.cause ?? null,
+        satisfiedBy: catalog.spec(q.id)?.satisfiedBy,
+        decided: q.decided,
+      },
+      { reader: env.reader, actors: env.actors, manages: env.manages, held },
+    ),
   };
-}
-
-/**
- * Of a row's open requirements, those asking for an access code whose every person waits for it,
- * each with who sets it: the people the open task to set it asks (wave 7; engine `heldWords`).
- */
-function heldAsks(
-  open: ListedCase["open_requirements"],
-  definition: ProcessDefinition | undefined,
-  withoutCode: readonly string[],
-): Map<string, { setters: string[] }> {
-  const specOf = (q: (typeof open)[number]) => rowCatalog(definition, q.id, q.spec).spec(q.id);
-  const setters = new Map<string, string[]>();
-  for (const q of open) {
-    const target = specOf(q)?.completedBy?.setAccessCode;
-    if (target) setters.set(target, [...(setters.get(target) ?? []), ...q.actor_ids]);
-  }
-  const out = new Map<string, { setters: string[] }>();
-  for (const q of open) {
-    const people = q.actor_ids;
-    if (!specOf(q)?.requireAccessCode || !people.length) continue;
-    if (!people.every((id) => withoutCode.includes(id))) continue;
-    out.set(q.id, { setters: [...new Set(people.flatMap((id) => setters.get(id) ?? []))] });
-  }
-  return out;
 }
 
 /** A page of case-list rows as the list answers them, each summary named for the caller. */
@@ -419,7 +384,11 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[], a
     ({ process_name, active_stages, open_requirements, overdue, following, ...row }) => {
       const definition = definitions.get(row.process_version_id);
       const order = new Map(definition?.requirements.map((r, n) => [r.id, n]));
-      const held = heldAsks(open_requirements, definition, withoutCode.get(row.id) ?? []);
+      const held = heldAsks(
+        open_requirements,
+        (q) => rowCatalog(definition, q.id, q.spec).spec(q.id),
+        withoutCode.get(row.id) ?? [],
+      );
       const requirements = open_requirements.map((q) =>
         listedRequirement(q, {
           catalog: rowCatalog(definition, q.id, q.spec),

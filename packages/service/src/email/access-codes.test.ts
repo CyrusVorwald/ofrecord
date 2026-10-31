@@ -105,6 +105,14 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
       waiting_on_you: true,
       waiting_on_actor_ids: [h.people.admin.id],
     });
+    // The requirements list words it by the same builder (final review I1).
+    const requirements = await h.run<{
+      items: { case_id: string; requirement_id: string; waiting_on: string | null }[];
+    }>("list-requirements", "admin", { project_id: f.projectId, limit: 200 });
+    expect(
+      requirements.items.find((r) => r.case_id === caseId && r.requirement_id === REPORTS)
+        ?.waiting_on,
+    ).toMatch(/^waiting on you to set the access code Dana Reyes/);
   });
 
   it("makes setting the code a task no decision completes, its email through sign-in to the code", async () => {

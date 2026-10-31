@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { formatAgo } from "@/lib/format";
+import { formatAgo, formatDate, lastDayOf, readerZone } from "@/lib/format";
 import { administers, type Session } from "@/lib/session";
 import { grantList, type Member, memberList, projectList, roleList } from "@/lib/tables";
 
@@ -53,20 +53,6 @@ export const memberGroups = (members: readonly Member[]) =>
     .filter((g) => g.members.length > 0);
 
 /**
- * A day as the reader's own clock shows it, "24 October 2026": a delegation ends at local midnight
- * in the zone its days were named in, which for a colleague is most often the reader's too.
- */
-const localDay = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
-const formatLocalDay = (instant: string): string => localDay.format(new Date(instant));
-
-/** The last day a delegation holds, ending at the next midnight: the instant just before its end. */
-const lastDayOf = (endsAt: string) => new Date(Date.parse(endsAt) - 1).toISOString();
-
-/**
  * A member's standing beyond their group, in words: "Invited 3 days ago" (their latest invitation),
  * "Invitation cancelled" for one removed before they joined, "Away until 24 October 2026", or
  * nothing.
@@ -76,7 +62,8 @@ export function standingOf(member: Member, now = new Date()): string | undefined
     return `Invited ${formatAgo(member.invited_at ?? member.created_at, now)}`;
   if (member.status === "removed" && member.joined_at === null) return "Invitation cancelled";
   if (member.status === "active" && member.away_until)
-    return `Away until ${formatLocalDay(lastDayOf(member.away_until))}`;
+    // Its last day in the zone its days were named in, as the away line says it (final review I7).
+    return `Away until ${formatDate(lastDayOf(member.away_until), member.away_time_zone ?? readerZone())}`;
   return undefined;
 }
 

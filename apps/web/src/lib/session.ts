@@ -72,6 +72,19 @@ const administering = ["org.manage", "org.members.manage", "org.definitions.mana
 const holdsAnywhere = ({ permissions: { organization, projects } }: Session, permission: string) =>
   [organization, ...Object.values(projects)].some((held) => held.includes(permission));
 
+/**
+ * Whether the reader may undo an import (owner, 31 October; final review C14): its importer, or an
+ * administrator of where it lives, the Project or, for an Organization's object, the Organization.
+ */
+export const mayUndoImport = (
+  session: Session,
+  job: { created_by_actor_id: string; project_id: string | null },
+) =>
+  job.created_by_actor_id === session.actor.id ||
+  (job.project_id
+    ? heldIn(session, job.project_id).has("project.manage")
+    : session.permissions.organization.includes("org.manage"));
+
 /** Whether the reader grants roles somewhere: `project.manage` across the Organization or in a Project. */
 export const mayGrant = (session: Session): boolean => holdsAnywhere(session, "project.manage");
 

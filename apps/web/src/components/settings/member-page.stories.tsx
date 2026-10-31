@@ -26,6 +26,7 @@ const riley = {
   joined_at: at,
   last_seen_at: at,
   away_until: null,
+  away_time_zone: null,
   invited_at: null,
 };
 const roles = [

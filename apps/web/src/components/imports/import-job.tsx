@@ -66,10 +66,11 @@ export function ImportJobView({
   object: DataObject;
   importId: string;
 }) {
-  // Read again while it is applied in the background, so it turns applied in place (R2-S4).
+  // Read again while it is applied or undone in the background, so it turns in place (R2-S4, C10).
   const job = useSuspenseQuery({
     ...importOptions(importId),
-    refetchInterval: (query) => (query.state.data?.applying_at ? APPLYING_POLL_MS : false),
+    refetchInterval: (query) =>
+      query.state.data?.applying_at || query.state.data?.undoing_at ? APPLYING_POLL_MS : false,
   }).data;
   const names = { one: object.name, many: object.plural_name };
   const records = { projectSlug: project.slug, objectSlug: object.slug };
@@ -717,9 +718,18 @@ function DoneImport({
             counts={job.counts}
             names={names}
             onUndone={(undone) => queryClient.setQueryData(importOptions(job.id).queryKey, undone)}
+            open={() => document.getElementById(STATUS)?.focus()}
           />
           <p className="text-sm text-muted-foreground md:pt-1.5">{undoUntilSentence(job)}</p>
+          {job.undo_error && (
+            <p className="basis-full text-sm text-destructive">Not undone: {job.undo_error}</p>
+          )}
         </div>
+      ) : job.undoing_at ? (
+        // Undone in the background (eow-c C10): said in its place, which turns undone in place.
+        <p className="text-sm text-muted-foreground">
+          Undoing it. Your Inbox says when it is done.
+        </p>
       ) : (
         <p className="text-sm text-muted-foreground">
           The day to undo it has passed. Change or archive its {names.many.toLowerCase()} one by

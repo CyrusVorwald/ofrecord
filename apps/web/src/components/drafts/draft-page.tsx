@@ -1,11 +1,12 @@
 import type { CaseCommandName, PageDoc } from "@ofrecord/schemas";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { SparklesIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { PageEditor } from "@/components/pages/page-editor";
@@ -50,9 +51,8 @@ type Field = DraftDetail["fields"][number];
  * on says so first and sends only once the reader reviews it again.
  */
 export function DraftPage({ draftId }: { draftId: string }) {
+  // Discarded under its toast's Undo, it reads discarded at once, from the cache (eow-c C8).
   const draft = useSuspenseQuery(draftOptions(draftId)).data;
-  // Discarded under its toast's Undo: shown as discarded until the discard is sent or undone.
-  const { discarding } = useDiscardDraft(draft.id);
   const home = subjectHome(draft);
   const crumbs = [
     { label: "My work", link: <Link to="/work" /> },
@@ -75,9 +75,7 @@ export function DraftPage({ draftId }: { draftId: string }) {
           <p className="text-pretty">{draft.confirmation}</p>
           <DraftedLabel draft={draft} />
         </div>
-        {discarding ? (
-          <Resolved draft={{ ...draft, status: "discarded", discard_reason: null }} />
-        ) : sendable(draft) ? (
+        {sendable(draft) ? (
           <OpenDraft key={draft.amended_input ? "edited" : "proposed"} draft={draft} />
         ) : unsendable(draft) ? (
           <Unsendable draft={draft} />
@@ -146,9 +144,45 @@ function Resolved({ draft }: { draft: DraftDetail }) {
           ? `You discarded this draft: ${draft.discard_reason}`
           : "You discarded this draft.";
   return (
-    <p role="status" className="text-sm">
-      {said}
-    </p>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <p role="status" className="text-sm">
+        {said}
+      </p>
+      {draft.status === "discarded" && <RestoreDiscarded draft={draft} />}
+    </div>
+  );
+}
+
+/**
+ * Restore, the opposite of Discard, while the server holds the discard (`UNDO_HOLD_MS`; eow-c C8),
+ * so a toast dismissed or pushed out is never the only way back (interaction standard FB-1). It
+ * leaves once the window has passed, when the discard stands.
+ */
+function RestoreDiscarded({ draft }: { draft: DraftDetail }) {
+  const left = draft.resolved_at ? Date.parse(draft.resolved_at) + UNDO_HOLD_MS - Date.now() : 0;
+  const [open, setOpen] = useState(left > 0);
+  useEffect(() => {
+    if (left <= 0) return;
+    const timer = setTimeout(() => setOpen(false), left);
+    return () => clearTimeout(timer);
+  }, [left]);
+  const restore = useWrite("restore-draft", {
+    invalidates: [keys.lists("drafts"), keys.draft(draft.id)],
+  });
+  if (!open) return null;
+  return (
+    <>
+      <CommandButton
+        size="sm"
+        variant="outline"
+        touch
+        pending={restore.isPending}
+        onClick={() => restore.mutate({ draft_id: draft.id })}
+      >
+        Restore
+      </CommandButton>
+      {restore.error && <ErrorMessage error={restore.error} />}
+    </>
   );
 }
 
@@ -529,9 +563,9 @@ function Actions({
 }
 
 /**
- * Discard, done at once with Undo in a toast (`useDiscardDraft`): the page reads as discarded
- * meanwhile, and focus goes to its heading; a discard refused once the toast closes, the Draft sent
- * first in another tab, says so here, the page showing the Draft as it now stands.
+ * Discard, done at once with Undo in a toast (`useDiscardDraft`): the page reads as discarded at
+ * once, and focus goes to its heading; a discard refused, the Draft sent first in another tab,
+ * says so here, the page showing the Draft as it now stands.
  */
 function DiscardDraft({ draft, primary }: { draft: DraftDetail; primary: boolean }) {
   const discard = useDiscardDraft(draft.id);

@@ -39,6 +39,7 @@ const member = (n: number, who: { id: string; name: string }) => ({
   joined_at: at,
   last_seen_at: at,
   away_until: null,
+  away_time_zone: null,
 });
 const members = [member(1, people.ada), member(2, people.rowan), member(3, people.sam)];
 

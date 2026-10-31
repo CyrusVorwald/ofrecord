@@ -129,6 +129,8 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   discarded_by_actor_id: null,
   applying_at: null,
   apply_error: null,
+  undoing_at: null,
+  undo_error: null,
   values: [],
   value_totals: [],
   kept: null,

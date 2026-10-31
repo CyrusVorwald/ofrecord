@@ -26,6 +26,7 @@ const member = (n: number, name: string) => ({
   joined_at: at,
   last_seen_at: at,
   away_until: null,
+  away_time_zone: null,
   invited_at: null,
 });
 /** A grant in force: who holds which role where, null for across the organization. */

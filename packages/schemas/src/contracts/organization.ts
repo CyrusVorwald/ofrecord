@@ -65,6 +65,11 @@ export const MemberRow = z
      * someone decides for them (wave 7, SA-6); null otherwise, and where the caller reads none.
      */
     away_until: since(z.string().nullable(), "2026-10-21"),
+    /**
+     * The time zone that last delegation's days were named in, so its day is said in it wherever
+     * it is read (final review I7); null when it named none or they are not away.
+     */
+    away_time_zone: since(z.string().nullable(), "2026-10-21"),
     /** When they were last invited: an invitation sent again or a removed member invited again; null for one never invited. */
     invited_at: since(z.string().nullable(), "2026-10-21"),
   })

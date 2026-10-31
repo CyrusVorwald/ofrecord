@@ -31,6 +31,7 @@ const person = (n: number, who: { id: string; name: string }) => ({
   joined_at: when,
   last_seen_at: when,
   away_until: null,
+  away_time_zone: null,
 });
 const DECIDES = uuid(90);
 /** Rowan decides in Purchasing alone; Sam nowhere, so Sam is not offered. */

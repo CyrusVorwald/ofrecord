@@ -1,9 +1,9 @@
 import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
-import { useInfiniteQuery, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { DownloadIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage, Pending } from "@/components/error-message";
 import { ListGroup, ListRow } from "@/components/list-rows";
@@ -23,12 +23,11 @@ import {
   onWhat,
   whoActed,
 } from "@/lib/audit-log";
-import { useDownload } from "@/lib/files";
 import { formatAgo, formatInstant } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import { watchExport } from "@/lib/package-toast";
 import { mayRun, useSession } from "@/lib/session";
-import { auditEventList, exportList, memberList, useActorNames } from "@/lib/tables";
-import { say } from "@/lib/toasts";
+import { auditEventList, memberList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { AuditViews } from "./audit-views";
 import {
@@ -291,35 +290,26 @@ function EventRow({
  * Export CSV in one press (admin walkthrough 9.3), as Customer.io's and Klaviyo's export: the
  * export is recorded either way and the reader asked for it, so nothing asks again (interaction
  * standard EF-1, FB-4). Its button says Sending until the server has it, as an outside effect's
- * does (FB-2); the toast says it downloads here when ready, and it does while the page stays open,
- * read from the exports list as the Exports page reads it; the email's link still comes.
+ * does (FB-2); then the export is followed in a toast with Download once ready, as every export
+ * the app waits on is (`watchExport`; final review I6), since a browser refuses a download long
+ * after the press; the email's link still comes.
  */
 function useExportCsv(filter: ReturnType<typeof auditFilter>) {
+  const queryClient = useQueryClient();
   const write = useWrite("export-audit-log", { invalidates: [keys.lists("exports")] });
-  const download = useWrite("download-export", { invalidates: [] });
-  const save = useDownload();
-  const [waiting, setWaiting] = useState<string>();
-  const exports = useQuery({ ...exportList, enabled: waiting !== undefined });
-  const ready = exports.data?.items.find((e) => e.id === waiting && e.status === "ready");
-  useEffect(() => {
-    if (!ready) return;
-    setWaiting(undefined);
-    // The one way the app saves a signed link's file (`useDownload`, lib/files.ts), which checks
-    // the link is one the app may open; the link is the download's own write, recorded.
-    save.mutate(() => download.mutateAsync({ export_id: ready.id }));
-  }, [ready, save.mutate, download.mutateAsync]);
   const start = () => {
-    // One export at a time: a second press, or the key, while one is out or awaited does nothing.
-    if (write.isPending || waiting !== undefined) return;
+    // One export at a time: a second press, or the key, while one is on its way does nothing.
+    if (write.isPending) return;
     return write
       .mutateAsync(filter)
-      .then(({ count, export_id }) => {
-        setWaiting(export_id);
-        say(
-          `Building the audit log export of ${count.toLocaleString("en-US")} ${count === 1 ? "event" : "events"}, a ZIP with the CSV. It downloads here when ready, and you are emailed a link.`,
-        );
-      })
+      .then(({ count, export_id }) =>
+        watchExport(
+          queryClient,
+          export_id,
+          `Building the audit log export of ${count.toLocaleString("en-US")} ${count === 1 ? "event" : "events"}, a ZIP with the CSV. You are emailed a link too.`,
+        ),
+      )
       .catch(() => {});
   };
-  return { start, pending: write.isPending, error: write.error ?? download.error ?? save.error };
+  return { start, pending: write.isPending, error: write.error };
 }

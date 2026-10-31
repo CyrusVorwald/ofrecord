@@ -1,4 +1,5 @@
 import type { DelegationRow } from "@ofrecord/schemas";
+import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/limits";
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -6,7 +7,8 @@ import {
   DropdownMenuSeparator,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
-import { awayOf, DELEGATION_UNDO_MS, delegationReads } from "@/lib/delegations";
+import { useSyncExternalStore } from "react";
+import { awayOf, delegationReads } from "@/lib/delegations";
 import { mayDelegate, type Session } from "@/lib/session";
 import { delegationList, useActorNamesLater } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -38,6 +40,30 @@ async function revokeAll(
   }
   return { ended };
 }
+
+/**
+ * Whether an I'm back is on its way (final review C22): held outside the menu, which closes as it
+ * is pressed, so its item reads "Ending…" and refuses a second press until the server has answered,
+ * and no second toast offers a second Undo that would delegate twice.
+ */
+let ending = false;
+const endingListeners = new Set<() => void>();
+const setEnding = (next: boolean) => {
+  ending = next;
+  for (const listener of endingListeners) listener();
+};
+const subscribeEnding = (listener: () => void) => {
+  endingListeners.add(listener);
+  return () => {
+    endingListeners.delete(listener);
+  };
+};
+const useEnding = () =>
+  useSyncExternalStore(
+    subscribeEnding,
+    () => ending,
+    () => false,
+  );
 
 /**
  * The reader's away status (wave 7, SA-6), as Slack's avatar menu says "Pause notifications until":
@@ -72,6 +98,7 @@ export function AwayItems({
   const revoke = useWrite("revoke-delegation", { invalidates });
   const again = useWrite("delegate", { invalidates });
   const againAcross = useWrite("delegate-across-projects", { invalidates });
+  const isEnding = useEnding();
   if (!mayDelegate(session)) return null;
   /** Delegates again, for the rest of its time, what an End now ended: those made together, together. */
   const redelegate = async (ended: DelegationRow[]) => {
@@ -100,14 +127,24 @@ export function AwayItems({
    * those that did.
    */
   const end = async () => {
-    const holding = away?.delegations ?? [];
-    const { ended, refusal } = await revokeAll(holding, (d) =>
-      revoke.mutateAsync({ project_id: d.project_id, delegation_id: d.id }),
-    );
-    const title = refusal
-      ? `${ended.length} of ${holding.length} delegations ended. ${refusal}`
-      : "You are back. Your delegations ended.";
-    say(title, ended.length ? { undo: () => redelegate(ended), deadline: DELEGATION_UNDO_MS } : {});
+    if (ending) return;
+    setEnding(true);
+    // The server holds the delegates' news from its first revoke, so Undo's time counts from the
+    // press, not from the last answer (final review C21).
+    const pressed = Date.now();
+    try {
+      const holding = away?.delegations ?? [];
+      const { ended, refusal } = await revokeAll(holding, (d) =>
+        revoke.mutateAsync({ project_id: d.project_id, delegation_id: d.id }),
+      );
+      const title = refusal
+        ? `${ended.length} of ${holding.length} delegations ended. ${refusal}`
+        : "You are back. Your delegations ended.";
+      const deadline = Math.max(0, UNDO_DEADLINE_MS - (Date.now() - pressed));
+      say(title, ended.length ? { undo: () => redelegate(ended), deadline } : {});
+    } finally {
+      setEnding(false);
+    }
   };
   return (
     <>
@@ -118,13 +155,13 @@ export function AwayItems({
               {away.sentence}
             </DropdownMenuLabel>
             <DropdownMenuItem
-              disabled={offline}
+              disabled={offline || isEnding}
               onClick={() => {
                 onBack();
                 void end();
               }}
             >
-              I'm back
+              {isEnding ? "Ending…" : "I'm back"}
             </DropdownMenuItem>
           </>
         ) : (
