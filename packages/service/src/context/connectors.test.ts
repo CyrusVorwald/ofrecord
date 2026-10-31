@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { searchCoverage } from "@ofrecord/engine";
 import type {
   ContextAccess,
   ContextCandidate,
@@ -590,7 +591,13 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       );
       expect(found.records.find((r) => r.kind === "policy")?.excerpt).toContain("retention review");
       expect(found.coverage.sentence).toBe(
-        "Searched OfRecord as Rowan Reviewer; Outlook, Microsoft Teams, and SharePoint not connected.",
+        searchCoverage({
+          as: "Rowan Reviewer",
+          searched: ["ofrecord"],
+          notConnected: ["outlook", "teams", "sharepoint"],
+          notAllowed: [],
+          failed: [],
+        }),
       );
     });
 
@@ -755,7 +762,13 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       ]);
       expect(found.records).toEqual([]);
       expect(found.coverage.sentence).toBe(
-        "Searched Outlook, Microsoft Teams, and SharePoint as Rowan Reviewer.",
+        searchCoverage({
+          as: "Rowan Reviewer",
+          searched: ["outlook", "teams", "sharepoint"],
+          notConnected: [],
+          notAllowed: [],
+          failed: [],
+        }),
       );
       const after = await h.sql("admin", (tx) =>
         rows<{ n: number }>(tx, sql`SELECT count(*)::int AS n FROM context_items`),
