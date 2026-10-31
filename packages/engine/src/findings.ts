@@ -1,4 +1,4 @@
-import type { Finding } from "@ofrecord/schemas";
+import type { Finding, FindingCode } from "@ofrecord/schemas";
 import {
   appliesWhen,
   capitalize,
@@ -31,7 +31,7 @@ const pointing = (key: "requirementIds" | "milestoneIds", ids: Ids) =>
 /** A finding, pointing at the Requirements and Milestones it names, if any. */
 const finding =
   (level: Finding["level"]) =>
-  (code: string, message: string, requirementIds?: Ids, milestoneIds?: Ids): Finding => ({
+  (code: FindingCode, message: string, requirementIds?: Ids, milestoneIds?: Ids): Finding => ({
     code,
     level,
     message,
@@ -47,7 +47,7 @@ const ok = finding("ok");
 /** A finding factory for a Check: the message `say` writes from the Check's name and `a`. */
 const onCheck =
   (level: Finding["level"]) =>
-  <A extends unknown[]>(code: string, say: (check: string, ...a: A) => string) =>
+  <A extends unknown[]>(code: FindingCode, say: (check: string, ...a: A) => string) =>
   (c: OnCheck, ...a: A): Finding => ({
     ...finding(level)(code, say(c.check.name, ...a), c.requirement?.id),
     checkIds: [c.check.id],
@@ -60,7 +60,7 @@ const okCheck = onCheck("ok");
 /** A blocking finding on a Requirement that asks the people invited for a Party Attribute (2). */
 const onParty =
   <A extends unknown[]>(
-    code: string,
+    code: FindingCode,
     say: (requirement: string, attribute: string, ...a: A) => string,
   ) =>
   (requirement: string, attribute: string, id: string, ...a: A): Finding =>
@@ -86,7 +86,11 @@ const CHECKS_OFF = "Checks are unavailable in this deployment";
 /** The line the Process author reads once while no Check runs, and a run of Checks is refused with. */
 export const CHECKS_UNAVAILABLE = `${CHECKS_OFF}.`;
 
-/** One sentence per finding code (docs/process-definition.md, Verification). Only `message` is shown. */
+/**
+ * One factory per sentence (docs/process-definition.md, Verification); a code may be shared. Only
+ * `message` is shown. A shipped code is never removed from `findingCodes`, since stored reports are
+ * read with it.
+ */
 export const findings = {
   dependencyCycle: (a: string, b: string, ids: string[]) =>
     blocking(
@@ -417,7 +421,7 @@ export const findings = {
   /** A day counted from a fact, a deadline's or an opening day's (2), that is not one date. */
   factType: (of: Counted, requirement: string, attribute: string, id: string, list = false) =>
     blocking(
-      `${of}-fact-type`,
+      of === "opens" ? "opens-fact-type" : "deadline-fact-type",
       `${requirement} counts its ${of === "opens" ? "opening day" : "deadline"} from ${attribute}, which ${list ? "holds several dates" : "is not a date"}.`,
       id,
     ),

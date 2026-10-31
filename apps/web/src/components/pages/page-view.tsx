@@ -45,7 +45,9 @@ const writingWords: Record<Writing["state"], string | null> = {
 type Freezing =
   | { state: "idle" }
   | { state: "freezing" }
-  | { state: "refused"; findings: Finding[] };
+  | { state: "refused"; findings: Refusal[] };
+/** What the reader is told of a refused Freeze: the server's findings, or why it did not answer. */
+type Refusal = Pick<Finding, "message" | "referenceIds">;
 
 /**
  * Freeze (ADR 0016, section 5), never optimistic: unsaved text is saved first, then the head the
@@ -66,7 +68,7 @@ function useFreeze(
     }
     void queryClient.invalidateQueries({ queryKey: keys.page(at.case_id, at.page_id) });
     const message = error instanceof Error ? error.message : "The page could not be frozen.";
-    setFreezing({ state: "refused", findings: [{ code: "failed", level: "blocking", message }] });
+    setFreezing({ state: "refused", findings: [{ message }] });
   };
   const freeze = async () => {
     if (writing.isDirty()) await writing.save();
@@ -260,7 +262,7 @@ function FreezeButton({
 }
 
 /** Why Freeze was refused, each finding at its reference, which the editor marks in the text. */
-function FreezeFindings({ findings }: { findings: Finding[] }) {
+function FreezeFindings({ findings }: { findings: Refusal[] }) {
   return (
     <div
       role="alert"
@@ -269,7 +271,7 @@ function FreezeFindings({ findings }: { findings: Finding[] }) {
       <p className="font-medium">The page was not frozen.</p>
       <ul className="flex flex-col gap-0.5 text-muted-foreground">
         {findings.map((f) => (
-          <li key={`${f.code}-${(f.referenceIds ?? []).join()}`}>{f.message}</li>
+          <li key={`${f.message}-${(f.referenceIds ?? []).join()}`}>{f.message}</li>
         ))}
       </ul>
     </div>

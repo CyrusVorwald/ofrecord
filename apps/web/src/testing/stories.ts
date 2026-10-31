@@ -1177,7 +1177,7 @@ export const purchaseSentences = sentinelSentences(purchaseDefinition) as {
 export const purchaseReport = {
   findings: [
     {
-      code: "mandatory-holds",
+      code: "mandatory-holds" as const,
       level: "ok" as const,
       message: "Sentinel every approved case passes the budget review.",
       requirementIds: ["budget"],

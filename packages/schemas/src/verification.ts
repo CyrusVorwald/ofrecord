@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { findingCodes } from "./lists.ts";
 
 const findingLevels = ["ok", "warning", "blocking"] as const;
 
@@ -8,7 +9,7 @@ const findingLevels = ["ok", "warning", "blocking"] as const;
  */
 export const Finding = z
   .object({
-    code: z.string(),
+    code: z.enum(findingCodes),
     level: z.enum(findingLevels),
     message: z.string(),
     requirementIds: z.array(z.string()).optional(),
