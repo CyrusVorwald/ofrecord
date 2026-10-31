@@ -128,11 +128,17 @@ const KiB = 1024;
  * the case's set-fact dry run as one hook a returned ask's popover shares, the reader's submission
  * line read with the case, the one send key's composition guard, and the one-time secret's close
  * guard. Loading the ask's popover lazily was tried and cost 1 KiB more in the chunk's own glue.
+ * 2026-10-31, eow-f (final review SC-1, SA-3, SC-4, the row standard): about +2 KiB on the two
+ * routes that open an editor at once, measured on main 5f6f63e67 at 610 KiB rounded up, so 610. Of
+ * it, about 1 KiB is each route's name while it loads (`src/lib/route-titles.ts`), which the
+ * router's loading state reads in the entry so a page never loads under the last one's title; the
+ * rest is what the lane adds to every route's shell: New case's remembered Project, Overdue's day,
+ * and the row standard's shared parts.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 609 * KiB,
+  route: 610 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
