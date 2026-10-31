@@ -26,7 +26,7 @@ import { seedContext, seedMeeting } from "./demo-context.ts";
 import { seedDeterminationPage } from "./demo-pages.ts";
 import { renderAuditFilings, seedSubrecipients } from "./demo-subrecipients.ts";
 import { repoRoot } from "./env.ts";
-import { loadProfile, serviceFor } from "./profile.ts";
+import { loadProfile, requireDevProfile, serviceFor } from "./profile.ts";
 import { seedDevelopment } from "./seed.ts";
 
 /**
@@ -525,7 +525,7 @@ if (import.meta.main) {
   // biome-ignore lint/style/noProcessEnv: the script's entry hands its environment to the loader once.
   const env = { ...process.env, OFRECORD_AUDIT_FILINGS_FILE: filings };
   const profile = await loadProfile({ env });
-  if (profile.name !== "dev") throw new Error("The demo data is for the dev profile only.");
+  requireDevProfile(profile);
   const slug = profile.defaultOrganizationSlug;
   if (!slug) throw new Error("The demo needs OFRECORD_ORGANIZATION, the slug to seed.");
   const clock = demoClock();
