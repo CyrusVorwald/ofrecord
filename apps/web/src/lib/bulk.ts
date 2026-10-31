@@ -1,6 +1,6 @@
 import type { OperationName } from "@ofrecord/schemas/operations";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
-import { counted } from "@/lib/format";
+import { counted, grouped } from "@/lib/format";
 import { ApiError, type Input, type Output } from "./api";
 import {
   type Answered,
@@ -289,7 +289,7 @@ export function availability(sorted: Sorted<unknown>, total: number, leaves?: Le
 
 /** An act's count as its label says it: "3 cases", or "1 of 3 cases" when it applies to some. */
 export const ofTotal = (applies: number, total: number, noun: readonly [string, string]) =>
-  `${applies > 0 && applies < total ? `${applies} of ` : ""}${counted(total, noun[0], noun[1])}`;
+  `${applies > 0 && applies < total ? `${grouped(applies)} of ` : ""}${counted(total, noun[0], noun[1])}`;
 
 /**
  * Sorts what a bulk action sent into the rows it changed and those the server refused, each with

@@ -1,5 +1,6 @@
 import type { CaseDetail, Requirement } from "@ofrecord/schemas";
 import { slugOf } from "@ofrecord/schemas/slug";
+import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
@@ -136,11 +137,12 @@ function AddRequirementForm({
               <form.Field name="kind">
                 {(field) => (
                   // Four kinds, each one press, where a list of them took two (final review S13).
-                  <fieldset
+                  <FieldSet
                     aria-describedby={problems.kind ? `${id}-kind-problem` : undefined}
-                    className="flex flex-col gap-1"
+                    data-invalid={problems.kind ? true : undefined}
+                    className="gap-1"
                   >
-                    <legend className="mb-1 text-sm font-medium">Kind</legend>
+                    <FieldLegend variant="label">Kind</FieldLegend>
                     <div className="flex flex-wrap gap-x-4">
                       {kinds.map((k) => (
                         <RadioChoice
@@ -158,7 +160,7 @@ function AddRequirementForm({
                         {problems.kind}
                       </p>
                     )}
-                  </fieldset>
+                  </FieldSet>
                 )}
               </form.Field>
               <form.Field name="role">

@@ -103,7 +103,7 @@ export function ConditionEditor({
       else onApply(condition);
     },
   });
-  const { op, value } = useStore(editor.store, (state) => state.values);
+  const op = useStore(editor.store, (state) => state.values.op);
   const [problem, setProblem] = useState<string>();
   const id = useId();
   const own = useRef<HTMLFormElement>(null);
@@ -124,23 +124,31 @@ export function ConditionEditor({
       className="flex w-72 flex-col gap-3 p-1"
     >
       <p className="text-sm font-medium">{field.name}</p>
-      <OperatorSelect
-        field={field}
-        op={op}
-        onChange={(next) => {
-          editor.setFieldValue("op", next);
-          setProblem(undefined);
-        }}
-      />
+      <editor.Field name="op">
+        {(bound) => (
+          <OperatorSelect
+            field={field}
+            op={bound.state.value}
+            onChange={(next) => {
+              bound.handleChange(next);
+              setProblem(undefined);
+            }}
+          />
+        )}
+      </editor.Field>
       {!valuelessOperators.includes(op) && (
-        <ValueInput
-          id={id}
-          field={field}
-          op={op}
-          value={value}
-          onChange={(next) => editor.setFieldValue("value", next)}
-          counts={counts}
-        />
+        <editor.Field name="value">
+          {(bound) => (
+            <ValueInput
+              id={id}
+              field={field}
+              op={op}
+              value={bound.state.value}
+              onChange={bound.handleChange}
+              counts={counts}
+            />
+          )}
+        </editor.Field>
       )}
       {problem && (
         <p role="alert" className="text-sm text-destructive">
