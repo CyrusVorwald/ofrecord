@@ -7,7 +7,6 @@ import { requestProjectPackages } from "../audit-package/index.ts";
 import { signedFile } from "../documents/files.ts";
 import { databaseCode, notFound, refused } from "../errors.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
-import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
@@ -149,17 +148,12 @@ async function stillHolds(
   return seen?.n === ids.length;
 }
 
-/** Whether the caller still holds what each project an organization export packaged needs. */
-async function holdsItsPackages(ctx: OperationContext, exportId: string) {
-  // Read as the System: a project the caller no longer reads hides its packages from them.
-  const projects = await asSystem(ctx.tx, ctx.session, (tx) =>
-    rows<{ project_id: string }>(
-      tx,
-      sql`SELECT DISTINCT project_id FROM audit_packages WHERE export_id = ${exportId} AND status = 'ready'`,
-    ),
-  );
-  return projects.every((p) => holdsPackages(ctx.permissions, p.project_id));
-}
+/**
+ * Whether the caller still holds what each project an organization export's file holds packages of
+ * needs: those its build kept (`read_scope`), not those it left out (eow-c review 3).
+ */
+const holdsItsPackages = (ctx: OperationContext, scope: ReadScope | null) =>
+  (scope?.project_ids ?? []).every((id) => holdsPackages(ctx.permissions, id));
 
 /** What a requester who no longer reads what their export holds is told. */
 const NO_LONGER_READ =
@@ -204,7 +198,7 @@ const downloadExport = implement(contracts.downloadExport, {
     if (!still)
       throw notFound(isListExport(row.kind) ? NO_LONGER_READ : "That export was not found.");
     // An organization export's packages leave with it: their projects are read again (eow-c C17).
-    if (row.kind === "organization" && !(await holdsItsPackages(ctx, input.export_id)))
+    if (row.kind === "organization" && !holdsItsPackages(ctx, row.read_scope))
       throw notFound(NO_LONGER_READ);
     if (row.status !== "ready" || !row.file_id)
       throw refused({

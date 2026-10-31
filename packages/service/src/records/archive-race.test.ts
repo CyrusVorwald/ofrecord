@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
+import { lockTx } from "../sql.ts";
 import {
   createHarness,
   failure,
@@ -18,6 +19,7 @@ interface Job {
   columns: { attribute: string | null }[];
   rows: { record_id: string | null }[];
   kept: { records: number } | null;
+  status: string;
 }
 
 /**
@@ -116,31 +118,33 @@ describe.skipIf(!hasDatabase())("an import's Undo against a reference to what it
   });
 
   /**
-   * Holds the Record as the Undo does, `FOR UPDATE`, starts `writer`, waits until it waits on that
-   * lock, then archives the Record as the Undo does and commits; answers the writer's refusal.
+   * Runs the import's real Undo and holds it at its end, once it holds its Records: the Undo writes
+   * its events last, under the Organization's events lock, which this holds meanwhile. Starts
+   * `writer`, waits until it waits on the Undo's lock, then lets the Undo commit; answers the
+   * writer's refusal.
    */
-  async function afterUndo(recordId: string, writer: () => Promise<unknown>) {
+  async function afterUndo(job: Job, writer: () => Promise<unknown>) {
     const held = Promise.withResolvers<void>();
     const go = Promise.withResolvers<void>();
-    const undo = h.inContext("admin", async (ctx) => {
-      await ctx.tx.execute(sql`SELECT id FROM records WHERE id = ${recordId} FOR UPDATE`);
+    const events = h.inContext("admin", async (ctx) => {
+      await lockTx(ctx.tx, "events", h.organization.organizationId);
       held.resolve();
       await go.promise;
-      await ctx.tx.execute(
-        sql`UPDATE records SET archived_at = ${ctx.now}, updated_at = ${ctx.now} WHERE id = ${recordId}`,
-      );
     });
     await held.promise;
-    const writing = failure(writer());
+    const undo = h.run<Job>("undo-import", "admin", { import_id: job.id });
     await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+    const writing = failure(writer());
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`, 2);
     go.resolve();
-    await undo;
+    await events;
+    expect((await undo).kept?.records).toBe(0);
     return writing;
   }
 
   it("refuses a reference that waited on the Undo, as a reference to no record", async () => {
-    const { recordId } = await imported("Made 2");
-    const refused = await afterUndo(recordId, () =>
+    const { job, recordId } = await imported("Made 2");
+    const refused = await afterUndo(job, () =>
       h.run("update-record", "admin", {
         record_id: otherId,
         values: { parent: { record_id: recordId } },
@@ -153,8 +157,8 @@ describe.skipIf(!hasDatabase())("an import's Undo against a reference to what it
   });
 
   it("refuses the same in a change of several records", async () => {
-    const { recordId } = await imported("Made 3");
-    const refused = await afterUndo(recordId, () =>
+    const { job, recordId } = await imported("Made 3");
+    const refused = await afterUndo(job, () =>
       h.run("update-records", "admin", {
         records: [{ record_id: otherId, values: { parent: { record_id: recordId } } }],
       }),
@@ -163,18 +167,107 @@ describe.skipIf(!hasDatabase())("an import's Undo against a reference to what it
   });
 
   it("refuses a comment that waited on the Undo, the Record not found", async () => {
-    const { recordId } = await imported("Made 4");
-    const refused = await afterUndo(recordId, () =>
+    const { job, recordId } = await imported("Made 4");
+    const refused = await afterUndo(job, () =>
       h.run("create-comment", "admin", { record_id: recordId, body: "Checked." }),
     );
     expect(refused).toMatchObject({ code: "not_found" });
   });
 
   it("refuses a change to the Record itself that waited on the Undo", async () => {
-    const { recordId } = await imported("Made 5");
-    const refused = await afterUndo(recordId, () =>
+    const { job, recordId } = await imported("Made 5");
+    const refused = await afterUndo(job, () =>
       h.run("update-record", "admin", { record_id: recordId, values: { name: "Late" } }),
     );
     expect(refused).toMatchObject({ code: "not_found" });
+  });
+
+  // eow-c review M2: the Undo locks every Record it touches in one statement, in id order, as a
+  // bulk edit does; a newer Record it made and an older one it updated, locked made-first, would
+  // deadlock against a bulk edit holding the older one and wanting the newer.
+  it("locks what it made and what it updated in id order, so a bulk edit holding the older one finishes first", async () => {
+    const older = (
+      await h.run<{ id: string }>("create-record", "admin", {
+        object_id: objectId,
+        values: { name: "Older" },
+      })
+    ).id;
+    h.clock.advance(1000);
+    const draft = await h.run<Job>("create-import", "admin", {
+      object_id: objectId,
+      file_name: "both.csv",
+      text: `Record ID,Name\n${older},Older renamed\n,Newer`,
+    });
+    const job = await h.run<Job>("map-import", "admin", {
+      import_id: draft.id,
+      mapping: draft.columns.map((c) => c.attribute),
+      on_match: "update",
+    });
+    const applied = await h.run<Job>("apply-import", "admin", {
+      import_id: job.id,
+      expected: job.counts,
+      plan_version: job.plan_version,
+    });
+    h.clock.advance(1000);
+    const newer = applied.rows.find((r) => r.record_id !== older)?.record_id as string;
+    expect(newer > older).toBe(true);
+    const holding = Promise.withResolvers<void>();
+    const next = Promise.withResolvers<void>();
+    // A bulk edit's locks, taken as `update-records` takes them, in id order, one at a time.
+    const bulk = h.inContext("admin", async (ctx) => {
+      await ctx.tx.execute(sql`SELECT id FROM records WHERE id = ${older} FOR UPDATE`);
+      holding.resolve();
+      await next.promise;
+      await ctx.tx.execute(sql`SELECT id FROM records WHERE id = ${newer} FOR UPDATE`);
+    });
+    await holding.promise;
+    const undo = h.run<Job>("undo-import", "admin", { import_id: applied.id });
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+    next.resolve();
+    await bulk;
+    expect((await undo).status).toBe("undone");
+  });
+
+  // eow-c review 4: another import's apply reads the records it updates unlocked in its plan; one
+  // the Undo archived while it waited for the lock refuses the apply, which writes nothing to it.
+  it("refuses an import's apply that waited on the Undo of the record it updates", async () => {
+    const { job, recordId } = await imported("Made 6");
+    const draft = await h.run<Job>("create-import", "admin", {
+      object_id: objectId,
+      file_name: "update.csv",
+      text: `Record ID,Name\n${recordId},Renamed`,
+    });
+    const update = await h.run<Job>("map-import", "admin", {
+      import_id: draft.id,
+      mapping: draft.columns.map((c) => c.attribute),
+      on_match: "update",
+    });
+    expect(update.counts.update).toBe(1);
+    const refused = await afterUndo(job, () =>
+      h.run("apply-import", "admin", {
+        import_id: update.id,
+        expected: update.counts,
+        plan_version: update.plan_version,
+      }),
+    );
+    expect(refused).toMatchObject({
+      code: "conflict",
+      message:
+        "A record this import updates was archived since the preview. Look over the plan and import again.",
+    });
+  });
+
+  // eow-c review 5: only the import making a Record names it, so no write marks a Record as an
+  // applied import's for its Undo to archive.
+  it("refuses a record made by any other write that names an import", async () => {
+    const { job } = await imported("Made 7");
+    await expect(
+      h.sql("admin", (tx) =>
+        tx.execute(
+          sql`INSERT INTO records (id, organization_id, project_id, object_id, import_id, created_by_actor_id)
+              VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${h.organization.projectId}, ${objectId}, ${job.id}, ${h.people.admin.id})`,
+        ),
+      ),
+    ).rejects.toThrow();
   });
 });

@@ -221,11 +221,13 @@ export const countDiscard = defineJobKind({
     await worker.actingAs(
       { id: owner.id, kind: owner.kind, displayName: owner.display_name },
       async (ctx) => {
-        const row = await one<{ status: string }>(
+        const row = await one<{ status: string; resolved_at: Date | null }>(
           ctx.tx,
-          sql`SELECT status FROM drafts WHERE id = ${job.payload.draft_id} FOR UPDATE`,
+          sql`SELECT status, resolved_at FROM drafts WHERE id = ${job.payload.draft_id} FOR UPDATE`,
         );
-        if (row?.status === "discarded")
+        // Its own discard only: one undone and made again has a later job of its own (review 1).
+        const same = row?.resolved_at?.toISOString() === job.payload.at;
+        if (row?.status === "discarded" && same)
           await recordOutcome(ctx.tx, job.payload.draft_id, owner.id);
       },
     );

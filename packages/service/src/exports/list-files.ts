@@ -4,7 +4,7 @@ import {
   type CsvValue,
   csvHead,
   csvLines,
-  MULTI_VALUE_SEPARATOR,
+  joinValues,
 } from "@ofrecord/schemas/csv";
 import { slugOf } from "@ofrecord/schemas/slug";
 import { sql } from "drizzle-orm";
@@ -94,27 +94,23 @@ function cellsOf(a: Column, text: (value: unknown) => string) {
     return {
       headers: [a.name],
       cells: (v: unknown[]): CsvValue[] => [
-        v.map((d) => String(d).slice(0, 10)).join(`${MULTI_VALUE_SEPARATOR} `) || null,
+        joinValues(v.map((d) => String(d).slice(0, 10))) || null,
       ],
     };
   if (a.type === "timestamp")
     return {
       headers: [a.name],
-      cells: (v: unknown[]): CsvValue[] => [
-        v.map((d) => iso(String(d))).join(`${MULTI_VALUE_SEPARATOR} `) || null,
-      ],
+      cells: (v: unknown[]): CsvValue[] => [joinValues(v.map((d) => iso(String(d)) ?? "")) || null],
     };
-  // Several values joined by the mark an import splits them at, so the file imports back (C9).
+  // Several values joined by the mark an import splits them at, a value holding it quoted, so the
+  // file imports back (C9; eow-c review).
   return {
     headers: [a.name],
     cells: (v: unknown[]): CsvValue[] => [
       v.length === 0
         ? null
         : a.is_multi_value || a.type === "multi_select"
-          ? v
-              .map((e) => text(e))
-              .filter(Boolean)
-              .join(`${MULTI_VALUE_SEPARATOR} `)
+          ? joinValues(v.map((e) => text(e)).filter(Boolean))
           : text(v[0]),
     ],
   };

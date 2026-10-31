@@ -507,6 +507,18 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
         row.kind === "organization"
           ? `everything ${read.organization.name} holds`
           : `the audit log of ${read.organization.name}`,
+      // The projects whose packages it holds, which its download reads again (eow-c review 3).
+      ...(row.kind === "organization"
+        ? {
+            scope: {
+              project_ids: [
+                ...new Set(
+                  read.packages.filter((p) => p.status === "ready").map((p) => p.project_id),
+                ),
+              ].sort(),
+            },
+          }
+        : {}),
     }),
   );
 }

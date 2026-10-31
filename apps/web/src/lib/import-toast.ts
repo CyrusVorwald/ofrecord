@@ -1,4 +1,5 @@
 import { type Query, type QueryClient, QueryObserver } from "@tanstack/react-query";
+import { ApiError } from "./api";
 import { countOf, type ImportJob, importOptions } from "./imports";
 import { keys } from "./keys";
 import { sayWhile } from "./toasts";
@@ -7,6 +8,10 @@ import { sayWhile } from "./toasts";
 const POLL_MS = 3_000;
 /** How long the toast follows it before it says where its result will be, and stops. */
 const GIVE_UP_MS = 30 * 60_000;
+
+/** A read the server refused, never one that failed on the way: a 4xx answer. */
+const refused = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.status < 500;
 
 /** What runs in the background: an import's apply, or its Undo (eow-c C10). */
 type Run = "apply" | "undo";
@@ -47,16 +52,18 @@ export function followImport(
   );
   const observer = new QueryObserver<ImportJob>(queryClient, {
     ...importOptions(job.id),
+    // A blip is read again; a read the server refuses is not (eow-c review 8).
     refetchInterval: (query: Query<ImportJob>) =>
-      query.state.error || !query.state.data || !running(query.state.data, run) ? false : POLL_MS,
+      refused(query.state.error) || (query.state.data && !running(query.state.data, run))
+        ? false
+        : POLL_MS,
   } as never);
   const unsubscribe = observer.subscribe(({ data, error }) => {
-    if (error) {
+    // Refused, as when the reader lost access meanwhile: said in the server's words, with no way
+    // to a page they cannot read; a transient failure waits for the next read.
+    if (refused(error)) {
       stop();
-      toast.update("The import could not be read. Your Inbox says when it is done.", {
-        label: "Open",
-        run: open,
-      });
+      toast.update(error.message);
       return;
     }
     if (!data || running(data, run)) return;

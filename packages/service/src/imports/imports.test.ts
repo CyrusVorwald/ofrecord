@@ -4,6 +4,7 @@ import { isServiceError, type ServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { asOwner, createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
+import { statementsOf } from "../testing/statements.ts";
 
 interface Job {
   plan_version: number;
@@ -443,6 +444,27 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     expect((refused as ServiceError).message).toBe(
       `${h.people.admin.displayName} changed Spend since. This would replace their change.`,
     );
+  });
+
+  // eow-c review 9 (final review C10, owner 30 October): an Undo judges and writes set-based, so
+  // putting back the values of 12 records takes the statements putting back 2 take.
+  it("undoes 12 records in as many statements as 2", async () => {
+    const undoStatements = async (n: number, tag: string) => {
+      // Tax id is unique, so each value put back is judged against every other record's.
+      const line = (i: number, tax: string) => `${tag}${i},${tag}-${i},${tax}-${tag}-${i}`;
+      const file = (tax: string) =>
+        ["Name,Code,Tax id", ...Array.from({ length: n }, (_, i) => line(i, tax))].join("\n");
+      const made = await apply(await start(file("T"), "admin"), "admin");
+      const changed = await apply(await start(file("U"), "admin"), "admin");
+      expect(changed.counts.update).toBe(n);
+      expect(made.counts.create).toBe(n);
+      return statementsOf(h, async () => {
+        await h.run("undo-import", "admin", { import_id: changed.id, confirm: true });
+      });
+    };
+    const two = await undoStatements(2, "Pair");
+    const twelve = await undoStatements(12, "Dozen");
+    expect(twelve).toBe(two);
   });
 
   it("refuses an Undo once its day has passed", async () => {

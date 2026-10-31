@@ -538,6 +538,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
         options: [
           { id: "roads", label: "Roads" },
           { id: "parks", label: "Parks" },
+          { id: "both", label: "North; South" },
         ],
       },
     });
@@ -546,7 +547,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       values: {
         name: "Ring road",
         owner: { actor_id: h.people.reviewer.id },
-        areas: [{ option_id: "roads" }, { option_id: "parks" }],
+        areas: [{ option_id: "roads" }, { option_id: "parks" }, { option_id: "both" }],
       },
     });
     const made = fileFrom(
@@ -557,7 +558,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     );
     expect(cells(made.csv)[1]?.slice(2, 4)).toEqual([
       h.people.reviewer.displayName,
-      "Roads; Parks",
+      'Roads;Parks;"North; South"',
     ]);
     const job = await h.run<{
       counts: Record<string, number>;

@@ -27,6 +27,7 @@ import { type CasesSearch, caseQuery, type ListDisplay, listInput } from "./case
 import type { Reading } from "./display";
 import { keys } from "./keys";
 import { useProcessDefinitions } from "./query-fields";
+import { saveText } from "./save-file";
 
 // Insights on a list (docs/client-architecture.md, Insights; wave 6): the list's own filter is the
 // data set, as Linear's Insights reads the view it opens on, and the reading is the measure, slice,
@@ -443,3 +444,10 @@ export function searchCondition(q: string | undefined): QueryFilter | undefined 
     ? { field: "number", op: "is", value: Number(text) }
     : { field: "title", op: "contains", value: text };
 }
+
+/**
+ * Hands the reader the answer as a file (`csvOf`), whose one byte-order mark the writer puts first,
+ * so a spreadsheet reads it as UTF-8 (final review I5; eow-c review 2: no second mark).
+ */
+export const saveInsightCsv = (name: string, insight: Insight): void =>
+  saveText(name, csvOf(insight));

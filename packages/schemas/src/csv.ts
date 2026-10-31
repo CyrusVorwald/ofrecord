@@ -17,6 +17,51 @@ export const CSV_BOM = String.fromCharCode(0xfeff);
 export const MULTI_VALUE_SEPARATOR = ";";
 
 /**
+ * Several values as one cell's text, separated by `MULTI_VALUE_SEPARATOR`: a value that holds the
+ * mark, a quote, or space at either end is quoted, its quotes doubled, as Airtable and Notion
+ * quote a choice that holds their comma, so `splitValues` reads every value back as it was (eow-c
+ * review). Values with none of those are written bare, so a plain list reads `Roads;Parks`.
+ */
+export function joinValues(values: readonly string[]): string {
+  return values
+    .map((v) => (/[;"]|^\s|\s$/.test(v) ? `"${v.replaceAll('"', '""')}"` : v))
+    .join(MULTI_VALUE_SEPARATOR);
+}
+
+/**
+ * The values `joinValues` wrote, or a person typed, in one cell: split at the mark outside quotes,
+ * a quoted value as written, its doubled quotes single, and any other trimmed; empty ones dropped.
+ */
+export function splitValues(cell: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i <= cell.length) {
+    while (cell[i] === " " || cell[i] === "\t") i++;
+    if (cell[i] === '"') {
+      let value = "";
+      i++;
+      while (i < cell.length) {
+        if (cell[i] === '"' && cell[i + 1] === '"') {
+          value += '"';
+          i += 2;
+        } else if (cell[i] === '"') {
+          i++;
+          break;
+        } else value += cell[i++];
+      }
+      const end = cell.indexOf(MULTI_VALUE_SEPARATOR, i);
+      out.push(value + (end === -1 ? cell.slice(i) : cell.slice(i, end)).trimEnd());
+      i = end === -1 ? cell.length + 1 : end + 1;
+    } else {
+      const end = cell.indexOf(MULTI_VALUE_SEPARATOR, i);
+      out.push((end === -1 ? cell.slice(i) : cell.slice(i, end)).trim());
+      i = end === -1 ? cell.length + 1 : end + 1;
+    }
+  }
+  return out.filter((v) => v !== "");
+}
+
+/**
  * Text a spreadsheet would run: a first character that starts a formula, with its full-width forms,
  * or the same after apostrophes, so that a value already led by one keeps it and stripping one
  * apostrophe (`unguarded`, the import's) gives back exactly the value written (review S3).
@@ -41,7 +86,7 @@ export function csvCell(value: CsvValue): string {
     return String(value);
   }
   if (typeof value === "string") return text(value);
-  return text(value.join(MULTI_VALUE_SEPARATOR));
+  return text(joinValues(value));
 }
 
 /** One column of a CSV file: its header and how a row's cell is read. */

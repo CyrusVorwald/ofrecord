@@ -74,7 +74,8 @@ function countsMoved(before: Counts, now: Counts): string {
  * Attributes it may write (`lockedUniqueness`, `FOR KEY SHARE`), so an `update-attribute`
  * meanwhile waits for it and never deadlocks against it (eow-b review R2-S1); then the Records
  * `ids` names, in one order, `FOR NO KEY UPDATE`, as an `UPDATE` itself takes, so a comment, a
- * case or a draft that only names one of them waits for no import (records-lists R3-S3).
+ * case or a draft that only names one of them waits for no import (records-lists R3-S3), each read
+ * again under its lock, so one archived meanwhile refuses the apply.
  */
 async function lockForWrite(
   ctx: OperationContext,
@@ -85,17 +86,29 @@ async function lockForWrite(
     ctx.tx,
     attributes.map((a) => a.id),
   );
-  if (ids.length)
-    await ctx.tx.execute(
-      sql`SELECT id FROM records WHERE id = ANY(${uuidArray([...new Set(ids)])}) ORDER BY id FOR NO KEY UPDATE`,
+  if (!ids.length) return;
+  const held = await rows<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM records WHERE id = ANY(${uuidArray([...new Set(ids)])}) AND archived_at IS NULL
+         ORDER BY id FOR NO KEY UPDATE`,
+  );
+  // The plan read the Records it updates unlocked: one another import's Undo archived since is
+  // gone, so the apply is refused as a plan that moved, never writing to it (eow-c review 4).
+  if (held.length < new Set(ids).size)
+    throw new ServiceError(
+      "conflict",
+      "A record this import updates was archived since the preview. Look over the plan and import again.",
     );
 }
 
 /**
- * An Undo's locks, in the order `lockForWrite` takes them, but the Records the import created are
- * locked `FOR UPDATE` (wave 7, eow-c C1): the one row lock that conflicts with the `FOR KEY SHARE`
- * a reference, a case's start or a comment takes on the Record it names, so none of them commits
- * against a Record this Undo archives, and one that committed first keeps it.
+ * An Undo's locks, in the order every writer of values takes them (eow-c C1; review M2): first the
+ * uniqueness of the Attributes it may write, then every Record it touches in one statement, in id
+ * order as a bulk edit and an import's apply lock theirs, so none of them deadlocks against it.
+ * All `FOR UPDATE`: the one row lock that conflicts with the `FOR KEY SHARE` a reference, a case's
+ * start or a comment takes on a Record it names, so none of them commits against a Record this
+ * Undo archives, and one that committed first keeps it. A Record it only puts values back on is
+ * held as firmly, for the moments the Undo runs.
  */
 async function lockForUndo(
   ctx: OperationContext,
@@ -107,13 +120,10 @@ async function lockForUndo(
     ctx.tx,
     attributes.map((a) => a.id),
   );
-  if (created.length)
+  const ids = [...new Set([...created, ...updated])];
+  if (ids.length)
     await ctx.tx.execute(
-      sql`SELECT id FROM records WHERE id = ANY(${uuidArray([...new Set(created)])}) ORDER BY id FOR UPDATE`,
-    );
-  if (updated.length)
-    await ctx.tx.execute(
-      sql`SELECT id FROM records WHERE id = ANY(${uuidArray([...new Set(updated)])}) ORDER BY id FOR NO KEY UPDATE`,
+      sql`SELECT id FROM records WHERE id = ANY(${uuidArray(ids)}) ORDER BY id FOR UPDATE`,
     );
 }
 
@@ -370,6 +380,7 @@ export const applyImport = implement(contracts.applyImport, {
         actor_id: ctx.actor.id,
         plan_version: input.plan_version,
         expected: input.expected,
+        at: ctx.now.toISOString(),
         // Planned in the job at the version Import was pressed at (R3-N7).
         ...(ctx.apiVersion ? { api_version: ctx.apiVersion } : {}),
       });
@@ -428,8 +439,10 @@ export const applyInBackground = defineJobKind({
     expected: z.object({ create: z.int(), update: z.int(), skip: z.int() }),
     /** The version Import was pressed at, which the job plans and checks values at (R3-N7). */
     api_version: z.string().optional(),
+    /** When Import was pressed: each press its own job, so one pressed again after a refusal runs. */
+    at: z.string(),
   }),
-  key: (p) => `apply-import:${p.import_id}`,
+  key: (p) => `apply-import:${p.import_id}:${p.at}`,
   maxAttempts: 3,
   leaseSeconds: 600,
   timeoutSeconds: 1800,
@@ -964,6 +977,7 @@ export const undoImport = implement(contracts.undoImport, {
       await undoInBackground.enqueue(ctx.tx, scopeOf(ctx), {
         import_id: job.id,
         actor_id: ctx.actor.id,
+        at: ctx.now.toISOString(),
         ...(ctx.apiVersion ? { api_version: ctx.apiVersion } : {}),
       });
       return jobOut(ctx, await loadJob(ctx, job.id), attributes);
@@ -1004,8 +1018,10 @@ export const undoInBackground = defineJobKind({
     import_id: z.string(),
     actor_id: z.string(),
     api_version: z.string().optional(),
+    /** When Undo was pressed: each press its own job, so one pressed again after a refusal runs. */
+    at: z.string(),
   }),
-  key: (p) => `undo-import:${p.import_id}`,
+  key: (p) => `undo-import:${p.import_id}:${p.at}`,
   maxAttempts: 3,
   leaseSeconds: 600,
   timeoutSeconds: 1800,
@@ -1030,6 +1046,8 @@ export const undoInBackground = defineJobKind({
             if (!row.undoing_at) return null;
             const attributes = await writable(ctx, row.object_id, row.project_id);
             requireUndoer(ctx, row);
+            // Its day is read again: one that passed while the job waited closes it (review nit).
+            requireUndoable({ ...row, undoing_at: null }, ctx.clock.now());
             const { archived, kept } = await undoApplied(ctx, row, attributes);
             const putBack = Object.values((row.outcome as Outcome).before).reduce(
               (n, b) => n + Object.keys(b).length,

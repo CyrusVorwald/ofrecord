@@ -24774,8 +24774,15 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "eow-c (final review): restore-draft; an import's undoing_at and undo_error, and project_id and undoing_at on its summary; a member's away_time_zone",
-      "date": "2026-10-31"
+      "allowed_breaking": {
+        "changes": [
+          "request-property-max-properties-set",
+          "request-property-max-properties-set"
+        ],
+        "reason": "; update-records' values and expected bounded at 1,000 names, as update-record's, in 2026-10-21, which is not released"
+      },
+      "date": "2026-10-31",
+      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted; records-lists part 4 rebased onto main 6e1ba34cb: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out; after the spot checks: an import's defaults_left_out and too_large, and apply-import's import-too-large; records-lists part 5: update-records, the records list's updated order, and search-records across every open project with its total; after review: update-records answers each record's previous values and changed keys; after the re-check: a refusal's refused_records; eow-c (final review): restore-draft; an import's undoing_at and undo_error, and project_id and undoing_at on its summary; a member's away_time_zone"
     }
   },
   "openapi": "3.1.0",

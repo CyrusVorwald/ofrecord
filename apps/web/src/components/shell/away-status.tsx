@@ -11,7 +11,7 @@ import { useSyncExternalStore } from "react";
 import { awayOf, delegationReads } from "@/lib/delegations";
 import { mayDelegate, type Session } from "@/lib/session";
 import { delegationList, useActorNamesLater } from "@/lib/tables";
-import { say } from "@/lib/toasts";
+import { say, sayWhile } from "@/lib/toasts";
 import { useWrite } from "@/lib/writes";
 
 const invalidates = delegationReads;
@@ -129,6 +129,9 @@ export function AwayItems({
   const end = async () => {
     if (ending) return;
     setEnding(true);
+    // The menu has closed with the press, so its pending state is said where the reader looks,
+    // until the server answers (FB-2; eow-c review 7).
+    const sending = sayWhile("Ending your delegations…");
     // The server holds the delegates' news from its first revoke, so Undo's time counts from the
     // press, not from the last answer (final review C21).
     const pressed = Date.now();
@@ -143,6 +146,7 @@ export function AwayItems({
       const deadline = Math.max(0, UNDO_DEADLINE_MS - (Date.now() - pressed));
       say(title, ended.length ? { undo: () => redelegate(ended), deadline } : {});
     } finally {
+      sending.close();
       setEnding(false);
     }
   };

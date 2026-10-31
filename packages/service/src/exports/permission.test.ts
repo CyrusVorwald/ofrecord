@@ -330,6 +330,21 @@ describe.skipIf(!hasDatabase())("the project.export permission", () => {
         ),
       );
       expect(built?.left_out.map((l) => l.what)).toContain(left);
+      // What it left out is not held against its download (eow-c review 3).
+      expect(await h.run("download-export", "reviewer", { export_id: asked.id })).toHaveProperty(
+        "download_url",
+      );
+      // Built with the project's packages, then the export taken away: the download is refused.
+      await reviewerExports(true);
+      await exportRole("admin", packager, true);
+      h.clock.advance(61_000);
+      const again = await h.run<{ id: string }>("export-organization", "reviewer", {});
+      await h.drain();
+      await exportRole("admin", packager, false);
+      await reviewerExports(false);
+      await expect(h.run("download-export", "reviewer", { export_id: again.id })).rejects.toSatisfy(
+        noLongerYours,
+      );
     } finally {
       await reviewerExports(true);
     }

@@ -524,6 +524,32 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       );
     });
 
+    // eow-c review nits: a background Undo reads its day again when it runs, and one refused is
+    // set aside with why, so a later press makes a job of its own.
+    it("refuses a background Undo whose day passed before it ran, and lets Undo be pressed again", async () => {
+      const job = await start(big("Late"));
+      await h.run("apply-import", "admin", {
+        import_id: job.id,
+        expected: job.counts,
+        plan_version: job.plan_version,
+      });
+      await h.drain();
+      const asked = await h.run<Job & { undoing_at: string | null }>("undo-import", "admin", {
+        import_id: job.id,
+        confirm: true,
+      });
+      expect(asked.undoing_at).not.toBeNull();
+      h.clock.advance(24 * 60 * 60_000);
+      await h.drain();
+      const late = await h.run<Job & { undoing_at: string | null; undo_error: string | null }>(
+        "get-import",
+        "admin",
+        { import_id: job.id },
+      );
+      expect(late).toMatchObject({ status: "applied", undoing_at: null });
+      expect(late.undo_error).toMatch(/The day to undo this import has passed/);
+    });
+
     it("refuses an import past the values one transaction writes, saying how to split it (R3-S1)", async () => {
       const object = await h.run<{ id: string }>("create-object", "admin", {
         project_id: h.organization.projectId,
