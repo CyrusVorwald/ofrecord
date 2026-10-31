@@ -15,7 +15,7 @@ describe("how a return's asks read", () => {
     expect(askText({ field: "Is the vendor new?", filled: false })).toBe(
       "Answer: Is the vendor new?",
     );
-    expect(askText({ field: "Vendor name." })).toBe("Change Vendor name.");
+    expect(askText({ field: "Vendor name.", filled: true })).toBe("Change Vendor name.");
     expect(askText({ field: "Tax ID.", filled: false })).toBe("Fill in Tax ID.");
     expect(askText({ check: "Vendor on quote", advice: "Name the vendor on the quote." })).toBe(
       "Name the vendor on the quote.",
