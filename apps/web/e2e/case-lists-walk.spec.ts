@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
+import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { boxOf, expectInPlace, expectStill } from "./support/stability.ts";
 
@@ -273,17 +274,18 @@ test("a colleague's private View, by its link, shows its filters and says so, ne
   expect((await view.remove()).ok()).toBe(true);
 });
 
-/** Creates a View of `person`'s, private unless shared, named for the run; answers its id. */
+/** Creates a View of `person`'s in `slug`, private unless shared, named for the run; answers its id. */
 async function makeView(
   ctx: import("@playwright/test").APIRequestContext,
   name: string,
   shared = false,
   filter: Record<string, unknown> = { field: "overdue", op: "is", value: true },
+  slug = "purchasing",
 ) {
   const projects = (await (await ctx.get("/api/v1/projects?limit=200")).json()) as {
     items: { id: string; slug: string }[];
   };
-  const projectId = projects.items.find((p) => p.slug === "purchasing")?.id as string;
+  const projectId = projects.items.find((p) => p.slug === slug)?.id as string;
   const made = await ctx.post(`/api/v1/projects/${projectId}/views`, {
     data: {
       name,
@@ -310,17 +312,26 @@ async function makeView(
   };
 }
 
-test("changing between two saved tabs moves no tab (review B2)", async ({ page, signedIn }) => {
+test("changing between two saved tabs moves no tab (review B2)", async ({
+  page,
+  person,
+  signedIn,
+}) => {
   test.skip(phone(page), "The desktop's tabs.");
   const run = marker();
+  // A project of the test's own: the reader's own Views take their first tabs by name, so another
+  // worker's Views of the same reader in Purchasing would take these tabs' places as they come and go.
+  const admin = await person("admin");
+  const project = await projectWithTemplate(admin.ctx, `Tabs ${run}`);
+  await grantRole(admin.ctx, "reviewer@example.com", "Finance", project.id);
   const { ctx } = await signedIn("reviewer");
-  // Named to sort first, so both are among the reader's first tabs.
-  const a = await makeView(ctx, `0 A ${run}`);
-  const b = await makeView(ctx, `0 B ${run}`);
+  const filter = { field: "overdue", op: "is", value: true };
+  const a = await makeView(ctx, `0 A ${run}`, false, filter, project.slug);
+  const b = await makeView(ctx, `0 B ${run}`, false, filter, project.slug);
   try {
     // Wide enough that every tab is in view, so the strip has nothing to scroll (review R3-7's).
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`${list}?view=${a.id}`);
+    await page.goto(`/projects/${project.slug}/cases?view=${a.id}`);
     const tabA = views(page).getByRole("link", { name: new RegExp(`^0 A ${run}`) });
     const tabB = views(page).getByRole("link", { name: new RegExp(`^0 B ${run}`) });
     await expect(tabA).toHaveAttribute("aria-current", "page");
@@ -335,6 +346,7 @@ test("changing between two saved tabs moves no tab (review B2)", async ({ page, 
   } finally {
     await a.remove();
     await b.remove();
+    await cleanUp(admin.ctx, undefined, project.slug);
   }
 });
 
