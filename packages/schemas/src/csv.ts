@@ -37,28 +37,27 @@ export function splitValues(cell: string): string[] {
   let i = 0;
   while (i <= cell.length) {
     while (cell[i] === " " || cell[i] === "\t") i++;
-    if (cell[i] === '"') {
-      let value = "";
-      i++;
-      while (i < cell.length) {
-        if (cell[i] === '"' && cell[i + 1] === '"') {
-          value += '"';
-          i += 2;
-        } else if (cell[i] === '"') {
-          i++;
-          break;
-        } else value += cell[i++];
-      }
-      const end = cell.indexOf(MULTI_VALUE_SEPARATOR, i);
-      out.push(value + (end === -1 ? cell.slice(i) : cell.slice(i, end)).trimEnd());
-      i = end === -1 ? cell.length + 1 : end + 1;
-    } else {
-      const end = cell.indexOf(MULTI_VALUE_SEPARATOR, i);
-      out.push((end === -1 ? cell.slice(i) : cell.slice(i, end)).trim());
-      i = end === -1 ? cell.length + 1 : end + 1;
-    }
+    const quoted = cell[i] === '"' ? quotedAt(cell, i) : { value: "", next: i };
+    const end = cell.indexOf(MULTI_VALUE_SEPARATOR, quoted.next);
+    const rest = end === -1 ? cell.slice(quoted.next) : cell.slice(quoted.next, end);
+    out.push(cell[i] === '"' ? quoted.value + rest.trimEnd() : rest.trim());
+    i = end === -1 ? cell.length + 1 : end + 1;
   }
   return out.filter((v) => v !== "");
+}
+
+/** The quoted value that opens at `start`, its doubled quotes single, and where it ends. */
+function quotedAt(cell: string, start: number): { value: string; next: number } {
+  let value = "";
+  let i = start + 1;
+  while (i < cell.length) {
+    if (cell[i] !== '"') value += cell[i++];
+    else if (cell[i + 1] === '"') {
+      value += '"';
+      i += 2;
+    } else return { value, next: i + 1 };
+  }
+  return { value, next: i };
 }
 
 /**
