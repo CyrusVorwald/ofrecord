@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { GroupHeading, ListGroup, ListRow } from "@/components/list-rows";
+import { GroupHeading, ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { RowMenu } from "@/components/row-menu";
 import type { Action } from "@/lib/actions";
 import { formatAge } from "@/lib/format";
@@ -122,13 +122,17 @@ function ParticipantRow({
       <ListRow
         layout="plain"
         aria-label={[p.display_name, p.email, p.party_name, standing].join(", ")}
-        className={`flex-col items-start gap-0.5 max-md:pr-12 md:flex-row md:flex-nowrap md:gap-3 ${p.disabled_at ? "text-muted-foreground" : ""}`}
+        className={`flex-col items-start max-md:pr-12 md:flex-row md:flex-nowrap md:gap-x-3 ${rowStandard.two} ${p.disabled_at ? "text-muted-foreground" : ""}`}
       >
         <span className="flex min-w-0 flex-col max-md:w-full md:w-52 md:shrink-0">
-          <span className="truncate font-medium">{p.display_name}</span>
-          <span className="truncate text-muted-foreground">{p.email}</span>
+          <span data-row-title className={`truncate ${rowStandard.title}`}>
+            {p.display_name}
+          </span>
+          <span className={`truncate ${rowStandard.meta}`}>{p.email}</span>
         </span>
-        <span className="min-w-0 truncate max-md:w-full md:flex-1">{p.party_name}</span>
+        <span className="min-w-0 truncate text-xs leading-4 max-md:w-full md:flex-1">
+          {p.party_name}
+        </span>
         <span className="text-xs text-muted-foreground md:w-48 md:shrink-0 md:text-right">
           {standing}
         </span>
@@ -137,7 +141,7 @@ function ParticipantRow({
             id={actionsId(p.actor_id)}
             label={`Actions for ${p.display_name}`}
             onRow
-            className="max-md:absolute max-md:top-1 max-md:right-1 md:shrink-0"
+            className="max-md:absolute max-md:top-1 max-md:right-1 md:-my-1.5 md:shrink-0"
             actions={actions.map((a) => ({
               label: a.label,
               run: () => void a.run(),

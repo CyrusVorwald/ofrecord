@@ -10,7 +10,7 @@ import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { FormDialog } from "@/components/form-dialog";
-import { GroupHeading, ListGroup, ListRow } from "@/components/list-rows";
+import { GroupHeading, ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
 import { openMenu, RowMenu } from "@/components/row-menu";
 import { SearchField } from "@/components/search-field";
@@ -428,7 +428,7 @@ function MemberWho({ member, you }: { member: Member; you: boolean }) {
   const standing = standingOf(member);
   return (
     <div className={`flex min-w-0 basis-full flex-col max-md:pr-10 md:basis-auto ${col.who}`}>
-      <span className="truncate font-medium">
+      <span data-row-title className={`truncate ${rowStandard.title}`}>
         <Link
           to="/settings/members/$memberId"
           params={{ memberId: member.id }}
@@ -439,11 +439,13 @@ function MemberWho({ member, you }: { member: Member; you: boolean }) {
         </Link>
         {you && <span className="font-normal text-muted-foreground"> (you)</span>}
       </span>
-      <span className="truncate text-muted-foreground">{member.email}</span>
+      <span className={`truncate ${rowStandard.meta}`}>{member.email}</span>
       {member.email_state && (
-        <span className="text-destructive">{emailStateText[member.email_state]}</span>
+        <span className="text-xs leading-4 text-destructive">
+          {emailStateText[member.email_state]}
+        </span>
       )}
-      {standing && <span className="text-muted-foreground">{standing}</span>}
+      {standing && <span className={rowStandard.meta}>{standing}</span>}
     </div>
   );
 }
@@ -617,7 +619,9 @@ function MemberRow({
         layout="plain"
         {...item}
         aria-label={[member.display_name, member.email, standing].filter(Boolean).join(", ")}
-        className={`flex-wrap items-start gap-1 ${columns} ${member.status === "removed" ? "text-muted-foreground" : ""}`}
+        // The row standard's two lines (VS-1a); role chips, controls of 24 px, sit within them and
+        // add their own rows where a member holds more than a line of them.
+        className={`flex-wrap items-start gap-1 ${columns} ${rowStandard.two} ${member.status === "removed" ? "text-muted-foreground" : ""}`}
       >
         <MemberWho member={member} you={you} />
         <div className={`min-w-0 flex-1 ${col.roles}`}>
@@ -630,12 +634,12 @@ function MemberRow({
             focusRow={backToRow}
           />
         </div>
-        <span className={`text-muted-foreground max-md:hidden ${col.joined}`}>
+        <span className={`max-md:hidden ${rowStandard.meta} ${col.joined}`}>
           <span className="sr-only">Joined </span>
           {member.joined_at ? formatMonth(member.joined_at) : "Not yet"}
         </span>
         {seesLastSeen && (
-          <span className={`text-muted-foreground max-md:hidden ${col.seen}`}>
+          <span className={`max-md:hidden ${rowStandard.meta} ${col.seen}`}>
             <span className="sr-only">Last seen </span>
             {lastSeenText(member)}
           </span>
