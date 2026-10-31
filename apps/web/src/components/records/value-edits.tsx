@@ -29,7 +29,7 @@ export type EditedRecord = { id: string; values: Readonly<Record<string, unknown
  * word: the server refuses it at the value, naming who. Its toast's Undo sets back exactly the
  * values this write replaced and sends what this write set as `expected`, refused the same way.
  */
-function useValuesWrite(
+export function useValuesWrite(
   record: EditedRecord,
   name: string,
   fields: ValueField[],
@@ -177,7 +177,7 @@ export function useValueEdits({
 export type ValueEdits = ReturnType<typeof useValueEdits>;
 
 /** What saving re-checks, in words that tell the editor no number they could not already know. */
-const rechecksLine = (rechecks: Rechecks) => {
+export const rechecksLine = (rechecks: Rechecks) => {
   const n = rechecks?.count;
   if (!n) return "Saving re-checks the open cases that use this record.";
   return n === 1

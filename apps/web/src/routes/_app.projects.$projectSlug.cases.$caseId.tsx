@@ -19,11 +19,14 @@ import {
   closedSearch,
   closeRequirement,
   loadOrNotFound,
+  myAssignmentOptions,
+  submitting,
   useCaseDetail,
   validateCaseSearch,
 } from "@/lib/case";
 import { firstView } from "@/lib/case-list";
 import { useRecordOpen } from "@/lib/opens";
+import { sessionOptions } from "@/lib/session";
 import { processList, useProject } from "@/lib/tables";
 import { within } from "@/lib/title";
 
@@ -35,6 +38,16 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId"
     // the page shows without them.
     void queryClient.prefetchQuery(processList(project.id));
     await loadOrNotFound([queryClient.ensureQueryData(caseOptions(project.id, params.caseId))]);
+    // The reader's own submissions' Assignments, whose line opens their step, read before the page
+    // shows, so it never pushes the step's asks down as it lands (ST-3).
+    const detail = queryClient.getQueryData(caseOptions(project.id, params.caseId).queryKey);
+    const reader = queryClient.getQueryData(sessionOptions.queryKey)?.actor.id;
+    if (detail && reader)
+      await Promise.all(
+        submitting(detail).map((id) =>
+          queryClient.ensureQueryData(myAssignmentOptions(detail, id, reader)).catch(() => {}),
+        ),
+      );
   },
   pendingComponent: () => (
     <Page>

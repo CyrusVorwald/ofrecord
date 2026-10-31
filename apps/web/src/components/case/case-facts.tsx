@@ -37,7 +37,7 @@ const ASK_MS = 300;
 export type FactPlace = "heading" | "details" | "requirement";
 
 /** The id of a fact's button where it shows, which a closed field returns focus to. */
-export const factId = (place: FactPlace, slug: string) => `fact-${place}-${slug}`;
+const factId = (place: FactPlace, slug: string) => `fact-${place}-${slug}`;
 
 /** The case's fields by Attribute key, and which of them are its Record's. */
 type FactFields = {
@@ -84,7 +84,7 @@ export function useFactFields(detail: CaseDetail): FactFields {
 }
 
 /** The case's Record as a change is written to it, with what saving it re-checks. */
-function useCaseRecord(detail: CaseDetail, may: boolean): [EditedRecord, Rechecks] {
+export function useCaseRecord(detail: CaseDetail, may: boolean): [EditedRecord, Rechecks] {
   const recordId = detail.case.record_id;
   const rechecks =
     useInfiniteQuery({
@@ -211,8 +211,48 @@ const lineOf = (pending: boolean, said: string | undefined, early: boolean) => {
 };
 
 /** A refusal the field does not show at itself, said under it; null for none. */
-const beyondField = (error: unknown) =>
+export const beyondField = (error: unknown) =>
   error instanceof ApiError && !problemAt(error, "value") ? error : null;
+
+/**
+ * What changing a case's own value to `value` does, the `set-fact` dry run asked a moment after the
+ * last change (`ASK_MS`), never while the change is out: `said` once the answer is for the value
+ * shown (`current`), a refusal no field shows apart (`refused`), and `ask` to ask at once.
+ */
+export function useFactPreview(
+  detail: CaseDetail,
+  field: ValueField,
+  value: unknown,
+  sending: boolean,
+) {
+  const online = useOnline();
+  const { case: row } = detail;
+  // The value asked about, a moment after the last change; undefined until one was made.
+  const [asked, setAsked] = useState<{ value: unknown } | undefined>(undefined);
+  useEffect(() => {
+    const timer = setTimeout(() => setAsked({ value }), ASK_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  const changed = JSON.stringify(value) !== JSON.stringify(detail.values[field.slug] ?? null);
+  const preview = useQuery({
+    ...casePreviewOptions("set-fact", {
+      project_id: row.project_id,
+      case_id: row.id,
+      attribute: field.slug,
+      value: asked?.value ?? null,
+    }),
+    enabled: asked !== undefined && changed && online && !sending,
+  });
+  const current = asked !== undefined && JSON.stringify(asked.value) === JSON.stringify(value);
+  return {
+    changed,
+    current,
+    said: current ? preview.data?.confirmation : undefined,
+    refused: current ? beyondField(preview.error) : null,
+    previewError: current ? preview.error : null,
+    ask: (held: unknown) => setAsked({ value: held }),
+  };
+}
 
 /**
  * A field of the case's own value open in place: as the value changes the line under it says what
@@ -231,38 +271,24 @@ function ChangeFact({
   onClose: () => void;
 }) {
   const id = useId();
-  const online = useOnline();
   const { case: row } = detail;
   const sending = useCommand("set-fact", { projectId: row.project_id, caseId: row.id });
   const [value, setValue] = useState<unknown>(detail.values[field.slug] ?? null);
-  // The value asked about, a moment after the last change; undefined until one was made.
-  const [asked, setAsked] = useState<{ value: unknown } | undefined>(undefined);
   const [early, setEarly] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setAsked({ value }), ASK_MS);
-    return () => clearTimeout(timer);
-  }, [value]);
-  const changed = JSON.stringify(value) !== JSON.stringify(detail.values[field.slug] ?? null);
-  const preview = useQuery({
-    ...casePreviewOptions("set-fact", {
-      project_id: row.project_id,
-      case_id: row.id,
-      attribute: field.slug,
-      value: asked?.value ?? null,
-    }),
-    enabled: asked !== undefined && changed && online && !sending.isPending,
-  });
-  const current = asked !== undefined && JSON.stringify(asked.value) === JSON.stringify(value);
-  const said = current ? preview.data?.confirmation : undefined;
-  const refused = current ? beyondField(preview.error) : null;
-  const error = sending.error ?? (current ? preview.error : null);
+  const { changed, current, said, refused, previewError, ask } = useFactPreview(
+    detail,
+    field,
+    value,
+    sending.isPending,
+  );
+  const error = sending.error ?? previewError;
   const send = async (held: unknown) => {
     setValue(held);
     if (JSON.stringify(held) === JSON.stringify(detail.values[field.slug] ?? null))
       return onClose();
     // Sent only once what it does has shown, as a decision is.
     if (!said || !current) {
-      setAsked({ value: held });
+      ask(held);
       setEarly(true);
       return;
     }

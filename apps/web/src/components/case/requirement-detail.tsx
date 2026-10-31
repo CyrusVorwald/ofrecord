@@ -16,7 +16,6 @@ import { Section } from "@/components/section";
 import { Overdue, RequirementStatusBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
-import { apiFetch } from "@/lib/api";
 import { remindedText } from "@/lib/calendar";
 import {
   type Act,
@@ -24,12 +23,12 @@ import {
   closeAct,
   closedSearch,
   closeRequirement,
+  myAssignmentOptions,
   openAct,
   submitting,
 } from "@/lib/case";
 import type { LostRace } from "@/lib/draft-decision";
 import { focusShown } from "@/lib/focus";
-import { keys } from "@/lib/keys";
 import { useAskFor } from "@/lib/return-asks";
 import { useSession } from "@/lib/session";
 import { projectList } from "@/lib/tables";
@@ -653,23 +652,12 @@ function RequirementHeading({
 
 /**
  * What the reader's submission is checked for, from their open Assignment on the requirement, as
- * `get-assignment` says it, for a submission only (A); nothing while it is read, or when nothing
- * checks it.
+ * `get-assignment` says it, for a submission only (A); nothing when nothing checks it. The case's
+ * route reads it with the case, so it never lands above the step's asks after them.
  */
 function CheckedFor({ detail, requirementId }: { detail: CaseDetail; requirementId: string }) {
   const reader = useSession().actor.id;
-  const mine = submitting(detail).includes(requirementId)
-    ? detail.assignments.find(
-        (a) => a.requirement_id === requirementId && (a.assignee_actor_id ?? reader) === reader,
-      )
-    : undefined;
-  // Under its case, so the case's changes reach it.
-  const checkedFor = useQuery({
-    queryKey: keys.assignment(detail.case.id, mine?.id ?? ""),
-    queryFn: ({ signal }) =>
-      apiFetch("get-assignment", { assignment_id: mine?.id ?? "" }, { signal }),
-    enabled: mine !== undefined,
-  }).data?.checked_for;
+  const checkedFor = useQuery(myAssignmentOptions(detail, requirementId, reader)).data?.checked_for;
   return checkedFor ? <p className="text-sm text-pretty">{checkedFor}</p> : null;
 }
 
