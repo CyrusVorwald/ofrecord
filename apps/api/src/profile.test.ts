@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isPortError, pem } from "@ofrecord/ports";
-import { fakeTimestampAuthority } from "@ofrecord/ports/testing";
+import { contractConversation, fakeTimestampAuthority } from "@ofrecord/ports/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { repoRoot } from "./env.ts";
 import { loadProfile, NO_PROFILE } from "./profile.ts";
@@ -882,7 +882,7 @@ describe("typed decisions per shape (A)", () => {
     expect(headers.map((h) => h.get("anthropic-workspace-id"))).toEqual([null, "wrkspc_01"]);
   });
 
-  it("starts with typed decisions absent when claude's token exchange fails at startup", async () => {
+  it("builds claude for typed decisions and text when its token exchange fails at startup, each call refused with a port error until a token comes (C-5)", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => void vi.restoreAllMocks());
@@ -894,10 +894,34 @@ describe("typed decisions per shape (A)", () => {
       ANTHROPIC_WORKSPACE_ID: "wrkspc_01",
       ANTHROPIC_IDENTITY_AUDIENCE: "https://api.anthropic.com",
     };
-    expect((await loadDev("claude", every, federated)).ports.model).toBeUndefined();
+    const unreached = "The metadata server could not be reached.";
+    const { model } = (await loadDev("claude", every, federated)).ports;
     expect(logged).toHaveBeenCalledWith(
-      "Typed decisions are unavailable until a restart. The metadata server could not be reached.",
+      `No token yet for typed decisions: each call asks for one until it comes. ${unreached}`,
     );
+    const asked = model?.answer({
+      state: [{ id: "s1", source: "document_text", label: "Quote", text: "Acme.", cut: false }],
+      questions: [{ id: "signed", question: "Is the quote signed?", type: "yes_no" }],
+      timeoutMs: 2000,
+    });
+    await expect(asked).rejects.toThrow(unreached);
+    await expect(asked?.catch((e) => isPortError(e, "provider_error"))).resolves.toBe(true);
+
+    const dir = await tempDir("ofrecord-profiles-");
+    const dev = await asShape("dev", { adapters: { model_text: "claude" } });
+    const textEntry = { ...federated, model: "claude-opus-5-5" };
+    const services = { ...dev.allowed_services, model_text: [textEntry] };
+    await writeFile(join(dir, "dev.json"), JSON.stringify({ ...dev, allowed_services: services }));
+    const { text } = (
+      await loadProfile({
+        name: "dev",
+        env: { OFRECORD_DATA_DIR: await tempDir("ofrecord-profile-"), ...every },
+        profilesDir: dir,
+      })
+    ).ports;
+    const completed = text?.complete(contractConversation());
+    await expect(completed).rejects.toThrow(unreached);
+    await expect(completed?.catch((e) => isPortError(e, "provider_error"))).resolves.toBe(true);
   });
 
   it("refuses jev or claude selected without an allow-list entry", async () => {
@@ -1283,7 +1307,7 @@ describe("typed decisions per shape (A)", () => {
     ).rejects.toThrow("Profile saas does not list google-stt at us-speech.googleapis.com.");
   });
 
-  it("starts with capture absent when Speech-to-Text has no token, and an endpoint needs its wss address and listed host", async () => {
+  it("builds Speech-to-Text with no token at startup, its first write refused with a port error until one comes (C-5), and an endpoint needs its wss address and listed host", async () => {
     const google = {
       adapter: "google-stt",
       host: "us-speech.googleapis.com",
@@ -1291,11 +1315,11 @@ describe("typed decisions per shape (A)", () => {
       region: "us",
     };
     const saas = await file("saas", "saas", "none");
-    const logged: string[] = [];
-    const original = console.error;
-    console.error = (line: string) => logged.push(line);
-    try {
-      const profile = await load(
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => void vi.restoreAllMocks());
+    const { transcription } = (
+      await load(
         "saas",
         {
           ...saas,
@@ -1303,12 +1327,17 @@ describe("typed decisions per shape (A)", () => {
           allowed_services: { ...saas.allowed_services, transcription: [google] },
         },
         { GOOGLE_STT_PROJECT: "ofrecord-saas" },
-      );
-      expect(profile.ports.transcription).toBeUndefined();
-      expect(logged.join("\n")).toContain("Capture is unavailable until a restart.");
-    } finally {
-      console.error = original;
-    }
+      )
+    ).ports;
+    const unreached = "The metadata server could not be reached.";
+    expect(logged).toHaveBeenCalledWith(
+      `No token yet for capture: each session asks for one until it comes. ${unreached}`,
+    );
+    const session = transcription?.open({ language: "en-US" });
+    const written = session?.write({ kind: "audio", channel: 0, pcm: new Uint8Array(32) });
+    await expect(written).rejects.toThrow(unreached);
+    await expect(written?.catch((e) => isPortError(e, "provider_error"))).resolves.toBe(true);
+    session?.abort();
     const boundary = await file("federal-civilian", "federal-civilian", "none");
     const endpoint = {
       ...boundary,

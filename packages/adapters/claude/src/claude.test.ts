@@ -10,7 +10,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
-import { type AnswerInput, isPortError, type ModelPort, type Question } from "@ofrecord/ports";
+import { type AnswerInput, isPortError, type Question } from "@ofrecord/ports";
 import {
   expectFingerprint,
   modelDecisionsContract,
@@ -108,18 +108,11 @@ beforeEach(() => {
 });
 
 const at = (scenario: string) => (scenario ? `${base}/${scenario}` : base);
-/** The adapter, which must have built. */
-const ready = (model: ModelPort | null) => {
-  if (!model) throw new Error("The claude adapter did not build.");
-  return model;
-};
-const keyed = async (more: string | { workspaceId: string } = "") =>
-  ready(
-    await claudeModel({
-      credentials: { key: KEY, ...(typeof more === "string" ? {} : more) },
-      url: at(typeof more === "string" ? more : ""),
-    }),
-  );
+const keyed = (more: string | { workspaceId: string } = "") =>
+  claudeModel({
+    credentials: { key: KEY, ...(typeof more === "string" ? {} : more) },
+    url: at(typeof more === "string" ? more : ""),
+  });
 const federated = (scenario = "", meta = "", log?: (m: string) => void) =>
   claudeModel({
     credentials: { federation },
@@ -146,8 +139,8 @@ modelDecisionsContract("claude with a key", async () => ({
 // The token here lives 20 s, less than the 30 s before expiry that it stops serving, so the token
 // exchange's two requests precede each call.
 modelDecisionsContract("claude with federation", async () => {
-  const model = ready(await federated("short"));
-  const stalled = ready(await federated("stall"));
+  const model = await federated("short");
+  const stalled = await federated("stall");
   requests.length = 0;
   return { model, stalled, sent: () => requests, exchanges: 2, stateOf };
 });
@@ -362,7 +355,7 @@ describe("claude model", () => {
   it("exchanges a fresh metadata identity token for an access token at startup, and keeps it in memory", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     onTestFinished(() => void vi.useRealTimers());
-    const model = ready(await federated());
+    const model = await federated();
     const [identity, exchange] = requests;
     expect(identity).toMatchObject({ method: "GET", url: IDENTITY });
     expect(identity?.headers["metadata-flavor"]).toBe("Google");
@@ -385,7 +378,7 @@ describe("claude model", () => {
   const aged = async (left: number) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     onTestFinished(() => void vi.useRealTimers());
-    const model = ready(await federated());
+    const model = await federated();
     vi.setSystemTime(Date.now() + (3600 - left) * 1000);
     requests.length = 0;
     return model;
@@ -417,15 +410,14 @@ describe("claude model", () => {
     expect(messages()).toEqual([]);
   });
 
-  it("starts with typed decisions absent when the exchange fails, logging the failure's kind alone", async () => {
+  it("builds when the exchange fails at startup, logging the failure's kind alone, and each call asks again (C-5)", async () => {
     const logged: string[] = [];
     const log = (m: string) => logged.push(m);
-    expect(await federated("", "meta-404", log)).toBeNull();
-    expect(await federated("token-401", "", log)).toBeNull();
-    expect(await federated("bad-token", "", log)).toBeNull();
-    expect(await federated("null-token", "", log)).toBeNull();
-    const unreachable = { credentials: { federation }, metadataUrl: "http://127.0.0.1:1", log };
-    expect(await claudeModel(unreachable)).toBeNull();
+    await federated("", "meta-404", log);
+    await federated("token-401", "", log);
+    await federated("bad-token", "", log);
+    await federated("null-token", "", log);
+    await claudeModel({ credentials: { federation }, metadataUrl: "http://127.0.0.1:1", log });
     expect(logged).toEqual(
       [
         "The metadata server answered 404.",
@@ -433,14 +425,22 @@ describe("claude model", () => {
         "The Claude token exchange answered a body that is not a token.",
         "The Claude token exchange answered a body that is not a JSON object.",
         "The metadata server could not be reached.",
-      ].map((m) => `Typed decisions are unavailable until a restart. ${m}`),
+      ].map((m) => `No token yet for typed decisions: each call asks for one until it comes. ${m}`),
     );
+    tokensFail = true;
+    const model = await federated("", "", log);
+    const error = await model.answer(input).catch((e) => e);
+    expect(isPortError(error, "provider_error"), String(error)).toBe(true);
+    expect(error.message).toBe("The Claude token exchange answered 503.");
+    expect(messages()).toEqual([]);
+    tokensFail = false;
+    expect((await model.answer(input)).answers).toHaveLength(questions.length);
   });
 
   it("sends the key as x-api-key, with the workspace it names, or the token as a bearer, never both", async () => {
     await (await keyed()).answer(input);
     await (await keyed({ workspaceId: "wrkspc_01" })).answer(input);
-    await ready(await federated()).answer(input);
+    await (await federated()).answer(input);
     const [byKey, byScoped, byToken] = messages().map((r) => r.headers);
     expect([byKey?.["x-api-key"], byKey?.authorization]).toEqual([KEY, undefined]);
     expect(byKey?.["anthropic-workspace-id"]).toBeUndefined();
@@ -464,7 +464,7 @@ describe("claude model", () => {
     ])
       said.push(await failure(scenario));
     said.push(await failure("drip", { ...input, timeoutMs: 300 }));
-    const short = ready(await federated("short"));
+    const short = await federated("short");
     tokensStall = true;
     said.push(await short.answer({ ...input, timeoutMs: 300 }).catch((e) => e));
     tokensStall = false;
@@ -481,7 +481,7 @@ describe("claude model", () => {
   });
 
   it("answers timeout once the time limit passes, the token renewal within it", async () => {
-    const model = ready(await federated("short"));
+    const model = await federated("short");
     tokensStall = true;
     const started = performance.now();
     const error = await model.answer({ ...input, timeoutMs: 300 }).catch((e) => e);
@@ -498,7 +498,7 @@ describe("claude model", () => {
     const throttled = await failure("status-429");
     expect(throttled).toMatchObject({ code: "rate_limited", status: 429, retryAfterMs: 7000 });
     expect(await failure("status-401")).toMatchObject({ code: "access_revoked", status: 401 });
-    const model = ready(await federated("status-401"));
+    const model = await federated("status-401");
     requests.length = 0;
     await model.answer(input).catch(() => undefined);
     await model.answer(input).catch(() => undefined);

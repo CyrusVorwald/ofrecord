@@ -151,7 +151,6 @@ transcriptionContract(
     const stalls = await speech("stalls");
     const port = await googleTranscription(options(live.url));
     const stalled = await googleTranscription(options(stalls.url));
-    if (!(port && stalled)) throw new Error("No token.");
     return {
       port,
       stalled,
@@ -181,8 +180,7 @@ async function transcribe(
   finals?: (i: number) => number,
 ) {
   const port = await googleTranscription({ ...options(url), ...extra });
-  const session = port?.open({ language: "en-US" });
-  if (!session) throw new Error("No session.");
+  const session = port.open({ language: "en-US" });
   const out: TranscriptionEvent[] = [];
   const read = (async () => {
     for await (const e of session.events) out.push(e);
@@ -398,14 +396,22 @@ describe("google-stt transcription", () => {
     expect(() => resultsOf(handWritten.subarray(0, 20))).toThrow();
   });
 
-  it("is absent, logged, when no token can be had at startup", async () => {
+  it("builds when no token comes at startup, logged, and refuses the first write until one does (C-5)", async () => {
     const lines: string[] = [];
     const port = await googleTranscription({
       project: "p",
       metadataUrl: "http://127.0.0.1:9",
       log: (l) => lines.push(l),
     });
-    expect(port).toBeNull();
-    expect(lines[0]).toMatch(/^Capture is unavailable until a restart\./);
+    expect(lines).toEqual([
+      "No token yet for capture: each session asks for one until it comes. The metadata server could not be reached.",
+    ]);
+    const session = port.open({ language: "en-US" });
+    const error = await session.write(second(0)).catch((e) => e);
+    expect([error.code, error.message]).toEqual([
+      "provider_error",
+      "The metadata server could not be reached.",
+    ]);
+    session.abort();
   });
 });

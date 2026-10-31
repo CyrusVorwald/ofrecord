@@ -6,7 +6,7 @@
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type CompletionInput, isPortError, type TextCompletionPort } from "@ofrecord/ports";
+import { type CompletionInput, isPortError } from "@ofrecord/ports";
 import {
   contractConversation,
   expectFingerprint,
@@ -236,11 +236,8 @@ afterEach(() => {
   }
 });
 
-const make = async (scenario = "answer") =>
-  (await claudeText({
-    credentials: { key: KEY },
-    url: `${base}/${scenario}`,
-  })) as TextCompletionPort;
+const make = (scenario = "answer") =>
+  claudeText({ credentials: { key: KEY }, url: `${base}/${scenario}` });
 
 textCompletionContract("claude", async () => ({
   model: await make(),
