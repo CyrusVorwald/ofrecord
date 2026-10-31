@@ -1,4 +1,5 @@
 import { timelinessWords } from "@ofrecord/schemas/query";
+import { rowStandard } from "@/components/list-rows";
 import { NoOneCanAct, Overdue } from "@/components/status";
 import { useCalendarZone } from "@/hooks/use-calendar-zone";
 import type { Output } from "@/lib/api";
@@ -45,7 +46,10 @@ export function RequirementLine({ requirement: r }: { requirement: RequirementIt
   ];
   return (
     <>
-      <span className="min-w-0 truncate font-medium md:max-w-80 md:shrink-0">
+      <span
+        data-row-title
+        className={`min-w-0 truncate md:max-w-80 md:shrink-0 ${rowStandard.title}`}
+      >
         {r.requirement_name}
       </span>
       <span className="flex min-w-0 items-baseline gap-x-2 text-muted-foreground">
@@ -77,7 +81,10 @@ export function DecisionLine({ decision: d }: { decision: DecisionItem }) {
   ];
   return (
     <>
-      <span className="min-w-0 truncate font-medium md:max-w-80 md:shrink-0">
+      <span
+        data-row-title
+        className={`min-w-0 truncate md:max-w-80 md:shrink-0 ${rowStandard.title}`}
+      >
         {d.requirement_name}
       </span>
       <span className="min-w-0 truncate text-muted-foreground">{parts.join(" · ")}</span>

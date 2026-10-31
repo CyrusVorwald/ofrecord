@@ -206,5 +206,6 @@ const rowActions = (href: string): Action[] => [
  */
 export const rowClasses = cn(
   rowLink,
-  "flex min-h-11 min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-row md:flex-nowrap",
+  // The row standard (VS-1, VS-2): 44 px, a 16 px line centred from 768 px; the meta 12 px.
+  "flex min-h-11 min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs md:flex-nowrap md:items-center md:py-3.5",
 );
