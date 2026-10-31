@@ -68,7 +68,9 @@ function DraftRow({ draft, project }: { draft: DraftSummary; project: ProjectKey
                 className="text-muted-foreground"
               />
             )}
-            <span className="min-w-0 truncate font-medium">{subjectName(draft)}</span>
+            <span data-row-title className="min-w-0 truncate font-medium">
+              {subjectName(draft)}
+            </span>
           </RowTitle>
           <RowReason>
             {subject && `${draft.confirmation} · `}
