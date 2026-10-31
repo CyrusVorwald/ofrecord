@@ -1,5 +1,6 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -272,15 +273,21 @@ export function DeadlinesLine({
     const done = recompute.data;
     if (done)
       return (
-        <p role="status">{`Moved ${deadlines(done.moved)} in ${counted(done.cases, "case")}.`}</p>
+        <Sentence role="status">{`Moved ${deadlines(done.moved)} in ${counted(done.cases, "case")}.`}</Sentence>
       );
-    if (pending) return <p className="text-muted-foreground">Counting the open deadlines…</p>;
-    if (error) return <ErrorMessage error={error} />;
+    if (pending)
+      return <Sentence className="text-muted-foreground">Counting the open deadlines…</Sentence>;
+    if (error)
+      return (
+        <Sentence role="alert" className="text-destructive">
+          {error.message}
+        </Sentence>
+      );
     if (!plan || plan.moved === 0) return null;
     const moved = deadlines(plan.moved);
     return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p role="status">{`${moved} in ${counted(plan.cases, "case")} still count on the earlier calendar.`}</p>
+      <div className="flex flex-col items-start gap-1">
+        <Sentence role="status">{`${moved} in ${counted(plan.cases, "case")} still count on the earlier calendar.`}</Sentence>
         <ConfirmDialog
           open={asking}
           trigger={
@@ -315,6 +322,25 @@ export function DeadlinesLine({
       </div>
     );
   };
-  // On a phone the sentence's two lines and Move them under them; one line from 768 px.
-  return <div className="min-h-9 text-sm max-md:min-h-24">{line()}</div>;
+  // A box of one held height whatever it says (re-check minor 3): one line of words, cut short
+  // with the whole sentence in its title, and Move them on its own line under it, 28 px from
+  // 768 px and 44 on a phone, so no column it is laid out in wraps it taller.
+  return <div className="h-13 overflow-hidden text-sm max-md:h-17">{line()}</div>;
+}
+
+/** The line's words on one line, the whole sentence as its title where it is cut short. */
+function Sentence({
+  children,
+  className,
+  role,
+}: {
+  children: string;
+  className?: string;
+  role?: "status" | "alert";
+}) {
+  return (
+    <p role={role} title={children} className={cn("w-full truncate", className)}>
+      {children}
+    </p>
+  );
 }

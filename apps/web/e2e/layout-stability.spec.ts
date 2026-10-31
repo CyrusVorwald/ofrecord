@@ -287,28 +287,35 @@ test("a webhook's Rotate secret shows the new secret in a dialog and moves nothi
  */
 test("a working calendar change moves nothing under the calendar", async ({ page, signedIn }) => {
   await signedIn("admin");
-  await page.goto("/settings/organization");
-  const reminders = page.getByRole("heading", { name: "Reminders" });
-  const saturday = page.getByRole("checkbox", { name: "Saturday" });
-  await saturday.scrollIntoViewIfNeeded();
-  const remindersWas = await boxOf(reminders);
-  const saved = () =>
-    page.waitForResponse(
-      (r) => r.request().method() === "PATCH" && r.url().endsWith("/organization/settings"),
+  // At the phone's width, and from 768 px at each width its settings column narrows to (re-check
+  // minor 3): the line is one held height, whatever it says.
+  const widths = phone(page) ? [page.viewportSize()?.width ?? 390] : [768, 1024, 1440];
+  for (const width of widths) {
+    if (!phone(page)) await page.setViewportSize({ width, height: 900 });
+    await page.goto("/settings/organization");
+    const reminders = page.getByRole("heading", { name: "Reminders" });
+    const saturday = page.getByRole("checkbox", { name: "Saturday" });
+    await saturday.scrollIntoViewIfNeeded();
+    const remindersWas = await boxOf(reminders);
+    const saved = () =>
+      page.waitForResponse(
+        (r) => r.request().method() === "PATCH" && r.url().endsWith("/organization/settings"),
+      );
+    const first = saved();
+    // The dry run's answer, read after the save, says its line in the room held for it.
+    const counted = page.waitForResponse((r) =>
+      r.url().endsWith("/organization/recompute-deadlines"),
     );
-  const first = saved();
-  // The dry run's answer, read again after the save, changes the row's line alone.
-  const counted = page.waitForResponse((r) =>
-    r.url().endsWith("/organization/recompute-deadlines"),
-  );
-  await saturday.click();
-  await first;
-  await counted;
-  await expectInPlace(reminders, remindersWas, "Reminders, after a calendar change");
-  await expect(saturday).toBeEnabled();
-  const back = saved();
-  await saturday.click();
-  await back;
+    await saturday.click();
+    await first;
+    await counted;
+    await expectInPlace(reminders, remindersWas, `Reminders, after a calendar change at ${width}`);
+    await expect(saturday).toBeEnabled();
+    const back = saved();
+    await saturday.click();
+    await back;
+    await expect(saturday).toBeEnabled();
+  }
 });
 
 /**
