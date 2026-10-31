@@ -88,8 +88,14 @@ test("an address opens beside its value, a sheet on a phone, and nothing below i
     .getByRole("link")
     .first()
     .click();
-  const below = page.getByRole("button", { name: /^External id: / });
-  const y = async () => (await below.boundingBox())?.y;
+  // By its label, which a phone's sheet leaves out of the accessible page while it is open.
+  const below = page.getByText("External id", { exact: true });
+  // Against the record's name, so a scroll that brings the layer into view is not a move.
+  const top = page.getByText("Kind", { exact: true });
+  const y = async () => ((await below.boundingBox())?.y ?? 0) - ((await top.boundingBox())?.y ?? 0);
+  // The record's page, not the list it was opened from, whose header names the same columns.
+  await expect(page.getByRole("region", { name: /^History/ })).toBeVisible();
+  await expect(below).toBeVisible();
   const was = await y();
   await page.getByRole("button", { name: /^Address: / }).click();
   const layer = page.getByRole("form", { name: "Edit Address" });

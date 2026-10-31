@@ -148,8 +148,28 @@ function DetailValue({
         </dd>
       </div>
     );
+  const layer = (
+    <AnchoredLayer
+      open={edits.open.has(field.slug)}
+      onOpenChange={(open) => {
+        // While changes collect, the address stays open with them until Save or Discard.
+        if (!open && !edits.together) actions.cancel(field.slug);
+      }}
+      anchor={{
+        get current() {
+          return document.getElementById(id);
+        },
+      }}
+      title={field.label}
+      backCloses
+      wide
+    >
+      <RecordValueEditor record={record} field={field} edits={edits} />
+    </AnchoredLayer>
+  );
   const cell = (
-    <ContextMenu>
+    // While its layer is open, a press in it is the layer's, never the value's menu's (R2-N5).
+    <ContextMenu disabled={inLayer && edits.open.has(field.slug)}>
       <ContextMenuTrigger
         render={
           <div className="group flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 hover:bg-muted/50" />
@@ -187,6 +207,7 @@ function DetailValue({
             open={history}
             onOpenChange={setHistory}
           />
+          {inLayer && layer}
         </dd>
       </ContextMenuTrigger>
       <ContextMenuContent>
@@ -197,29 +218,7 @@ function DetailValue({
       </ContextMenuContent>
     </ContextMenu>
   );
-  if (!inLayer) return cell;
-  return (
-    <>
-      {cell}
-      <AnchoredLayer
-        open={edits.open.has(field.slug)}
-        onOpenChange={(open) => {
-          // While changes collect, the address stays open with them until Save or Discard.
-          if (!open && !edits.together) actions.cancel(field.slug);
-        }}
-        anchor={{
-          get current() {
-            return document.getElementById(id);
-          },
-        }}
-        title={field.label}
-        backCloses
-        wide
-      >
-        <RecordValueEditor record={record} field={field} edits={edits} />
-      </AnchoredLayer>
-    </>
-  );
+  return cell;
 }
 
 /** A value as the server words it, a reference a link to the record it names, or Not set. */

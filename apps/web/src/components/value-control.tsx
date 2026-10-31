@@ -34,8 +34,8 @@ import { actorDirectory } from "@/lib/tables";
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ");
 
 /** A field opened where its value stands: tighter, its label for a screen reader alone. */
-const IN_PLACE = { field: "gap-1", label: "sr-only" };
-const AS_FORM = { field: undefined, label: undefined };
+const IN_PLACE = { field: "gap-1", label: "sr-only", legend: "sr-only" };
+const AS_FORM = { field: undefined, label: undefined, legend: "flex gap-2" };
 
 export function ValueControl({
   field,
@@ -114,7 +114,7 @@ export function ValueControl({
   if (field.type === "multi_select" || field.type === "location") {
     return (
       <FieldSet aria-describedby={described} data-invalid={invalid}>
-        <FieldLegend variant="label" className="flex gap-2">
+        <FieldLegend variant="label" className={placed.legend}>
           {label}
         </FieldLegend>
         {description}
