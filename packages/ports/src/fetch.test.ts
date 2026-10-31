@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isFinal, isPortError, PortError } from "./errors.ts";
-import { boundedFetch, codeOfStatus, retryAfterMs, vendorClient } from "./fetch.ts";
+import { codeOfStatus, retryAfterMs, vendorClient } from "./fetch.ts";
 
 /** What each path answers: a status and a body, sent in one or more chunks. */
 const routes: Record<string, [number, string[], Record<string, string>?]> = {
@@ -315,47 +315,5 @@ describe("isFinal", () => {
   ] as const)("asks again for %s", (code) => expect(isFinal(new PortError(code, "x"))).toBe(false));
   it("asks again for an error that is not a port's", () => {
     expect(isFinal(new Error("x"))).toBe(false);
-  });
-});
-
-describe("boundedFetch", () => {
-  const get = (path: string, timeoutMs = 2000, signal?: AbortSignal) =>
-    boundedFetch(
-      `${base}${path}`,
-      {},
-      { who: "test service", timeoutMs, ...(signal && { signal }) },
-    );
-
-  it("answers the body as text, and provider_error naming the status for a refusal", async () => {
-    expect(await get("/ok")).toBe('{"answers":[]}');
-    expect(await get("/failing").catch((e) => e)).toMatchObject({
-      code: "provider_error",
-      status: 500,
-      message: "The test service answered 500.",
-    });
-  });
-
-  it("answers the refusal the caller reads from the status and the body", async () => {
-    const refusal = ({ body }: { body: string }) =>
-      body.includes("MARK-77") ? new PortError("gone", "Read as the caller reads it.") : undefined;
-    const read = (path: string) =>
-      boundedFetch(`${base}${path}`, {}, { who: "test service", timeoutMs: 2000, refusal }).catch(
-        (e) => e,
-      );
-    expect(await read("/failing")).toMatchObject({ code: "gone" });
-    expect(await read("/nowhere")).toMatchObject({ code: "provider_error" });
-  });
-
-  it("answers timeout at a deadline it is given or the caller's stop, naming the limit it is told", async () => {
-    const started = performance.now();
-    const error = await get("/stall", 5000, AbortSignal.timeout(200)).catch((e) => e);
-    expect(isPortError(error, "timeout")).toBe(true);
-    expect(error.message).toBe("The test service did not answer within 5000 ms.");
-    expect(performance.now() - started).toBeLessThan(1000);
-    const stop = new AbortController();
-    setTimeout(() => stop.abort(), 100);
-    expect(isPortError(await get("/stall", 5000, stop.signal).catch((e) => e), "timeout")).toBe(
-      true,
-    );
   });
 });

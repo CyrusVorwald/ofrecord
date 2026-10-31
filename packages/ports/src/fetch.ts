@@ -98,8 +98,8 @@ async function request(
   url: string | URL,
   init: RequestInit,
   limits: FetchCallLimits,
-  signal: AbortSignal = AbortSignal.timeout(limits.timeoutMs),
 ): Promise<Answered> {
+  const signal = AbortSignal.timeout(limits.timeoutMs);
   const failure = failureOf(limits, signal);
   try {
     const response = await fetched(url, init, limits, signal);
@@ -309,34 +309,4 @@ export function statusRefusal(
     ...(wait === undefined ? {} : { retryAfterMs: wait }),
     ...more,
   });
-}
-
-interface FetchLimits {
-  /** What the message calls the other side: "The {who} answered 500." */
-  who: string;
-  /** The time limit the message names. */
-  timeoutMs: number;
-  /** The deadline the request is aborted at; one of `timeoutMs` from now when left out. */
-  signal?: AbortSignal;
-  /** The error a status other than 2xx is; `provider_error` naming the status when it answers none. */
-  refusal?: (answered: { status: number; headers: Headers; body: string }) => PortError | undefined;
-  maxBytes?: number;
-}
-
-/**
- * One request and its body as text, on the vendor client's core, for the adapters not yet moved to
- * `vendorClient`: Slack alone. It goes once Slack moves.
- */
-export async function boundedFetch(
-  url: string,
-  init: RequestInit,
-  { who, timeoutMs, signal, refusal, maxBytes = MAX_BODY_BYTES }: FetchLimits,
-): Promise<string> {
-  const answered = await request(url, init, { who, timeoutMs, maxBytes, fetch }, signal);
-  if (succeeded(answered)) return answered.text();
-  const { status, headers } = answered;
-  throw (
-    refusal?.({ status, headers, body: answered.text() }) ??
-    statusRefusal("provider_error", `The ${who} answered ${status}.`, answered)
-  );
 }

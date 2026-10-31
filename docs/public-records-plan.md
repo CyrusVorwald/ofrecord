@@ -16,7 +16,7 @@ Like the other specifications, this plan capitalizes the terms the glossary defi
 
 ## Starting points in the code
 
-- Ports are interfaces in `packages/ports` (`index.ts:37-51`); every port refuses with a `PortError` code (`errors.ts:17-41`); `boundedFetch` refuses redirects and non-2xx, maps the deadline to `timeout`, and caps a body at 1 MB (`fetch.ts:4,33-53`).
+- Ports are interfaces in `packages/ports` (`index.ts:37-51`); every port refuses with a `PortError` code (`errors.ts:17-41`); `vendorClient` refuses redirects and non-2xx, maps the deadline to `timeout`, and caps a body at 1 MB (`fetch.ts`).
 - `pnpm adapter-contracts` maps a port type to its suite in a fixed table (`tools/adapter-contracts.ts:15-22`); suites live in `ports/src/testing`, outside the size count (`tools/size-report.ts:29-30`).
 - The loader is the only adapter importer (`apps/api/src/profile.ts:1-21`); a provider adapter must be on the profile's allowed-service list (`profile-file.ts:116-118,147-160`), which today holds `model_decisions` only and matches on model and region, and takes its key through the KMS port (`profile.ts:150-151,159`); the Claude adapter declares its host beside its factory; `fixtureModel` reads `dev/model-answers.json` keyed by id (`profile.ts:166`). Profile shapes fix what a profile may select (`profile-file.ts:30-63`), one flat enum per port (`:105-107`).
 - `check-source-versions` is the polling precedent: slot key, continuation, calls outside transactions, `onFailed` reschedules, `failure` raises (`service/src/documents/source-check.ts:25-38,63-69,124-140`); the chain is started by an import or a binding, since the worker can neither list Organizations nor enqueue on its own (`DECISIONS.md`, the job queue). Job kinds are listed in `jobs/kinds/index.ts:21-34`.
@@ -47,7 +47,7 @@ export interface AuditFiling {
 }
 export interface AuditFilingsPort {
   /** Filings with a fiscal year end on or after `since`, newest first, one per fiscal year end.
-   *  Refuses `invalid_input` for a malformed UEI before any call; `timeout` and `provider_error` as boundedFetch. */
+   *  Refuses `invalid_input` for a malformed UEI before any call; `timeout` and `provider_error` as the vendor client answers them. */
   lookup(input: { uei: string; since: string; signal?: AbortSignal }): Promise<AuditFiling[]>;
 }
 ```
@@ -57,7 +57,7 @@ export interface AuditFilingsPort {
 ### The adapters
 
 - `file` in `adapters/local`: `fileAuditFilings({ path })` reads one JSON file of answers in the port's own shape keyed by UEI, as `fixtureModel` reads its answers; about 30 lines. Dev reads `dev/audit-filings.json`, the Kettle Basin sample's four invented UEIs with no filings, so a fresh start and every API test find it; the demo reads `.data/audit-filings.json`, which its seed renders from the sample's own fiscal year ends; the adapter's tests read their fixture in `adapters/local/src/fixtures`; a boundary profile reads a file an operator fills from the FAC's bulk download with a tool that is Left.
-- `adapters/audit-filings`, new: `facAuditFilings({ key })` makes two calls per UEI, `general?auditee_uei=eq.{uei}&fy_end_date=gte.{since}&select=...` and `federal_awards?report_id=in.(...)&select=...`, 10 seconds each through `boundedFetch`, and exports its host (`FAC.host = "api.fac.gov"`) as `CLAUDE` does. A message never names the UEI or the key.
+- `adapters/audit-filings`, new: `facAuditFilings({ key })` makes two calls per UEI, `general?auditee_uei=eq.{uei}&fy_end_date=gte.{since}&select=...` and `federal_awards?report_id=in.(...)&select=...`, 10 seconds each through one `vendorClient`, and exports its host (`FAC.host = "api.fac.gov"`) as `CLAUDE` does. A message never names the UEI or the key.
 - Profile: `adapters.audit_filings: "none" | "file" | "fac"` (one flat key, as every port has), `none` when left out; `allowed_services.audit_filings: [{ adapter: "fac", host: "api.fac.gov" }]`, matched on host alone by a check beside `allowedModelService`; key `fac-key` through the KMS port. Shapes: dev any; SaaS `fac`, `file`, `none`; state-local, federal civilian, and IL5 `file` and `none`. `PortErrorCode` gains `AuditFilingsErrorCode`, the existing codes.
 
 ### The setting and the watch
