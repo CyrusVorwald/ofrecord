@@ -1,4 +1,4 @@
-import { noticeLead, refusals } from "@ofrecord/engine";
+import { noOneInvitedSentence, noticeLead, refusals } from "@ofrecord/engine";
 import {
   singleAuditFollowUp,
   subawardMonitoring,
@@ -330,7 +330,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       waitingOn: [],
       noOneInvited: {
         partyRecordId: party,
-        sentence: "No one at Ferncliff Housing Alliance is invited.",
+        sentence: noOneInvitedSentence("Ferncliff Housing Alliance"),
       },
     });
     const decided = h.clock.now();
@@ -373,11 +373,11 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       waitingOn: [],
       noOneInvited: {
         partyRecordId: marrow.id,
-        sentence: "No one at Marrow Hill Senior Services is invited.",
+        sentence: noOneInvitedSentence("Marrow Hill Senior Services"),
       },
     });
     expect((await read(c.id)).evaluation.headline).toBe(
-      "No one at Marrow Hill Senior Services is invited.",
+      noOneInvitedSentence("Marrow Hill Senior Services"),
     );
   });
 
@@ -474,7 +474,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     const escalated = (await h.mailTo("reviewer")).find((m) =>
       m.text.startsWith(escalatedLead("Quarter 1 reports")),
     );
-    expect(escalated?.text).toContain("No one at Marrow Hill Senior Services is invited.");
+    expect(escalated?.text).toContain(noOneInvitedSentence("Marrow Hill Senior Services"));
     await bind(c.id, "q1-reports", "financial-report");
     await bind(c.id, "q1-reports", "performance-report");
     await h.decide("reviewer", c.id, "q1-reports", "Submit");

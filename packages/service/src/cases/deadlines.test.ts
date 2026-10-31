@@ -1,4 +1,4 @@
-import { addCalendar, formatDate, noticeLead, parseDay } from "@ofrecord/engine";
+import { addCalendar, formatDate, noDeadlineUntil, noticeLead, parseDay } from "@ofrecord/engine";
 import type {
   AssignmentListItem,
   CaseDetail,
@@ -143,10 +143,9 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
 
   it("a record change that moves only a deadline records it and queues a new deadline job, and a decision after it stands", async () => {
     const c = await h.submittedPurchase({ vendor: "Moves" });
-    // No deadline yet; the engine says so in its own words, naming the fact it waits for.
     const unset = await budgetOf(c.id);
     expect(unset?.dueAt ?? null).toBeNull();
-    expect(unset?.dueSentence).toContain("Audit accepted");
+    expect(unset?.dueSentence).toBe(noDeadlineUntil("Audit accepted"));
     const accepted = acceptedFor(10);
     await accept(c.record_id, accepted);
     const set = await budgetOf(c.id);

@@ -275,18 +275,14 @@ describe.skipIf(!hasDatabase())("insights", () => {
 
   it("counts only a requester's own cases and says so", async () => {
     const own = await read("requester", { measure: "cases", slice: "none" });
-    // The note is the engine's from the coverage's count and instant, and says when only the
-    // reader's own cases are counted.
-    const noteOf = (c: { counted: number; as_of: string | null }, own: boolean) =>
-      coverageNote({
-        subject: "cases",
-        counted: c.counted,
-        asOf: c.as_of === null ? null : new Date(c.as_of),
-        own,
-      });
-    expect(own.coverage.note).toBe(noteOf(own.coverage, true));
+    // The requester started two of the three cases set up above; a live read has no as-of instant.
+    expect(own.coverage.note).toBe(
+      coverageNote({ subject: "cases", counted: 2, asOf: null, own: true }),
+    );
     const all = await read("admin", { measure: "cases", slice: "none" });
-    expect(all.coverage.note).toBe(noteOf(all.coverage, false));
+    expect(all.coverage.note).toBe(
+      coverageNote({ subject: "cases", counted: 3, asOf: null, own: false }),
+    );
     expect(own.query_hash).not.toBe(all.query_hash);
   });
 

@@ -3,6 +3,7 @@ import {
   heldPrompt,
   heldSentence,
   refusals,
+  replacesSentence,
   requesterSummary,
   type StoredRun,
   stillNeeded,
@@ -230,7 +231,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         replaces: {
           id: added.documentId,
           name: "Laptop quote",
-          sentence: "Any quote added becomes a new version of Laptop quote.",
+          sentence: replacesSentence("quote", "Laptop quote"),
         },
       },
       {
