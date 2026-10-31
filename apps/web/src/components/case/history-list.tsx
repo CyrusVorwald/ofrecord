@@ -1,8 +1,8 @@
 import type { CaseDetail } from "@ofrecord/schemas";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ErrorMessage } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
-import { history } from "@/lib/tables";
+import { history, packageList } from "@/lib/tables";
 import { AuditPackages } from "./audit-packages";
 import { Comments, FeedLoading } from "./comments";
 
@@ -20,6 +20,9 @@ export function HistoryList({ detail }: { detail: CaseDetail }) {
       limit: 25,
     }),
   );
+  // The audit packages are read beside the history and the comments, not once the section is
+  // drawn at their foot, so it waits on one round trip, not two.
+  useQuery(packageList(detail.case.project_id, detail.case.id));
   const { data, error } = query;
   if (!data) return error ? <ErrorMessage error={error} /> : <FeedLoading />;
   return (
