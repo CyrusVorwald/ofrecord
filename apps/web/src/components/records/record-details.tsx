@@ -1,3 +1,4 @@
+import { cn } from "@ofrecord/ui/lib/utils";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -151,7 +152,13 @@ function DetailValue({
         }
       >
         <dt className="text-xs text-muted-foreground">{field.label}</dt>
-        <dd className="flex min-w-0 items-start gap-1 wrap-anywhere">
+        {/* A one-line value keeps its field's height at rest, so opening it moves nothing (S8). */}
+        <dd
+          className={cn(
+            "flex min-w-0 gap-1 wrap-anywhere",
+            wide(field) ? "items-start" : "min-h-8 items-center max-md:min-h-11",
+          )}
+        >
           <span className="min-w-0 flex-1">
             <ValueButton
               id={id}

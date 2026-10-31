@@ -388,3 +388,30 @@ export const Reader: Story = {
     await expect(canvas.queryByRole("textbox", { name: "Comment" })).toBeNull();
   },
 };
+
+/**
+ * A one-line value opens in its own cell at its own height: nothing below it moves, at 1440 and
+ * at 390 (records-lists RL-16, review S8).
+ */
+export const EditInPlaceHoldsTheGrid: Story = {
+  name: "Edit in place holds the grid",
+  beforeEach: () => saving(),
+  play: async ({ canvas }) => {
+    // The next row's value, below the one opened at either width.
+    const below = () =>
+      canvas.getByRole("button", { name: /^Sentinel category: / }).getBoundingClientRect();
+    const before = below();
+    canvas.getByRole("button", { name: vendorValue }).click();
+    await waitFor(() =>
+      expect(canvas.getByRole("textbox", { name: /Sentinel vendor/ })).toHaveFocus(),
+    );
+    const after = below();
+    await expect([after.top, after.left]).toEqual([before.top, before.left]);
+  },
+};
+
+export const EditInPlaceHoldsTheGridOnAPhone: Story = {
+  ...EditInPlaceHoldsTheGrid,
+  name: "Edit in place holds the grid, phone",
+  globals: { viewport: { value: "phone" } },
+};
