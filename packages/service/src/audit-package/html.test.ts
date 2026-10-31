@@ -101,7 +101,13 @@ const versionRow = (versionId: string, n: number, extra: { id: string; name: str
   definition: definition(extra),
   definition_schema_version: 2,
   verification_report: {
-    findings: [{ code: "ok", level: "ok" as const, message: `Version ${n} checks out.` }],
+    findings: [
+      {
+        code: "mandatory-holds" as const,
+        level: "ok" as const,
+        message: `Version ${n} checks out.`,
+      },
+    ],
     blocking: false,
   },
   source: null,

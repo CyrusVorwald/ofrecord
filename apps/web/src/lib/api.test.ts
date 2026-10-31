@@ -109,7 +109,13 @@ describe("apiFetch", () => {
       message: "The process cannot be saved until its blocking findings are fixed.",
     };
     const report = {
-      findings: [{ code: "x", level: "blocking" as const, message: "Approval has no outcome." }],
+      findings: [
+        {
+          code: "no-final" as const,
+          level: "blocking" as const,
+          message: "Approval has no outcome.",
+        },
+      ],
       blocking: true,
     };
     answer(json(422, failure("refused", blocking.message, { refusal: blocking, report })));
