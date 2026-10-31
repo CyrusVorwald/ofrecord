@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api";
 import { exportReadAt, exportSaid } from "@/lib/exports";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { stillBuilding } from "@/lib/package-toast";
+import { useHeld } from "@/lib/pending";
 import { useSession } from "@/lib/session";
 import { exportRow } from "@/lib/tables";
 
@@ -25,12 +26,13 @@ function ExportPage() {
   const { exportId } = Route.useParams();
   const session = useSession();
   // Read again while it builds, so one opened early turns ready in place (second review N2).
-  const { data: row, error } = useQuery({
+  const { data: read, error } = useQuery({
     ...exportRow(exportId),
     refetchInterval: (query) =>
       stillBuilding(query.state.data?.status) && !query.state.error ? 5_000 : false,
   });
   const gone = error instanceof ApiError && error.status === 404 ? error : null;
+  const row = useHeld(read);
   // An auditor reads anyone's export here; only its requester downloads it (second review N8).
   const mine = row?.requested_by_actor_id === session.actor.id;
   return (
@@ -40,7 +42,7 @@ function ExportPage() {
         {gone ? (
           <NotHere title="No such export" description={gone.message} />
         ) : !row ? (
-          <Pending error={error} what="export" />
+          <Pending error={error} what="export" lines={3} />
         ) : (
           <>
             <h1 className="text-lg font-medium">{exportSaid(row)}</h1>

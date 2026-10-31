@@ -185,15 +185,19 @@ export const Reply: Story = {
   },
 };
 
-/** A thread's standing field is one line, its send hidden until it has focus. */
+/** A thread's standing field is one line with its Reply at its end, the same size with focus. */
 export const StandingReply: Story = {
   name: "Standing reply",
   args: { parentId: "0190a000-0000-7000-8000-0000000c0001", standing: true },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const textbox = await field(canvasElement, "Reply");
-    await expect(canvas.queryByRole("button", { name: "Reply" })).toBeNull();
+    // One line with its Reply at its end, which keeps its size on focus (ST-1, review S8).
+    const reply = canvas.getByRole("button", { name: "Reply" });
+    await expect(reply).toBeVisible();
+    const before = textbox.getBoundingClientRect().height;
     await userEvent.click(textbox);
-    await expect(await canvas.findByRole("button", { name: "Reply" })).toBeVisible();
+    await expect(textbox.getBoundingClientRect().height).toBe(before);
+    await expect(reply).toBeVisible();
   },
 };
 

@@ -1,8 +1,9 @@
 language js
 
-// A review prompt, not a failure (interaction standard ST-1): hover or focus that sets state may
-// insert or resize content under the pointer. `expectStill` is what holds the rule.
+// Hover or focus that sets state may insert or resize content under the pointer (interaction
+// standard ST-1), so it fails the build (review S12); a read to warm up on hover prefetches, which
+// renders nothing. `expectStill` holds the rule in the browser.
 JsxAttribute() as $attr where {
   $attr <: r"(?s)(?:onMouseEnter|onPointerEnter|onFocus)=\{.*\bset[A-Z].*",
-  register_diagnostic(span=$attr, message="Hover or focus sets state here: check that nothing moves under the pointer (docs/interaction-standard.md, ST-1).", severity="info")
+  register_diagnostic(span=$attr, message="Hover or focus sets state here: check that nothing moves under the pointer (docs/interaction-standard.md, ST-1).", severity="error")
 }

@@ -1,9 +1,8 @@
-import { Button, buttonVariants } from "@ofrecord/ui/components/button";
+import { buttonVariants } from "@ofrecord/ui/components/button";
 import { Link, Outlet, useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
+import { OFFLINE_REASON } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
-import { ErrorMessage } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { useOpenAtHash } from "@/hooks/use-open-at-hash";
@@ -28,9 +27,8 @@ export const useOfflineReason = () => (useOnline() ? undefined : OFFLINE);
  * Whether a section's form is open: when the address asks (`key`, as the palette's page actions
  * and the Organization's menu do) and the reader `may`; the address then forgets it, so a reload
  * does not reopen it. The form opens once the address has forgotten it: its dialog pushes its own
- * history entry as it opens (`useBackCloses`), and a replace after that push would take the
- * entry's mark off, so Cancel left the entry behind and the next Back went to the address that
- * asks again. The third value is whether the address asked, from the first render, for a form
+ * history entry as it opens (`useLayerEntry`), so the address is forgotten first and Back from
+ * the form never lands on the address that asks again. The third value is whether the address asked, from the first render, for a form
  * whose fields start from it (Set yourself away).
  */
 export function useAskedToOpen(
@@ -201,52 +199,5 @@ export function SettingsLayout({
         </div>
       </div>
     </>
-  );
-}
-
-/**
- * A settings form opened in place, as Add webhook's and Add rule's are: its fields, the refusal no
- * field shows, then its act and Cancel; Escape cancels.
- */
-export function SettingsForm({
-  label,
-  act,
-  pending,
-  error,
-  onSubmit,
-  onCancel,
-  children,
-}: {
-  label: string;
-  act: string;
-  pending: boolean;
-  error: Error | null;
-  onSubmit: () => void;
-  onCancel: () => void;
-  children: ReactNode;
-}) {
-  const offline = useOfflineReason();
-  return (
-    <form
-      noValidate
-      aria-label={label}
-      className="flex flex-col gap-4 rounded-lg border p-4"
-      onKeyDown={(event) => event.key === "Escape" && onCancel()}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-    >
-      {children}
-      {error && <ErrorMessage error={error} />}
-      <div className="flex gap-2">
-        <CommandButton type="submit" touch pending={pending} aria-describedby={offline}>
-          {act}
-        </CommandButton>
-        <Button variant="ghost" touch onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </form>
   );
 }

@@ -61,7 +61,7 @@ export function CommentComposer({
 }: {
   place: CommentPlace;
   parentId?: string;
-  /** A thread's one-line field, which grows while it has focus. */
+  /** A thread's one-line field, its Reply at its end, which keeps its size on focus (S8). */
   standing?: boolean;
   /** ArrowUp in the empty field: edits the reader's newest live comment here, if there is one. */
   onEditLast?: () => boolean;
@@ -190,6 +190,23 @@ export function CommentEditField({
 }
 
 /**
+ * The send row's place: under or over the foot of the composer's field, or, for a thread's one
+ * line, its Reply inside the field's end, so the field keeps its size on focus (ST-1, review S8).
+ */
+const rowClasses = {
+  open: {
+    row: "flex flex-wrap items-center gap-x-3 gap-y-2 md:pointer-events-none md:-mt-12 md:flex-row-reverse md:flex-nowrap md:self-end md:pr-2",
+    send: "max-md:w-full md:pointer-events-auto",
+    hint: "flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground max-md:hidden @max-sm:sr-only",
+  },
+  standing: {
+    row: "pointer-events-none -mt-11 flex h-11 items-center self-end pr-1 md:-mt-9 md:h-9",
+    send: "pointer-events-auto",
+    hint: "sr-only",
+  },
+};
+
+/**
  * The field and its buttons, which a new comment and an edit share: the editor, which holds its
  * place until its code arrives, the send inside its frame on a desktop, Cancel, the key and how to
  * format, and the server's problem with what was sent.
@@ -232,6 +249,7 @@ function CommentField({
   onClose?: () => void;
 }) {
   const sendButton = useRef<HTMLButtonElement>(null);
+  const send = rowClasses[standing ? "standing" : "open"];
   const id = useId();
   const mentionable = useMentionable(place.subject, place.projectId);
   const problem = bodyProblem(error);
@@ -240,7 +258,7 @@ function CommentField({
   // field however long the page; the shell's pill says the rest.
   const refused = offline && sendable;
   return (
-    <div className={cn("@container flex flex-col gap-2", standing && "group")}>
+    <div className="@container flex flex-col gap-2">
       <OfflineLine id={`${id}-offline`} shown={refused} />
       <Suspense
         fallback={
@@ -279,12 +297,7 @@ function CommentField({
           onEscape={onEscape ?? (() => sendButton.current?.focus())}
         />
       </Suspense>
-      <div
-        className={cn(
-          "flex flex-wrap items-center gap-x-3 gap-y-2 md:pointer-events-none md:-mt-12 md:flex-row-reverse md:flex-nowrap md:self-end md:pr-2",
-          standing && "hidden group-focus-within:flex",
-        )}
-      >
+      <div className={send.row}>
         <Button
           ref={sendButton}
           size="sm"
@@ -293,7 +306,7 @@ function CommentField({
           focusableWhenDisabled
           onClick={onSend}
           aria-keyshortcuts={SEND_KEYS}
-          className="max-md:w-full md:pointer-events-auto"
+          className={send.send}
         >
           {words.send ?? label}
         </Button>
@@ -308,10 +321,7 @@ function CommentField({
             Cancel
           </Button>
         )}
-        <p
-          id={`${id}-hint`}
-          className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground max-md:hidden @max-sm:sr-only"
-        >
+        <p id={`${id}-hint`} className={send.hint}>
           <SendKeyHint />
           <span>
             {"case_id" in place.subject

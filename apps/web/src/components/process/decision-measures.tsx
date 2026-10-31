@@ -7,6 +7,7 @@ import type { Output } from "@/lib/api";
 import { formatShortDate } from "@/lib/format";
 import { encodeReading } from "@/lib/insights";
 import { measureRows, quietWindow, type Window } from "@/lib/measures";
+import { useHeld } from "@/lib/pending";
 import { processHealth } from "@/lib/tables";
 import { Group } from "./definition-view";
 
@@ -33,13 +34,14 @@ export function DecisionMeasures({
   projectSlug: string;
   processId: string;
 }) {
-  const { data, error } = useQuery(processHealth(projectId, processId));
-  if (data && data.totals.cases === 0) return null;
+  const { data: read, error } = useQuery(processHealth(projectId, processId));
+  const data = useHeld(read);
+  if (read && read.totals.cases === 0) return null;
   return (
     <div id={DECISIONS_ANCHOR} className="scroll-mt-4">
       <Group level={2} title="How decisions are going">
         {!data ? (
-          <Pending error={error} what="how decisions are going" />
+          <Pending error={error} what="how decisions are going" lines={4} />
         ) : (
           <MeasuresTable data={data} projectSlug={projectSlug} processId={processId} />
         )}

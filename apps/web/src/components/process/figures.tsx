@@ -7,6 +7,7 @@ import { type Fact, Facts } from "@/components/facts";
 import { textLink } from "@/components/tab-link";
 import type { Output } from "@/lib/api";
 import { ceilingLabels, formatHours, formatShare } from "@/lib/format";
+import { useHeld } from "@/lib/pending";
 import { checkAccuracy, processHealth } from "@/lib/tables";
 import { Group } from "./definition-view";
 
@@ -67,7 +68,8 @@ function CheckRow({ check }: { check: CheckFigures }) {
  * they count (docs/client-architecture.md, Checks (A), accuracy and health).
  */
 export function CheckAccuracy({ projectId, processId }: Process) {
-  const { data, error } = useQuery(checkAccuracy(projectId, processId));
+  const { data: read, error } = useQuery(checkAccuracy(projectId, processId));
+  const data = useHeld(read);
   return (
     <Group
       level={2}
@@ -75,7 +77,7 @@ export function CheckAccuracy({ projectId, processId }: Process) {
       sentence="How often reviewers agreed with each check: a hit is a clear result that was accepted or a concern that was sent back; a miss a clear result sent back for the check; a false alarm a concern that was accepted."
     >
       {!data ? (
-        <Pending error={error} what="check accuracy" />
+        <Pending error={error} what="check accuracy" lines={3} />
       ) : data.checks.length ? (
         <ul aria-label="Checks" className="flex flex-col divide-y">
           {data.checks.map((c) => (
@@ -93,7 +95,7 @@ export function CheckAccuracy({ projectId, processId }: Process) {
 function RequirementRow({ r }: { r: Health["requirements"][number] }) {
   const { median, p90, longest } = r.open_hours;
   const returned =
-    r.returned_share === null ? "None" : `${formatShare(r.returned_share)} of case requirements`;
+    r.returned_share === null ? "None" : `${formatShare(r.returned_share)} of case steps`;
   const facts: Fact[] = [
     [
       "Hours to satisfy, median and 90th",
@@ -139,11 +141,11 @@ export function ProcessHealth({
   projectSlug,
 }: Process & { projectSlug?: string }) {
   const { data, error } = useQuery(processHealth(projectId, processId));
-  const totals = data?.totals;
+  const totals = useHeld(data?.totals);
   return (
     <Group level={2} title="Process health">
       {!totals ? (
-        <Pending error={error} what="process health" />
+        <Pending error={error} what="process health" lines={3} />
       ) : totals.cases === 0 ? (
         <p className="text-sm text-muted-foreground">No case has started on this process yet.</p>
       ) : (

@@ -27,6 +27,7 @@ import {
   undoConsequence,
 } from "@/lib/imports";
 import { keys } from "@/lib/keys";
+import { useHeld } from "@/lib/pending";
 import { mayUndoImport, useSession } from "@/lib/session";
 import { say } from "@/lib/toasts";
 import { sendWrite, useWrite } from "@/lib/writes";
@@ -170,6 +171,7 @@ export function ImportList({
   const listed = importList.infiniteListOptions({ object_id: objectId });
   const query = useInfiniteQuery(listed);
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const held = useHeld(query.data);
   // Once a row goes, focus moves to the row after it, else the list's heading (review S5).
   const focusAfter = (gone: string) => {
     const at = items.findIndex((i) => i.id === gone);
@@ -190,8 +192,8 @@ export function ImportList({
       >
         Past imports
       </h2>
-      {!query.data ? (
-        <Pending error={query.error} what="imports" />
+      {!held ? (
+        <Pending error={query.error} what="imports" text />
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No {names.many.toLowerCase()} have been imported yet.

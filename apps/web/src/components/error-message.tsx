@@ -7,19 +7,47 @@ import { type ReactNode, useState } from "react";
 import { textLink } from "@/components/tab-link";
 import { ApiError, isTransient } from "@/lib/api";
 import { useAnswer } from "@/lib/form-answer";
+import { useAfter } from "@/lib/pending";
 import { isSignedOut, signInHere } from "@/lib/session";
 
 /** The answers that are the reader's own to act on, which have nothing to report. */
 const readersOwn = "refused invalid not_permitted not_signed_in in_flight conflict".split(" ");
 
-/** A read not yet answered: why it failed, or, while it is out, a placeholder read as loading `what`. */
-export function Pending({ error, what }: { error: unknown; what: string }) {
+/** The keys of a placeholder's rows, as many as a part's placeholder stands for. */
+const ROWS = ["a", "b", "c", "d", "e", "f", "g", "h"];
+
+/**
+ * A part's read not yet answered (interaction standard ST-5): why it failed, or, while it is out, a
+ * placeholder read as loading `what`, the box of what most often replaces it (`lines` rows of a
+ * list, 36 px each, or one line of text), held from the first instant so the arrival shifts
+ * nothing. It shows nothing for 350 ms, then quiet static blocks that never pulse; the caller
+ * keeps it for at least 500 ms once shown by reading its data through `useHeld`.
+ */
+export function Pending({
+  error,
+  what,
+  lines = 2,
+  text = false,
+}: {
+  error: unknown;
+  what: string;
+  /** Rows of a list it stands for. */
+  lines?: number;
+  /** One line of text it stands for, as a sentence that says there is nothing yet. */
+  text?: boolean;
+}) {
+  const late = useAfter(350);
   if (error) return <ErrorMessage error={error} />;
   return (
     <div aria-busy="true" className="flex flex-col gap-2">
       <span className="sr-only">Loading the {what}</span>
-      <Skeleton className="h-9 w-full" />
-      <Skeleton className="h-9 w-full" />
+      {text ? (
+        <Skeleton className={cn("h-5 w-full animate-none", !late && "invisible")} />
+      ) : (
+        ROWS.slice(0, lines).map((row) => (
+          <Skeleton key={row} className={cn("h-9 w-full animate-none", !late && "invisible")} />
+        ))
+      )}
     </div>
   );
 }
