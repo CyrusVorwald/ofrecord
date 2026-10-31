@@ -189,7 +189,6 @@ const noTestYet = (lane: string) => `No test yet (sub-lane ${lane}).`;
  */
 const refusalsNotYetTested: Record<string, string> = {
   "connect-microsoft-tenant:microsoft-tenant-taken": noTestYet("organization"),
-  "save-page-revision:page-merge-conflict": noTestYet("pages"),
   "start-case:not-eligible": noTestYet("cases"),
 };
 

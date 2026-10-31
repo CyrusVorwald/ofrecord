@@ -127,7 +127,7 @@ export const savePageRevision = contract({
   output: PageDetail,
   permissions: ["project.write"],
   confirmation: "Save the page.",
-  errors: ["project-archived", "page-writer-held", "page-merge-conflict"],
+  errors: ["project-archived", "page-writer-held"],
   description:
     "Saves a page as a new revision from the head it was edited from; who wrote which part is worked out by the server from that base. The caller takes the writer's place when it is free or lapsed, and is refused while someone else holds it. A base that is not the head answers 409; read the page again. References are written with the revision.",
 });

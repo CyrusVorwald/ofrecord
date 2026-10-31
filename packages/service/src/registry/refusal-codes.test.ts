@@ -76,6 +76,21 @@ describe("archived projects", () => {
   });
 });
 
+/**
+ * Codes a registering module raises that none of its own operations lists, each because only
+ * another operation can draw it. Each entry must still be raised in that module and listed by
+ * `send-draft`, so a stale one fails.
+ */
+const listedElsewhere: Record<string, { code: string; by: string; why: string }[]> = {
+  "pages/operations.ts": [
+    {
+      code: "page-merge-conflict",
+      by: "send-draft",
+      why: "A save on a stale base merges only as a sent Draft's act (ctx.draft); called directly it answers 409 conflict, so send-draft lists it (ADR 0016, section 4).",
+    },
+  ],
+};
+
 describe("refusal codes", () => {
   const files = sources(service).map((path) => ({
     path: relative(service, path),
@@ -116,11 +131,30 @@ describe("refusal codes", () => {
       const listed = new Set<string>(
         implemented(file.text).flatMap((name) => [...(contractNamed.get(name)?.errors ?? [])]),
       );
+      const elsewhere = new Set((listedElsewhere[file.path] ?? []).map((e) => e.code));
       for (const code of refusedCodes(file.text)) {
-        if (!listed.has(code)) unlisted.push(`${file.path}: ${code}`);
+        if (!listed.has(code) && !elsewhere.has(code)) unlisted.push(`${file.path}: ${code}`);
       }
     }
     expect(unlisted).toEqual([]);
+  });
+
+  it("holds each code listed elsewhere to one its module raises and the other operation lists", () => {
+    const stale = Object.entries(listedElsewhere).flatMap(([path, entries]) => {
+      const file = registering.find((f) => f.path === path);
+      return entries
+        .filter(
+          (e) =>
+            !file ||
+            !refusedCodes(file.text).includes(e.code) ||
+            !contracts.find((c) => c.name === e.by)?.errors?.includes(e.code) ||
+            implemented(file.text).some((name) =>
+              contractNamed.get(name)?.errors?.includes(e.code),
+            ),
+        )
+        .map((e) => `${path}: ${e.code}`);
+    });
+    expect(stale).toEqual([]);
   });
 
   it("lists a code refused in a helper module in some operation's errors", () => {
