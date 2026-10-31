@@ -3,11 +3,14 @@
  * (`apps/api/openapi.json`, which CI holds equal to what the registry emits) is compared against
  * the snapshot of every API version it serves (`apps/api/openapi/<version>.json`, the versions in
  * its `info.x-ofrecord-api-versions`): a change oasdiff calls an error, one that breaks a client of
- * the snapshot, fails (tools/lib/oasdiff.ts), and its warnings are printed; a value added to a
- * response enum fails only when that enum is not open (`x-ofrecord-open-enum`, ADR 0015, section 7;
- * tools/lib/openapi-diff.ts); an addition that names
- * no API version later than the snapshot's fails too (tools/lib/openapi-diff.ts). A served API
- * version with no snapshot fails.
+ * the snapshot, fails (tools/lib/oasdiff.ts), and its warnings are printed. oasdiff reads the
+ * snapshot with its open response enums (`x-ofrecord-open-enum`, ADR 0015, section 7) widened to
+ * the current values, so a value added to an open enum is the addition it is, and one added to an
+ * enum that is not open is oasdiff's own error. An addition that names no API version later than
+ * the snapshot's fails too (tools/lib/openapi-diff.ts). A served API version with no snapshot fails,
+ * and so does a snapshot whose API version the document no longer serves: dropping a served version
+ * is the largest break a pinned client sees, so retiring one deletes its snapshot in the commit
+ * that stops serving it, with the reason there (ADR 0015, section 5).
  *
  * `node tools/api-compat.ts --update <version> "<reason>"` writes that API version's snapshot from
  * the current document, with the reason, and prints what it absorbs. It refuses while the document
@@ -16,21 +19,22 @@
  * snapshot is the contract of a released API version: it is rewritten only before the public API
  * ships, or by a change module's release.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { changeModules } from "../packages/schemas/src/api-changes.ts";
 import { breakingChanges, type Change } from "./lib/oasdiff.ts";
 import {
   absorbedByModules,
-  closedEnumWidenings,
   unmarkedAdditions,
   withLaterFieldsOmitted,
   withOpenEnumsWidened,
 } from "./lib/openapi-diff.ts";
 
 const CURRENT = "apps/api/openapi.json";
-const snapshotFile = (version: string) => `apps/api/openapi/${version}.json`;
+const SNAPSHOTS = "apps/api/openapi";
+const snapshotFile = (version: string) => `${SNAPSHOTS}/${version}.json`;
 
 interface Document {
   info?: { "x-ofrecord-api-versions"?: { version: string }[] };
@@ -44,27 +48,24 @@ if (!served.length) {
   process.exit(1);
 }
 
-const argument = (flag: string) => {
-  const at = process.argv.indexOf(flag);
-  return at === -1 ? undefined : process.argv.slice(at + 1);
-};
+/** The flags, strictly: an unknown flag, or a flag where a value belongs, is refused, not read. */
+function argumentsOf() {
+  try {
+    return parseArgs({
+      options: { update: { type: "string" }, "allow-breaking": { type: "string" } },
+      allowPositionals: true,
+    });
+  } catch (e) {
+    console.error(`api-compat: ${(e as Error).message}`);
+    process.exit(1);
+  }
+}
+const { values: flags, positionals } = argumentsOf();
 const say = (version: string, c: Change) =>
   `${version} ${c.level} [${c.id}] ${c.operation}: ${c.text}`;
 
-/**
- * What breaks a client of the snapshot of `version`: oasdiff's breaking changes, and a value added
- * to a response enum that is not open (oasdiff takes a value added to an open one as the addition it
- * is only through our walker, tools/lib/oasdiff.ts).
- */
+/** What breaks a client of the snapshot of `version`, by oasdiff. */
 async function changesSince(file: string, version: string): Promise<Change[]> {
-  const widened = closedEnumWidenings(read(file), current, version).map(
-    (f): Change => ({
-      level: "error",
-      id: "response-closed-enum-value-added",
-      operation: f.where,
-      text: f.message,
-    }),
-  );
   // oasdiff reads the snapshot with its open enums widened, so a value added to one is the addition
   // it is wherever it sits, a branch of a `oneOf` included.
   const dir = mkdtempSync(join(tmpdir(), "api-compat-"));
@@ -75,11 +76,7 @@ async function changesSince(file: string, version: string): Promise<Change[]> {
     const revision = join(dir, "current.json");
     writeFileSync(revision, JSON.stringify(withLaterFieldsOmitted(read(file), current, version)));
     // A break a change module dated after this version converts back is absorbed (ADR 0015).
-    return absorbedByModules(
-      [...(await breakingChanges(base, revision)), ...widened],
-      version,
-      changeModules,
-    );
+    return absorbedByModules(await breakingChanges(base, revision), version, changeModules);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -93,7 +90,7 @@ async function update(version: string | undefined, reason: string | undefined) {
     );
     process.exit(1);
   }
-  const allowing = argument("--allow-breaking")?.[0];
+  const allowing = flags["allow-breaking"];
   const file = snapshotFile(version);
   const changes = existsSync(file) ? await changesSince(file, version) : [];
   const breaking = changes.filter((c) => c.level === "error");
@@ -122,18 +119,29 @@ async function update(version: string | undefined, reason: string | undefined) {
   console.log(`api-compat: wrote ${file}.`);
 }
 
-/** Every served API version against its snapshot; true when one breaks or names no version. */
+/**
+ * Every served API version against its snapshot, and every snapshot's API version served; true
+ * when one breaks, an addition names no version, or a version was dropped.
+ */
 async function check(): Promise<boolean> {
   let failed = false;
-  for (const version of served) {
+  for (const version of served.filter((v) => !existsSync(snapshotFile(v)))) {
+    console.error(
+      `API version ${version} has no snapshot. Write it: node tools/api-compat.ts --update ${version} "<reason>"`,
+    );
+    failed = true;
+  }
+  const snapshots = readdirSync(SNAPSHOTS)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => f.slice(0, -".json".length));
+  for (const version of snapshots.filter((v) => !served.includes(v))) {
+    console.error(
+      `API version ${version} has a snapshot but the document no longer serves it, which breaks every client pinned to it. Serve it again, or retire it by deleting ${snapshotFile(version)} in the change that stops serving it, with the reason there (ADR 0015, section 5).`,
+    );
+    failed = true;
+  }
+  for (const version of served.filter((v) => existsSync(snapshotFile(v)))) {
     const file = snapshotFile(version);
-    if (!existsSync(file)) {
-      console.error(
-        `API version ${version} has no snapshot. Write it: node tools/api-compat.ts --update ${version} "<reason>"`,
-      );
-      failed = true;
-      continue;
-    }
     const changes = await changesSince(file, version);
     for (const c of changes) (c.level === "error" ? console.error : console.log)(say(version, c));
     const unmarked = unmarkedAdditions(read(file), current, version);
@@ -143,9 +151,8 @@ async function check(): Promise<boolean> {
   return failed;
 }
 
-const updating = argument("--update");
-if (updating) {
-  await update(updating[0], updating[1]);
+if (flags.update !== undefined) {
+  await update(flags.update, positionals[0]);
 } else if (await check()) {
   console.error(
     "A breaking change ships only as a change module (ADR 0015); an addition names the API version it arrives in with `since`.",

@@ -78,9 +78,9 @@ describe("oasdiff at its pinned release", () => {
     );
   });
 
-  // A response enum is open (ADR 0015, section 7), so oasdiff's rule for a value added to one is
-  // lowered and the walker judges it (openapi-diff.ts); a request enum still may not narrow.
-  it("takes a value added to a response enum as no break, and one removed from a request enum as one", async () => {
+  // oasdiff's own rules, unlowered: api:compat widens a snapshot's open enums before it asks, so a
+  // value added to a response enum that oasdiff still sees is one added to a closed enum.
+  it("takes a value added to a response enum, and one removed from a request enum, as a break", async () => {
     const answer = (values: string[]) => {
       const d = doc(["id"]);
       const schema = d.paths["/things"].get.responses["200"].content["application/json"].schema;
@@ -88,9 +88,13 @@ describe("oasdiff at its pinned release", () => {
       return d;
     };
     const was = write("answer-was.json", answer(["a", "b", "unknown"]));
+    const grew = await breakingChanges(
+      was,
+      write("answer-grew.json", answer(["a", "b", "c", "unknown"])),
+    );
     assert.deepEqual(
-      await breakingChanges(was, write("answer-grew.json", answer(["a", "b", "c", "unknown"]))),
-      [],
+      grew.map((c) => [c.level, c.id]),
+      [["error", "response-property-enum-value-added"]],
     );
     const asking = (values: string[]) => ({
       ...doc(["id"]),
@@ -217,6 +221,62 @@ describe("api:compat and a response enum", () => {
   it("fails a value added to a closed enum", () => {
     const run = check(answer(["a", "b"], false), answer(["a", "b", "c"], false));
     assert.equal(run.status, 1);
-    assert.match(run.stderr, /response-closed-enum-value-added/);
+    assert.match(run.stderr, /response-property-enum-value-added/);
+  });
+
+  it("fails a value added to a closed enum in an error's answer too", () => {
+    const failing = (values: string[]) => {
+      const d = answer(values, false);
+      const ok = d.paths["/things"].get.responses["200"];
+      return {
+        ...d,
+        paths: {
+          "/things": { get: { ...d.paths["/things"].get, responses: { "200": ok, "404": ok } } },
+        },
+      };
+    };
+    const run = check(failing(["a", "b"]), failing(["a", "b", "c"]));
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /response-property-enum-value-added/);
+  });
+});
+
+/** A snapshot whose API version the document no longer serves (ADR 0015, section 5). */
+describe("api:compat and a version no longer served", () => {
+  const script = resolve("tools/api-compat.ts");
+  const DROPPED = "2026-09-01";
+  let root: string;
+  before(() => {
+    root = mkdtempSync(join(tmpdir(), "ofrecord-api-compat-dropped-"));
+    mkdirSync(join(root, "apps/api/openapi"), { recursive: true });
+    writeFileSync(join(root, `apps/api/openapi/${V}.json`), JSON.stringify(doc(["id"])));
+    writeFileSync(join(root, "apps/api/openapi.json"), JSON.stringify(doc(["id"])));
+  });
+  after(() => rmSync(root, { recursive: true, force: true }));
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: "utf8" });
+
+  it("fails while a dropped version's snapshot is kept, and passes once it is deleted", () => {
+    const dropped = join(root, `apps/api/openapi/${DROPPED}.json`);
+    writeFileSync(dropped, JSON.stringify(doc(["id"])));
+    const checked = run();
+    assert.equal(checked.status, 1);
+    assert.match(
+      checked.stderr,
+      new RegExp(`${DROPPED} has a snapshot but the document no longer serves it`),
+    );
+    rmSync(dropped);
+    const passed = run();
+    assert.equal(passed.status, 0, passed.stderr);
+  });
+
+  it("refuses a flag it does not know, and a flag in a value's place", () => {
+    assert.equal(run("--updat", V).status, 1);
+    const flagged = run("--update", V, "--allow-breaking");
+    assert.equal(flagged.status, 1);
+    assert.doesNotMatch(
+      readFileSync(join(root, `apps/api/openapi/${V}.json`), "utf8"),
+      /--allow-breaking/,
+    );
   });
 });
