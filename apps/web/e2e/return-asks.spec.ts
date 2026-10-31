@@ -126,7 +126,8 @@ test("the requester answers a field's ask by changing the record's value in plac
   await expect(ask).toBeVisible();
   // The field opens in a layer on its button, so the ask and the button stay where they were
   // (final review S9).
-  const change = mine.getByRole("button", { name: "Change Vendor" });
+  // Found while the layer it opens makes the page behind inert, as a phone's sheet does.
+  const change = mine.getByRole("button", { name: "Change Vendor", includeHidden: true });
   const [askWas, changeWas] = [await boxOf(ask), await boxOf(change)];
   await change.click();
   const form = mine.getByRole("form", { name: "Edit Vendor" });
