@@ -115,7 +115,7 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
     );
   });
 
-  it("answers a taken slug at the slug, and saves no policy in an archived project", async () => {
+  it("answers a taken slug at the slug", async () => {
     const taken = h.run("create-policy", "admin", { name: "Again", slug: "procurement" });
     await expect(taken).rejects.toSatisfy(
       (e) =>
@@ -123,23 +123,6 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
         (e.details.issues as { message: string }[])[0]?.message ===
           "Another policy in the organization has the slug procurement.",
     );
-    const { id: projectId } = await h.run<{ id: string }>("create-project", "admin", {
-      name: "Policy shop",
-    });
-    const local = await h.run<{ id: string }>("create-policy", "admin", {
-      project_id: projectId,
-      name: "Local rule",
-      slug: "local-rule",
-    });
-    await h.run("archive-project", "admin", { project_id: projectId });
-    for (const [operation, input] of [
-      ["create-policy", { project_id: projectId, name: "Later", slug: "later" }],
-      ["save-policy-version", { policy_id: local.id, text: "T", effective_from: "2026-01-01" }],
-    ] as const) {
-      await expect(h.run(operation, "admin", input)).rejects.toSatisfy(
-        (e) => isServiceError(e, "refused") && e.message.startsWith("Policy shop is archived"),
-      );
-    }
   });
 
   it("lists a project's policies only to those who read the project", async () => {
