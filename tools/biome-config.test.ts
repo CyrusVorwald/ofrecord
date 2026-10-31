@@ -23,8 +23,7 @@ describe("restricted imports", () => {
     "packages/service/src/zz_helpers.ts": 'import "@ofrecord/db/testing";\n',
     "packages/service/src/zz_vitest.ts": 'import "vitest";\n',
     "packages/service/src/zz_fixtures.ts": 'import "@ofrecord/engine/fixtures/purchase-request";\n',
-    "packages/service/src/zz_fixtures_more.ts":
-      'import "@ofrecord/engine/fixtures/subrecipient";\n',
+    "packages/service/src/zz_fixtures_more.ts": 'import "@ofrecord/engine/fixtures/samples";\n',
     "apps/api/src/zz_adapter.ts": 'import "@ofrecord/adapter-local";\n',
     "apps/api/src/zz_helpers.ts": 'import "@ofrecord/service/testing";\n',
     "apps/web/src/zz_ui_testing.ts": 'import "@ofrecord/ui/testing/colours";\n',
