@@ -112,8 +112,9 @@ export interface Harness {
   worker: Worker;
   /**
    * Runs a worker's due jobs (the harness's by default) until none is left; returns how many ran.
-   * Throws, naming the kinds still due, when jobs are due after `DRAIN_PASSES` passes or `DRAIN_MS`, so a job that
-   * queues itself without end fails the test instead of leaving work undone behind its asserts.
+   * Throws, naming the kinds still due, when jobs are due after `DRAIN_PASSES` passes, so a job that
+   * queues itself without end fails the test instead of leaving work undone behind its asserts; and
+   * when the harness closes while it runs, so a drain its test's timeout abandoned ends there.
    */
   drain(other?: Worker): Promise<number>;
   /** The messages sent to a person for this Organization's notices, oldest first. */
@@ -431,13 +432,6 @@ export const inlineReview = (
  * kinds.
  */
 export const DRAIN_PASSES = 1000;
-
-/**
- * How long a drain runs before it asks what is still due, well inside a test's 30 seconds
- * (vitest.config.ts), so a job that queues itself without end fails with the kinds still due and
- * not with the test's timeout: a pass takes about 20 ms, so a thousand take about as long.
- */
-const DRAIN_MS = 15_000;
 
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
   const url = databaseUrl();
@@ -932,24 +926,32 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     );
     return due.map((d) => `${d.kind} (${d.n})`).join(", ") || "none";
   };
+  /**
+   * Aborted by `close`. A count of passes, not a clock, bounds a drain, so a slow machine fails no
+   * test: under load a runaway reaches the test's timeout first, and the drain it abandoned ends
+   * here when `afterAll` closes the harness, naming what was still due.
+   */
+  const closing = new AbortController();
+  const draining = new Set<Promise<unknown>>();
   /** Runs `other`'s passes until one runs nothing; answers how many jobs ran. */
   const passes = async (other: Worker) => {
     let ran = 0;
-    const started = Date.now();
     for (let i = 1; ; i++) {
+      if (closing.signal.aborted)
+        throw new Error(`The harness closed while a drain ran; still due: ${await dueKinds()}.`);
       const n = await other.runOnce();
       ran += n;
       if (n === 0) return ran;
       // Every pass so far ran a job: what is still due decides, so a fan-out exactly as deep as the
       // limit ends clean and one that never ends fails here, not in the asserts after it (G-24).
-      if (i > DRAIN_PASSES || Date.now() - started > DRAIN_MS) {
+      if (i > DRAIN_PASSES) {
         const left = await dueKinds();
         if (left === "none") return ran;
         throw new Error(`Jobs were still due when the drain stopped, after ${i} passes: ${left}.`);
       }
     }
   };
-  const drain: Harness["drain"] = async (other = worker) => {
+  const drainRounds = async (other: Worker) => {
     let ran = 0;
     const rounds = 4;
     for (let round = 0; round < rounds; round++) {
@@ -971,6 +973,16 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       if (due.rows.length === 0) break;
     }
     return ran;
+  };
+  /** `drainRounds`, held while it runs, so `close` waits for it to end before the pool does. */
+  const drain: Harness["drain"] = async (other = worker) => {
+    const run = drainRounds(other);
+    draining.add(run);
+    try {
+      return await run;
+    } finally {
+      draining.delete(run);
+    }
   };
   const addMember: Harness["addMember"] = async (subject, displayName, role = "Requester") => {
     const created = await service.createMember(session, {
@@ -1134,6 +1146,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     },
     // A tenant is one Organization's at a time across the database, so the next harness may claim it.
     close: async () => {
+      closing.abort();
+      await Promise.allSettled(draining);
       if (claimedTenant) await service.execute("disconnect-microsoft-tenant", caller("admin"), {});
       await pool.end();
     },
