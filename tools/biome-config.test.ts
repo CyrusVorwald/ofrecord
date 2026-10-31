@@ -30,6 +30,8 @@ describe("restricted imports", () => {
     "apps/web/src/zz_ui_testing.ts": 'import "@ofrecord/ui/testing/colours";\n',
     "apps/api/src/zz_ui.ts": 'import "@ofrecord/ui/components/button";\n',
     "apps/api/src/zz_ui_root.ts": 'import "@ofrecord/ui";\n',
+    "apps/api/src/zz_react.ts": 'import "react";\n',
+    "apps/api/src/zz_react_dom.ts": 'import "react-dom/server";\n',
     "packages/adapters/local/src/zz_helpers.ts": 'import "@ofrecord/ports/testing";\n',
     "packages/engine/src/zz_test_adapter.test.ts": 'import "@ofrecord/adapter-local";\n',
     // A browser test keeps the adapter rule while it may read test support.
@@ -48,6 +50,8 @@ describe("restricted imports", () => {
     "apps/api/src/profile.ts": 'import "@ofrecord/adapter-local";\n',
     "packages/service/src/zz_support.test.ts": 'import "./testing/harness.ts";\n',
     "packages/service/src/testing/zz_more.ts": 'import "./harness.ts";\n',
+    // The page-style generator renders the design system's components with React at test time.
+    "apps/api/src/testing/zz_react.ts": 'import "react";\n',
     "apps/web/src/components/zz.stories.tsx": 'import { json } from "@/testing/fixtures";\n',
     "apps/web/src/testing/zz_more.ts": 'import { json } from "./fixtures.ts";\n',
     "apps/web/e2e/zz.spec.ts": 'import { seeds } from "../src/testing/stories.ts";\n',
