@@ -251,15 +251,18 @@ describe("an archived project", () => {
       await h?.close();
     });
 
+    /** The sentence each write answers: the guard's, or, where a write words its own, that. */
     const sentence = refusals.projectArchived(NAME).message;
+    const sentences: Record<string, string> = {
+      // Delegating across Projects names the archived one in a sentence of its own.
+      "delegate-across-projects": `${NAME} is archived, so no one delegates in it.`,
+    };
     it.each(guarded)("%s", async (name) => {
       const input = inputs[name];
       if (!input) throw new Error(`${name} has no input`);
       const refused = h.run(name, "admin", input(f));
       await expect(refused).rejects.toSatisfy(refusedWith("project-archived"));
-      // Delegating across Projects names the archived one in a sentence of its own.
-      if (name !== "delegate-across-projects")
-        await expect(refused).rejects.toMatchObject({ message: sentence });
+      await expect(refused).rejects.toMatchObject({ message: sentences[name] ?? sentence });
     });
   });
 });
