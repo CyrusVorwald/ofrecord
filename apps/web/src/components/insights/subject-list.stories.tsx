@@ -4,6 +4,7 @@ import { expect, fn, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import type { ListField } from "@/lib/query-fields";
+import { expectRows } from "@/testing/rows";
 import { PROJECT_ID, phone, purchasing, wide, withShell } from "@/testing/stories";
 import {
   rowClasses,
@@ -172,5 +173,21 @@ export const RequirementsOnAPhone: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getAllByRole("link", { name: /Sentinel case/ })).toHaveLength(4);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  },
+};
+
+/** Each row keeps the row standard (VS-1, VS-2): 44 px and its title 13 px at 500, 16 px on a phone. */
+export const RowStandardWide: Story = {
+  name: "Row standard, wide",
+  globals: wide,
+  play: async ({ canvas }) => {
+    await expectRows(canvas.getAllByRole("link", { name: /Sentinel case/ }));
+  },
+};
+export const RowStandardPhone: Story = {
+  name: "Row standard, phone",
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expectRows(canvas.getAllByRole("link", { name: /Sentinel case/ }));
   },
 };
