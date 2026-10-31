@@ -8,7 +8,6 @@ import type { z } from "zod";
 import { eventsAfter } from "../events.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { type BoundSession, rows } from "../session/index.ts";
-import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import {
   packageFiles,
   packageOf,
@@ -363,12 +362,10 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
 
   it("names a Stage the Process has since removed by the version that had it", async () => {
     // Quality K-3: the package's own namer read only the current version and printed the raw id.
-    const definition = purchaseRequestTemplate.process.definition;
-    await h.run("save-process-version", "admin", {
-      project_id: projectId,
-      process_id: processId,
-      definition: { ...definition, stages: definition.stages?.filter((st) => st.id !== "review") },
-    });
+    await h.reviseProcess((definition) => ({
+      ...definition,
+      stages: definition.stages?.filter((st) => st.id !== "review"),
+    }));
     const { files } = await packageOf(h, "generate-cases-audit-package", "requester", {
       project_id: projectId,
       ...{ filter: { stage_id: "review" } },

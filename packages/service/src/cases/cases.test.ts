@@ -11,6 +11,7 @@ import {
   createHarness,
   type Harness,
   hasDatabase,
+  inlineReview,
   isClean,
   isNotFound,
   refusedWith,
@@ -323,14 +324,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       project_id: projectId,
       case_id: c.case.id,
       reason: "Security review needed for laptops.",
-      requirement: {
-        id: "security",
-        name: "Security review",
-        kind: "review",
-        dependsOn: ["documents"],
-        satisfiedBy: { any: true },
-        assignment: { role: "Legal" },
-      },
+      requirement: inlineReview("security", "Security review", "Legal", ["documents"]),
     });
     expect(status(added.evaluation, "security")).toBe("open");
     expect(added.difference.introduced).toContain("security");
@@ -554,14 +548,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
           ...definition,
           requirements: [
             ...definition.requirements,
-            {
-              id: "inventory",
-              name: "Inventory check",
-              kind: "review",
-              dependsOn: ["documents"],
-              satisfiedBy: { any: true },
-              assignment: { role: "Finance" },
-            },
+            inlineReview("inventory", "Inventory check", "Finance", ["documents"]),
           ],
           milestones: definition.milestones.map((m) =>
             m.id === "reviewed" ? { ...m, requires: [...m.requires, "inventory"] } : m,
@@ -633,14 +620,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
         ...definition,
         requirements: [
           ...definition.requirements,
-          {
-            id: "inventory",
-            name: "Inventory check",
-            kind: "review",
-            dependsOn: ["documents"],
-            satisfiedBy: { any: true },
-            assignment: { role: "Finance" },
-          },
+          inlineReview("inventory", "Inventory check", "Finance", ["documents"]),
         ],
         milestones: definition.milestones.map((m) =>
           m.id === "reviewed" ? { ...m, requires: [...m.requires, "inventory"] } : m,
@@ -1090,14 +1070,8 @@ describe.skipIf(!hasDatabase())("cases", () => {
           requirements: [...purchaseRequest.requirements, ...added],
         },
       });
-    const review = (id: string, name: string, role: string): Requirement => ({
-      id,
-      name,
-      kind: "review",
-      dependsOn: ["documents"],
-      satisfiedBy: { any: true },
-      assignment: { role },
-    });
+    const review = (id: string, name: string, role: string) =>
+      inlineReview(id, name, role, ["documents"]);
     // The editor gives a new part the lowest id its draft leaves free.
     await save(review("requirement-2", "Insurance review", "Finance"));
     const started = await h.startPurchase({ amount: "1000", processId: process.id });

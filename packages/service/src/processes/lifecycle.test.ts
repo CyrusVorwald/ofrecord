@@ -381,9 +381,9 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
       );
       const [first] = await versions(separate.id);
       const own = { project_id: project, process_id: separate.id };
-      await h.run("save-process-version", "admin", {
-        ...own,
-        definition: { ...first?.definition, intake: "separate-intake" },
+      await h.reviseProcess((definition) => ({ ...definition, intake: "separate-intake" }), {
+        projectId: project,
+        processId: separate.id,
       });
       await h.run("archive-process", "admin", own);
       // The only user is archived, so the form may be archived too.
