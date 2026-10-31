@@ -170,6 +170,10 @@ describe("an order by locale", () => {
       "packages/service/src/zz_sort.test.ts": sorts,
       "packages/ports/src/testing/zz_sort.ts": sorts,
       "packages/ui/src/lib/zz_sort.ts": sorts,
+      "packages/service/src/zz_sort_optional.ts":
+        "export const s = (x: (string | undefined)[]) => x.sort((a, b) => a?.localeCompare(b ?? '') ?? 0);\n",
+      "packages/service/src/zz_sort_collator.ts":
+        "export const s = (x: string[]) => x.sort(new Intl.Collator('en').compare);\n",
     };
     const refused = lintCopies(files)
       .diagnostics.filter((d) => d.category === "plugin")
@@ -178,6 +182,8 @@ describe("an order by locale", () => {
       "apps/api/src/zz_sort.ts",
       "packages/adapters/teams/src/zz_sort.ts",
       "packages/engine/src/zz_sort.ts",
+      "packages/service/src/zz_sort_collator.ts",
+      "packages/service/src/zz_sort_optional.ts",
     ]);
   });
 });

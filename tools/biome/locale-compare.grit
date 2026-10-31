@@ -3,7 +3,13 @@ language js
 // An order that depends on a locale: `a.localeCompare(b)` sorts by the host's ICU collation, which
 // differs from code-unit order for ids that mix case or hold `_` and `-`, and from the database's C
 // collation (DECISIONS.md, order is by code unit). Sort with `byCodeUnit` from
-// `@ofrecord/schemas/order`, or `@ofrecord/ports`'s in ports and the adapters.
-`$a.localeCompare($b)` as $call where {
+// `@ofrecord/schemas/order`, or `@ofrecord/ports`'s in ports and the adapters. An optional call and
+// an `Intl.Collator` sort by locale the same way.
+or {
+  `$a.localeCompare($b)`,
+  `$a?.localeCompare($b)`,
+  `new Intl.Collator($...)`,
+  `Intl.Collator($...)`
+} as $call where {
   register_diagnostic(span=$call, message="Sort by code unit with byCodeUnit, never by locale (DECISIONS.md, order is by code unit).", severity="error")
 }
