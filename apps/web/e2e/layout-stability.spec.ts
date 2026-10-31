@@ -6,6 +6,7 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
 import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
+import { archiveParties, partyObjectId } from "./support/records.ts";
 import { boxOf, expectInPlace, expectStill, expectStillOnEach } from "./support/stability.ts";
 
 /**
@@ -19,8 +20,11 @@ import { boxOf, expectInPlace, expectStill, expectStillOnEach } from "./support/
 interface PageAction {
   /** What the test is named. */
   name: string;
-  /** Where the action is: a path, or how to reach the page from the signed-in app. */
-  at: string | ((page: Page) => Promise<void>);
+  /**
+   * Where the action is: a path, or how to reach the page from the signed-in app, answering how to
+   * clear what it made for the page, if anything.
+   */
+  at: string | ((page: Page) => Promise<(() => Promise<void>) | undefined>);
   /** The control, found by its role and name. */
   control: (page: Page) => Locator;
   layer: "dialog" | "alertdialog" | "menu";
@@ -177,13 +181,16 @@ const actions: PageAction[] = [
   {
     name: "A party, Invite",
     at: async (page) => {
-      await page.goto("/projects/purchasing/objects/party");
-      // A table from 768 px, a list of rows on a phone: the demo's first party either way.
-      await page
-        .getByRole("link", { name: /^Brindle Creek Food Pantry/ })
-        .first()
-        .click();
+      // A party of the test's own: the browser job's database is seeded without the demo's.
+      const run = marker();
+      const parties = await partyObjectId(page.request);
+      const party = await api(page.request).post<{ id: string }>("/api/v1/records", {
+        object_id: parties,
+        values: { name: `Layout party ${run}`, kind: { option_id: "organization" } },
+      });
+      await page.goto(`/projects/purchasing/objects/party/records/${party.id}`);
       await expect(page.getByRole("region", { name: /^People/ })).toBeVisible();
+      return () => archiveParties(page.request, parties, run);
     },
     control: (page) =>
       page
@@ -209,16 +216,21 @@ const actions: PageAction[] = [
 for (const action of actions)
   test(`${action.name} opens a layer and nothing under it moves`, async ({ page, signedIn }) => {
     await signedIn("admin");
+    let made: (() => Promise<void>) | undefined;
     if (typeof action.at === "string") await page.goto(action.at);
-    else await action.at(page);
-    const control = action.control(page);
-    await expectLayerInPlace(
-      page,
-      control,
-      () => control.click(),
-      page.getByRole(action.layer),
-      action.name,
-    );
+    else made = await action.at(page);
+    try {
+      const control = action.control(page);
+      await expectLayerInPlace(
+        page,
+        control,
+        () => control.click(),
+        page.getByRole(action.layer),
+        action.name,
+      );
+    } finally {
+      await made?.();
+    }
   });
 
 /**
