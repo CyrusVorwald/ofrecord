@@ -1,4 +1,5 @@
 import type { Db } from "@ofrecord/db";
+import type { contracts } from "@ofrecord/schemas";
 import type { Service } from "@ofrecord/service";
 import { z } from "zod";
 import { emailCaller } from "./caller.ts";
@@ -120,8 +121,18 @@ export interface InProject extends Demo {
   projectId: string;
 }
 
-export const run = async (d: Demo, person: Person, operation: string, input: object) =>
-  (await d.service.execute(operation, d.people[person], input)).body as Record<string, unknown>;
+type Contract = (typeof contracts)[number];
+/** An operation's name, as the registry names it. */
+export type Operation = Contract["name"];
+/** What `operation` takes, as its contract reads it, so a misspelled name or field fails typecheck. */
+export type InputOf<N extends Operation> = z.input<Extract<Contract, { name: N }>["input"]>;
+
+export const run = async <N extends Operation>(
+  d: Demo,
+  person: Person,
+  operation: N,
+  input: InputOf<N>,
+) => (await d.service.execute(operation, d.people[person], input)).body as Record<string, unknown>;
 
 /**
  * An External Participant at their emailed page (2): a link for their open Assignment on the
@@ -192,9 +203,12 @@ export async function alignAskedTimes(db: Db) {
   });
 }
 
-/** Runs the jobs due until none are left, as the harness's `drain` does. */
-export async function drain(d: Pick<Demo, "worker">) {
-  for (let i = 0; i < 500; i++) if ((await d.worker.runOnce()) === 0) return;
+/** Runs the jobs due until none are left, as the harness's `drain` does; refuses work that never ends. */
+export async function drain(d: Pick<Demo, "worker">, rounds = 500) {
+  for (let i = 0; i < rounds; i++) if ((await d.worker.runOnce()) === 0) return;
+  throw new Error(
+    `The jobs still had work after ${rounds} rounds; the seed stops rather than leave it.`,
+  );
 }
 
 /** A document's file name from its name: "Quarter 1 financial report" is quarter-1-financial-report.txt. */
@@ -242,20 +256,55 @@ export async function addVersion(
   return { documentId, versionId: confirmed.id as string };
 }
 
-/** Every row a list answers, up to 200, read as the administrator. */
-export const items = async (d: Demo, operation: string, input: Record<string, unknown>) =>
-  (await run(d, "admin", operation, { ...input, limit: 200 })).items as Record<string, string>[];
+/** Who a seed acts as: the service and one caller, a person's or the System's. */
+export interface Acting {
+  service: Service;
+  caller: Caller;
+}
 
-/** Grants each person the Role named in a Project (`grant-role`), which answers one in force as it is. */
-export async function grantRoles(d: Demo, projectId: string, grants: [Person, string][]) {
-  const roles = await items(d, "list-roles", {});
-  const members = await items(d, "list-members", {});
+/** The demo's administrator, who lists and grants. */
+export const asAdmin = (d: Demo): Acting => ({ service: d.service, caller: d.people.admin });
+
+/** The lists that take a page size, so `items` never sends one to a list that refuses it. */
+type Paged = { [N in Operation]: "limit" extends keyof InputOf<N> ? N : never }[Operation];
+
+/** A list's input but its page size, left out when the list needs nothing else. */
+type ListInput<N extends Paged> =
+  Record<never, never> extends Omit<InputOf<N>, "limit">
+    ? [input?: Omit<InputOf<N>, "limit">]
+    : [input: Omit<InputOf<N>, "limit">];
+
+/** Every row a list answers, up to 200. */
+export const items = async <N extends Paged>(
+  by: Acting,
+  operation: N,
+  ...[input]: ListInput<N>
+) =>
+  (
+    (await by.service.execute(operation, by.caller, { ...input, limit: 200 })).body as {
+      items: Record<string, string>[];
+    }
+  ).items;
+
+/**
+ * Grants each person the Role named in a Project (`grant-role`), which answers one in force as it
+ * is; answers how many it added.
+ */
+export async function grantRoles(by: Acting, projectId: string, grants: [Person, string][]) {
+  const roles = await items(by, "list-roles");
+  const members = await items(by, "list-members");
+  let added = 0;
   for (const [person, role] of grants) {
     const member = members.find((m) => m.email === `${person}@example.com`);
     const role_id = roles.find((r) => r.name === role)?.id;
     if (!member || !role_id) throw new Error(`${person}@example.com cannot be granted ${role}.`);
-    await run(d, "admin", "grant-role", { member_id: member.id, role_id, project_id: projectId });
+    const input = { member_id: member.id, role_id, project_id: projectId };
+    const granted = (await by.service.execute("grant-role", by.caller, input)).body as {
+      added: boolean;
+    };
+    if (granted.added) added += 1;
   }
+  return added;
 }
 
 /** The Project `slug`, found or made, with each template enabled: its id and each template's process. */
@@ -264,7 +313,7 @@ export async function projectWith(
   project: { name: string; slug: string },
   templates: string[],
 ) {
-  const found = (await items(d, "list-projects", {})).find((p) => p.slug === project.slug);
+  const found = (await items(asAdmin(d), "list-projects")).find((p) => p.slug === project.slug);
   const projectId = found?.id ?? ((await run(d, "admin", "create-project", project)).id as string);
   const processes: Record<string, string> = {};
   for (const template of templates) {

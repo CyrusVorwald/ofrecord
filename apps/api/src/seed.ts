@@ -1,13 +1,14 @@
 import { createDb } from "@ofrecord/db";
 import type { Service } from "@ofrecord/service";
 import { createOrganizationCommand } from "./create-organization.ts";
+import { type Acting, grantRoles, items, type Person } from "./demo-common.ts";
 import { loadProfile, requireDevProfile, serviceFor } from "./profile.ts";
 
-const realmUsers = [
-  ["requester@example.com", "Riley Requester", ["Requester"]],
-  ["reviewer@example.com", "Rowan Reviewer", ["Finance", "Legal"]],
-  ["approver@example.com", "Ada Approver", ["Approver"]],
-] as const;
+const realmUsers: [Person, string, string[]][] = [
+  ["requester", "Riley Requester", ["Requester"]],
+  ["reviewer", "Rowan Reviewer", ["Finance", "Legal"]],
+  ["approver", "Ada Approver", ["Approver"]],
+];
 
 /**
  * The development Organization `example`, named Example unless `name` says otherwise, matching the
@@ -35,48 +36,46 @@ export async function seedDevelopment(
     // The demo's agency is in New York: weekdays, skipping US federal holidays (owner, 22 October).
     timeZone: "America/New_York",
   });
-  const caller = {
-    session: { organizationId, actorId: systemActorId },
-    actor: { id: systemActorId, kind: "system" as const, displayName: "System" },
-    channel: "system" as const,
+  const by: Acting = {
+    service,
+    caller: {
+      session: { organizationId, actorId: systemActorId },
+      actor: { id: systemActorId, kind: "system" as const, displayName: "System" },
+      channel: "system" as const,
+    },
   };
   if (created && shortName)
-    await service.execute("update-organization", caller, { name, short_name: shortName });
-  const read = async <T>(operation: string, input: Record<string, unknown> = {}) =>
-    ((await service.execute(operation, caller, { limit: 200, ...input })).body as { items: T[] })
-      .items;
-  const [project] = await read<{ id: string }>("list-projects");
-  if (!project) throw new Error("The organization has no project to seed.");
+    await service.execute("update-organization", by.caller, { name, short_name: shortName });
+  const projectId = (await items(by, "list-projects"))[0]?.id;
+  if (!projectId) throw new Error("The organization has no project to seed.");
   // The template first: it adds the Roles its Requirements are assigned to.
-  await service.execute("enable-template", caller, {
-    project_id: project.id,
+  await service.execute("enable-template", by.caller, {
+    project_id: projectId,
     template: "purchase-request",
   });
-  const roles = await read<{ id: string; name: string }>("list-roles");
-  const members = await read<{ id: string; email: string }>("list-members");
+  const roles = await items(by, "list-roles");
+  const members = await items(by, "list-members");
   let invited = 0;
   let granted = 0;
-  for (const [email, displayName, names] of realmUsers) {
+  for (const [person, displayName, names] of realmUsers) {
+    const email = `${person}@example.com`;
+    if (members.some((m) => m.email === email)) {
+      // A Member already there is granted what it lacks; a grant in force is answered as it is.
+      granted += await grantRoles(
+        by,
+        projectId,
+        names.map((role) => [person, role]),
+      );
+      continue;
+    }
     const grants = names.map((role) => {
       const found = roles.find((r) => r.name === role);
       if (!found) throw new Error(`The organization has no ${role} role.`);
-      return { role_id: found.id, project_id: project.id };
+      return { role_id: found.id, project_id: projectId };
     });
-    const member = members.find((m) => m.email === email);
-    if (!member) {
-      await service.execute("invite-member", caller, { email, display_name: displayName, grants });
-      invited += 1;
-      granted += grants.length;
-      continue;
-    }
-    const held = await read<{ role_id: string }>("list-role-grants", {
-      member_id: member.id,
-      project_id: project.id,
-    });
-    for (const grant of grants.filter((g) => !held.some((h) => h.role_id === g.role_id))) {
-      await service.execute("grant-role", caller, { member_id: member.id, ...grant });
-      granted += 1;
-    }
+    await service.execute("invite-member", by.caller, { email, display_name: displayName, grants });
+    invited += 1;
+    granted += grants.length;
   }
   return { created, organizationId, slug, invited, granted };
 }

@@ -7,6 +7,7 @@ import {
   activate,
   addVersion,
   alignAskedTimes,
+  asAdmin,
   DAY,
   type Demo,
   demoClock,
@@ -14,6 +15,7 @@ import {
   grantRoles,
   HOUR,
   type InProject,
+  type InputOf,
   items,
   keycloakAdminOf,
   type Person,
@@ -329,14 +331,14 @@ async function addRequirement(
   d: Purchases,
   caseId: string,
   reason: string,
-  requirement: Record<string, unknown>,
+  requirement: InputOf<"add-requirement">["requirement"],
 ) {
   d.clock.advance(2 * HOUR);
   await run(d, "admin", "add-requirement", {
     project_id: d.projectId,
     case_id: caseId,
     reason,
-    requirement: { kind: "review", satisfiedBy: { any: true }, ...requirement },
+    requirement,
   });
   await drain(d);
 }
@@ -349,6 +351,8 @@ async function addRequirement(
 const expedite = (d: Purchases, caseId: string) =>
   addRequirement(d, caseId, "Urgent: the vendor holds this price only until the end of the week.", {
     id: "expedited-sign-off",
+    kind: "review",
+    satisfiedBy: { any: true },
     name: "Expedited sign-off",
     assignment: { role: "Approver" },
     deadlineHours: 24,
@@ -456,8 +460,8 @@ async function purchasing(demo: Demo, project: { name: string; slug: string }) {
 
 /** Whether the first demo case is already in the Project, found by its title. */
 const alreadyThere = async (demo: Demo, projectId: string) =>
-  (await items(demo, "list-cases", { project_id: projectId, q: demoCases[0]?.item ?? "" })).length >
-  0;
+  (await items(asAdmin(demo), "list-cases", { project_id: projectId, q: demoCases[0]?.item ?? "" }))
+    .length > 0;
 
 async function seedPurchases(demo: Demo) {
   const { projectId, processId } = await purchasing(demo, {
@@ -468,7 +472,7 @@ async function seedPurchases(demo: Demo) {
   const d: Purchases = { ...demo, projectId, processId };
   // The administrator approves as well, so not every decision and comment the approver hears of
   // is one person's.
-  await grantRoles(d, projectId, [["admin", "Approver"]]);
+  await grantRoles(asAdmin(d), projectId, [["admin", "Approver"]]);
   for (const [n, c] of demoCases.entries()) await demoCase(d, c, n);
   return demoCases.length + (await seedOwnPurchases(demo));
 }
@@ -506,7 +510,7 @@ const ownPurchases: DemoCase[] = [
 async function seedOwnPurchases(demo: Demo) {
   const office = { name: "Finance office", slug: "finance-office" };
   const { projectId, processId } = await purchasing(demo, office);
-  await grantRoles(demo, projectId, [
+  await grantRoles(asAdmin(demo), projectId, [
     ["approver", "Requester"],
     ["reviewer", "Finance"],
     ["admin", "Approver"],
