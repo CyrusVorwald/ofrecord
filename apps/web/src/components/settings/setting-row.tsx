@@ -1,3 +1,4 @@
+import { cn } from "@ofrecord/ui/lib/utils";
 import { type ReactNode, useRef } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
@@ -29,11 +30,14 @@ export function SettingRow({
   controlId,
   loosening,
   error,
+  lineClassName,
   children,
 }: {
   id: string;
   label: string;
   line: string;
+  /** The line's own box, as a height it holds while its words change (ST-2). */
+  lineClassName?: string | undefined;
   control?: ReactNode;
   /** The id of the form control the row's name labels. */
   controlId?: string | undefined;
@@ -60,7 +64,10 @@ export function SettingRow({
               {label}
             </span>
           )}
-          <span id={`${id}-line`} className="text-sm text-pretty text-muted-foreground">
+          <span
+            id={`${id}-line`}
+            className={cn("text-sm text-pretty text-muted-foreground", lineClassName)}
+          >
             {line}
           </span>
         </div>

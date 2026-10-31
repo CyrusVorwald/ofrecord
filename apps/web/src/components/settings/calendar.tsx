@@ -274,6 +274,9 @@ function OpenDeadlines() {
       id="calendar-open-deadlines"
       label="Open deadlines"
       line={line()}
+      // Two lines held on a phone, where the longest of its sentences wraps, so a change of the
+      // calendar never moves the sections under it (ST-2).
+      lineClassName="max-md:min-h-10"
       control={
         <ConfirmDialog
           open={asking}
