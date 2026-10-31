@@ -304,6 +304,11 @@ export const SavedViews: Story = {
 };
 
 /** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
-const rowStandard = rowStandardStories("Audit events");
+const rowStandard = rowStandardStories(
+  "Audit events",
+  {},
+  // Each row is its Collapsible's trigger, which names itself so.
+  '[data-slot="collapsible-trigger"]',
+);
 export const RowStandardWide: Story = rowStandard.wide;
 export const RowStandardPhone: Story = rowStandard.phone;
