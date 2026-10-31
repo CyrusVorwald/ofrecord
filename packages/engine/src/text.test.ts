@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   byCodeUnit,
   canonical,
+  count,
   describeApplicability,
   describeTests,
   formatDate,
@@ -165,6 +166,13 @@ describe("numbers", () => {
     const grouped = groupDigits(numeral);
     expect(grouped.split(",")).toHaveLength(333_334);
     expect(grouped.replaceAll(",", "")).toBe(numeral);
+  });
+
+  it("counts a noun with its number grouped, singular for one alone", () => {
+    expect(count(1, "case")).toBe("1 case");
+    expect(count(0, "case")).toBe("0 cases");
+    expect(count(12355, "case")).toBe("12,355 cases");
+    expect(count(1000, "entry", "entries")).toBe("1,000 entries");
   });
 
   it("renders a number literal grouped, with every decimal it holds", () => {

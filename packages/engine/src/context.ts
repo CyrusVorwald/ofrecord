@@ -6,7 +6,7 @@ import {
 } from "@ofrecord/schemas/context";
 import { DAY_MS } from "./dates.ts";
 import { caseLabel } from "./notices.ts";
-import { capitalize, count, joinNames } from "./text.ts";
+import { capitalize, count, groupDigits, joinNames } from "./text.ts";
 
 /**
  * The context item's rules (ADR 0014, section 7; docs/data-model.md, Context), pure: the key an
@@ -369,6 +369,6 @@ export function readSentence(step: ReadStep): string {
     case "listed":
       return `Listed ${count(step.n, "case")}${step.party ? ` for ${step.party}` : ""}`;
     case "searched":
-      return `Searched for ${step.q}: ${count(step.leads, "lead")}, ${step.found} in OfRecord`;
+      return `Searched for ${step.q}: ${count(step.leads, "lead")}, ${groupDigits(String(step.found))} in OfRecord`;
   }
 }
