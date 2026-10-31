@@ -802,6 +802,17 @@ const signUpOf = (l: Loading): Profile["signUp"] => ({
 export const NO_PROFILE =
   "OFRECORD_PROFILE is not set. Set it to a profile in apps/api/profiles, or the path of a profile file. For local development, copy .env.example to .env, which sets it to dev.";
 
+/**
+ * Refuses a command that writes development data under any profile but dev (quality api C-9), so
+ * `pnpm seed` or `pnpm demo` run against a pilot or production database writes nothing.
+ */
+export function requireDevProfile(profile: Pick<Profile, "name">): void {
+  if (profile.name !== "dev")
+    throw new Error(
+      `This command writes development data, so it runs under the dev profile only, and OFRECORD_PROFILE names ${profile.name}.`,
+    );
+}
+
 export async function loadProfile({
   env = process.env,
   name = env.OFRECORD_PROFILE,

@@ -1,7 +1,7 @@
 import { createDb } from "@ofrecord/db";
 import type { Service } from "@ofrecord/service";
 import { createOrganizationCommand } from "./create-organization.ts";
-import { loadProfile, serviceFor } from "./profile.ts";
+import { loadProfile, requireDevProfile, serviceFor } from "./profile.ts";
 
 const realmUsers = [
   ["requester@example.com", "Riley Requester", ["Requester"]],
@@ -83,6 +83,7 @@ export async function seedDevelopment(
 
 if (import.meta.main) {
   const profile = await loadProfile();
+  requireDevProfile(profile);
   const { db, pool } = createDb(profile.databaseUrl);
   try {
     const slug = profile.defaultOrganizationSlug;

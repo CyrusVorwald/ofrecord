@@ -7,7 +7,7 @@ import { isPortError, pem } from "@ofrecord/ports";
 import { contractConversation, fakeTimestampAuthority } from "@ofrecord/ports/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { repoRoot } from "./env.ts";
-import { loadProfile, NO_PROFILE } from "./profile.ts";
+import { loadProfile, NO_PROFILE, requireDevProfile } from "./profile.ts";
 import {
   allowedModelService,
   parseProfileFile,
@@ -448,6 +448,13 @@ describe("profile loader", () => {
   it("refuses to start with no profile named, saying how to name one (owner, 2026-10-28; C-1)", async () => {
     for (const OFRECORD_PROFILE of [undefined, ""])
       await expect(loadProfile({ env: { OFRECORD_PROFILE } })).rejects.toThrow(NO_PROFILE);
+  });
+
+  it("lets only the dev profile write development data (C-9)", () => {
+    expect(() => requireDevProfile({ name: "dev" })).not.toThrow();
+    expect(() => requireDevProfile({ name: "pilot" })).toThrow(
+      "This command writes development data, so it runs under the dev profile only, and OFRECORD_PROFILE names pilot.",
+    );
   });
 
   it("refuses an unknown profile name", async () => {
