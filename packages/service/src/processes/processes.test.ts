@@ -1008,11 +1008,16 @@ describe.skipIf(!hasDatabase())("process operations", () => {
             forms: [{ form: "shadowed", checks: [yesNoCheck("shadow", [{ field }])] }],
           },
         })
-      ).findings
-        .filter((f) => f.code === "check-unknown-input")
-        .map((f) => f.checkIds);
+      ).findings.filter((f) => f.code === "check-unknown-input");
     expect(await unknown("project_field")).toEqual([]);
-    expect(await unknown("organization_field")).toEqual([["shadow"]]);
+    // The Project's Form, named Shadowed, has no organization_field, so the Check names the slug.
+    expect(await unknown("organization_field")).toEqual([
+      finding.checkUnknownInput(
+        { check: { id: "shadow", name: "Check shadow" } },
+        "organization_field",
+        "Shadowed",
+      ),
+    ]);
   });
 
   it("creates and saves no process in an archived project", async () => {
