@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { notificationDropReasons } from "@ofrecord/db/schema";
-import { formatDate } from "@ofrecord/engine";
+import { formatDate, noticeFooter, noticeLead } from "@ofrecord/engine";
 import type { OutboundEmail } from "@ofrecord/ports";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
@@ -110,7 +110,9 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(budget.to).toEqual([{ address: "reviewer@example.com", name: "Rowan Reviewer" }]);
     expect(budget.subject).toBe("Review: Northwind Traders, 30,000.00 USD");
     expect(
-      budget.text.startsWith(`Budget review is waiting on you.\n${due}\n\nNorthwind Traders\n`),
+      budget.text.startsWith(
+        `${noticeLead("assigned", { requirement: "Budget review", caseNumber: 1 })[0]}\n${due}\n\nNorthwind Traders\n`,
+      ),
     ).toBe(true);
     // Item titles the case, so its fact is not repeated; the vendor's is (OWN-4).
     expect(budget.text).not.toContain("Item:");
@@ -125,8 +127,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(budget.html).toContain(">Review and decide</a>");
     expect(budget.text).toContain("Not Rowan Reviewer? Please ignore this email.");
     // Why it came and that a reply goes nowhere; a decision's notice offers no unsubscribe (ET-7).
-    expect(budget.text).toContain("You got this because Budget review is waiting on you.");
-    expect(budget.text).toContain("Do not reply to this email; use the link.");
+    expect(budget.text).toContain(noticeFooter.why("assigned", { requirement: "Budget review" }));
+    expect(budget.text).toContain(noticeFooter.noReply);
     expect(budget.headers?.["List-Unsubscribe"]).toBeUndefined();
     expect(budget.html).toContain("Northwind Traders");
   });
@@ -315,10 +317,17 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     });
     const [message] = messageOf(returned[0] as NoticeRow);
     expect(message?.subject).toBe("Returned: Northwind, 30,000.00 USD");
-    expect(message?.text).toContain(
-      `Ada Approver returned Case ${at.case.number} to you from Approval: We need a second quote.`,
-    );
-    expect(message?.text).toContain("Quote is open again.");
+    const [returnedLine, openAgain] = noticeLead("returned", {
+      requirement: "Quote",
+      caseNumber: at.case.number,
+      returned: {
+        byName: "Ada Approver",
+        fromName: "Approval",
+        rationale: "We need a second quote.",
+      },
+    });
+    expect(message?.text).toContain(returnedLine);
+    expect(message?.text).toContain(openAgain);
     h.linkIn(message as OutboundEmail);
   });
 
@@ -511,7 +520,9 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(resent[0]?.sent_at).toBeTruthy();
     const [again] = messageOf(resent[0] as NoticeRow);
     expect(again?.subject).toBe("Re: Approve: Northwind, 30,000.00 USD");
-    expect(again?.text).toContain("Here is a new link for Approval.");
+    expect(again?.text).toContain(
+      noticeLead("resent", { requirement: "Approval", caseNumber: 1 })[0],
+    );
     expect(h.linkIn(again as OutboundEmail)).not.toBe(secret);
   });
 
@@ -533,7 +544,9 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(message?.subject).toBe("Re: Review: Northwind, 30,000.00 USD");
     expect(message?.headers?.["In-Reply-To"]).toMatch(new RegExp(`^<${first?.id}@`));
     expect(message?.headers?.References).toContain(`<${first?.id}@`);
-    expect(message?.text).toContain("Budget review is overdue.");
+    expect(message?.text).toContain(
+      noticeLead("overdue", { requirement: "Budget review", caseNumber: 1 })[0],
+    );
     // The deadline as the Case page says it, one hour past.
     // Passed: its day, nothing relative (outside O4).
     expect(message?.text).toMatch(/It was due on \w+day \d+ \w+ \d{4}\./);

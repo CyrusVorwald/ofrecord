@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { jobFailure, noticeAction } from "@ofrecord/engine";
 import type { OutboundEmail } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -11,6 +12,7 @@ import type { Worker } from "../jobs/worker.ts";
 import { one, rows } from "../session/index.ts";
 import { asOwner, createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { SEND_NOTIFICATION_JOB, sendNotification } from "./index.ts";
+import { ACKNOWLEDGE_FAILURE, ERROR_IN_AUDIT_LOG } from "./templates.ts";
 
 const broken = (kind: JobKind): JobKind => ({
   ...kind,
@@ -128,22 +130,22 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
         sql`SELECT spec FROM case_requirements WHERE case_id = ${c.id} AND requirement_id = ${`failed-job-${jobId}`}`,
       ),
     );
-    expect(row?.spec.name).toBe("Deadline tracking failed: Budget review");
-    expect(row?.spec.description).toBe(
-      "An administrator can read the error in the audit log. Acknowledge this once it is sorted out.",
-    );
+    expect(row?.spec.name).toBe(jobFailure.name("Deadline tracking", "Budget review"));
+    expect(row?.spec.description).toBe(ACKNOWLEDGE_FAILURE);
     // The worker with extra kinds still sends notices: the built-in kinds were kept.
     const mail = (await h.mailTo("requester")).filter(
       (m) =>
         m.text.includes(`Purchase request, Case ${c.number}.`) &&
-        m.text.includes("Review and acknowledge\n"),
+        m.text.includes(`${noticeAction("acknowledgement")}\n`),
     );
     expect(mail).toHaveLength(1);
     const message = mail[0] as OutboundEmail;
     // What failed first, then the acknowledgement's description.
-    expect(message.text).toMatch(
-      /^OfRecord could not .+ after \d+ tr(?:y|ies)\.\nAn administrator can read the error in the audit log\. Acknowledge this once it is sorted out\.\n/,
-    );
+    expect(
+      message.text.startsWith(
+        `${jobFailure.sentence("track the deadline for Budget review", 1)}\n${ACKNOWLEDGE_FAILURE}\n`,
+      ),
+    ).toBe(true);
     // The error and the audit event stay in the audit log, out of what a person reads.
     expect(message.text).not.toContain(failed?.id as string);
     expect(message.text).not.toContain("The disk is full.");
@@ -162,7 +164,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       const mail = (await h.mailTo("admin")).filter(
         (m) =>
           m.text.includes(`Purchase request, Case ${c.number}.`) &&
-          m.text.includes("Review and acknowledge\n"),
+          m.text.includes(`${noticeAction("acknowledgement")}\n`),
       );
       expect(mail).toHaveLength(1);
     } finally {
@@ -198,10 +200,10 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     const mail = (await h.mailTo("requester")).filter(
       (m) =>
         m.text.includes(`Purchase request, Case ${c.number}.`) &&
-        m.text.includes("OfRecord could not track the deadline for Budget review after 1 try."),
+        m.text.includes(jobFailure.sentence("track the deadline for Budget review", 1)),
     );
     expect(mail).toHaveLength(1);
-    expect(mail[0]?.text).toContain("An administrator can read the error in the audit log.");
+    expect(mail[0]?.text).toContain(ERROR_IN_AUDIT_LOG);
     expect(mail[0]?.text).not.toContain(failed?.id as string);
     expect(mail[0]?.text).not.toMatch(/\/email\//);
   });
@@ -226,8 +228,8 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     expect(failed).toBeDefined();
     const mail = (await h.mailTo("admin")).filter(
       (m) =>
-        m.subject === "OfRecord could not process Signed quote" &&
-        m.text.includes("OfRecord could not process Signed quote after 1 try."),
+        m.subject === jobFailure.couldNot("process Signed quote") &&
+        m.text.includes(jobFailure.sentence("process Signed quote", 1)),
     );
     expect(mail).toHaveLength(1);
     const raised = await h.sql("admin", (tx) =>
