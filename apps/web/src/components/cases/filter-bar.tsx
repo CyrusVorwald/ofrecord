@@ -62,6 +62,7 @@ import {
   treeOf,
   withTree,
 } from "@/lib/case-list";
+import { chooseFirstOnEnter } from "@/lib/combobox-keys";
 import { partsOf } from "@/lib/filter-groups";
 import { focusShown } from "@/lib/focus";
 import { caseStateLabels } from "@/lib/format";
@@ -507,7 +508,12 @@ export function FilterBar({
             Filter
           </ComboboxTrigger>
           <ComboboxContent aria-label="Filter" className="w-64" phoneSheet>
-            <ComboboxInput showTrigger={false} placeholder="Filter by" aria-label="Filter by" />
+            <ComboboxInput
+              showTrigger={false}
+              placeholder="Filter by"
+              aria-label="Filter by"
+              onKeyDown={chooseFirstOnEnter}
+            />
             <ComboboxEmpty>No filter matches</ComboboxEmpty>
             <ComboboxList aria-label="Filters">
               {(group: Group) => (

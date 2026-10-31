@@ -162,9 +162,11 @@ test("deciding in the Inbox's pane with a question to the reader unread keeps th
   await expect.poll(unread, { timeout: 15_000 }).toBe(true);
   const approve = pane.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toHaveAccessibleDescription(/\S/);
+  // The page has heard the question: its dwell's read of it is the one held.
+  await expect.poll(() => held.length, { timeout: 15_000 }).toBeGreaterThan(0);
   await page.unroute(reads);
-  for (const route of held.splice(0)) await route.abort();
-  // From the press on, the page sends no read of its own: the decision reads the row.
+  // From the press on, the page sends no read of its own: the decision reads the row. The reads
+  // held before it go on once the decision is answered, as a slow network would deliver them.
   let readsAfter = 0;
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/api/v1/inbox/read")) readsAfter++;
@@ -176,6 +178,7 @@ test("deciding in the Inbox's pane with a question to the reader unread keeps th
   await expect.poll(unread).toBe(false);
   await expect(toast(page, `Done for Case ${atApproval.caseNumber}`)).toHaveCount(0);
   expect(readsAfter).toBe(0);
+  for (const route of held.splice(0)) await route.continue();
 });
 
 test("My work groups by what the checks found, the quote's concern first, and never says ready", async ({

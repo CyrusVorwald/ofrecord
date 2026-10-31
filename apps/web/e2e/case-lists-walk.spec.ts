@@ -100,11 +100,9 @@ test("a text filter opens on its value: Filter, its name, Enter, the value, Ente
     async () => {
       await page.keyboard.press("f");
       await page.getByRole("combobox", { name: "Filter by" }).fill("vendor");
-      // As a person does, Enter once the row it chooses is drawn and highlighted: pressed with
-      // nothing highlighted, it does nothing, as Linear's does.
-      await expect(page.getByRole("option", { name: /^Vendor/ })).toHaveAttribute(
-        "data-highlighted",
-      );
+      // As a person does, Enter once the row it chooses is drawn: it acts on the first row shown,
+      // and pressed before any row is drawn, it does nothing.
+      await expect(page.getByRole("option", { name: /^Vendor/ })).toBeVisible();
       await page.keyboard.press("Enter");
       await expect(page.getByRole("textbox", { name: "Value" })).toBeFocused();
       await page.keyboard.type("northwind");

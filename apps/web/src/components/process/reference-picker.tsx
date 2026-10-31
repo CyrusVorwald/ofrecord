@@ -14,7 +14,7 @@ import {
 } from "@ofrecord/ui/components/combobox";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { FieldProblem } from "@/components/field-problem";
-import { passEscapeWhenClosed } from "@/lib/combobox-escape";
+import { passEscapeWhenClosed } from "@/lib/combobox-keys";
 
 export interface Option {
   value: string;

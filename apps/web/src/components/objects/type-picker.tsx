@@ -11,7 +11,7 @@ import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { InputGroupAddon } from "@ofrecord/ui/components/input-group";
 import { typeIcons, typeLines } from "@/components/attribute-types";
 import { FieldProblem } from "@/components/field-problem";
-import { passEscapeWhenClosed } from "@/lib/combobox-escape";
+import { passEscapeWhenClosed } from "@/lib/combobox-keys";
 import { attributeTypeLabels } from "@/lib/format";
 
 interface TypeOption {
