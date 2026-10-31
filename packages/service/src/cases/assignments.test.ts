@@ -336,6 +336,32 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     await h.revokeGrants("admin", { role: "Approver" });
   });
 
+  it("reports a requirement row whose deadline or name drifted from the evaluation, and a repair writes both back", async () => {
+    const caseId = (await h.submittedPurchase({ vendor: "Drifted" })).id;
+    const budgetRow = () =>
+      h.sql("admin", (tx) =>
+        rows<{ due_at: Date | null; name: string }>(
+          tx,
+          sql`SELECT due_at, name FROM case_requirements WHERE case_id = ${caseId} AND requirement_id = 'budget'`,
+        ),
+      );
+    const [before] = await budgetRow();
+    expect(before?.due_at).not.toBeNull();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE case_requirements SET due_at = due_at + interval '1 day', name = 'Another review'
+             WHERE case_id = ${caseId} AND requirement_id = 'budget'`,
+      ),
+    );
+    const drifted = await report(caseId);
+    expect(drifted.requirement_statuses.map((r) => [r.requirement_id, r.columns])).toEqual([
+      ["budget", ["due_at", "name"]],
+    ]);
+    await repair(caseId);
+    expect(await budgetRow()).toEqual([before]);
+    expect(isClean(await report(caseId))).toBe(true);
+  });
+
   it("closes a duplicate open row on any command, keeping one", async () => {
     const caseId = await smallSubmitted();
     const [pool] = await openRows(caseId, "budget");
