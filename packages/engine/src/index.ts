@@ -120,6 +120,7 @@ export { type Replayed, replay } from "./replay.ts";
 export * from "./return-ask-sentences.ts";
 export * from "./sign-up.ts";
 export { type ExcludedAttendee, excludedSpeaker } from "./speaker-exclusion.ts";
+export { fallbackAsked } from "./staffing.ts";
 export type * from "./state.ts";
 export { isPending, isWorkable, noOneCanAct } from "./status.ts";
 /**

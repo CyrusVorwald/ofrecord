@@ -6,7 +6,7 @@ import type {
   Finding,
   ProcessDefinition,
 } from "@ofrecord/schemas";
-import { checksCeilings } from "@ofrecord/schemas/lists";
+import { checksCeilings, dateAttributeTypes, isJudgement } from "@ofrecord/schemas/lists";
 import { checkInputs, checksOf } from "./checks.ts";
 import type { Normalized, NormalizedRequirement } from "./definition.ts";
 import { findings } from "./findings.ts";
@@ -44,7 +44,7 @@ const answerPhrases: Record<CheckAnswer["type"], string> = {
 const comparable = {
   number: ["number", "rating"],
   amount: ["currency", "number"],
-  date: ["date", "timestamp"],
+  date: dateAttributeTypes,
   text: ["text", "long_text"],
 } as const;
 const typePhrases: Record<string, string> & Record<keyof typeof comparable, string> = {
@@ -128,8 +128,7 @@ function placementFindings(a: Attached, n: Normalized): Finding[] {
   const out = a.check.threshold === undefined ? [findings.checkThresholdMissing(a)] : [];
   const r = a.requirement;
   if (!r) return [...out, findings.checkDecideMisplaced(a, a.item)];
-  if (r.kind === "review" || r.kind === "approval")
-    out.push(findings.checkDecidesJudgement(a, r.name, r.kind));
+  if (isJudgement(r.kind)) out.push(findings.checkDecidesJudgement(a, r.name, r.kind));
   if ("all" in r.satisfiedBy) out.push(findings.checkCannotSatisfy(a, r.name));
   for (const o of n.requirements.values()) {
     if (o.id !== r.id && (o.distinctFrom?.includes(r.id) || r.distinctFrom?.includes(o.id)))

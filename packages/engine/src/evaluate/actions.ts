@@ -1,4 +1,5 @@
 import type { Action, Authority, PermissionName, Refusal } from "@ofrecord/schemas";
+import { isJudgement } from "@ofrecord/schemas/lists";
 import type { CommandInput } from "../commands/context.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
@@ -96,7 +97,7 @@ function personRefusal(
 ): Refusal | null {
   const who = (id: string) => actorName(state.names.actors, id);
   const name = who(actor.id);
-  if (!isPerson(actor.kind) && (a.spec.kind === "review" || a.spec.kind === "approval"))
+  if (!isPerson(actor.kind) && isJudgement(a.spec.kind))
     return refusals.notHuman(name, `decide ${a.spec.name}`);
   if (actor.kind === "check" && !a.spec.checks?.some((c) => c.setting === "decide"))
     return refusals.noDecidingCheck(name, a.spec.name);

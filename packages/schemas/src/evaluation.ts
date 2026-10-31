@@ -1,13 +1,12 @@
 import { z } from "zod";
 import { authorityEnum } from "./actors.ts";
 import { since } from "./api-versions.ts";
-import { finalStates } from "./lists.ts";
+import { finalStates, requirementKinds } from "./lists.ts";
 import {
   ConditionSpec,
   enforcements,
   milestoneFinals,
   outcomeEffects,
-  requirementKinds,
 } from "./process-definition.ts";
 
 export const requirementStatuses = [

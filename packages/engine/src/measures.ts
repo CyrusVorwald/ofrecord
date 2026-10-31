@@ -12,6 +12,7 @@ import type {
   StoredReturnAsk,
 } from "@ofrecord/schemas";
 import type { getProcessHealth } from "@ofrecord/schemas/contracts/processes";
+import { isJudgement } from "@ofrecord/schemas/lists";
 import { isPerson } from "./evaluate/actions.ts";
 import { percentile } from "./insights.ts";
 import { isDropped, isPending } from "./status.ts";
@@ -250,15 +251,15 @@ export const kindsOf =
     versions.get(versionId)?.definition.requirements.find((r) => r.id === requirementId)?.kind;
 
 /** A person's Decision on a review or an approval. */
-const isJudgement = (e: ScanEntry, kindOf: KindOf) => {
+const judgedByPerson = (e: ScanEntry, kindOf: KindOf) => {
   if (e.effect === null || e.requirement_id === null || !isPerson(e.actor_kind)) return false;
   const kind = kindOf(e.process_version_id, e.requirement_id);
-  return kind === "review" || kind === "approval";
+  return kind !== undefined && isJudgement(kind);
 };
 
 /** Whether an entry is a judgement made in `w`: what each judgement measure counts, here and in Insights. */
 export const judgedIn = (kindOf: KindOf, w: Window) => (e: ScanEntry) =>
-  within(w, e.occurred_at) && isJudgement(e, kindOf);
+  within(w, e.occurred_at) && judgedByPerson(e, kindOf);
 
 /** Whether a person's Return in `w` sent the Case back. */
 export const returnedIn = (c: CaseRun, w: Window) =>

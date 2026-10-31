@@ -3,6 +3,7 @@ import { enumSince, since } from "./api-versions.ts";
 import { boundedDepth, boundedRecord } from "./bounded.ts";
 import { dayOf, key, named } from "./inputs.ts";
 import { CHOICES_MAX, DEFINITION_LIST_MAX, IDS_MAX, TABLE_ROWS_MAX } from "./limits.ts";
+import { requirementKinds } from "./lists.ts";
 import { ProcessMeetingSettings } from "./meetings.ts";
 import { RetentionRules } from "./records.ts";
 
@@ -13,8 +14,6 @@ import { RetentionRules } from "./records.ts";
  * saved definition is exactly what the author wrote; `defaultEnforcement` is held here only so the
  * engine and the Audit package read one value.
  */
-export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
-export type RequirementKind = (typeof requirementKinds)[number];
 export const enforcements = ["mandatory", "standard", "strict"] as const;
 export type Enforcement = (typeof enforcements)[number];
 /** A Requirement that names no enforcement is standard. */

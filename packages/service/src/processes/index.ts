@@ -3,6 +3,7 @@ import {
   definitionChanges,
   definitionChangesByPart,
   definitionSentences,
+  fallbackAsked,
   offeredOutcomes,
   refusals,
   restoredSentence,
@@ -19,7 +20,6 @@ import type {
   ProcessRow,
   ProcessVersionListItem,
   ProcessVersionRow,
-  Requirement,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { byCodeUnit } from "@ofrecord/schemas/order";
@@ -569,7 +569,7 @@ const listTemplates = implement(contracts.listTemplates, {
           name: t.title,
           description: t.description,
           who_reviews: t.whoReviews ?? null,
-          asks_fallback: t.process.definition.requirements.some(unstaffable),
+          asks_fallback: fallbackAsked(t.process.definition).length > 0,
           installs: {
             process: t.process.definition.name,
             object: t.object.name,
@@ -601,6 +601,7 @@ const enableTemplate = implement(contracts.enableTemplate, {
  */
 function templatePreview(t: Template) {
   const definition = t.process.definition;
+  const asked = new Set(fallbackAsked(definition));
   const sentences = definitionSentences(definition, {
     policies: t.policies,
     attributes: t.object.attributes,
@@ -611,18 +612,14 @@ function templatePreview(t: Template) {
     requirement_sentences: definition.requirements.map(
       (r) => sentences.requirements[r.id] ?? r.name,
     ),
-    fallback_requirements: definition.requirements.filter(unstaffable).map((r) => ({
-      name: r.name,
-      role: "role" in r.assignment ? r.assignment.role : null,
-    })),
+    fallback_requirements: definition.requirements
+      .filter((r) => asked.has(r.id))
+      .map((r) => ({
+        name: r.name,
+        role: "role" in r.assignment ? r.assignment.role : null,
+      })),
   };
 }
-
-/** A review or approval kept apart from someone, with no fallback: one setup asks about (wave 5). */
-const unstaffable = (r: Requirement): boolean =>
-  (r.kind === "review" || r.kind === "approval") &&
-  !r.fallback &&
-  (r.distinctFromSubmitter === true || (r.distinctFrom?.length ?? 0) > 0);
 
 /**
  * The template with `role` as the fallback of each review or approval separation of duties could
@@ -633,6 +630,7 @@ const unstaffable = (r: Requirement): boolean =>
 function withFallback(t: Template, role: string | undefined): Template {
   if (!role) return t;
   const definition = t.process.definition;
+  const asked = new Set(fallbackAsked(definition));
   return {
     ...t,
     process: {
@@ -641,7 +639,7 @@ function withFallback(t: Template, role: string | undefined): Template {
         ...definition,
         requirements: definition.requirements.map((r) =>
           // A review the role already decides is left as it is: its fallback would add no one.
-          unstaffable(r) && !("role" in r.assignment && r.assignment.role === role)
+          asked.has(r.id) && !("role" in r.assignment && r.assignment.role === role)
             ? { ...r, fallback: { role } }
             : r,
         ),

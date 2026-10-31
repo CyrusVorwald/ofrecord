@@ -4,7 +4,7 @@ import {
   type DraftReason,
   type PermissionDecision,
 } from "@ofrecord/schemas";
-import { draftReasonSentences } from "@ofrecord/schemas/lists";
+import { draftReasonSentences, isJudgement } from "@ofrecord/schemas/lists";
 import type { Span } from "@ofrecord/schemas/provenance";
 import { audit } from "../audit/log.ts";
 import { notPermitted } from "../errors.ts";
@@ -34,7 +34,6 @@ import {
   confirmationOf,
   isClientChannel,
   isGatedChannel,
-  judgementKinds,
   ownSessionOnly,
   requirementKindOf,
   tierReasons,
@@ -67,7 +66,7 @@ async function tierOf(
   if (op.name === "start-case" && input.submit === true) return Math.max(op.tier, 3) as Act["tier"];
   if (!op.tierByRequirementKind) return op.tier;
   const kind = await requirementKindOf(tx, op, input);
-  const judgement = kind === null || judgementKinds.has(kind);
+  const judgement = kind === null || isJudgement(kind);
   // The deployment's switch stops an outside client drafting a judgement, never the assistant,
   // whose judgement is always a Draft for its own person (ADR 0013, section 3).
   if (judgement && isClientChannel(channel) && !deps.defaults.mcp_tier4_enabled)

@@ -1,4 +1,5 @@
 import type { ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schemas";
+import { isJudgement } from "@ofrecord/schemas/lists";
 import { checkNotes } from "./checks.ts";
 import {
   askedWords,
@@ -273,11 +274,10 @@ export function separationTurnedOff(
   before: ProcessDefinition | null,
   after: ProcessDefinition,
 ): Requirement[] {
-  const judgement = (r: Requirement | undefined) => r?.kind === "review" || r?.kind === "approval";
   const prior = new Map(before?.requirements.map((r) => [r.id, r]));
   return after.requirements.filter((r) => {
-    if (!judgement(r) || r.distinctFromSubmitter) return false;
+    if (!isJudgement(r.kind) || r.distinctFromSubmitter) return false;
     const p = prior.get(r.id);
-    return !judgement(p) || p?.distinctFromSubmitter === true;
+    return !p || !isJudgement(p.kind) || p.distinctFromSubmitter === true;
   });
 }
