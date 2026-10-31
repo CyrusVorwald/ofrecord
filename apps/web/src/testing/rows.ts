@@ -21,25 +21,27 @@ export interface RowShape {
 
 /** What a row breaks of the standard at the width shown, as sentences, none when it holds. */
 export function rowProblems(row: HTMLElement, { lines = "one", titleWeight = 500 }: RowShape = {}) {
-  const found: string[] = [];
   const name = (row.textContent ?? "").trim().slice(0, 40);
-  const height = row.getBoundingClientRect().height;
   const title = row.querySelector<HTMLElement>("[data-row-title]");
   if (!title) return [`${name}: no [data-row-title]`];
   // The title's own words as drawn: the first text inside it, whose element names its size.
   const style = getComputedStyle(firstText(title) ?? title);
+  const height = row.getBoundingClientRect().height;
+  const size = px(style.fontSize);
+  const weight = Number(style.fontWeight);
+  const base = lines === "two" ? 56 : 44;
   const wide = window.innerWidth >= 768;
-  if (wide) {
-    if (!wholeLines(height, lines === "two" ? 56 : 44))
-      found.push(`${name}: ${height} px, not ${lines === "two" ? 56 : 44} and whole 16 px lines`);
-    if (px(style.fontSize) !== 13) found.push(`${name}: title ${style.fontSize}, not 13px`);
-    if (Number(style.fontWeight) !== titleWeight)
-      found.push(`${name}: title weight ${style.fontWeight}, not ${titleWeight}`);
-  } else {
-    if (height < 43.5) found.push(`${name}: ${height} px, under 44`);
-    if (px(style.fontSize) !== 16) found.push(`${name}: title ${style.fontSize}, not 16px`);
-  }
-  return found;
+  const checks: [boolean, string][] = wide
+    ? [
+        [wholeLines(height, base), `${height} px, not ${base} and whole 16 px lines`],
+        [size === 13, `title ${style.fontSize}, not 13px`],
+        [weight === titleWeight, `title weight ${weight}, not ${titleWeight}`],
+      ]
+    : [
+        [height >= 43.5, `${height} px, under 44`],
+        [size === 16, `title ${style.fontSize}, not 16px`],
+      ];
+  return checks.filter(([holds]) => !holds).map(([, said]) => `${name}: ${said}`);
 }
 
 /** The element holding the first words inside `element`, where a title's size is set on its parts. */
