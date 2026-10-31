@@ -1,7 +1,17 @@
-import type { Refusal } from "@ofrecord/schemas";
+import type { ProcessDefinition, Refusal } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import { definitionChanges } from "../definition-changes.ts";
+import { definitionSentences } from "../definition-sentences.ts";
+import { consequence } from "../difference.ts";
 import { check, withChecks } from "../fixtures/checks.ts";
-import { bothDocuments, purchaseRequest, withRequirement } from "../fixtures/purchase-request.ts";
+import {
+  bothDocuments,
+  names,
+  purchaseRequest,
+  references,
+  withMilestone,
+  withRequirement,
+} from "../fixtures/purchase-request.ts";
 import {
   actors,
   at,
@@ -13,12 +23,32 @@ import {
   reassignment,
   reconfirmation,
 } from "../fixtures/state.ts";
+import {
+  definitionNames,
+  expectWritten,
+  name,
+  renamed,
+  sampleNames,
+  stateNames,
+} from "../fixtures/writing.ts";
+import { type HistorySentenceEntry, historySentence } from "../history-sentence.ts";
 import { fileTarget } from "../index.ts";
 import { storedStatus } from "../projections.ts";
 import { refusals } from "../refusals.ts";
 import type { Actor, CaseState, Change } from "../state.ts";
-import { explanationWithDue, waitingOnPhrase, waitingOnShort } from "./explain.ts";
-import { asks, evaluate } from "./index.ts";
+import { capitalize } from "../text.ts";
+import {
+  decisionSentence,
+  dueShort,
+  dueText,
+  explanationWithDue,
+  noOneAbleCause,
+  pendingOf,
+  waitingOnPhrase,
+  waitingOnShort,
+  whoMayReassign,
+} from "./explain.ts";
+import { asks, evaluate, sentTo } from "./index.ts";
 import { policiesInForce } from "./policies.ts";
 
 /** A case of the purchase request as it asked before wave 7, for the quote and a justification. */
@@ -1654,5 +1684,432 @@ describe("what the case stores and keeps", () => {
       ],
     });
     expect(status(replaced, "budget")).toBe("satisfied");
+  });
+});
+
+describe("how the evaluation words asks, waits, and decisions", () => {
+  it("counts what is missing without guessing the plural of an authored name", () => {
+    const s = caseWith({
+      definition: withRequirement("documents", {
+        requires: { documents: [{ type: "policy", min: 2 }, { type: "justification" }] },
+      }),
+      names: {
+        ...caseWith().names,
+        documentTypes: { ...caseWith().names.documentTypes, policy: "Policy" },
+      },
+    });
+    const documents = evaluate(s, at(9)).requirements.find((r) => r.id === "documents");
+    const ask = asks(s, at(9), actors.ana).get("documents")?.ask;
+    expect(documents?.evidence.needs).toEqual(["2 policy documents", "justification"]);
+    expect(documents?.evidence.missing).toEqual([
+      "2 more policy documents are missing.",
+      "The justification is missing.",
+    ]);
+    expect(ask).toBe("Add 2 more policy documents and the justification to Quote.");
+    expectWritten([...(documents?.evidence.missing ?? []), ask ?? ""], ["Quote"]);
+    const pieces = caseWith({
+      definition: withRequirement("documents", { requires: { evidence: { min: 2 } } }),
+    });
+    expect(asks(pieces, at(9), actors.ana).get("documents")?.ask).toBe(
+      "Add 2 more pieces of evidence to Quote.",
+    );
+  });
+  it("says what each requirement asks of the reader, by its kind and state", () => {
+    const quote = document(2, "documents", "doc-quote", "v1");
+    const justification = document(2, "documents", "doc-just", "v1", {
+      documentTypeSlug: "justification",
+    });
+    const ask = (s: CaseState, actor: (typeof actors)[keyof typeof actors], id: string) =>
+      asks(s, at(9), actor).get(id)?.ask;
+    // A submission short of two documents, as the purchase request asked before wave 7.
+    const fresh = caseWith({ definition: bothDocuments });
+    expect(ask(fresh, actors.ana, "documents")).toBe(
+      "Add the quote and the justification to Quote.",
+    );
+    expect(
+      ask(caseWith({ definition: bothDocuments, evidence: [quote] }), actors.ana, "documents"),
+    ).toBe("Add the justification to Quote.");
+    // The justification it takes if one is added is never asked for.
+    expect(ask(caseWith(), actors.ana, "documents")).toBe("Add the quote to Quote.");
+    expect(ask(caseWith({ evidence: [quote] }), actors.ana, "documents")).toBe("Submit Quote.");
+    const submitted = caseWith({ evidence: [quote, justification] });
+    expect(ask(submitted, actors.ana, "documents")).toBe("Submit Quote.");
+    expect(ask(fresh, actors.sam, "budget")).toBe("Budget review waits for Quote.");
+    const reviewed = caseWith({
+      evidence: [quote, justification],
+      decisions: [decision(3, "documents", "ana"), decision(4, "budget", "sam")],
+    });
+    expect(ask(reviewed, actors.sam, "budget")).toBeNull();
+    expect(ask(reviewed, actors.lee, "legal")).toBe("Decide on Legal review.");
+    expect(ask(reviewed, actors.kim, "approval")).toBe(
+      "Approval waits for the Reviewed milestone.",
+    );
+    const replaced = caseWith({
+      evidence: [quote, justification, document(5, "documents", "doc-quote", "v2")],
+      decisions: [
+        decision(3, "documents", "ana"),
+        decision(4, "budget", "sam", { evidenceIds: [quote.id] }),
+      ],
+    });
+    expect(ask(replaced, actors.sam, "budget")).toBe("Reconfirm your decision on Budget review.");
+    expect(ask(replaced, actors.kim, "budget")).toBeNull();
+    const another = caseWith({
+      ...replaced,
+      eligibility: { ...caseWith().eligibility, budget: ["sam", "lee"] },
+    });
+    expect(ask(another, actors.lee, "budget")).toBe("Reconfirm the decision on Budget review.");
+    const acknowledged = caseWith({
+      definition: {
+        ...purchaseRequest,
+        requirements: purchaseRequest.requirements.map((r) =>
+          r.id === "documents"
+            ? {
+                id: r.id,
+                name: "Delivery",
+                kind: "acknowledgement",
+                satisfiedBy: { any: true },
+                assignment: r.assignment,
+              }
+            : r,
+        ),
+      },
+    });
+    expect(ask(acknowledged, actors.ana, "documents")).toBe("Acknowledge Delivery.");
+    // Every kind in the closed list is asked in its own words.
+    const kinds = new Set(
+      [fresh, reviewed, acknowledged].flatMap((s) => s.definition.requirements.map((r) => r.kind)),
+    );
+    expect([...kinds].sort()).toEqual(["acknowledgement", "approval", "review", "submission"]);
+    const sentences = [fresh, submitted, reviewed, replaced, acknowledged].flatMap((s) =>
+      Object.values(actors).flatMap((actor) =>
+        [...asks(renamed(s), at(9), actor).values()].flatMap((v) => (v.ask ? [v.ask] : [])),
+      ),
+    );
+    expectWritten(sentences, [...stateNames(renamed(fresh)), "Zed Delivery"]);
+  });
+  it("words whom a list row's requirement waits on as the case page does", () => {
+    const phrase = (fields: Partial<Parameters<typeof waitingOnPhrase>[0]>) =>
+      waitingOnPhrase({
+        actorIds: [],
+        roles: [],
+        poolAsksReader: false,
+        actors: names.actors,
+        ...fields,
+      });
+    expect(phrase({ actorIds: ["ana"], reader: "ana" })).toBe("waiting on you");
+    expect(phrase({ actorIds: ["kim", "ana"], reader: "ana" })).toBe("waiting on you or Kim Chen");
+    expect(phrase({ actorIds: ["sam", "lee"] })).toBe("waiting on Sam Lee or Lee Park");
+    // Where each must still decide, as under an `all` rule, "and".
+    expect(phrase({ actorIds: ["sam", "lee"], pending: pendingOf({ all: true }, 0) })).toBe(
+      "waiting on Sam Lee and Lee Park",
+    );
+    // Two of two still needed under `atLeast: 2` says "and", as the case page does.
+    expect(phrase({ actorIds: ["sam", "lee"], pending: pendingOf({ atLeast: 2 }, 0) })).toBe(
+      "waiting on Sam Lee and Lee Park",
+    );
+    // Two of three, plainly.
+    expect(phrase({ actorIds: ["sam", "lee", "kim"], pending: pendingOf({ atLeast: 2 }, 0) })).toBe(
+      "waiting on 2 of Sam Lee, Lee Park, and Kim Chen",
+    );
+    // One of two decided under `atLeast: 2`: one more settles it.
+    expect(phrase({ actorIds: ["sam", "lee"], pending: pendingOf({ atLeast: 2 }, 1) })).toBe(
+      "waiting on Sam Lee or Lee Park",
+    );
+    expect(phrase({ roles: ["Approver"] })).toBe("waiting on anyone with the Approver role");
+    expect(phrase({ roles: ["Approver"], poolAsksReader: true, reader: "kim" })).toBe(
+      "waiting on you or anyone else with the Approver role",
+    );
+    // A pool that asks no one, as the case page says of it.
+    expect(phrase({})).toBe("no one is currently able to act on this");
+    // Its deadline follows it on the row, a label with no full stop, and shorter on a phone.
+    expect(dueText(at(0))).toBe("Due 1 May 2026");
+    expect(dueShort(at(0), false, "UTC", at(9))).toBe("1 May");
+    expect(dueShort(at(0), false, "UTC", new Date("2027-02-01T00:00:00Z"))).toBe("1 May 2026");
+    // The same words as the case page's sentence for the same Actors.
+    const approval = caseWith({
+      evidence: [document(2, "documents", "doc-quote", "v1")],
+      decisions: [
+        decision(3, "documents", "ana"),
+        decision(4, "budget", "sam"),
+        decision(5, "legal", "lee"),
+      ],
+      eligibility: { ...caseWith().eligibility, approval: ["kim", "sam"] },
+    });
+    const approvalFor = (reader: string) =>
+      evaluate(approval, at(9), undefined, reader).requirements.find((r) => r.id === "approval");
+    expect(approvalFor("sam")?.explanation).toBe(
+      `${capitalize(phrase({ actorIds: ["kim", "sam"], reader: "sam" }))}.`,
+    );
+    const sentences = [
+      phrase({ actorIds: ["kim", "ana"], reader: "ana" }),
+      phrase({ actorIds: ["sam", "lee"] }),
+      phrase({ roles: [name.role] }),
+      phrase({ roles: [name.role], poolAsksReader: true, reader: "kim" }),
+      phrase({}),
+    ].map((p) => `${capitalize(p)}.`);
+    expectWritten(sentences, [...sampleNames, ...Object.values(names.actors)]);
+  });
+  it("words a table cell's short waiting on from the row's own input", () => {
+    const short = (fields: Partial<Parameters<typeof waitingOnShort>[0]>) =>
+      waitingOnShort({
+        actorIds: [],
+        roles: [],
+        poolAsksReader: false,
+        actors: names.actors,
+        ...fields,
+      });
+    expect(short({ actorIds: ["ana"], reader: "ana" })).toBe("You");
+    expect(short({ actorIds: ["sam"] })).toBe("Sam Lee");
+    expect(short({ actorIds: ["kim", "ana"], reader: "ana" })).toBe("You or Kim Chen");
+    expect(short({ roles: ["Approver"] })).toBe("Approver role");
+    expect(short({ roles: ["Finance", "Approver"] })).toBe("Approver or Finance role");
+    expect(short({ roles: ["Approver"], poolAsksReader: true, reader: "kim" })).toBe(
+      "You or the Approver role",
+    );
+    expect(short({ actorIds: ["sam", "lee", "kim"] })).toBe("Sam Lee or 2 others");
+    // Where each must decide, "and", from the decisions it still needs, as the full sentence.
+    expect(short({ actorIds: ["sam", "lee", "kim"], pending: pendingOf({ all: true }, 0) })).toBe(
+      "Sam Lee and 2 others",
+    );
+    // A Role is never counted as one of the others.
+    expect(
+      short({ actorIds: ["sam"], roles: ["Approver"], poolAsksReader: true, reader: "kim" }),
+    ).toBe("You, Sam Lee, or the Approver role");
+    expect(short({ actorIds: ["sam", "lee", "kim"], roles: ["Approver"] })).toBe(
+      "Sam Lee, 2 others, or the Approver role",
+    );
+    // Where any one's decision settles it, the people join with "or".
+    expect(
+      waitingOnShort(
+        { actorIds: ["sam", "kim"], roles: [], poolAsksReader: false, actors: names.actors },
+        "or",
+      ),
+    ).toBe("Sam Lee or Kim Chen");
+    expect(short({})).toBe("No one");
+  });
+  it("names why no one can act, so a project admin knows what to fix", () => {
+    const causes = [
+      noOneAbleCause({ kind: "no_holder", role: "Program officer" }),
+      noOneAbleCause({ kind: "starter_only", role: "Requester", starter: "Expense sync" }),
+      noOneAbleCause({ kind: "barred", role: "Approver" }),
+      noOneAbleCause({ kind: "barred", role: null }),
+    ];
+    expect(causes).toEqual([
+      "No one holds the Program officer role.",
+      "No one with the Requester role may read this case, which Expense sync started.",
+      "Everyone asked with the Approver role has decided or is kept out by separation of duties.",
+      "Everyone asked has decided or is kept out by separation of duties.",
+    ]);
+    expectWritten(causes, ["Program officer", "Requester", "Expense sync", "Approver"]);
+    // Who may fix it, for a reader who may not, naming the project and the requirement.
+    const who = whoMayReassign("Purchasing", "Site visit");
+    expect(who).toBe("Someone who manages assignments in Purchasing can reassign Site visit.");
+    expectWritten([who], ["Purchasing", "Site visit"]);
+  });
+  it("says a reconfirmation reconfirmed the decision, not that it chose an Outcome", () => {
+    const budget = decision(4, "budget", "sam");
+    const d = reconfirmation(5, budget.id, "budget", "sam");
+    const names = { sam: name.actor };
+    expect(decisionSentence(names, d, "sam")).toBe("You reconfirmed the decision on 1 May 2026.");
+    expect(decisionSentence(names, d)).toBe(
+      `${name.actor} reconfirmed the decision on 1 May 2026.`,
+    );
+    expect(decisionSentence(names, budget, "sam")).toBe("You chose Approve on 1 May 2026.");
+  });
+  it("writes the sentences of vetoes, their override, strict, and claim by the rules", () => {
+    const vetoes = withRequirement("legal", {
+      enforcement: "strict",
+      outcomes: [
+        { name: "Approve", effect: "satisfies" },
+        { name: name.outcome, effect: "vetoes" },
+      ],
+    });
+    const direct = withMilestone("approved", { requires: ["legal"] }, vetoes);
+    const sampleActors = { ...names, actors: { ...names.actors, lee: name.actor } };
+    const vetoed = (definition: ProcessDefinition) =>
+      caseWith({
+        definition,
+        names: sampleActors,
+        decisions: [
+          decision(2, "documents", "ana", { outcome: "Submit" }),
+          decision(3, "legal", "lee", { outcome: name.outcome, effect: "vetoes", rationale: "No" }),
+        ],
+        lastSequence: 3,
+      });
+    const single = evaluate(vetoed(direct), at(4), actors.kim);
+    const listed = evaluate(
+      vetoed(withMilestone("approved", { requires: ["approval", "legal"] }, vetoes)),
+      at(4),
+    );
+    const before = evaluate(
+      caseWith({ ...vetoed(direct), decisions: vetoed(direct).decisions.slice(0, 1) }),
+      at(4),
+    );
+    const entry = (patch: Partial<HistorySentenceEntry>): string =>
+      historySentence(
+        {
+          command: "reassign",
+          process_version_id: "pv1",
+          requirement_id: "legal",
+          decision_id: null,
+          attribute_value_id: null,
+          actor_id: "kim",
+          authority: "eligibility",
+          on_behalf_of_actor_id: null,
+          channel: "web",
+          reason: null,
+          milestones_before: [],
+          milestones_after: [],
+          open_requirements_after: [],
+          milestone_names_after: [],
+          evidence_ids: [],
+          detail: { changes: [], reassignment: { actor_ids: ["kim"] } },
+          ...patch,
+        },
+        {
+          actors: { kim: name.actor },
+          requirements: { legal: name.requirement },
+          milestones: {},
+          attributes: {},
+          outcomes: {},
+          evidence: {},
+          values: {},
+          processVersions: {},
+        },
+      );
+    const sentences = [
+      definitionSentences(vetoes, references).requirements.legal as string,
+      ...definitionChanges(purchaseRequest, vetoes, references),
+      ...definitionChanges(
+        vetoes,
+        withRequirement("legal", { enforcement: "standard" }),
+        references,
+      ),
+      single.requirements.find((r) => r.id === "legal")?.explanation as string,
+      ...single.blockers,
+      ...listed.blockers,
+      `${name.outcome} ${consequence(before, single, { caseName: "Case 4", requirementId: "legal", outcome: name.outcome })}`,
+      `Overriding the veto on Legal review ${consequence(single, before, { caseName: "Case 4", requirementId: "legal" })}`,
+      evaluate(
+        caseWith({
+          reassignments: [{ ...reassignment(2, "legal", ["lee"]), byClaim: true }],
+          lastSequence: 2,
+        }),
+        at(4),
+        actors.lee,
+        "lee",
+      ).requirements.find((r) => r.id === "legal")?.whyYouMayAct as string,
+      entry({}),
+      entry({ detail: { changes: [], reassignment: { actor_ids: null } } }),
+      entry({
+        command: "override_veto",
+        authority: "override",
+        reason: "Covered by the agreement",
+      }),
+    ];
+    expect(sentences).toEqual([
+      "Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, strict; Accept Version blocks the Reviewed milestone until overridden.",
+      "Legal review is now strict.",
+      "The outcomes of Legal review changed.",
+      "Legal review is no longer strict.",
+      "The outcomes of Legal review changed.",
+      `Vetoed by ${name.actor} on 1 May 2026: No.`,
+      `The Approved milestone waits for Legal review, which ${name.actor} vetoed.`,
+      "Budget review is waiting on Sam Lee.",
+      `Legal review was vetoed by ${name.actor}.`,
+      "Approval waits for the Reviewed milestone.",
+      "The Approved milestone waits for Approval and Legal review.",
+      `${name.outcome} blocks Legal review until the veto is overridden or the requirement reopened. Waiting on Sam Lee for Budget review.`,
+      `Overriding the veto on Legal review returns Legal review to open. Waiting on Sam Lee for Budget review and on ${name.actor} for Legal review.`,
+      "You assigned yourself this requirement.",
+      `${name.actor} assigned themselves ${name.requirement}.`,
+      `${name.actor} unassigned themselves from ${name.requirement}.`,
+      `${name.actor} overrode the veto on ${name.requirement}: Covered by the agreement.`,
+    ]);
+    expectWritten(sentences, [...sampleNames, ...definitionNames(vetoes), "Procurement policy"]);
+  });
+  it("says the rule a requirement is decided by and who may decide it, above the decision", () => {
+    const decidesBudget = (
+      over: Partial<Parameters<typeof withRequirement>[1]>,
+      eligible: string[],
+      decided: string[] = [],
+      reader?: string,
+      more: Record<string, string> = {},
+    ) =>
+      evaluate(
+        caseWith({
+          definition: withRequirement("budget", over),
+          eligibility: { ...caseWith().eligibility, budget: eligible },
+          decisions: [
+            decision(2, "documents", "ana"),
+            ...decided.map((id, i) => decision(3 + i, "budget", id)),
+          ],
+          names: { ...names, actors: { ...names.actors, ...more } },
+        }),
+        at(9),
+        undefined,
+        reader,
+      ).requirements.find((r) => r.id === "budget")?.whoDecides;
+    const many = Object.fromEntries(
+      ["p1", "p2", "p3", "p4", "p5", "p6"].map((id) => [id, `Person ${id[1]}`]),
+    );
+    const sentences = [
+      decidesBudget({}, ["sam", "lee"], [], "sam"),
+      decidesBudget({}, ["sam"]),
+      decidesBudget({ satisfiedBy: { all: true } }, ["sam", "lee"]),
+      decidesBudget({ satisfiedBy: { atLeast: 2 } }, ["sam", "lee", "kim"], ["kim"]),
+      decidesBudget({ satisfiedBy: { atLeast: 3 } }, ["sam", "lee", "kim", "ana"], ["kim"]),
+      decidesBudget({}, Object.keys(many), [], undefined, many),
+    ] as string[];
+    // Lee decided for Sam under a delegation: both hold a place, so only Kim is left (review S3).
+    const onBehalf = evaluate(
+      caseWith({
+        definition: withRequirement("budget", { satisfiedBy: { atLeast: 2 } }),
+        eligibility: { ...caseWith().eligibility, budget: ["sam", "lee", "kim"] },
+        decisions: [
+          decision(2, "documents", "ana"),
+          decision(3, "budget", "sam", { actorId: "lee" }),
+        ],
+      }),
+      at(9),
+    ).requirements.find((r) => r.id === "budget")?.whoDecides as string;
+    // A delegate who may decide only for Sam is told so beside the rule that names Sam.
+    const delegate = evaluate(
+      caseWith({
+        eligibility: { ...caseWith().eligibility, budget: ["sam"] },
+        decisions: [decision(2, "documents", "ana")],
+        delegations: [
+          { from: "sam", to: "lee", kinds: ["review"], startsAt: at(0), endsAt: at(48) },
+        ],
+      }),
+      at(9),
+      actors.lee,
+      "lee",
+    ).requirements.find((r) => r.id === "budget")?.whoDecides as string;
+    sentences.push(onBehalf, delegate);
+    expect(sentences).toEqual([
+      "Any one of you or Lee Park can decide.",
+      "Sam Lee can decide.",
+      "Each of Sam Lee and Lee Park must decide.",
+      "Any one of Sam Lee or Lee Park can decide. Kim Chen has decided.",
+      "2 of Sam Lee, Lee Park, and Ana Ruiz must decide. Kim Chen has decided.",
+      "Any one of Person 1, Person 2, Person 3, Person 4, or 2 others can decide.",
+      "Kim Chen can decide. Sam Lee has decided.",
+      "Sam Lee can decide. You can decide for Sam Lee.",
+    ]);
+    // Fewer people left than decisions needed: no rule can be met, so no line (N1).
+    expect(decidesBudget({ satisfiedBy: { atLeast: 3 } }, ["sam", "lee"])).toBeUndefined();
+    expectWritten(sentences, stateNames(caseWith()));
+  });
+  it("says whom a submission sent the case to, never the reader", () => {
+    const submitted = caseWith({
+      evidence: [document(2, "documents", "doc-quote", "v1")],
+      decisions: [decision(3, "documents", "ana")],
+      facts: { amount: 30000 },
+    });
+    const sent = sentTo(submitted, at(9), "ana");
+    expect(sent).toBe("Sent to Sam Lee for Budget review and to Lee Park for Legal review.");
+    expectWritten([sent as string], sampleNames);
+    expect(sentTo(caseWith(), at(9), "ana")).toBeNull();
   });
 });

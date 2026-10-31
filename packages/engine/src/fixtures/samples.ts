@@ -1,13 +1,27 @@
 import type { Finding, Refusal } from "@ofrecord/schemas";
+import type { StoredRun } from "../check-sentences.ts";
+import * as checkSentences from "../check-sentences.ts";
+import * as definitionChangeSentences from "../definition-changes.ts";
 import { findings } from "../findings.ts";
+import * as notices from "../notices.ts";
 import { refusals } from "../refusals.ts";
+import { purchaseRequest, references, withRequirement } from "./purchase-request.ts";
 import { at } from "./state.ts";
 import { name } from "./writing.ts";
 
+/** A module's exports that write a sentence, or several, each with the sentences a sample of it writes. */
+type Sentences<M> = {
+  [K in keyof M as M[K] extends (...a: never[]) => string | readonly string[] | null
+    ? K
+    : never]: readonly (string | null)[];
+};
+
 /**
  * A sample of every finding and refusal the engine writes, by its factory, each factory's every
- * form: the compiler refuses a factory with no sample. writing.test.ts checks each by the writing
- * rules; findings.test.ts and refusals.test.ts pin what each says.
+ * form, and of every sentence function notices.ts, check-sentences.ts, and definition-changes.ts
+ * export: the compiler refuses a factory or a function with no sample. writing.test.ts checks each
+ * by the writing rules; each module's own test pins what it says. A label, which has no full stop,
+ * is sampled inside a sentence, as a name is read.
  */
 const r = { id: "r", name: name.requirement };
 const o = { id: "o", name: name.other };
@@ -305,3 +319,135 @@ export const refusalSamples = {
   checkStale: [refusals.checkStale()],
   intakeCheckRequired: [refusals.intakeCheckRequired()],
 } satisfies Record<keyof typeof refusals, readonly Refusal[]>;
+
+const n = 12;
+
+export const noticeSamples = {
+  caseLabel: [`${notices.caseLabel(n)} was added.`],
+  caseLine: [`${notices.caseLine(name.project, n)} was added.`],
+  caseSubject: [`${notices.caseSubject(name.project, n)} was added.`],
+  memberSubject: [
+    `${notices.memberSubject({ ask: "approval", title: null, processName: name.project, caseNumber: n })} was sent.`,
+    `${notices.memberSubject({ ask: "returned", title: null, processName: name.project, caseNumber: n, fact: "11,240.00 USD" })} was sent.`,
+  ],
+  caseStarted: [notices.caseStarted(name.project, n, `Started by ${name.actor} on 1 June 2026.`)],
+  earlierComments: [notices.earlierComments(1), notices.earlierComments(1204)],
+  stillNeeded: [notices.stillNeeded(["Quote", "Justification"])],
+  meetingInvitation: [
+    notices.meetingInvitation(name.actor, "Risk review", "16 October 2026, 2:00 pm EDT", n),
+  ],
+  asOfBeforeStart: [notices.asOfBeforeStart(at(1)), notices.asOfBeforeStart(at(1), 4)],
+  noticeLead: [
+    ...notices.noticeLead("assigned", { requirement: name.requirement, caseNumber: n }),
+    ...notices.noticeLead("returned", {
+      requirement: name.requirement,
+      caseNumber: n,
+      returned: { byName: name.actor, fromName: name.other, rationale: "Get a second quote" },
+    }),
+  ],
+  noticeAction: [
+    `${notices.noticeAction("approval")} is offered.`,
+    `${notices.noticeAction("review", 1, { types: ["Single audit reporting package"] })} is offered.`,
+  ],
+  addThenDecide: [notices.addThenDecide(["Quote"], name.outcome)],
+  inboxReason: [
+    notices.inboxReason("assigned", { requirement: name.requirement }),
+    notices.inboxReason("no_one_able", {
+      requirement: name.requirement,
+      what: `No one holds the ${name.role} role.`,
+    }),
+  ],
+  yearNotStarted: [notices.yearNotStarted(name.project, at(1))],
+  watchStopped: [notices.watchStopped(name.project)],
+  slugLacked: [notices.slugLacked(name.project, "party")],
+  caseStateChange: [
+    `${notices.caseStateChange({ kind: "ended", state: "approved" })} in ${name.project}.`,
+  ],
+  conditionsMet: [notices.conditionsMet(2, true), notices.conditionsMet(3, false)],
+} satisfies Sentences<typeof notices>;
+
+const stored = (patch: Partial<StoredRun> = {}): StoredRun => ({
+  name: name.check,
+  settingInForce: "advise",
+  result: "concern",
+  unavailableReason: null,
+  confidence: 0.9,
+  steering: false,
+  cut: false,
+  document: "Quote",
+  ...patch,
+});
+const compared = { parsed: "1,200.00", expected: "1,250.00 USD", label: name.field };
+const away = (settingInForce: StoredRun["settingInForce"]) =>
+  stored({ result: "unavailable", unavailableReason: "model_error", settingInForce });
+/** A run of each result, each reason it could not run, and each way past it. */
+export const runSamples: StoredRun[] = [
+  stored(),
+  stored({ advice: "Attach the signed quote." }),
+  stored({ steering: true, cut: true }),
+  stored({ steering: true, document: undefined }),
+  stored({ compared: { ...compared, outcome: false } }),
+  stored({ compared: { ...compared, parsed: null, outcome: null } }),
+  stored({ result: "clear" }),
+  stored({ result: "unsure" }),
+  stored({ result: "concern", confidence: null }),
+  stored({ result: "unavailable", unavailableReason: "no_text" }),
+  away("advise"),
+  away("require"),
+  stored({ override: { person: name.actor, reasonKind: "other", reason: "Trades as Acme." } }),
+  stored({
+    result: "unavailable",
+    unavailableReason: "timeout",
+    settingInForce: "require",
+    override: { person: name.actor, reasonKind: "fix_later", reason: null },
+  }),
+];
+
+export const checkSentenceSamples = {
+  requesterSentence: runSamples.map(checkSentences.requesterSentence),
+  takenSentence: [checkSentences.takenSentence(name.field, "Quote")],
+  offerSentence: [checkSentences.offerSentence("Quote", "1,050.00 USD")],
+  heldSentence: runSamples.map(checkSentences.heldSentence),
+  heldPrompt: runSamples.map(checkSentences.heldPrompt),
+  overrideConfirmation: [
+    checkSentences.overrideConfirmation([
+      { name: name.check, reasonKind: "check_wrong" },
+      { name: name.check, reasonKind: "other", reason: "Trades as Acme." },
+    ]),
+  ],
+  overrideSentence: runSamples.flatMap(checkSentences.overrideSentence),
+  reviewerSentences: runSamples.flatMap(checkSentences.reviewerSentences),
+  trackRecordSentence: [
+    checkSentences.trackRecordSentence({ hits: 0, scored: 0 }),
+    checkSentences.trackRecordSentence({ hits: 4, scored: 5 }),
+  ],
+  provingSentence: [checkSentences.provingSentence(60)],
+  requesterSummary: [
+    checkSentences.requesterSummary(runSamples),
+    checkSentences.requesterSummary(runSamples.slice(0, 1)),
+    checkSentences.requesterSummary([]),
+  ],
+  checkedFor: [checkSentences.checkedFor([name.check, name.check])],
+  checkDecidedSentence: [1, 2].map((count) =>
+    checkSentences.checkDecidedSentence({
+      requirement: name.requirement,
+      outcome: name.outcome,
+      checks: Array.from({ length: count }, () => ({ name: name.check, confidence: 0.9 })),
+    }),
+  ),
+  checkDecideNote: [
+    { ran: false, sampled: false },
+    { ran: true, sampled: false },
+    { ran: true, sampled: true },
+  ].map(checkSentences.checkDecideNote),
+  // askStanding answers a standing, which the sentences above say in words.
+} satisfies Omit<Sentences<typeof checkSentences>, "askStanding">;
+
+export const definitionChangeSamples = {
+  restoredSentence: [definitionChangeSentences.restoredSentence(2)],
+  definitionChanges: definitionChangeSentences.definitionChanges(
+    purchaseRequest,
+    withRequirement("budget", { name: name.other, deadlineHours: 48 }),
+    references,
+  ),
+} satisfies Sentences<typeof definitionChangeSentences>;
