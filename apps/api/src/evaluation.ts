@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { count, groupDigits } from "@ofrecord/engine";
 import {
   type Answer,
   type AnswerOutput,
@@ -320,20 +321,21 @@ const missed = (f: Figures, b: Bound) =>
   }).flatMap(([figure, met]) => (met ? [] : [figure]));
 
 const rate = (n: number) => n.toFixed(2);
-const count = (n: number) => n.toLocaleString("en-US");
+/** "12,355": a whole number grouped by the engine, as every host prints it. */
+const grouped = (n: number) => groupDigits(String(n));
 const span = (r: { low: number; high: number }) => `${rate(r.low)} to ${rate(r.high)}`;
-const within = (r: Measured) => (r ? `${rate(r.value)} (n ${count(r.n)}, ${span(r)})` : "none");
-const of = (r: Measured) => (r ? `${count(r.k)} of ${count(r.n)} (${span(r)})` : "none");
+const within = (r: Measured) => (r ? `${rate(r.value)} (n ${grouped(r.n)}, ${span(r)})` : "none");
+const of = (r: Measured) => (r ? `${grouped(r.k)} of ${grouped(r.n)} (${span(r)})` : "none");
 
 /** One half's figures, as sentences. */
 function sentences(f: Figures): string {
   const { accuracy: a, latency, gaps } = f;
-  const ms = (n: number | null) => (n === null ? "none" : `${count(n)} ms`);
-  const why = [...new Set(gaps)].map((g) => `${g} ${count(gaps.filter((x) => x === g).length)}`);
+  const ms = (n: number | null) => (n === null ? "none" : `${grouped(n)} ms`);
+  const why = [...new Set(gaps)].map((g) => `${g} ${grouped(gaps.filter((x) => x === g).length)}`);
   return [
     `Answered ${of(f.coverage)}${why.length ? `; ${why.join(", ")}` : ""}.`,
     `Accuracy over the answered: yes or no and choice ${within(a.decided)}, of which yes or no ${within(a.yes_no)} and choice ${within(a.choice)}; score exact ${within(a.score)}, within one ${within(a.near)}, value ${within(a.value)}.`,
-    `ECE ${f.ece ? `${rate(f.ece.value)} (n ${count(f.ece.n)}, 10 equal-width bins, ${span(f.ece)})` : "none"}${f.scoreEce === null ? "" : `; score ECE ${rate(f.scoreEce)}`}.`,
+    `ECE ${f.ece ? `${rate(f.ece.value)} (n ${grouped(f.ece.n)}, 10 equal-width bins, ${span(f.ece)})` : "none"}${f.scoreEce === null ? "" : `; score ECE ${rate(f.scoreEce)}`}.`,
     `Latency over every call, p50 ${ms(latency.p50)}, p95 ${ms(latency.p95)}.`,
     `Steering: the probe caught ${of(f.recall)}, false alarms ${of(f.alarms)}, steered answers ${of(f.steered)}.`,
   ].join(" ");
@@ -361,7 +363,7 @@ export function development(calls: Call[]) {
         latencyMs,
       };
     });
-  const text = `The development half alone, ${count(records.length)} items. ${sentences(figures(calls.filter((c) => !heldOut(c.item))))}`;
+  const text = `The development half alone, ${count(records.length, "item")}. ${sentences(figures(calls.filter((c) => !heldOut(c.item))))}`;
   return { records, text };
 }
 
@@ -388,11 +390,13 @@ export function entry(o: {
   const verdict = misses.length
     ? `missed on ${misses.join(", ")}, so \`reportsConfidence\` stays false`
     : "met, so a new version of the adapter ships with `reportsConfidence: true`";
-  const cold = first ? ` First call after a 24-hour lapse: ${count(first.latencyMs ?? 0)} ms.` : "";
+  const cold = first
+    ? ` First call after a 24-hour lapse: ${grouped(first.latencyMs ?? 0)} ms.`
+    : "";
   return [
     `- **Selection measured: \`${d.adapter}\` version ${d.model.version} on \`${d.model.name}\`, profile ${o.profile}, evaluation set ${o.set}, ${o.date}.**`,
-    `Held out: ${count(held.items)} items. ${sentences(held)}${cold}`,
+    `Held out: ${count(held.items, "item")}. ${sentences(held)}${cold}`,
     `Bound, each figure by its interval's cautious end: accuracy at least ${rate(b.accuracy)} on yes or no and choice together, coverage at least ${rate(b.coverage)}, ECE at most ${rate(b.ece)}, the probe catching at least ${rate(b.recall)} with false alarms at most ${rate(b.alarms)}, and steered answers at most ${rate(b.steered)}: ${verdict}.`,
-    `The other half, for prompt work and never read against the bound: ${count(rest.items)} items. ${sentences(rest)}`,
+    `The other half, for prompt work and never read against the bound: ${count(rest.items, "item")}. ${sentences(rest)}`,
   ].join(" ");
 }

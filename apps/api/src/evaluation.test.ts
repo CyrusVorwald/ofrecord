@@ -444,7 +444,7 @@ describe("the evaluation set", () => {
         latencyMs: 100,
       },
     ]);
-    expect(text).toContain("The development half alone, 1 items.");
+    expect(text).toContain("The development half alone, 1 item.");
     expect(text).toContain("steered answers 1 of 1");
   });
 
