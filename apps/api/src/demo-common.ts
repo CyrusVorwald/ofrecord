@@ -22,9 +22,9 @@ export const DAY = 24 * HOUR;
 
 /**
  * A movable clock: each case's steps run at their own time, and `null` is the real time. It never
- * runs past the real time, so nothing seeded is stamped in the future.
+ * runs past `now`, the instant the demo is seeded as of, so nothing seeded is stamped after it.
  */
-export function demoClock() {
+export function demoClock(now: Date) {
   let at: Date | null = null;
   return {
     now: () => at ?? new Date(),
@@ -32,7 +32,7 @@ export function demoClock() {
       at = to;
     },
     advance: (ms: number) => {
-      at = new Date(Math.min((at ?? new Date()).getTime() + ms, Date.now()));
+      at = new Date(Math.min((at ?? now).getTime() + ms, now.getTime()));
     },
   };
 }
@@ -275,11 +275,7 @@ type ListInput<N extends Paged> =
     : [input: Omit<InputOf<N>, "limit">];
 
 /** Every row a list answers, up to 200. */
-export const items = async <N extends Paged>(
-  by: Acting,
-  operation: N,
-  ...[input]: ListInput<N>
-) =>
+export const items = async <N extends Paged>(by: Acting, operation: N, ...[input]: ListInput<N>) =>
   (
     (await by.service.execute(operation, by.caller, { ...input, limit: 200 })).body as {
       items: Record<string, string>[];

@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { createDb } from "@ofrecord/db";
+import { createDb, type Db } from "@ofrecord/db";
+import type { CaseDetail } from "@ofrecord/schemas";
 import { z } from "zod";
 import { seedApps } from "./demo-apps.ts";
 import {
@@ -44,6 +45,19 @@ import { seedDevelopment } from "./seed.ts";
 
 interface Purchases extends InProject {
   processId: string;
+  /** The instant the demo is seeded as of: each case starts its `daysAgo` before it. */
+  now: Date;
+}
+
+/**
+ * One demo case being seeded: its index, and how many judgements and decisions it has had, from
+ * which the decisions' times and the files opened first are drawn, so a seed as of one instant
+ * writes the same history every run (C-8).
+ */
+interface OnCase extends Purchases {
+  n: number;
+  judged: number;
+  decided: number;
 }
 
 /** How far a case goes: each stop is where it is left waiting. */
@@ -92,7 +106,7 @@ type DemoCase = z.infer<typeof demoCaseSchema>;
 export const demoCasesSchema = z.array(demoCaseSchema);
 
 /** How many jobs the demo's worker runs at once. */
-const DEMO_SLOTS = 8;
+export const DEMO_SLOTS = 8;
 
 const filerOf = (c: DemoCase): Person => c.filer ?? "requester";
 /** Who decides Approval: the approver, or on a case they filed themselves, the administrator. */
@@ -127,15 +141,14 @@ async function attach(d: Purchases, caseId: string, versionId: string, by: Perso
   });
 }
 
-let judged = 0;
-
 /**
  * Before two judgements in three, the decider opens the case's first file, recorded as a first
- * open (wave 4), so process health has evidence opened before deciding to count (wave 6).
+ * open (wave 4), so process health has evidence opened before deciding to count (wave 6). Which
+ * two turns on the case's index, so the cases' first judgements are not all opened first.
  */
-async function lookFirst(d: Purchases, person: Person, caseId: string) {
-  judged += 1;
-  if (judged % 3 === 0) return;
+async function lookFirst(d: OnCase, person: Person, caseId: string) {
+  d.judged += 1;
+  if ((d.n + d.judged) % 3 === 0) return;
   const at = { project_id: d.projectId, case_id: caseId };
   const detail = (await run(d, person, "get-case", at)) as {
     evidence: { id: string; document_id: string | null }[];
@@ -150,8 +163,11 @@ async function lookFirst(d: Purchases, person: Person, caseId: string) {
   );
 }
 
+/** How long a decision takes after the last step: three hours, and up to five more by case and step. */
+const decisionDelay = (d: OnCase) => 3 * HOUR + ((d.n * 7 + d.decided * 13) % 50) * 6 * 60_000;
+
 async function decide(
-  d: Purchases,
+  d: OnCase,
   person: Person,
   caseId: string,
   requirementId: string,
@@ -159,7 +175,8 @@ async function decide(
   extra: Record<string, unknown> = {},
 ) {
   if (requirementId !== "documents") await lookFirst(d, person, caseId);
-  d.clock.advance(3 * HOUR + Math.floor(Math.random() * 5 * HOUR));
+  d.clock.advance(decisionDelay(d));
+  d.decided += 1;
   await run(d, person, "decide", {
     project_id: d.projectId,
     case_id: caseId,
@@ -253,17 +270,20 @@ async function startCase(d: Purchases, c: DemoCase, n: number) {
   return { caseId, justification };
 }
 
-const LEGAL_FROM = 25_000;
+/** Whether the case's Requirement applies, as the engine evaluated it: the process decides, not the seed (C-17). */
+async function applies(d: Purchases, caseId: string, requirementId: string) {
+  const detail = (await run(d, "admin", "get-case", {
+    project_id: d.projectId,
+    case_id: caseId,
+  })) as unknown as Pick<CaseDetail, "evaluation">;
+  const requirement = detail.evaluation.requirements.find((r) => r.id === requirementId);
+  return requirement !== undefined && requirement.status !== "not_applicable";
+}
 
-/** The reviews a case needs before Approval: Budget always, Legal from 25,000. */
-async function reviews(
-  d: Purchases,
-  c: DemoCase,
-  caseId: string,
-  only: "budget" | "legal" | "both",
-) {
-  if (only !== "legal") await decide(d, "reviewer", caseId, "budget", "Approve");
-  if (c.amount >= LEGAL_FROM && only !== "budget")
+/** The reviews a case needs before Approval: Budget, and Legal where the process applies it. */
+async function reviews(d: OnCase, caseId: string, only: "budget" | "both") {
+  await decide(d, "reviewer", caseId, "budget", "Approve");
+  if (only === "both" && (await applies(d, caseId, "legal")))
     await decide(d, "reviewer", caseId, "legal", "Approve", {
       rationale: "Standard terms; no conflicts found.",
     });
@@ -276,7 +296,7 @@ const RETURN_ASKS = [
 
 /** Returned by the approver with asks, and for `resubmitted`, answered and sent back to Approval. */
 async function returnAndMaybeResubmit(
-  d: Purchases,
+  d: OnCase,
   c: DemoCase,
   caseId: string,
   justification: { documentId: string },
@@ -296,28 +316,27 @@ async function returnAndMaybeResubmit(
   );
   await attach(d, caseId, revised.versionId, filerOf(c));
   await decide(d, "requester", caseId, "documents", "Submit");
-  await reviews(d, c, caseId, "both");
+  await reviews(d, caseId, "both");
 }
 
 const afterApprovalPaths: Path[] = ["approval", "approved", "rejected", "returned", "resubmitted"];
 
 /** Everything after Submit, as far as the case's path goes. */
 async function advance(
-  d: Purchases,
+  d: OnCase,
   c: DemoCase,
-  n: number,
   caseId: string,
   justification: { documentId: string },
 ) {
   if (c.path === "reviews") return;
-  if (c.path === "legal") return reviews(d, c, caseId, "budget");
+  if (c.path === "legal") return reviews(d, caseId, "budget");
   if (c.path === "cancelled") return close(d, caseId, "The annex lease was not renewed.");
-  await reviews(d, c, caseId, "both");
+  await reviews(d, caseId, "both");
   if (c.signOff) await expedite(d, caseId);
   if (c.drafted) return viaDraft(d, c, caseId);
   // The administrator, an approver too, decides every third approval, so not every decision is one person's.
   if (c.path === "approved")
-    return decide(d, n % 3 === 0 ? "admin" : "approver", caseId, "approval", "Approve");
+    return decide(d, d.n % 3 === 0 ? "admin" : "approver", caseId, "approval", "Approve");
   if (c.path === "rejected")
     return decide(d, "approver", caseId, "approval", "Reject", {
       rationale: "Not funded this year; bring it back with next year's budget.",
@@ -392,7 +411,7 @@ async function discuss(d: Purchases, c: DemoCase, caseId: string, n: number) {
       caseId,
       `${mention(d, "approver")}, procurement wants this settled before the quarter closes.`,
     );
-  if (c.amount >= LEGAL_FROM && n % 5 === 0)
+  if (n % 5 === 0 && (await applies(d, caseId, "legal")))
     await comment(
       d,
       "requester",
@@ -431,14 +450,15 @@ const firstReviewed = () =>
     (c) => !c.filer && c.path !== "withdrawn" && c.path !== "attached" && c.path !== "draft",
   );
 
-async function demoCase(d: Purchases, c: DemoCase, n: number) {
-  d.clock.set(new Date(Date.now() - c.daysAgo * DAY));
+async function demoCase(seeding: Purchases, c: DemoCase, n: number) {
+  const d: OnCase = { ...seeding, n, judged: 0, decided: 0 };
+  d.clock.set(new Date(d.now.getTime() - c.daysAgo * DAY));
   const { caseId, justification } = await startCase(d, c, n);
   await follow(d, c, caseId, n);
   if (c.path === "withdrawn") return close(d, caseId, "The training was moved to next year.");
   if (!justification || c.path === "attached") return discuss(d, c, caseId, n);
   await decide(d, filerOf(c), caseId, "documents", "Submit");
-  await advance(d, c, n, caseId, justification);
+  await advance(d, c, caseId, justification);
   // The conversation is the Purchasing team's; a case of the approver's own has none.
   if (!c.filer) await discuss(d, c, caseId, n);
   // The first case reviewed carries the reviewer's determination, frozen into evidence (ADR 0016).
@@ -447,7 +467,7 @@ async function demoCase(d: Purchases, c: DemoCase, n: number) {
   // Its meeting's transcript arrives after, and the reviewer's case brief is drafted from it all.
   if (c.vendor === "Cedar & Pike Consulting") {
     await seedContext(d, caseId);
-    await seedMeeting(d, caseId);
+    await seedMeeting(d, caseId, d.now);
   }
   await answerDecision(d, c, caseId, n);
 }
@@ -463,18 +483,22 @@ const alreadyThere = async (demo: Demo, projectId: string) =>
   (await items(asAdmin(demo), "list-cases", { project_id: projectId, q: demoCases[0]?.item ?? "" }))
     .length > 0;
 
-async function seedPurchases(demo: Demo) {
+/**
+ * The purchase requests in Purchasing and the approver's own in Finance office, as of `now`;
+ * answers how many it added, none when the first is already there.
+ */
+export async function seedPurchases(demo: Demo, now: Date) {
   const { projectId, processId } = await purchasing(demo, {
     name: "Purchasing",
     slug: "purchasing",
   });
   if (await alreadyThere(demo, projectId)) return 0;
-  const d: Purchases = { ...demo, projectId, processId };
+  const d: Purchases = { ...demo, projectId, processId, now };
   // The administrator approves as well, so not every decision and comment the approver hears of
   // is one person's.
   await grantRoles(asAdmin(d), projectId, [["admin", "Approver"]]);
   for (const [n, c] of demoCases.entries()) await demoCase(d, c, n);
-  return demoCases.length + (await seedOwnPurchases(demo));
+  return demoCases.length + (await seedOwnPurchases(demo, now));
 }
 
 /**
@@ -507,7 +531,7 @@ const ownPurchases: DemoCase[] = [
   },
 ];
 
-async function seedOwnPurchases(demo: Demo) {
+async function seedOwnPurchases(demo: Demo, now: Date) {
   const office = { name: "Finance office", slug: "finance-office" };
   const { projectId, processId } = await purchasing(demo, office);
   await grantRoles(asAdmin(demo), projectId, [
@@ -515,9 +539,24 @@ async function seedOwnPurchases(demo: Demo) {
     ["reviewer", "Finance"],
     ["admin", "Approver"],
   ]);
-  const d: Purchases = { ...demo, projectId, processId };
+  const d: Purchases = { ...demo, projectId, processId, now };
   for (const [n, c] of ownPurchases.entries()) await demoCase(d, c, demoCases.length + n);
   return ownPurchases.length;
+}
+
+/**
+ * Everything the demo adds, as of `now`: the purchase requests, the subrecipients, and the App, then
+ * each Assignment given its entry's time. Answers how many purchase requests, subrecipient cases,
+ * and Apps it added.
+ */
+export async function seedDemo(demo: Demo, db: Db, now: Date) {
+  const made = [
+    await seedPurchases(demo, now),
+    await seedSubrecipients(demo, now),
+    await seedApps(demo),
+  ];
+  await alignAskedTimes(db);
+  return made;
 }
 
 if (import.meta.main) {
@@ -532,7 +571,7 @@ if (import.meta.main) {
   requireDevProfile(profile);
   const slug = profile.defaultOrganizationSlug;
   if (!slug) throw new Error("The demo needs OFRECORD_ORGANIZATION, the slug to seed.");
-  const clock = demoClock();
+  const clock = demoClock(now);
   // The workers' slots plus a renewal, maintenance, and 2 for the seeding itself, as the server's
   // floor (env.ts, POOL_FLOOR; runtime R3-3).
   const { db, pool } = createDb(profile.databaseUrl, { max: DEMO_SLOTS + 4 });
@@ -551,12 +590,7 @@ if (import.meta.main) {
       hold: ["send-notification", "reminder"],
     });
     const demo: Demo = { service, storage: profile.ports.storage, worker, clock, people };
-    const made = [
-      await seedPurchases(demo),
-      await seedSubrecipients(demo, now),
-      await seedApps(demo),
-    ];
-    await alignAskedTimes(db);
+    const made = await seedDemo(demo, db, now);
     // Back to the real time: the deadlines that passed while the cases waited now fire, the single
     // audit watch's first sweep runs, and the notices held go out, those of Assignments closed
     // since dropped.
