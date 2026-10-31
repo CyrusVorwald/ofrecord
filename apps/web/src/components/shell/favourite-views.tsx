@@ -1,16 +1,8 @@
-import { Button } from "@ofrecord/ui/components/button";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@ofrecord/ui/components/collapsible";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -21,11 +13,13 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from "@ofrecord/ui/components/sidebar";
+import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useSearch } from "@tanstack/react-router";
 import { ChevronRightIcon, FolderIcon, LayersIcon } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { useId, useState } from "react";
 import { TextField } from "@/components/fields";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { RowMenu } from "@/components/row-menu";
 import type { Action } from "@/lib/actions";
 import type { Output } from "@/lib/api";
@@ -35,6 +29,10 @@ type Favourite = Output<"list-favourite-views">["items"][number];
 
 /** What the folder dialog asks for: a new folder for one favourite, or a folder's new name. */
 type Naming = { kind: "new"; favourite: Favourite } | { kind: "rename"; folder: string };
+
+/** A favourite's and a folder's control in the sidebar, where focus returns from its menu's dialog. */
+const favouriteId = (viewId: string) => `favourite-${viewId}`;
+const folderId = (name: string) => `favourite-folder-${encodeURIComponent(name)}`;
 
 /**
  * The reader's favourite Views in the sidebar (docs/client-architecture.md, Favorites and
@@ -145,7 +143,10 @@ function FavouriteFolder({
         ]}
         render={<div />}
       >
-        <CollapsibleTrigger render={<SidebarMenuButton className="group/folder max-md:h-11" />}>
+        <CollapsibleTrigger
+          id={folderId(name)}
+          render={<SidebarMenuButton className="group/folder max-md:h-11" />}
+        >
           <FolderIcon aria-hidden />
           <span className="truncate">{name}</span>
           <ChevronRightIcon
@@ -198,6 +199,7 @@ function FavouriteItem({
             />
           )
         }
+        id={favouriteId(f.view_id)}
         isActive={shown}
         onClick={() => setOpenMobile(false)}
         className="max-md:h-11"
@@ -212,7 +214,11 @@ function FavouriteItem({
   );
 }
 
-/** The folder's name, for a new folder or a rename; a folder is the name its favourites share. */
+/**
+ * The folder's name, for a new folder or a rename, in a small `FormDialog`; a folder is the name its
+ * favourites share. Opened from a row's menu, focus goes back to that row (the folder by its new
+ * name, once it is shown). Escape keeps the name typed for the same row; Cancel discards it.
+ */
 function FolderDialog({
   naming,
   onClose,
@@ -222,41 +228,72 @@ function FolderDialog({
   onClose: () => void;
   onName: (name: string) => void;
 }) {
+  // The last asked stays shown while it closes.
+  const [shown, setShown] = useState(naming);
+  if (naming !== null && naming !== shown) setShown(naming);
+  const [named, setNamed] = useState<string | null>(null);
+  const row =
+    shown?.kind === "new" ? favouriteId(shown.favourite.view_id) : folderId(shown?.folder ?? "");
+  return (
+    <FormDialog
+      open={naming !== null}
+      onOpenChange={(open) => !open && onClose()}
+      size="sm"
+      title={shown?.kind === "rename" ? "Rename folder" : "New folder"}
+      finalFocus={() =>
+        (named !== null && shown?.kind === "rename"
+          ? document.getElementById(folderId(named))
+          : null) ?? document.getElementById(row)
+      }
+    >
+      <FolderForm
+        key={row}
+        naming={shown}
+        onName={(name) => {
+          setNamed(name);
+          onName(name);
+        }}
+      />
+    </FormDialog>
+  );
+}
+
+function FolderForm({ naming, onName }: { naming: Naming | null; onName: (name: string) => void }) {
   const id = useId();
-  const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | undefined>();
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const named = name.trim();
-    if (!named) return setProblem("Name the folder.");
-    if (named.length > 60) return setProblem("Use 60 characters or fewer.");
-    setName("");
+  const form = useForm({
+    defaultValues: { name: "" },
+    onSubmit: ({ value }) => {
+      const named = value.name.trim();
+      if (!named) return setProblem("Name the folder.");
+      if (named.length > 60) return setProblem("Use 60 characters or fewer.");
+      discard();
+      onName(named);
+    },
+  });
+  const discard = () => {
+    form.reset();
     setProblem(undefined);
-    onName(named);
   };
   return (
-    <Dialog open={naming !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{naming?.kind === "rename" ? "Rename folder" : "New folder"}</DialogTitle>
-        </DialogHeader>
-        <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+    <DialogForm
+      form={{ handleSubmit: form.handleSubmit, reset: discard }}
+      label={naming?.kind === "rename" ? "Rename folder" : "New folder"}
+      act={naming?.kind === "rename" ? "Rename" : "Move"}
+      pending={false}
+    >
+      <form.Field name="name">
+        {(field) => (
           <TextField
             id={`${id}-name`}
             label="Name"
-            autoFocus
-            value={name}
+            value={field.state.value}
             placeholder={naming?.kind === "rename" ? naming.folder : undefined}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => field.handleChange(e.target.value)}
             problem={problem}
           />
-          <DialogFooter>
-            <Button type="submit" touch>
-              {naming?.kind === "rename" ? "Rename" : "Move"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        )}
+      </form.Field>
+    </DialogForm>
   );
 }

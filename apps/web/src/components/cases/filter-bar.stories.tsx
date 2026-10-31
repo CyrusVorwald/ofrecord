@@ -366,7 +366,9 @@ export const Display: Story = {
       columns: [...listDefaults.columns, "started"],
     });
     await userEvent.click(panel.getByRole("button", { name: "Set default for everyone" }));
-    const asked = await screen.findByRole("dialog", { name: "Set this display as the default?" });
+    const asked = await screen.findByRole("alertdialog", {
+      name: "Set this display as the default?",
+    });
     await waitFor(() => expect(asked).toBeVisible());
     const confirm = within(asked);
     await expect(confirm.getByText(/everyone who opens Sentinel open in Purchasing/)).toBeVisible();

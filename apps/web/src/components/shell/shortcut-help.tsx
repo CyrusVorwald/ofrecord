@@ -1,10 +1,10 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@ofrecord/ui/components/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
 import { useSidebar } from "@ofrecord/ui/components/sidebar";
 import { Link, type NavigateOptions, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { KeyboardIcon, PanelLeftIcon, SearchIcon } from "lucide-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { KeyHint } from "@/components/key-hint";
+import { ReadDialog } from "@/components/layers";
 import { textLink } from "@/components/tab-link";
 import {
   type Action,
@@ -45,7 +45,7 @@ const headings: Record<ActionScope, string> = {
   page: "On this page",
   row: "On the current row",
   selection: "On the rows selected",
-  requirement: "On the open requirement",
+  requirement: "On the open step",
 };
 
 /** One line of the help: what a key does, and every key that does it. */
@@ -323,18 +323,17 @@ function ShortcutHelp() {
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => () => setOpen(false), []);
   return (
-    <Dialog open={isOpen} onOpenChange={setOpen}>
-      {/* It scrolls whole where the keys overflow, its close control the stop that scrolls it. */}
-      <DialogContent
-        initialFocus={field}
-        className="flex max-h-160 flex-col gap-4 overflow-y-auto sm:max-w-lg max-md:max-h-dvh"
-      >
-        <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
-        </DialogHeader>
-        {isOpen && <HelpBody field={field} />}
-      </DialogContent>
-    </Dialog>
+    // It scrolls whole where the keys overflow, its close control the stop that scrolls it; Back
+    // closes it by its own history entry, and its link closes it and goes.
+    <ReadDialog
+      open={isOpen}
+      onOpenChange={setOpen}
+      title="Keyboard shortcuts"
+      initialFocus={() => field.current}
+      className="flex max-h-160 flex-col gap-4 overflow-y-auto sm:max-w-lg max-md:max-h-dvh"
+    >
+      {isOpen && <HelpBody field={field} />}
+    </ReadDialog>
   );
 }
 

@@ -20,7 +20,7 @@ export interface MenuAction {
   opens?: boolean;
   /**
    * Acts inside the press that chose it, as the clipboard asks on iOS: on a phone's menu sheet it
-   * is not held until the sheet's history entry is popped (`useSheetEntry`, re-check R2-5).
+   * is not held until the sheet's history entry is popped (`useLayerEntry`, re-check R2-5).
    */
   inGesture?: boolean;
   destructive?: boolean;

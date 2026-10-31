@@ -225,6 +225,41 @@ describe("the interaction standard's lints", () => {
       false,
     ],
     [
+      "apps/web/src/components/shell/zz_toast.tsx",
+      'import { Toast } from "@ofrecord/ui/components/toast";\nexport { Toast };\n',
+      true,
+    ],
+    [
+      "apps/web/src/components/zz_dialog.tsx",
+      'import { Dialog } from "@ofrecord/ui/components/dialog";\nexport { Dialog };\n',
+      true,
+    ],
+    [
+      "apps/web/src/components/shell/zz_popover.tsx",
+      'import { Popover } from "@ofrecord/ui/components/popover";\nexport { Popover };\n',
+      true,
+    ],
+    [
+      "apps/web/src/components/zz_sheet.tsx",
+      'import { Sheet } from "@ofrecord/ui/components/sheet";\nexport { Sheet };\n',
+      true,
+    ],
+    [
+      "apps/web/src/components/zz_alert.tsx",
+      'import { AlertDialog } from "@ofrecord/ui/components/alert-dialog";\nexport { AlertDialog };\n',
+      true,
+    ],
+    [
+      "apps/web/src/components/layers.tsx",
+      'import { Sheet } from "@ofrecord/ui/components/sheet";\nexport { Sheet };\n',
+      false,
+    ],
+    [
+      "apps/web/src/components/zz_menu.tsx",
+      'import { DropdownMenu } from "@ofrecord/ui/components/dropdown-menu";\nexport { DropdownMenu };\n',
+      false,
+    ],
+    [
       "apps/web/src/components/settings/zz_confirm.tsx",
       'export const A = () => <button type="button">Confirm</button>;\n',
       true,
@@ -236,7 +271,7 @@ describe("the interaction standard's lints", () => {
     ],
   ];
 
-  it("refuse native dialogs, a zoom lock, a single-file input, a toast or sidebar import outside their owners, and Confirm in settings", () => {
+  it("refuse native dialogs, a zoom lock, a single-file input, a toast or sidebar import outside their owners, a raw layer outside the shared layers, and Confirm in settings", () => {
     const refused = new Set(
       lintCopies(Object.fromEntries(fixtures.map(([path, source]) => [path, source])))
         .diagnostics.filter((d) => d.category === "plugin" && d.severity === "error")
@@ -266,14 +301,14 @@ describe("the interaction standard's lints", () => {
     ]);
   });
 
-  it("say, never fail, where hover or focus sets state", () => {
+  it("fail where hover or focus sets state", () => {
     const { diagnostics } = lintCopies({
       "apps/web/src/components/zz_hover.tsx":
         "export const A = ({ setOpen }: { setOpen: (o: boolean) => void }) => (\n  <div onMouseEnter={() => setOpen(true)} />\n);\n",
     });
     const said = diagnostics.filter((d) => d.category === "plugin");
     assert.equal(said.length, 1);
-    assert.equal(said[0]?.severity, "info");
+    assert.equal(said[0]?.severity, "error");
   });
 
   it("list in biome.json only the files that still break them, so the list only shrinks", () => {
@@ -298,6 +333,98 @@ describe("the interaction standard's lints", () => {
         assert.match(source, breaks, `${file} no longer breaks ${plugin}: take it off the list`);
       }
     }
+  });
+});
+
+describe("the internal words (interaction standard CP-1)", () => {
+  /** docs/glossary.md's Internal words table: each row's forms the lint refuses, and what to say. */
+  const rows = () => {
+    const glossary = readFileSync(new URL("../docs/glossary.md", import.meta.url), "utf8");
+    const table = glossary.split("### Internal words")[1]?.split("\n\n")[2] ?? "";
+    return table
+      .split("\n")
+      .slice(2)
+      .map((line) => line.split("|").map((cell) => cell.trim()))
+      .map(([, , say = "", forms = ""]) => ({ say, forms: forms.split(", ") }));
+  };
+
+  it("refuses every form the glossary's table lists, in copy, and passes what the table says instead", () => {
+    const table = rows();
+    assert.ok(table.length >= 10, "the glossary's table is read");
+    const fixtures: [string, string, boolean][] = table.flatMap(({ say, forms }, i) => [
+      ...forms.map((form, j): [string, string, boolean] => [
+        `apps/web/src/zz_word_${i}_${j}.tsx`,
+        form === "Take"
+          ? 'export const A = () => <button type="button">Take</button>;\n'
+          : `export const A = () => <p>Here is a ${form} for you.</p>;\n`,
+        true,
+      ]),
+      [
+        `apps/web/src/zz_say_${i}.ts`,
+        `export const a = ${JSON.stringify(`Say ${say}.`)};\n`,
+        false,
+      ],
+    ]);
+    const engine: [string, string, boolean][] = [
+      [
+        "packages/engine/src/zz_sentence.ts",
+        'export const a = "Name the requirement to add.";\n',
+        true,
+      ],
+      [
+        "packages/service/src/zz_notice.ts",
+        'export const a = (n: string) => n + " or a requirement";\n',
+        true,
+      ],
+      [
+        "packages/schemas/src/zz_message.ts",
+        'export const a = { message: "Choose a requirement." };\n',
+        true,
+      ],
+      [
+        "apps/web/src/zz_id.ts",
+        'export const a = ["requirement", "add-requirement", "/requirements"];\n',
+        false,
+      ],
+      [
+        "packages/schemas/src/zz_described.ts",
+        'export const a = { description: "Adds a requirement." };\n',
+        false,
+      ],
+      [
+        "apps/web/src/zz_placeholder.ts",
+        'export const a = "Removing {requirement} {difference}";\n',
+        false,
+      ],
+      [
+        "packages/service/src/zz_sql.ts",
+        "declare const sql: (s: TemplateStringsArray) => string;\nexport const a = sql`SELECT d.rationale FROM decisions d`;\n",
+        false,
+      ],
+      [
+        "packages/service/src/zz_error.ts",
+        'export const a = new Error("No such requirement here.");\n',
+        false,
+      ],
+      [
+        "apps/web/src/zz_sentence.test.ts",
+        'export const a = "That requirement is gone.";\n',
+        false,
+      ],
+    ];
+    const all = [...fixtures, ...engine];
+    const refused = new Set(
+      lintCopies(Object.fromEntries(all.map(([path, source]) => [path, source])))
+        .diagnostics.filter((d) => d.category === "plugin" && d.message.includes("internal word"))
+        .map((d) => d.path),
+    );
+    assert.deepEqual(
+      [...refused].sort(),
+      all
+        .filter(([, , bad]) => bad)
+        .map(([path]) => path)
+        .sort(),
+    );
   });
 });
 

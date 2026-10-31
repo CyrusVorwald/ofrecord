@@ -1,0 +1,7 @@
+language js
+
+// Only the shell folds or opens the sidebar (interaction standard ST-6).
+JsImport() as $import where {
+  $import <: r"(?s).*\buseSidebar\b.*@ofrecord/ui/components/sidebar[\"'].*",
+  register_diagnostic(span=$import, message="Only components/shell changes the sidebar (docs/interaction-standard.md, ST-6).", severity="error")
+}

@@ -11,7 +11,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
 import {
   Sidebar,
   SidebarContent,
@@ -81,8 +80,8 @@ const AwayDialog = lazy(() => loadAway().then((m) => ({ default: m.AwayDialog })
 /** The user menu's control, which the away dialog hands focus back to. */
 const USER_MENU = "user-menu";
 
-import { Dialog, DialogContent, DialogTitle } from "@ofrecord/ui/components/dialog";
 import { Pending } from "@/components/error-message";
+import { HoverCard, ReadDialog } from "@/components/layers";
 import { CommandPalette, openPalette, PALETTE_KEY } from "./command-palette";
 import { FavouriteViews } from "./favourite-views";
 import { GlobalKeys, HELP_KEY, openShortcutHelp } from "./shortcut-help";
@@ -687,28 +686,29 @@ function ConnectionPill({
   if (!sentence || isMobile !== (where === "phone")) return null;
   const label = connection === "reconnecting" ? "Reconnecting" : "Offline";
   return (
-    <Popover>
-      <PopoverTrigger
-        openOnHover
-        render={
-          <button
-            type="button"
-            aria-label={sentence}
-            className={cn(
-              "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border bg-background px-2 text-xs text-muted-foreground",
-              where === "phone" && "fixed bottom-4 left-4 z-40 h-11 px-3 shadow-sm",
-            )}
-          />
-        }
-      >
-        <CloudOffIcon className="size-3.5" aria-hidden />
-        {label}
-        {notConnected(connection) && waiting > 0 && <span>{waiting}</span>}
-      </PopoverTrigger>
-      <PopoverContent side="bottom" align="start" className="w-64 text-sm">
-        {sentence}
-      </PopoverContent>
-    </Popover>
+    <HoverCard
+      label={label}
+      hover
+      side="bottom"
+      align="start"
+      className="w-64 text-sm"
+      trigger={
+        <button
+          type="button"
+          aria-label={sentence}
+          className={cn(
+            "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border bg-background px-2 text-xs text-muted-foreground",
+            where === "phone" && "fixed bottom-4 left-4 z-40 h-11 px-3 shadow-sm",
+          )}
+        >
+          <CloudOffIcon className="size-3.5" aria-hidden />
+          {label}
+          {notConnected(connection) && waiting > 0 && <span>{waiting}</span>}
+        </button>
+      }
+    >
+      {sentence}
+    </HoverCard>
   );
 }
 
@@ -743,9 +743,9 @@ function CloseSheetOnNavigation() {
 }
 
 /**
- * The away dialog's frame while its code arrives: its title, and a loading state in place. A plain
- * dialog, not a `FormDialog`, whose history entry would be undone as the real one takes its place
- * (`useBackCloses`, review R2-N7).
+ * The away dialog's frame while its code arrives: its title, and a loading state in place. Its
+ * history entry goes as the real dialog's takes its place, which waits for the step back to land
+ * (`lib/layer-history.ts` in packages/ui, review R2-N7).
  */
 function AwayLoading({
   open,
@@ -755,12 +755,9 @@ function AwayLoading({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogTitle>Away</DialogTitle>
-        <Pending error={undefined} what="away dialog" />
-      </DialogContent>
-    </Dialog>
+    <ReadDialog open={open} onOpenChange={onOpenChange} title="Away">
+      <Pending error={undefined} what="away dialog" lines={4} />
+    </ReadDialog>
   );
 }
 

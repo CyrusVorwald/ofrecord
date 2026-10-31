@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import type { ListField } from "@/lib/query-fields";
 import { caseQueries, phone, wide } from "@/testing/stories";
@@ -154,5 +155,61 @@ export const OnAPhone: Story = {
     const d = await dialog();
     await expect(d.getByRole("button", { name: "Apply" })).toBeVisible();
     await expect(d.getAllByRole("combobox", { name: "Field" })).toHaveLength(3);
+  },
+};
+
+/** The dialog with its own open state and the control that opens it, as a list's Filter has. */
+const Opened: Story["render"] = (args) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Sentinel advanced filter
+      </button>
+      <AdvancedFilter {...args} open={open} onOpenChange={setOpen} />
+    </>
+  );
+};
+
+/**
+ * Rows edited outlast Escape (review S2): it opens again with them, and Cancel discards them, so
+ * it opens next on the list's own filter; focus goes back to the control that opened it.
+ */
+export const EditsSurviveEscape: Story = {
+  name: "Edits survive Escape",
+  render: Opened,
+  play: async ({ canvas, userEvent }) => {
+    const opener = canvas.getByRole("button", { name: "Sentinel advanced filter" });
+    await userEvent.click(opener);
+    let d = await dialog();
+    await userEvent.click(d.getAllByRole("button", { name: "Add condition" })[0] as HTMLElement);
+    await waitFor(() => expect(d.getAllByRole("combobox", { name: "Field" })).toHaveLength(4));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(opener).toHaveFocus());
+    await userEvent.click(opener);
+    d = await dialog();
+    await expect(d.getAllByRole("combobox", { name: "Field" })).toHaveLength(4);
+    await userEvent.click(d.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(opener);
+    d = await dialog();
+    await expect(d.getAllByRole("combobox", { name: "Field" })).toHaveLength(3);
+  },
+};
+
+/** On a phone Back closes it, as Escape does, and keeps the rows edited (CT-7). */
+export const BackOnAPhone: Story = {
+  name: "Back on a phone",
+  globals: phone,
+  render: Opened,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Sentinel advanced filter" }));
+    const d = await dialog();
+    await userEvent.click(d.getAllByRole("button", { name: "Add condition" })[0] as HTMLElement);
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Sentinel advanced filter" }));
+    await expect((await dialog()).getAllByRole("combobox", { name: "Field" })).toHaveLength(4);
   },
 };

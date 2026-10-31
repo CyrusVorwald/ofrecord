@@ -9,7 +9,7 @@ import { ActionsMenu } from "@/components/actions-menu";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
-import { type FinalFocus, FormDialog } from "@/components/form-dialog";
+import { FormDialog } from "@/components/form-dialog";
 import { GroupHeading, ListGroup, ListRow } from "@/components/list-rows";
 import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
 import { openMenu, RowMenu } from "@/components/row-menu";
@@ -18,6 +18,7 @@ import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
 import { apiFetch, type Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import type { FinalFocus } from "@/lib/layer-focus";
 import {
   formatMonth,
   lastSeenText,

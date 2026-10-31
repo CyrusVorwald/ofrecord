@@ -1,0 +1,28 @@
+language js
+
+// The model's words never reach a person (interaction standard CP-1): a sentence, a label or a
+// heading says what the glossary's Internal words table says instead (docs/glossary.md), as "step"
+// for "requirement" and "add" for "attach". What is not copy passes: a string that reads as an
+// identifier (lowercase with no space, or holding a path's or a key's punctuation), a placeholder
+// ("{requirement}"), an API description (`description:`, the API's own noun), SQL, and an
+// internal error's message. tools/biome-config.test.ts builds a case from each row of the table.
+or {
+  JsStringLiteralExpression(),
+  JsTemplateChunkElement(),
+  JsxText(),
+  JsxString()
+} as $s where {
+  or {
+    $s <: r"(?s).*(?:^|[^\w{$])(?i:requirements?|rationale|attach(?:es|ed|ing)?|bind(?:s|ing)?|log in|magic link|past due|pools?|unsent (?:words|text)|evaluations?|claim(?:s|ed)?|decision table)(?:[^\w}]|$).*",
+    $s <: r"(?s)\s*[\"'`]?Take[\"'`]?\s*"
+  },
+  not $s <: r"(?s)\s*[\"'`]?(?:[a-z0-9]+|\S*[/_:.$\-]\S*)[\"'`]?\s*",
+  not $s <: within JsPropertyObjectMember(name=$n) where {
+    $n <: r"[\"']?(?:description|id)[\"']?"
+  } ,
+  not $s <: within JsTemplateExpression(tag=$t) where { $t <: r"sql" } ,
+  not $s <: within JsNewExpression(callee=$c) where { $c <: r"Error" } ,
+  // The emailed page's form posts the API's own field.
+  not $s <: r"(?s).*name=\"rationale\".*",
+  register_diagnostic(span=$s, message="An internal word in copy: say it as docs/glossary.md's Internal words table does (docs/interaction-standard.md, CP-1).", severity="error")
+}

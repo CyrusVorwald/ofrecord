@@ -258,7 +258,7 @@ export const SetDefault: Story = {
     />
   ),
   play: async ({ canvasElement, args, userEvent }) => {
-    const dialog = within(canvasElement.ownerDocument.body).getByRole("dialog");
+    const dialog = within(canvasElement.ownerDocument.body).getByRole("alertdialog");
     await expect(dialog).toHaveTextContent("everyone who opens Open purchases in Purchasing");
     await expect(dialog).toHaveTextContent("recorded in the audit log");
     await userEvent.click(within(dialog).getByRole("button", { name: "Set as default" }));
@@ -315,7 +315,7 @@ export const Drilled: Story = {
     />
   ),
   play: async ({ canvas, args, userEvent }) => {
-    await expect(canvas.getByText("Budget review · Decided on time: 3 requirements")).toBeVisible();
+    await expect(canvas.getByText("Budget review · Decided on time: 3 steps")).toBeVisible();
     await expect(canvas.getAllByRole("link")).toHaveLength(3);
     await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
     await expect(args.onClear).toHaveBeenCalled();

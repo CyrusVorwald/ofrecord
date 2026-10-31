@@ -161,7 +161,6 @@ function DetailValue({
         },
       }}
       title={field.label}
-      backCloses
       wide
     >
       <RecordValueEditor record={record} field={field} edits={edits} />

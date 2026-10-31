@@ -1,19 +1,12 @@
 import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useId } from "react";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt, TextField } from "@/components/fields";
+import { TextField, useProblems } from "@/components/fields";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { keys } from "@/lib/keys";
 import {
   type CalendarEventRow,
@@ -39,7 +32,9 @@ const matchWords: Record<NonNullable<CalendarEventRow["match"]>, string> = {
  * Link a meeting held in Teams (ADR 0018, sections 2 and 9): paste its join link, or, with the
  * reader's calendar connected, pick one of the next two weeks' meetings, those about this case
  * first, as Granola's Coming up offers the meeting now. A Teams meeting's transcript is fetched
- * from Teams once it ends; any other event joins the case as a meeting OfRecord can capture.
+ * from Teams once it ends; any other event joins the case as a meeting OfRecord can capture. A
+ * `FormDialog`: Escape keeps the link typed, Cancel discards it, and once linked it closes and the
+ * meeting opens. The calendar is read only while it is open.
  */
 export function LinkMeetingDialog({
   at,
@@ -53,11 +48,14 @@ export function LinkMeetingDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        {open && <LinkForm at={at} caseNumber={caseNumber} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Link meeting"
+      description={`A Teams meeting's transcript joins Case ${caseNumber} once the meeting ends.`}
+    >
+      <LinkForm at={at} open={open} onDone={() => onOpenChange(false)} />
+    </FormDialog>
   );
 }
 
@@ -73,15 +71,7 @@ function useOpenMeeting(at: OnCase) {
   };
 }
 
-function LinkForm({
-  at,
-  caseNumber,
-  onDone,
-}: {
-  at: OnCase;
-  caseNumber: number;
-  onDone: () => void;
-}) {
+function LinkForm({ at, open, onDone }: { at: OnCase; open: boolean; onDone: () => void }) {
   const id = useId();
   const openMeeting = useOpenMeeting(at);
   const native = useNativeMeetings();
@@ -90,59 +80,46 @@ function LinkForm({
     defaultValues: { join_url: "" },
     onSubmit: async ({ value }) => {
       const meeting = await link.mutateAsync({ ...at, join_url: value.join_url });
+      form.reset();
       onDone();
       await openMeeting(meeting.id);
     },
   });
+  const { problems, unshown } = useProblems(link.error, [["join_url", `${id}-url`]]);
   return (
-    <div className="flex flex-col gap-4">
-      <DialogHeader>
-        <DialogTitle>Link meeting</DialogTitle>
-        <DialogDescription>
-          A Teams meeting's transcript joins Case {caseNumber} once the meeting ends.
-        </DialogDescription>
-      </DialogHeader>
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
-        <form.Field name="join_url">
-          {(field) => (
-            <TextField
-              id={`${id}-url`}
-              label="Teams meeting link"
-              required
-              placeholder="https://teams.microsoft.com/l/meetup-join/…"
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-              problem={problemAt(link.error, "join_url")}
-            />
-          )}
-        </form.Field>
-        {link.error && !problemAt(link.error, "join_url") && <ErrorMessage error={link.error} />}
-        <DialogFooter>
-          <form.Subscribe selector={(s) => s.isSubmitting}>
-            {(submitting) => (
-              <Button type="submit" touch disabled={submitting}>
-                {submitting ? "Linking…" : "Link"}
-              </Button>
-            )}
-          </form.Subscribe>
-        </DialogFooter>
-      </form>
-      {native && <FromCalendar at={at} onDone={onDone} />}
-    </div>
+    <DialogForm
+      form={form}
+      label="Link meeting"
+      act="Link"
+      pending={link.isPending}
+      error={unshown}
+    >
+      <form.Field name="join_url">
+        {(field) => (
+          <TextField
+            id={`${id}-url`}
+            label="Teams meeting link"
+            required
+            placeholder="https://teams.microsoft.com/l/meetup-join/…"
+            value={field.state.value}
+            onChange={(e) => field.handleChange(e.target.value)}
+            problem={problems.join_url}
+          />
+        )}
+      </form.Field>
+      {native && <FromCalendar at={at} open={open} onDone={onDone} />}
+    </DialogForm>
   );
 }
 
-/** The reader's own upcoming meetings, once a calendar is connected; else where to connect one. */
-function FromCalendar({ at, onDone }: { at: OnCase; onDone: () => void }) {
-  const connections = useQuery(calendarConnections()).data;
+/**
+ * The reader's own upcoming meetings, once a calendar is connected, else where to connect one,
+ * read while the dialog is open.
+ */
+function FromCalendar({ at, open, onDone }: { at: OnCase; open: boolean; onDone: () => void }) {
+  const connections = useQuery({ ...calendarConnections(), enabled: open }).data;
   const connected = connections?.items.some((c) => c.account) ?? false;
-  const events = useQuery({ ...calendarEvents(at), enabled: connected }).data;
+  const events = useQuery({ ...calendarEvents(at), enabled: open && connected }).data;
   const openMeeting = useOpenMeeting(at);
   const link = useWrite("link-meeting", { invalidates: [keys.context(at.case_id)] });
   const create = useWrite("create-meeting", { invalidates: [keys.context(at.case_id)] });
@@ -157,7 +134,10 @@ function FromCalendar({ at, onDone }: { at: OnCase; onDone: () => void }) {
       </p>
     );
   const take = async (e: CalendarEventRow) => {
-    if (e.meeting_id) return openMeeting(e.meeting_id).then(onDone);
+    if (e.meeting_id) {
+      onDone();
+      return openMeeting(e.meeting_id);
+    }
     const meeting = e.teams
       ? await link.mutateAsync({ ...at, join_url: e.join_url ?? "" })
       : await create.mutateAsync({

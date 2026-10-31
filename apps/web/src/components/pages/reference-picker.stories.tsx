@@ -45,7 +45,10 @@ export const Choosing: Story = {
     await expect(
       await dialog.findByRole("textbox", { name: "Text of Procurement policy, version 3" }),
     ).toHaveValue("Sentinel two written quotes are required above 10000.");
-    await expect(dialog.getByRole("button", { name: "Quote passage" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Quote passage" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await expect(dialog.getByRole("button", { name: "Cite whole" })).toBeEnabled();
   },
 };

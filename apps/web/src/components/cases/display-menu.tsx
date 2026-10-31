@@ -2,11 +2,11 @@ import { caseColumns, finishedWindows } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
 import { Toggle } from "@ofrecord/ui/components/toggle";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { AnchoredLayer } from "@/components/anchored-form";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import { bind } from "@/lib/actions";
 import { type ListDisplay, orders, orderWords } from "@/lib/case-list";
@@ -14,7 +14,7 @@ import type { ListField } from "@/lib/query-fields";
 
 /**
  * How the case list is shown (docs/client-architecture.md, Display), as Linear's Display options
- * are: grouping and sub-grouping, ordering, which finished cases it keeps, the instant it is read
+ * are: grouping and sub-grouping, ordering, which ended cases it keeps, the instant it is read
  * at, and the columns beside the title. Each change is the reader's own, over the View's default;
  * a dot on the button says theirs differs, and the panel offers Reset and, to whoever may change
  * the View, Set default for everyone, which asks first, naming whom it changes, as Linear's "Save
@@ -54,7 +54,7 @@ const columnNames: Record<(typeof caseColumns)[number], string> = {
   number: "Number",
   process: "Process",
   stage: "Stages",
-  open_requirements: "Requirements",
+  open_requirements: "Steps",
   waiting_on: "Waiting on",
   due: "Due",
   started: "Started",
@@ -199,7 +199,7 @@ function DisplayPanel(props: DisplayProps) {
         </NativeSelect>
       </Row>
       <hr className="-mx-4 border-border" />
-      <Row label="Finished cases" id={`${id}-finished`}>
+      <Row label="Ended cases" id={`${id}-finished`}>
         <NativeSelect
           id={`${id}-finished`}
           size="sm"
@@ -287,7 +287,7 @@ export function DisplayFooter(
 function SetDefault({
   onConfirm,
   whom,
-  chose = "The order, grouping, columns, and finished cases you chose",
+  chose = "The order, grouping, columns, and ended cases you chose",
 }: {
   onConfirm: () => void;
   whom: DisplayProps["defaultFor"];
@@ -360,38 +360,48 @@ export function DisplayPopover({
   onPhone?: boolean;
   children: ReactNode;
 }) {
+  // Open as the caller says (Shift V), else as it was last opened or closed.
+  const [shown, setShown] = useState(false);
+  const isOpen = open ?? shown;
+  const change = (next: boolean) => {
+    setShown(next);
+    onOpenChange?.(next);
+  };
   return (
-    <Popover {...(open === undefined ? {} : { open })} onOpenChange={onOpenChange}>
-      <PopoverTrigger
-        id="display"
-        aria-keyshortcuts={DISPLAY_KEY.aria}
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            touch
-            // Its order's words are cut before a toolbar beside a pane overflows (review R3-3); on
-            // a phone it is its icon, so the toolbar keeps one line (RL-17).
-            className={cn(
-              "ml-auto min-w-24 shrink text-muted-foreground max-md:min-w-11",
-              !onPhone && "max-md:hidden",
-            )}
-          />
-        }
-      >
-        <SlidersHorizontalIcon aria-hidden />
-        <span className="truncate max-md:sr-only">Display · {words}</span>
-        {differs && (
-          <span
-            role="img"
-            aria-label="Your own display"
-            className="size-1.5 rounded-full bg-foreground"
-          />
-        )}
-      </PopoverTrigger>
-      <PopoverContent align="end" aria-label="Display" className="w-96 max-md:w-80">
-        {children}
-      </PopoverContent>
-    </Popover>
+    <AnchoredLayer
+      open={isOpen}
+      onOpenChange={change}
+      trigger={
+        <Button
+          id="display"
+          aria-keyshortcuts={DISPLAY_KEY.aria}
+          variant="ghost"
+          size="sm"
+          touch
+          // Its order's words are cut before a toolbar beside a pane overflows (review R3-3); on
+          // a phone it is its icon, so the toolbar keeps one line (RL-17).
+          className={cn(
+            "ml-auto min-w-24 shrink text-muted-foreground max-md:min-w-11",
+            !onPhone && "max-md:hidden",
+          )}
+        >
+          <SlidersHorizontalIcon aria-hidden />
+          <span className="truncate max-md:sr-only">Display · {words}</span>
+          {differs && (
+            <span
+              role="img"
+              aria-label="Your own display"
+              className="size-1.5 rounded-full bg-foreground"
+            />
+          )}
+        </Button>
+      }
+      title="Display"
+      titleHidden
+      align="end"
+      wide
+    >
+      {children}
+    </AnchoredLayer>
   );
 }

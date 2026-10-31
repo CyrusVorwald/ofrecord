@@ -31,7 +31,7 @@ function Page() {
     on("next", "Next row", bind("j"), "page"),
     on("down", "Next row", bind("ArrowDown", { fromNoControl: true }), "page"),
     on("take", "Take", bind("t"), "row"),
-    on("close", "Close the requirement", bind("Escape"), "requirement"),
+    on("close", "Close the step", bind("Escape"), "requirement"),
   ]);
   const href = useRouterState({ select: (state) => state.location.href });
   return (
@@ -83,7 +83,7 @@ export const ShortcutHelp: Story = {
       "Anywhere",
       "On this page",
       "On the current row",
-      "On the open requirement",
+      "On the open step",
     ]);
     const line = (label: string) =>
       dialog
@@ -96,7 +96,7 @@ export const ShortcutHelp: Story = {
     await expect(line("Close a menu or a dialog")).toHaveTextContent("Esc");
     await expect(line("Next row")).toHaveTextContent("Jor↓");
     await expect(line("Take")).toHaveTextContent("T");
-    await expect(line("Close the requirement")).toHaveTextContent("Esc");
+    await expect(line("Close the step")).toHaveTextContent("Esc");
     // Home is the Inbox here, so G then H is on the Inbox's line, not a line of its own.
     await expect(line("Go to Inbox")).toHaveTextContent(/Gthen I.*orGthen H/);
     await expect(dialog.queryByText("Go home", { exact: true })).toBeNull();

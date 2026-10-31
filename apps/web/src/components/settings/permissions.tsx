@@ -757,6 +757,7 @@ function OperationPicker({
       >
         <ComboboxInput
           id={id}
+          label="Operation"
           showTrigger={false}
           onKeyDown={passEscapeWhenClosed}
           className="w-full max-md:h-11"

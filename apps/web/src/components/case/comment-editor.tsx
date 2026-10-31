@@ -8,7 +8,6 @@ import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { citeLink, parseCiteLink, writeCitation } from "@ofrecord/schemas/page-text";
 import { commentClasses } from "@ofrecord/ui/classes/comment";
 import { textareaClasses } from "@ofrecord/ui/classes/textarea";
-import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type Editor, Extension, getSchema, Node as TiptapNode } from "@tiptap/core";
@@ -36,6 +35,7 @@ import {
   type MarkdownSerializerState,
 } from "prosemirror-markdown";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { CaretPopover } from "@/components/layers";
 import { referenceClasses } from "@/components/pages/reference-classes";
 import { CitePopover, useCiting } from "@/components/pages/reference-picker";
 import { indexText, textblocks } from "@/components/pages/text-index";
@@ -407,7 +407,8 @@ export function CommentEditor({
         class: cn(
           textareaClasses,
           "flex-col gap-2 wrap-anywhere",
-          compact ? "min-h-9 max-md:min-h-11 md:group-focus-within:pb-12" : "md:pb-12",
+          // A thread's one line keeps its size on focus, its Reply in its own end (ST-1, S8).
+          compact ? "min-h-9 pr-24 max-md:min-h-11" : "md:pb-12",
         ),
       },
       clipboardTextParser: (text, _context, _plain, view) =>
@@ -451,44 +452,41 @@ export function CommentEditor({
   return (
     <>
       <EditorContent editor={editor} />
-      <Popover open={menu !== null && people !== undefined} modal={false}>
-        <PopoverContent
-          anchor={{ getBoundingClientRect: () => shownMenu?.rect() ?? new DOMRect() }}
-          // Above the caret on a phone, clear of the keyboard, as Slack's menu sits.
-          side={phone ? "top" : "bottom"}
-          align="start"
-          initialFocus={false}
-          finalFocus={false}
-          aria-label="Mention"
-          className="w-64 gap-0 p-1"
-        >
-          {shown.length > 0 ? (
-            <div id={listId} role="listbox" aria-label="People who can see this case">
-              {shown.map((person, i) => (
-                <div
-                  key={person.actor_id}
-                  id={`${listId}-${i}`}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={i === active}
-                  // Chosen on press, so the field keeps focus.
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    menu?.insert(person);
-                  }}
-                  className="relative flex min-h-8 cursor-default items-center rounded-md px-2 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground aria-selected:before:absolute aria-selected:before:inset-y-1 aria-selected:before:left-0 aria-selected:before:w-0.5 aria-selected:before:rounded-full aria-selected:before:bg-ring max-md:min-h-11"
-                >
-                  {person.display_name}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p id={listId} className="px-2 py-1.5 text-sm text-muted-foreground">
-              No one matches.
-            </p>
-          )}
-        </PopoverContent>
-      </Popover>
+      <CaretPopover
+        open={menu !== null && people !== undefined}
+        anchor={{ getBoundingClientRect: () => shownMenu?.rect() ?? new DOMRect() }}
+        // Above the caret on a phone, clear of the keyboard, as Slack's menu sits.
+        side={phone ? "top" : "bottom"}
+        align="start"
+        aria-label="Mention"
+        className="w-64 gap-0 p-1"
+      >
+        {shown.length > 0 ? (
+          <div id={listId} role="listbox" aria-label="People who can see this case">
+            {shown.map((person, i) => (
+              <div
+                key={person.actor_id}
+                id={`${listId}-${i}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={i === active}
+                // Chosen on press, so the field keeps focus.
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  menu?.insert(person);
+                }}
+                className="relative flex min-h-8 cursor-default items-center rounded-md px-2 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground aria-selected:before:absolute aria-selected:before:inset-y-1 aria-selected:before:left-0 aria-selected:before:w-0.5 aria-selected:before:rounded-full aria-selected:before:bg-ring max-md:min-h-11"
+              >
+                {person.display_name}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p id={listId} className="px-2 py-1.5 text-sm text-muted-foreground">
+            No one matches.
+          </p>
+        )}
+      </CaretPopover>
       {cite && <CitePopover at={cite} citing={citing.menu} listId={`${id}-cite`} />}
       <div role="status" className="sr-only">
         {menu &&

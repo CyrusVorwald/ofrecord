@@ -147,6 +147,8 @@ export function RecordChoice({ field, control }: { field: ValueField; control: C
       >
         <ComboboxInput
           {...input}
+          // On a phone the field is a control of its value, and its sheet holds this input.
+          label={field.label}
           placeholder={field.required ? "Choose one" : "None"}
           // A press or the arrows open the list; a second control here would be a second stop.
           showTrigger={false}

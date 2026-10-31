@@ -1,13 +1,4 @@
-import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 
 /** Whom a View's new default changes, and whether the audit log records it (a shared View). */
 export interface DefaultFor {
@@ -18,7 +9,8 @@ export interface DefaultFor {
 /**
  * The question "Set default for everyone" asks first, naming whom it changes, as Linear's "Save
  * current view display options as default" and "Save current insight…" do: the display panel's
- * and the Insights pane's, so both say it the same way.
+ * and the Insights pane's, so both say it the same way. A `ConfirmDialog` whose act is not red:
+ * nothing is lost, and anyone who changed theirs keeps their own.
  */
 export function ConfirmDefault({
   open,
@@ -38,29 +30,23 @@ export function ConfirmDefault({
   onConfirm: () => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>Set this {what} as the default?</DialogTitle>
-          <DialogDescription>
-            {chose} become the view's own for {whom?.whom ?? "everyone who opens it"}. Anyone who
-            changed theirs keeps their own.
-            {whom?.shared && " The change is recorded in the audit log."}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose render={<Button variant="ghost" touch />}>Cancel</DialogClose>
-          <Button
-            touch
-            onClick={() => {
-              onOpenChange(false);
-              onConfirm();
-            }}
-          >
-            Set as default
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      title={`Set this ${what} as the default?`}
+      text={
+        <>
+          {chose} become the view's own for {whom?.whom ?? "everyone who opens it"}. Anyone who
+          changed theirs keeps their own.
+          {whom?.shared && " The change is recorded in the audit log."}
+        </>
+      }
+      action="Set as default"
+      destructive={false}
+      onConfirm={() => {
+        onOpenChange(false);
+        onConfirm();
+      }}
+      onCancel={() => onOpenChange(false)}
+    />
   );
 }

@@ -1,10 +1,10 @@
 import { allOf, type QueryCondition } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
-import { Sheet, SheetContent } from "@ofrecord/ui/components/sheet";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import type { MenuAction } from "@/components/actions-menu";
+import { SidePanel } from "@/components/layers";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import { useWide } from "@/hooks/use-wide";
 import { bind, ESCAPE_RANK, useActions } from "@/lib/actions";
@@ -377,16 +377,20 @@ export function InsightsBeside({ children, ...props }: ListProps & { children: R
         </aside>
       )}
       {!wide && (
-        <Sheet open={open} onOpenChange={(next) => !next && close()}>
-          <SheetContent
-            side="bottom"
-            showCloseButton={false}
-            aria-labelledby="insights-title"
-            className={cn("gap-0", full ? "h-full" : "h-11/12")}
-          >
-            {open && pane}
-          </SheetContent>
-        </Sheet>
+        // Its open state is the address, so Back closes it by the navigation that opened it.
+        <SidePanel
+          open={open}
+          onOpenChange={(next) => !next && close()}
+          side="bottom"
+          history="address"
+          title="Insights"
+          titleHidden
+          showCloseButton={false}
+          aria-labelledby="insights-title"
+          className={cn("gap-0", full ? "h-full" : "h-11/12")}
+        >
+          {open && pane}
+        </SidePanel>
       )}
     </div>
   );

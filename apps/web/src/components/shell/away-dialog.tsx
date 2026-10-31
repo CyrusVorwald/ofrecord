@@ -105,7 +105,9 @@ export function AwayDialog({
     >
       {open && (
         <AwayBoundary>
-          <Suspense fallback={<Pending error={undefined} what="people who can decide for you" />}>
+          <Suspense
+            fallback={<Pending error={undefined} what="people who can decide for you" lines={4} />}
+          >
             <AwayForm onDone={() => onOpenChange(false)} />
           </Suspense>
         </AwayBoundary>
@@ -341,12 +343,11 @@ function AwayScope({
         search={{ open: true }}
         className={textLink}
         onClick={(event) => {
-          // The dialog's own history entry goes first, then Settings opens: Back from there
-          // returns to the page the reader was on, not to the dialog.
+          // The dialog closes and Settings opens in the place of its history entry, so Back from
+          // there returns to the page the reader was on, not to the dialog (lib/layer-history).
           event.preventDefault();
-          const go = () => void navigate({ to: "/settings/delegations", search: { open: true } });
-          window.addEventListener("popstate", go, { once: true });
           onLeave();
+          void navigate({ to: "/settings/delegations", search: { open: true } });
         }}
       >
         Change what they decide…

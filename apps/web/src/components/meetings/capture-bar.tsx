@@ -1,16 +1,9 @@
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { CircleIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useId } from "react";
 import { ActorName } from "@/components/actor-name";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Check } from "@/components/fields";
 import type { Meeting } from "@/lib/meetings";
 import type { Capture } from "./use-capture";
@@ -183,7 +176,8 @@ export function Acknowledge({ capture }: { capture: Capture }) {
  * The consent gate (ADR 0018, section 6, layer 2), worded as Granola's workspace policy dialog is:
  * a confirm says what the rules found and asks the person to confirm everyone was told; an override
  * says the organization's rules say not to, and to continue only if everyone agreed. The answer is
- * recorded with the rules that asked before any audio flows.
+ * recorded with the rules that asked before any audio flows. A `ConfirmDialog`, red only for the
+ * override; Don't capture has focus.
  */
 export function ConsentGate({
   capture,
@@ -199,36 +193,31 @@ export function ConsentGate({
     else capture.resume(true);
   };
   return (
-    <Dialog open={asking} onOpenChange={(open) => !open && capture.cancelAsk()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {override
-              ? "Your organization's rules say not to capture this meeting"
-              : "Confirm before capturing"}
-          </DialogTitle>
-          <DialogDescription>
-            {override
-              ? "Only continue if everyone in the meeting has agreed to be transcribed."
-              : "By capturing you confirm everyone in the meeting has been told it is transcribed for the case record."}
-          </DialogDescription>
-        </DialogHeader>
-        {asking && (
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-            {phase.ask.findings.map((finding) => (
-              <li key={finding}>{finding}</li>
-            ))}
-          </ul>
-        )}
-        <DialogFooter>
-          <Button variant="ghost" touch onClick={capture.cancelAsk}>
-            Don't capture
-          </Button>
-          <Button variant={override ? "destructive" : "default"} touch onClick={answer}>
-            {override ? "Override and capture" : "Capture"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={asking}
+      title={
+        override
+          ? "Your organization's rules say not to capture this meeting"
+          : "Confirm before capturing"
+      }
+      text={
+        override
+          ? "Only continue if everyone in the meeting has agreed to be transcribed."
+          : "By capturing you confirm everyone in the meeting has been told it is transcribed for the case record."
+      }
+      action={override ? "Override and capture" : "Capture"}
+      destructive={override}
+      cancelLabel="Don't capture"
+      onConfirm={answer}
+      onCancel={capture.cancelAsk}
+    >
+      {asking && (
+        <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+          {phase.ask.findings.map((finding) => (
+            <li key={finding}>{finding}</li>
+          ))}
+        </ul>
+      )}
+    </ConfirmDialog>
   );
 }

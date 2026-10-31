@@ -1,23 +1,23 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
-import { useSheetEntry } from "@ofrecord/ui/hooks/use-sheet-entry";
 import { cn } from "cn";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import * as React from "react";
 
 /** What a phone's menu sheet holds for its popup: its history entry's hold on a pressed item. */
-const SheetContext = React.createContext<ReturnType<typeof useSheetEntry> | null>(null);
+const SheetContext = React.createContext<ReturnType<typeof useLayerEntry> | null>(null);
 
 /**
  * Below 768 px a menu is a bottom sheet with a history entry of its own (CT-7): Back closes it, and
- * an item acts once the entry is gone (`useSheetEntry`).
+ * an item acts once the entry is gone (`useLayerEntry`).
  */
 function DropdownMenu({ open, onOpenChange, actionsRef, ...props }: MenuPrimitive.Root.Props) {
   const phone = useIsMobile();
   const [shown, setShown] = React.useState(false);
   const own = React.useRef<MenuPrimitive.Root.Actions | null>(null);
   const actions = actionsRef ?? own;
-  const sheet = useSheetEntry(phone && (open ?? shown), () => actions.current?.close());
+  const sheet = useLayerEntry(phone && (open ?? shown), () => actions.current?.close());
   return (
     <SheetContext.Provider value={phone ? sheet : null}>
       <MenuPrimitive.Root
@@ -118,6 +118,9 @@ function DropdownMenuItem({
       data-slot="dropdown-menu-item"
       data-inset={inset}
       data-variant={variant}
+      // An item that keeps the menu open (a write that says "Exporting…" on itself) acts in place
+      // on a phone's sheet, not once the sheet's entry is popped (`useLayerEntry`).
+      data-keeps-open={props.closeOnClick === false || undefined}
       className={cn(
         "group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md max-md:min-h-11 px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
         className,

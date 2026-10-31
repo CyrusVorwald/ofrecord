@@ -1,5 +1,6 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import type { BulkRow } from "@/lib/bulk-decide";
 import { commandResult, failure, json } from "@/testing/fixtures";
@@ -136,7 +137,10 @@ export const BulkDecidePreviews: Story = {
       dialog.getByText("Sentinel nobody is asked to provide the order number."),
     ).toBeVisible();
     await waitFor(() =>
-      expect(dialog.getByRole("button", { name: "Approve 3 cases" })).toBeEnabled(),
+      expect(dialog.getByRole("button", { name: "Approve 3 cases" })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      ),
     );
     await expect(dialog.getByRole("radio", { name: "Approve" })).toBeChecked();
     // A Return needs its reason before its confirmations are asked for.
@@ -163,7 +167,7 @@ export const BulkDecideMixedResults: Story = {
   play: async ({ args, userEvent }) => {
     const dialog = panel();
     const approve = await dialog.findByRole("button", { name: "Approve 3 cases" });
-    await waitFor(() => expect(approve).toBeEnabled());
+    await waitFor(() => expect(approve).not.toHaveAttribute("aria-disabled", "true"));
     await userEvent.click(approve);
     // The refused case is read again, so its line may draw anew once more: each read is waited on.
     await waitFor(() =>
@@ -207,7 +211,10 @@ export const BulkDecideDisabledWithReason: Story = {
       dialog.getByText("Case 35 is for Sam Lee. Decide for them one case at a time."),
     ).toBeVisible();
     await expect(dialog.queryByRole("radio")).toBeNull();
-    await expect(dialog.getByRole("button", { name: /^Decide/ })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: /^Decide/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   },
 };
 
@@ -218,13 +225,52 @@ export const ReturnNeedsAReason: Story = {
     const dialog = panel();
     await userEvent.click(await dialog.findByRole("radio", { name: "Return" }));
     await waitFor(() => expect(dialog.getByText("Enter a reason to Return.")).toBeVisible());
-    await expect(dialog.getByRole("button", { name: /^Return/ })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: /^Return/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await userEvent.type(dialog.getByLabelText("Reason"), "Sentinel the quote has expired.");
     await expect(
       await dialog.findByText("Sentinel confirm Return on Case 31.", {}, { timeout: 3000 }),
     ).toBeVisible();
     await waitFor(() =>
-      expect(dialog.getByRole("button", { name: "Return 3 cases" })).toBeEnabled(),
+      expect(dialog.getByRole("button", { name: "Return 3 cases" })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      ),
     );
+  },
+};
+
+/**
+ * The reason typed outlasts Escape (review S2): the panel opens again with it, and Cancel discards
+ * it, so the next open starts empty.
+ */
+export const ReasonSurvivesEscape: Story = {
+  name: "Reason survives Escape",
+  render: (args) => {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Decide again
+        </button>
+        <BulkDecide {...args} rows={open ? args.rows : []} open={open} onOpenChange={setOpen} />
+      </>
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const reason = await panel().findByLabelText("Reason");
+    await userEvent.type(reason, "Sentinel the quote has expired.");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Decide again" }));
+    await waitFor(() =>
+      expect(panel().getByLabelText("Reason")).toHaveValue("Sentinel the quote has expired."),
+    );
+    await userEvent.click(panel().getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Decide again" }));
+    await waitFor(() => expect(panel().getByLabelText("Reason")).toHaveValue(""));
   },
 };

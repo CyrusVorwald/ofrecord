@@ -9,8 +9,8 @@ import {
   CommandItem,
   CommandList,
 } from "@ofrecord/ui/components/command";
-import { DialogClose } from "@ofrecord/ui/components/dialog";
 import { useSidebar } from "@ofrecord/ui/components/sidebar";
+import { useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
 import { rankGroups } from "@ofrecord/ui/lib/command-score";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -278,6 +278,10 @@ export function CommandPalette({
   const chosen = useRef<PaletteItem | null>(null);
   const chose = useRef(false);
   useEffect(() => () => setOpen(false), []);
+  // Its own history entry, so Back closes it, a phone's back gesture too (CT-7). A chosen item runs
+  // once the palette has closed; one that goes somewhere or opens a layer waits, in the layer
+  // history, until the palette's entry is gone, so it goes from the page's own entry.
+  useLayerEntry(isOpen, () => setOpen(false));
 
   return (
     <PaletteContext.Provider value={true}>
@@ -731,9 +735,14 @@ function PaletteList({
             );
         }}
       >
-        <DialogClose render={<Button variant="ghost" size="touch" className="-mr-3 md:hidden" />}>
+        <Button
+          variant="ghost"
+          size="touch"
+          className="-mr-3 md:hidden"
+          onClick={() => setOpen(false)}
+        >
           Cancel
-        </DialogClose>
+        </Button>
       </CommandInput>
       <CommandList>
         {(group: PaletteGroup, index: number) => (

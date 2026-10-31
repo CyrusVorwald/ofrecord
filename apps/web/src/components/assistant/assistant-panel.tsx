@@ -1,11 +1,4 @@
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@ofrecord/ui/components/sheet";
 import { SparklesIcon, XIcon } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -17,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { SidePanel } from "@/components/layers";
 import { useMedium } from "@/hooks/use-medium";
 import { bind, useActions } from "@/lib/actions";
 import { type Scope, useAssistantAvailable } from "@/lib/assistant";
@@ -139,15 +133,21 @@ export function WithAssistant({
           </Pane>
         )
       ) : (
-        <Sheet open={open} onOpenChange={onOpenChange}>
-          <SheetContent side="right" className="w-full gap-0">
-            <SheetHeader className="border-b">
-              <SheetTitle>Ask about {title}</SheetTitle>
-              <SheetDescription>{DESCRIPTION}</SheetDescription>
-            </SheetHeader>
-            {open && <Conversation key={key} scope={scope} autoFocus />}
-          </SheetContent>
-        </Sheet>
+        // Its own history entry, so Back closes it before it leaves the page (CT-7). A link in the
+        // conversation that moves within the case takes the entry's place and the sheet stays
+        // open over where it went; a page that draws its own (a meeting, a page of the case)
+        // pushes a fresh entry, so Back there closes it first again.
+        <SidePanel
+          open={open}
+          onOpenChange={onOpenChange}
+          side="right"
+          title={`Ask about ${title}`}
+          description={DESCRIPTION}
+          className="w-full gap-0"
+          headerClassName="border-b"
+        >
+          {open && <Conversation key={key} scope={scope} autoFocus />}
+        </SidePanel>
       )}
     </div>
   );
