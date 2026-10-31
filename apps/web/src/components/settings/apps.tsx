@@ -179,27 +179,39 @@ function PasteManifest({
   onCancel: () => void;
 }) {
   const id = useId();
+  // What was pasted, held by TanStack Form as every form is (final review I15); a paste that is not
+  // a manifest is said at the field on Review, and the line clears as the field changes, as a
+  // server's problem does (`useProblems`).
   const [problem, setProblem] = useState<string>();
+  const form = useForm({
+    defaultValues: { manifest: "" },
+    onSubmit: ({ value }) => handOn(readManifest(value.manifest), setProblem, onRead),
+  });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    handOn(
-      readManifest(String(new FormData(event.currentTarget).get("manifest") ?? "")),
-      setProblem,
-      onRead,
-    );
+    void form.handleSubmit();
   };
   return (
     <ManifestForm label="Install an app" onSubmit={submit}>
-      <TextareaField
-        id={`${id}-manifest`}
-        name="manifest"
-        label="Manifest"
-        description="The JSON the app's developer gives you. Nothing is granted until you review it."
-        problem={problem}
-        rows={8}
-        className="font-mono"
-        autoFocus
-      />
+      <form.Field name="manifest">
+        {(field) => (
+          <TextareaField
+            id={`${id}-manifest`}
+            name="manifest"
+            label="Manifest"
+            description="The JSON the app's developer gives you. Nothing is granted until you review it."
+            problem={problem}
+            rows={8}
+            className="font-mono"
+            autoFocus
+            value={field.state.value}
+            onChange={(event) => {
+              setProblem(undefined);
+              field.handleChange(event.target.value);
+            }}
+          />
+        )}
+      </form.Field>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" touch>
           Review
