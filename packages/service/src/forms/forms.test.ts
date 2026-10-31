@@ -1,3 +1,4 @@
+import { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -273,41 +274,41 @@ describe.skipIf(!hasDatabase())("form operations", () => {
       name: "Problems",
       slug: "problems",
     });
-    const error = await h
-      .run("save-form-version", "admin", {
-        form_id: form.id,
-        schema: {
-          schemaVersion: 1,
-          fields: [
-            { slug: "kind", label: "", type: "select" },
-            { slug: "kind", label: "Kind", type: "text", options: [{ id: "a", label: "A" }] },
-            {
-              slug: "areas",
-              label: "Areas",
-              type: "multi_select",
-              options: [
-                { id: "a", label: "A" },
-                { id: "a", label: " " },
-              ],
-            },
+    const schema = {
+      schemaVersion: 1,
+      fields: [
+        { slug: "kind", label: "", type: "select" },
+        { slug: "kind", label: "Kind", type: "text", options: [{ id: "a", label: "A" }] },
+        {
+          slug: "areas",
+          label: "Areas",
+          type: "multi_select",
+          options: [
+            { id: "a", label: "A" },
+            { id: "a", label: " " },
           ],
         },
-      })
+      ],
+    };
+    const error = await h
+      .run("save-form-version", "admin", { form_id: form.id, schema })
       .catch((e: unknown) => e);
     const issues = isServiceError(error, "invalid")
       ? (error.details.issues as { path: unknown; message: string }[])
       : [];
-    expect(issues.map(({ path, message }) => ({ path, message }))).toEqual([
-      { path: ["schema", "fields", 0, "label"], message: "Enter a label." },
-      { path: ["schema", "fields", 0, "options"], message: "Add an option." },
-      { path: ["schema", "fields", 1, "options"], message: "Only a choice field takes options." },
-      {
-        path: ["schema", "fields", 2, "options", 1, "label"],
-        message: "Each option needs a label.",
-      },
-      { path: ["schema", "fields", 2, "options"], message: "Two options have the id a." },
-      { path: ["schema", "fields", 1, "slug"], message: "Two fields have the slug kind." },
+    expect(issues.map(({ path }) => path)).toEqual([
+      ["schema", "fields", 0, "label"],
+      ["schema", "fields", 0, "options"],
+      ["schema", "fields", 1, "options"],
+      ["schema", "fields", 2, "options", 1, "label"],
+      ["schema", "fields", 2, "options"],
+      ["schema", "fields", 1, "slug"],
     ]);
+    // Each in the shared schema's own words, which its own test pins.
+    const owner = FormSchema.safeParse(schema).error?.issues ?? [];
+    expect(issues.map(({ path, message }) => ({ path, message }))).toEqual(
+      owner.map((i) => ({ path: ["schema", ...i.path], message: i.message })),
+    );
   });
 
   it("saves one of two versions from one base and refuses the other, naming the version saved", async () => {

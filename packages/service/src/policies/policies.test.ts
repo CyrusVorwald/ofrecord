@@ -1,3 +1,4 @@
+import { savePolicyVersion } from "@ofrecord/schemas/contracts/policies";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../testing/harness.ts";
@@ -73,37 +74,42 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
       effective_from: "2025-06-01",
     });
     expect((await asOf("2025-07-01")).version?.version_number).toBe(5);
+    // The contract words each issue, and its own test pins it: the service answers its issues at
+    // their paths, in the words the contract's own parse of the same input gives, each with the
+    // code the service gives every invalid field.
+    const owner = (input: Record<string, unknown>) =>
+      (savePolicyVersion.input.safeParse(input).error?.issues ?? []).map(({ path, message }) => ({
+        path,
+        message,
+        code: "invalid_value",
+      }));
+    const someId = "0190f5a4-7c1e-7d3a-9b2f-1a2b3c4d5e6f";
     // An end on its start comes back with the other fields' problems in one answer.
-    const ended = h.run("save-policy-version", "admin", {
-      policy_id: policy.id,
+    const endedInput = {
       text: "x",
       effective_from: "2025-01-01",
       effective_until: "2025-01-01",
       source_url: "example",
-    });
+    };
+    const ended = h.run("save-policy-version", "admin", { policy_id: policy.id, ...endedInput });
     await expect(ended).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
-    await expect(ended).rejects.toHaveProperty("details.issues", [
-      {
-        path: ["source_url"],
-        message: "Enter a web address, such as https://example.gov/policy.",
-        code: "invalid_value",
-      },
-      {
-        path: ["effective_until"],
-        message: "The version must end after it starts.",
-        code: "invalid_value",
-      },
-    ]);
-    const empty = h.run("save-policy-version", "admin", {
-      policy_id: policy.id,
-      text: "",
-      effective_from: "2025-02-30",
+    await expect(ended).rejects.toMatchObject({
+      details: { issues: [{ path: ["source_url"] }, { path: ["effective_until"] }] },
     });
+    await expect(ended).rejects.toHaveProperty(
+      "details.issues",
+      owner({ policy_id: someId, ...endedInput }),
+    );
+    const emptyInput = { text: "", effective_from: "2025-02-30" };
+    const empty = h.run("save-policy-version", "admin", { policy_id: policy.id, ...emptyInput });
     await expect(empty).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
-    await expect(empty).rejects.toHaveProperty("details.issues", [
-      { path: ["text"], message: "Enter the text.", code: "invalid_value" },
-      { path: ["effective_from"], message: "Enter a date.", code: "invalid_value" },
-    ]);
+    await expect(empty).rejects.toMatchObject({
+      details: { issues: [{ path: ["text"] }, { path: ["effective_from"] }] },
+    });
+    await expect(empty).rejects.toHaveProperty(
+      "details.issues",
+      owner({ policy_id: someId, ...emptyInput }),
+    );
     await expect(h.run("create-policy", "reviewer", { name: "x", slug: "x" })).rejects.toSatisfy(
       isNotPermitted,
     );
