@@ -337,11 +337,13 @@ const updateProject = implement(contracts.updateProject, {
 
 const archiveProject = implement(contracts.archiveProject, {
   scope: "project",
+  // Held FOR UPDATE by the permission check itself, which `start-case`'s KEY SHARE waits on, so no
+  // case starts while the open ones are counted, and two archives queue rather than deadlock.
+  projectLock: "update",
   async handler(ctx, input) {
-    // The row lock `start-case` takes too, so no case starts while the open ones are counted.
     const project = await exactlyOne<{ name: string }>(
       ctx.tx,
-      sql`SELECT name FROM projects WHERE id = ${input.project_id} FOR UPDATE`,
+      sql`SELECT name FROM projects WHERE id = ${input.project_id}`,
       "project",
     );
     const { open } = await asSystem(ctx.tx, ctx.session, (tx) =>

@@ -276,6 +276,7 @@ describe("contracts", () => {
         prepare: _p,
         retryWhenBusy: _r,
         storedAnswer: _a,
+        projectLock: _l,
         ...definition
       } = op;
       expect(Object.keys(definition).sort(), op.name).toEqual(Object.keys(declared).sort());

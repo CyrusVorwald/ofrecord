@@ -462,6 +462,12 @@ interface Handled<
   P = unknown,
   Rest extends unknown[] = [prepared: P],
 > {
+  /**
+   * How the permission check holds the input's Project: `FOR KEY SHARE` for any write, or
+   * `FOR UPDATE` for one that must exclude every other write to it, taken at once, since two that
+   * each held `KEY SHARE` and then upgraded would deadlock (runtime audit R1-12).
+   */
+  projectLock?: "update";
   prepare?: Prepare<z.output<C["input"]>, P>;
   /**
    * Tries the transaction again when the database is busy, for an operation whose `prepare` did

@@ -13,6 +13,7 @@ import {
   noticeIdOf,
   type Person,
   roleIds,
+  untilWaiting,
 } from "../testing/harness.ts";
 
 interface Member {
@@ -612,6 +613,30 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     const [held] = await grantsOf(invited.id);
     await h.run("revoke-role", "admin", { role_grant_id: held?.id });
     expect((await repairs()).length).toBe(before);
+  });
+
+  it("archives a project asked for twice at once, both answering it archived, never a deadlock", async () => {
+    // Runtime audit R1-12: each held KEY SHARE from its check, then waited to take FOR UPDATE.
+    const created = await h.run<Project>("create-project", "admin", { name: "Archived twice" });
+    const held = Promise.withResolvers<void>();
+    const locked = Promise.withResolvers<void>();
+    // A write in flight on the project, holding what every write's check holds.
+    const holding = h.sql("admin", async (tx) => {
+      await tx.execute(sql`SELECT 1 FROM projects WHERE id = ${created.id} FOR KEY SHARE`);
+      locked.resolve();
+      await held.promise;
+    });
+    await locked.promise;
+    const archive = () => h.run<Project>("archive-project", "admin", { project_id: created.id });
+    const first = archive();
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`, 1);
+    const second = archive();
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`, 2);
+    held.resolve();
+    await holding;
+    const both = await Promise.allSettled([first, second]);
+    expect(both.map((b) => b.status)).toEqual(["fulfilled", "fulfilled"]);
+    for (const b of both) if (b.status === "fulfilled") expect(b.value.archived_at).not.toBeNull();
   });
 
   it("update-project renames; archive-project is refused over open cases, and an archived project's cases are read and never changed", async () => {
