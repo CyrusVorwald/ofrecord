@@ -90,7 +90,9 @@ describe("runs in the History feed", () => {
         ? i.entries.map((e) => e.id).join("+")
         : i.kind === "entry"
           ? i.entry.id
-          : i.comment.id,
+          : i.kind === "comment"
+            ? i.comment.id
+            : i.resolution.id,
     );
 
   it("folds one person's entries through one channel within five minutes into one run", () => {

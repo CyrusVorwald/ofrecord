@@ -9,7 +9,9 @@ import { Section } from "@/components/section";
 import { PageHeader } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { PartyViews } from "@/components/views/pinned-views";
+import { useWide } from "@/hooks/use-wide";
 import { bind, inGroup, useActions } from "@/lib/actions";
+import type { Output } from "@/lib/api";
 import { focusComposer, useMayComment } from "@/lib/comments";
 import { focusShown } from "@/lib/focus";
 import { formatInstant } from "@/lib/format";
@@ -31,13 +33,6 @@ import { ValueHistory } from "./value-history";
 
 const EDIT = "edit-record";
 
-/** Below 1280 px, where the sections are one column, the order of those after Details (OBJ-X4). */
-const narrowOrder = {
-  cases: "max-xl:order-1",
-  people: "max-xl:order-2",
-  history: "max-xl:order-3",
-  comments: "max-xl:order-4",
-};
 /** `Section`'s own layout, kept where a class is added to it. */
 const sectionClass = "flex scroll-mt-6 flex-col gap-2";
 
@@ -78,6 +73,15 @@ export function RecordPage({
     editable ? fields[0]?.slug : undefined,
     useMayComment(record.project_id ?? undefined) && !asOf,
   );
+  const wide = useWide();
+  const cases = (
+    <RecordCases
+      recordId={record.id}
+      name={name}
+      party={isParty(object)}
+      className={sectionClass}
+    />
+  );
   return (
     <>
       <PageHeader
@@ -104,7 +108,9 @@ export function RecordPage({
          * From 1280 px the main column takes the width left and the side column is held at the
          * right edge, 384 px, as GitHub's and Attio's are. Narrower, the columns' sections are one
          * column, what the reader acts on first (OBJ-X4): Details, Cases, People, History, then
-         * Comments, as GitHub puts its side column above the timeline.
+         * Comments, as GitHub puts its side column above the timeline; the Cases are drawn where
+         * they stand at each width, so they are read and reached by Tab in the order they show
+         * (WCAG 1.3.2; final review CMP-12's reading-order check found them read after History).
          */}
         <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto xl:overflow-hidden">
           <div className="@container flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8 xl:min-h-0 xl:max-w-none xl:flex-1 xl:flex-row xl:gap-0 xl:p-0">
@@ -140,19 +146,9 @@ export function RecordPage({
                     asOf={asOf}
                   />
                 </Section>
-                {/* The Views pinned on a Party's page, in each Project (wave 6). */}
-                {record.people && !asOf && (
-                  <div className={cn(narrowOrder.people, "flex flex-col gap-6")}>
-                    <PartyViews recordId={record.id} />
-                  </div>
-                )}
-                {/* The server lists people for a Party's record alone, and for none read as of an instant. */}
-                {record.people && (
-                  <div className={narrowOrder.people}>
-                    <RecordPeople recordId={record.id} people={record.people} inviting={invite} />
-                  </div>
-                )}
-                <Section title="History" className={cn(narrowOrder.history, sectionClass)}>
+                {!wide && cases}
+                <PartyParts record={record} asOf={asOf} invite={invite} />
+                <Section title="History" className={sectionClass}>
                   <ValueHistory
                     recordId={record.id}
                     createdAt={record.created_at}
@@ -163,13 +159,8 @@ export function RecordPage({
               </div>
             </div>
             <div className="contents xl:flex xl:w-96 xl:shrink-0 xl:flex-col xl:gap-6 xl:overflow-y-auto xl:border-l xl:px-6 xl:py-6">
-              <RecordCases
-                recordId={record.id}
-                name={name}
-                party={isParty(object)}
-                className={cn(narrowOrder.cases, sectionClass)}
-              />
-              <Section title="Comments" className={cn(narrowOrder.comments, sectionClass)}>
+              {wide && cases}
+              <Section title="Comments" className={sectionClass}>
                 <Comments
                   place={{
                     subject: { record_id: record.id },
@@ -209,4 +200,32 @@ function useRecordKeys(recordId: string, firstSlug: string | undefined, mayComme
   };
   // useActions keeps whatever it is given each render, so the list needs no memo (web.md).
   useActions(inGroup("Record", [...(firstSlug ? [edit] : []), ...(mayComment ? [comment] : [])]));
+}
+
+/**
+ * A Party's own parts, after its cases: the Views pinned on its page in each Project (wave 6), and
+ * its people, which the server lists for a Party's record alone, and for none as of an instant.
+ */
+function PartyParts({
+  record,
+  asOf,
+  invite,
+}: {
+  record: Output<"get-records-by-ids">["items"][number];
+  asOf: string | undefined;
+  invite: boolean;
+}) {
+  if (!record.people) return null;
+  return (
+    <>
+      {!asOf && (
+        <div className="flex flex-col gap-6">
+          <PartyViews recordId={record.id} />
+        </div>
+      )}
+      <div>
+        <RecordPeople recordId={record.id} people={record.people} inviting={invite} />
+      </div>
+    </>
+  );
 }
