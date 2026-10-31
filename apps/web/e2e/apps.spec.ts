@@ -122,8 +122,8 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     await log.getByRole("button", { name: "Send again" }).click();
     await expect.poll(() => received.length, { timeout: 30_000 }).toBeGreaterThan(1);
     await expect(log.getByText(/^Try 2/)).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Delete" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "Remove" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
     await expect(page).toHaveURL(/\/settings\/webhooks$/);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -316,7 +316,10 @@ export const Uninstall: Story = {
   },
 };
 
-/** Rotating the client secret asks first, since the old one stops at once; the new one shows once. */
+/**
+ * Rotating the client secret asks first, since the old one stops at once; the new one shows once,
+ * in a dialog over the page, which moves nothing on it (final review S9); Done gives focus back.
+ */
 export const RotateClientSecret: Story = {
   render: () => <AppPage installationId={id(1)} />,
   beforeEach: api([
@@ -327,6 +330,8 @@ export const RotateClientSecret: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText("Not used yet")).toBeVisible();
+    const page = canvas.getByRole("button", { name: "Rotate signing secret" });
+    const was = page.getBoundingClientRect();
     await userEvent.click(canvas.getByRole("button", { name: "Rotate client secret" }));
     const confirm = await layerShown("alertdialog");
     await expect(
@@ -334,7 +339,13 @@ export const RotateClientSecret: Story = {
     ).toBeVisible();
     await userEvent.click(confirm.getByRole("button", { name: "Rotate" }));
     await waitFor(() => expect(sent).toEqual([{ rotate_client_secret: true }]));
-    await expect(await canvas.findByText("appsecret_rotated")).toBeVisible();
+    const secret = await layerShown("dialog", "The new secret");
+    await expect(secret.getByText("appsecret_rotated")).toBeVisible();
+    await expect(page.getBoundingClientRect()).toEqual(was);
+    await userEvent.click(secret.getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Rotate client secret" })).toHaveFocus(),
+    );
   },
 };
 

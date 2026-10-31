@@ -1,14 +1,14 @@
 import type { ReturnedAsks as Asked, CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { useState } from "react";
-import { useFocusOn } from "@/lib/focus";
+import { AnchoredLayer } from "@/components/anchored-form";
 import type { ValueField } from "@/lib/intake";
 import { FactField, useFactFields } from "./case-facts";
 
 /**
  * Each ask's sentence, in the Return's order, and under it the reason given to submit past it. An
  * ask about a field the reader may change offers "Change" and the field's name, which opens that
- * fact in place under it (wave 7, CMP-2), so the ask is answered where it is read.
+ * fact in a layer on it (wave 7, CMP-2; final review S9), so the ask is answered where it is read.
  */
 function Sentences({
   detail,
@@ -44,7 +44,11 @@ function Sentences({
   );
 }
 
-/** "Change Vendor", which opens the fact's field under the ask, and returns to it once closed. */
+/**
+ * "Change Vendor", which opens the fact's field in a layer on the button (CT-1, CT-2: a popover from
+ * 768 px, a sheet below), so the asks under it never move; it closes once the change is sent or
+ * left, and focus returns to the button.
+ */
 function ChangeHere({
   detail,
   field,
@@ -55,29 +59,23 @@ function ChangeHere({
   ask: string;
 }) {
   const [open, setOpen] = useState(false);
-  const focusOn = useFocusOn();
   const id = `change-${ask}-${field.slug}`;
-  return open ? (
-    <FactField
-      detail={detail}
-      field={field}
-      focusId={id}
-      onClose={() => {
-        setOpen(false);
-        focusOn(id);
-      }}
-    />
-  ) : (
-    <Button
-      id={id}
-      variant="outline"
-      size="sm"
-      touch
-      className="w-fit"
-      onClick={() => setOpen(true)}
+  return (
+    <AnchoredLayer
+      open={open}
+      onOpenChange={setOpen}
+      title={`Change ${field.label}`}
+      titleHidden
+      trigger={
+        <Button id={id} variant="outline" size="sm" touch className="w-fit">
+          Change {field.label}
+        </Button>
+      }
     >
-      Change {field.label}
-    </Button>
+      {open && (
+        <FactField detail={detail} field={field} focusId={id} onClose={() => setOpen(false)} />
+      )}
+    </AnchoredLayer>
   );
 }
 

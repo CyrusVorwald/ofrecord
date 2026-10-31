@@ -29,7 +29,6 @@ import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
-import { useFocusOn } from "@/lib/focus";
 import { formatAge, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
@@ -44,7 +43,7 @@ import { type WebhookEvent, webhookEventGroups } from "@/lib/webhook-events";
 import { failingText, lastDeliveryText, lastFailed } from "@/lib/webhook-health";
 import { useWrite } from "@/lib/writes";
 import { LinkRowMenu } from "./link-row";
-import { SecretOnce } from "./secret-once";
+import { SecretDialog, SecretOnce } from "./secret-once";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
@@ -378,7 +377,7 @@ function AddWebhook() {
   );
 }
 
-const DELETE = "webhook-delete";
+const REMOVE = "webhook-remove";
 const HEADING = "webhook-heading";
 
 /** One webhook: what it sends and where, its secret, turning it off, and its delivery log. */
@@ -399,7 +398,6 @@ export function WebhookPage({ webhookId }: { webhookId: string }) {
 function WebhookSettings({ hook }: { hook: Webhook }) {
   const offline = useOfflineReason();
   const navigate = useNavigate();
-  const focusOn = useFocusOn();
   const nameOf = useActorNames();
   const session = useSession();
   const [deleting, setDeleting] = useState(false);
@@ -469,14 +467,14 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
         <ConfirmDialog
           open={deleting}
           trigger={
-            <Button id={DELETE} variant="ghost" size="sm" touch>
-              Delete
+            <Button id={REMOVE} variant="ghost" size="sm" touch>
+              Remove
             </Button>
           }
           onOpen={() => setDeleting(true)}
-          title="Delete this webhook?"
+          title="Remove this webhook?"
           text="Nothing more is sent to its address."
-          action="Delete"
+          action="Remove"
           pending={remove.isPending}
           error={remove.error}
           describedBy={offline}
@@ -495,16 +493,10 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
       {update.error && <ErrorMessage error={update.error} />}
       {rotate.error && <ErrorMessage error={rotate.error} />}
       {ping.error && <ErrorMessage error={ping.error} />}
-      {rotated && (
-        <SecretOnce
-          title="The new secret"
-          values={[["Signing secret", rotated]]}
-          onDone={() => {
-            setRotated(null);
-            focusOn(HEADING);
-          }}
-        />
-      )}
+      <SecretDialog
+        values={rotated === null ? null : [["Signing secret", rotated]]}
+        onDone={() => setRotated(null)}
+      />
       <Facts facts={facts} />
       <Deliveries webhookId={hook.id} />
     </SettingsLayout>

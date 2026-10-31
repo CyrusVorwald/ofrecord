@@ -83,6 +83,7 @@ const queries = (settings: Settings, reader = administrator()) => [
   [documentTypeList.queryKey, { items: types }],
 ];
 let sent: Record<string, unknown> | undefined;
+let moved = false;
 
 const meta = {
   title: "Settings/Organization",
@@ -369,12 +370,14 @@ export const CalendarInForce: Story = {
 
 /**
  * Each part saves on its own, said in a toast with Undo (the owner's walkthrough, 22 October): a
- * day off saved at once; when open deadlines would move, the section says how many with Move them,
- * confirmed in place, the one step that changes open cases' dates.
+ * day off saved at once; the Open deadlines row at the section's foot says how many still count on
+ * an earlier calendar, with Move them, asked first, the one step that changes open cases' dates;
+ * the row's line changes in place, so nothing under it moves (final review S9).
  */
 export const CalendarSavesEachPart: Story = {
-  beforeEach: () =>
-    mockApi([
+  beforeEach: () => {
+    moved = false;
+    return mockApi([
       [
         /PATCH \/api\/v1\/organization\/settings$/,
         (_request, body) => {
@@ -387,18 +390,26 @@ export const CalendarSavesEachPart: Story = {
       ],
       [
         /POST \/api\/v1\/organization\/recompute-deadlines$/,
-        () => json(200, { cases: 3, moved: 7 }),
+        (_request, body) => {
+          // Seven count on the earlier calendar until they are moved.
+          if (!body.dry_run) moved = true;
+          return json(200, body.dry_run && moved ? { cases: 0, moved: 0 } : { cases: 3, moved: 7 });
+        },
       ],
-    ]),
+    ]);
+  },
   play: async ({ canvas, userEvent }) => {
     const section = calendar(canvas);
+    const reminders = canvas.getByRole("heading", { name: "Reminders" });
+    const was = reminders.getBoundingClientRect();
     await userEvent.click(section.getByRole("checkbox", { name: "Friday" }));
     await waitFor(() => expect(sent).toEqual({ calendar: { working_days: [1, 2, 3, 4] } }));
     await expect(await body.findByText("Deadlines now count Monday to Thursday")).toBeVisible();
     await expect(body.getByRole("button", { name: "Undo" })).toBeVisible();
     await expect(
-      await section.findByText("7 open deadlines still count on the earlier calendar."),
+      await section.findByText("7 open deadlines in 3 cases still count on an earlier calendar."),
     ).toBeVisible();
+    await expect(reminders.getBoundingClientRect()).toEqual(was);
     await userEvent.click(section.getByRole("button", { name: "Move them" }));
     // Asked first in a dialog over the page, the one step that changes open cases' dates.
     const question = await layerShown("alertdialog");
@@ -408,7 +419,7 @@ export const CalendarSavesEachPart: Story = {
       ),
     ).toBeVisible();
     await userEvent.click(question.getByRole("button", { name: "Move 7 deadlines" }));
-    await expect(await section.findByText("Moved 7 open deadlines in 3 cases.")).toBeVisible();
+    await expect(await section.findByText(/^Moved 7 open deadlines in 3 cases\./)).toBeVisible();
   },
 };
 
