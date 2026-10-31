@@ -23,10 +23,11 @@ import {
 } from "../testing/subrecipient.ts";
 
 /**
- * The subrecipient monitoring templates on the engine, with no database
+ * The subrecipient monitoring templates run on the engine alone, reading nothing from a database
  * (docs/subrecipient-monitoring-plan.md, T3 and the acceptance rows A3, A6 to A10), and the
- * sentences it writes of them by the engine's writing rules; with a database, in
- * subrecipient.test.ts.
+ * sentences it writes of them by the engine's writing rules; through the service, in
+ * subrecipient.test.ts. The service's test setup still clones a database for this file, as for
+ * every file here.
  */
 
 const when = (day: string) => new Date(`${day}T10:00:00Z`);
