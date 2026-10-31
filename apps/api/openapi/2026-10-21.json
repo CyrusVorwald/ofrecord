@@ -2527,6 +2527,13 @@
               "null"
             ]
           },
+          "checked_for": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "decision_evidence_ids": {
             "items": {
               "type": "string"
@@ -2701,6 +2708,7 @@
           "requirement_check_notes",
           "return_asks_setting",
           "returned_asks",
+          "checked_for",
           "delivery_failures",
           "following",
           "access_codes"
@@ -4907,6 +4915,13 @@
               "null"
             ]
           },
+          "checked_for": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "decision_evidence_ids": {
             "items": {
               "type": "string"
@@ -5113,6 +5128,7 @@
           "requirement_check_notes",
           "return_asks_setting",
           "returned_asks",
+          "checked_for",
           "delivery_failures",
           "following",
           "access_codes",
@@ -24592,20 +24608,20 @@
         "flows": {
           "clientCredentials": {
             "scopes": {
-              "add-evidence": "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role.",
+              "add-evidence": "Adds a ready document version or a form response to the case as evidence, optionally toward a step in a role.",
               "apply-import": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing.",
               "archive-attribute": "Archives an attribute; built-in attributes cannot be archived, nor one the current version of a process or of an intake form uses.",
               "archive-document": "Archives a document: it can no longer be added as evidence, and nothing else changes.",
               "archive-form": "Archives a form, so no process can take it in or ask for it; refused while the current version of a process that is not archived does, naming each.",
-              "archive-policy": "Archives a policy, so no requirement can cite it; refused while a requirement of the current version of a process that is not archived does, naming each.",
+              "archive-policy": "Archives a policy, so no step can cite it; refused while a step of the current version of a process that is not archived does, naming each.",
               "archive-process": "Archives a process: no case starts under it and no version is saved, while its open cases run on their versions and stay readable.",
               "archive-project": "Archives a project: its cases are read and never changed, and no case starts in it.",
-              "attach-lead": "Attaches a lead from search to a case: the provider is asked for it again as the caller, and it is kept as an item from its app, with its link, author, time, and whether it was written outside the organization, as the app has it now.",
+              "attach-lead": "Adds a lead from search to a case: the provider is asked for it again as the caller, and it is kept as an item from its app, with its link, author, time, and whether it was written outside the organization, as the app has it now.",
               "cancel-case-callback": "Ends a callback a `start-case` named, from the app that named it or someone who manages the case's project: nothing more is posted to it.",
               "cancel-reminder": "Removes the caller's reminder about a case, if they have one.",
               "check-form": "What publishing a form's edited fields would change from the version they are edited from, a sentence each; nothing is saved.",
               "check-process": "Verifies a process definition and reports its findings, with each part of it in a sentence and what it changes from the version it is edited from; nothing is saved.",
-              "claim-assignment": "Takes an open pool assignment under an any rule for the caller, with `release` gives back one the caller took, or with `aside` steps the caller aside so it asks only the others.",
+              "claim-assignment": "Assigns to the caller an open assignment shared among the people asked under an any rule, with `release` unassigns one the caller assigned themselves, or with `aside` steps the caller aside so it asks only the others.",
               "compare-form-versions": "What one version of a form changes from another, a sentence each, as the What changed of a version reads.",
               "compare-process-versions": "What one version of a process changes from another, a sentence each, as the What changed of a version reads.",
               "confirm-context": "Links a suggested item to the case, as the caller's own link.",
@@ -24627,16 +24643,16 @@
               "create-upload": "Starts an upload for a file to add to a case: answers a signed upload link, before any document exists.",
               "create-view": "Saves a view of the project's cases, or of an object's records: its filter, order, grouping, and columns, private or shared with the project.",
               "create-webhook": "Subscribes a URL to the events its caller reads (the REST Hook subscribe call): every type, or those listed.",
-              "decide": "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited.",
+              "decide": "Records a decision on a step: the outcome, the reason (`rationale`), and the evidence cited.",
               "delete-comment": "Deletes the caller's own comment, or any comment for someone who manages the project; the row is kept, with who deleted it.",
               "delete-view": "Deletes a view: the caller's own, a shared one only with write access, or any shared one when the caller manages the project's definitions.",
               "delete-webhook": "Deletes a webhook (the REST Hook unsubscribe call): nothing more is sent, and deliveries waiting to be tried again are cancelled.",
               "discard-import": "Discards a draft import (owner, 28 October), its importer's own: anyone else is refused 403.",
               "disconnect-chat-identity": "Disconnects one of the caller's chat accounts: no card reaches it again, and a press on a card already sent is refused.",
               "duplicate-process": "Makes a new process for the same object whose first version is a copy of the current version of the process, with copies of the process's own attributes.",
-              "explain-case": "Plain-language answers: what blocks completion, why each requirement applies, and why the caller may act.",
+              "explain-case": "Plain-language answers: what blocks completion, why each step applies, and why the caller may act.",
               "explain-permission": "What the assistant or an outside client calling an operation as the caller would get, act, draft, or deny, with why, the rule that decided it, every rule that matched, and each layer's part.",
-              "export-cases": "The cases list-cases answers for the same filters, search, instant, and order, or only those of case_ids among them, as CSV: each case's number, title, process, state, active stages, the open requirements with whom each waits on and when it is due, the soonest due day, whether it is overdue, when it started and last changed, and the Attribute columns asked for, a number as its numeral and a date as its day.",
+              "export-cases": "The cases list-cases answers for the same filters, search, instant, and order, or only those of case_ids among them, as CSV: each case's number, title, process, state, active stages, the open steps with whom each waits on and when it is due, the soonest due day, whether it is overdue, when it started and last changed, and the Attribute columns asked for, a number as its numeral and a date as its day.",
               "export-records": "The records list-records answers for the same filter, search, instant, and order, or only those of record_ids among them, as CSV: each record's name, then the Attribute columns asked for, a number as its numeral and a date as its day, then when it was made.",
               "favourite-view": "Adds a view the caller can read to their favourites, last; one there already is answered as it is.",
               "file-favourite-view": "Files one of the caller's favourite views in a folder, by its name, or out of any with null, as Linear's favorite folders; a folder is the name its favourites share.",
@@ -24645,9 +24661,9 @@
               "freeze-page": "Freezes a page's head revision into a Version of the page's Document, once every reference resolves and every quote equals what it cites; a refusal names each that does not.",
               "generate-audit-package": "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, the CSV files, and the files cited as evidence.",
               "generate-cases-audit-package": "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now).",
-              "get-assignment": "One assignment: what the requirement needs, the evidence added toward it, the checks a submission runs, who else must act, and the deadline.",
+              "get-assignment": "One assignment: what the step needs, the evidence added toward it, the checks a submission runs, who else must act, and the deadline.",
               "get-audit-package": "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy.",
-              "get-case": "One case with its evaluation: stages, requirements with status and what remains, milestones, open assignments, evidence, and decisions.",
+              "get-case": "One case with its `evaluation`: stages, steps with status and what remains, milestones, open assignments, evidence, and decisions.",
               "get-case-history": "Every command applied to the case, in order.",
               "get-check-accuracy": "How often reviewers agreed with each check of a process, from the cases the caller can see, overall, per process version, and per model, as of a time.",
               "get-check-run": "One check run with what it read, what the model answered, and its sentences.",
@@ -24661,7 +24677,7 @@
               "get-form-response": "One form response.",
               "get-import": "An import: its columns and their attributes, and its plan while a draft, or once applied what each row did, who applied it, and until when it may be undone.",
               "get-inbox-count": "How many of the caller's inbox groups are unread, not snoozed, and not Done: the badge beside Inbox.",
-              "get-insight": "A reading of the cases a list's filters keep: a measure (cases; requirements by timeliness; decisions; time to decide; time open; returns; draft outcomes; evidence opened before deciding; decided by an agent; sampled and disagreed; opened and closed over time) sliced by a field and split by another, with the median and the 90th percentile (50 and 90 unless chosen), the rows behind it, and a coverage line, counted over what the caller can read, as of a time.",
+              "get-insight": "A reading of the cases a list's filters keep: a measure (cases; steps by timeliness; decisions; time to decide; time open; returns; draft outcomes; evidence opened before deciding; decided by an agent; sampled and disagreed; opened and closed over time) sliced by a field and split by another, with the median and the 90th percentile (50 and 90 unless chosen), the rows behind it, and a coverage line, counted over what the caller can read, as of a time.",
               "get-installation": "One installed app: its scopes with their purposes, its projects, a version waiting for approval, and, for an administrator, what uninstalling it would stop.",
               "get-meeting": "A meeting the caller reads with every case it is about: its time, attendees, capture state, the meeting settings in force, whether capture is available, and every consent event in order.",
               "get-member": "One member as list-members answers them, and to who manages members, what removing them would change: the open cases waiting on them, those that would then wait on no one, and the webhooks and chat accounts it turns off, with the sentence the removal confirms.",
@@ -24672,7 +24688,7 @@
               "get-page-revision": "One revision of a page in full, with what it changed from the revision before, block by block and word by word.",
               "get-policy": "One policy with the version in force on a day and every version it has had.",
               "get-process": "One process with its current version, that version's verification report, and what starting a case asks for: the intake form and the record's attributes.",
-              "get-process-health": "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions made after opening their evidence, decisions citing a page, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
+              "get-process-health": "How long each step of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions made after opening their evidence, decisions citing a page, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
               "get-process-version": "One process version.",
               "get-project": "One project, with its single audit watch, null when off.",
               "get-query-run": "A stored query run: who ran it, from where, the query and its instant, the access it was read under, the rows it counted, the numbers, and their hashes.",
@@ -24689,22 +24705,22 @@
               "link-context": "Brings an item from a connected app into a case by its link: the app is asked for it as the caller's connection reads it, and the case shows its title, author, time, and a link back.",
               "link-meeting": "Links a Microsoft Teams meeting to a case by its join link: the meeting's title, time, and who was invited come from Teams, the members among them its attendees, and its transcript is fetched from Teams once the meeting ends.",
               "list-actors": "The actors of the organization, the system included, or those with the ids given.",
-              "list-assignments": "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, whose (naming a person, or shared in a pool no one took), project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep.",
+              "list-assignments": "Assignments: mine, by case, by deadline group (overdue, due soon, or later), step name, whose (naming a person, or shared among the people asked, none of them assigned), project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which step names the other filters keep.",
               "list-attribute-definitions": "The attributes of an object, a process, or both together.",
               "list-attribute-uses": "What uses each attribute of an object or a process: the processes the caller sees whose current version names it, by the parts that do, the intake forms they see that set it, and how many uses in every project they cannot see, with the sentence archiving it would be refused with.",
               "list-audit-packages": "The audit packages asked for in a project, or for one case, oldest first, or newest first with direction desc.",
               "list-case-context": "Everything connected to a case from the apps people use, as the caller may read it: mail and chat threads, its meetings, and documents from a document source, each with its app, a link back, its author, when it happened, whether it was written outside the organization, and how it was linked.",
               "list-case-readers": "The active members who can read the case, by name: those a comment on it can mention.",
-              "list-cases": "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it.",
+              "list-cases": "The cases of a project, each with its title, its active stages, the steps someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it.",
               "list-chat-identities": "The caller's own chat accounts that approval cards reach, oldest first; whether this deployment draws approval cards in Teams or opens OfRecord as a tab there; and whether the caller's organization added OfRecord to a Slack workspace.",
-              "list-check-runs": "The check runs in a project, oldest first, or those of a case, a requirement, or a check, or those recorded by a time.",
-              "list-cited-by": "Everything that cites a Policy version, an Evidence version, a Decision, a requirement, or a block of a frozen page, newest first, each with the sentence that cites it; counted over what the caller may read.",
+              "list-check-runs": "The check runs in a project, oldest first, or those of a case, a step, or a check, or those recorded by a time.",
+              "list-cited-by": "Everything that cites a Policy version, an Evidence version, a Decision, a step, or a block of a frozen page, newest first, each with the sentence that cites it; counted over what the caller may read.",
               "list-comment-replies": "The replies to a comment, or those posted by a time, as they stood then.",
               "list-comment-versions": "Every body a comment has had, newest first, or those by a time.",
               "list-comments": "The top-level comments on a case or a record, or those posted by a time, as they stood then.",
               "list-connections": "The MCP and OAuth clients the caller connected in this organization and has not disconnected, most recently used first, as GitHub lists a person's authorized OAuth apps.",
-              "list-decisions": "The decisions on a project's cases that a filter keeps, newest first, each with its case, requirement, outcome, who decided and how, the evidence it named and opened, and the draft it came from, counted over what the caller can read, as of a time.",
-              "list-definition-summaries": "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the requirements citing it and the decisions made under it.",
+              "list-decisions": "The decisions on a project's cases that a filter keeps, newest first, each with its case, step, outcome, who decided and how, the evidence it named and opened, and the draft it came from, counted over what the caller can read, as of a time.",
+              "list-definition-summaries": "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the steps citing it and the decisions made under it.",
               "list-delegations": "Delegations: those the caller made or holds, and every one of a project where the caller manages assignments, in one project when named, in the order they were made.",
               "list-document-types": "The document types of the organization.",
               "list-document-versions": "Every version of a document.",
@@ -24717,7 +24733,7 @@
               "list-imports": "The imports of an object's records, newest first, as an import history lists them: drafts not discarded, those applied with what they did and until when they may be undone, and those undone.",
               "list-inbox": "The caller's inbox: their notices grouped one row per case, each notice with no case its own row, newest first unless asked otherwise.",
               "list-inbox-reminders": "The caller's automatic reminders the Inbox folds into one Reminders row, those since they last marked it Done (all of them when every one is Done), one per assignment, the soonest due first and those with no deadline last, at most 50: each with its assignment as My work lists it and where its ask stands now.",
-              "list-inbox-standings": "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a requirement: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
+              "list-inbox-standings": "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a step: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
               "list-installations": "The apps installed in the organization, newest first; uninstalled ones too when `include_uninstalled` is true.",
               "list-meetings": "A case's meetings the caller reads, upcoming first by start and then the past, newest first: each its time, title, transcript source, where a platform's transcript stands, and whether the caller may read a transcript of it.",
               "list-members": "The members of the organization.",
@@ -24737,9 +24753,9 @@
               "list-projects": "The projects the caller can see; archived ones only with include_archived.",
               "list-record-cases": "The cases about a record or holding it in a current value, in every project the caller can read, grouped by project and newest first, each as the project's case list shows it.",
               "list-records": "The records of an object with their current values, or their values as of a time, as they were made or by an attribute's value, a record with none last; with a filter, those it keeps; with q, those whose display name contains it, the name itself first, then names that start with it.",
-              "list-reference-targets": "What a writer on a case may cite, among what they may read: the Policy versions its process cites and the project's, the case's Evidence versions, Decisions, and requirements, and the blocks of its frozen pages, matching the words given.",
-              "list-requirements": "The case requirements a filter keeps, the open ones past due first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time.",
-              "list-returned": "The requirements the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
+              "list-reference-targets": "What a writer on a case may cite, among what they may read: the Policy versions its process cites and the project's, the case's Evidence versions, Decisions, and steps, and the blocks of its frozen pages, matching the words given.",
+              "list-requirements": "The case steps a filter keeps, the open overdue ones first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time.",
+              "list-returned": "The steps the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
               "list-role-grants": "The role grants in force, of one member or in one project (organization-wide grants included) when named.",
               "list-roles": "The roles of the organization and the permissions each grants.",
               "list-source-items": "The items a member may see in a document source.",
@@ -24767,16 +24783,16 @@
               "pin-view": "Pins a shared view of cases as the last tab of a process's page or a record's page, for everyone who reads it.",
               "ping-webhook": "Sends a `ping` event, signed like every other and naming only the webhook, so its owner can check the receiver, as GitHub sends one when a webhook is made.",
               "read-upload": "Reads your own upload once its bytes have arrived: records their hash and size and extracts their text, so the checks a new case's form runs can read it and start-case binds it without reading it again.",
-              "reassign": "Changes who is asked to act on a requirement, without touching decisions.",
+              "reassign": "Changes who is asked to act on a step, without touching decisions.",
               "reconfirm": "Affirms an earlier decision against the current evidence.",
               "redeliver-webhook": "Sends a delivery again now, with the same message id so a receiver can tell it apart from a new one, and a fresh timestamp and signature.",
-              "remind": "Reminds the people an open requirement waits on, with a notice now, recorded on the case.",
+              "remind": "Reminds the people an open step waits on, with a notice now, recorded on the case.",
               "remind-me": "Sets the caller's reminder about a case they read, replacing any they had: at that time a notice in their Inbox says they asked to be reminded about it.",
               "rename-favourite-folder": "Renames one of the caller's favourite folders: every favourite filed in it moves to the new name, joining a folder of that name if there is one.",
               "rename-form": "Renames a form.",
               "rename-policy": "Renames a policy.",
               "rename-process": "Renames a process.",
-              "replay-process": "Replays a process definition over the process's newest 50 closed cases the caller can read, each as of when it closed, and says which cases each requirement would also have applied to, no longer applied to, or asked other people on.",
+              "replay-process": "Replays a process definition over the process's newest 50 closed cases the caller can read, each as of when it closed, and says which cases each step would also have applied to, no longer applied to, or asked other people on.",
               "replay-query-run": "Replays a stored query run: reads its query again at its instant, as the caller with the access they hold now, keeps the replay as a new run naming the one it replays, and compares it with the stored run, which stays the proof: the rows counted then that the caller cannot read, those that no longer match, those that match now, and whether the numbers are the same.",
               "reset-view-preference": "Puts the caller's display of one list back to the view's default; a filter they last used stays until they clear it.",
               "resolve-comment": "Resolves a comment thread, or reopens it, on the thread's first comment, a deleted one included.",
@@ -24784,12 +24800,12 @@
               "restore-form": "Brings an archived form back, so a process can take it in again.",
               "restore-import": "Restores a discarded draft import to the object's list, as it was, by its importer alone (403 for anyone else).",
               "restore-page-revision": "Brings back an earlier revision's content as a new revision; nothing is removed from the history.",
-              "restore-policy": "Brings an archived policy back, so requirements can cite it again.",
+              "restore-policy": "Brings an archived policy back, so steps can cite it again.",
               "restore-process": "Brings an archived process back, so cases start under it again.",
               "restore-project": "Brings an archived project back.",
               "review-import": "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared.",
               "rotate-webhook-secret": "Makes a new signing secret, answered once.",
-              "run-checks": "Runs the checks on a form's draft values, on a case's requirement, or on a document version, and answers each run with its sentences.",
+              "run-checks": "Runs the checks on a form's draft values, on a case's step, or on a document version, and answers each run with its sentences.",
               "save-form-version": "Saves a new form version and makes it current; earlier versions stay.",
               "save-page-revision": "Saves a page as a new revision from the head it was edited from; who wrote which part is worked out by the server from that base.",
               "save-policy-version": "Saves a new policy version with the dates it is in force and makes it current; with `base_version_id`, refuses the save when another version was saved since.",
@@ -24806,9 +24822,9 @@
               "submit-form": "Records a response to the form's current version.",
               "subscribe-view": "Subscribes the caller to a view of cases they can read, as Linear's view notifications: from then on, each case that newly matches the view's filter, judged at the instant of the change that made it match, reaches their inbox while they can read it; with status_changes, so does each change of a matching case's state, ended as which or reopened.",
               "suggest-page-edit": "Suggests a change to a page someone else is writing: a Draft for its writer, who sends or discards it.",
-              "suggest-return-asks": "Answers what a return of a requirement may ask the requester to fix, each with its sentence, and suggests those the reason as drafted names.",
+              "suggest-return-asks": "Answers what a return of a step may ask the requester to fix, each with its sentence, and suggests those the reason as drafted names.",
               "take-page-writer": "Takes the page's one writer's place for ten minutes, or keeps it for the writer who holds it.",
-              "try-process": "Runs a process definition on a case of the process or on sample facts, as the engine would, and says for each requirement whether it applies and why, whom it asks now, and when it is due, with each milestone and the checks that would run.",
+              "try-process": "Runs a process definition on a case of the process or on sample facts, as the engine would, and says for each step whether it applies and why, whom it asks now, and when it is due, with each milestone and the checks that would run.",
               "undo-import": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again).",
               "undo-inbox-done": "Puts back the Done mark each group had before `mark-inbox-done`, as its answer gave it, so the group shows again.",
               "unfavourite-view": "Removes a view from the caller's favourites; the view stays.",
@@ -24860,9 +24876,6 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "hand_edits": [
-        "quality sweep engine E-5 (2026-10-31): a finding's code lists the open enum of finding codes, edited by hand at that one field, since --update would call it a break; every code counts from this version, as the field always served any of them"
-      ],
       "allowed_breaking": {
         "changes": [
           "request-property-max-properties-set",
@@ -24871,7 +24884,7 @@
         "reason": "; update-records' values and expected bounded at 1,000 names, as update-record's, in 2026-10-21, which is not released"
       },
       "date": "2026-10-31",
-      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted; records-lists part 4 rebased onto main 6e1ba34cb: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out; after the spot checks: an import's defaults_left_out and too_large, and apply-import's import-too-large; records-lists part 5: update-records, the records list's updated order, and search-records across every open project with its total; after review: update-records answers each record's previous values and changed keys; after the re-check: a refusal's refused_records; eow-c (final review): restore-draft; an import's undoing_at and undo_error, and project_id and undoing_at on its summary; a member's away_time_zone; eow-e (final review S15): restore-attribute"
+      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted; records-lists part 4 rebased onto main 6e1ba34cb: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out; after the spot checks: an import's defaults_left_out and too_large, and apply-import's import-too-large; records-lists part 5: update-records, the records list's updated order, and search-records across every open project with its total; after review: update-records answers each record's previous values and changed keys; after the re-check: a refusal's refused_records; eow-c (final review): restore-draft; an import's undoing_at and undo_error, and project_id and undoing_at on its summary; a member's away_time_zone; eow-e (final review S15): restore-attribute; eow-e re-check (minor 2): a case's checked_for"
     }
   },
   "openapi": "3.1.0",
@@ -25026,7 +25039,7 @@
     },
     "/api/v1/assignments": {
       "get": {
-        "description": "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, whose (naming a person, or shared in a pool no one took), project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
+        "description": "Assignments: mine, by case, by deadline group (overdue, due soon, or later), step name, whose (naming a person, or shared among the people asked, none of them assigned), project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which step names the other filters keep. Each says what its step asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may assign it to themselves, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
         "operationId": "list-assignments",
         "parameters": [
           {
@@ -25276,7 +25289,7 @@
     },
     "/api/v1/assignments/{assignment_id}": {
       "get": {
-        "description": "One assignment: what the requirement needs, the evidence added toward it, the checks a submission runs, who else must act, and the deadline.",
+        "description": "One assignment: what the step needs, the evidence added toward it, the checks a submission runs, who else must act, and the deadline.",
         "operationId": "get-assignment",
         "parameters": [
           {
@@ -26508,9 +26521,8 @@
         "tags": [
           "data"
         ],
-        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Archive the attribute. Its values stay readable.",
-        "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "attribute-in-use",
@@ -29923,7 +29935,7 @@
     },
     "/api/v1/cited-by": {
       "get": {
-        "description": "Everything that cites a Policy version, an Evidence version, a Decision, a requirement, or a block of a frozen page, newest first, each with the sentence that cites it; counted over what the caller may read.",
+        "description": "Everything that cites a Policy version, an Evidence version, a Decision, a step, or a block of a frozen page, newest first, each with the sentence that cites it; counted over what the caller may read.",
         "operationId": "list-cited-by",
         "parameters": [
           {
@@ -31908,7 +31920,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Starts connecting the caller's own account, read only, such as Microsoft 365: answers the provider's address the browser goes to, which returns to OfRecord to finish. OfRecord then searches as the caller when they ask, and keeps only what they attach to a case.",
+        "description": "Starts connecting the caller's own account, read only, such as Microsoft 365: answers the provider's address the browser goes to, which returns to OfRecord to finish. OfRecord then searches as the caller when they ask, and keeps only what they add to a case.",
         "operationId": "connect-context-account",
         "parameters": [
           {
@@ -32122,7 +32134,7 @@
     },
     "/api/v1/context/accounts/{provider}": {
       "delete": {
-        "description": "Disconnects the caller's own account and forgets its grant. What was attached stays on its cases.",
+        "description": "Disconnects the caller's own account and forgets its grant. What was added stays on its cases.",
         "operationId": "disconnect-context-account",
         "parameters": [
           {
@@ -33576,7 +33588,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Creates a document type that requirements can name; with `outside`, one an outside participant may send.",
+        "description": "Creates a document type that steps can name; with `outside`, one an outside participant may send.",
         "operationId": "create-document-type",
         "parameters": [
           {
@@ -43852,7 +43864,7 @@
     },
     "/api/v1/inbox/standings": {
       "get": {
-        "description": "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a requirement: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
+        "description": "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a step: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
         "operationId": "list-inbox-standings",
         "parameters": [
           {
@@ -46413,7 +46425,7 @@
     },
     "/api/v1/legal-holds/{legal_hold_id}/export": {
       "post": {
-        "description": "Exports everything a hold in force covers, private notes and unsent words included, as a ZIP with a manifest of each item's id and SHA-256. The export is recorded before anything is read.",
+        "description": "Exports everything a hold in force covers, private notes and text not yet sent included, as a ZIP with a manifest of each item's id and SHA-256. The export is recorded before anything is read.",
         "operationId": "export-held-material",
         "parameters": [
           {
@@ -54883,7 +54895,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Renames a policy. Its slug, which requirements cite it by, and its versions stay; decisions keep the versions they were made under.",
+        "description": "Renames a policy. Its slug, which steps cite it by, and its versions stay; decisions keep the versions they were made under.",
         "operationId": "rename-policy",
         "parameters": [
           {
@@ -55104,7 +55116,7 @@
     },
     "/api/v1/policies/{policy_id}/archive": {
       "post": {
-        "description": "Archives a policy, so no requirement can cite it; refused while a requirement of the current version of a process that is not archived does, naming each. Its versions and the decisions made under them stay readable.",
+        "description": "Archives a policy, so no step can cite it; refused while a step of the current version of a process that is not archived does, naming each. Its versions and the decisions made under them stay readable.",
         "operationId": "archive-policy",
         "parameters": [
           {
@@ -55297,7 +55309,7 @@
     },
     "/api/v1/policies/{policy_id}/restore": {
       "post": {
-        "description": "Brings an archived policy back, so requirements can cite it again.",
+        "description": "Brings an archived policy back, so steps can cite it again.",
         "operationId": "restore-policy",
         "parameters": [
           {
@@ -58147,7 +58159,7 @@
     },
     "/api/v1/projects/{project_id}/case-export": {
       "post": {
-        "description": "The cases list-cases answers for the same filters, search, instant, and order, or only those of case_ids among them, as CSV: each case's number, title, process, state, active stages, the open requirements with whom each waits on and when it is due, the soonest due day, whether it is overdue, when it started and last changed, and the Attribute columns asked for, a number as its numeral and a date as its day. Only cases and values the caller can read. Up to 2,000 rows it answers the file at once (delivery file); a longer list or selection, up to 100,000, becomes an export built in the background as the caller, as the list stands when it is built, whose export.ready audit event names that instant and the file's count (delivery background), which get-export and download-export serve them while they still read every project whose rows it holds, one at a time per person (export-in-progress); one not built within two hours is failed and they are told. Past 100,000 it is refused before anything is recorded (export-too-large), never cut short. Recorded in the audit log with the count, the filters, the columns, and how it was delivered. At most 10 a minute per person; more answer 503.",
+        "description": "The cases list-cases answers for the same filters, search, instant, and order, or only those of case_ids among them, as CSV: each case's number, title, process, state, active stages, the open steps with whom each waits on and when it is due, the soonest due day, whether it is overdue, when it started and last changed, and the Attribute columns asked for, a number as its numeral and a date as its day. Only cases and values the caller can read. Up to 2,000 rows it answers the file at once (delivery file); a longer list or selection, up to 100,000, becomes an export built in the background as the caller, as the list stands when it is built, whose export.ready audit event names that instant and the file's count (delivery background), which get-export and download-export serve them while they still read every project whose rows it holds, one at a time per person (export-in-progress); one not built within two hours is failed and they are told. Past 100,000 it is refused before anything is recorded (export-too-large), never cut short. Recorded in the audit log with the count, the filters, the columns, and how it was delivered. At most 10 a minute per person; more answer 503.",
         "operationId": "export-cases",
         "parameters": [
           {
@@ -59080,7 +59092,7 @@
     },
     "/api/v1/projects/{project_id}/cases": {
       "get": {
-        "description": "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. Delivery failed keeps the active cases where a notice did not reach its person and that is not yet sorted out. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
+        "description": "The cases of a project, each with its title, its active stages, the steps someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. Delivery failed keeps the active cases where a notice did not reach its person and that is not yet sorted out. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
         "operationId": "list-cases",
         "parameters": [
           {
@@ -60155,7 +60167,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}": {
       "get": {
-        "description": "One case with its evaluation: stages, requirements with status and what remains, milestones, open assignments, evidence, and decisions.",
+        "description": "One case with its `evaluation`: stages, steps with status and what remains, milestones, open assignments, evidence, and decisions.",
         "operationId": "get-case",
         "parameters": [
           {
@@ -60300,7 +60312,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/access-codes/{actor_id}": {
       "post": {
-        "description": "Sets the access code a person invited for a party enters before their emailed page shows a requirement that asks for one, replacing any earlier code and lifting a lock after too many wrong tries, and sends any ask of theirs that waited for it. By the person the case is for or whoever manages the project's assignments, under the case's lock. The code is never sent or answered.",
+        "description": "Sets the access code a person invited for a party enters before their emailed page shows a step that asks for one, replacing any earlier code and lifting a lock after too many wrong tries, and sends any ask of theirs that waited for it. By the person the case is for or whoever manages the project's assignments, under the case's lock. The code is never sent or answered.",
         "operationId": "set-access-code",
         "parameters": [
           {
@@ -60523,7 +60535,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/add-evidence": {
       "post": {
-        "description": "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Or adds a file uploaded through create-upload toward a requirement: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Answers the case and what changed.",
+        "description": "Adds a ready document version or a form response to the case as evidence, optionally toward a step in a role. Or adds a file uploaded through create-upload toward a step: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Answers the case and what changed.",
         "operationId": "add-evidence",
         "parameters": [
           {
@@ -60818,7 +60830,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/add-requirement": {
       "post": {
-        "description": "Adds a requirement to the case: a discretionary one by id, or an inline definition verified like a saved one.",
+        "description": "Adds a step to the case: a discretionary one by id, or an inline definition verified like a saved one.",
         "operationId": "add-requirement",
         "parameters": [
           {
@@ -62631,7 +62643,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/claim-assignment": {
       "post": {
-        "description": "Takes an open pool assignment under an any rule for the caller, with `release` gives back one the caller took, or with `aside` steps the caller aside so it asks only the others. Recorded as a reassignment.",
+        "description": "Assigns to the caller an open assignment shared among the people asked under an any rule, with `release` unassigns one the caller assigned themselves, or with `aside` steps the caller aside so it asks only the others. Recorded as a reassignment.",
         "operationId": "claim-assignment",
         "parameters": [
           {
@@ -63501,7 +63513,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/context/attach": {
       "post": {
-        "description": "Attaches a lead from search to a case: the provider is asked for it again as the caller, and it is kept as an item from its app, with its link, author, time, and whether it was written outside the organization, as the app has it now. Mail from the caller's own mailbox shows others its subject, sender, and time alone unless the caller shares it whole. Nothing on the case changes.",
+        "description": "Adds a lead from search to a case: the provider is asked for it again as the caller, and it is kept as an item from its app, with its link, author, time, and whether it was written outside the organization, as the app has it now. Mail from the caller's own mailbox shows others its subject, sender, and time alone unless the caller shares it whole. Nothing on the case changes.",
         "operationId": "attach-lead",
         "parameters": [
           {
@@ -63737,7 +63749,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/context/search": {
       "get": {
-        "description": "Searches for a case, as the caller: the apps they connected, such as their mail, Teams, SharePoint, and OneDrive, each as its own permissions let them, and OfRecord's own policies, decisions and their reasons, evidence text, closed cases, the transcripts the caller attended, items pulled in from other apps, and frozen pages, each by how well it matches. What it finds in other apps are leads, kept nowhere until the caller attaches one; it says what it searched and what it could not.",
+        "description": "Searches for a case, as the caller: the apps they connected, such as their mail, Teams, SharePoint, and OneDrive, each as its own permissions let them, and OfRecord's own policies, decisions and their reasons, evidence text, closed cases, the transcripts the caller attended, items pulled in from other apps, and frozen pages, each by how well it matches. What it finds in other apps are leads, kept nowhere until the caller adds one; it says what it searched and what it could not.",
         "operationId": "search-context",
         "parameters": [
           {
@@ -64348,7 +64360,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/decide": {
       "post": {
-        "description": "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them. An outcome that satisfies with a condition takes the condition's text (`condition_text`) and asks its owner to provide it.",
+        "description": "Records a decision on a step: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them. An outcome that satisfies with a condition takes the condition's text (`condition_text`) and asks its owner to provide it.",
         "operationId": "decide",
         "parameters": [
           {
@@ -65065,7 +65077,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/explain": {
       "get": {
-        "description": "Plain-language answers: what blocks completion, why each requirement applies, and why the caller may act.",
+        "description": "Plain-language answers: what blocks completion, why each step applies, and why the caller may act.",
         "operationId": "explain-case",
         "parameters": [
           {
@@ -66480,7 +66492,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/override-veto": {
       "post": {
-        "description": "Sets aside the veto on a requirement, with a reason; a person's act. The requirement then stands by its other decisions.",
+        "description": "Sets aside the veto on a step, with a reason; a person's act. The step then stands by its other decisions.",
         "operationId": "override-veto",
         "parameters": [
           {
@@ -67402,7 +67414,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/pages/{page_id}/freeze": {
       "post": {
-        "description": "Freezes a page's head revision into a Version of the page's Document, once every reference resolves and every quote equals what it cites; a refusal names each that does not. The Version names the revision chain by its hash. Add it to a requirement with add-evidence.",
+        "description": "Freezes a page's head revision into a Version of the page's Document, once every reference resolves and every quote equals what it cites; a refusal names each that does not. The Version names the revision chain by its hash. Add it to a step with add-evidence.",
         "operationId": "freeze-page",
         "parameters": [
           {
@@ -69354,7 +69366,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/reassign": {
       "post": {
-        "description": "Changes who is asked to act on a requirement, without touching decisions.",
+        "description": "Changes who is asked to act on a step, without touching decisions.",
         "operationId": "reassign",
         "parameters": [
           {
@@ -69854,7 +69866,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/reference-targets": {
       "get": {
-        "description": "What a writer on a case may cite, among what they may read: the Policy versions its process cites and the project's, the case's Evidence versions, Decisions, and requirements, and the blocks of its frozen pages, matching the words given.",
+        "description": "What a writer on a case may cite, among what they may read: the Policy versions its process cites and the project's, the case's Evidence versions, Decisions, and steps, and the blocks of its frozen pages, matching the words given.",
         "operationId": "list-reference-targets",
         "parameters": [
           {
@@ -70274,7 +70286,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/remind": {
       "post": {
-        "description": "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, each once a day for each requirement; it does not count against the scheduled reminders or change when they are sent. A pool is named by its role, never by its members, and the person reminding is never told or named. A dry run names whom it would remind.",
+        "description": "Reminds the people an open step waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, each once a day for each step; it does not count against the scheduled reminders or change when they are sent. People asked by a role are named by the role, never by its members, and the person reminding is never told or named. A dry run names whom it would remind.",
         "operationId": "remind",
         "parameters": [
           {
@@ -70726,7 +70738,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/remove-requirement": {
       "post": {
-        "description": "Removes a requirement from the case; a mandatory, strict, or vetoed requirement cannot be removed.",
+        "description": "Removes a step from the case; a mandatory, strict, or vetoed step cannot be removed.",
         "operationId": "remove-requirement",
         "parameters": [
           {
@@ -71195,7 +71207,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/reopen-requirement": {
       "post": {
-        "description": "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
+        "description": "Reopens a satisfied, waived, or vetoed step; its decisions are superseded.",
         "operationId": "reopen-requirement",
         "parameters": [
           {
@@ -71431,7 +71443,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/return-asks": {
       "post": {
-        "description": "Answers what a return of a requirement may ask the requester to fix, each with its sentence, and suggests those the reason as drafted names. Records the runs and changes nothing on a case.",
+        "description": "Answers what a return of a step may ask the requester to fix, each with its sentence, and suggests those the reason as drafted names. Records the runs and changes nothing on a case.",
         "operationId": "suggest-return-asks",
         "parameters": [
           {
@@ -72619,7 +72631,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/waive-requirement": {
       "post": {
-        "description": "Excuses a requirement by authority, with a reason; someone separation of duties keeps from deciding it cannot, unless an organization owner, which is audited.",
+        "description": "Excuses a step by authority, with a reason; someone separation of duties keeps from deciding it cannot, unless an organization owner, which is audited.",
         "operationId": "waive-requirement",
         "parameters": [
           {
@@ -72859,7 +72871,7 @@
     },
     "/api/v1/projects/{project_id}/check-runs": {
       "get": {
-        "description": "The check runs in a project, oldest first, or those of a case, a requirement, or a check, or those recorded by a time. A run on no case is listed only to the person who asked for it.",
+        "description": "The check runs in a project, oldest first, or those of a case, a step, or a check, or those recorded by a time. A run on no case is listed only to the person who asked for it.",
         "operationId": "list-check-runs",
         "parameters": [
           {
@@ -73062,7 +73074,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Runs the checks on a form's draft values, on a case's requirement, or on a document version, and answers each run with its sentences. Runs over inputs that have not changed are answered as stored. Records the runs and changes nothing on a case.",
+        "description": "Runs the checks on a form's draft values, on a case's step, or on a document version, and answers each run with its sentences. Runs over inputs that have not changed are answered as stored. Records the runs and changes nothing on a case.",
         "operationId": "run-checks",
         "parameters": [
           {
@@ -74006,7 +74018,7 @@
     },
     "/api/v1/projects/{project_id}/decisions": {
       "get": {
-        "description": "The decisions on a project's cases that a filter keeps, newest first, each with its case, requirement, outcome, who decided and how, the evidence it named and opened, and the draft it came from, counted over what the caller can read, as of a time.",
+        "description": "The decisions on a project's cases that a filter keeps, newest first, each with its case, step, outcome, who decided and how, the evidence it named and opened, and the draft it came from, counted over what the caller can read, as of a time.",
         "operationId": "list-decisions",
         "parameters": [
           {
@@ -74258,7 +74270,7 @@
     },
     "/api/v1/projects/{project_id}/definition-summaries": {
       "get": {
-        "description": "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the requirements citing it and the decisions made under it.",
+        "description": "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the steps citing it and the decisions made under it.",
         "operationId": "list-definition-summaries",
         "parameters": [
           {
@@ -74396,7 +74408,7 @@
     },
     "/api/v1/projects/{project_id}/delegations": {
       "post": {
-        "description": "Lets another member decide requirements of the kinds named for the delegator, in one project, from `starts_at` until `ends_at`. The delegate must read every case of the project and complete assignments there. It creates no assignment: the delegate's own list shows the delegator's open assignments, and the delegator is still asked.",
+        "description": "Lets another member decide steps of the kinds named for the delegator, in one project, from `starts_at` until `ends_at`. The delegate must read every case of the project and complete assignments there. It creates no assignment: the delegate's own list shows the delegator's open assignments, and the delegator is still asked.",
         "operationId": "delegate",
         "parameters": [
           {
@@ -75093,7 +75105,7 @@
     },
     "/api/v1/projects/{project_id}/insight": {
       "get": {
-        "description": "A reading of the cases a list's filters keep: a measure (cases; requirements by timeliness; decisions; time to decide; time open; returns; draft outcomes; evidence opened before deciding; decided by an agent; sampled and disagreed; opened and closed over time) sliced by a field and split by another, with the median and the 90th percentile (50 and 90 unless chosen), the rows behind it, and a coverage line, counted over what the caller can read, as of a time. Read by anyone but a person on OfRecord's pages, it is kept as a query run that can be replayed.",
+        "description": "A reading of the cases a list's filters keep: a measure (cases; steps by timeliness; decisions; time to decide; time open; returns; draft outcomes; evidence opened before deciding; decided by an agent; sampled and disagreed; opened and closed over time) sliced by a field and split by another, with the median and the 90th percentile (50 and 90 unless chosen), the rows behind it, and a coverage line, counted over what the caller can read, as of a time. Read by anyone but a person on OfRecord's pages, it is kept as a query run that can be replayed.",
         "operationId": "get-insight",
         "parameters": [
           {
@@ -79319,7 +79331,7 @@
     },
     "/api/v1/projects/{project_id}/process-try": {
       "post": {
-        "description": "Runs a process definition on a case of the process or on sample facts, as the engine would, and says for each requirement whether it applies and why, whom it asks now, and when it is due, with each milestone and the checks that would run. Nothing is saved, no check runs, and no one is told.",
+        "description": "Runs a process definition on a case of the process or on sample facts, as the engine would, and says for each step whether it applies and why, whom it asks now, and when it is due, with each milestone and the checks that would run. Nothing is saved, no check runs, and no one is told.",
         "operationId": "try-process",
         "parameters": [
           {
@@ -82081,7 +82093,7 @@
     },
     "/api/v1/projects/{project_id}/processes/{process_id}/health": {
       "get": {
-        "description": "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions made after opening their evidence, decisions citing a page, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
+        "description": "How long each step of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions made after opening their evidence, decisions citing a page, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
         "operationId": "get-process-health",
         "parameters": [
           {
@@ -83120,7 +83132,7 @@
     },
     "/api/v1/projects/{project_id}/processes/{process_id}/replay": {
       "post": {
-        "description": "Replays a process definition over the process's newest 50 closed cases the caller can read, each as of when it closed, and says which cases each requirement would also have applied to, no longer applied to, or asked other people on. Decisions made are not judged again, nothing is saved, no check runs, and no one is told.",
+        "description": "Replays a process definition over the process's newest 50 closed cases the caller can read, each as of when it closed, and says which cases each step would also have applied to, no longer applied to, or asked other people on. Decisions made are not judged again, nothing is saved, no check runs, and no one is told.",
         "operationId": "replay-process",
         "parameters": [
           {
@@ -86237,7 +86249,7 @@
     },
     "/api/v1/projects/{project_id}/requirements": {
       "get": {
-        "description": "The case requirements a filter keeps, the open ones past due first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time. Where a drill on requirements lands.",
+        "description": "The case steps a filter keeps, the open overdue ones first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time. Where a drill on steps lands.",
         "operationId": "list-requirements",
         "parameters": [
           {
@@ -89979,7 +89991,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Saves a view of the project's cases, or of an object's records: its filter, order, grouping, and columns, private or shared with the project. Sharing needs write access. A filter that names a stage, requirement, or milestone needs the view's process.",
+        "description": "Saves a view of the project's cases, or of an object's records: its filter, order, grouping, and columns, private or shared with the project. Sharing needs write access. A filter that names a stage, step, or milestone needs the view's process.",
         "operationId": "create-view",
         "parameters": [
           {
@@ -93787,7 +93799,7 @@
     },
     "/api/v1/returned": {
       "get": {
-        "description": "The requirements the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
+        "description": "The steps the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
         "operationId": "list-returned",
         "parameters": [
           {

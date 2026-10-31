@@ -2527,6 +2527,13 @@
               "null"
             ]
           },
+          "checked_for": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "decision_evidence_ids": {
             "items": {
               "type": "string"
@@ -2701,6 +2708,7 @@
           "requirement_check_notes",
           "return_asks_setting",
           "returned_asks",
+          "checked_for",
           "delivery_failures",
           "following",
           "access_codes"
@@ -4907,6 +4915,13 @@
               "null"
             ]
           },
+          "checked_for": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "decision_evidence_ids": {
             "items": {
               "type": "string"
@@ -5113,6 +5128,7 @@
           "requirement_check_notes",
           "return_asks_setting",
           "returned_asks",
+          "checked_for",
           "delivery_failures",
           "following",
           "access_codes",

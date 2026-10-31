@@ -23,7 +23,6 @@ import {
   closeAct,
   closedSearch,
   closeRequirement,
-  myAssignmentOptions,
   openAct,
   submitting,
 } from "@/lib/case";
@@ -652,12 +651,17 @@ function RequirementHeading({
 
 /**
  * What the reader's submission is checked for, from their open Assignment on the requirement, as
- * `get-assignment` says it, for a submission only (A); nothing when nothing checks it. The case's
- * route reads it with the case, so it never lands above the step's asks after them.
+ * the case's read says it (`checked_for`, as `get-assignment` does), for a submission only (A);
+ * nothing when nothing checks it. Read with the case, it never lands above the step's asks later.
  */
 function CheckedFor({ detail, requirementId }: { detail: CaseDetail; requirementId: string }) {
   const reader = useSession().actor.id;
-  const checkedFor = useQuery(myAssignmentOptions(detail, requirementId, reader)).data?.checked_for;
+  const mine =
+    submitting(detail).includes(requirementId) &&
+    detail.assignments.some(
+      (a) => a.requirement_id === requirementId && (a.assignee_actor_id ?? reader) === reader,
+    );
+  const checkedFor = mine ? detail.checked_for[requirementId] : undefined;
   return checkedFor ? <p className="text-sm text-pretty">{checkedFor}</p> : null;
 }
 

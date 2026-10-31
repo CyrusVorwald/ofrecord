@@ -345,6 +345,11 @@ export const CaseDetail = z
     /** By reopened Requirement id, the asks of the Return that reopened it, with their standing (A). */
     returned_asks: z.record(z.string(), ReturnedAsks),
     /**
+     * By submission Requirement id, what a submission is checked for, as `get-assignment`'s
+     * `checked_for` says it, so the step opens with it in one read (A); none as of an instant.
+     */
+    checked_for: since(z.record(z.string(), z.string()), "2026-10-21"),
+    /**
      * By the id of an acknowledgement a delivery failure raised, what the reader is told on it: the
      * engine's sentence of what happened and what they can do, the address the notice went to when
      * the reader is a Member, and the requirement whose notice failed when the reader may reassign

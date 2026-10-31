@@ -485,40 +485,28 @@ const mine = assignmentRow(1, {
   assignee_actor_id: people.ada.id,
   assignee_role: null,
 });
-const checking = storyCase({
-  assignments: [mine],
-  evaluation: {
-    waitingOnYou: ["documents"],
-    actions: [{ command: "add-evidence", requirementId: "documents" }],
-  },
-});
-/** The reader's submission opens with what it is checked for, as the Assignment's read says it. */
+const checking = {
+  ...storyCase({
+    assignments: [mine],
+    evaluation: {
+      waitingOnYou: ["documents"],
+      actions: [{ command: "add-evidence", requirementId: "documents" }],
+    },
+  }),
+  // Read with the case, so the step opens with it (re-check minor 2).
+  checked_for: { documents: "Sentinel what you submit is checked for." },
+};
+/** The reader's submission opens with what it is checked for, read with the case, at once. */
 export const CheckedFor: Story = {
   name: "Checked for",
   args: {
     detail: checking,
     requirement: requirementOf(checking, "documents", { status: "open" }),
   },
-  beforeEach: () =>
-    mockApi([
-      previews,
-      [
-        new RegExp(`GET .*/assignments/${mine.id}$`),
-        () =>
-          json(200, {
-            assignment: mine,
-            case: checking.case,
-            requirement: requirementOf(checking, "documents"),
-            evidence: [],
-            checks: [{ check_id: "vendor-on-quote", name: "Vendor on quote" }],
-            checked_for: "Sentinel what you submit is checked for.",
-            check_note: null,
-            returned_asks: null,
-          }),
-      ],
-    ]),
+  beforeEach: () => mockApi([previews]),
   play: async ({ canvas }) => {
-    const line = await canvas.findByText("Sentinel what you submit is checked for.");
+    // There at first paint: no read of its own lands after the page shows.
+    const line = canvas.getByText("Sentinel what you submit is checked for.");
     const explanation = canvas.getByText("Sentinel Quote explanation.");
     await expect(
       explanation.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,

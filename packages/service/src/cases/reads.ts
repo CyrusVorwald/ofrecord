@@ -30,8 +30,6 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
 import { caseChecks } from "../checks/case-checks.ts";
-import { checksCeilingInForce } from "../checks/ceiling.ts";
-import { checksOfType } from "../checks/sources.ts";
 import { decideNotes } from "../checks/views.ts";
 import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
@@ -64,6 +62,7 @@ import {
   DUE_SOON_HOURS,
   dueSoon,
   namedAssignment,
+  submissionChecks,
 } from "./detail.ts";
 import {
   asksAnyone,
@@ -1002,26 +1001,6 @@ async function requirementNames(ctx: OperationContext, input: AssignmentFilters)
          WHERE ${assignmentWhere(ctx, input, true)}) n ORDER BY n.name COLLATE "C"`,
   );
   return found.map((r) => r.name);
-}
-
-/**
- * The Checks a submission runs, the Requirement's own then each document type's it asks for, each
- * once; none for another kind of Requirement or while Checks are off.
- */
-async function submissionChecks(
-  ctx: OperationContext,
-  definition: ProcessDefinition,
-  requirement: { id: string; kind: string },
-) {
-  if (requirement.kind !== "submission") return [];
-  const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
-  if (ceiling === "off") return [];
-  const spec = definition.requirements.find((r) => r.id === requirement.id);
-  const checks = [
-    ...(spec?.checks ?? []),
-    ...(spec?.requires?.documents ?? []).flatMap((d) => checksOfType(definition, d.type)),
-  ];
-  return [...new Map(checks.map((c) => [c.id, { check_id: c.id, name: c.name }])).values()];
 }
 
 const getAssignment = implement(contracts.getAssignment, {
