@@ -111,7 +111,7 @@ export async function returnedAsks(
       decision_id: ret.id,
       by_requirement_id: ret.by_requirement_id,
       by_requirement_name: ret.by_requirement_name,
-      lead: returnedLead(you ? "You" : person, stood.length),
+      lead: returnedLead(person, you, stood.length),
       reason: ret.rationale,
       asks: stood,
       tally: resubmitted ? askTally(person, you, done, stood.length) : null,
@@ -166,7 +166,7 @@ export async function returnedTo(
     by,
     at: decision.at,
     reason: decision.rationale ?? null,
-    lead: asks.length ? returnedLead(by, asks.length) : null,
+    lead: asks.length ? returnedLead(by, false, asks.length) : null,
     asks,
   };
 }

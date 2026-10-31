@@ -14,7 +14,7 @@ export type AskSubject =
   /** A document entry by its role or its type's name; `bound` when a current file of it is added. */
   | { document: string; bound: boolean }
   /** An intake field by its label; `filled` when the Case holds a value for it. */
-  | { field: string; filled?: boolean };
+  | { field: string; filled: boolean };
 
 /**
  * "Replace the quote.", "Add the quote.", "Change Vendor.", or a Check's advice, else "Fix: {name}."
@@ -22,7 +22,7 @@ export type AskSubject =
  * again: Is the vendor new?", or "Answer: Is the vendor new?" while it is empty.
  */
 export function askText(subject: AskSubject): string {
-  if ("field" in subject) return fieldAsk(subject.field, subject.filled !== false);
+  if ("field" in subject) return fieldAsk(subject.field, subject.filled);
   if ("document" in subject)
     return `${subject.bound ? "Replace" : "Add"} the ${lower(subject.document)}.`;
   return subject.advice || `Fix: ${subject.check}.`;
@@ -40,8 +40,8 @@ export const ASKS_LINE = "Suggested from your reason. Add any the requester must
 export const ASKS_UNAVAILABLE = "Suggestions are not available. Pick what the requester must fix.";
 
 /** "Ada Approver sent this back and asked for 3 things."; "You" to the reviewer who returned it. */
-export const returnedLead = (person: string, n: number): string =>
-  `${person} sent this back and asked for ${count(n, "thing")}.`;
+export const returnedLead = (person: string, you: boolean, n: number): string =>
+  `${you ? "You" : person} sent this back and asked for ${count(n, "thing")}.`;
 
 const standings: Record<AskStanding, string> = {
   done: "Done",
