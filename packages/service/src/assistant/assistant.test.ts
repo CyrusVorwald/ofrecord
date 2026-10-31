@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { coverageSentence, emptyLedger, readSentence } from "@ofrecord/engine";
 import { PortError } from "@ofrecord/ports";
 import { memoryContextSearch } from "@ofrecord/ports/testing";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
@@ -181,9 +182,9 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(answer.work_log.map((s) => s.operation)).toEqual(
       expect.arrayContaining(["get-case", "get-case-history", "list-comments"]),
     );
-    expect(answer.work_log[0]?.sentence).toBe(`Read Case ${number}`);
+    expect(answer.work_log[0]?.sentence).toBe(readSentence({ kind: "case", caseNumber: number }));
     expect(answer.work_log.find((w) => w.operation === "list-comments")?.sentence).toBe(
-      `Read 1 comment on Case ${number}`,
+      readSentence({ kind: "comments", caseNumber: number, n: 1 }),
     );
     expect(answer.share).toEqual({ allowed: true, blocker: null });
     // Its documents are read by name; their text, outside text, waits until the turn opens one.
@@ -444,9 +445,11 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(
       history.reduce((n, m) => n + (m.role === "tool" ? 0 : m.text.length), 0),
     ).toBeLessThanOrEqual(20_000);
-    expect(sixth.turns[1].coverage?.sentence).toContain(
-      "It did not reread the first 4 turns of this conversation.",
+    // What the engine's coverage sentence adds for 4 turns left out, from literal ledgers.
+    const leftOut = coverageSentence({ ...emptyLedger(), leftOut: 4 }).slice(
+      coverageSentence(emptyLedger()).length,
     );
+    expect(sixth.turns[1].coverage?.sentence.endsWith(leftOut)).toBe(true);
   });
 
   it("reads each cited source's standing when the answer is shown: edited since, then gone", async () => {
@@ -552,7 +555,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     );
     const { turns } = await ask("requester", { text: `Which cases are from ${vendor}?` });
     expect(turns[1].work_log.find((w) => w.operation === "list-cases")?.sentence).toBe(
-      "Listed 1 case",
+      readSentence({ kind: "listed", n: 1 }),
     );
     // One source per case the query matched, the found case's among them.
     expect(shown).toEqual([expect.stringMatching(new RegExp(`^case:${found.id}@`))]);

@@ -1,7 +1,7 @@
 import { createPublicKey, randomBytes, verify } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { formatInstant } from "@ofrecord/engine";
+import { askText, formatInstant } from "@ofrecord/engine";
 import { readDer, tokenInfo } from "@ofrecord/ports";
 import {
   AuditBundle,
@@ -23,6 +23,7 @@ import type { z } from "zod";
 import { isServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { recordJobFailure } from "../jobs/record-failure.ts";
+import { ERROR_IN_AUDIT_LOG } from "../notifications/templates.ts";
 import { rows } from "../session/index.ts";
 import {
   type AuditScenario,
@@ -486,7 +487,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     const [notice] = (await h.mailTo("approver")).filter((m) =>
       m.text.includes(`generate the audit package for Case ${s.caseNumber}`),
     );
-    expect(notice?.text).toContain("An administrator can read the error in the audit log.");
+    expect(notice?.text).toContain(ERROR_IN_AUDIT_LOG);
     const requirementsAfter = await h.sql("admin", (tx) =>
       rows<{ id: string }>(
         tx,
@@ -1167,7 +1168,10 @@ describe.skipIf(!hasDatabase())("audit packages of a case with check runs", () =
       compared: null,
     });
     const ret = c?.decisions.find((d) => d.outcome === "Return");
-    expect(ret?.asks?.map((a) => a.text)).toEqual(["Replace the quote.", "Say who signs."]);
+    expect(ret?.asks?.map((a) => a.text)).toEqual([
+      askText({ document: "Quote", bound: true }),
+      "Say who signs.",
+    ]);
     expect(Object.keys(c?.returned_asks ?? {})).toEqual(["documents"]);
     const html = h.ports.staticPdf.lastHtml ?? "";
     // The headings and the stored-results notice are html.test.ts's to pin.

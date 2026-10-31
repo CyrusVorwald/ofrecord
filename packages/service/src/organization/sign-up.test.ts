@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { SignUpForm } from "@ofrecord/schemas/sign-up";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows, withSession } from "../session/index.ts";
@@ -201,29 +202,22 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
 
   it("answers every problem of the form at once, and makes nothing", async () => {
     const claims = identity();
-    expect(
-      await signUp(claims, {
-        organization_name: "",
-        organization_slug: "1x",
-        display_name: " ",
-        time_zone: "America/New_York",
-      }),
-    ).toEqual({
+    const form = {
+      organization_name: "",
+      organization_slug: "1x",
+      display_name: " ",
+      time_zone: "America/New_York",
+    };
+    // Each beside its field, in the shared form's own words, which its test pins.
+    const owner = (SignUpForm.safeParse(form).error?.issues ?? []).map((i) => i.message);
+    expect(await signUp(claims, form)).toEqual({
       issues: [
-        {
-          path: ["organization_name"],
-          message: "Enter a name for the organization.",
-          code: "invalid_value",
-        },
-        {
-          path: ["organization_slug"],
-          message:
-            "An address is 3 to 40 lowercase letters, digits, and dashes, opening with a letter.",
-          code: "invalid_value",
-        },
-        { path: ["display_name"], message: "Enter a name for yourself.", code: "invalid_value" },
+        { path: ["organization_name"], message: owner[0], code: "invalid_value" },
+        { path: ["organization_slug"], message: owner[1], code: "invalid_value" },
+        { path: ["display_name"], message: owner[2], code: "invalid_value" },
       ],
     });
+    expect(owner).toHaveLength(3);
     expect(await h.service.signUp.organizationsOf(claims)).toEqual([]);
   });
 

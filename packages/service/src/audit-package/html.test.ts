@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { type HistorySentenceEntry, historySentence, overrideSentence } from "@ofrecord/engine";
 import { htmlText } from "@ofrecord/ports/testing";
 import { AuditBundle } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
@@ -562,7 +563,30 @@ describe("the package HTML", () => {
   it("leaves no id unnamed", () => {
     expect(unresolvedIds(bundle)).toEqual([]);
     expect(unresolvedIds({ ...bundle, actors: [] })).toContain(SAM);
-    expect(timelineSentences(bundle).get(H1)?.sentence).toBe("Ana Ruiz started the case.");
+    // The engine's sentence, from literal facts: Ana Ruiz started it on the web.
+    const started = historySentence(
+      {
+        command: "start_case",
+        actor_id: ANA,
+        on_behalf_of_actor_id: null,
+        channel: "web",
+        reason: null,
+        decision_id: null,
+        requirement_id: null,
+        detail: { changes: [] },
+      } as unknown as HistorySentenceEntry,
+      {
+        actors: { [ANA]: "Ana Ruiz" },
+        requirements: {},
+        milestones: {},
+        attributes: {},
+        outcomes: {},
+        evidence: {},
+        values: {},
+        processVersions: {},
+      },
+    );
+    expect(timelineSentences(bundle).get(H1)?.sentence).toBe(started);
   });
 
   it("prints the automated checks before integrity: each run as stored, the submits, and the returns", () => {
@@ -706,9 +730,17 @@ describe("the package HTML", () => {
       "Not shown: this run was in the sample and no person had decided by 9 May 2026, 12:00:00 UTC.",
     );
     expect(shown).toContain("Sam Lee waived Budget <review> & sign-off");
-    expect(shown).toContain(
-      "Sam Lee submitted despite this concern. Reason: Other. Trades as Acme",
-    );
+    const [overridden] = overrideSentence({
+      name: "Vendor <named>",
+      settingInForce: "require",
+      result: "concern",
+      unavailableReason: null,
+      confidence: 0.8,
+      steering: false,
+      cut: false,
+      override: { person: "Sam Lee", reasonKind: "other", reason: "Trades as Acme" },
+    });
+    expect(shown).toContain(overridden);
     expect(shown).toContain("Check runs\nVendor <named> at 2 May 2026, 14:00 UTC");
     expect(shown).toContain("Submissions\n");
     // The origin stands apart from the ask's sentence.

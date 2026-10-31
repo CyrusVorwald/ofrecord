@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { NOTHING_RECORDED } from "@ofrecord/engine";
 import type { CompletionInput, ContextCandidate, ContextSourcePort } from "@ofrecord/ports";
 import { PortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
@@ -231,7 +232,7 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       "What each open requirement needs",
       "Budget review needs a second quote.",
       "What conflicts",
-      "Nothing recorded.",
+      NOTHING_RECORDED,
       "What was said or decided",
       'The finance lead starts 31 March 2027 ("end of next quarter").',
     ]);
@@ -510,16 +511,16 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     });
     expect(texts(minutes.draft?.content.content ?? []).filter((t) => t !== " ")).toEqual([
       "Attendees",
-      "Nothing recorded.",
+      NOTHING_RECORDED,
       "Discussed",
       "The finance lead's start.",
       "Decided",
-      "Nothing recorded.",
+      NOTHING_RECORDED,
       "Actions",
-      "Nothing recorded.",
+      NOTHING_RECORDED,
       // The reader's own heading from their notes, a section of their minutes' draft too.
       "Vendor timing",
-      "Nothing recorded.",
+      NOTHING_RECORDED,
     ]);
     // Its Draft page reads the minutes as the page they make: the content a page field, no ids.
     const review = await h.run<{ fields: { field: string; kind: string; label: string }[] }>(

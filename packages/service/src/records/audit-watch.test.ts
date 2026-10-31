@@ -1,4 +1,11 @@
-import { canonical } from "@ofrecord/engine";
+import {
+  automaticStart,
+  canonical,
+  jobFailure,
+  refusals,
+  slugLacked,
+  yearNotStarted,
+} from "@ofrecord/engine";
 import { type AuditFiling, isUei, PortError } from "@ofrecord/ports";
 import type { CaseDetail, HistoryEntryPublic, ProcessDefinition } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
@@ -157,7 +164,7 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
     await fails(
       watch({ process_id: purchase.processId, starts_cases: false }),
       "attribute-missing",
-      "Purchase request needs an attribute with the slug party.",
+      slugLacked("Purchase request", "party"),
     );
     expect(
       (await h.run<{ audit_watch: unknown }>("get-project", "admin", { project_id: projectId }))
@@ -442,7 +449,6 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
     await fails(
       watch({ process_id: enabled.process.id, starts_cases: true }, other.id),
       "intake-check-required",
-      "Only a person can start a case of this process, since its intake form has a check set to require.",
     );
     await watch({ process_id: enabled.process.id, starts_cases: false }, other.id);
     const id = await party("Cedar Ridge Clinic", "DEMO0000CR01");
@@ -498,7 +504,7 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
       { party_id: failing, actor_id: h.people.admin.id, project_id: projectId },
     ]);
     expect((await h.mailTo("admin")).map((m) => m.text.split("\n")[0])).toContain(
-      "OfRecord could not read the FAC for Juniper Tenants Union after 3 tries.",
+      jobFailure.sentence("read the FAC for Juniper Tenants Union", 3),
     );
     delete answers.DEMO0000JT01;
   });
@@ -549,7 +555,7 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
     }
     expect((await sweepTold()).slice(before)).toEqual([
       {
-        said: "Audit year needs an attribute with the slug fac_report_id.",
+        said: slugLacked("Audit year", "fac_report_id"),
         actor_id: h.people.admin.id,
       },
     ]);
@@ -676,11 +682,7 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
         .id;
       yearProcess = (await h.enable("single-audit-follow-up", yearsAt)).process.id;
       await h.grantRole("reviewer", "Grants manager", yearsAt);
-      await fails(
-        startsWatch(true),
-        "attribute-missing",
-        "Subaward needs an attribute with the slug party.",
-      );
+      await fails(startsWatch(true), "attribute-missing", slugLacked("Subaward", "party"));
       await h.enable("subaward-monitoring", yearsAt);
       const objects = await h.run<{ items: { id: string; slug: string }[] }>(
         "list-objects",
@@ -727,9 +729,13 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
         project_id: yearsAt,
         case_id: c.case.id,
       });
-      expect(history.items[0]?.sentence).toBe("System started the case.");
+      // The System started it; the sentence that says so is the engine's, pinned by its own test.
+      expect(history.items[0]).toMatchObject({
+        command: "start_case",
+        actor_id: h.organization.systemActorId,
+      });
       const heading = await h.sql("admin", (tx) => readCaseHeading(tx, c.case.id));
-      expect(heading.started).toBe("Started automatically on 1 July 2027.");
+      expect(heading.started).toBe(automaticStart(new Date("2027-07-01T12:00:00Z")));
       // No filing and no Federal expenditures: a single audit is expected and its clock runs (R5).
       expect(c.evaluation.requirements.find((r) => r.id === "audit-obtained")).toMatchObject({
         status: "open",
@@ -795,8 +801,7 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
       await nextSweep();
       await nextSweep();
       expect(await yearsOf(id)).toHaveLength(1);
-      const said =
-        "No subaward of Ferncliff Housing Alliance in this project covers the year ending 30 June 2027, so its audit year was not started.";
+      const said = yearNotStarted("Ferncliff Housing Alliance", new Date("2027-06-30T00:00:00Z"));
       const told = await h.sql("admin", (tx) =>
         rows<{ actor_id: string }>(
           tx,
@@ -861,8 +866,11 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
         value: "2026-06-30-DEMO-0000417",
         channel: "fac",
       });
-      const said =
-        "The audit year of Ferncliff Housing Alliance ending 30 June 2027 was not started: Only a person can start a case of this process, since its intake form has a check set to require.";
+      const said = yearNotStarted(
+        "Ferncliff Housing Alliance",
+        new Date("2027-06-30T00:00:00Z"),
+        refusals.intakeCheckRequired().message,
+      );
       expect(
         await count(
           sql`SELECT count(*)::int AS n FROM notifications WHERE detail->>'said' = ${said}`,

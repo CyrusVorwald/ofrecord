@@ -1,3 +1,4 @@
+import { noticeLead, refusals } from "@ofrecord/engine";
 import {
   singleAuditFollowUp,
   subawardMonitoring,
@@ -17,6 +18,10 @@ import { addByEmail, emailFile, subawardIntake, submitReports } from "../testing
 import type { Template } from "./index.ts";
 import { auditYearSlugs, singleAuditFollowUpTemplate } from "./single-audit-follow-up.ts";
 import { subawardMonitoringTemplate } from "./subaward-monitoring.ts";
+
+/** The first line of a notice of an Assignment an escalation opened, as the engine words it. */
+const escalatedLead = (requirement: string) =>
+  noticeLead("assigned", { requirement, caseNumber: 1, escalated: true })[0] as string;
 
 /**
  * The subrecipient monitoring templates (docs/subrecipient-monitoring-plan.md, T3 and the
@@ -281,7 +286,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
         reason: "Known to us.",
       }),
       "mandatory",
-      "Exclusion check is strict and cannot be waived.",
+      refusals.mandatory("Exclusion check", "strict", "waived").message,
     );
     await bind(c.id, "exclusion", "sam-exclusion-record");
     await h.decide("reviewer", c.id, "exclusion", "Excluded", {
@@ -302,7 +307,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     await fails(
       add("requester"),
       "not-permitted",
-      "Riley Requester does not have permission to add Specific conditions.",
+      refusals.permission("Riley Requester", "add Specific conditions").message,
     );
     await add("reviewer");
     await bind(c.id, "specific-conditions", "notice-of-specific-conditions");
@@ -338,7 +343,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       [h.people.reviewer.id],
     );
     expect((await h.mailTo("reviewer")).map((m) => m.text.split("\n")[0])).toContain(
-      "Send monthly financial reports is overdue and was escalated to you.",
+      escalatedLead("Send monthly financial reports"),
     );
     h.clock.set(decided);
   });
@@ -467,7 +472,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     expect((await requirement(c.id, "q1-reports"))?.waitingOn).toEqual([h.people.reviewer.id]);
     // His notice says why it came to him.
     const escalated = (await h.mailTo("reviewer")).find((m) =>
-      m.text.startsWith("Quarter 1 reports is overdue and was escalated to you."),
+      m.text.startsWith(escalatedLead("Quarter 1 reports")),
     );
     expect(escalated?.text).toContain("No one at Marrow Hill Senior Services is invited.");
     await bind(c.id, "q1-reports", "financial-report");
@@ -521,7 +526,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     const leads = async () =>
       (await h.mailTo("approver"))
         .map((m) => m.text.split("\n")[0])
-        .filter((l) => l === "Single audit obtained is overdue and was escalated to you.");
+        .filter((l) => l === escalatedLead("Single audit obtained"));
     const told = (await leads()).length;
     // Due at midnight UTC after 31 March 2027: no notice 29 days on, one after 30.
     const after = async (ms: number) => {

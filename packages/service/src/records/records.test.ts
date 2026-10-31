@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { refusals } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
@@ -13,6 +14,15 @@ import {
   type Person,
   untilWaiting,
 } from "../testing/harness.ts";
+
+/**
+ * Where an invalid request's issues are, by path: their words are the shared value checks', which
+ * pin them in their own test.
+ */
+const issuePaths = (e: unknown) =>
+  isServiceError(e, "invalid")
+    ? (e.details.issues as { path: string[] }[]).map((i) => i.path.join("."))
+    : [];
 
 describe.skipIf(!hasDatabase())("data operations", () => {
   let h: Harness;
@@ -252,17 +262,19 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     ).rejects.toSatisfy(
       (e) =>
         isServiceError(e, "invalid") &&
-        e.message === "This request has a field OfRecord does not accept: project_id.",
+        (e.details.issues as { path: string[]; code: string }[]).some(
+          (i) => i.code === "unknown_field" && i.path.join(".") === "project_id",
+        ),
     );
   });
 
   it("refuses values of the wrong type, a missing required value, and a duplicate unique value", async () => {
     await expect(
       h.run("create-record", "requester", { object_id: objectId, values: { amount: 5 } }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && /Amount needs/.test(e.message));
+    ).rejects.toSatisfy((e) => issuePaths(e).join() === "values.amount");
     await expect(
       h.run("create-record", "requester", { object_id: objectId, values: {} }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && /required/.test(e.message));
+    ).rejects.toSatisfy((e) => issuePaths(e).join() === "values.amount");
     // Every problem at once, each at its value: those refused, then those missing.
     const every = h.run("create-record", "requester", {
       object_id: objectId,
@@ -271,11 +283,9 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     await expect(every).rejects.toSatisfy(
       (e) => isServiceError(e, "invalid") && e.message === "3 fields need changes.",
     );
-    await expect(every).rejects.toHaveProperty("details.issues", [
-      { path: ["values", "tier"], message: "Tier must be one of its options." },
-      { path: ["values", "tags"], message: "Tags takes a list of values." },
-      { path: ["values", "amount"], message: "Amount is required." },
-    ]);
+    await expect(every).rejects.toSatisfy(
+      (e) => issuePaths(e).join() === "values.tier,values.tags,values.amount",
+    );
     await expect(
       h.run("create-record", "requester", {
         object_id: objectId,
@@ -301,7 +311,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         object_id: objectId,
         values: { amount: { amount: "1", currency: "USD" } },
       }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid") && /archived/.test(e.message));
+    ).rejects.toSatisfy((e) => issuePaths(e).join() === "values.amount");
   });
 
   it("never stores blank text or an empty list as a required value", async () => {
@@ -328,11 +338,9 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       object_id: object.id,
       values: { name: "  ", areas: [] },
     });
-    await expect(blank).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
-    await expect(blank).rejects.toHaveProperty("details.issues", [
-      { path: ["values", "name"], message: "Name is required." },
-      { path: ["values", "areas"], message: "Areas is required." },
-    ]);
+    await expect(blank).rejects.toSatisfy(
+      (e) => issuePaths(e).join() === "values.name,values.areas",
+    );
     const record = await h.run<{ id: string }>("create-record", "requester", {
       object_id: object.id,
       values: { name: "North", areas: ["a"] },
@@ -342,7 +350,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         await issues(
           h.run("update-record", "requester", { record_id: record.id, values: { name } }),
         ),
-      ).toEqual(["values.name: Name is required."]);
+      ).toEqual([expect.stringMatching(/^values\.name: /)]);
     // A required value left out of a change is no problem.
     await h.run("update-record", "requester", { record_id: record.id, values: { areas: ["b"] } });
     await h.run("create-attribute", "admin", {
@@ -367,8 +375,8 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         }),
       ),
     ).toEqual([
-      "values.nothing: There is no attribute named nothing.",
-      "values.old: Old is archived.",
+      expect.stringMatching(/^values\.nothing: /),
+      expect.stringMatching(/^values\.old: /),
     ]);
   });
 
@@ -431,7 +439,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     ).toEqual(["slug: Another object in the organization has the slug party."]);
     expect(
       await issues(h.run("create-object", "admin", { name: " ", plural_name: "", slug: "blank" })),
-    ).toEqual(["name: Enter a name.", "plural_name: Enter a plural name."]);
+    ).toEqual([expect.stringMatching(/^name: /), expect.stringMatching(/^plural_name: /)]);
   });
 
   it("checks an attribute's configuration and default by its type, and never removes an option", async () => {
@@ -478,7 +486,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       return issues(h.run("update-attribute", "admin", { attribute_id: made.id, ...change }));
     };
     expect(await fixed("currency", { currency: "USD" }, { config: { currency: "usd" } })).toEqual([
-      "config.currency: A currency is three capital letters, such as USD.",
+      expect.stringMatching(/^config\.currency: /),
       "config.currency: Set when the attribute is made.",
     ]);
     expect(
@@ -574,11 +582,13 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     const inUse = await failure(
       h.run("archive-attribute", "admin", { attribute_id: id("amount") }),
     );
-    expect(inUse.details.refusal).toEqual({
-      code: "attribute-in-use",
-      message:
-        "Purchase request uses Amount in Legal review. The form Purchase request sets Amount. Remove it there to archive Amount.",
-    });
+    expect(inUse.details.refusal).toEqual(
+      refusals.attributeInUse(
+        "Amount",
+        [{ process: "Purchase request", parts: ["Legal review"] }],
+        ["Purchase request"],
+      ),
+    );
     const add = (fields: Record<string, unknown>) =>
       h.run<{ id: string }>("create-attribute", "admin", { type: "checkbox", ...fields });
     await add({ process_id: purchase.processId, name: "Rush", slug: "rush" });
@@ -741,9 +751,9 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         }),
       ),
     ).toEqual([
-      "values.name: Name is required.",
-      "values.budget: Budget needs a three-letter currency code.",
-      "values.tier: Tier must be one of its options.",
+      expect.stringMatching(/^values\.name: /),
+      expect.stringMatching(/^values\.budget: /),
+      expect.stringMatching(/^values\.tier: /),
     ]);
     const clash = await failure(
       h.run("update-record", "requester", { record_id: south.id, values: { code: "N-1" } }),
@@ -847,7 +857,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       const error = await failure(h.run(operation, "admin", input));
       expect([operation, (error.details.refusal as { message: string }).message]).toEqual([
         operation,
-        "Shut data is archived, so its cases can be read but nothing starts or changes in it.",
+        refusals.projectArchived("Shut data").message,
       ]);
     } // A definition of the organization belongs to no project, so none refuses it.
     const scratch = await h.run<{ id: string }>("create-object", "admin", {
