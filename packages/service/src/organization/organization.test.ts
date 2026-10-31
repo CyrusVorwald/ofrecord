@@ -129,6 +129,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "list-participants",
         "list-project-counts",
         "list-returned",
+        "list-thread-resolutions",
         "list-version-drafts",
         "list-work-signals",
         "map-import",
