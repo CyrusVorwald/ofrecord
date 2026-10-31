@@ -83,7 +83,7 @@ export const DiscretionaryAndNew: Story = {
 
     await userEvent.selectOptions(which, "A new step");
     await expect(screen.getByRole("textbox", { name: "Name" })).toBeVisible();
-    await expect(screen.getByRole("combobox", { name: "Kind" })).toHaveValue("review");
+    await expect(screen.getByRole("radio", { name: "Review" })).toBeChecked();
     await expect(
       [
         ...(screen.getByRole("combobox", { name: "Who is asked" }) as HTMLSelectElement).options,
@@ -102,10 +102,7 @@ export const NewOnly: Story = {
   play: async ({ userEvent }) => {
     await expect(screen.queryByRole("combobox", { name: "Step" })).toBeNull();
     await userEvent.type(screen.getByRole("textbox", { name: "Name" }), " Reviewed ");
-    await userEvent.selectOptions(
-      screen.getByRole("combobox", { name: "Kind" }),
-      "Acknowledgement",
-    );
+    await userEvent.click(screen.getByRole("radio", { name: "Acknowledgement" }));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Who is asked" }), "Legal");
     await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
     await userEvent.hover(screen.getByRole("button", { name: "Add step" }));

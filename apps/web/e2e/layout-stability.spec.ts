@@ -666,16 +666,13 @@ test("adding a requirement meets its press budget", async ({ page, adminAtReview
     await page.getByRole("menuitem", { name: "Add step" }).click();
     const dialog = page.getByRole("dialog", { name: "Add step" });
     await dialog.getByRole("textbox", { name: "Name" }).fill(`Insurance check ${marker()}`);
-    // A native select, as a person uses it: a press to open it, then one to choose, which
-    // selectOption makes without a press, so it is added below.
-    for (const [name, option] of [
-      ["Kind", "Acknowledgement"],
-      ["Who is asked", "Legal"],
-    ] as const) {
-      const select = dialog.getByRole("combobox", { name });
-      await select.click();
-      await select.selectOption(option);
-    }
+    // Kind is one press among its four (final review S13). Who is asked is a native select, as a
+    // person uses it: a press to open it, then one to choose, which selectOption makes without a
+    // press, so it is added below.
+    await dialog.getByRole("radio", { name: "Acknowledgement" }).click();
+    const role = dialog.getByRole("combobox", { name: "Who is asked" });
+    await role.click();
+    await role.selectOption("Legal");
     await dialog.getByRole("textbox", { name: "Reason" }).fill("The insurer asks for it");
     const act = dialog.getByRole("button", { name: "Add step" });
     await act.hover();
@@ -683,7 +680,7 @@ test("adding a requirement meets its press budget", async ({ page, adminAtReview
     await act.click();
     await expect(dialog).toHaveCount(0);
   });
-  const total = counted.total + 2;
+  const total = counted.total + 1;
   if (process.env.OFRECORD_MEASURE) console.log(`presses add a requirement, by pointer ${total}`);
   expect(total).toBeLessThanOrEqual(budgets.presses["add a requirement, by pointer"] ?? 0);
 });

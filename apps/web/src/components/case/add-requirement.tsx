@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { problemAt, Select, selectOptions, TextField } from "@/components/fields";
+import { RadioChoice } from "@/components/radio-choice";
 import { ApiError } from "@/lib/api";
 import { useAnswer } from "@/lib/form-answer";
 import { kindLabels, kinds } from "@/lib/format";
@@ -134,15 +135,30 @@ function AddRequirementForm({
               </form.Field>
               <form.Field name="kind">
                 {(field) => (
-                  <Select
-                    id={`${id}-kind`}
-                    label="Kind"
-                    problem={problems.kind}
-                    value={field.state.value}
-                    onChange={(value) => field.handleChange(value as Requirement["kind"])}
+                  // Four kinds, each one press, where a list of them took two (final review S13).
+                  <fieldset
+                    aria-describedby={problems.kind ? `${id}-kind-problem` : undefined}
+                    className="flex flex-col gap-1"
                   >
-                    {selectOptions(kinds.map((k) => [k, kindLabels[k]]))}
-                  </Select>
+                    <legend className="mb-1 text-sm font-medium">Kind</legend>
+                    <div className="flex flex-wrap gap-x-4">
+                      {kinds.map((k) => (
+                        <RadioChoice
+                          key={k}
+                          id={`${id}-kind-${k}`}
+                          name={`${id}-kind`}
+                          label={kindLabels[k]}
+                          checked={field.state.value === k}
+                          onChange={() => field.handleChange(k)}
+                        />
+                      ))}
+                    </div>
+                    {problems.kind && (
+                      <p id={`${id}-kind-problem`} className="text-sm text-destructive">
+                        {problems.kind}
+                      </p>
+                    )}
+                  </fieldset>
                 )}
               </form.Field>
               <form.Field name="role">

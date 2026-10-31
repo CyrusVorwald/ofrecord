@@ -123,7 +123,7 @@ test("the admin reassigns, waives, reopens, adds, removes, and closes on a case"
     const add = page.getByRole("dialog", { name: "Add step" });
     await expect(add.getByRole("textbox", { name: "Name" })).toBeFocused();
     await add.getByRole("textbox", { name: "Name" }).fill(name);
-    await add.getByRole("combobox", { name: "Kind" }).selectOption("Acknowledgement");
+    await add.getByRole("radio", { name: "Acknowledgement" }).check();
     await add.getByRole("combobox", { name: "Who is asked" }).selectOption("Legal");
     const addButton = await confirmWith(
       add,
