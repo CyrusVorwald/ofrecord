@@ -34,19 +34,33 @@ export const isDateLiteral = (value: unknown): value is { date: string } =>
   value !== null && typeof value === "object" && "date" in value;
 
 /** The last day of the month `month` months into `year`, by its number. */
-const lastOf = (year: number, month: number): number =>
-  new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+export const lastOf = (year: number, month: number): number =>
+  (Date.UTC(year, month + 1, 1) - Date.UTC(year, month, 1)) / DAY_MS;
 
 /**
  * `day` plus `months`, clamped to the month's last day, then plus `days`. With `monthEnd`, a day
  * that ends its month lands on the last day of the month it reaches, as Oracle's ADD_MONTHS does.
  */
-export function addCalendar(day: Date, months: number, days: number, monthEnd = false): Date {
-  const year = day.getUTCFullYear();
-  const month = day.getUTCMonth() + months;
-  const last = lastOf(year, month);
-  const ends = monthEnd && day.getUTCDate() === lastOf(year, day.getUTCMonth());
-  return new Date(Date.UTC(year, month, (ends ? last : Math.min(day.getUTCDate(), last)) + days));
+export const addCalendar = (day: Date, months: number, days: number, monthEnd = false): Date =>
+  new Date(
+    calendarSum(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), months, days, monthEnd),
+  );
+
+/**
+ * `addCalendar` from the day `date` of the month `month` months into `year`, as milliseconds at
+ * midnight UTC: what a sweep over many days reads without making a Date for each.
+ */
+export function calendarSum(
+  year: number,
+  month: number,
+  date: number,
+  months: number,
+  days: number,
+  monthEnd = false,
+): number {
+  const last = lastOf(year, month + months);
+  const ends = monthEnd && date === lastOf(year, month);
+  return Date.UTC(year, month + months, (ends ? last : Math.min(date, last)) + days);
 }
 
 /**

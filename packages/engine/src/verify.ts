@@ -12,7 +12,7 @@ import { isJudgement } from "@ofrecord/schemas/lists";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { attributeReferences } from "./attribute-references.ts";
 import { checksOf } from "./checks.ts";
-import { addCalendar } from "./dates.ts";
+import { calendarSum, lastOf } from "./dates.ts";
 import {
   ancestors,
   findCycle,
@@ -456,10 +456,25 @@ function countedFindings(
     : [];
 }
 
-/** The days an opening and a deadline are compared from (2): the 1st, the 28th, and the last of months of 28 to 31 days. */
-const PROBE_DAYS = [2024, 2025].flatMap((y) =>
-  [0, 1, 3].flatMap((m) => [1, 28, 0].map((d) => new Date(Date.UTC(y, d ? m : m + 1, d)))),
-);
+type Counted = NonNullable<NormalizedRequirement["opensFrom"]>;
+
+/**
+ * Whether an opening counted from one fact falls after a deadline counted from it on any start day
+ * (2). The calendar repeats every 400 years, so one Gregorian cycle is swept, each of its 4,800
+ * months from the 1st and from the 28th to its last day. `addCalendar` clamps a start day only above
+ * the 28th and keeps a month's end only from its last day, so a start on the 2nd to the 27th moves
+ * both counts by the same days as the 1st does, and the sweep is exact.
+ */
+function opensLate(opens: Counted, due: Counted): boolean {
+  const at = (month: number, day: number, c: Counted) =>
+    calendarSum(2000, month, day, c.months ?? 0, c.days ?? 0, c.monthEnd);
+  for (let month = 0; month < 4800; month++) {
+    const last = lastOf(2000, month);
+    for (let day = 1; day <= last; day = day === 1 ? 28 : day + 1)
+      if (at(month, day, opens) > at(month, day, due)) return true;
+  }
+  return false;
+}
 
 /**
  * A deadline and an opening day counted from facts, a deadline that adds time, no second deadline,
@@ -468,13 +483,6 @@ const PROBE_DAYS = [2024, 2025].flatMap((y) =>
  */
 function deadlineFindings(r: NormalizedRequirement, references: References): Finding[] {
   const [due, opens] = [r.deadlineFrom, r.opensFrom];
-  const later =
-    due?.fact === opens?.fact &&
-    PROBE_DAYS.some(
-      (d) =>
-        addCalendar(d, opens?.months ?? 0, opens?.days ?? 0, opens?.monthEnd) >
-        addCalendar(d, due?.months ?? 0, due?.days ?? 0, due?.monthEnd),
-    );
   const kinds = deadlineKinds(r);
   return [
     ...(kinds > 1 ? [findings.deadlineTwice(r.name, r.id)] : []),
@@ -485,7 +493,9 @@ function deadlineFindings(r: NormalizedRequirement, references: References): Fin
     ...(due && !due.months && !due.days
       ? [findings.deadlineEmpty(r.name, attributeName(due.fact, references), r.id)]
       : []),
-    ...(due && opens && later ? [findings.opensAfterDeadline(r.name, r.id)] : []),
+    ...(due && opens && due.fact === opens.fact && opensLate(opens, due)
+      ? [findings.opensAfterDeadline(r.name, r.id)]
+      : []),
   ];
 }
 
