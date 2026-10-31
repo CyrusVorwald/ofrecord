@@ -495,7 +495,7 @@ export const createView = contract({
   archived: "allowed",
   confirmation: "Save the view {name}.",
   description:
-    "Saves a view of the project's cases, or of an object's records: its filter, order, grouping, and columns, private or shared with the project. Sharing needs write access. A filter that names a stage, requirement, or milestone needs the view's process.",
+    "Saves a view of the project's cases, or of an object's records: its filter, order, grouping, and columns, private or shared with the project. Sharing needs write access. A filter that names a stage, step, or milestone needs the view's process.",
 });
 
 export const updateView = contract({

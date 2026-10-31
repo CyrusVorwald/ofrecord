@@ -142,7 +142,7 @@ export const renamePolicy = contract({
   errors: ["project-archived"],
   idempotent: true,
   description:
-    "Renames a policy. Its slug, which requirements cite it by, and its versions stay; decisions keep the versions they were made under.",
+    "Renames a policy. Its slug, which steps cite it by, and its versions stay; decisions keep the versions they were made under.",
 });
 
 export const archivePolicy = contract({
@@ -162,7 +162,7 @@ export const archivePolicy = contract({
   destructive: true,
   idempotent: true,
   description:
-    "Archives a policy, so no requirement can cite it; refused while a requirement of the current version of a process that is not archived does, naming each. Its versions and the decisions made under them stay readable.",
+    "Archives a policy, so no step can cite it; refused while a step of the current version of a process that is not archived does, naming each. Its versions and the decisions made under them stay readable.",
 });
 
 export const restorePolicy = contract({
@@ -179,7 +179,7 @@ export const restorePolicy = contract({
   confirmation: "Bring the policy back.",
   errors: ["project-archived"],
   idempotent: true,
-  description: "Brings an archived policy back, so requirements can cite it again.",
+  description: "Brings an archived policy back, so steps can cite it again.",
 });
 
 export const policyContracts = [

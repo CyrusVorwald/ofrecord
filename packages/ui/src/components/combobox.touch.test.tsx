@@ -132,7 +132,7 @@ const gone = () =>
   expect.poll(() => document.querySelector("[data-slot=combobox-content][data-open]")).toBeNull();
 
 describe("a combobox sheet on a phone (records-lists RL-17, review S7)", () => {
-  it("sits at the screen's foot its full width, its options 44 px, no taller than it lists", async () => {
+  it("is the whole visible screen, its search at its top and its options 44 px, so the keyboard covers neither (review M3)", async () => {
     await render(<Filter items={["Active", "Overdue"]} onPick={() => {}} />);
     (document.querySelector("[data-slot=combobox-trigger]") as HTMLElement).click();
     const popup = await sheet();
@@ -144,8 +144,23 @@ describe("a combobox sheet on a phone (records-lists RL-17, review S7)", () => {
       .toEqual([0, window.innerWidth, window.innerHeight]);
     for (const option of popup.querySelectorAll("[role=option]"))
       expect(option.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-    // Two options, so the sheet is short, never the screen's fixed share.
-    expect(popup.getBoundingClientRect().height).toBeLessThan(window.innerHeight * 0.5);
+    // The visual viewport's height, so a keyboard that shrinks it shrinks the sheet too.
+    expect(Math.round(popup.getBoundingClientRect().top)).toBe(0);
+    const search = popup.querySelector("input") as HTMLInputElement;
+    expect(Math.round(search.getBoundingClientRect().top)).toBeLessThan(20);
+  });
+
+  it("puts focus in an input inside the tap that opens it, so iOS raises the keyboard on that tap", async () => {
+    await render(<Filter items={["Active", "Overdue"]} onPick={() => {}} />);
+    const trigger = document.querySelector("[data-slot=combobox-trigger]") as HTMLElement;
+    let inTap: Element | null = null;
+    trigger.addEventListener("click", () => queueMicrotask(() => (inTap = document.activeElement)));
+    trigger.click();
+    await sheet();
+    expect(inTap).toBeInstanceOf(HTMLInputElement);
+    await expect
+      .poll(() => document.activeElement?.closest("[data-slot=combobox-content]"))
+      .toBeTruthy();
   });
 
   it("has a history entry of its own: Back and Escape close it with focus on Filter, and a choice is made once the entry is gone", async () => {
@@ -235,6 +250,49 @@ describe("a form's combobox on a phone", () => {
     await gone();
     expect(window.history.state?.ofrecordLayer).toBeUndefined();
     await expect.poll(() => field.textContent).toBe("America/New_York");
+  });
+
+  it("shows a field's chosen chips above its search in the sheet (review M3)", async () => {
+    await render(
+      <Combobox multiple items={NAMES} defaultValue={NAMES.slice(0, 2)}>
+        <ComboboxChips>
+          <ComboboxValue>
+            {(values: string[]) => (
+              <>
+                {values.map((name) => (
+                  <ComboboxChip key={name} removeLabel={`Remove ${name}`}>
+                    {name}
+                  </ComboboxChip>
+                ))}
+                <ComboboxChipsInput aria-label="References" />
+              </>
+            )}
+          </ComboboxValue>
+        </ComboboxChips>
+        <ComboboxContent>
+          <ComboboxList aria-label="References">
+            {(item: string) => (
+              <ComboboxItem key={item} value={item}>
+                {item}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>,
+    );
+    (document.querySelector("[data-slot=combobox-chip-trigger]") as HTMLElement).click();
+    const popup = await sheet();
+    const chips = [...popup.querySelectorAll("[data-slot=combobox-chip]")].map(
+      (c) => c.textContent,
+    );
+    expect(chips).toEqual(NAMES.slice(0, 2));
+    // The chosen first, then the search, at the sheet's top, which fills the screen.
+    const search = popup.querySelector("input") as HTMLInputElement;
+    const lastChip = popup.querySelectorAll("[data-slot=combobox-chip]")[1] as HTMLElement;
+    expect(
+      lastChip.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect.poll(() => Math.round(popup.getBoundingClientRect().top)).toBe(0);
   });
 
   it("keeps a combobox anchored with phoneSheet off", async () => {

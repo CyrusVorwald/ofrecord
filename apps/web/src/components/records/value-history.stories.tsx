@@ -158,7 +158,11 @@ export const OneAttribute: Story = {
           onUse={(args as unknown as { onUse: (v: unknown) => void }).onUse}
           open={open}
           onOpenChange={setOpen}
+          returnTo={() => document.getElementById("vendor-value")}
         />
+        <button id="vendor-value" type="button">
+          Sentinel vendor value
+        </button>
       </div>
     );
   },

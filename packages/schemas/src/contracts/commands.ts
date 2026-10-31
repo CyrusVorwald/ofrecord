@@ -132,7 +132,7 @@ export const decide = commandContract({
   permissions: ["project.assignments.complete"],
   confirmation: "{outcome} {difference} {overrides}",
   description:
-    "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them. An outcome that satisfies with a condition takes the condition's text (`condition_text`) and asks its owner to provide it.",
+    "Records a decision on a step: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them. An outcome that satisfies with a condition takes the condition's text (`condition_text`) and asks its owner to provide it.",
   errors: [
     "completed-by-operation",
     "not-a-person",
@@ -193,7 +193,7 @@ export const addEvidence = commandContract({
   permissions: ["project.write"],
   confirmation: "Adding {document} {difference}",
   description:
-    "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role. Or adds a file uploaded through create-upload toward a requirement: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Answers the case and what changed.",
+    "Adds a ready document version or a form response to the case as evidence, optionally toward a step in a role. Or adds a file uploaded through create-upload toward a step: the server records and processes it, and makes it a new document in the first entry of its type still short, or a new version of the document already added there. Answers the case and what changed.",
   errors: [
     "not-permitted",
     "not-eligible",
@@ -226,7 +226,7 @@ export const addRequirement = commandContract({
   permissions: ["project.route"],
   confirmation: "Adding {requirement} {difference}",
   description:
-    "Adds a requirement to the case: a discretionary one by id, or an inline definition verified like a saved one.",
+    "Adds a step to the case: a discretionary one by id, or an inline definition verified like a saved one.",
   errors: [
     "not-permitted",
     "already-present",
@@ -244,7 +244,7 @@ export const removeRequirement = commandContract({
   permissions: ["project.route"],
   confirmation: "Removing {requirement} {difference}",
   description:
-    "Removes a requirement from the case; a mandatory, strict, or vetoed requirement cannot be removed.",
+    "Removes a step from the case; a mandatory, strict, or vetoed step cannot be removed.",
   destructive: true,
   errors: [
     "not-permitted",
@@ -265,7 +265,7 @@ export const waiveRequirement = commandContract({
   permissions: ["project.waive"],
   confirmation: "Waiving {requirement} {difference} Reason: {reason}.",
   description:
-    "Excuses a requirement by authority, with a reason; someone separation of duties keeps from deciding it cannot, unless an organization owner, which is audited.",
+    "Excuses a step by authority, with a reason; someone separation of duties keeps from deciding it cannot, unless an organization owner, which is audited.",
   errors: [
     "not-permitted",
     "unknown-requirement",
@@ -286,7 +286,7 @@ export const overrideVeto = commandContract({
   permissions: ["project.override"],
   confirmation: "Overriding the veto on {requirement} {difference} Reason: {reason}.",
   description:
-    "Sets aside the veto on a requirement, with a reason; a person's act. The requirement then stands by its other decisions.",
+    "Sets aside the veto on a step, with a reason; a person's act. The step then stands by its other decisions.",
   errors: [
     "not-permitted",
     "not-a-person",
@@ -304,7 +304,7 @@ export const reassign = commandContract({
   tier: 2,
   permissions: ["project.assignments.manage"],
   confirmation: "Reassigning {requirement} changes only who is asked.",
-  description: "Changes who is asked to act on a requirement, without touching decisions.",
+  description: "Changes who is asked to act on a step, without touching decisions.",
   errors: [
     "unknown-requirement",
     "requirement-removed",
@@ -324,7 +324,7 @@ export const claimAssignment = commandContract({
   permissions: ["project.assignments.complete"],
   confirmation: "{act} {requirement} changes only who is asked.",
   description:
-    "Takes an open pool assignment under an any rule for the caller, with `release` gives back one the caller took, or with `aside` steps the caller aside so it asks only the others. Recorded as a reassignment.",
+    "Assigns to the caller an open assignment shared among the people asked under an any rule, with `release` unassigns one the caller assigned themselves, or with `aside` steps the caller aside so it asks only the others. Recorded as a reassignment.",
   errors: [
     "not-permitted",
     "unknown-requirement",
@@ -348,7 +348,7 @@ export const reopenRequirement = commandContract({
   tier: 3,
   permissions: ["project.route"],
   confirmation: "Reopening {requirement} {difference}",
-  description: "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
+  description: "Reopens a satisfied, waived, or vetoed step; its decisions are superseded.",
   errors: [
     "not-permitted",
     "unknown-requirement",
@@ -401,7 +401,7 @@ export const remind = commandContract({
   permissions: ["project.read"],
   confirmation: "Reminding {recipients} about {requirement} sends a notice now.",
   description:
-    "Reminds the people an open requirement waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, each once a day for each requirement; it does not count against the scheduled reminders or change when they are sent. A pool is named by its role, never by its members, and the person reminding is never told or named. A dry run names whom it would remind.",
+    "Reminds the people an open step waits on, with a notice now, recorded on the case. Whoever started the case or someone who manages assignments may, each once a day for each step; it does not count against the scheduled reminders or change when they are sent. People asked by a role are named by the role, never by its members, and the person reminding is never told or named. A dry run names whom it would remind.",
   errors: [
     "unknown-requirement",
     "requirement-removed",

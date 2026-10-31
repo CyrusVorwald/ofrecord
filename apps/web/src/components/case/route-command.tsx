@@ -208,6 +208,8 @@ export function RouteCommandLayer({
       <AnchoredForm
         open={open}
         onOpenChange={onOpenChange}
+        // Its open state is the case's `act`, whose navigation pushed the entry Back pops.
+        history="address"
         anchor={layer.anchor}
         finalFocus={finalFocus}
         title={label}

@@ -1,4 +1,5 @@
 import type { CaseCommandName, CaseDetail } from "@ofrecord/schemas";
+import { stepPageBack } from "@ofrecord/ui/lib/layer-history";
 import { type QueryClient, queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { notFound, type UseNavigateResult } from "@tanstack/react-router";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
@@ -192,7 +193,7 @@ export async function openAct(
  * of its own instead. Then puts focus on the element `focusId`.
  */
 export async function closeAct(navigate: UseNavigateResult<string>, focusId?: string) {
-  if (window.history.state?.routeForm) await stepBack();
+  if (window.history.state?.routeForm) await stepPageBack();
   else
     await navigate({
       to: ".",
@@ -201,19 +202,6 @@ export async function closeAct(navigate: UseNavigateResult<string>, focusId?: st
     });
   if (focusId) focusShown(document.getElementById(focusId));
 }
-
-/** One step back in the tab's history, settled once the router has heard it. */
-const stepBack = () =>
-  new Promise<void>((resolve) => {
-    const done = () => {
-      window.removeEventListener("popstate", landed);
-      // The router reads the address on the same event; its render follows in a frame.
-      requestAnimationFrame(() => resolve());
-    };
-    const landed = () => done();
-    window.addEventListener("popstate", landed, { once: true });
-    window.history.back();
-  });
 
 /** The id of requirement `id`'s row in the case's list, where closing it returns focus. */
 export const requirementRowId = (id: string) => `requirement-${id}`;

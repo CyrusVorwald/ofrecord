@@ -21,9 +21,11 @@ import * as React from "react";
  * (Copy link: iOS lets the clipboard be written only inside the tap), or one that keeps the menu
  * open (`data-keeps-open`, a write saying "Exporting…" on itself), acts at once, and the menu's
  * close pops the entry as Escape does. A choice made another way, as a combobox's option, waits the
- * same way through `hold`.
+ * same way through `hold`. `close` answers `false` when the layer refuses to close (its act is
+ * out): it keeps an entry then, so the next Back finds it again. A navigation from inside the
+ * layers closes each of them.
  */
-export function useLayerEntry(on: boolean, close: () => void) {
+export function useLayerEntry(on: boolean, close: () => unknown) {
   const id = React.useId();
   const closeRef = React.useRef(close);
   closeRef.current = close;
@@ -33,7 +35,13 @@ export function useLayerEntry(on: boolean, close: () => void) {
   React.useEffect(() => {
     if (!on) return;
     enterLayer(id);
-    const stop = onLayerPop(() => {
+    const stop = onLayerPop((event) => {
+      // A navigation from inside layers closes each of them; their entries are gone or skipped.
+      if (event === "navigate") {
+        held.current = null;
+        closeRef.current();
+        return;
+      }
       if (currentLayer() === id) return;
       const item = held.current;
       held.current = null;
@@ -43,7 +51,8 @@ export function useLayerEntry(on: boolean, close: () => void) {
         item.click();
         replaying.current = false;
       }
-      closeRef.current();
+      // A layer that refuses to close (its act is out) keeps an entry for the next Back (M4).
+      if (closeRef.current() === false) enterLayer(id);
     });
     return () => {
       stop();
@@ -87,4 +96,16 @@ export function useLayerEntry(on: boolean, close: () => void) {
     leaveLayer(id);
   };
   return { onClickCapture, hold };
+}
+
+/**
+ * `value` as it stood when `open` last turned true: whether a layer takes an entry is decided as it
+ * opens (a phone's width), so turning the phone while it is open neither drops nor pushes one.
+ */
+export function useAtOpen<T>(open: boolean, value: T): T {
+  const at = React.useRef(value);
+  const was = React.useRef(false);
+  if (open && !was.current) at.current = value;
+  was.current = open;
+  return open ? at.current : value;
 }

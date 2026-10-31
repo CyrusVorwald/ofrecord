@@ -96,7 +96,7 @@ export const listAssignments = contract({
   }),
   permissions: [],
   description:
-    "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, whose (naming a person, or shared in a pool no one took), project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
+    "Assignments: mine, by case, by deadline group (overdue, due soon, or later), step name, whose (naming a person, or shared among the people asked, none of them assigned), project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which step names the other filters keep. Each says what its step asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may assign it to themselves, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
 });
 
 /**
@@ -137,7 +137,7 @@ export const listReturned = contract({
   output: z.object({ items: z.array(ReturnedItem) }),
   permissions: [],
   description:
-    "The requirements the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
+    "The steps the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
 });
 
 /**
@@ -215,7 +215,7 @@ export const getAssignment = contract({
   }),
   permissions: ["project.read"],
   description:
-    "One assignment: what the requirement needs, the evidence added toward it, the checks a submission runs, who else must act, and the deadline.",
+    "One assignment: what the step needs, the evidence added toward it, the checks a submission runs, who else must act, and the deadline.",
 });
 
 /**
@@ -311,7 +311,7 @@ export const delegate = contract({
   confirmation: "Delegate these decisions.",
   errors: ["delegate-not-permitted", "project-archived"],
   description:
-    "Lets another member decide requirements of the kinds named for the delegator, in one project, from `starts_at` until `ends_at`. The delegate must read every case of the project and complete assignments there. It creates no assignment: the delegate's own list shows the delegator's open assignments, and the delegator is still asked.",
+    "Lets another member decide steps of the kinds named for the delegator, in one project, from `starts_at` until `ends_at`. The delegate must read every case of the project and complete assignments there. It creates no assignment: the delegate's own list shows the delegator's open assignments, and the delegator is still asked.",
 });
 
 /**
@@ -447,7 +447,7 @@ export const setAccessCode = contract({
   errors: ["project-archived"],
   confirmation: "Set the access code.",
   description:
-    "Sets the access code a person invited for a party enters before their emailed page shows a requirement that asks for one, replacing any earlier code and lifting a lock after too many wrong tries, and sends any ask of theirs that waited for it. By the person the case is for or whoever manages the project's assignments, under the case's lock. The code is never sent or answered.",
+    "Sets the access code a person invited for a party enters before their emailed page shows a step that asks for one, replacing any earlier code and lifting a lock after too many wrong tries, and sends any ask of theirs that waited for it. By the person the case is for or whoever manages the project's assignments, under the case's lock. The code is never sent or answered.",
 });
 
 export const assignmentContracts = [

@@ -183,7 +183,7 @@ const capitalNoun = new RegExp(`\\b(?:${[...nouns, "Someone"].join("|")})\\b`, "
  * for the sentences the engine composes around names.
  */
 const internalWord =
-  /\b(?:requirements?|rationale|attach(?:es|ed|ing)?|bind(?:s|ing)?|log in|magic link|past due|pools?|unsent (?:words|text)|evaluations?|claim(?:s|ed)?|decision table)\b/i;
+  /\b(?:requirements?|rationale|attach(?:es|ed|ing)?|bind evidence|binding evidence|evidence binding|log in|magic link|past due|pools?|unsent (?:words|text)|case evaluation|its evaluation|claim (?:assignment|it|this)|decision table)\b/i;
 
 /** What a sentence breaks, once the names in it are set aside. */
 function breaches(sentence: string, names: readonly string[]): string[] {

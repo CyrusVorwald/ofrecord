@@ -9,7 +9,6 @@ import {
 } from "@ofrecord/ui/components/alert-dialog";
 import { Button } from "@ofrecord/ui/components/button";
 import { useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
-import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -27,8 +26,8 @@ import { useStrayGuard } from "@/lib/stray-press";
  * act is out, Escape and Cancel wait for its answer. A stray click from the press that opened it is
  * dropped (`useStrayGuard`). Escape
  * cancels; focus returns to the control that opened it (a menu's control, for one a menu's item
- * opened), or to `finalFocus`. A bottom sheet below 768 px, with a history entry, so Back cancels
- * it. It replaces confirming in place.
+ * opened), or to `finalFocus`. A bottom sheet below 768 px; a history entry at every width, so Back
+ * cancels it. It replaces confirming in place.
  */
 export function ConfirmDialog({
   open,
@@ -104,11 +103,13 @@ export function ConfirmDialog({
   // While the act is out, nothing but its answer closes the question: what was asked for is
   // being done, and its refusal must be seen.
   const cancelUnlessSending = () => {
-    if (!pending) onCancel();
+    if (pending) return false;
+    onCancel();
+    return true;
   };
-  // On a phone its sheet has a history entry, so Back cancels it as Escape does (CT-7, review S1).
-  const phone = useIsMobile();
-  useLayerEntry(open && phone, cancelUnlessSending);
+  // A history entry at every width, as a FormDialog's, so Back cancels it as Escape does (CT-7,
+  // review S1); while its act is out Back finds it again.
+  useLayerEntry(open, cancelUnlessSending);
   const back = useReturnFocus(open, finalFocus);
   return (
     <AlertDialog open={open} onOpenChange={(next) => (next ? onOpen?.() : cancelUnlessSending())}>

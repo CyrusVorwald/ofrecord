@@ -169,7 +169,7 @@ export const getInsight = contract({
   input: insightQuery,
   output: Insight,
   permissions: ["project.read"],
-  description: `A reading of the cases a list's filters keep: a measure (cases; requirements by timeliness; decisions; time to decide; time open; returns; draft outcomes; evidence opened before deciding; decided by an agent; sampled and disagreed; opened and closed over time) sliced by a field and split by another, with the median and the 90th percentile (${defaultPercentiles.join(" and ")} unless chosen), the rows behind it, and a coverage line, counted over what the caller can read, as of a time. Read by anyone but a person on OfRecord's pages, it is kept as a query run that can be replayed.`,
+  description: `A reading of the cases a list's filters keep: a measure (cases; steps by timeliness; decisions; time to decide; time open; returns; draft outcomes; evidence opened before deciding; decided by an agent; sampled and disagreed; opened and closed over time) sliced by a field and split by another, with the median and the 90th percentile (${defaultPercentiles.join(" and ")} unless chosen), the rows behind it, and a coverage line, counted over what the caller can read, as of a time. Read by anyone but a person on OfRecord's pages, it is kept as a query run that can be replayed.`,
 });
 
 /** A list of a subject's rows: the case query over it (a list's Cases as `{field: "case", op: "matches", value}`), an instant, and a page. */
@@ -229,7 +229,7 @@ export const listDecisions = contract({
   output: subjectListOutput(DecisionListItem),
   permissions: ["project.read"],
   description:
-    "The decisions on a project's cases that a filter keeps, newest first, each with its case, requirement, outcome, who decided and how, the evidence it named and opened, and the draft it came from, counted over what the caller can read, as of a time.",
+    "The decisions on a project's cases that a filter keeps, newest first, each with its case, step, outcome, who decided and how, the evidence it named and opened, and the draft it came from, counted over what the caller can read, as of a time.",
 });
 
 /** One case Requirement as the Requirements list shows it. */
@@ -265,7 +265,7 @@ export const listRequirements = contract({
   output: subjectListOutput(RequirementListItem),
   permissions: ["project.read"],
   description:
-    "The case requirements a filter keeps, the open ones past due first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time. Where a drill on requirements lands.",
+    "The case steps a filter keeps, the open overdue ones first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time. Where a drill on steps lands.",
 });
 
 /** Why a run was kept: a number left the screen (owner, 2026-10-15). */

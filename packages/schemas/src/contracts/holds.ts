@@ -230,7 +230,7 @@ export const exportHeldMaterial = contract({
     "Export what this hold covers, private notes included. The export and everything it reads are recorded.",
   archived: "allowed",
   description:
-    "Exports everything a hold in force covers, private notes and unsent words included, as a ZIP with a manifest of each item's id and SHA-256. The export is recorded before anything is read.",
+    "Exports everything a hold in force covers, private notes and text not yet sent included, as a ZIP with a manifest of each item's id and SHA-256. The export is recorded before anything is read.",
 });
 
 export const holdContracts = [

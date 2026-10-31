@@ -5,7 +5,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm, useStore } from "@tanstack/react-form";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Unattended } from "@/components/case/route-command";
 import { TextareaField } from "@/components/fields";
 import { DialogForm, FormDialog, LayerFooter } from "@/components/form-dialog";
@@ -80,6 +80,15 @@ export function BulkDecide({
   const [shown, setShown] = useState(rows);
   if (rows.length > 0 && rows !== shown) setShown(rows);
   const [round, setRound] = useState(0);
+  // Opened again after its decisions were sent (closed by Escape on the results), it starts from
+  // the form, for the selection as it now is.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (open && sent.current) {
+      sent.current = false;
+      setRound((r) => r + 1);
+    }
+  }, [open]);
   return (
     <FormDialog
       open={open}
@@ -92,6 +101,9 @@ export function BulkDecide({
         key={`${round} ${shown.map((row) => row.id).join(" ")}`}
         rows={shown}
         open={open}
+        onSent={() => {
+          sent.current = true;
+        }}
         onClose={(left) => {
           onOpenChange(false);
           onClosed(left);
@@ -180,16 +192,22 @@ function useSending() {
 function Panel({
   rows,
   open,
+  onSent,
   onClose,
 }: {
   rows: BulkRow[];
   open: boolean;
+  /** Its decisions have all answered: a reopening starts afresh. */
+  onSent: () => void;
   onClose: (left: string[]) => void;
 }) {
   const id = useId();
   const online = useOnline();
   const { detailOf, reading, known, included, left, outcomes } = useJudged(rows, open);
   const sending = useSending();
+  useEffect(() => {
+    if (sending.sent) onSent();
+  }, [sending.sent, onSent]);
   const form = useDecideForm((value) => confirm(value.outcome || outcomes[0]?.name, value.reason));
   const chosen = useStore(form.store, (state) => state.values.outcome);
   const reason = useStore(form.store, (state) => state.values.reason);

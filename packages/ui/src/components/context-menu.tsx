@@ -1,5 +1,5 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
-import { useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
+import { useAtOpen, useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "cn";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -23,9 +23,11 @@ function ContextMenu({
   const [shown, setShown] = React.useState(false);
   const own = React.useRef<ContextMenuPrimitive.Root.Actions | null>(null);
   const actions = actionsRef ?? own;
-  const sheet = useLayerEntry(phone && (open ?? shown), () => actions.current?.close());
+  // Whether it is a sheet with an entry is decided as it opens, so a turned phone keeps it.
+  const sheeted = useAtOpen(open ?? shown, phone);
+  const sheet = useLayerEntry(sheeted && (open ?? shown), () => actions.current?.close());
   return (
-    <SheetContext.Provider value={phone ? sheet : null}>
+    <SheetContext.Provider value={sheeted ? sheet : null}>
       <ContextMenuPrimitive.Root
         data-slot="context-menu"
         {...(open === undefined ? {} : { open })}

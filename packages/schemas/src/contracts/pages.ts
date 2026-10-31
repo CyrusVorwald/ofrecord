@@ -208,7 +208,7 @@ export const freezePage = contract({
   confirmation: "Freeze the page as a version.",
   errors: ["project-archived", "page-writer-held", "references-unresolved"],
   description:
-    "Freezes a page's head revision into a Version of the page's Document, once every reference resolves and every quote equals what it cites; a refusal names each that does not. The Version names the revision chain by its hash. Add it to a requirement with add-evidence.",
+    "Freezes a page's head revision into a Version of the page's Document, once every reference resolves and every quote equals what it cites; a refusal names each that does not. The Version names the revision chain by its hash. Add it to a step with add-evidence.",
 });
 
 export const listCitedBy = contract({
@@ -226,7 +226,7 @@ export const listCitedBy = contract({
   output: countedPage(CitedByRow),
   permissions: [],
   description:
-    "Everything that cites a Policy version, an Evidence version, a Decision, a requirement, or a block of a frozen page, newest first, each with the sentence that cites it; counted over what the caller may read.",
+    "Everything that cites a Policy version, an Evidence version, a Decision, a step, or a block of a frozen page, newest first, each with the sentence that cites it; counted over what the caller may read.",
 });
 
 export const listReferenceTargets = contract({
@@ -244,7 +244,7 @@ export const listReferenceTargets = contract({
   output: z.object({ items: z.array(ReferenceTarget) }),
   permissions: ["project.read"],
   description:
-    "What a writer on a case may cite, among what they may read: the Policy versions its process cites and the project's, the case's Evidence versions, Decisions, and requirements, and the blocks of its frozen pages, matching the words given.",
+    "What a writer on a case may cite, among what they may read: the Policy versions its process cites and the project's, the case's Evidence versions, Decisions, and steps, and the blocks of its frozen pages, matching the words given.",
 });
 
 export const getReferenceTarget = contract({

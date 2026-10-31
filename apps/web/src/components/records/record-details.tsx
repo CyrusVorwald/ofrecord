@@ -205,6 +205,10 @@ function DetailValue({
             onUse={use}
             open={history}
             onOpenChange={setHistory}
+            returnTo={() => {
+              const value = document.getElementById(id);
+              return value?.closest("dd")?.querySelector<HTMLElement>("button, a") ?? value;
+            }}
           />
           {inLayer && layer}
         </dd>

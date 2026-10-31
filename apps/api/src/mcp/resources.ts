@@ -32,7 +32,7 @@ export const resourceKinds: readonly ResourceKind[] = [
     uriTemplate: "ofrecord://projects/{project_id}/cases/{case_id}",
     name: "case",
     title: "A case",
-    description: "One case with its evaluation, requirements, evidence, and decisions.",
+    description: "One case with its `evaluation`, steps, evidence, and decisions.",
     mimeType: "application/json",
     operation: "get-case",
     ids: each("case_id"),

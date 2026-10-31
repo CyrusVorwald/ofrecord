@@ -12,6 +12,7 @@ import { textLink } from "@/components/tab-link";
 import { useMedium } from "@/hooks/use-medium";
 import { formatAgo, formatInstant } from "@/lib/format";
 import { type Act, actsOf, listed, madeIt } from "@/lib/history-groups";
+import { useHeld } from "@/lib/pending";
 import { projectList, recordHistory } from "@/lib/tables";
 import { RecordLink } from "./record-table";
 
@@ -88,7 +89,8 @@ export function ValueHistory({
 }) {
   const { query, rows, slugById } = useHistory(recordId, asOf);
   const [all, setAll] = useState(false);
-  if (!query.data) return <Pending error={query.error} what="history" />;
+  const held = useHeld(query.data);
+  if (!held) return <Pending error={query.error} what="history" lines={4} />;
   const acts = actsOf(rows);
   const shown = all ? acts : acts.slice(0, SHOWN);
   return (
@@ -228,11 +230,17 @@ export function AttributeHistory({
   onUse,
   open,
   onOpenChange,
+  returnTo,
 }: {
   recordId: string;
   slug: string;
   name: string;
   projectSlug: string;
+  /**
+   * The value's own control, where focus returns on a phone, where the value's menu opened it and
+   * no clock did (review M2): never the control focused last, which may be a field elsewhere.
+   */
+  returnTo: () => HTMLElement | null;
   /** As of an instant, the values it had held by then. */
   asOf?: string | undefined;
   /** Sets the attribute to an earlier value; absent where the reader may not, or it holds several. */
@@ -277,7 +285,7 @@ export function AttributeHistory({
       titleHidden
       // No focus back to the value once a link here left the page: the next page puts it on the
       // record's name.
-      finalFocus={() => (leaving.current ? false : null)}
+      finalFocus={() => (leaving.current ? false : medium ? null : returnTo())}
       wide
     >
       {values}
@@ -304,7 +312,8 @@ function AttributeValues({
   onLeave?: () => void;
 }) {
   const { query, rows: values, slugById } = useHistory(recordId, asOf, slug);
-  if (!query.data) return <Pending error={query.error} what="history" />;
+  const held = useHeld(query.data);
+  if (!held) return <Pending error={query.error} what="history" lines={3} />;
   return (
     <div className="flex flex-col gap-2 text-sm">
       <p className="font-medium">History of {name}</p>

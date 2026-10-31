@@ -2,7 +2,7 @@ import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import {
   Check,
   Select,
@@ -47,23 +47,35 @@ export function ScheduleMeetingDialog({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
+      subject={at.case_id}
       title={invite ? "Schedule meeting" : "Add meeting"}
       description="A meeting about this case. Its notes and transcript stay with it."
     >
-      <ScheduleForm at={at} invite={invite} onDone={() => onOpenChange(false)} />
+      <ScheduleForm at={at} invite={invite} open={open} onDone={() => onOpenChange(false)} />
     </FormDialog>
   );
 }
 
-function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onDone: () => void }) {
+function ScheduleForm({
+  at,
+  invite,
+  open,
+  onDone,
+}: {
+  at: OnCase;
+  invite: boolean;
+  open: boolean;
+  onDone: () => void;
+}) {
   const id = useId();
   const session = useSession();
   const navigate = useNavigate();
   const { projectSlug } = useParams({ strict: false });
-  const members = (useQuery(memberList).data?.items ?? []).filter(
+  // Read once it opens: a dialog kept on the page reads nothing while closed.
+  const members = (useQuery({ ...memberList, enabled: open }).data?.items ?? []).filter(
     (m) => m.status === "active" && m.actor_id !== session.actor.id,
   );
-  const settings = useQuery(organizationSettingsOptions).data;
+  const settings = useQuery({ ...organizationSettingsOptions, enabled: open }).data;
   const notice = settings?.meetings.notice_text ?? settings?.meetings_default.notice_text;
   const create = useWrite("create-meeting", { invalidates: [keys.context(at.case_id)] });
   const form = useForm({
@@ -97,6 +109,12 @@ function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onD
         });
     },
   });
+  // The suggested start is the next slot from when it opens, not from when the page drew the form;
+  // a start the reader set is kept.
+  useEffect(() => {
+    if (open && !form.getFieldMeta("starts")?.isDirty)
+      form.setFieldValue("starts", localInput(startsOf(new Date())), { dontUpdateMeta: true });
+  }, [open, form]);
   const { problems, unshown } = useProblems(create.error, [
     ["title", `${id}-title`],
     ["starts_at", `${id}-starts`],

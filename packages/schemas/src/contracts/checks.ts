@@ -272,7 +272,7 @@ export const runChecks = contract({
     "project-archived",
   ],
   description:
-    "Runs the checks on a form's draft values, on a case's requirement, or on a document version, and answers each run with its sentences. Runs over inputs that have not changed are answered as stored. Records the runs and changes nothing on a case.",
+    "Runs the checks on a form's draft values, on a case's step, or on a document version, and answers each run with its sentences. Runs over inputs that have not changed are answered as stored. Records the runs and changes nothing on a case.",
 });
 
 export const listCheckRuns = contract({
@@ -296,7 +296,7 @@ export const listCheckRuns = contract({
   }),
   permissions: ["project.read"],
   description:
-    "The check runs in a project, oldest first, or those of a case, a requirement, or a check, or those recorded by a time. A run on no case is listed only to the person who asked for it.",
+    "The check runs in a project, oldest first, or those of a case, a step, or a check, or those recorded by a time. A run on no case is listed only to the person who asked for it.",
 });
 
 export const getCheckRun = contract({
@@ -365,7 +365,7 @@ export const suggestReturnAsks = contract({
     "project-archived",
   ],
   description:
-    "Answers what a return of a requirement may ask the requester to fix, each with its sentence, and suggests those the reason as drafted names. Records the runs and changes nothing on a case.",
+    "Answers what a return of a step may ask the requester to fix, each with its sentence, and suggests those the reason as drafted names. Records the runs and changes nothing on a case.",
 });
 
 /** What became of a submission a run rested on (A; docs/assisted-submission.md, Scoring). */

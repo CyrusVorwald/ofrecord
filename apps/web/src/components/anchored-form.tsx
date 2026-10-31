@@ -7,7 +7,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@ofrecord/ui/components/popover";
-import { useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
+import { useAtOpen, useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import {
@@ -58,9 +58,12 @@ export function AnchoredForm({
   tall = false,
   anchor,
   finalFocus,
+  history = "own",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Whose history entry Back pops on a phone: its own, or the address's that opened it. */
+  history?: "own" | "address";
   /** The control it opens from: a button, which the layer's trigger renders as. */
   trigger?: ReactElement;
   /**
@@ -156,6 +159,7 @@ export function AnchoredForm({
       initialFocus={initialFocus}
       wide={wide}
       tall={tall}
+      history={history}
     >
       {body}
     </AnchoredLayer>
@@ -175,10 +179,16 @@ export function AnchoredForm({
  * phone, where Escape, Back and the backdrop close it.
  */
 export function AnchoredLayer(props: LayerProps) {
-  const { open, onOpenChange, anchor, finalFocus, initialFocus } = props;
-  const phone = useIsMobile();
+  const { open, onOpenChange, anchor, finalFocus, initialFocus, pending, history } = props;
+  // Sheet or popover, and so whether it takes an entry, is decided as it opens (a turned phone).
+  const phone = useAtOpen(open, useIsMobile());
   const stray = useStrayGuard(open);
-  useLayerEntry(open && phone, () => onOpenChange(false));
+  // While its act is out it refuses to close, and the next Back finds it again (useLayerEntry).
+  useLayerEntry(open && phone && history !== "address", () => {
+    if (pending) return false;
+    onOpenChange(false);
+    return true;
+  });
   const anchorOf = anchor && (() => (typeof anchor === "function" ? anchor() : anchor.current));
   const popupRef = useRef<HTMLDivElement | null>(null);
   const back = useReturnFocus(open, finalFocus ?? anchorOf, popupRef);
@@ -199,6 +209,11 @@ export function AnchoredLayer(props: LayerProps) {
 interface LayerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * Whose history entry Back pops on a phone: its own, or, where the address holds its open state
+   * (the case's `act`, Reassign), the navigation's that opened it, so it pushes no second one.
+   */
+  history?: "own" | "address" | undefined;
   /** The control it opens from: a button, which the layer's trigger renders as. */
   trigger?: ReactElement | undefined;
   /** Wraps the trigger, as a key's tip names the control and its key (`KeyTip`). */

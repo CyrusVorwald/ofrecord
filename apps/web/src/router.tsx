@@ -1,5 +1,5 @@
 import { NONCE_HEADER } from "@ofrecord/schemas/http";
-import { installLayerHistory } from "@ofrecord/ui/lib/layer-history";
+import { installedFirst, installLayerHistory } from "@ofrecord/ui/lib/layer-history";
 import { MutationCache, QueryCache, type QueryClient } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
@@ -43,7 +43,11 @@ export function getRouter() {
   const nonce = cspNonce();
   // Layers' history entries are wrapped before the router's history, so a navigation from an open
   // layer takes its entry's place and one asked for as a layer closes waits for its step back.
-  installLayerHistory();
+  if (typeof window !== "undefined") {
+    installLayerHistory();
+    if (!installedFirst())
+      throw new Error("The layers' history must wrap the browser's before the router.");
+  }
   const router = createTanStackRouter({
     routeTree,
     context: { queryClient },

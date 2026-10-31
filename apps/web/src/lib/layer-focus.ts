@@ -9,21 +9,64 @@ const LAYERS = '[role="dialog"], [role="alertdialog"], [data-slot="popover-conte
 /** A menu's popup, or a list a combobox or the palette shows: what a layer's opener may sit in. */
 const MENUS = '[role="menu"], [role="listbox"], [data-slot="dropdown-menu-content"]';
 
+/** What a press or focus last reached outside every menu and layer, and when. */
+interface Reached {
+  element: HTMLElement;
+  at: number;
+}
+
 /** The control focused last outside every menu: the menu's own trigger, while a menu is open. */
-let outsideMenus: HTMLElement | null = null;
+let focused: Reached | null = null;
+/**
+ * The control or row a press last reached outside every menu: Safari focuses no button on a click
+ * and a long press focuses nothing, so a press, not focus, says what opened a menu (review M2).
+ */
+let pressed: Reached | null = null;
 let listening = false;
+
+/** What a press reached: the control under it, else the row or list item it was on. */
+const pressTarget = (target: EventTarget | null) =>
+  target instanceof Element
+    ? target.closest<HTMLElement>(
+        'button, a[href], [role="button"], [role="row"], [role="option"], li, [tabindex]',
+      )
+    : null;
+
+const outside = (element: HTMLElement | null) =>
+  element && !element.closest(MENUS) && !element.closest(LAYERS) ? element : null;
 
 const listen = () => {
   if (listening || typeof document === "undefined") return;
   listening = true;
-  document.addEventListener(
-    "focusin",
-    (event) => {
-      const at = event.target;
-      if (at instanceof HTMLElement && !at.closest(MENUS)) outsideMenus = at;
-    },
-    true,
-  );
+  const onFocus = (event: Event) => {
+    const at = event.target instanceof HTMLElement ? outside(event.target) : null;
+    if (at) focused = { element: at, at: performance.now() };
+  };
+  const onPress = (event: Event) => {
+    const at = outside(pressTarget(event.target));
+    if (at) pressed = { element: at, at: performance.now() };
+  };
+  document.addEventListener("focusin", onFocus, true);
+  document.addEventListener("pointerdown", onPress, true);
+  document.addEventListener("contextmenu", onPress, true);
+};
+
+/** A field typed in: never where a press elsewhere returns focus, which would raise a keyboard. */
+const typing = (element: HTMLElement) =>
+  element.matches('input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable]');
+
+/**
+ * What a menu was opened from: the control pressed or focused last outside it, whichever came
+ * later; a field focused before an unrelated press is never it.
+ */
+const beforeMenu = (): HTMLElement | null => {
+  const last = [pressed, focused]
+    .filter((r): r is Reached => r?.element.isConnected === true)
+    .sort((x, y) => y.at - x.at)[0];
+  if (!last) return null;
+  if (typing(last.element) && pressed?.element.isConnected && last !== pressed)
+    return pressed.element;
+  return last.element;
 };
 
 /**
@@ -43,12 +86,14 @@ const focusMovedOn = () => {
 
 /**
  * What opened a layer, read as it opens: the focused control, or, when that is a menu's item (gone
- * once the menu closes), the control focused before the menu, its trigger (review S3).
+ * once the menu closes) or nothing is focused, the control or row the press that opened the menu
+ * reached, or the one focused before it (review S3, M2).
  */
 const openerNow = (): HTMLElement | null => {
   const at = document.activeElement;
-  if (!(at instanceof HTMLElement) || at === document.body) return null;
-  return at.closest(MENUS) ? outsideMenus : at;
+  // Nothing focused (Safari's click, a long press) or a menu's item: what the press reached.
+  if (!(at instanceof HTMLElement) || at === document.body || at.id === "main") return beforeMenu();
+  return at.closest(MENUS) ? beforeMenu() : at;
 };
 
 /** Where focus goes back to: `focus`'s element, else the opener while it is shown, else the page. */

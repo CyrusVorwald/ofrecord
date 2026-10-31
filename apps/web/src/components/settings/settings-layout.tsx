@@ -28,8 +28,8 @@ export const useOfflineReason = () => (useOnline() ? undefined : OFFLINE);
  * and the Organization's menu do) and the reader `may`; the address then forgets it, so a reload
  * does not reopen it. The form opens once the address has forgotten it: its dialog pushes its own
  * history entry as it opens (`useLayerEntry`), so the address is forgotten first and Back from
- * the form never lands on the address that asks again. The third value is whether the address asked, from the first render, for a form
- * whose fields start from it (Set yourself away).
+ * the form never lands on the address that asks again. The third value is whether the address
+ * asked, from the first render, for a form whose fields start from it (Set yourself away).
  */
 export function useAskedToOpen(
   may: boolean,

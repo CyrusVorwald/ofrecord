@@ -438,7 +438,7 @@ export const replayProcess = contract({
   output: ReplayOut,
   permissions: ["project.definitions.manage"],
   description:
-    "Replays a process definition over the process's newest 50 closed cases the caller can read, each as of when it closed, and says which cases each requirement would also have applied to, no longer applied to, or asked other people on. Decisions made are not judged again, nothing is saved, no check runs, and no one is told.",
+    "Replays a process definition over the process's newest 50 closed cases the caller can read, each as of when it closed, and says which cases each step would also have applied to, no longer applied to, or asked other people on. Decisions made are not judged again, nothing is saved, no check runs, and no one is told.",
 });
 
 export const tryProcess = contract({
@@ -462,7 +462,7 @@ export const tryProcess = contract({
   output: TryOut,
   permissions: ["project.definitions.manage"],
   description:
-    "Runs a process definition on a case of the process or on sample facts, as the engine would, and says for each requirement whether it applies and why, whom it asks now, and when it is due, with each milestone and the checks that would run. Nothing is saved, no check runs, and no one is told.",
+    "Runs a process definition on a case of the process or on sample facts, as the engine would, and says for each step whether it applies and why, whom it asks now, and when it is due, with each milestone and the checks that would run. Nothing is saved, no check runs, and no one is told.",
 });
 
 /** A template `enable-template` can install, with what it installs, each part by name. */
@@ -658,7 +658,7 @@ export const getProcessHealth = contract({
   }),
   permissions: ["project.read"],
   description:
-    "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions made after opening their evidence, decisions citing a page, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
+    "How long each step of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions made after opening their evidence, decisions citing a page, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
 });
 
 /** What the authoring index shows of one process, form, or policy (wave 7, AU-5). */
@@ -695,7 +695,7 @@ export const listDefinitionSummaries = contract({
   output: z.object({ items: z.array(DefinitionSummary) }),
   permissions: ["project.definitions.manage"],
   description:
-    "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the requirements citing it and the decisions made under it.",
+    "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the steps citing it and the decisions made under it.",
 });
 
 export const processContracts = [

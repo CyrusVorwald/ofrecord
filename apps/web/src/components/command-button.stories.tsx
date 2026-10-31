@@ -69,5 +69,16 @@ export const KeepsItsWidth: Story = {
     await expect([save.getBoundingClientRect().width, next.getBoundingClientRect().left]).toEqual(
       before,
     );
+    // Past 300 ms the spinner shows, inside the button's own edges, and still nothing moved.
+    const spinner = await waitFor(() => {
+      const found = save.querySelector<HTMLElement>('[data-slot="spinner"]');
+      if (!found) throw new Error("No spinner yet");
+      return found;
+    });
+    const [box, edge] = [spinner.getBoundingClientRect(), save.getBoundingClientRect()];
+    await expect(box.left >= edge.left && box.right <= edge.right).toBe(true);
+    await expect([save.getBoundingClientRect().width, next.getBoundingClientRect().left]).toEqual(
+      before,
+    );
   },
 };

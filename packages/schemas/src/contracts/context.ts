@@ -278,7 +278,7 @@ export const searchContext = contract({
   }),
   permissions: ["project.read"],
   description:
-    "Searches for a case, as the caller: the apps they connected, such as their mail, Teams, SharePoint, and OneDrive, each as its own permissions let them, and OfRecord's own policies, decisions and their reasons, evidence text, closed cases, the transcripts the caller attended, items pulled in from other apps, and frozen pages, each by how well it matches. What it finds in other apps are leads, kept nowhere until the caller attaches one; it says what it searched and what it could not.",
+    "Searches for a case, as the caller: the apps they connected, such as their mail, Teams, SharePoint, and OneDrive, each as its own permissions let them, and OfRecord's own policies, decisions and their reasons, evidence text, closed cases, the transcripts the caller attended, items pulled in from other apps, and frozen pages, each by how well it matches. What it finds in other apps are leads, kept nowhere until the caller adds one; it says what it searched and what it could not.",
 });
 
 export const attachLead = contract({
@@ -306,7 +306,7 @@ export const attachLead = contract({
     "project-archived",
   ],
   description:
-    "Attaches a lead from search to a case: the provider is asked for it again as the caller, and it is kept as an item from its app, with its link, author, time, and whether it was written outside the organization, as the app has it now. Mail from the caller's own mailbox shows others its subject, sender, and time alone unless the caller shares it whole. Nothing on the case changes.",
+    "Adds a lead from search to a case: the provider is asked for it again as the caller, and it is kept as an item from its app, with its link, author, time, and whether it was written outside the organization, as the app has it now. Mail from the caller's own mailbox shows others its subject, sender, and time alone unless the caller shares it whole. Nothing on the case changes.",
 });
 
 /** A person's own connection to an app that reads with their grant, such as their Outlook mail. */
@@ -372,7 +372,7 @@ export const connectContextAccount = contract({
   ...ownAccount,
   errors: ["context-account-unavailable"],
   description:
-    "Starts connecting the caller's own account, read only, such as Microsoft 365: answers the provider's address the browser goes to, which returns to OfRecord to finish. OfRecord then searches as the caller when they ask, and keeps only what they attach to a case.",
+    "Starts connecting the caller's own account, read only, such as Microsoft 365: answers the provider's address the browser goes to, which returns to OfRecord to finish. OfRecord then searches as the caller when they ask, and keeps only what they add to a case.",
 });
 
 export const disconnectContextAccount = contract({
@@ -388,7 +388,7 @@ export const disconnectContextAccount = contract({
   idempotent: true,
   destructive: true,
   description:
-    "Disconnects the caller's own account and forgets its grant. What was attached stays on its cases.",
+    "Disconnects the caller's own account and forgets its grant. What was added stays on its cases.",
 });
 
 export const contextContracts = [

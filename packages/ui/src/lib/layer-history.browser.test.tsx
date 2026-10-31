@@ -7,6 +7,7 @@ import {
   leaveLayer,
   onLayerPop,
   resetLayerHistoryForTest,
+  stepPageBack,
 } from "./layer-history.ts";
 
 /** A navigation as the router writes one: its own state, never a layer's mark. */
@@ -144,5 +145,41 @@ describe("a layer's history entry", () => {
     expect(ran).toEqual(["now"]);
     await back;
     expect(ran).toEqual(["now", "after"]);
+  });
+
+  it("closes every open layer when the top one navigates, and Back from there skips their entries", async () => {
+    const page = at();
+    const heard: string[] = [];
+    const stop = onLayerPop((event) => heard.push(event));
+    enterLayer("popover");
+    enterLayer("question");
+    navigate("?page=4");
+    expect(heard).toEqual(["navigate"]);
+    stop();
+    // Both layers close as their components hear it; their entries stay beneath, to be skipped.
+    leaveLayer("question");
+    leaveLayer("popover");
+    window.history.back();
+    await expect.poll(() => [currentLayer(), at()]).toEqual([undefined, page]);
+  });
+
+  it("takes the mark off an entry no open layer holds, as Forward onto a closed layer's lands", async () => {
+    const page = at();
+    enterLayer("a");
+    const back = landing();
+    window.history.back();
+    await back;
+    leaveLayer("a");
+    const forward = landing();
+    window.history.forward();
+    await forward;
+    expect([currentLayer(), at()]).toEqual([undefined, page]);
+  });
+
+  it("steps back a page's own entry as a form whose state is the address closes, settled once landed", async () => {
+    const path = at().split("?")[0];
+    navigate("?page=1&act=reassign");
+    await stepPageBack();
+    expect(at()).toBe(`${path}?page=1`);
   });
 });
