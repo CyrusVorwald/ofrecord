@@ -6,6 +6,7 @@ import {
 } from "@ofrecord/ui/components/context-menu";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useState } from "react";
+import { AnchoredLayer } from "@/components/anchored-form";
 import { ErrorMessage } from "@/components/error-message";
 import { ValueButton } from "@/components/value-edit";
 import type { ValueField } from "@/lib/intake";
@@ -126,7 +127,10 @@ function DetailValue({
           write.send({ [field.slug]: value });
         }
       : undefined;
-  if (edits.open.has(field.slug))
+  // An address is several fields: it opens in a layer beside its value, a sheet on a phone, as
+  // Attio's address editor does, so nothing below it moves (re-check R2-N5).
+  const inLayer = field.type === "location";
+  if (edits.open.has(field.slug) && !inLayer)
     return wide(field) ? (
       <div className="col-span-full py-1">
         {/* The field's own label names it while it is open. */}
@@ -144,7 +148,7 @@ function DetailValue({
         </dd>
       </div>
     );
-  return (
+  const cell = (
     <ContextMenu>
       <ContextMenuTrigger
         render={
@@ -192,6 +196,29 @@ function DetailValue({
         <ContextMenuItem onClick={() => setHistory(true)}>View history</ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
+  );
+  if (!inLayer) return cell;
+  return (
+    <>
+      {cell}
+      <AnchoredLayer
+        open={edits.open.has(field.slug)}
+        onOpenChange={(open) => {
+          // While changes collect, the address stays open with them until Save or Discard.
+          if (!open && !edits.together) actions.cancel(field.slug);
+        }}
+        anchor={{
+          get current() {
+            return document.getElementById(id);
+          },
+        }}
+        title={field.label}
+        backCloses
+        wide
+      >
+        <RecordValueEditor record={record} field={field} edits={edits} />
+      </AnchoredLayer>
+    </>
   );
 }
 
