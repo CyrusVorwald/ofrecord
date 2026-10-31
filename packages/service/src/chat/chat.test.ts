@@ -221,6 +221,32 @@ describeDb("approval cards in Teams", () => {
     await fails(h.run("connect-chat-identity", "reviewer", { token: "not-a-token" }), "invalid");
   });
 
+  it("rewrites a card whose Assignment closed while it was being posted, so no live button stays", async () => {
+    const started = await h.purchaseToApproval({ vendor: "Closed while posting" });
+    const post = chat.post;
+    let decided = false;
+    // The decision lands, and its rewrite runs, after the platform took the post but before the
+    // post's message is stored, as it may with several job slots.
+    chat.post = async (to, card) => {
+      const sent = await post(to, card);
+      if (!decided && to.user.userId === approverUser.userId) {
+        decided = true;
+        await h.decide("approver", started.case.id, "approval", "Approve");
+        await h.drain();
+      }
+      return sent;
+    };
+    try {
+      await h.drain();
+    } finally {
+      chat.post = post;
+    }
+    await h.drain();
+    expect(decided).toBe(true);
+    const { card } = copyOf(approverUser);
+    expect(card.actions.filter((a) => a.kind === "decide")).toEqual([]);
+  });
+
   it("sends the new Assignment's card: the emailed page's content, the confirmation sentence beside Approve, Return and Reject left to OfRecord", async () => {
     await h.purchaseToApproval({ vendor: "Teams card" });
     await h.drain();
