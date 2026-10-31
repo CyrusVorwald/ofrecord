@@ -80,6 +80,8 @@ const event = {
   subject_id: grant.id,
   affected_actor_id: riley.actor_id,
   detail: {},
+  project_id: null,
+  subject_name: null,
   text: "Sentinel granted Requester in Purchasing to Riley Requester.",
   occurred_at: at,
 };

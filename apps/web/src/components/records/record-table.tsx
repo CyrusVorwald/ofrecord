@@ -219,7 +219,7 @@ function Table({
                 {...itemProps(record.id)}
                 className={cn(
                   rowLink,
-                  "flex h-[43px] items-center truncate px-3 font-medium",
+                  "flex h-10.75 items-center truncate px-3 font-medium",
                   selection && "pl-8",
                 )}
                 // The whole name, where the column cuts a long one.
@@ -276,7 +276,7 @@ function Table({
  * and its rule, so a row is the row standard's 44 (VS-1).
  */
 const cellClass =
-  "h-[43px] border-r border-b text-left align-middle group-hover:bg-muted/50 group-has-[[data-active]]:bg-muted/50";
+  "h-10.75 border-r border-b text-left align-middle group-hover:bg-muted/50 group-has-[[data-active]]:bg-muted/50";
 const nameCell = "sticky left-0 z-10 w-64 max-w-64 min-w-56";
 
 /** A sorted header's `aria-sort`, so a screen reader hears which column orders the list. */
