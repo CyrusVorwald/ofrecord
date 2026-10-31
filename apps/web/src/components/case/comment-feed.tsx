@@ -1,5 +1,9 @@
 import type { HistoryEntryPublic } from "@ofrecord/schemas";
-import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@ofrecord/ui/components/collapsible";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryKey, useQuery } from "@tanstack/react-query";
@@ -180,25 +184,41 @@ export function CommentFeed({
   type Thread = Extract<FeedItem, { kind: "comment" }>;
   /** A resolved thread folded to its line. */
   const foldedRow = (item: Thread) => (
-    <li key={item.comment.id} className="py-2">
-      <ResolvedThread
-        id={item.comment.id}
-        resolver={item.comment.resolved_by_actor_id ?? null}
-        comments={1 + item.replies.length}
-        onOpen={() => {
-          open(item.comment.id, true);
-          // The line leaves for the thread; focus goes to its first comment, which takes its id.
-          requestAnimationFrame(() => focusShown(document.getElementById(rowId(item.comment.id))));
-        }}
-      />
-    </li>
+    <ResolvedThread
+      id={item.comment.id}
+      resolver={item.comment.resolved_by_actor_id ?? null}
+      comments={1 + item.replies.length}
+      onOpen={() => {
+        // The line leaves for the thread; focus goes to its first comment, which takes its id.
+        requestAnimationFrame(() => focusShown(document.getElementById(rowId(item.comment.id))));
+      }}
+    />
+  );
+  /**
+   * A resolved thread: one disclosure (`Collapsible`, which says it is open), its folded line or
+   * its Collapse the trigger, and the thread its panel (final review S13).
+   */
+  const resolvedRow = (item: Thread, folded: boolean) => (
+    <Collapsible
+      key={item.comment.id}
+      open={!folded}
+      onOpenChange={(on) => open(item.comment.id, on)}
+      render={<li className={folded ? "py-2" : "flex flex-col gap-3 py-3"} />}
+    >
+      {folded ? foldedRow(item) : <CollapseThread id={item.comment.id} />}
+      <CollapsibleContent className="flex flex-col gap-3">
+        {!folded && threadBody(item)}
+      </CollapsibleContent>
+    </Collapsible>
   );
   /** A thread open: its first comment, its replies, and the field to reply. */
   const threadRow = (item: Thread) => (
     <li key={item.comment.id} className="flex flex-col gap-3 py-3">
-      {item.comment.resolved_at && (
-        <CollapseThread id={item.comment.id} onCollapse={() => open(item.comment.id, false)} />
-      )}
+      {threadBody(item)}
+    </li>
+  );
+  const threadBody = (item: Thread) => (
+    <>
       {fresh === item.comment.id && newRule}
       {row(
         item.comment,
@@ -231,7 +251,7 @@ export function CommentFeed({
           )}
         </div>
       )}
-    </li>
+    </>
   );
   return (
     <div className="flex flex-col gap-3">
@@ -239,8 +259,8 @@ export function CommentFeed({
         {folded(items).map((item) =>
           item.kind !== "comment"
             ? entryRow(item, reasonOf)
-            : isFolded(item.comment)
-              ? foldedRow(item)
+            : item.comment.resolved_at
+              ? resolvedRow(item, isFolded(item.comment))
               : threadRow(item),
         )}
       </ol>
@@ -527,35 +547,28 @@ function ResolvedThread({
   // The row reaches past the feed's edge by its own padding, so its text lines up with the comments.
   return (
     <div className="-mx-2">
-      <button
-        type="button"
+      <CollapsibleTrigger
         id={rowId(id)}
-        aria-expanded={false}
         onClick={onOpen}
         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
       >
         <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success" />
         {resolvedLine((resolver && nameOf(resolver)) || "someone", comments)}
-      </button>
+      </CollapsibleTrigger>
     </div>
   );
 }
 
-/** A resolved thread opened in place, folded again by Collapse. */
-function CollapseThread({ id, onCollapse }: { id: string; onCollapse: () => void }) {
+/** A resolved thread opened in place, folded again by Collapse, its disclosure's own trigger. */
+function CollapseThread({ id }: { id: string }) {
   return (
-    <button
-      type="button"
-      aria-expanded
-      onClick={() => {
-        onCollapse();
-        requestAnimationFrame(() => focusShown(document.getElementById(rowId(id))));
-      }}
+    <CollapsibleTrigger
+      onClick={() => requestAnimationFrame(() => focusShown(document.getElementById(rowId(id))))}
       className="flex w-fit items-center gap-2 rounded-xs text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
     >
       <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success" />
       Resolved · Collapse
-    </button>
+    </CollapsibleTrigger>
   );
 }
 

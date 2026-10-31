@@ -1,8 +1,14 @@
 import type { CaseDetail } from "@ofrecord/schemas";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@ofrecord/ui/components/collapsible";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2Icon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useState } from "react";
+import { counted } from "@/lib/format";
 import { useStoredRows } from "@/lib/replica";
 import { scopeOf } from "@/lib/store";
 import { type Comment, commentList } from "@/lib/tables";
@@ -109,21 +115,18 @@ export function DecisionContext({
 function ResolvedThreads({ threads, comments }: { threads: number; comments: Comment[] }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex w-fit items-center gap-1.5 rounded-xs text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
-      >
+    <Collapsible open={open} onOpenChange={setOpen} className="flex flex-col gap-2">
+      <CollapsibleTrigger className="flex w-fit items-center gap-1.5 rounded-xs text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11">
         <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success" />
-        {threads === 1 ? "1 resolved thread" : `${threads} resolved threads`}
-      </button>
-      {open && (
-        <Suspense fallback={null}>
-          <LatestComments comments={comments} more={null} />
-        </Suspense>
-      )}
-    </div>
+        {counted(threads, "resolved thread")}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        {open && (
+          <Suspense fallback={null}>
+            <LatestComments comments={comments} more={null} />
+          </Suspense>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
