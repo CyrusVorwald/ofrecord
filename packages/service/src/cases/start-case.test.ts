@@ -496,4 +496,37 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     );
     expect(read.items[0]?.values.priority).toEqual({ option_id: "normal" });
   });
+
+  // Final review C1: a record an import's Undo archived is gone, so no case starts about it.
+  it("refuses a record that was archived, as a record that is not there", async () => {
+    const first = await start({
+      amount: { amount: "10", currency: "USD" },
+      item: "Archived",
+      vendor: "Archived",
+      reason: "R",
+    });
+    // Archived as an import's Undo archives one, by the table's owner, outside its guard and its
+    // row security, which binds the owner too.
+    await h.db.transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE records NO FORCE ROW LEVEL SECURITY`);
+      await tx.execute(
+        sql`UPDATE records SET archived_at = now() WHERE id = ${first.case.record_id}`,
+      );
+      await tx.execute(sql`ALTER TABLE records FORCE ROW LEVEL SECURITY`);
+    });
+    const refused = await failure(
+      h.run("start-case", "requester", {
+        project_id: purchase.projectId,
+        process_id: purchase.processId,
+        record_id: first.case.record_id,
+        intake_values: {
+          amount: { amount: "10", currency: "USD" },
+          item: "Archived",
+          vendor: "Archived",
+          reason: "R",
+        },
+      }),
+    );
+    expect(refused).toMatchObject({ code: "not_found" });
+  });
 });
