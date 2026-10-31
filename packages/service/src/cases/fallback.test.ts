@@ -1,8 +1,5 @@
 import { FALLBACK_WHY, noticeLead } from "@ofrecord/engine";
-import type { ProcessDefinition } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
 /**
