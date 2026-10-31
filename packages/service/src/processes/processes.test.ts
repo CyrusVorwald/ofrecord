@@ -2,6 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import {
   definitionChanges,
   definitionSentences,
+  findings as finding,
   refusals,
   unavailableSentence,
   verify,
@@ -397,12 +398,22 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       f.attribute === "amount" ? { ...f, attribute: undefined } : f,
     );
     const refused = save(nowhere);
-    // The engine words the refusal and the finding it carries, and its own tests pin them.
+    // The process that takes the form in, and the step every case would skip, in the engine's words.
+    const skipsLegal = refusals.formSkipsStep(
+      "Purchase request",
+      finding.neverAppliesUnfilled({
+        requirement: { id: "legal", name: "Legal review" },
+        sentence: "Amount is at least 25,000",
+        attributes: ["Amount"],
+        intake: "Purchase request",
+      }).message,
+    );
     await expect(refused).rejects.toSatisfy(refusedWith("form-in-use"));
+    await expect(refused).rejects.toHaveProperty("message", skipsLegal.message);
     // Removing the field is the same.
-    await expect(
-      save(current.schema.fields.filter((f) => f.attribute !== "amount")),
-    ).rejects.toSatisfy(refusedWith("form-in-use"));
+    const removed = save(current.schema.fields.filter((f) => f.attribute !== "amount"));
+    await expect(removed).rejects.toSatisfy(refusedWith("form-in-use"));
+    await expect(removed).rejects.toHaveProperty("message", skipsLegal.message);
   });
 
   it("refuses clearing a default a step of a current process counts on, saying so (authoring review S6, follow-up)", async () => {
@@ -902,24 +913,25 @@ describe.skipIf(!hasDatabase())("process operations", () => {
           ...(processId ? { process_id: processId } : {}),
           definition,
         })
-      ).findings
-        .filter((f) => f.code === "unknown-reference")
-        .map((f) => f.requirementIds ?? []);
+      ).findings.filter((f) => f.code === "unknown-reference");
     const budget = (patch: object) => withRequirement("budget", patch);
-    // The engine words each finding, and its own test pins them: here, which part each is about.
-    expect(await unknown({ ...purchaseRequest, intake: "away-form" })).toEqual([[]]);
-    expect(await unknown(budget({ cites: ["away-policy"] }))).toEqual([["budget"]]);
-    expect(await unknown(budget({ assignment: { members: ["invited@example.org"] } }))).toEqual([
-      ["budget"],
+    // The engine's finding for the part each names and what it refers to.
+    const onBudget = (name: string) => [finding.unknownReference("Budget review", name, "budget")];
+    expect(await unknown({ ...purchaseRequest, intake: "away-form" })).toEqual([
+      finding.unknownReference("Purchase request", "away-form"),
     ]);
+    expect(await unknown(budget({ cites: ["away-policy"] }))).toEqual(onBudget("away-policy"));
+    expect(await unknown(budget({ assignment: { members: ["invited@example.org"] } }))).toEqual(
+      onBudget("invited@example.org"),
+    );
     // Only the Members a definition names are read, matched without regard to case (quality H-12).
     const named = h.people.reviewer.email.toUpperCase();
     expect(await unknown(budget({ assignment: { members: [named] } }))).toEqual([]);
-    expect(await unknown(budget({ requires: { documents: [{ type: "retired" }] } }))).toEqual([
-      ["budget"],
-    ]);
+    expect(await unknown(budget({ requires: { documents: [{ type: "retired" }] } }))).toEqual(
+      onBudget("retired"),
+    );
     const own = budget({ appliesWhen: { all: [{ attribute: "own", is: ["x"] }] } });
-    expect(await unknown(own)).toEqual([["budget"]]);
+    expect(await unknown(own)).toEqual(onBudget("own"));
     expect(await unknown(own, installed.process.id)).toEqual([]);
   });
 
@@ -942,20 +954,26 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         process_id: installed.process.id,
         definition,
       });
-    // The engine words each finding, and its own test pins them: here, the check each is about.
-    const said = async (code: string) =>
-      (await checked()).findings.filter((f) => f.code === code).map((f) => f.checkIds);
-    const total = [[quoteTotal.id]];
-    expect(await said("check-compare-type")).toEqual(total);
+    // The engine's finding for the check each is about, on the requirement it is attached to.
+    const said = async (code: string) => (await checked()).findings.filter((f) => f.code === code);
+    const total = {
+      check: { id: "quote-total", name: "Total on the quote" },
+      requirement: { id: "documents", name: "Quote" },
+    };
+    expect(await said("check-compare-type")).toEqual([
+      finding.checkCompareType(total, "an amount", "Counts", "a list"),
+    ]);
     const scripted = h.deps.ports.model;
     try {
       h.useModel(undefined);
-      expect(await said("checks-unavailable")).toEqual(total);
+      expect(await said("checks-unavailable")).toEqual([finding.checksUnavailable(total)]);
       expect((await checked()).checks_unavailable).toBe(unavailableSentence());
       h.useModel(scriptedModel({ describe: { answerTypes: ["yes_no"] } }));
       expect((await checked()).checks_unavailable).toBeNull();
-      expect(await said("check-unsupported-answer")).toEqual(total);
-      const capped = total;
+      expect(await said("check-unsupported-answer")).toEqual([
+        finding.checkUnsupportedAnswer(total, "a value"),
+      ]);
+      const capped = [finding.checkCapped(total, "require", "advise")];
       await h.run("update-organization-settings", "admin", { checks_ceiling: "advise" });
       expect(await said("check-capped")).toEqual(capped);
       // The profile below an Organization at decide caps the Check as well.

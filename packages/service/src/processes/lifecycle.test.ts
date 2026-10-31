@@ -1,7 +1,9 @@
 import {
+  appliesToEveryCase,
   definitionChanges,
   refusals,
   restoredSentence,
+  tryOutSummary,
   verify,
   watchStopped,
 } from "@ofrecord/engine";
@@ -608,9 +610,13 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
       expect(tried.requirements.find((r) => r.id === "budget")?.asked).toEqual([
         h.people.reviewer.id,
       ]);
-      // The engine words why each applies and the summary, and its own tests pin them.
-      expect(tried.requirements.find((r) => r.id === "documents")?.applies).toBe(true);
+      // Why each applies and the summary, in the engine's words.
+      expect(tried.requirements.find((r) => r.id === "documents")).toMatchObject({
+        applies: true,
+        why: appliesToEveryCase("Quote", []),
+      });
       expect(tried.requirements.map((r) => r.applies)).toEqual([true, true, true, true]);
+      expect(tried.summary).toBe(tryOutSummary(4, 4));
       expect(await written()).toEqual(before);
     });
 

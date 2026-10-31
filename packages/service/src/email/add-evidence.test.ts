@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+  documentMissing,
   heldPrompt,
   heldSentence,
   refusals,
@@ -169,8 +170,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       maxBytes: EMAIL_UPLOAD_MAX_BYTES,
       stillNeeded: stillNeeded(["Quote"]),
     });
-    // One sentence of what is missing, the engine's; `accepts` says which type.
-    expect(before.requirement.missing).toHaveLength(1);
+    expect(before.requirement.missing).toEqual([documentMissing("the quote", 1)]);
 
     const added = await addByEmail(h, link, {
       file: emailFile("Quote: six laptops, 700."),

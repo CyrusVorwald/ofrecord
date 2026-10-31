@@ -1,4 +1,9 @@
-import { canonical, provingSentence, trackRecordSentence } from "@ofrecord/engine";
+import {
+  canonical,
+  findings as finding,
+  provingSentence,
+  trackRecordSentence,
+} from "@ofrecord/engine";
 import type { AnswerInput } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { CaseDetail, HeldCheck, ProcessDefinition } from "@ofrecord/schemas";
@@ -300,9 +305,11 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
           definition,
         })
       ).findings.filter((f) => f.code === "check-setting-raised" || f.code === "check-unproven");
-    // The engine words each finding, and its own test pins them; the figures are in the audit below.
-    expect((await findings(withQuote({ setting: "require" }))).map((f) => f.code)).toEqual([
-      "check-setting-raised",
+    // The engine words each finding; here, with the figures the scripted cases above give: of the
+    // five scored runs, the returned SIGNED quote's is the one miss.
+    const quoteSigned = { check: { id: "docs-signed", name: "Quote signed" } };
+    expect(await findings(withQuote({ setting: "require" }))).toEqual([
+      finding.checkSettingRaised(quoteSigned, "advise", "require", 4, 5),
     ]);
     // A threshold alone raises nothing, and is audited with the figures.
     expect(await findings(withQuote({ threshold: 0.7 }))).toEqual([]);
@@ -334,7 +341,8 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
           : r,
       ),
     } as ProcessDefinition;
-    expect((await findings(deciding)).map((f) => f.code)).toContain("check-unproven");
+    const onTerms = { ...quoteSigned, requirement: { id: "terms", name: "Terms acknowledged" } };
+    expect(await findings(deciding)).toContainEqual(finding.checkUnproven(onTerms, 5, 60));
   });
 
   it("gives each shown run its own model's track record, the same to every reader, and none beside the requester's own submission", async () => {
@@ -357,10 +365,9 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
     const first = ofCheck(await accuracy("admin", now), "docs-signed")?.by_model.find(
       (m) => m.model_name === "scripted",
     )?.figures;
-    const scored = (first?.hits ?? 0) + (first?.misses ?? 0) + (first?.false_alarms ?? 0);
-    // The figures the accuracy read gives, in the engine's sentence: both reads must agree.
-    const line = trackRecordSentence({ hits: first?.hits ?? 0, scored });
-    expect(scored).toBeGreaterThan(0);
+    // The scripted cases' four hits and one miss, and a fifth hit for the quote accepted above.
+    expect(first).toMatchObject({ hits: 5, misses: 1, false_alarms: 0 });
+    const line = trackRecordSentence({ hits: 5, scored: 6 });
     expect(await results("reviewer", accepted, "docs-signed")).toEqual([line]);
     expect(await results("approver", accepted, "docs-signed")).toEqual([line]);
     expect(await results("reviewer", own, "docs-signed")).toEqual([
