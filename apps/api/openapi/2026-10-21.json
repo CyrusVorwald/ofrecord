@@ -1517,6 +1517,13 @@
           "occurred_at": {
             "type": "string"
           },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "subject_id": {
             "type": [
               "string",
@@ -1528,6 +1535,13 @@
               "string",
               "null"
             ]
+          },
+          "subject_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           },
           "text": {
             "type": "string",
@@ -1544,6 +1558,8 @@
           "affected_actor_id",
           "detail",
           "text",
+          "project_id",
+          "subject_name",
           "occurred_at"
         ],
         "type": "object"
@@ -22323,6 +22339,33 @@
         ],
         "type": "object"
       },
+      "ThreadResolutionRow": {
+        "properties": {
+          "actor_id": {
+            "type": "string"
+          },
+          "comment_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "resolved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "comment_id",
+          "resolved",
+          "actor_id",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "TranscriptSegment": {
         "properties": {
           "adapter": {
@@ -24759,6 +24802,7 @@
               "list-role-grants": "The role grants in force, of one member or in one project (organization-wide grants included) when named.",
               "list-roles": "The roles of the organization and the permissions each grants.",
               "list-source-items": "The items a member may see in a document source.",
+              "list-thread-resolutions": "Each resolve and reopen of the comment threads on a case or a record, oldest first, with who did it and when, or those made by a time.",
               "list-transcript-segments": "A meeting's transcript in order, for the members who attended it: each final segment with its time, speaker, how the speaker is known, and the model that wrote it.",
               "list-unread-cases": "The cases the caller follows that have comments they have not read, in every project they can see, the newest comment first, 25 at most to a page, the first page saying how many there are.",
               "list-unsent-texts": "What the caller typed on a case, a record, a process, a form, a policy, or an object and has not sent: a comment, replies, reasons, and asks, each by its place, an intake form's values, an editor's draft of the next version, or New record's values on an object.",
@@ -24876,6 +24920,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
+      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted; records-lists part 4 rebased onto main 6e1ba34cb: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out; after the spot checks: an import's defaults_left_out and too_large, and apply-import's import-too-large; records-lists part 5: update-records, the records list's updated order, and search-records across every open project with its total; after review: update-records answers each record's previous values and changed keys; after the re-check: a refusal's refused_records; eow-c (final review): restore-draft; an import's undoing_at and undo_error, and project_id and undoing_at on its summary; a member's away_time_zone; eow-e (final review S15): restore-attribute; eow-e re-check (minor 2): a case's checked_for; eow-f (final review): list-thread-resolutions (CMP-6), and an audit event's project_id and subject_name (SA-3)",
+      "date": "2026-10-31",
       "allowed_breaking": {
         "changes": [
           "request-property-max-properties-set",
@@ -24883,8 +24929,9 @@
         ],
         "reason": "; update-records' values and expected bounded at 1,000 names, as update-record's, in 2026-10-21, which is not released"
       },
-      "date": "2026-10-31",
-      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted; records-lists part 4 rebased onto main 6e1ba34cb: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out; after the spot checks: an import's defaults_left_out and too_large, and apply-import's import-too-large; records-lists part 5: update-records, the records list's updated order, and search-records across every open project with its total; after review: update-records answers each record's previous values and changed keys; after the re-check: a refusal's refused_records; eow-c (final review): restore-draft; an import's undoing_at and undo_error, and project_id and undoing_at on its summary; a member's away_time_zone; eow-e (final review S15): restore-attribute; eow-e re-check (minor 2): a case's checked_for"
+      "hand_edits": [
+        "quality sweep engine E-5 (2026-10-31): a finding's code lists the open enum of finding codes, edited by hand at that one field, since --update would call it a break; every code counts from this version, as the field always served any of them"
+      ]
     }
   },
   "openapi": "3.1.0",
@@ -30106,6 +30153,197 @@
         "x-ofrecord-tier": 1
       }
     },
+    "/api/v1/comment-resolutions": {
+      "get": {
+        "description": "Each resolve and reopen of the comment threads on a case or a record, oldest first, with who did it and when, or those made by a time.",
+        "operationId": "list-thread-resolutions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "record_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/ThreadResolutionRow"
+                          },
+                          "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "app": [
+              "list-thread-resolutions"
+            ]
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-one-of": [
+          [
+            "case_id"
+          ],
+          [
+            "record_id"
+          ]
+        ],
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
+      }
+    },
     "/api/v1/comments": {
       "get": {
         "description": "The top-level comments on a case or a record, or those posted by a time, as they stood then. With replies, every comment, replies included, in thread order. Each page says how far the caller has read the case's comments.",
@@ -33588,7 +33826,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Creates a document type that steps can name; with `outside`, one an outside participant may send.",
+        "description": "Creates a document type that steps can name; with `outside` true, one an outside participant is offered unasked, which a type is not by default.",
         "operationId": "create-document-type",
         "parameters": [
           {
