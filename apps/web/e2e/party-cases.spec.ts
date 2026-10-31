@@ -98,7 +98,7 @@ test("a case names its party at intake, the party's page lists it, and the case 
     await page.getByRole("combobox", { name: "Filter", exact: true }).click();
     await page.getByRole("combobox", { name: "Filter by" }).fill(`Party ${run}`);
     await page.getByRole("option", { name: `Party ${run}`, exact: true }).click();
-    await expect(page.getByText(new RegExp(`Party.*Party ${run}`))).toBeVisible();
+    await expect(page.getByText(new RegExp(`^Party: Party ${run}$`)).first()).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`party_record_id=${party.id}`));
     await expect(rowOf(page, naming.caseNumber)).toBeVisible();
     await expect(rowOf(page, other.caseNumber)).toHaveCount(0);
