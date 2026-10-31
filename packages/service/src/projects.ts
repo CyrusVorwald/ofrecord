@@ -9,18 +9,20 @@ type Project = { name: string; archived_at: Date | null };
 
 /**
  * The Project an operation names, read once: a write holds `FOR KEY SHARE`, which archiving's
- * `FOR UPDATE` waits on and a start's numbering does not. Not found when it does not exist or, with
+ * `FOR UPDATE` (`lock: "update"`) waits on and a start's numbering does not. Not found when it does not exist or, with
  * `visible`, when the caller cannot see it, whatever they hold elsewhere.
  */
 export async function readProject(
   tx: Tx,
   projectId: string,
-  options: { lock: boolean; visible: boolean },
+  options: { lock: boolean | "update"; visible: boolean },
 ): Promise<Project> {
+  const lock =
+    options.lock === "update" ? sql`FOR UPDATE` : options.lock ? sql`FOR KEY SHARE` : sql``;
   const project = await one<Project>(
     tx,
     sql`SELECT name, archived_at FROM projects WHERE id = ${projectId}
-         ${options.visible ? sql`AND ${visibleProject}` : sql``} ${options.lock ? sql`FOR KEY SHARE` : sql``}`,
+         ${options.visible ? sql`AND ${visibleProject}` : sql``} ${lock}`,
   );
   if (!project) throw notFound("That project was not found.");
   return project;

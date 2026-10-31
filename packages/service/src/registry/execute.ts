@@ -407,7 +407,7 @@ async function settleClaim(
  * The permission check and the archived guard an operation passes before its handler. A check in
  * the input's Project reads it once, not found when the caller cannot see it, whatever they hold
  * elsewhere; any other write that names a Project reads it for the guard alone. A write holds the
- * row `FOR KEY SHARE`, which archiving's `FOR UPDATE` waits on, and nothing changes in an archived
+ * row `FOR KEY SHARE`, which archiving's `FOR UPDATE` (`projectLock`) waits on, and nothing changes in an archived
  * Project unless the operation allows it (DECISIONS.md). Commands are checked by the engine.
  */
 async function checkScope(
@@ -420,7 +420,10 @@ async function checkScope(
   const inProject = op.scope === "project";
   const project =
     projectId && (inProject || write)
-      ? await readProject(ctx.tx, projectId, { lock: write, visible: inProject })
+      ? await readProject(ctx.tx, projectId, {
+          lock: write && (op.projectLock ?? true),
+          visible: inProject,
+        })
       : null;
   if (inProject) for (const p of op.permissions) ctx.require(p, projectId as string);
   else if (op.scope === "organization") for (const p of op.permissions) ctx.require(p, null);
