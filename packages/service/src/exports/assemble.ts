@@ -6,7 +6,6 @@ import {
   listExportKinds,
 } from "@ofrecord/schemas/contracts/exports";
 import { listCases, listRecords } from "@ofrecord/schemas/contracts/index";
-import { LIST_EXPORT_MAX_ROWS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -623,8 +622,7 @@ async function buildList(
   };
   // The list may have grown past what an export holds since it was asked for (eow-c C18): its
   // rows are counted again as they are written, and past the most the upload ends.
-  const overRows = () =>
-    file.count > LIST_EXPORT_MAX_ROWS || (file.total ?? 0) > LIST_EXPORT_MAX_ROWS;
+  const overRows = () => file.count > exportLimits.rows || (file.total ?? 0) > exportLimits.rows;
   const kept = await storedAs(
     worker,
     read,
