@@ -6,7 +6,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { auditYearToStart } from "@ofrecord/service";
 import { readZip } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { alignAskedTimes, type Demo, drain } from "./demo-common.ts";
+import { type Demo, drain } from "./demo-common.ts";
 import {
   dayOf,
   demoWhens,
@@ -65,7 +65,6 @@ async function seeded(at: Date) {
     people,
   };
   const made = await seedSubrecipients(demo, at);
-  await alignAskedTimes(h.db);
   h.clock.set(at);
   await drain(h);
   const run = async <T = Record<string, unknown>>(
