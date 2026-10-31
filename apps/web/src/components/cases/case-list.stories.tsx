@@ -294,6 +294,16 @@ export const Overdue: Story = {
   },
 };
 
+/** On a phone too the step's line says the day it was due, the deadline taking a line of its own where it must (IW-5). */
+export const OverdueOnAPhone: Story = {
+  name: "Overdue, phone",
+  globals: phone,
+  args: oneRow({
+    summary: summary([{ ...budget, due_at: "2026-09-24T09:00:00.000Z", overdue: true }], true),
+  }),
+  play: async ({ canvas }) => await saysLateOnce(canvas),
+};
+
 /** Overdue said once on the row, with the day it was due (IW-5, K-1). */
 async function saysLateOnce(canvas: { getAllByText: (text: string) => HTMLElement[] }) {
   await expect(shown(canvas.getAllByText("Overdue"))).toHaveLength(1);

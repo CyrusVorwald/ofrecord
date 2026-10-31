@@ -206,7 +206,9 @@ function RequirementLine({
         render={
           <span
             className={cn(
-              "flex min-w-0 flex-1 items-baseline @2xl:max-w-full @2xl:flex-none @2xl:whitespace-nowrap",
+              // Narrower than 42rem the deadline takes the next line where whom it waits on leaves it
+              // no room, so neither is cut and the day an overdue step was due still shows (IW-5).
+              "flex min-w-0 flex-1 flex-wrap items-baseline @2xl:max-w-full @2xl:flex-none @2xl:flex-nowrap @2xl:whitespace-nowrap",
               className,
             )}
           />
@@ -232,9 +234,8 @@ function RequirementLine({
           <span className="shrink-0 whitespace-pre">
             <Separator />
             {r.overdue ? (
-              // The day it was due, as Linear's date chip keeps it once past (IW-5); on a phone's
-              // one line whom it waits on keeps the room, and the day is in the step's sentence.
-              <Overdue day={r.due_short} dayClassName="@max-2xl:hidden" />
+              // The day it was due, as Linear's date chip keeps it once past (IW-5).
+              <Overdue day={r.due_short} />
             ) : (
               <>
                 {/* The short date where the row is narrower than 56rem, as beside Insights. */}
