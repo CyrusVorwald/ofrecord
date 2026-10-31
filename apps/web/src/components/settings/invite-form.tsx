@@ -11,6 +11,7 @@ import { DialogForm } from "@/components/form-dialog";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { emailsOf } from "@/lib/members";
+import { isSendKey } from "@/lib/send-keys";
 import { type Session, useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -78,7 +79,7 @@ function chipKey(
 ): "commit" | "pop" | undefined {
   const text = event.currentTarget.value.trim();
   if (text && ([",", ";", " "].includes(event.key) || event.key === "Enter")) {
-    if (!(event.key === "Enter" && (event.metaKey || event.ctrlKey))) event.preventDefault();
+    if (!isSendKey(event)) event.preventDefault();
     return "commit";
   }
   if (event.key === "Backspace" && !text && chips > 0) {

@@ -21,14 +21,24 @@ export const overflowEdges = (el: {
 };
 
 /** How far from an edge an item stops, clear of the edge's fade. */
-const CLEAR = 32;
+const FADE = 32;
+
+/** Whether `item` shows whole inside the strip's own box, a pixel's rounding aside. */
+export function wholeIn(strip: HTMLElement, item: HTMLElement): boolean {
+  const room = strip.getBoundingClientRect();
+  const box = item.getBoundingClientRect();
+  return box.left >= room.left - 0.5 && box.right <= room.right + 0.5;
+}
 
 /**
  * Scrolls a strip sideways, the least it takes, so `item` shows whole inside its padding and clear
- * of the edge fade: the strip alone, never the page, and only when it overflows.
+ * of the edge fade (`justIn`: just inside, for an item a press chose): the strip alone, never the
+ * page, and only when it overflows.
  */
-export function itemInView(strip: HTMLElement, item: HTMLElement): void {
+export function itemInView(strip: HTMLElement, item: HTMLElement, justIn = false): void {
   if (strip.scrollWidth <= strip.clientWidth) return;
+  // A pressed item is brought just inside, the least move, with no room for the fade.
+  const CLEAR = justIn ? 0 : FADE;
   // By where the item and the strip are drawn, so the same sum scrolls a left-to-right strip and a
   // right-to-left one, whose `scrollLeft` counts down from 0.
   const left = strip.getBoundingClientRect().left;

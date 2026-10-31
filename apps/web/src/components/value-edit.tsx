@@ -10,6 +10,7 @@ import {
 import { ValueControl } from "@/components/value-control";
 import { focusShown } from "@/lib/focus";
 import { formValues, type ValueField } from "@/lib/intake";
+import { composing, isSendKey } from "@/lib/send-keys";
 
 /**
  * One value's field opened in place, as Linear's and Attio's details open theirs, with no edit mode
@@ -69,7 +70,11 @@ export function ValueEdit({
       return;
     }
     const long = (event.target as HTMLElement).tagName === "TEXTAREA";
-    if (event.key === "Enter" && !event.shiftKey && (!long || event.metaKey || event.ctrlKey)) {
+    // A long text sends by the send key; a line by Enter, never while a composition is open.
+    const sends = long
+      ? isSendKey(event)
+      : event.key === "Enter" && !event.shiftKey && !composing(event);
+    if (sends) {
       event.preventDefault();
       submit();
     }

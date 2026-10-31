@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemInView, overflowEdges } from "./scroll-strip.ts";
+import { itemInView, overflowEdges, wholeIn } from "./scroll-strip.ts";
 
 describe("overflowEdges", () => {
   it("says which edges hide content, a pixel's rounding aside", () => {
@@ -57,5 +57,24 @@ describe("itemInView", () => {
     const fits = strip(0, 300);
     itemInView(fits, tab(fits, 600));
     expect(fits.scrollLeft).toBe(0);
+  });
+
+  it("brings a pressed tab just inside, with no room for the fade, as GitHub's tabs move (review m6)", () => {
+    const end = strip(0);
+    itemInView(end, tab(end, 260), true);
+    expect(end.scrollLeft).toBe(260 + 80 - 300);
+  });
+});
+
+describe("wholeIn", () => {
+  const room = {
+    getBoundingClientRect: () => ({ left: 100, right: 400 }),
+  } as unknown as HTMLElement;
+  const at = (left: number, right: number) =>
+    ({ getBoundingClientRect: () => ({ left, right }) }) as unknown as HTMLElement;
+  it("says whether a tab shows whole inside the strip, a pixel's rounding aside", () => {
+    expect(wholeIn(room, at(100, 400))).toBe(true);
+    expect(wholeIn(room, at(99.6, 300))).toBe(true);
+    expect(wholeIn(room, at(350, 420))).toBe(false);
   });
 });

@@ -24,6 +24,7 @@ import { focusShown, keepInView } from "@/lib/focus";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
 import { keyOf, useReturnAsks } from "@/lib/return-asks";
+import { isSendKey } from "@/lib/send-keys";
 import { useUnsentText } from "@/lib/unsent";
 import { HeldChecks } from "./held-checks";
 import { ReturnAsks } from "./return-asks";
@@ -759,7 +760,7 @@ function useIntentPrefetch<O>(
  * send, begun now (review B1); Enter or Space on a control begins a press on it.
  */
 const keyStart = (event: KeyboardEvent, open: string | null) => {
-  if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && open) return "layer";
+  if (isSendKey(event) && open) return "layer";
   return event.key === "Enter" || event.key === " " ? "control" : null;
 };
 
