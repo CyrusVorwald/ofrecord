@@ -3,6 +3,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { projectCounts, projectList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { rowStandardStories } from "@/testing/rows";
 import { openSheet } from "@/testing/stability";
 import {
   administrator,
@@ -479,3 +480,8 @@ export const Phone: Story = {
     await expect(page.scrollWidth).toBe(page.clientWidth);
   },
 };
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Projects");
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;

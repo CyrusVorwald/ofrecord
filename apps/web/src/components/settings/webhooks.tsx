@@ -23,7 +23,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { type Fact, Facts } from "@/components/facts";
 import { Check, TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
-import { ListGroup, ListRow } from "@/components/list-rows";
+import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { RadioChoice } from "@/components/radio-choice";
 import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
@@ -190,10 +190,12 @@ function WebhookItem({
         layout="plain"
         render={<Link to="/settings/webhooks/$webhookId" params={{ webhookId: hook.id }} />}
         {...item}
-        className="flex-col items-start gap-0.5 max-md:min-h-11"
+        className={`flex-col items-start ${rowStandard.two}`}
       >
-        <span className="w-full min-w-0 truncate font-medium">{hook.description || hook.url}</span>
-        <span className="w-full min-w-0 truncate text-xs text-muted-foreground">
+        <span data-row-title className={`w-full min-w-0 truncate ${rowStandard.title}`}>
+          {hook.description || hook.url}
+        </span>
+        <span className={`w-full min-w-0 truncate ${rowStandard.meta}`}>
           {[
             ...(owner ? [`${owner}'s`] : []),
             ...(hook.description ? [hook.url] : []),

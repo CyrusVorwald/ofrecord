@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 
 // The row standard as a story asserts it (docs/interaction-standard.md, VS-1 and VS-2), one helper
 // every dense list's stories call, so a list that drifts from it fails: from 768 px a one-line row
@@ -77,4 +77,19 @@ export async function expectRows(rows: readonly HTMLElement[], shape: RowShape =
       found.push(`${row.textContent?.slice(0, 40)}: ${rest} px, ${focused} focused`);
   }
   await expect(found).toEqual([]);
+}
+
+/**
+ * The two stories each list's file adds (VS-1, VS-2): its rows, the `Item`s in the list named
+ * `list`, held to the standard at 1440 and at 390.
+ */
+export function rowStandardStories(list: string, shape: RowShape = {}) {
+  const play = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const named = await within(canvasElement).findByRole("list", { name: list });
+    await expectRows([...named.querySelectorAll<HTMLElement>('[data-slot="item"]')], shape);
+  };
+  return {
+    wide: { name: "Row standard, wide", globals: { viewport: { value: "wide" } }, play },
+    phone: { name: "Row standard, phone", globals: { viewport: { value: "phone" } }, play },
+  };
 }

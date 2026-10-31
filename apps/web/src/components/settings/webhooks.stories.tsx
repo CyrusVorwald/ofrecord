@@ -3,6 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { type Delivery, deliveryList, type Webhook, webhookList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { rowStandardStories } from "@/testing/rows";
 import {
   directoryQuery,
   mockApi,
@@ -322,3 +323,8 @@ export const Failing: Story = {
     await expect(canvas.getByRole("button", { name: "Turn on" })).toBeVisible();
   },
 };
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Webhooks", { lines: "two" });
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;
