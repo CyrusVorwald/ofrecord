@@ -146,6 +146,10 @@ test("deciding in the Inbox's pane with a question to the reader unread keeps th
       (r) => r.id === `case:${atApproval.caseId}`,
     )?.unread;
   await expect.poll(unread).toBe(false);
+  // The question is pressed past before the pane's dwell reads it, as a decision made within the
+  // dwell is: the page's reads of the row are held from here, else one reads the question first
+  // whenever its event reaches the page well before the press.
+  await page.route("**/api/v1/inbox/read", () => {});
   const requester = await person("requester");
   await api(requester.ctx).post("/api/v1/comments", {
     case_id: atApproval.caseId,
