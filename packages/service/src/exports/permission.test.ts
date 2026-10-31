@@ -280,6 +280,60 @@ describe.skipIf(!hasDatabase())("the project.export permission", () => {
     );
     expect(audited).toHaveLength(1);
   });
+
+  // Final review C17: an organization export's packages leave with it, so a project its requester
+  // may no longer read whole, package, or export from is left out when it is built, and named.
+  it("leaves out of an organization export a project whose export its requester lost before it was built", async () => {
+    await h.sql("system", (tx) =>
+      tx.execute(sql`UPDATE exports SET status = 'failed', failure_reason = 'Set aside.'
+                      WHERE kind = 'organization' AND status IN ('queued', 'building')`),
+    );
+    const packager = uuidv7();
+    const organizer = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
+            VALUES (${packager}, ${h.organization.organizationId}, ${`Packager ${packager.slice(-6)}`},
+                    ARRAY['project.read', 'project.cases.read_all', 'project.audit_package.generate', 'project.export']::text[], ${h.people.admin.id}),
+                   (${organizer}, ${h.organization.organizationId}, ${`Organizer ${organizer.slice(-6)}`},
+                    ARRAY['org.manage', 'org.audit.read']::text[], ${h.people.admin.id})`,
+      ),
+    );
+    for (const [role_id, project_id] of [
+      [organizer, null],
+      [packager, purchase.projectId],
+    ] as const)
+      await h.run("grant-role", "admin", {
+        member_id: h.people.reviewer.memberId,
+        role_id,
+        project_id,
+      });
+    await h.drain();
+    const asked = await h.run<{ id: string; left_out: { what: string }[] }>(
+      "export-organization",
+      "reviewer",
+      {},
+    );
+    const project = (
+      await h.run<{ items: { id: string; name: string }[] }>("list-projects", "admin", {})
+    ).items.find((p) => p.id === purchase.projectId) as { name: string };
+    const left = `The cases of ${project.name}`;
+    expect(asked.left_out.map((l) => l.what)).not.toContain(left);
+    try {
+      await exportRole("admin", packager, false);
+      await reviewerExports(false);
+      await h.drain();
+      const built = await h.sql("system", (tx) =>
+        one<{ left_out: { what: string; why: string }[] }>(
+          tx,
+          sql`SELECT left_out FROM exports WHERE id = ${asked.id}`,
+        ),
+      );
+      expect(built?.left_out.map((l) => l.what)).toContain(left);
+    } finally {
+      await reviewerExports(true);
+    }
+  });
 });
 
 describe.skipIf(!hasDatabase())("a bulk export a role may not make", () => {
@@ -396,6 +450,62 @@ describe.skipIf(!hasDatabase())("a bulk export a role may not make", () => {
       failure_reason:
         "The person who asked for this package may no longer export from this project.",
     });
+    await expect(
+      h.run("get-audit-package", member, {
+        project_id: purchase.projectId,
+        audit_package_id: asked.id,
+      }),
+    ).rejects.toSatisfy(refusedExport);
+  });
+
+  // Final review C16: a filter that matches one case still makes a bulk package, which its build
+  // and its read check export for again, as one of several cases.
+  it("re-checks a filter's package of one case as a package of a list", async () => {
+    const member = await h.addMember("c16-auditor", "Cy Auditor", "Viewer");
+    const memberId = (
+      await h.sql("admin", (tx) =>
+        one<{ id: string }>(tx, sql`SELECT id FROM members WHERE actor_id = ${member.actor.id}`),
+      )
+    )?.id;
+    const grants = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM role_grants WHERE member_id = ${memberId} AND revoked_at IS NULL`,
+      ),
+    );
+    for (const g of grants) await h.run("revoke-role", "admin", { role_grant_id: g.id });
+    const role = await readerRole();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE roles SET permissions = array_append(permissions, 'project.export') WHERE id = ${role}`,
+      ),
+    );
+    await h.run("grant-role", "admin", {
+      member_id: memberId,
+      role_id: role,
+      project_id: purchase.projectId,
+    });
+    const listed = await h.run<{ items: { id: string; record_id: string }[] }>(
+      "list-cases",
+      member,
+      { project_id: purchase.projectId },
+    );
+    const only = listed.items[0] as { id: string; record_id: string };
+    const asked = await h.run<{ id: string; case_id: string | null }>(
+      "generate-cases-audit-package",
+      member,
+      { project_id: purchase.projectId, filter: { party_record_id: only.record_id } },
+    );
+    expect(asked.case_id).toBe(only.id);
+    await h.run("update-role", "admin", {
+      role_id: role,
+      permissions: { "project.export": false },
+    });
+    await h.drain();
+    const built = await h.sql("system", (tx) =>
+      one<{ status: string }>(tx, sql`SELECT status FROM audit_packages WHERE id = ${asked.id}`),
+    );
+    expect(built?.status).toBe("failed");
     await expect(
       h.run("get-audit-package", member, {
         project_id: purchase.projectId,

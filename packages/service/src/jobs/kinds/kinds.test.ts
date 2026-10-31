@@ -8,6 +8,7 @@ import { CHAT_DECIDE_JOB, CHAT_POST_JOB, CHAT_SYNC_JOB } from "../../chat/queue.
 import { decideChecks } from "../../checks/decide.ts";
 import { versionChecks } from "../../checks/upload-job.ts";
 import { SOURCE_CHECK_JOB } from "../../documents/source-check.ts";
+import { countDiscard } from "../../drafts/operations.ts";
 import { resurfaceInbox } from "../../inbox/index.ts";
 import { selfReminder } from "../../inbox/remind-me.ts";
 import {
@@ -47,7 +48,7 @@ async function declaredKinds(): Promise<Set<string>> {
 }
 
 describe("job kinds", () => {
-  it("say what they were for, so a failure is raised, except sending a notice, recording a failure or a notice's, checking a file, a requirement, or a link's opening, ending a snooze, the hourly summaries, renewing a link, the approval card's jobs, a webhook's, and a subscription's judging", () => {
+  it("say what they were for, so a failure is raised, except sending a notice, recording a failure or a notice's, checking a file, a requirement, or a link's opening, ending a snooze, the hourly summaries, renewing a link, the approval card's jobs, a webhook's, a discard's count, and a subscription's judging", () => {
     // A failure to record a notice's failure is audited, never raised: raising it would mail again.
     const quiet = [
       SEND_NOTIFICATION_JOB,
@@ -72,6 +73,9 @@ describe("job kinds", () => {
       // dispatch is queued again by the next event, and leaves each cursor where it stopped.
       DELIVER_JOB,
       DISPATCH_JOB,
+      // A discard's count is process health's bookkeeping, tried five times; raising its failure
+      // would ask a person to act on a count (eow-c C8).
+      countDiscard.name,
       // A judgement that fails is audited; the next change to the case judges it again (wave 6).
       JUDGE_SUBSCRIPTIONS_JOB,
       // A Graph subscription that cannot be made or renewed loses nothing: the transcript is still

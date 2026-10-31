@@ -55,6 +55,8 @@ const emitsNothing: Record<string, string> = {
     "The exports page reads the expired export again when shown; no client store holds an export.",
   "operation:audit-draft":
     "It records an opening in the audit log and changes no row a client holds.",
+  "job:count-draft-discard":
+    "The outcome it writes is read by process health and Insights alone, on each read; no client store holds it, and the Draft's own discard emitted draft.changed (eow-c C8).",
   "operation:save-permission-rule":
     "Rules are read through list-permission-rules and explain-permission alone, on every call; no client store holds them, and the audit log records the change.",
   "operation:remove-permission-rule": "As save-permission-rule.",

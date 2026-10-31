@@ -16,6 +16,7 @@ import {
   measures,
   OTHER_GROUP,
 } from "@ofrecord/schemas/insights";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
@@ -162,6 +163,8 @@ describe.skipIf(!hasDatabase())("readings", () => {
     for (let n = 0; n < 2; n++)
       await h.run("discard-draft", "approver", { draft_id: await drafted() }, { channel: "web" });
     h.clock.advance(HOUR);
+    // A discard is counted once its Undo window passed (eow-c C8).
+    await h.drain();
     const other = await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" });
     const enabled = await h.enable("purchase-request", other.id);
     otherProject = { projectId: other.id, processId: enabled.process.id };
@@ -367,6 +370,8 @@ describe.skipIf(!hasDatabase())("readings", () => {
       const asOf = h.clock.now();
       const draftId = await drafted();
       await h.run("discard-draft", "approver", { draft_id: draftId }, { channel: "web" });
+      h.clock.advance(UNDO_HOLD_MS);
+      await h.drain();
       // The product dates a fate by the database's clock; the owner moves it a second after the
       // instant, so the test chooses where it falls.
       await h.db.transaction(async (tx) => {
@@ -640,6 +645,7 @@ describe.skipIf(!hasDatabase())("readings", () => {
       const before = await read("admin", { measure: "draft_outcomes" });
       await h.run("discard-draft", "approver", { draft_id: await drafted() }, { channel: "web" });
       h.clock.advance(60_000);
+      await h.drain();
       const after = await read("admin", { measure: "draft_outcomes" });
       expect(after.total).toBe(before.total + 1);
     });
