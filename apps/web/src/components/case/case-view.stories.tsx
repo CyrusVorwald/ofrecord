@@ -2,7 +2,7 @@ import type { CaseDetail, EvidenceItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
@@ -38,10 +38,12 @@ import {
   sent,
   storyCase,
   textRendition,
+  versionId,
   watchEngines,
   wide,
 } from "@/testing/stories";
 import { CaseActions } from "./case-actions";
+import { CaseCommand } from "./case-command";
 import { CaseNotFound } from "./case-page-states";
 import { CaseView } from "./case-view";
 import { DecideControl } from "./decide-control";
@@ -1154,6 +1156,77 @@ export const MigrateOpen: Story = {
     await expect(canvas.getByText("Version", { selector: "dt" }).nextSibling).toHaveTextContent(
       "Version 2",
     );
+  },
+};
+
+/** Another case of another process, whose newest version is 3: the case Migrate moves to next. */
+const OTHER_PROCESS = "0190a000-0000-7000-8000-0000000000bc";
+const otherCase = {
+  ...caseLevel,
+  case: {
+    ...caseLevel.case,
+    id: "0190a000-0000-7000-8000-00000000c0b2",
+    number: 13,
+    process_id: OTHER_PROCESS,
+  },
+};
+
+/** Migrate held open while the page moves from one case to the next, as j or the palette does. */
+function MigrateAcrossCases() {
+  const [detail, setDetail] = useState<CaseDetail>(caseLevel);
+  return (
+    <>
+      <button type="button" onClick={() => setDetail(otherCase)}>
+        Next case
+      </button>
+      <CaseCommand detail={detail} act="migrate" onAnnounce={() => {}} />
+    </>
+  );
+}
+
+/**
+ * A case's Migrate is read from the case shown: moved to the next case with the form held, it
+ * offers and sends that case's process's newest version, never the last case's (review M1, a
+ * decision sent with the wrong data). Fails with the form's version frozen at its first case.
+ */
+export const MigrateOnTheNextCase: Story = {
+  name: "Migrate on the next case",
+  globals: wide,
+  render: () => <MigrateAcrossCases />,
+  parameters: {
+    queries: [
+      ...meta.parameters.queries,
+      [
+        processList(PROJECT_ID).queryKey,
+        {
+          items: [
+            processListItem(),
+            processListItem({
+              id: OTHER_PROCESS,
+              name: "Grant request",
+              current_version_id: versionId(3),
+              current_version_number: 3,
+            }),
+          ],
+          next_cursor: null,
+        },
+      ],
+    ],
+  },
+  beforeEach: commandApi(
+    () => json(200, preview("Sentinel moving the case.")),
+    () => json(200, commandResult(otherCase)),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await screen.findByRole("dialog", { name: "Migrate to version 2" });
+    // The page under the dialog is inert, as j or the palette moves it from outside.
+    canvas.getByRole("button", { name: "Next case", hidden: true }).click();
+    const form = await screen.findByRole("dialog", { name: "Migrate to version 3" });
+    const act = within(form).getByRole("button", { name: "Migrate to version 3" });
+    await waitFor(() => expect(act).toHaveAccessibleDescription("Sentinel moving the case."));
+    await userEvent.click(act);
+    await waitFor(() => expect(posted.length).toBeGreaterThan(0));
+    await expect(posted.at(-1)).toMatchObject({ process_version_id: versionId(3) });
   },
 };
 
