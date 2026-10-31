@@ -6,7 +6,8 @@ import { addCalendar, parseDay } from "./dates.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { dueText } from "./evaluate/explain.ts";
-import { evaluate } from "./evaluate/index.ts";
+import { asks, evaluate } from "./evaluate/index.ts";
+import { disableConfirmation, removeConfirmation } from "./evaluate/names.ts";
 import {
   names,
   purchaseRequest,
@@ -23,8 +24,10 @@ import {
   newYork,
   okAt,
 } from "./fixtures/state.ts";
-import { historySentence } from "./history-sentence.ts";
+import { expectWritten, name, sampleNames } from "./fixtures/writing.ts";
+import { type HistorySentenceEntry, historySentence } from "./history-sentence.ts";
 import { desiredAssignments } from "./index.ts";
+import { noticeLead } from "./notices.ts";
 import type { Actor, CaseState, References } from "./state.ts";
 import { verify } from "./verify.ts";
 
@@ -1015,5 +1018,207 @@ describe("verification of deadlines from a fact and escalation", () => {
       found(escalating({ escalation: { afterHours: 1, to: { members: [] } } }), "unsatisfiable"),
     ).toEqual([["blocking", "Budget review can never be satisfied: its escalation asks no one."]]);
     expect(verify(escalating(), refs).blocking).toBe(false);
+  });
+});
+
+describe("how deadlines, escalations, and opening days are said", () => {
+  it("writes the sentences of deadlines from a fact and of escalation by the rules", () => {
+    const fact = { slug: "accepted", name: name.attribute, type: "date" as const };
+    const refs = {
+      ...references,
+      roles: [...references.roles, name.role],
+      attributes: [...references.attributes, fact],
+    };
+    const due = (patch: Partial<Requirement>) =>
+      withRequirement("budget", { deadlineHours: undefined, ...patch });
+    const fromFact = due({
+      deadlineFrom: { fact: "accepted", months: 6, days: 1 },
+      escalation: { afterHours: 48, to: { role: name.role } },
+    });
+    const definition = definitionSentences(fromFact, refs).requirements.budget as string;
+    const changes = [
+      ...definitionChanges(purchaseRequest, fromFact, refs),
+      ...definitionChanges(fromFact, purchaseRequest, refs),
+      ...definitionChanges(fromFact, due({ deadlineFrom: { fact: "accepted", days: 3 } }), refs),
+    ];
+    const s = caseWith({
+      definition: fromFact,
+      facts: { amount: 30000, accepted: "2026-03-31" },
+      names: { ...names, attributes: { ...names.attributes, accepted: name.attribute } },
+      evidence: [
+        document(2, "documents", "doc-quote", "v1"),
+        document(2, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
+      ],
+      decisions: [decision(3, "documents", "ana", { outcome: "Submit" })],
+      escalationEligibility: { budget: ["lee"] },
+      lastSequence: 3,
+    });
+    const budgetOf = (state: CaseState, when: Date) =>
+      evaluate(state, when, actors.lee, "lee").requirements.find((r) => r.id === "budget");
+    const unset = { ...s, facts: { ...s.facts, accepted: null } };
+    const escalated = budgetOf(s, new Date("2026-10-05T00:00:00Z"));
+    const evaluated = [
+      budgetOf(s, at(2))?.dueSentence,
+      escalated?.dueSentence,
+      escalated?.whyYouMayAct,
+      budgetOf(unset, at(2))?.dueSentence,
+    ];
+    const entry = (deadlines: NonNullable<HistorySentenceEntry["detail"]["deadlines"]>) =>
+      historySentence(
+        {
+          command: "reevaluate",
+          process_version_id: "pv1",
+          requirement_id: null,
+          decision_id: null,
+          attribute_value_id: null,
+          actor_id: "system",
+          authority: "system",
+          on_behalf_of_actor_id: null,
+          channel: "system",
+          reason: null,
+          milestones_before: [],
+          milestones_after: [],
+          open_requirements_after: [],
+          milestone_names_after: [],
+          evidence_ids: [],
+          detail: { changes: [], changed_attributes: ["accepted"], deadlines },
+        },
+        {
+          actors: {},
+          requirements: { budget: name.requirement },
+          milestones: {},
+          attributes: { accepted: name.attribute },
+          outcomes: {},
+          evidence: {},
+          values: {},
+          processVersions: {},
+        },
+      );
+    const was = { due_at: "2026-09-01T00:00:00.000Z", due_on: "2026-08-31" };
+    const history = [
+      entry([
+        { requirement_id: "budget", due_at: "2026-10-01T00:00:00.000Z", due_on: "2026-09-30", was },
+      ]),
+      entry([{ requirement_id: "budget", due_at: null, was }]),
+      entry([
+        { requirement_id: "budget", due_at: "2026-05-04T10:00:00.000Z", was: { due_at: null } },
+      ]),
+    ];
+    const sentences = [
+      definition,
+      ...changes,
+      ...(evaluated as string[]),
+      ...history,
+      ...noticeLead("assigned", { requirement: name.requirement, caseNumber: 4, escalated: true }),
+    ];
+    expect(sentences).toEqual([
+      `Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due 6 months and 1 day after ${name.attribute}, escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
+      `Budget review is now due 6 months and 1 day after ${name.attribute}, not within 72 hours.`,
+      `Budget review is now escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
+      `Budget review is now due within 72 hours, not 6 months and 1 day after ${name.attribute}.`,
+      "Budget review no longer escalates.",
+      `Budget review is now due 3 days after ${name.attribute}, not 6 months and 1 day after ${name.attribute}.`,
+      "Budget review no longer escalates.",
+      `It is due on 1 October 2026, 6 months and 1 day after ${name.attribute} (31 March 2026).`,
+      `It was due on 1 October 2026, 6 months and 1 day after ${name.attribute} (31 March 2026).`,
+      "This requirement was escalated to you on 4 October 2026.",
+      `It has no deadline until ${name.attribute} is set.`,
+      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 30 September 2026, not 31 August 2026.`,
+      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} no longer has a deadline.`,
+      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 4 May 2026, 10:00 UTC.`,
+      `${name.requirement} is overdue and was escalated to you.`,
+    ]);
+    expectWritten(sentences, [
+      ...sampleNames,
+      "Budget review",
+      "Quote",
+      "Procurement policy",
+      "Finance",
+    ]);
+  });
+  it("writes the sentences of an opening day and of Disable's confirmation by the rules (2)", () => {
+    const fact = { slug: "accepted", name: name.attribute, type: "date" as const };
+    const refs = { ...references, attributes: [...references.attributes, fact] };
+    const opening = withRequirement("budget", {
+      opensFrom: { fact: "accepted", months: 6 },
+      deadlineHours: undefined,
+      deadlineFrom: { fact: "accepted", months: 7 },
+    });
+    const s = caseWith({
+      definition: opening,
+      facts: { amount: 30000, accepted: "2026-03-31" },
+      names: { ...names, attributes: { ...names.attributes, accepted: name.attribute } },
+      evidence: [
+        document(2, "documents", "doc-quote", "v1"),
+        document(2, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
+      ],
+      decisions: [decision(3, "documents", "ana", { outcome: "Submit" })],
+      lastSequence: 3,
+      openedAt: { documents: at(1) },
+    });
+    const onDay = withRequirement("budget", { opensFrom: { fact: "accepted" } });
+    const budget = evaluate(s, at(4), actors.sam, "sam").requirements.find(
+      (r) => r.id === "budget",
+    );
+    const sentences = [
+      definitionSentences(opening, refs).requirements.budget as string,
+      ...definitionChanges(purchaseRequest, opening, refs),
+      ...definitionChanges(opening, purchaseRequest, refs),
+      definitionSentences(onDay, refs).requirements.budget as string,
+      ...definitionChanges(purchaseRequest, onDay, refs),
+      budget?.explanation as string,
+      asks(s, at(4), actors.sam).get("budget")?.ask as string,
+      disableConfirmation("Dana Reyes", 2, 2),
+      disableConfirmation("Dana Reyes", 1, 1),
+      disableConfirmation("Dana Reyes", 3, 1),
+      disableConfirmation("Dana Reyes", 2, 0),
+      disableConfirmation("Dana Reyes", 0, 0),
+      removeConfirmation("Riley Requester", {
+        open_cases: 3,
+        unasked_cases: 1,
+        webhooks: 0,
+        chat_accounts: 0,
+      }),
+      removeConfirmation("Riley Requester", {
+        open_cases: 1,
+        unasked_cases: 0,
+        webhooks: 2,
+        chat_accounts: 1,
+      }),
+      removeConfirmation("Riley Requester", {
+        open_cases: 0,
+        unasked_cases: 0,
+        webhooks: 1,
+        chat_accounts: 2,
+      }),
+    ];
+    expect(budget?.status).toBe("blocked");
+    expect(sentences).toEqual([
+      `Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, opening 6 months after ${name.attribute}, due 7 months after ${name.attribute}.`,
+      `Budget review is now due 7 months after ${name.attribute}, not within 72 hours.`,
+      `Budget review now opens 6 months after ${name.attribute}.`,
+      `Budget review is now due within 72 hours, not 7 months after ${name.attribute}.`,
+      "Budget review no longer waits for an opening day.",
+      `Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, opening on ${name.attribute}, due within 72 hours.`,
+      `Budget review now opens on ${name.attribute}.`,
+      "Budget review waits for 30 September 2026.",
+      "Budget review waits for 30 September 2026.",
+      "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them wait on no one until someone else is invited.",
+      "Disable Dana Reyes. Their links stop working, and the open case that asks them waits on no one until someone else is invited.",
+      "Disable Dana Reyes. Their links stop working, and 1 of the 3 open cases that ask them waits on no one until someone else is invited.",
+      "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them still ask someone else.",
+      "Disable Dana Reyes. Their links stop working, and no open case asks them.",
+      "Riley Requester can no longer sign in, and 1 of the 3 open cases waiting on them waits on no one until someone else holds the role.",
+      "Riley Requester can no longer sign in, and the open case waiting on them still waits on someone else. Their 2 webhooks stop. Their chat account stops deciding for them.",
+      "Riley Requester can no longer sign in, and no open case waits on them. Their webhook stops. Their chat accounts stop deciding for them.",
+    ]);
+    expectWritten(sentences, [
+      ...sampleNames,
+      "Budget review",
+      "Quote",
+      "Procurement policy",
+      "Finance",
+      "Dana Reyes",
+    ]);
   });
 });

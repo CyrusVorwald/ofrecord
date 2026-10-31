@@ -5,15 +5,41 @@ import type {
   Requirement,
 } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { purchaseRequest } from "./fixtures/purchase-request.ts";
+import { run } from "./commands/run.ts";
+import { definitionChanges } from "./definition-changes.ts";
+import { definitionSentences } from "./definition-sentences.ts";
+import { consequence, difference } from "./difference.ts";
+import { evaluate } from "./evaluate/index.ts";
+import {
+  names,
+  purchaseRequest,
+  references,
+  withRequirement,
+} from "./fixtures/purchase-request.ts";
+import { actors, at as atHour, caseWith } from "./fixtures/state.ts";
+import {
+  definitionNames,
+  expectWritten,
+  name,
+  sampleNames,
+  stateNames,
+} from "./fixtures/writing.ts";
 import {
   type HistoryNames,
   type HistorySentenceEntry,
+  historyLabels,
   historyNameFields,
   historySentence,
   historyStateSentence,
+  openSentence,
+  remindedWhom,
   sentenceActorIds,
+  standingSentence,
+  startSentence,
 } from "./history-sentence.ts";
+import { slugLacked, watchStopped, yearNotStarted } from "./notices.ts";
+import { caseChanged, intakeDiffers, refusals } from "./refusals.ts";
+import { capitalize } from "./text.ts";
 
 const historyNames: HistoryNames = {
   actors: { ana: "Ana Ruiz", sam: "Sam Lee", lee: "Lee Park", kim: "Kim Chen", system: "System" },
@@ -648,5 +674,218 @@ describe("sentenceActorIds", () => {
     expect(sentenceActorIds({ changes: [] } as unknown as HistoryEntryPublic["detail"])).toEqual(
       [],
     );
+  });
+});
+
+describe("how labels, reminders, starts, and standing are said", () => {
+  it("says a stale version, an intake answer that differs, and each label by the rules", () => {
+    const said: string[] = [
+      caseChanged,
+      intakeDiffers(name.attribute),
+      historyLabels.version(name.project, 2),
+      String(
+        historyLabels.evidence({ document_name: name.policy, version_number: 2, form_name: null }),
+      ),
+      String(
+        historyLabels.evidence({ document_name: null, version_number: null, form_name: name.role }),
+      ),
+      historyLabels.theResponse(name.role),
+    ];
+    expect(said).toEqual([
+      "The case changed since you last saw it.",
+      `This differs from the record's ${name.attribute}.`,
+      `${name.project} version 2`,
+      `${name.policy} version 2`,
+      `${name.role} response`,
+      `the ${name.role} response`,
+    ]);
+    expect(
+      historyLabels.evidence({ document_name: null, version_number: null, form_name: null }),
+    ).toBeNull();
+    // A label is a name inside a sentence, so it is checked as one.
+    expectWritten(
+      [...said.slice(0, 2), ...said.slice(2).map((label) => `${capitalize(label)} was added.`)],
+      sampleNames,
+    );
+  });
+  it("words whom a remind reminded, a pool by its role and never its members", () => {
+    const whom = [
+      remindedWhom({ actor_ids: ["sam"], roles: ["Approver"] }, names.actors),
+      remindedWhom({ actor_ids: [], roles: ["Approver"] }, names.actors),
+      remindedWhom({ actor_ids: [], roles: ["Approver", "Finance"] }, names.actors),
+      remindedWhom({ actor_ids: ["sam", "kim"], roles: [] }, names.actors, "kim"),
+      // By name, whatever order the ids sort in.
+      remindedWhom({ actor_ids: ["sam", "kim"], roles: [] }, names.actors),
+    ].map((w) => `Riley reminded ${w} about Budget review.`);
+    expect(whom).toEqual([
+      "Riley reminded Sam Lee and the Approver role about Budget review.",
+      "Riley reminded the Approver role about Budget review.",
+      "Riley reminded the Approver and Finance roles about Budget review.",
+      "Riley reminded you and Sam Lee about Budget review.",
+      "Riley reminded Kim Chen and Sam Lee about Budget review.",
+    ]);
+    expectWritten(whom, [...sampleNames, ...Object.values(names.actors), "Riley", "Budget review"]);
+  });
+  it("words a requirement no one is able to act on one way everywhere, and says when nothing changes", () => {
+    const [documents] = purchaseRequest.requirements as [Requirement];
+    const alone = caseWith({
+      definition: {
+        ...purchaseRequest,
+        requirements: [documents],
+        stages: [],
+        milestones: [
+          { id: "approved", name: "Approved", requires: ["documents"], final: "approved" },
+        ],
+      },
+      eligibility: { documents: [] },
+    });
+    const e = evaluate(alone, atHour(9));
+    const pool = evaluate(
+      caseWith({ eligibility: { ...caseWith().eligibility, documents: [] } }),
+      atHour(9),
+    );
+    const sentences = [
+      e.headline ?? "",
+      ...e.blockers,
+      pool.blockers[0] ?? "",
+      ...difference(e, e).sentences,
+    ];
+    expect(sentences).toEqual([
+      "No one is currently able to act on Quote.",
+      "The Approved milestone waits for Quote, which no one is currently able to act on.",
+      "No one is currently able to act on Quote.",
+      "Nothing about this case changes.",
+    ]);
+    expect(e.requirements[0]?.explanation).toMatch(/^No one is currently able to act on this\./);
+    expectWritten(sentences, stateNames(caseWith()));
+    // The start and standing lines the emailed pages and the Audit package print.
+    const lines = [
+      startSentence({ ana: name.actor }, "ana", atHour(1)),
+      startSentence({}, "ghost", atHour(1)),
+      startSentence({ system: "System" }, "system", new Date("2027-07-01T06:31:00Z")),
+      yearNotStarted("Ferncliff Housing Alliance", new Date("2027-06-30T00:00:00Z")),
+      yearNotStarted(
+        "Ferncliff Housing Alliance",
+        new Date("2027-06-30T00:00:00Z"),
+        refusals.intakeCheckRequired().message,
+      ),
+      yearNotStarted(null, new Date("2027-06-30T00:00:00Z")),
+      slugLacked("Audit year", "fac_report_id"),
+      slugLacked(undefined, "party"),
+      watchStopped("Audit year"),
+      openSentence([name.requirement, name.other]),
+      openSentence([]),
+      standingSentence([name.other], [name.requirement, name.other]),
+      standingSentence([name.other, name.milestone], []),
+      standingSentence([], []),
+    ];
+    expect(lines).toEqual([
+      `Started by ${name.actor} on 1 May 2026.`,
+      "Started by someone on 1 May 2026.",
+      "Started by System on 1 July 2027.",
+      "No subaward of Ferncliff Housing Alliance in this project covers the year ending 30 June 2027, so its audit year was not started.",
+      "The audit year of Ferncliff Housing Alliance ending 30 June 2027 was not started: Only a person can start a case of this process, since its intake form has a check set to require.",
+      "No subaward of a subrecipient in this project covers the year ending 30 June 2027, so its audit year was not started.",
+      "Audit year needs an attribute with the slug fac_report_id.",
+      "Subaward needs an attribute with the slug party.",
+      "Audit year was archived, so the audit watch starts no audit year until it is restored. Restore it, or turn the watch's starts off.",
+      `Open: ${name.requirement} and ${name.other}.`,
+      "Nothing open.",
+      `Active stage: ${name.other}. Open: ${name.other} and ${name.requirement}.`,
+      `Active stages: ${name.other} and ${name.milestone}. Nothing open.`,
+      "No active stage. Nothing open.",
+    ]);
+    expectWritten(lines, [...sampleNames, "System", "Ferncliff Housing Alliance", "Audit year"]);
+  });
+  it("says a reopened case, a form a requirement asks for, and who may add one, by the rules", () => {
+    const form = { slug: "vendor-questionnaire", name: name.form, fields: [] };
+    const asking = withRequirement("legal", {
+      requires: { forms: [form.slug] },
+      discretionary: true,
+      plannableBy: [name.role, "Requester"],
+    });
+    const refs = { ...references, formFields: [form] };
+    const [sentence] = Object.values(definitionSentences(asking, refs).requirements).slice(2);
+    const changes = [
+      ...definitionChanges(purchaseRequest, asking, refs),
+      ...definitionChanges(asking, purchaseRequest, refs),
+    ];
+    const state = caseWith({
+      definition: asking,
+      names: { ...names, forms: { [form.slug]: name.form } },
+    });
+    const added = run(
+      state,
+      { command: "add-requirement", requirementId: "legal", reason: "Large." },
+      actors.kim,
+      atHour(2),
+    );
+    if (!added.ok) throw new Error(added.refusal.message);
+    const missing = evaluate(added.state, atHour(2)).requirements.find((r) => r.id === "legal")
+      ?.evidence.missing;
+    const closed = run(
+      caseWith(),
+      { command: "close-case", reason: "Paused." },
+      actors.kim,
+      atHour(2),
+    );
+    if (!closed.ok) throw new Error(closed.refusal.message);
+    const reopened = run(
+      closed.state,
+      { command: "reopen-case", reason: "Resumed.", changedAttributes: [] },
+      actors.kim,
+      atHour(3),
+    );
+    if (!reopened.ok) throw new Error(reopened.refusal.message);
+    const entry: HistorySentenceEntry = {
+      command: "reopen_case",
+      process_version_id: "pv1",
+      requirement_id: null,
+      decision_id: null,
+      attribute_value_id: null,
+      actor_id: "kim",
+      authority: "route",
+      on_behalf_of_actor_id: null,
+      channel: "web",
+      reason: "Resumed",
+      milestones_before: [],
+      milestones_after: [],
+      open_requirements_after: [],
+      milestone_names_after: [],
+      evidence_ids: [],
+      detail: { changes: reopened.entry.detail.changes, changed_attributes: ["amount"] },
+    };
+    const historyNames: HistoryNames = {
+      actors: { kim: name.actor },
+      attributes: { amount: name.attribute },
+      requirements: {},
+      milestones: {},
+      outcomes: {},
+      evidence: {},
+      values: {},
+      processVersions: {},
+    };
+    const rendered = [
+      sentence as string,
+      ...changes,
+      ...(missing ?? []),
+      ...reopened.difference.sentences,
+      `Reopening Case 4 ${consequence(closed.after, reopened.after, { caseName: "Case 4" })}`,
+      historySentence(entry, historyNames),
+    ];
+    expect(rendered).toEqual([
+      `Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, asking for the ${name.form} response, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
+      `Legal review now asks for the ${name.form} response.`,
+      "Legal review is now added only when needed.",
+      `Legal review may now be added by anyone with the ${name.role} or Requester role.`,
+      `Legal review no longer asks for the ${name.form} response.`,
+      "Legal review is no longer added only when needed.",
+      `Legal review may no longer be added by anyone with the ${name.role} or Requester role.`,
+      `The ${name.form} response is missing.`,
+      "This reopens the case.",
+      "Reopening Case 4 returns it to active. Waiting on Ana Ruiz for Quote.",
+      `${name.actor} reopened the case: Resumed. ${name.attribute} changed while the case was ended.`,
+    ]);
+    expectWritten(rendered, [...sampleNames, ...definitionNames(asking), "Procurement policy"]);
   });
 });

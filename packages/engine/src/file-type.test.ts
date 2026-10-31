@@ -1,8 +1,11 @@
 import { typeByName, typesForFiles } from "@ofrecord/schemas/file-type";
 import { describe, expect, it } from "vitest";
+import { offerSentence, reviewerSentences, takenSentence } from "./check-sentences.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { caseWith, document } from "./fixtures/state.ts";
+import { expectWritten, name, sampleNames } from "./fixtures/writing.ts";
 import { fileTarget } from "./index.ts";
+import { factSourceSentence, typeSourceSentence } from "./text.ts";
 
 // The type rule a file dropped toward a requirement is read by (wave 7; docs/interaction-standard.md,
 // EF-5), fed by the engine's own `accepts`, so what the case page and the new case's form apply is
@@ -108,5 +111,52 @@ describe("a file of a type already on the requirement", () => {
     });
     expect(fileTarget(state, "documents", "quote", undefined, true)).toEqual({});
     expect(fileTarget(state, "documents", "justification", undefined, true)).toEqual({});
+  });
+});
+
+describe("how the engine writes a new case's files and what it took from them (wave 7)", () => {
+  it("says how a file's type was set: by rule, by the person, or a guess the person kept", () => {
+    const riley = name.actor;
+    const said = [
+      typeSourceSentence("only_type", riley),
+      typeSourceSentence("check", riley),
+      typeSourceSentence("file_name", riley),
+      typeSourceSentence("person", riley),
+    ];
+    expect(said).toEqual([
+      "Type set by rule.",
+      `Type guessed by a check, kept by ${riley}.`,
+      `Type guessed from its file name, kept by ${riley}.`,
+      `Type chosen by ${riley}.`,
+    ]);
+    expectWritten(said as string[], sampleNames);
+  });
+  it("says where a fact's value came from, a value read in a file, and one a check read back", () => {
+    expect(factSourceSentence("Quote", name.actor)).toBe(
+      `from the quote, accepted by ${name.actor}`,
+    );
+    const said = [offerSentence("Quote", "1,050.00 USD"), takenSentence("Amount", "Quote")];
+    expect(said).toEqual(["The quote says 1,050.00 USD.", "Amount was taken from the quote."]);
+    expectWritten(said, sampleNames);
+    // A value check whose compared value was taken from the file it read says so, to the requester
+    // and the reviewer alike, never "found no concern".
+    const run = {
+      name: name.check,
+      settingInForce: "advise" as const,
+      result: "clear" as const,
+      unavailableReason: null,
+      confidence: null,
+      steering: false,
+      cut: false,
+      document: "Quote",
+      compared: {
+        parsed: "1,050.00 USD",
+        expected: "1,050.00 USD",
+        label: "Amount",
+        outcome: true,
+        taken: true,
+      },
+    };
+    expect(reviewerSentences(run)).toEqual(["Amount was taken from the quote."]);
   });
 });

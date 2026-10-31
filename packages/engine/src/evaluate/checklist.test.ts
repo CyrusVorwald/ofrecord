@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { bothDocuments, withRequirement } from "../fixtures/purchase-request.ts";
 import { actors, at, caseWith, change, decision, document } from "../fixtures/state.ts";
-import { evaluate } from "./index.ts";
+import { expectWritten, sampleNames } from "../fixtures/writing.ts";
+import { evaluate, withSummary } from "./index.ts";
 
 /** A case of the purchase request as it asked before wave 7, for the quote and a justification. */
 const caseWithBoth = (patch: Parameters<typeof caseWith>[0] = {}) =>
@@ -132,5 +133,23 @@ describe("checklistOf", () => {
 
   it("is empty once the requirement is no longer to be worked", () => {
     expect(checklist(caseWith({ decisions: reviewed }), "budget")).toEqual([]);
+  });
+});
+
+describe("how a decision's conditions are headed", () => {
+  it("heads a decision's conditions with one line, by the rules", () => {
+    const line = (met: boolean) => ({ kind: "evidence" as const, met, sentence: "Sentinel." });
+    const summaries = [
+      withSummary([line(true), line(true)]).checklistSummary,
+      withSummary([line(false), line(true)]).checklistSummary,
+      withSummary([line(false), line(false)]).checklistSummary,
+    ];
+    expect(summaries).toEqual([
+      "Ready to decide.",
+      "1 thing to look at before you decide.",
+      "2 things to look at before you decide.",
+    ]);
+    expect(withSummary([])).toEqual({ checklist: [] });
+    expectWritten(summaries as string[], sampleNames);
   });
 });

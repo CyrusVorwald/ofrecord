@@ -1,10 +1,20 @@
-import type { Applicability, RuleTable, UnaryTests } from "@ofrecord/schemas";
+import type { Applicability, ProcessDefinition, RuleTable, UnaryTests } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { normalize } from "../definition.ts";
-import { names } from "../fixtures/purchase-request.ts";
-import { caseWith, decision } from "../fixtures/state.ts";
+import { definitionChanges } from "../definition-changes.ts";
+import { definitionSentences } from "../definition-sentences.ts";
+import { findings } from "../findings.ts";
+import {
+  names,
+  purchaseRequest,
+  references,
+  withRequirement,
+} from "../fixtures/purchase-request.ts";
+import { actors, at, caseWith, decision } from "../fixtures/state.ts";
 import { largeOrNew, vendorRisk, withTable } from "../fixtures/tables.ts";
+import { expectWritten, name, sampleNames } from "../fixtures/writing.ts";
 import type { CaseState, Fact } from "../state.ts";
+import { verify } from "../verify.ts";
 import { holds, matchesTests, tableResult } from "./applicability.ts";
 import { evaluate } from "./index.ts";
 
@@ -339,5 +349,152 @@ describe("matchesTests", () => {
       ["a", { not: ["a", "b"] }, false],
     ];
     expect(cases.map(([fact, tests]) => matchesTests(fact, tests))).toEqual(cases.map((c) => c[2]));
+  });
+});
+
+describe("how composed applicability is said", () => {
+  it("writes the sentences of composed applicability, ranges, dates, and rule tables by the rules", () => {
+    const table = "Vendor Case Table";
+    const refs = {
+      ...references,
+      attributes: [
+        ...references.attributes,
+        { slug: "start", name: name.attribute, type: "date" as const },
+      ],
+    };
+    const tabled = (patch: Partial<RuleTable> = {}, appliesWhen?: Applicability) =>
+      withTable(
+        { name: table, output: { name: name.field, otherwise: "standard" }, ...patch },
+        appliesWhen,
+      );
+    const dated = withRequirement("legal", {
+      appliesWhen: {
+        any: [
+          largeOrNew,
+          {
+            not: {
+              all: [
+                { attribute: "start", is: [{ op: ">=", value: { date: "2026-05-01" } }] },
+                { attribute: "amount", is: [{ from: 0, to: 100, open: ["from", "to"] }] },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const large = { attribute: "amount", is: [{ op: ">=" as const, value: 25000 }] };
+    const fresh = { attribute: "vendor", is: ["new"] };
+    const may = {
+      from: { date: "2026-05-01" },
+      to: { date: "2026-05-31" },
+      open: ["from" as const],
+    };
+    const mixed = (appliesWhen: Applicability) =>
+      definitionSentences(withRequirement("legal", { appliesWhen }), refs).requirements.legal;
+    const definitions = [
+      definitionSentences(dated, refs).requirements.legal,
+      mixed({
+        all: [
+          large,
+          { any: [{ all: [fresh] }, { not: { all: [{ attribute: "start", is: [may] }] } }] },
+        ],
+      }),
+      mixed({ any: [{ all: [large, fresh, { attribute: "start", is: "-" }] }, { all: [fresh] }] }),
+      definitionSentences(tabled(), refs).requirements.legal,
+      ...(["unique", "any", "first", "collect"] as const).map(
+        (hit) =>
+          definitionSentences(tabled({ hit, output: { name: name.field } }), refs).tables?.risk,
+      ),
+      definitionSentences(tabled(), refs).tables?.risk,
+    ] as string[];
+    const changes = [
+      ...definitionChanges(purchaseRequest, tabled(), refs),
+      ...definitionChanges(
+        tabled(),
+        tabled({ hit: "unique", rules: [], cites: ["procurement-policy"] }),
+        refs,
+      ),
+      ...definitionChanges(tabled(), { ...tabled({}, largeOrNew), tables: [] }, refs),
+      ...definitionChanges(tabled({ cites: ["procurement-policy"] }), tabled(), refs),
+      // No hit policy is `unique`, so naming it changes nothing.
+      ...definitionChanges(tabled({ hit: undefined }), tabled({ hit: "unique" }), refs),
+    ];
+    const why = (definition: ProcessDefinition, facts: Record<string, Fact>) => {
+      const { legal: _, ...openedAt } = caseWith().openedAt;
+      const s = caseWith({
+        definition,
+        facts,
+        openedAt,
+        names: { ...names, attributes: { amount: name.attribute, vendor: name.field } },
+      });
+      return evaluate(s, at(2), actors.lee, "lee").requirements.find((r) => r.id === "legal")
+        ?.whyRequired as string;
+    };
+    const reason = "Large Records Policy purchases need a second look.";
+    const reasoned = tabled({
+      rules: [
+        { ...(vendorRisk.rules[0] as RuleTable["rules"][number]), reason },
+        ...vendorRisk.rules.slice(1),
+      ],
+    });
+    const explanations = [
+      why(reasoned, { amount: 150000, vendor: "new" }),
+      why(tabled(), { amount: 30000, vendor: "known" }),
+      why(tabled(), { amount: 1, vendor: null }),
+      why(tabled({ hit: "unique" }), { amount: 150000, vendor: "new" }),
+      why(tabled({ hit: "any" }), { amount: 150000, vendor: "known" }),
+      why(withRequirement("legal", { appliesWhen: largeOrNew }), { amount: 1, vendor: "new" }),
+    ];
+    const found = [
+      findings.unknownReference(table, "region"),
+      findings.testTypeMismatch(table, name.attribute, "a date"),
+      ...verify({ ...tabled(), tables: [vendorRisk, vendorRisk] }, refs).findings.map(
+        (f) => f.message,
+      ),
+    ].map((f) => (typeof f === "string" ? f : f.message));
+    const sentences = [...definitions, ...changes, ...explanations, ...found];
+    expect(sentences).toEqual([
+      `Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, Vendor is new, ${name.attribute} is not on or after 1 May 2026, or Amount is not from 0 (not included) to 100 (not included), under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      "Legal review: a review by anyone with the Legal role, after Quote, when Vendor Case Table is high, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
+      `${table}: a rule table giving ${name.field} from Amount and Vendor by the one rule that matches.`,
+      `${table}: a rule table giving ${name.field} from Amount and Vendor by the rules that match, which must agree.`,
+      `${table}: a rule table giving ${name.field} from Amount and Vendor by the first rule that matches.`,
+      `${table}: a rule table giving ${name.field} from Amount and Vendor by every rule that matches.`,
+      `${table}: a rule table giving ${name.field} from Amount and Vendor by the first rule that matches, or standard when none matches.`,
+      `Legal review now applies when ${table} is high.`,
+      `${table} added: a rule table giving ${name.field} from Amount and Vendor by the first rule that matches, or standard when none matches.`,
+      `${table} is now a rule table giving ${name.field} from Amount and Vendor by the one rule that matches, or standard when none matches.`,
+      `The rules of ${table} changed.`,
+      `${table} now cites Procurement policy.`,
+      "Legal review now applies when Amount is at least 25,000 or Vendor is new.",
+      `${table} removed.`,
+      `${table} no longer cites Procurement policy.`,
+      `Legal review applies when ${table} is high, under Procurement policy. ${name.attribute} is 150,000. ${table} is high: rule 1 matched. ${reason}`,
+      `Legal review does not apply because ${name.attribute} is 30,000 and ${name.field} is known. It applies only when ${table} is high. ${table} is low: rule 3 matched.`,
+      `Legal review does not apply because ${name.attribute} is 1 and ${name.field} is not set. It applies only when ${table} is high. No rule of ${table} matched, so it is standard.`,
+      `Legal review does not apply because ${name.attribute} is 150,000 and ${name.field} is new. It applies only when ${table} is high. ${table} has no result: rules 1 and 2 match, and only one may.`,
+      `Legal review does not apply because ${name.attribute} is 150,000 and ${name.field} is known. It applies only when ${table} is high. ${table} has no result: rules 1 and 3 match with different results.`,
+      `Legal review applies when ${name.attribute} is at least 25,000 or ${name.field} is new, under Procurement policy. ${name.field} is new.`,
+      `${table} refers to region, which does not exist.`,
+      `${table} compares ${name.attribute} with a date, which it is not.`,
+      "Two tables share the id risk.",
+      "Budget review could be left with no one to decide it, if separation of duties bars everyone it asks. Name who decides then.",
+      "Legal review could be left with no one to decide it, if separation of duties bars everyone it asks. Name who decides then.",
+      "Approval could be left with no one to decide it, if separation of duties bars everyone it asks. Name who decides then.",
+      "Legal review applies when Vendor risk is high, under Procurement policy.",
+      "Every approved case passes Legal review.",
+      "Separation of duties is enforced when each decision is made. Whether enough eligible people exist is not verified.",
+    ]);
+    expectWritten(sentences, [
+      ...sampleNames,
+      table,
+      "Vendor risk",
+      "Legal review",
+      "Quote",
+      "Procurement policy",
+      "Legal",
+    ]);
   });
 });
