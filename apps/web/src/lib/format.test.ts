@@ -16,6 +16,8 @@ import {
   inputOfInstant,
   instantOfInput,
   instantOfWall,
+  lastDayOf,
+  nextDay,
   readerZone,
   startingCurrency,
   utcDay,
@@ -230,5 +232,16 @@ describe("the device's own clock change, with another zone pinned (review R3-S1)
       if (was === undefined) delete process.env.TZ;
       else process.env.TZ = was;
     }
+  });
+});
+
+describe("days as delegations name them (final review I7)", () => {
+  it("steps to the next day, and names the last day something ending at a midnight holds", () => {
+    expect(nextDay("2026-10-31")).toBe("2026-11-01");
+    expect(nextDay("2026-12-31")).toBe("2027-01-01");
+    expect(lastDayOf("2026-10-25T04:00:00.000Z")).toBe("2026-10-25T03:59:59.999Z");
+    expect(formatDate(lastDayOf("2026-10-25T04:00:00.000Z"), "America/New_York")).toBe(
+      "24 October 2026",
+    );
   });
 });

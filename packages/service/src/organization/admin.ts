@@ -59,6 +59,8 @@ export const memberColumns = (
   GREATEST(${signIn("max")}, (SELECT max(s.last_seen_at) FROM sessions s WHERE s.actor_id = m.actor_id)) AS last_seen_at,
   (SELECT max(d.ends_at) FROM delegations d WHERE d.from_actor_id = m.actor_id AND d.revoked_at IS NULL
       AND d.starts_at <= ${now} AND d.ends_at > ${now}) AS away_until,
+  (SELECT d.time_zone FROM delegations d WHERE d.from_actor_id = m.actor_id AND d.revoked_at IS NULL
+      AND d.starts_at <= ${now} AND d.ends_at > ${now} ORDER BY d.ends_at DESC, d.id LIMIT 1) AS away_time_zone,
   COALESCE((SELECT max(e.occurred_at) FROM audit_events e WHERE e.kind = 'member.invited' AND e.subject_id = m.id),
       CASE WHEN m.status = 'invited' THEN m.created_at END) AS invited_at`;
 const grantColumns = sql`id, member_id, role_id, project_id, created_at, revoked_at`;

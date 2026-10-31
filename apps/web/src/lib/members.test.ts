@@ -23,6 +23,7 @@ const member = (name: string, status: Member["status"], more: Partial<Member> = 
   joined_at: status === "invited" ? null : at,
   last_seen_at: null,
   away_until: null,
+  away_time_zone: null,
   invited_at: status === "invited" ? at : null,
   ...more,
 });
@@ -67,6 +68,17 @@ describe("the members table", () => {
     expect(standingOf(member("Pat", "invited"), now)).toBe("Invited 1 October 2026");
     expect(
       standingOf(member("Sam", "active", { away_until: "2026-10-25T00:00:00.000Z" }), now),
+    ).toBe("Away until 24 October 2026");
+    // In the zone its days were named in, wherever the reader is (final review I7): New York's
+    // midnight ending 24 October is 04:00 UTC on the 25th.
+    expect(
+      standingOf(
+        member("Lee", "active", {
+          away_until: "2026-10-25T04:00:00.000Z",
+          away_time_zone: "America/New_York",
+        }),
+        now,
+      ),
     ).toBe("Away until 24 October 2026");
     expect(standingOf(member("Ada", "active"), now)).toBeUndefined();
     expect(formatMonth(at)).toBe("Oct 2026");

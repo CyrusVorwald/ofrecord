@@ -13,7 +13,7 @@ import { useDelegateDirectory } from "@/components/settings/delegate-form";
 import { textLink } from "@/components/tab-link";
 import { WhenList } from "@/components/when-chooser";
 import { cannotDelegateTo, delegationReads, zonedMidnight } from "@/lib/delegations";
-import { instantOfWall, pinnedZone, readerZone, wallOf } from "@/lib/format";
+import { instantOfWall, nextDay, pinnedZone, readerZone, wallOf } from "@/lib/format";
 import type { SnoozeOption } from "@/lib/inbox";
 import { mayRun, useSession } from "@/lib/session";
 import { delegationList, projectList } from "@/lib/tables";
@@ -28,10 +28,6 @@ import { useRoundKey, useWrite } from "@/lib/writes";
 const dayOf = (instant: Date, zone: string | null) => {
   return wallOf(instant, zone).toISOString().slice(0, 10);
 };
-
-/** The day after `day`, "YYYY-MM-DD". */
-const nextDay = (day: string) =>
-  new Date(Date.parse(`${day}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /** Noon in `zone` of the day `days` after `wall`'s, a day as the list holds one. */
 const noonIn = (wall: Date, days: number, zone: string | null) => {

@@ -141,7 +141,7 @@ describe("a held write", () => {
     unmount();
   });
 
-  it("is sent at once as the page unloads, under the key its toast would send it with", async () => {
+  it("is sent at once as the page hides, and its toast closes with it", async () => {
     const { result, unmount } = held();
     act(() => result.current.hold({ comment_id: COMMENT }, "Deleted your comment"));
     window.dispatchEvent(new Event("pagehide"));
@@ -153,11 +153,14 @@ describe("a held write", () => {
         keepalive: true,
       },
     ]);
-    // A page restored from the back-forward cache sends it again when the toast closes, under the
-    // same key, which the server answers once.
+    // Its toast closed with it (final review C19): a page restored from the back-forward cache
+    // offers no Undo of a write already sent, and its toast sends nothing again.
+    act(() => undoLatest());
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(document.body.textContent).not.toContain("Undone");
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100));
-    const [unloaded, closed] = calls();
-    expect(closed?.key).toBe(unloaded?.key);
+    expect(calls()).toHaveLength(1);
+    await vi.waitFor(() => expect(result.current.stateOf(COMMENT)).toBeUndefined());
     unmount();
   });
 

@@ -48,6 +48,7 @@ const member = (n: number, name: string, email: string, status: Member["status"]
   joined_at: status === "invited" ? null : at,
   last_seen_at: status === "active" ? at : null,
   away_until: null as string | null,
+  away_time_zone: null as string | null,
   invited_at: status === "invited" ? at : (null as string | null),
 });
 const ada = { ...member(1, people.ada.name, "approver@example.com"), actor_id: people.ada.id };

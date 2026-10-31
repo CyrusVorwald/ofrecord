@@ -1,25 +1,22 @@
-import {
-  byCodeUnit,
-  humanizeKey,
-  joinNames,
-  pendingOf,
-  permissions,
-  waitingOnPhrase,
-  waitingOnShort,
-} from "@ofrecord/engine";
+import { humanizeKey, permissions } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/insights";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { asksAnyone, decidedOn, uuid, waitingOn } from "../cases/eligibility.ts";
-import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
+import { readWithoutCode } from "../cases/load-state.ts";
+import { causeActorIds, type StoredCause } from "../cases/no-one.ts";
+import { definitionsOf, rowCatalog } from "../cases/reads.ts";
 import { unattendedOf } from "../cases/unattended-at.ts";
+import { heldAsks, waitingWords } from "../cases/waiting.ts";
 import { actorNames } from "../members.ts";
 import { idKey, pagedRowsBy, type SortKey } from "../pagination.ts";
 import { assignmentOpenAt } from "../query/case-fields.ts";
-import type { SqlField } from "../query/compile.ts";
+import type { QueryTime, SqlField } from "../query/compile.ts";
 import { valueNames } from "../query/words.ts";
-import { implement } from "../registry/definition.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
+import { rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import { subjectList } from "./lists.ts";
 import { subjectFrom } from "./rows.ts";
 
@@ -122,6 +119,11 @@ const listRequirements = implement(contracts.listRequirements, {
           catalog: query.catalog,
         })
       : new Map<string, string>();
+    const held = await heldOnCases(
+      ctx,
+      found.items.map((r) => r.case_id),
+      env,
+    );
     const actors = await actorNames(ctx.tx, [
       ...new Set(found.items.flatMap((r) => [...r.actor_ids, ...causeActorIds(r.cause ?? null)])),
     ]);
@@ -148,7 +150,12 @@ const listRequirements = implement(contracts.listRequirements, {
               (named && named !== r.requirement_id ? named : humanizeKey(r.requirement_id)),
             ...waitsOf(
               { ...r, actor_ids, roles, waiting_on_you, unattended, cause, satisfied_by, decided },
-              { reader: ctx.actor.id, actors, manages },
+              {
+                reader: ctx.actor.id,
+                actors,
+                manages,
+                held: held.get(r.case_id)?.get(r.requirement_id),
+              },
             ),
           };
         },
@@ -159,8 +166,8 @@ const listRequirements = implement(contracts.listRequirements, {
 
 /**
  * Whom an open requirement waits on, in short and in full, and whether no one can act and why, as
- * the case row words it: no one, by the engine's verdict, whatever the pools say; why only for
- * whoever manages assignments, who can fix it. Nothing once it is not open.
+ * the case row words it, by the one builder (`waitingWords`; final review I1), an ask held for its
+ * access code included. Nothing once it is not open.
  */
 function waitsOf(
   r: Pick<
@@ -174,24 +181,85 @@ function waitsOf(
     | "satisfied_by"
     | "decided"
   >,
-  env: { reader: string; actors: Record<string, string>; manages: boolean },
+  env: {
+    reader: string;
+    actors: Record<string, string>;
+    manages: boolean;
+    held: { setters: string[] } | undefined;
+  },
 ) {
   const isOpen = r.status === "open" || r.status === "needs_reconfirmation";
-  const noOne = isOpen && r.unattended;
-  const waiting = {
-    actorIds: noOne ? [] : [...r.actor_ids].sort(byCodeUnit),
-    role: !noOne && r.roles.length ? joinNames([...r.roles].sort(byCodeUnit), "or") : null,
-    poolAsksReader: !noOne && r.waiting_on_you,
-    reader: env.reader,
-    actors: env.actors,
-    pending: pendingOf(r.satisfied_by ?? undefined, r.decided),
-  };
+  const said = waitingWords(
+    {
+      actor_ids: r.actor_ids,
+      roles: r.roles,
+      waiting_on_you: r.waiting_on_you,
+      unattended: isOpen && r.unattended,
+      cause: r.cause,
+      satisfiedBy: r.satisfied_by ?? undefined,
+      decided: r.decided,
+    },
+    { ...env, held: isOpen ? env.held : undefined },
+  );
   return {
-    waiting_on_short: isOpen ? waitingOnShort(waiting) : null,
-    waiting_on: isOpen ? waitingOnPhrase(waiting) : null,
-    no_one_able: noOne,
-    no_one_able_reason: noOne && r.cause && env.manages ? causeSentence(r.cause, env.actors) : null,
+    waiting_on_short: isOpen ? said.waiting_on_short : null,
+    waiting_on: isOpen ? said.waiting_on : null,
+    no_one_able: said.no_one_able,
+    no_one_able_reason: said.no_one_able_reason,
   };
+}
+
+/**
+ * Of the page's cases, each ask held for its access code, with who sets it, read as the case list
+ * reads it (`heldAsks`): every open requirement of those cases, whom its open assignments ask and
+ * its spec, and who on each case waits for their code (wave 7; final review I1).
+ */
+async function heldOnCases(
+  ctx: OperationContext,
+  caseIds: readonly string[],
+  env: QueryTime,
+): Promise<Map<string, Map<string, { setters: string[] }>>> {
+  if (!caseIds.length) return new Map();
+  const open = await rows<{
+    case_id: string;
+    process_version_id: string;
+    id: string;
+    spec: Requirement | null;
+    actor_ids: string[];
+  }>(
+    ctx.tx,
+    sql`SELECT cr.case_id, c.process_version_id, cr.requirement_id AS id, cr.spec,
+               array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL) AS actor_ids
+          FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
+          JOIN assignments a ON a.case_requirement_id = cr.id AND ${assignmentOpenAt(env)}
+         WHERE cr.case_id = ANY(${uuidArray([...new Set(caseIds)])})
+         GROUP BY cr.case_id, c.process_version_id, cr.requirement_id, cr.spec`,
+  );
+  const definitions = await definitionsOf(
+    ctx.tx,
+    open.map((q) => q.process_version_id),
+  );
+  const withoutCode = await readWithoutCode(
+    ctx.tx,
+    [...new Set(caseIds)],
+    env.asOf ? env.at : null,
+  );
+  const out = new Map<string, Map<string, { setters: string[] }>>();
+  for (const caseId of new Set(caseIds)) {
+    const mine = open
+      .filter((q) => q.case_id === caseId)
+      .map((q) => ({ ...q, actor_ids: q.actor_ids ?? [] }));
+    const definition = definitions.get(mine[0]?.process_version_id ?? "");
+    out.set(
+      caseId,
+      heldAsks(
+        mine,
+        (q) => rowCatalog(definition, q.id, q.spec).spec(q.id),
+        withoutCode.get(caseId) ?? [],
+      ),
+    );
+  }
+  return out;
 }
 
 export const requirementListOperations = [listRequirements];

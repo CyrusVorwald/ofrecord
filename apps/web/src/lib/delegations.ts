@@ -1,5 +1,7 @@
 import type { DelegationRow } from "@ofrecord/schemas";
+import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/limits";
 import { localTime } from "@ofrecord/schemas/wall-time";
+import { formatDate, formatShortDate, lastDayOf, nextDay } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { Undo } from "@/lib/writes";
 
@@ -70,10 +72,6 @@ const endedByRevoke = (shown: ShownDelegation): DelegationRow[] =>
 export const zonedMidnight = (day: string, timeZone: string): string =>
   localTime(new Date(`${day}T00:00:00.000Z`), 0, timeZone).toISOString();
 
-/** The day after `day`, `YYYY-MM-DD`. */
-const nextDay = (day: string) =>
-  new Date(Date.parse(`${day}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
-
 /** What the Delegate form holds, each day `YYYY-MM-DD` or empty. */
 export interface DelegateValues {
   to: string;
@@ -114,13 +112,6 @@ export function delegationFields(
  * "Ended your delegation to Lee Park", with Undo that delegates the rest of their time again:
  * only those the revoke ended, never one someone else had ended before (wave 7, SA-6).
  */
-/**
- * How long Undo of an end is offered at most, paused or not: inside the 30 seconds the server
- * holds the delegate's news of it (`DELEGATION_ENDED_HOLD_MS`), so Undo never outlives the hold and
- * the delegate is never told both (review R2-S2).
- */
-export const DELEGATION_UNDO_MS = 25_000;
-
 export function undoDelegation(shown: ShownDelegation, title: string): Undo {
   const ended = endedByRevoke(shown);
   const [d] = ended;
@@ -136,7 +127,9 @@ export function undoDelegation(shown: ShownDelegation, title: string): Undo {
   };
   return {
     title,
-    deadline: DELEGATION_UNDO_MS,
+    // Inside the server's hold of the delegate's news (`UNDO_HOLD_MS`), so Undo never outlives it
+    // and the delegate is never told both (review R2-S2; eow-c I4).
+    deadline: UNDO_DEADLINE_MS,
     revert: (send) =>
       ended.length > 1
         ? send("delegate-across-projects", {
@@ -146,15 +139,6 @@ export function undoDelegation(shown: ShownDelegation, title: string): Undo {
         : send("delegate", { project_id: d.project_id, ...common }),
   };
 }
-
-/** A day in `timeZone`, long or short: "24 October 2026", "24 Oct". */
-const dayIn = (instant: string, timeZone: string, month: "long" | "short") =>
-  new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month,
-    ...(month === "long" ? { year: "numeric" } : {}),
-    timeZone,
-  }).format(new Date(instant));
 
 /**
  * The reader's away line (wave 7, SA-6): while a delegation they made is in force, "Away until 24
@@ -170,7 +154,7 @@ export function awayOf(
   const mine = delegations.filter((d) => d.from_actor_id === me && d.standing === "in_force");
   if (mine.length === 0) return undefined;
   const last = mine.reduce((a, b) => (a.ends_at > b.ends_at ? a : b));
-  const lastDay = new Date(Date.parse(last.ends_at) - 1).toISOString();
+  const lastDay = lastDayOf(last.ends_at);
   // Its last day as it was named, in the zone it was named in.
   const zone = last.time_zone ?? "UTC";
   const delegates = [...new Set(mine.map((d) => nameOf(d.to_actor_id) ?? "Someone"))];
@@ -179,9 +163,9 @@ export function awayOf(
       ? delegates[0]
       : `${delegates.slice(0, -1).join(", ")} and ${delegates.at(-1)}`;
   return {
-    sentence: `Away until ${dayIn(lastDay, zone, "long")}. ${who} ${delegates.length === 1 ? "decides" : "decide"} for you.`,
-    short: `Away until ${dayIn(lastDay, zone, "short")}`,
-    day: dayIn(lastDay, zone, "short"),
+    sentence: `Away until ${formatDate(lastDay, zone)}. ${who} ${delegates.length === 1 ? "decides" : "decide"} for you.`,
+    short: `Away until ${formatShortDate(lastDay, zone)}`,
+    day: formatShortDate(lastDay, zone),
     delegations: mine,
   };
 }

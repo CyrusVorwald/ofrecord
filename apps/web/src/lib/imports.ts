@@ -126,8 +126,8 @@ export const undoUntilSentence = (job: ImportJob) =>
   job.undo_until ? `You can undo it until ${formatDateTime(job.undo_until)}.` : null;
 
 /** Whether an applied import may still be undone at `now`. */
-export const mayUndo = (job: Pick<ImportJob, "status" | "undo_until">, now: Date) =>
-  job.status === "applied" && !!job.undo_until && new Date(job.undo_until) > now;
+export const mayUndo = (job: Pick<ImportJob, "status" | "undo_until" | "undoing_at">, now: Date) =>
+  job.status === "applied" && !job.undoing_at && !!job.undo_until && new Date(job.undo_until) > now;
 
 /**
  * The required attributes no column fills, as a sentence, while any row would create a record:

@@ -1,11 +1,13 @@
 import type { CaseCommandName } from "@ofrecord/schemas";
+import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/limits";
 import { draftReasonSentences } from "@ofrecord/schemas/lists";
 import { respan } from "@ofrecord/schemas/provenance";
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiFetch, type Output } from "./api";
 import { keys } from "./keys";
 import type { ProjectKey } from "./project-key";
-import { useHeldWrite } from "./writes";
+import { say, unsay } from "./toasts";
+import { sendWrite, useWrite } from "./writes";
 
 // A Draft the assistant or an outside client prepared for the reader (ADR 0013, section 4;
 // docs/client-architecture.md, Drafts): its reads, and the pure rules its page follows, the label,
@@ -182,35 +184,59 @@ export const shown = (value: unknown): string =>
       : JSON.stringify(value);
 
 /**
- * Discards the Draft `draftId` at once with Undo in a toast, as a comment's delete is: the write is
- * held for the toast and sent once it closes, so Undo sends nothing and the drafter, told by the
- * discard, hears nothing of an undone one (interaction standard FB-1, FB-4; discard-draft is a soft
- * write of tier 1, the Draft kept, marked discarded). `onUndo` puts back what the caller changed.
+ * Discards the Draft `draftId` at once with Undo in a toast (interaction standard FB-1, FB-4;
+ * discard-draft is a soft write of tier 1, the Draft kept, marked discarded): painted discarded at
+ * once and sent at once, so a closed tab loses nothing, and Undo is `restore-draft`, a write of
+ * its own, which the server takes while it holds the discard (`UNDO_HOLD_MS`; eow-c C8). The
+ * toast's deadline keeps Undo inside that hold, counted from the press. `onUndo` puts back what
+ * the caller changed; `onFail` hears a refused discard, said in `NOT_DISCARDED`'s words when the
+ * Draft was sent first.
  */
 export function useDiscardDraft(draftId: string) {
-  const write = useHeldWrite("discard-draft", {
-    invalidates: [keys.lists("drafts"), keys.draft(draftId)],
-    idOf: (input) => input.draft_id,
-  });
-  const state = write.stateOf(draftId);
+  const queryClient = useQueryClient();
+  const invalidates = [keys.lists("drafts"), keys.draft(draftId)];
+  const write = useWrite("discard-draft", { invalidates });
+  const shown = draftOptions(draftId).queryKey;
   return {
-    /**
-     * Discards it under the toast; `onUndo` hears Undo, and `onFail` the refusal once the toast
-     * has closed, said in `NOT_DISCARDED`'s words when it was sent first.
-     */
-    hold: (onUndo?: () => void, onFail?: (error: Error) => void) =>
-      write.hold({ draft_id: draftId }, "Discarded the draft", onUndo, (error) =>
-        onFail?.(notDiscarded(error)),
-      ),
-    /** Held under its toast or on its way: shown as discarded. */
-    discarding: state?.state === "held" || state?.state === "sending",
-    error: state?.state === "failed" ? notDiscarded(state.error) : undefined,
+    hold: (onUndo?: () => void, onFail?: (error: Error) => void) => {
+      const pressed = Date.now();
+      queryClient.setQueryData(shown, (d) =>
+        d ? { ...d, status: "discarded" as const, discard_reason: null } : d,
+      );
+      const answered = write.mutateAsync({ draft_id: draftId });
+      const id = say("Discarded the draft", {
+        undo: async () => {
+          if (
+            !(await answered.then(
+              () => true,
+              () => false,
+            ))
+          )
+            return false;
+          try {
+            await sendWrite(queryClient, "restore-draft", { draft_id: draftId }, { invalidates });
+            onUndo?.();
+            return true;
+          } catch (error) {
+            say(error instanceof Error ? error.message : "The draft could not be restored.");
+            return false;
+          }
+        },
+        deadline: Math.max(0, UNDO_DEADLINE_MS - (Date.now() - pressed)),
+      });
+      answered.catch((error: Error) => {
+        unsay(id);
+        void queryClient.invalidateQueries({ queryKey: shown });
+        onFail?.(notDiscarded(error));
+      });
+    },
+    error: write.error ? notDiscarded(write.error) : undefined,
   };
 }
 
 /**
- * A discard held under its toast, refused because the Draft was sent meanwhile, in this tab or
- * another (review R2-N2): said as what happened, not as the server's bare conflict.
+ * A discard refused because the Draft was sent meanwhile, in this tab or another (review R2-N2):
+ * said as what happened, not as the server's bare conflict.
  */
 const NOT_DISCARDED = "The draft was not discarded: it was sent first, here or in another tab.";
 const notDiscarded = (error: Error) =>

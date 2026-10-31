@@ -1,3 +1,4 @@
+import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/limits";
 import { organizationOnly, roleSummary } from "@ofrecord/schemas/permission-text";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -215,6 +216,8 @@ function RoleChip({
     undo: (_input, output) =>
       closedThen({
         title: `${member.display_name} is now ${grantLine(nameOf(output.role_id), project?.name)}`,
+        // Inside the server's hold of the re-routing it sets off (`UNDO_HOLD_MS`; eow-c I4).
+        deadline: UNDO_DEADLINE_MS,
         // The change made the grant: changed back. It made none, the member already holding the
         // role: the old role granted again, so the grant they held stays (review B1).
         revert: async (send) => {
@@ -248,6 +251,7 @@ function RoleChip({
     undo: () =>
       closedThen({
         title: `Revoked ${line} from ${member.display_name}`,
+        deadline: UNDO_DEADLINE_MS,
         revert: async (send) => {
           const back = await send("grant-role", {
             member_id: member.id,

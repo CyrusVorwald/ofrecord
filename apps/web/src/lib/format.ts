@@ -187,6 +187,16 @@ export function readInstant(value: unknown): string | undefined {
     : undefined;
 }
 
+/** The day after `day`, `YYYY-MM-DD`, wherever it is read. */
+export const nextDay = (day: string): string =>
+  new Date(Date.parse(`${day}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The last day something that ends at a midnight holds, as an instant: the one just before its end
+ * (wave 7; final review I7), named by `formatDate` in the zone its days were named in.
+ */
+export const lastDayOf = (endsAt: string): string => new Date(Date.parse(endsAt) - 1).toISOString();
+
 /** Today as a UTC day, `YYYY-MM-DD`, the day a policy's versions are in force by. */
 export const utcDay = (now: Date = new Date()): string => now.toISOString().slice(0, 10);
 

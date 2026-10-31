@@ -1809,6 +1809,12 @@ export const operations = {
     pathFields: ["draft_id"],
     permissions: [],
   },
+  "restore-draft": {
+    method: "POST",
+    path: "/drafts/{draft_id}/restore",
+    pathFields: ["draft_id"],
+    permissions: [],
+  },
   "audit-draft": {
     method: "POST",
     path: "/drafts/{draft_id}/audit",

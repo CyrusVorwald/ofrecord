@@ -178,6 +178,10 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
   const shown = useShown();
   const mutation = useMutation({
     ...(scope ? { scope: { id: scope } } : {}),
+    // A write the store does not paint first waits for the server, as a setting that changes who
+    // may act does (FB-2): sent offline, it fails at once with why, as a command does, rather than
+    // queueing to go later with its control long gone (final review C24). A painted one may queue.
+    ...(store ? {} : { networkMode: "always" as const }),
     mutationFn: async ({ input, key, problems }: Sent<Input<N>>): Promise<Output<N>> => {
       const { output, echoed } = await sendEchoed(queryClient, operation, input, {
         idempotencyKey: key,
@@ -446,11 +450,12 @@ if (typeof window !== "undefined") {
 }
 
 /**
- * A soft write held for the toast's eight seconds before it is sent (`hold`). What it changes shows
+ * A soft write held for the toast's eight seconds before it is sent (`hold`), for one that tells
+ * no one (a comment's delete or resolve; one that does is held on the server, `UNDO_HOLD_MS`). What it changes shows
  * at once: in the store, by `store`, in one transaction that Undo rolls back and the send settles
  * once the store has the server's own change, or rolls back when refused; and by the caller from
- * `stateOf`. Undo drops it unsent; the toast closing any other way sends it, and the page unloading
- * sends it at once. A refusal shows by the row as `failed`.
+ * `stateOf`. Undo drops it unsent; the toast closing any other way sends it, and the page hiding
+ * sends it at once and closes its toast. A refusal shows by the row as `failed`.
  */
 export function useHeldWrite<N extends OperationName>(
   operation: N,
@@ -484,11 +489,25 @@ export function useHeldWrite<N extends OperationName>(
     const idempotencyKey = uuidv7();
     const applied = store ? applyEdit(queryClient, store, input) : unapplied();
     setHeld(key, { state: "held" });
+    // Sent as the page hides: its toast closes with it, so a page the browser restores from its
+    // back/forward cache offers no Undo for a write already sent (final review C19).
+    let flushed = false;
     unloading.set(key, () => {
-      // Nothing is left to show a refusal on.
-      apiFetch(operation, input, { idempotencyKey, keepalive: true }).catch(() => undefined);
+      flushed = true;
+      setHeld(key, { state: "sending" });
+      unsay(toastId);
+      apiFetch(operation, input, { idempotencyKey, keepalive: true }).then(
+        () => {
+          setHeld(key, undefined);
+          applied.settle?.resolve();
+        },
+        (error: Error) => {
+          setHeld(key, { state: "failed", error });
+          applied.settle?.reject(error);
+        },
+      );
     });
-    say(title, {
+    const toastId = say(title, {
       undo: () => {
         unloading.delete(key);
         setHeld(key, undefined);
@@ -497,6 +516,7 @@ export function useHeldWrite<N extends OperationName>(
       },
       onClose: () => {
         unloading.delete(key);
+        if (flushed) return;
         setHeld(key, { state: "sending" });
         sendWrite(queryClient, operation, input, { invalidates }, idempotencyKey).then(
           () => {

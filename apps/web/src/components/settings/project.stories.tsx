@@ -877,6 +877,7 @@ const member = (n: number, name: string) => ({
   joined_at: at,
   last_seen_at: null,
   away_until: null,
+  away_time_zone: null,
   email_state: null,
 });
 const members = [member(1, "Ada Approver"), member(2, "Lee Park")];

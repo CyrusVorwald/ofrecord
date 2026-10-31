@@ -407,6 +407,7 @@ export const reviewImport = contract({
 /** An import as the object's list of them shows it (records-lists RL-6). */
 const ImportSummary = ImportJob.pick({
   id: true,
+  project_id: true,
   file_name: true,
   status: true,
   row_count: true,

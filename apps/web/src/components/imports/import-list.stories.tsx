@@ -32,6 +32,8 @@ const summary = (n: number, patch: Partial<ImportSummary>): ImportSummary => ({
   undone_at: null,
   undone_by_actor_id: null,
   applying_at: null,
+  undoing_at: null,
+  project_id: object.project_id,
   ...patch,
 });
 
@@ -54,6 +56,7 @@ const answered = (item: ImportSummary): ImportJob => ({
   discarded_at: null,
   discarded_by_actor_id: null,
   apply_error: null,
+  undo_error: null,
   kept: null,
   defaults_left_out: [],
   too_large: null,
