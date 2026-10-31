@@ -517,9 +517,11 @@ The class decides the feedback. The repo's lint already requires every write to 
 - The page header is 44 px. The sidebar is 220 to 230 px.
 - No row grows on hover.
 - A row that must show more (every open requirement of a case, `PP` 1) adds whole lines at the row's line height, from 44 px. It never clips, and it is the same height on hover, focus and selection.
-- *Evidence:* rows 44 px; type by use; header 43.5 px and sidebar 220 px token.
-- *Conflict:* `CA:143` makes a wide case-list row 36 px. Section 12 supersedes it.
-- *Check:* story (row height assertion). *Enforced by:* test.
+- **VS-1a. Two-line rows.** A row whose title stands over a line of meta (the Inbox, My work, Drafts, a settings row with its standing line: an app, a webhook, a member, an export) is 56 px from 768 px: 12 px above and below two 16 px lines that touch, and a whole 16 px line more for each line more it says (a snoozed notice's "Snoozed until"). On a phone it is at least 44 px.
+- **VS-1b. Rows that hold controls.** A row's own controls (a member's role chips, Download, a row's menu) sit within its lines, drawn into the line by a negative margin where they are taller; where they wrap, as a member's many role chips do, each row of 24 px controls (WCAG 2.5.8's least target) adds its own row, and the row is held to its base height at the least. A row that is a form, with fields and its own sentences (a legal hold, a connection, a permission rule, a version with its facts), is no dense list row and keeps its own height.
+- *Evidence:* rows 44 px; type by use; header 43.5 px and sidebar 220 px token; Linear's Inbox rows are two lines, 55 px (owner's measure, 31 October), which VS-1a rounds to whole 16 px lines with OfRecord's 12 px padding.
+- *Conflict:* `CA:143` made a wide case-list row 36 px. Section 12 supersedes it; the case row measured 37 px with 14 px titles until the eow-f lane (owner, 31 October).
+- *Check:* story. *Enforced by:* test: `expectRows` and `rowStandardStories` (`apps/web/src/testing/rows.ts`) hold each dense list's rows to VS-1, VS-1a and VS-2 at 1440 and 390 in its stories: the case list, the records table, My work, the Inbox, Drafts, the audit log, imports, exports, members and outside participants, apps, webhooks, projects, delegations, roles, the processes, forms and policies lists, the Requirements and Decisions lists, and New case's process choice.
 
 **VS-2. Type scale.** Only the named steps:
 

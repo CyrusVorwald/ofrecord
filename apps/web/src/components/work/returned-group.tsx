@@ -95,7 +95,9 @@ function ReturnedRow({
               project={project}
               className="text-muted-foreground"
             />
-            <span className="min-w-0 truncate font-medium">{item.case_title}</span>
+            <span data-row-title className="min-w-0 truncate font-medium">
+              {item.case_title}
+            </span>
           </RowTitle>
           <RowReason>
             {item.requirement_name}
