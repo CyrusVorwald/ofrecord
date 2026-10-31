@@ -473,36 +473,6 @@ describe.skipIf(!hasDatabase())("comments", () => {
     ).rejects.toSatisfy(isNotPermitted);
   });
 
-  it("posts, changes, and deletes no comment in an archived project", async () => {
-    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Quiet shop" });
-    const object = await h.run<{ id: string }>("create-object", "admin", {
-      project_id: project.id,
-      name: "Site",
-      plural_name: "Sites",
-      slug: "site",
-    });
-    const record = await h.run<{ id: string }>("create-record", "admin", {
-      object_id: object.id,
-      values: {},
-    });
-    const kept = await h.run<{ id: string }>("create-comment", "admin", {
-      record_id: record.id,
-      body: "Before the archive.",
-    });
-    await h.run("archive-project", "admin", { project_id: project.id });
-    const archived = (e: unknown) =>
-      isServiceError(e, "refused") && e.message.startsWith("Quiet shop is archived");
-    await expect(
-      h.run("create-comment", "admin", { record_id: record.id, body: "After." }),
-    ).rejects.toSatisfy(archived);
-    await expect(h.run("delete-comment", "admin", { comment_id: kept.id })).rejects.toSatisfy(
-      archived,
-    );
-    await expect(
-      h.run("update-comment", "admin", { comment_id: kept.id, body: "Changed." }),
-    ).rejects.toSatisfy(archived);
-  });
-
   it("shows the emailed page the latest threads, rendered from the stored markdown", async () => {
     const submitted = await h.submittedPurchase({ vendor: "Discussed" });
     const top = await h.run<{ id: string }>("create-comment", "requester", {

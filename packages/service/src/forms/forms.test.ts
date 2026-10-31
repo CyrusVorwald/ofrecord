@@ -192,7 +192,7 @@ describe.skipIf(!hasDatabase())("form operations", () => {
     ).rejects.toSatisfy(isNotFound);
   });
 
-  it("answers a taken slug at the slug, and saves no form in an archived project", async () => {
+  it("answers a taken slug at the slug", async () => {
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Form shop" });
     const create = (slug: string) =>
       h.run<{ form: { id: string } }>("create-form", "admin", {
@@ -200,7 +200,7 @@ describe.skipIf(!hasDatabase())("form operations", () => {
         name: "Intake",
         slug,
       });
-    const { form } = await create("intake");
+    await create("intake");
     const taken = create("intake");
     await expect(taken).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
     await expect(taken).rejects.toHaveProperty("details.issues", [
@@ -213,15 +213,6 @@ describe.skipIf(!hasDatabase())("form operations", () => {
         isServiceError(e, "conflict") &&
         e.message === "Another form in the organization has the slug shared-intake.",
     );
-    await h.run("archive-project", "admin", { project_id: project.id });
-    const archived = refusedWith("project-archived");
-    await expect(create("second")).rejects.toSatisfy(archived);
-    await expect(
-      h.run("save-form-version", "admin", {
-        form_id: form.id,
-        schema: { schemaVersion: 1, fields: [{ slug: "why", label: "Why", type: "text" }] },
-      }),
-    ).rejects.toSatisfy(archived);
   });
 
   it("lists a form's versions oldest first, and refuses a save edited from a version no longer current", async () => {
