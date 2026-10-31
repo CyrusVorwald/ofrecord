@@ -221,7 +221,7 @@ export function useInboxWrites({
       nudge(queryClient, -unreadIn(rows));
       const through = rows.map(newestOf).sort().at(-1);
       const before = new Map<string, unknown>(rows.map((row) => [row.id, row]));
-      markDone.sendSaying(
+      void markDone.sendSaying(
         { group_keys: keysOf(rows), ...(through ? { through } : {}) },
         {
           title: doneTitle(before, keysOf(rows), stillOwed),

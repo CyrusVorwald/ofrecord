@@ -1,4 +1,4 @@
-import { splitValues } from "@ofrecord/schemas/csv";
+import { splitValues } from "@ofrecord/schemas/csv-split";
 import { checkElement } from "@ofrecord/schemas/value-checks";
 import { optionsOf } from "../records/values.ts";
 

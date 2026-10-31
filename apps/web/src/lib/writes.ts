@@ -362,6 +362,8 @@ const runUndo = (revert: () => unknown) => async () => {
 export interface UndoAtOnce<N extends OperationName> {
   title: string;
   revert: (send: Send, output: Output<N>) => unknown;
+  /** Ms within which Undo closes however long a pause held it, for an effect the server holds. */
+  deadline?: number;
 }
 
 /**
@@ -407,8 +409,11 @@ export function useUndoableWrite<N extends OperationName>(
         if (!output) return false;
         return runUndo(() => toast.revert(send, output.out))();
       },
+      ...(toast.deadline !== undefined ? { deadline: toast.deadline } : {}),
     });
     answered.catch(() => unsay(id));
+    // The answer, for a caller that says a refusal where it was made.
+    return answered;
   };
   return { ...write, sendSaying };
 }

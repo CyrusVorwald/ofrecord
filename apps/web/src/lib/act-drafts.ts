@@ -6,8 +6,7 @@ import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiFetch, type Output } from "./api";
 import { keys } from "./keys";
 import type { ProjectKey } from "./project-key";
-import { say, unsay } from "./toasts";
-import { sendWrite, useWrite } from "./writes";
+import { useUndoableWrite } from "./writes";
 
 // A Draft the assistant or an outside client prepared for the reader (ADR 0013, section 4;
 // docs/client-architecture.md, Drafts): its reads, and the pure rules its page follows, the label,
@@ -194,53 +193,39 @@ export const shown = (value: unknown): string =>
  */
 export function useDiscardDraft(draftId: string) {
   const queryClient = useQueryClient();
-  const invalidates = [keys.lists("drafts"), keys.draft(draftId)];
-  const write = useWrite("discard-draft", { invalidates });
+  const write = useUndoableWrite("discard-draft", {
+    invalidates: [keys.lists("drafts"), keys.draft(draftId)],
+  });
   const shown = draftOptions(draftId).queryKey;
   return {
     hold: (onUndo?: () => void, onFail?: (error: Error) => void) => {
-      const pressed = Date.now();
       // Painted with its instant, so what the discard offers (Restore) shows with it (review 6).
       queryClient.setQueryData(shown, (d) =>
-        d
-          ? {
-              ...d,
-              status: "discarded" as const,
-              discard_reason: null,
-              resolved_at: new Date(pressed).toISOString(),
-            }
-          : d,
+        d ? { ...d, status: "discarded" as const, discard_reason: null, resolved_at: now() } : d,
       );
-      const answered = write.mutateAsync({ draft_id: draftId });
-      const id = say("Discarded the draft", {
-        undo: async () => {
-          if (
-            !(await answered.then(
-              () => true,
-              () => false,
-            ))
-          )
-            return false;
-          try {
-            await sendWrite(queryClient, "restore-draft", { draft_id: draftId }, { invalidates });
-            onUndo?.();
-            return true;
-          } catch (error) {
-            say(error instanceof Error ? error.message : "The draft could not be restored.");
-            return false;
-          }
-        },
-        deadline: Math.max(0, UNDO_DEADLINE_MS - (Date.now() - pressed)),
-      });
-      answered.catch((error: Error) => {
-        unsay(id);
-        void queryClient.invalidateQueries({ queryKey: shown });
-        onFail?.(notDiscarded(error));
-      });
+      write
+        .sendSaying(
+          { draft_id: draftId },
+          {
+            title: "Discarded the draft",
+            revert: async (send) => {
+              await send("restore-draft", { draft_id: draftId });
+              onUndo?.();
+            },
+            deadline: UNDO_DEADLINE_MS,
+          },
+        )
+        .catch((error: Error) => {
+          void queryClient.invalidateQueries({ queryKey: shown });
+          onFail?.(notDiscarded(error));
+        });
     },
     error: write.error ? notDiscarded(write.error) : undefined,
   };
 }
+
+/** Now, as the server writes an instant. */
+const now = () => new Date().toISOString();
 
 /**
  * A discard refused because the Draft was sent meanwhile, in this tab or another (review R2-N2):
