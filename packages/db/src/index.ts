@@ -6,8 +6,8 @@ import type { Session } from "./session.ts";
 export { databaseTime, poolReadiness, searchScanNote } from "./health.ts";
 
 /**
- * How long one database session may wait or idle (docs/deployment-profiles.md, Database pool), so
- * one stuck lock or transaction cannot stall the whole process: pg's defaults wait for ever. A
+ * How long one database transaction may wait or idle (docs/deployment-profiles.md, Database pool),
+ * so one stuck lock or transaction cannot stall the whole process: pg's defaults wait for ever. A
  * statement waits at most `lockTimeoutMs` for a row lock and runs at most `statementTimeoutMs`; a
  * transaction left idle past `idleInTransactionMs` is ended by Postgres, releasing its locks; a
  * request waits at most `connectionTimeoutMs` for a client when all `max` are busy. 0 turns one off,
@@ -34,17 +34,42 @@ export const serverPoolLimits: PoolLimits = {
   connectionTimeoutMs: 10_000,
 };
 
-export function createDb(connectionString: string, limits: Partial<PoolLimits> = {}) {
+/**
+ * Each pool's limits, which `withSession` sets on every transaction it runs (runtime R3-4). A pool
+ * not found here, such as a test's wrapped one, runs with the server's, never with none.
+ */
+const limitsOf = new WeakMap<Pool, PoolLimits>();
+
+/**
+ * The time limits are set at the start of each transaction, in the statement that binds its
+ * session (`bindSession`), not sent when a client connects: a transaction-mode pooler (PgBouncer,
+ * Cloud SQL's managed pooling) refuses or drops settings sent at connect (runtime R3-4). With
+ * `atConnect`, for the migrator alone, which always connects directly and runs outside
+ * `withSession`, they are sent at connect as well, so a limit set on the database or the login role
+ * never cuts a migration short.
+ */
+export function createDb(
+  connectionString: string,
+  limits: Partial<PoolLimits> = {},
+  { atConnect = false }: { atConnect?: boolean } = {},
+) {
   const set = { ...serverPoolLimits, ...limits };
   const pool = new Pool({
     connectionString,
     max: set.max,
     connectionTimeoutMillis: set.connectionTimeoutMs,
-    // Sent as each session's settings at connect, so every transaction on the pool has them.
-    lock_timeout: set.lockTimeoutMs,
-    statement_timeout: set.statementTimeoutMs,
-    idle_in_transaction_session_timeout: set.idleInTransactionMs,
+    // As `-c` options, since pg leaves out a limit given as its own option when it is 0.
+    ...(atConnect
+      ? {
+          options: [
+            `-c lock_timeout=${set.lockTimeoutMs}`,
+            `-c statement_timeout=${set.statementTimeoutMs}`,
+            `-c idle_in_transaction_session_timeout=${set.idleInTransactionMs}`,
+          ].join(" "),
+        }
+      : {}),
   });
+  limitsOf.set(pool, set);
   // pg-pool listens for errors only while a client is idle, so one Postgres ends while a
   // transaction holds it (an idle limit, an administrator, a failover) emitted 'error' with no
   // listener, which ends the process. Every client keeps a listener for life, as graphile-worker's
@@ -127,7 +152,12 @@ export async function withSession<T>(
   try {
     return await orm(watched).transaction(
       async (tx) => {
-        await bindSession(watched, session);
+        await bindSession(
+          watched,
+          session,
+          "ofrecord_app",
+          limitsOf.get(db.$client) ?? serverPoolLimits,
+        );
         try {
           const result = await fn(tx);
           // Lost before this, the session never saw COMMIT, so it rolled back.
