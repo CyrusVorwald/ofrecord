@@ -124,6 +124,28 @@ export function useBackCloses(open: boolean, close: () => void) {
   }, [open, id]);
 }
 
+/**
+ * Runs `run` once a layer that `useBackCloses` held has taken its entry back off, at the Back that
+ * pops it, or at once where no layer's entry is current (a wider screen), so a layer is never closed
+ * and navigated away from, or followed by another layer's entry, in one tick (records-lists
+ * re-check R2-N4).
+ */
+export function afterLayerCloses(run: () => void) {
+  // No layer's entry current: nothing will be popped, so it runs as soon as the close has drawn.
+  const held = window.history.state?.[LAYER];
+  if (!held) {
+    window.setTimeout(run, 0);
+    return;
+  }
+  // The layer's own entry gone; another layer's under it may stay.
+  const go = () => {
+    if (window.history.state?.[LAYER] === held) return;
+    window.removeEventListener("popstate", go);
+    run();
+  };
+  window.addEventListener("popstate", go);
+}
+
 /** Where focus goes back to: `finalFocus`'s element, else the opener while it is shown, else the page. */
 function backTo(finalFocus: FinalFocus | undefined, opener: Element | null): HTMLElement | null {
   const named = typeof finalFocus === "function" ? finalFocus() : finalFocus?.current;

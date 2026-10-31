@@ -62,9 +62,15 @@ export function AnchoredForm({
   tall = false,
   anchor,
   finalFocus,
+  backCloses = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * On a phone, Back closes it (`AnchoredLayer`'s `backCloses`): for a form whose act moves the
+   * address only once it has closed (`afterLayerCloses`).
+   */
+  backCloses?: boolean;
   /** The control it opens from: a button, which the layer's trigger renders as. */
   trigger?: ReactElement;
   /**
@@ -158,6 +164,7 @@ export function AnchoredForm({
       initialFocus={initialFocus}
       wide={wide}
       tall={tall}
+      backCloses={backCloses}
     >
       {body}
     </AnchoredLayer>

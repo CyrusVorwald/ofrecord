@@ -26,6 +26,7 @@ import {
 } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { afterLayerCloses, useBackCloses } from "@/components/form-dialog";
 import { inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import { useOnline } from "@/lib/online";
@@ -94,12 +95,24 @@ export function ListMenu({
   const shown = useRef(false);
   const own = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? own;
+  // On a phone the sheet takes a history entry, so Back closes it (CT-7, re-check R2-N4).
+  useBackCloses(phone && open, () => {
+    shown.current = false;
+    setOpen(false);
+  });
   const reasonOf = (item: ListMenuItem) =>
     item.disabledReason ?? (item.sends && !online ? OFFLINE_REASON : undefined);
   const press = (item: ListMenuItem) => {
     if (pending || reasonOf(item)) return;
     setRefused(null);
     opening.current = item.opens === true;
+    // On a phone a choice that writes nothing waits for the sheet's entry to go, so a form it
+    // opens or a place it goes takes the page's history, never the sheet's (re-check R2-N4).
+    if (phone && !item.pending && open) {
+      setOpen(false);
+      afterLayerCloses(() => void item.run());
+      return;
+    }
     const sent = item.run();
     if (!(sent instanceof Promise)) {
       setOpen(false);
@@ -196,9 +209,12 @@ export function ListMenu({
                 </p>
                 <LeadEntries
                   items={lead.items}
-                  onDone={(item) => {
+                  onChoose={(item) => {
                     opening.current = item.opens === true;
-                    if (!item.keepsOpen) setOpen(false);
+                    if (item.keepsOpen) return void item.run();
+                    // Run once the sheet's entry is gone, as the list's own acts (R2-N4).
+                    setOpen(false);
+                    afterLayerCloses(() => void item.run());
                   }}
                 />
               </div>
@@ -395,7 +411,13 @@ function SheetRow({
 }
 
 /** The lead section's rows: acts, then each group's choices under its label, marked when they hold. */
-function LeadEntries({ items, onDone }: { items: LeadItem[]; onDone: (item: LeadItem) => void }) {
+function LeadEntries({
+  items,
+  onChoose,
+}: {
+  items: LeadItem[];
+  onChoose: (item: LeadItem) => void;
+}) {
   // In the items' own order, each run of one group together, as the desktop menu draws them.
   const runs: { group: string | undefined; rows: LeadItem[] }[] = [];
   for (const item of items) {
@@ -424,10 +446,7 @@ function LeadEntries({ items, onDone }: { items: LeadItem[]; onDone: (item: Lead
             aria-checked={item.checked}
             disabled={item.disabledReason !== undefined}
             className={item.destructive ? "text-destructive" : undefined}
-            onClick={() => {
-              item.run();
-              onDone(item);
-            }}
+            onClick={() => onChoose(item)}
             label={
               <span className="flex w-full items-center gap-2">
                 <span className="flex-1">{item.label}</span>
