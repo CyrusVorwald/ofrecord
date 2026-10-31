@@ -6,7 +6,7 @@ import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone } from "./support/page.ts";
 import { dropFiles, expectPresses } from "./support/presses.ts";
-import { projectId } from "./support/projects.ts";
+import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
 import { expectStill } from "./support/stability.ts";
 
 // The core loop's requester, from the purchase list to "Sent to ... for Budget review." (wave 7, core-loop
@@ -284,60 +284,71 @@ test("New case's page loads within its layout shift budget, and its file control
 test.describe("New case is one address", () => {
   test.use({ keepIntake: true });
 
+  // A project of the test's own: a kept draft is the requester's for one process, and every case
+  // another worker starts as the requester in Purchasing spends theirs there.
   test("opens over the list as a dialog with Expand, keeps its draft when closed, and opens as the page on a reload", async ({
     page,
+    person,
     signedIn,
   }) => {
     test.skip(phone(page), "A phone opens the page itself.");
-    await signedIn("requester");
+    const admin = await person("admin");
     const run = marker();
-    await page.goto("/projects/purchasing/cases");
-    const newCase = page
-      .locator("#main header")
-      .getByRole("link", { name: "New case", exact: true });
-    await newCase.click();
-    const dialog = page.getByRole("dialog", { name: "New purchase request" });
-    await expect(dialog).toBeVisible();
-    // Masked: the address bar shows New case's address, the list still under it.
-    await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/new$/);
-    // Under the modal dialog, the page is out of the accessibility tree but still there.
-    await expect(page.locator("#main h1", { hasText: /^Cases$/ })).toBeAttached();
-    // Its top between 10% and 15% of the height (CT-3).
-    const box = await dialog.boundingBox();
-    const height = page.viewportSize()?.height ?? 900;
-    expect((box?.y ?? 0) / height).toBeGreaterThanOrEqual(0.1);
-    expect((box?.y ?? 0) / height).toBeLessThanOrEqual(0.15);
-    const item = dialog.getByRole("textbox", { name: "Item" });
-    await expect(item).toBeFocused();
-    await item.fill(`Kept ${run}`);
-    // Expand widens the same form, keeping what was typed and focus.
-    const narrow = (await dialog.boundingBox())?.width ?? 0;
-    await page.keyboard.press("Control+Shift+F");
-    await expect(dialog.getByRole("button", { name: "Collapse" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect((await dialog.boundingBox())?.width ?? 0).toBeGreaterThan(narrow);
-    await expect(item).toHaveValue(`Kept ${run}`);
-    await expect(item).toBeFocused();
-    expect(await axe(page)).toEqual([]);
-    // Escape closes it, back to the list's own address, focus back on New case; the draft stays.
-    await expect(dialog.getByText("Draft kept")).toBeVisible({ timeout: 10_000 });
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
-    await expect(page).toHaveURL(/\/projects\/purchasing\/cases(\?|$)/);
-    await newCase.click();
-    await expect(
-      page
-        .getByRole("dialog", { name: "New purchase request" })
-        .getByRole("textbox", { name: "Item" }),
-    ).toHaveValue(`Kept ${run}`);
-    // A reload opens New case's address as the page, with the draft.
-    await page.reload();
-    await expect(page.getByRole("heading", { level: 1, name: "New case" })).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("textbox", { name: "Item" })).toHaveValue(`Kept ${run}`);
-    // Spent so later runs open empty.
-    await page.getByRole("textbox", { name: "Item" }).fill("");
+    const project = await projectWithTemplate(admin.ctx, `Kept form ${run}`);
+    try {
+      await grantRole(admin.ctx, "requester@example.com", "Requester", project.id);
+      await signedIn("requester");
+      await keptForm(page, run, project.slug);
+    } finally {
+      await cleanUp(admin.ctx, undefined, project.slug);
+    }
   });
 });
+
+/** New case over the list of the project `slug`, as the requester signed in on `page`. */
+async function keptForm(page: Page, run: string, slug: string) {
+  await page.goto(`/projects/${slug}/cases`);
+  const newCase = page.locator("#main header").getByRole("link", { name: "New case", exact: true });
+  await newCase.click();
+  const dialog = page.getByRole("dialog", { name: "New purchase request" });
+  await expect(dialog).toBeVisible();
+  // Masked: the address bar shows New case's address, the list still under it.
+  await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases/new$`));
+  // Under the modal dialog, the page is out of the accessibility tree but still there.
+  await expect(page.locator("#main h1", { hasText: /^Cases$/ })).toBeAttached();
+  // Its top between 10% and 15% of the height (CT-3).
+  const box = await dialog.boundingBox();
+  const height = page.viewportSize()?.height ?? 900;
+  expect((box?.y ?? 0) / height).toBeGreaterThanOrEqual(0.1);
+  expect((box?.y ?? 0) / height).toBeLessThanOrEqual(0.15);
+  const item = dialog.getByRole("textbox", { name: "Item" });
+  await expect(item).toBeFocused();
+  await item.fill(`Kept ${run}`);
+  // Expand widens the same form, keeping what was typed and focus.
+  const narrow = (await dialog.boundingBox())?.width ?? 0;
+  await page.keyboard.press("Control+Shift+F");
+  await expect(dialog.getByRole("button", { name: "Collapse" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect((await dialog.boundingBox())?.width ?? 0).toBeGreaterThan(narrow);
+  await expect(item).toHaveValue(`Kept ${run}`);
+  await expect(item).toBeFocused();
+  expect(await axe(page)).toEqual([]);
+  // Escape closes it, back to the list's own address, focus back on New case; the draft stays.
+  await expect(dialog.getByText("Draft kept")).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases(\\?|$)`));
+  await newCase.click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "New purchase request" })
+      .getByRole("textbox", { name: "Item" }),
+  ).toHaveValue(`Kept ${run}`);
+  // A reload opens New case's address as the page, with the draft.
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "New case" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Item" })).toHaveValue(`Kept ${run}`);
+}
