@@ -14,7 +14,7 @@ export const CSV_BOM = String.fromCharCode(0xfeff);
  * What separates several values in one cell, written and read back: an Attribute of several values
  * exported is imported again by the same mark (eow-c C9), as HubSpot's multiple checkboxes are.
  */
-export const MULTI_VALUE_SEPARATOR = ";";
+const MULTI_VALUE_SEPARATOR = ";";
 
 /**
  * Several values as one cell's text, separated by `MULTI_VALUE_SEPARATOR`: a value that holds the

@@ -351,6 +351,17 @@ async function applyPlan(
   );
 }
 
+/**
+ * Who pressed Import or Undo for a job that runs it in the background, when, so each press is a
+ * job of its own (eow-c review), and the API version it was pressed at, which the job plans and
+ * checks values at (R3-N7).
+ */
+const pressedBy = (ctx: OperationContext) => ({
+  actor_id: ctx.actor.id,
+  at: ctx.now.toISOString(),
+  ...(ctx.apiVersion ? { api_version: ctx.apiVersion } : {}),
+});
+
 export const applyImport = implement(contracts.applyImport, {
   scope: "handler",
   async handler(ctx, input) {
@@ -377,12 +388,9 @@ export const applyImport = implement(contracts.applyImport, {
       );
       await applyInBackground.enqueue(ctx.tx, scopeOf(ctx), {
         import_id: job.id,
-        actor_id: ctx.actor.id,
         plan_version: input.plan_version,
         expected: input.expected,
-        at: ctx.now.toISOString(),
-        // Planned in the job at the version Import was pressed at (R3-N7).
-        ...(ctx.apiVersion ? { api_version: ctx.apiVersion } : {}),
+        ...pressedBy(ctx),
       });
       return jobOut(ctx, await loadJob(ctx, job.id), attributes);
     }
@@ -976,9 +984,7 @@ export const undoImport = implement(contracts.undoImport, {
       );
       await undoInBackground.enqueue(ctx.tx, scopeOf(ctx), {
         import_id: job.id,
-        actor_id: ctx.actor.id,
-        at: ctx.now.toISOString(),
-        ...(ctx.apiVersion ? { api_version: ctx.apiVersion } : {}),
+        ...pressedBy(ctx),
       });
       return jobOut(ctx, await loadJob(ctx, job.id), attributes);
     }
