@@ -5,6 +5,7 @@ import { zonedMidnight } from "@/lib/delegations";
 import { keys } from "@/lib/keys";
 import { delegationList, grantList, memberList, projectList, roleList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { rowStandardStories } from "@/testing/rows";
 import { openSheet } from "@/testing/stability";
 import {
   directoryQuery,
@@ -471,3 +472,8 @@ export const AcrossChosenProjects: Story = {
     );
   },
 };
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Delegations", { titleWeight: 400 });
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;

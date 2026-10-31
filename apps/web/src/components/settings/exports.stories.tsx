@@ -3,6 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { type ExportRow, exportList } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
+import { rowStandardStories } from "@/testing/rows";
 import {
   administrator,
   directoryQuery,
@@ -209,3 +210,8 @@ export const AListsExport: Story = {
     await expect(list.queryByText(/Audit log/)).toBeNull();
   },
 };
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Exports", { lines: "two" });
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;

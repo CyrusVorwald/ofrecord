@@ -3,6 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { grantList, memberList, projectList, roleList } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
+import { rowStandardStories } from "@/testing/rows";
 import { administrator, mockApi, PROJECT_ID, page, withShell } from "@/testing/stories";
 import { RolesPage } from "./roles";
 
@@ -156,3 +157,8 @@ export const ExportHeldForAdmin: Story = {
     await expect(box).toHaveAccessibleDescription("Admin holds every permission.");
   },
 };
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Roles", { lines: "two" });
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;

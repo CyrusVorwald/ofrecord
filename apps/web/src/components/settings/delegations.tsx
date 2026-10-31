@@ -5,7 +5,7 @@ import { ActionsMenu } from "@/components/actions-menu";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { FormDialog } from "@/components/form-dialog";
-import { ListGroup, ListRow } from "@/components/list-rows";
+import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { openMenu, RowMenu } from "@/components/row-menu";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import {
@@ -152,8 +152,16 @@ function DelegationItem({
       actions={actions}
       render={<li id={rowId(shown.id)} className="group/row flex flex-col" />}
     >
-      <ListRow layout="plain" id={`${rowId(shown.id)}-row`} {...item} className="items-start gap-2">
-        <span className={`min-w-0 flex-1 text-pretty ${past ? "text-muted-foreground" : ""}`}>
+      <ListRow
+        layout="plain"
+        id={`${rowId(shown.id)}-row`}
+        {...item}
+        className={`items-start gap-x-2 ${rowStandard.one}`}
+      >
+        <span
+          data-row-title
+          className={`min-w-0 flex-1 text-pretty text-base md:text-row md:leading-4 ${past ? "text-muted-foreground" : ""}`}
+        >
           {delegation.text}
           {projectNames.length > 0 && (
             <span className="text-muted-foreground"> · {projectNames.join(", ")}</span>
@@ -163,6 +171,8 @@ function DelegationItem({
           <ActionsMenu
             label={`Actions for ${whose} delegation`}
             onRow
+            // Within the row's one 16 px line, so the menu never makes it taller (VS-1).
+            className="-my-1.5"
             actions={[
               {
                 label: "End",
