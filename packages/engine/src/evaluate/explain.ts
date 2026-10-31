@@ -410,6 +410,12 @@ const foldNames = (names: string[]): string[] =>
     ? [...names.slice(0, NAMED_DECIDERS - 1), count(names.length - NAMED_DECIDERS + 1, "other")]
     : names;
 
+/** `rule` after a lead-in: its first word lowered unless it is a name ("You" stays "you"). */
+const lowerFirst = (rule: string) =>
+  /^(Any|Each)\b/.test(rule) || rule.startsWith("You ")
+    ? (rule[0] ?? "").toLowerCase() + rule.slice(1)
+    : rule;
+
 /** The Role a step asks by, while it asks no one beside the Role's holders; null otherwise. */
 const poolRole = (a: RequirementAnalysis): string | null =>
   "role" in a.spec.assignment && !a.reassignment && !a.escalated && !a.fallback
@@ -445,17 +451,18 @@ export function whoDecides(
   const name = (id: string) => actorName(state.names.actors, id, reader);
   const names = foldNames(open.map(name));
   // Where the step asks a Role, and no reassignment, escalation, or fallback asks anyone else, the
-  // rule names it, so who decides reads as the pool it is (CP-3): "…, with the Approver role, …".
+  // rule names it first, so the Role reads as everyone's in the list and no one else's, a delegate
+  // deciding for one of them included (CP-3): "With the Approver role, any one of …".
   const role = poolRole(a);
-  const who = (list: string) => (role ? `${list}, with the ${role} role,` : list);
   const rule =
     pending === 1
       ? open.length === 1
-        ? `${capitalize(who(names[0] as string))} can decide.`
-        : `Any one of ${who(joinNames(names, "or"))} can decide.`
+        ? `${capitalize(names[0] as string)} can decide.`
+        : `Any one of ${joinNames(names, "or")} can decide.`
       : pending < open.length
-        ? `${pending} of ${who(joinNames(names))} must decide.`
-        : `Each of ${who(joinNames(names))} must decide.`;
+        ? `${pending} of ${joinNames(names)} must decide.`
+        : `Each of ${joinNames(names)} must decide.`;
+  const ruled = role ? `With the ${role} role, ${lowerFirst(rule)}` : rule;
   const decided = first([...a.decisions.deciders]).map(name);
   const has = decided.length === 1 && decided[0] !== "you" ? "has" : "have";
   const done =
@@ -465,7 +472,7 @@ export function whoDecides(
     onBehalfOf && reader && !open.includes(reader)
       ? ` You can decide for ${name(onBehalfOf)}.`
       : "";
-  return `${rule}${done}${forWhom}`;
+  return `${ruled}${done}${forWhom}`;
 }
 
 /**
