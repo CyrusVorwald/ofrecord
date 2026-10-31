@@ -1,9 +1,18 @@
 import { resolve } from "node:path";
 import type { EmailAddress } from "@ofrecord/ports";
+import { WORKER_CONCURRENCY } from "@ofrecord/service";
 import { z } from "zod";
 
 /** The checkout's root, which the relative directory settings resolve against. */
 export const repoRoot = resolve(import.meta.dirname, "../../..");
+
+/**
+ * The fewest sessions the pool may hold (runtime R3-3): the jobs worker shares it, each of its
+ * slots holding one client, with one more for a lease renewal and one for maintenance, and 2 left
+ * for requests. A sizing floor, not a guarantee: renewals that line up, or an attempt cut off whose
+ * transaction still runs, briefly take more, and the pool queues them.
+ */
+const POOL_FLOOR = WORKER_CONCURRENCY + 4;
 
 const dir = z
   .string()
@@ -38,8 +47,18 @@ export const envSchema = z.object({
   /** Where `NODE_ENV=production` serves the built web app from; unset, `apps/web/dist`. */
   WEB_DIST: dir.optional(),
   DATABASE_URL: z.string().min(1),
-  /** How many database sessions this process holds at most (docs/deployment-profiles.md, Database pool). */
-  DATABASE_POOL_MAX: z.coerce.number().int().min(2).max(200).default(10),
+  /**
+   * How many database sessions this process's pool holds at most; the event listener holds one more
+   * (docs/deployment-profiles.md, Database pool).
+   */
+  DATABASE_POOL_MAX: z.coerce
+    .number()
+    .int()
+    .min(POOL_FLOOR, {
+      message: `DATABASE_POOL_MAX must be at least ${POOL_FLOOR}: the jobs worker's ${WORKER_CONCURRENCY} slots, a lease renewal, a maintenance run, and 2 for requests.`,
+    })
+    .max(200)
+    .default(10),
   /**
    * The dev profile's clock shift, `6h`, `-2d`, `90m` (docs/deployment-profiles.md, Clock), to watch
    * deadlines and reminders fall due; refused in every other profile.

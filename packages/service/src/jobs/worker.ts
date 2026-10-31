@@ -120,10 +120,13 @@ export interface Worker {
  */
 type Maintenance = Record<string, number> & { lapsed: number; deleted: number; keys: number };
 
+/** How many jobs a worker runs at once unless told otherwise; the API's pool is sized from it. */
+export const WORKER_CONCURRENCY = 4;
+
 export function createWorker(options: WorkerOptions): Worker {
   const id = options.id ?? `worker-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
   const pollMs = options.pollMs ?? 2000;
-  const concurrency = options.concurrency ?? 4;
+  const concurrency = options.concurrency ?? WORKER_CONCURRENCY;
   if (RECORD_JOB_FAILURE_JOB in options.kinds)
     throw new Error(
       `The worker records failures itself; no kind may be named ${RECORD_JOB_FAILURE_JOB}.`,

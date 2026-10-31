@@ -171,7 +171,7 @@ export {
   type OwnNotice,
   type VersionDraftNotice,
 } from "./events.ts";
-export type { Worker } from "./jobs/worker.ts";
+export { WORKER_CONCURRENCY, type Worker } from "./jobs/worker.ts";
 export { windowLimiter } from "./limiter.ts";
 export { calendarReturnPath } from "./meetings/calendar.ts";
 export {
