@@ -11,6 +11,7 @@ import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { InputGroupAddon } from "@ofrecord/ui/components/input-group";
 import { typeIcons, typeLines } from "@/components/attribute-types";
 import { FieldProblem } from "@/components/field-problem";
+import { passEscapeWhenClosed } from "@/lib/combobox-escape";
 import { attributeTypeLabels } from "@/lib/format";
 
 interface TypeOption {
@@ -64,15 +65,7 @@ export function TypePicker({
           id={id}
           // The field opens the list on a press; a second, unnamed control beside it would not help.
           showTrigger={false}
-          // Base UI clears the field on Escape while its list is closed, and keeps the key; a type
-          // is always chosen, so here Escape only closes, and the dialog around it hears it.
-          onKeyDown={(event) => {
-            if (
-              event.key === "Escape" &&
-              event.currentTarget.getAttribute("aria-expanded") !== "true"
-            )
-              event.preventBaseUIHandler();
-          }}
+          onKeyDown={passEscapeWhenClosed}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${id}-error` : undefined}
           className="w-full max-md:h-11"
