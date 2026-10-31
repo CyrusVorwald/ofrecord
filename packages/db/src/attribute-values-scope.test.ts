@@ -6,7 +6,7 @@ import type { Fixture } from "./testing/fixture.ts";
 import { type ActingAs, actingAs } from "./testing/session.ts";
 
 /**
- * A value's owner and Attribute (migration 0149): every refusal the row-level owner-scope and
+ * A value's owner and Attribute (migration 0150): every refusal the row-level owner-scope and
  * uniqueness triggers made, made the same way by the statement-level check, one row at a time and
  * among other rows in one statement. Each answer is the SQLSTATE and message the statement failed
  * with, or null.

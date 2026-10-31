@@ -7,11 +7,12 @@ import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testi
 
 /**
  * A value's uniqueness flag against a concurrent change of its Attribute's uniqueness (migration
- * 0149, eow-b review N1, R2-S1): each writer sends the flag it read, and the table's check refuses
+ * 0150, eow-b review N1, R2-S1): each writer sends the flag it read, and the table's check refuses
  * one that is not the Attribute's when the statement ends. Each writer reads it `FOR KEY SHARE`
  * before it closes or writes any value, so a change that holds the Attribute, as `update-attribute`
- * holds it `FOR UPDATE`, makes the writer wait with nothing of its own locked, and the change's own
- * update of the current values never waits on the writer: no deadlock, and the flag is fresh.
+ * holds it `FOR UPDATE`, makes the writer wait, and the change's own update of the current values
+ * never waits on the writer: nothing the writer closed, and no Record it holds, since that update
+ * closes nothing and so touches no Record (migration 0150). No deadlock, and the flag is fresh.
  */
 describe.skipIf(!hasDatabase())("a value's uniqueness against a change of its Attribute", () => {
   let h: Harness;
@@ -87,6 +88,18 @@ describe.skipIf(!hasDatabase())("a value's uniqueness against a change of its At
   it("update-record waits for the change with nothing closed, then writes the fresh flag", async () => {
     await changeBeside(() =>
       h.run("update-record", "admin", { record_id: recordId, values: { code: "A-1" } }),
+    );
+    expect((await currentFlags()).map((r) => r.enforced_unique)).toEqual([true]);
+  });
+
+  // With records-lists part 5's trigger, a value written or closed touches its Record; the change's
+  // own update of the flags closes nothing, so it locks no Record, and a writer that holds its
+  // Records while it waits for the Attribute never deadlocks against it (migration 0150).
+  it("update-records waits for the change holding its Records, and neither deadlocks", async () => {
+    await changeBeside(() =>
+      h.run("update-records", "admin", {
+        records: [{ record_id: recordId, values: { code: "A-3" } }],
+      }),
     );
     expect((await currentFlags()).map((r) => r.enforced_unique)).toEqual([true]);
   });

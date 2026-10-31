@@ -21,7 +21,6 @@ import {
   lockedUniqueness,
   readRecordValues,
   setValues,
-  withDefaults,
 } from "../records/values.ts";
 import { inSavepoint } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
