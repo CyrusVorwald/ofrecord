@@ -51,6 +51,7 @@ Engine rules ([ADR 0002](0002-pure-engine-verification-on-save.md)), authorizati
 - **On SaaS an API version is kept for a fixed time after its successor**, the next API version that carries a breaking change, rather than never retired. The period is in [DECISIONS.md](../../DECISIONS.md).
 - **A deprecated operation or field** says so in its response headers until it is retired ([API and MCP surface](../api-surface.md), API versions, Retirement), and its use is counted per credential for the Organization's administrators.
 - **An agency's own deployment**, whose version skew [ADR 0005](0005-agency-boundary-delivery.md) accepts as permanent, serves every API version its release supports. It never drops one on its own: its oldest moves only when the agency upgrades.
+- **Retiring an API version deletes its snapshot** (`apps/api/openapi/<version>.json`) in the change that stops serving it, with the reason in that change and in [DECISIONS.md](../../DECISIONS.md). The compatibility check (section 11) fails on a snapshot whose API version the document no longer serves, so a version dropped from the list is never dropped silently (amended 2026-10-31).
 
 ### 6. Inputs are strict
 
