@@ -11,7 +11,7 @@ import type {
   StageEvaluation,
 } from "@ofrecord/schemas";
 import { localDay } from "../calendar.ts";
-import { DAY_MS, dayOf, isDateLiteral, lastDay, parseDay } from "../dates.ts";
+import { dayOf, isDateLiteral, lastDay, parseDay } from "../dates.ts";
 import { needsRationale, reading } from "../definition.ts";
 import { deadlineWords } from "../definition-sentences.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
@@ -24,6 +24,7 @@ import {
   byCodeUnit,
   capitalize,
   count,
+  daysSince,
   describeApplicability,
   formatDate,
   groupDigits,
@@ -797,7 +798,7 @@ function runningDueSentence(a: RequirementAnalysis, state: CaseState, now: Date)
   }
   // An instant deadline names its day where the case counts its days, as the row's column does.
   if (!passed) return `It is due on ${formatDate(a.dueAt, state.calendar?.timeZone)}.`;
-  const days = Math.floor((now.getTime() - a.dueAt.getTime()) / DAY_MS);
+  const days = daysSince(a.dueAt, now, state.calendar?.timeZone);
   return days === 0 ? "It was due today." : `It was due ${count(days, "day")} ago.`;
 }
 

@@ -9,6 +9,7 @@ import {
   change,
   decision,
   document,
+  newYork,
   reassignment,
   reconfirmation,
 } from "../fixtures/state.ts";
@@ -748,9 +749,15 @@ describe("evaluate", () => {
     expect(late?.overdue).toBe(true);
     expect(late?.dueSentence).toBe("It was due today.");
     expect(late?.explanation).toBe("Waiting on Sam Lee.");
-    expect(evaluate(s, at(120)).requirements.find((x) => x.id === "budget")?.dueSentence).toBe(
-      "It was due 1 day ago.",
-    );
+    // Days are counted between calendar days, never in 24-hour blocks: due 4 May 10:00 UTC, read
+    // 5 May 00:00 it was due a day ago, and 6 May 09:00, two.
+    const dueSentence = (state: CaseState, hours: number) =>
+      evaluate(state, at(hours)).requirements.find((x) => x.id === "budget")?.dueSentence;
+    expect(dueSentence(s, 87)).toBe("It was due 1 day ago.");
+    expect(dueSentence(s, 120)).toBe("It was due 2 days ago.");
+    // In New York, 5 May 03:00 UTC is still 4 May.
+    expect(dueSentence({ ...s, calendar: newYork }, 90)).toBe("It was due today.");
+    expect(dueSentence({ ...s, calendar: newYork }, 91)).toBe("It was due 1 day ago.");
     expect(r?.dueSentence).toBe("It is due on 4 May 2026.");
     const done = evaluate(
       caseWith({ ...s, decisions: [...s.decisions, decision(3, "budget", "sam")] }),
