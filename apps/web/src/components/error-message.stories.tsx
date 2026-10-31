@@ -162,6 +162,20 @@ export const NoTryAgainForARefusal: StoryObj = {
  * A part still loading holds the box of what replaces it from the first instant, shows nothing for
  * 350 ms, then quiet static blocks that never pulse (interaction standard ST-5, review S5).
  */
+export const TwoLinePlaceholder: StoryObj = {
+  name: "A two-line list's placeholder",
+  render: () => (
+    <div style={{ width: 320 }}>
+      <Pending error={undefined} what="imports" lines={3} rows="two" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const box = canvasElement.querySelector<HTMLElement>("[aria-busy=true]");
+    if (!box) throw new Error("No placeholder");
+    await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 56);
+  },
+};
+
 export const Placeholder: StoryObj = {
   name: "A part's placeholder",
   render: () => (
@@ -172,8 +186,8 @@ export const Placeholder: StoryObj = {
   play: async ({ canvasElement }) => {
     const box = canvasElement.querySelector<HTMLElement>("[aria-busy=true]");
     if (!box) throw new Error("No placeholder");
-    // Three rows of 36 px with 8 px between them, held before anything shows.
-    await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 36 + 2 * 8);
+    // Three rows the size of the 44 px rows that replace them, held before anything shows.
+    await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 44);
     const blocks = [...box.querySelectorAll<HTMLElement>("[data-slot=skeleton]")];
     await expect(blocks.map((b) => getComputedStyle(b).visibility)).toEqual([
       "hidden",
@@ -186,7 +200,7 @@ export const Placeholder: StoryObj = {
       "visible",
       "visible",
     ]);
-    await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 36 + 2 * 8);
+    await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 44);
     await expect(blocks.flatMap((b) => b.getAnimations())).toEqual([]);
   },
 };

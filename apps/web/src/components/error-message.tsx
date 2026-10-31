@@ -50,25 +50,31 @@ export function Pending({
   error,
   what,
   lines = 2,
+  rows = "one",
   text = false,
 }: {
   error: unknown;
   what: string;
   /** Rows of a list it stands for. */
   lines?: number;
+  /** The rows' shape, as the row standard draws them: one line, 44 px, or two, 56 px (VS-1, VS-1a). */
+  rows?: "one" | "two";
   /** One line of text it stands for, as a sentence that says there is nothing yet. */
   text?: boolean;
 }) {
   const late = useAfter(Math.max(0, 350 - (performance.now() - useStartedAt(what))));
   if (error) return <ErrorMessage error={error} />;
   return (
-    <div aria-busy="true" className="flex flex-col gap-2">
+    <div aria-busy="true" className={cn("flex flex-col", text && "gap-2")}>
       <span className="sr-only">Loading the {what}</span>
       {text ? (
         <Skeleton className={cn("h-5 w-full animate-none", !late && "invisible")} />
       ) : (
         ROWS.slice(0, lines).map((row) => (
-          <Skeleton key={row} className={cn("h-9 w-full animate-none", !late && "invisible")} />
+          // The size of the row that replaces it, so nothing moves when it does (ST-5).
+          <div key={row} className={cn("py-1", rows === "two" ? "h-14" : "h-11")}>
+            <Skeleton className={cn("h-full w-full animate-none", !late && "invisible")} />
+          </div>
         ))
       )}
     </div>
