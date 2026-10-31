@@ -356,7 +356,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       ),
     );
     const drifted = await report(caseId);
-    expect(drifted.requirement_statuses.map((r) => [r.requirement_id, r.columns])).toEqual([
+    expect(drifted.requirements.map((r) => [r.requirement_id, r.columns])).toEqual([
       ["budget", ["due_at", "name"]],
     ]);
     await repair(caseId);

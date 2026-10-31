@@ -523,7 +523,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     const dirty = await h.inContext("admin", (ctx) =>
       repairProjections(ctx, adminScope(), c.case.id),
     );
-    expect(dirty.requirement_statuses).toMatchObject([
+    expect(dirty.requirements).toMatchObject([
       { requirement_id: "budget", stored: "open", expected: "satisfied" },
     ]);
     const clean = await h.sql("admin", (tx) =>

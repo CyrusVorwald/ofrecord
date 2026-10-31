@@ -51,7 +51,7 @@ export interface ProjectionReport {
    * missing (`row_id` null): the stored and expected status, the columns that differ, and the row
    * the repair writes.
    */
-  requirement_statuses: {
+  requirements: {
     requirement_id: string;
     row_id: string | null;
     stored: string | null;
@@ -327,7 +327,7 @@ async function reportFor(
          ORDER BY u.requirement_id`,
   );
   const byId = new Map(wanted.map((r) => [r.requirement_id, r]));
-  const requirementStatuses = found.map((f) => {
+  const requirements = found.map((f) => {
     const row = byId.get(f.requirement_id) as RequirementRow;
     return { ...f, expected: row.status, row };
   });
@@ -342,7 +342,7 @@ async function reportFor(
   };
   const expectedFinal = evaluation.ended?.state ?? null;
   const report: ProjectionReport = {
-    requirement_statuses: requirementStatuses,
+    requirements,
     assignments: await planAssignments(tx, reconcile, now),
     case: {
       final_state:
@@ -392,7 +392,7 @@ export async function repairProjections(
   // Only rows that exist: a row is inserted by a command's entry, which a repair has none of.
   await updateRequirementRows(
     tx,
-    report.requirement_statuses.filter((r) => r.row_id).map((r) => r.row),
+    report.requirements.filter((r) => r.row_id).map((r) => r.row),
     null,
   );
   await applyAssignments(tx, rowsAt, reconcile, report.assignments);
@@ -421,7 +421,7 @@ export async function repairProjections(
   // What the repair changed on the case's own row, so a client reads it again (ADR 0011).
   const changed = [
     ...(retitled.length ? (["title"] as const) : []),
-    ...(report.requirement_statuses.some((r) => r.row_id) ? (["requirements"] as const) : []),
+    ...(report.requirements.some((r) => r.row_id) ? (["requirements"] as const) : []),
     ...(report.case.final_state ? (["final_state"] as const) : []),
   ];
   if (changed.length) {
