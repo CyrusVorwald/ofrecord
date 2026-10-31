@@ -3,6 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { type Installation, installationList, projectList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { rowStandardStories } from "@/testing/rows";
 import { layerShown } from "@/testing/stability";
 import {
   directoryQuery,
@@ -446,3 +447,8 @@ export const InstallByForm: Story = {
     await expect(consent.getByText("expenses.example")).toBeVisible();
   },
 };
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Installed apps", { lines: "two" });
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;

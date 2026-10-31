@@ -13,7 +13,7 @@ import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
-import { ListGroup, ListRow } from "@/components/list-rows";
+import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
@@ -73,10 +73,12 @@ export function ProjectsPage() {
             layout="plain"
             render={<Link to="/settings/projects/$slug" params={{ slug: p.slug }} />}
             {...itemProps(p.slug)}
-            className="flex-nowrap max-md:min-h-11"
+            className={`flex-nowrap ${rowStandard.one}`}
           >
-            <span className="min-w-0 truncate font-medium">{p.name}</span>
-            <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground tabular-nums">
+            <span data-row-title className={`min-w-0 truncate ${rowStandard.title}`}>
+              {p.name}
+            </span>
+            <span className={`ml-auto min-w-0 truncate tabular-nums ${rowStandard.meta}`}>
               {countsLine(counts.find((c) => c.project_id === p.id))}
             </span>
           </ListRow>

@@ -15,7 +15,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { type Fact, Facts } from "@/components/facts";
 import { Check, problemAt, TextareaField } from "@/components/fields";
 import { FormDialog } from "@/components/form-dialog";
-import { ListGroup, ListRow } from "@/components/list-rows";
+import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -175,13 +175,13 @@ function AppRow({
         id={appRowId(app.id)}
         render={<Link to="/settings/apps/$installationId" params={{ installationId: app.id }} />}
         {...item}
-        className="flex-col items-start gap-0.5 max-md:min-h-11"
+        className={`flex-col items-start ${rowStandard.two}`}
       >
         {/* Cut short within the row, which lays its lines out at their own width (items-start). */}
-        <span className="max-w-full min-w-0 truncate font-medium">{app.name}</span>
-        <span className="max-w-full min-w-0 truncate text-xs text-muted-foreground">
-          {standing(app)}
+        <span data-row-title className={`max-w-full min-w-0 truncate ${rowStandard.title}`}>
+          {app.name}
         </span>
+        <span className={`max-w-full min-w-0 truncate ${rowStandard.meta}`}>{standing(app)}</span>
       </ListRow>
       {may && (
         <UninstallApp

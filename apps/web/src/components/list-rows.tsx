@@ -88,6 +88,19 @@ export function ListRow({
 }
 
 /**
+ * The row standard's parts for a list that lays out its own row (VS-1, VS-1a, VS-2): a one-line
+ * row, 14 px above and below a 16 px line, 44 px; a two-line row, its title over a line of meta,
+ * 12 px above and below, 56 px; each a whole 16 px line more where it says more, and at least 44
+ * px on a phone. The title 13 px at 500 from 768 px, 16 px on a phone; meta 12 px, muted.
+ */
+export const rowStandard = {
+  one: "min-h-11 gap-y-0 py-3.5 max-md:py-2.5",
+  two: "min-h-14 gap-y-0 py-3 max-md:min-h-11",
+  title: "text-base leading-6 font-medium md:text-row md:leading-4",
+  meta: "text-xs leading-4 text-muted-foreground",
+} as const;
+
+/**
  * A two-line row's first line: what it is, its title at 13 px. Item's title names `text-sm`, which
  * `cn` cannot know `text-row` replaces, so the size is set on its parts.
  */
