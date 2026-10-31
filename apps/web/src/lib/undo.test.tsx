@@ -281,6 +281,33 @@ describe("an undoable write", () => {
     unmount();
   });
 
+  it("says no Undone when the undo put back only part and said what it left", async () => {
+    const { result, unmount } = renderHook(
+      () =>
+        useUndoableWrite("update-notification-preferences", {
+          invalidates: [keys.notificationPreferences()],
+          undo: () => ({
+            title: "Mentions turned off.",
+            revert: async (send) => {
+              await send("update-notification-preferences", { mentioned: "daily" });
+              say("1 of 2 put back.");
+              return false;
+            },
+          }),
+        }),
+      undefined,
+      wrap,
+    );
+    await act(() => result.current.mutateAsync({ mentioned: "off" }));
+    await act(async () => {
+      undoLatest();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    await vi.waitFor(() => expect(document.body.textContent).toContain("1 of 2 put back."));
+    expect(document.body.textContent).not.toContain("Undone");
+    unmount();
+  });
+
   it("is undone by Ctrl or Cmd with Z from the page, and only while its toast is open", async () => {
     const { result, unmount } = quieten();
     expect(pressUndoKey().defaultPrevented).toBe(false);

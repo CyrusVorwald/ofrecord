@@ -327,6 +327,10 @@ export type Send = <M extends OperationName>(operation: M, input: Input<M>) => P
 /** What a toast says once a write is applied, and how to undo it, when it can be. */
 export interface Undo {
   title: string;
+  /**
+   * Sends the undo. It answers `false` when it put back only part of the change and said so itself,
+   * so no "Undone:" toast claims the whole of it.
+   */
   revert?: ((send: Send) => unknown) | undefined;
   /** The row the change was made to, whose toast closes, Undo and all, once it is deleted elsewhere. */
   subject?: { model: SoftModel; id: string } | undefined;
@@ -346,12 +350,12 @@ const watchSubject =
 
 /**
  * Sends `revert` as an undo: a refusal is said where the Undo was pressed, the toast, as Linear
- * says one, since the control that made the change may be gone, and answers `false`.
+ * says one, since the control that made the change may be gone, and answers `false`, as it does
+ * for a revert that answered `false` once it said what it left.
  */
 const runUndo = (revert: () => unknown) => async () => {
   try {
-    await revert();
-    return true;
+    return (await revert()) !== false;
   } catch (error) {
     say(error instanceof Error ? error.message : "The change could not be undone.");
     return false;
