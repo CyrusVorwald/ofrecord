@@ -12,7 +12,7 @@ import { useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage, Pending } from "@/components/error-message";
-import { ListGroup, ListRow } from "@/components/list-rows";
+import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
 import { SearchField } from "@/components/search-field";
 import { ShowMore } from "@/components/show-more";
@@ -258,30 +258,34 @@ function EventRow({
               layout="plain"
               id={rowId(event.id)}
               {...item}
-              className={`flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5 md:min-w-0 md:flex-1 ${columns}`}
+              className={`flex-row flex-wrap items-baseline gap-x-2 md:min-w-0 md:flex-1 md:items-center ${rowStandard.one} ${columns}`}
             />
           }
         >
-          <span className={`text-sm text-muted-foreground tabular-nums ${col.when}`}>
+          <span className={`tabular-nums ${rowStandard.meta} ${col.when}`}>
             <time dateTime={event.occurred_at} title={formatInstant(event.occurred_at)}>
               {formatAgo(event.occurred_at)}
             </time>
           </span>
-          <span className={`text-sm font-medium ${col.who}`}>{who}</span>
-          <span className={`text-sm text-pretty ${col.what}`}>
+          <span data-row-title className={`${rowStandard.title} ${col.who}`}>
+            {who}
+          </span>
+          <span className={`text-base text-pretty md:text-row md:leading-4 ${col.what}`}>
             {event.text}
             {own && (
-              <Badge variant="outline" className="ml-2 font-normal">
+              // Within the line, so the mark makes no row taller (VS-1).
+              <Badge
+                variant="outline"
+                className="ml-2 h-4 py-0 align-baseline leading-4 font-normal"
+              >
                 Own item
               </Badge>
             )}
           </span>
-          <span className={`text-sm text-muted-foreground ${col.how}`}>
-            {channelText(event.channel)}
-          </span>
+          <span className={`${rowStandard.meta} ${col.how}`}>{channelText(event.channel)}</span>
         </CollapsibleTrigger>
         {/* Beside the row's button, never in it, so the link is its own press (SA-3). */}
-        <span className={`text-sm text-muted-foreground ${col.on}`}>
+        <span className={`${rowStandard.meta} ${col.on}`}>
           {on?.to ? (
             <Link to={on.to} className={textLink}>
               {on.label}

@@ -17,6 +17,7 @@ import {
   withToaster,
 } from "@/testing/stories";
 import { AuditLogPage } from "./audit-log";
+import { rowStandardStories } from "@/testing/rows";
 
 type Event = Output<"list-audit-events">["items"][number];
 const event = (n: number, over: Partial<Event>): Event => ({
@@ -301,3 +302,8 @@ export const SavedViews: Story = {
     );
   },
 };
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Audit events");
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;
