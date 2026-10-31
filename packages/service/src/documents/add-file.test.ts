@@ -315,6 +315,66 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     ]);
   });
 
+  it("binds no version of an archived document", async () => {
+    const started = await h.startPurchase({ amount: "700", vendor: "Archived version vendor" });
+    const shelved = await h.seedDocument({
+      name: "Shelved",
+      typeSlug: "quote",
+      projectId: project(),
+    });
+    await h.run("archive-document", "requester", { document_id: shelved.documentId });
+    await expect(
+      h.run("add-evidence", "requester", {
+        project_id: project(),
+        case_id: started.case.id,
+        kind: "document",
+        requirement_id: "documents",
+        document_version_id: shelved.versionIds[0],
+      }),
+    ).rejects.toSatisfy(refusedWith("document-archived"));
+  });
+
+  it("refuses a file toward a removed requirement before the file is read", async () => {
+    const caseId = (await h.submittedPurchase({ amount: "700", vendor: "Removed step vendor" })).id;
+    await h.run("remove-requirement", "admin", {
+      project_id: project(),
+      case_id: caseId,
+      requirement_id: "budget",
+      reason: "Paid from petty cash.",
+    });
+    const read = vi.spyOn(h.ports.storage, "read");
+    try {
+      await expect(
+        add(caseId, uuidv7(), "quote", { requirement_id: "budget" }, {}, "admin"),
+      ).rejects.toSatisfy(refusedWith("requirement-removed"));
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("refuses an upload another add confirmed while its file was being read", async () => {
+    const started = await h.startPurchase({ amount: "700", vendor: "Raced upload vendor" });
+    const fileId = await upload("Quote: read twice.");
+    const key = `${h.organization.organizationId}/${fileId}`;
+    const real = h.ports.storage.read.bind(h.ports.storage);
+    // The other add confirms the upload between this one's check and its transaction.
+    const read = vi.spyOn(h.ports.storage, "read").mockImplementation(async (at) => {
+      if (at === key)
+        await h.sql("system", (tx) =>
+          tx.execute(sql`UPDATE pending_uploads SET confirmed_at = now() WHERE id = ${fileId}`),
+        );
+      return real(at);
+    });
+    try {
+      await expect(add(started.case.id, fileId, "quote")).rejects.toSatisfy(
+        refusedWith("upload-confirmed"),
+      );
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it("reads nothing for a case that is not there, another project's upload, or a caller who may not write", async () => {
     const started = await h.startPurchase({ amount: "700", vendor: "Nothing read vendor" });
     const caseId = started.case.id;
