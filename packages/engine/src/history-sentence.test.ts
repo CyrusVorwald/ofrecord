@@ -546,11 +546,11 @@ describe("historyNameFields", () => {
       ...patch,
     });
 
-  it("names the Requirement from the definition, then from the spec it was added with, then by id", () => {
+  it("names the Requirement from the definition, then from the spec it was added with, then by its id made readable", () => {
     expect(fields({}).requirement_name).toBeNull();
     expect(fields({ requirement_id: "legal" }).requirement_name).toBe("Legal review");
     expect(fields({ requirement_id: "security" }).requirement_name).toBe("Security clearance");
-    expect(fields({ requirement_id: "custom" }).requirement_name).toBe("custom");
+    expect(fields({ requirement_id: "custom" }).requirement_name).toBe("Custom");
   });
 
   it("names the workable Requirements sorted by code unit, and the Milestones reached in order", () => {
@@ -568,8 +568,8 @@ describe("historyNameFields", () => {
       }),
     ).toEqual({
       requirement_name: null,
-      open_requirements_after: ["Approval", "Legal review", "Security clearance", "custom"],
-      milestone_names_after: ["Reviewed", "Submitted", "custom"],
+      open_requirements_after: ["Approval", "Custom", "Legal review", "Security clearance"],
+      milestone_names_after: ["Reviewed", "Submitted", "Custom"],
     });
   });
 });
@@ -620,13 +620,13 @@ describe("historyStateSentence", () => {
     );
   });
 
-  it("names several Milestones reached and falls back to ids", () => {
+  it("names several Milestones reached and falls back to their ids made readable", () => {
     expect(
       state({
         requirement_statuses_after: { legal: "open" },
         milestones_after: ["submitted", "custom"],
       }),
-    ).toBe("Open: Legal review. Reached the Submitted and custom milestones.");
+    ).toBe("Open: Legal review. Reached the Submitted and Custom milestones.");
     expect(
       state({
         requirement_statuses_after: {},
