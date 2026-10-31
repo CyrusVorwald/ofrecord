@@ -24734,14 +24734,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted; records-lists part 4 rebased onto main 6e1ba34cb: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out; after the spot checks: an import's defaults_left_out and too_large, and apply-import's import-too-large; records-lists part 5: update-records, the records list's updated order, and search-records across every open project with its total",
-      "date": "2026-10-29",
-      "allowed_breaking": {
-        "reason": "apply-import is new in 2026-10-21, which is not released, so no caller sends it without plan_version (review R2-N5); search-records moves to GET /record-search with project_id optional (records-lists RL-10), in 2026-10-21, which is not released",
-        "changes": [
-          "api-path-removed-without-deprecation"
-        ]
-      }
+      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted; records-lists part 4 rebased onto main 6e1ba34cb: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out; after the spot checks: an import's defaults_left_out and too_large, and apply-import's import-too-large; records-lists part 5: update-records, the records list's updated order, and search-records across every open project with its total; after review: update-records answers each record's previous values and changed keys",
+      "date": "2026-10-31"
     }
   },
   "openapi": "3.1.0",
@@ -91954,7 +91948,7 @@
     },
     "/api/v1/records/updates": {
       "post": {
-        "description": "Sets values on several records, each as update-record sets them: every earlier value stays in its history, every problem with a record's values is named at its value, and a value that no longer holds what `expected` says is refused, naming who changed it. A record the caller cannot change, or whose values are refused, is answered in `refused` and the others are changed. A unique attribute is set on one record at a time. The open cases of the records changed are re-evaluated once each for the whole change, and `rechecks` says how many.",
+        "description": "Sets values on several records, each as update-record sets them: every earlier value stays in its history, every problem with a record's values is named at its value, and a value that no longer holds what `expected` says is refused, naming who changed it. A record the caller cannot change, or whose values are refused, is answered in `refused` and the others are changed; when none may change, the request is refused as `update-record` refuses one record (not found, then not permitted, then refused). Each record changed answers `previous`, what its values held before, and `changed`, the keys the change moved. A unique attribute is set on one record at a time. The open cases of the records changed are re-evaluated once each for the whole change, and `rechecks` says how many.",
         "operationId": "update-records",
         "parameters": [
           {
@@ -92038,7 +92032,75 @@
                       "properties": {
                         "items": {
                           "items": {
-                            "$ref": "#/components/schemas/RecordRow"
+                            "properties": {
+                              "archived_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "changed": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "facts": {
+                                "items": {
+                                  "$ref": "#/components/schemas/Fact"
+                                },
+                                "type": "array"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "object_id": {
+                                "type": "string"
+                              },
+                              "previous": {
+                                "additionalProperties": {},
+                                "type": "object"
+                              },
+                              "project_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "title_slug": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "values": {
+                                "additionalProperties": {},
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "object_id",
+                              "project_id",
+                              "archived_at",
+                              "created_at",
+                              "values",
+                              "title",
+                              "title_slug",
+                              "facts",
+                              "previous",
+                              "changed"
+                            ],
+                            "type": "object"
                           },
                           "type": "array"
                         },
