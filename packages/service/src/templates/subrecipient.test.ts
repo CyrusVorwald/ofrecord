@@ -366,7 +366,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     expect(fields.filter((slug) => reviewers.includes(slug))).toEqual([]);
     const question = asked.find((f) => f.slug === "research_and_development")?.label ?? "";
     expect(question).toMatch(/\?$/);
-    expect(candidates.map((x) => x.text)).toContain(askText({ field: question }));
+    expect(candidates.map((x) => x.text)).toContain(askText({ field: question, filled: true }));
     expect(candidates.filter((x) => /[.?]\.$/.test(x.text))).toEqual([]);
   });
 
