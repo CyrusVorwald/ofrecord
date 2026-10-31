@@ -100,6 +100,40 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     await h.run("update-notification-preferences", "requester", { decided: "off" });
   });
 
+  it("threads a person's emails about a case by when each was made, though the later is sent first", async () => {
+    await h.run("update-notification-preferences", "requester", { decided: "immediate" });
+    const at = await h.purchaseToApproval({ vendor: "Sent out of order" });
+    const mine = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM notifications WHERE case_id = ${at.case.id} AND kind = 'decided'
+             AND actor_id = ${h.people.requester.id} ORDER BY created_at, id`,
+      ),
+    );
+    expect(mine).toHaveLength(2);
+    const [first, second] = mine as [{ id: string }, { id: string }];
+    // The first one's send waits, as a busy worker's would, while the second's runs.
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE jobs SET run_at = ${new Date(h.clock.now().getTime() + 60_000)}
+             WHERE key = ${`notification:${first.id}`} AND completed_at IS NULL`,
+      ),
+    );
+    await h.drain();
+    h.clock.advance(60_000);
+    await h.drain();
+    const subjects = await h.sql("system", (tx) =>
+      rows<{ id: string; subject: string }>(
+        tx,
+        sql`SELECT id, subject FROM notifications WHERE id IN (${first.id}, ${second.id})`,
+      ),
+    );
+    const subjectOf = (id: string) => subjects.find((n) => n.id === id)?.subject;
+    expect(subjectOf(first.id)).toBe("Sent out of order, 30,000.00 USD");
+    expect(subjectOf(second.id)).toBe("Re: Sent out of order, 30,000.00 USD");
+    await h.run("update-notification-preferences", "requester", { decided: "off" });
+  });
+
   it("emails a comment on a followed case after the wait to a person who chose it", async () => {
     await h.run("update-notification-preferences", "reviewer", { commented: "immediate" });
     const at = await h.purchaseToApproval({ vendor: "Emailed comment" });

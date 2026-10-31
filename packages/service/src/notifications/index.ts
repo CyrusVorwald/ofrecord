@@ -1404,7 +1404,7 @@ async function deliver(
   // A later notice in a thread replies to its first, as one conversation in every client: a
   // Member's, and a participant's of the same ask (owner, 22 October).
   const root = await threadRoot(ctx, notice);
-  const subject = root ? `Re: ${root.subject}` : headerText(rendered.subject);
+  const subject = replySubject(root, headerText(rendered.subject));
   const replyTo = root ? `<${root.id}@${host}>` : anchor;
   await ctx.tx.execute(sql`UPDATE notifications SET subject = ${subject} WHERE id = ${notice.id}`);
   const message = {
@@ -1449,17 +1449,27 @@ const raisedPrefixes = [
 ];
 
 /**
+ * A notice's subject: its own, or, threaded under `root`, a reply to the root's, which a root still
+ * to be sent takes from this notice's own, since both name the same item.
+ */
+const replySubject = (root: { subject: string | null } | undefined, own: string) =>
+  root ? `Re: ${root.subject ?? own}` : own;
+
+/**
  * The first notice of the thread a Member's notice belongs to, which it replies to (wave 7;
  * DECISIONS.md, a member's subject names the item), as DocuSign's request is one conversation: an
  * ask's own notices (its reminders, its Return, its new link) thread with the ask's first email; a
  * comment, a decision, an acknowledgement OfRecord raised, and every other notice about the case
  * thread with the first email the recipient had about the case. None for the first, which keeps its
- * own subject.
+ * own subject. First is by when each notice was made, not by when the worker sent it: an earlier
+ * one emailed, or due now with its send still to run, is the root, so two notices sent at once, as
+ * a backlog or the worker's parallel slots send them, thread the same way whichever sends first.
+ * A root still to be sent has no subject yet: the reply takes its own, which names the same item.
  */
 async function threadRoot(
   ctx: OperationContext,
   notice: NoticeRow,
-): Promise<{ id: string; subject: string } | undefined> {
+): Promise<{ id: string; subject: string | null } | undefined> {
   if (!notice.case_id || notice.kind === "digest") return undefined;
   const ask = notice.assignment_id
     ? await one<{ case_requirement_id: string; requirement_id: string }>(
@@ -1469,17 +1479,22 @@ async function threadRoot(
       )
     : undefined;
   const ownAsk = ask && !raisedPrefixes.some((p) => ask.requirement_id.startsWith(p));
-  return one<{ id: string; subject: string }>(
+  // Emailed, or due now with its send job still to run; and made before this notice.
+  const emailedBefore = sql`(n.subject IS NOT NULL OR (n.sent_at IS NULL AND n.dropped_at IS NULL
+      AND n.send_after <= ${ctx.now} AND EXISTS (SELECT 1 FROM jobs j
+        WHERE j.key = 'notification:' || n.id::text AND j.completed_at IS NULL)))
+    AND (n.created_at, n.id) < (SELECT created_at, id FROM notifications WHERE id = ${notice.id})`;
+  return one<{ id: string; subject: string | null }>(
     ctx.tx,
     ownAsk
       ? sql`SELECT n.id, n.subject FROM notifications n JOIN assignments a ON a.id = n.assignment_id
              WHERE n.actor_id = ${notice.actor_id} AND a.case_requirement_id = ${ask.case_requirement_id}
-               AND n.subject IS NOT NULL AND n.id <> ${notice.id}
+               AND ${emailedBefore}
              ORDER BY n.created_at, n.id LIMIT 1`
-      : sql`SELECT id, subject FROM notifications
-             WHERE actor_id = ${notice.actor_id} AND case_id = ${notice.case_id}
-               AND subject IS NOT NULL AND id <> ${notice.id}
-             ORDER BY created_at, id LIMIT 1`,
+      : sql`SELECT n.id, n.subject FROM notifications n
+             WHERE n.actor_id = ${notice.actor_id} AND n.case_id = ${notice.case_id}
+               AND ${emailedBefore}
+             ORDER BY n.created_at, n.id LIMIT 1`,
   );
 }
 
