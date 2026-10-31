@@ -21,6 +21,8 @@ describe.skipIf(!hasDatabase())("case list search and paging", () => {
   let categoryKey: string;
   let t0: Date;
   const audits = new Map<string, number>();
+  /** A purchase whose Record names a Party by a reference that does not title it. */
+  let supplied: number;
 
   beforeAll(async () => {
     h = await createHarness();
@@ -57,6 +59,24 @@ describe.skipIf(!hasDatabase())("case list search and paging", () => {
       ids.push(started.case.id);
       h.clock.advance(MINUTE);
     }
+    // A Party a purchase names by a Supplier reference beside its title, its item (review R2-6).
+    await h.run("create-attribute", "admin", {
+      object_id: purchase.objectId,
+      name: "Supplier",
+      slug: "supplier",
+      type: "record_reference",
+      config: { object_id: h.organization.partyObjectId },
+    });
+    const wingtip = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Wingtip\nToys" },
+    });
+    const bought = await h.startPurchase({ amount: "75", item: "Kites", by: "admin" });
+    await h.run("update-record", "admin", {
+      record_id: bought.case.record_id,
+      values: { supplier: { record_id: wingtip.id } },
+    });
+    supplied = bought.case.number;
     await h.drain();
     t0 = h.clock.now();
     h.clock.advance(MINUTE);
@@ -115,8 +135,21 @@ describe.skipIf(!hasDatabase())("case list search and paging", () => {
       limit: 50,
     });
     expect(titled.items.map((r) => r.title)).toEqual(["Contoso Holdings"]);
-    // A term of two letters reads every name, as the narrowing would not.
+    // A term of two letters is narrowed too, and still finds the name.
     expect(await parties("ta")).toEqual(["Tailspin"]);
+  });
+
+  it("finds a case by a Party its record names without being titled by it", async () => {
+    const listed = await h.run<Page>("list-cases", "admin", {
+      project_id: projectId,
+      q: "wingtip toys",
+      limit: 50,
+    });
+    expect(listed.items.map((c) => c.number)).toEqual([supplied]);
+    const searched = await h.run<Page>("search-cases", "admin", { q: "Wingtip Toys" });
+    expect(searched.items.map((c) => c.number)).toEqual([supplied]);
+    // The requester reads only their own purchases, so the Party's name finds them nothing.
+    expect((await h.run<Page>("search-cases", "requester", { q: "Wingtip Toys" })).total).toBe(0);
   });
 
   it("reads a list a row at a time as it reads it whole, now and as of an instant", async () => {
@@ -134,7 +167,7 @@ describe.skipIf(!hasDatabase())("case list search and paging", () => {
             p.items.map((c) => c.number),
           );
         const whole = await read(200);
-        expect(whole.length).toBe(asOf ? 12 : 14);
+        expect(whole.length).toBe(asOf ? 13 : 15);
         expect(await read(1)).toEqual(whole);
       }
   }, 120_000);

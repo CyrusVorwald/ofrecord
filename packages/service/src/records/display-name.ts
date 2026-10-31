@@ -219,8 +219,10 @@ export const mayBeNamed = (like: string, objects: SQL): SQL => {
    WHERE v.active_until IS NULL AND v.attribute_id = ANY(${of("text")})
      AND jsonb_typeof(v.value) = 'string' AND ${text(sql`v`)} ILIKE ${like}
   UNION
+  -- Only for an Object with a reference attribute: Postgres reads the test once and skips the scan.
   SELECT v.record_id FROM attribute_values v
-   WHERE v.active_until IS NULL AND v.attribute_id = ANY(${of("record_reference")})
+   WHERE EXISTS (SELECT 1 FROM attributes a WHERE a.object_id = ANY(ARRAY(${objects})) AND a.type = 'record_reference')
+     AND v.active_until IS NULL AND v.attribute_id = ANY(${of("record_reference")})
      AND EXISTS (SELECT 1 FROM attribute_values w
                   WHERE w.record_id = v.reference_record_id AND w.active_until IS NULL
                     AND jsonb_typeof(w.value) = 'string' AND ${text(sql`w`)} ILIKE ${like}))`;
