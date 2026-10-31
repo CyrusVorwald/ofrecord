@@ -1147,12 +1147,12 @@ const outsideRows = rowStandardStories("Outside participants", { lines: "two" })
 export const OutsideRowStandardWide: Story = {
   ...outsideRows.wide,
   name: "Outside participants, row standard, wide",
-  parameters: OutsideParticipants.parameters,
-  beforeEach: OutsideParticipants.beforeEach,
+  parameters: OutsideParticipants.parameters ?? {},
+  beforeEach: OutsideParticipants.beforeEach ?? [],
 };
 export const OutsideRowStandardPhone: Story = {
   ...outsideRows.phone,
   name: "Outside participants, row standard, phone",
-  parameters: OutsideParticipants.parameters,
-  beforeEach: OutsideParticipants.beforeEach,
+  parameters: OutsideParticipants.parameters ?? {},
+  beforeEach: OutsideParticipants.beforeEach ?? [],
 };

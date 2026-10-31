@@ -1,16 +1,17 @@
 import { readFileSync } from "node:fs";
-import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
+import { layoutProblems } from "./support/layout.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
+import { startPurchase } from "./support/purchase.ts";
 
 /**
  * The phone layout of every page (wave 7, CMP-12; interaction standard PH-1, PH-2, ZM-1): each
  * route pattern at 390×844 and at 320×256 (1280×1024 at 400% zoom) scrolls no page sideways, keeps
- * the page's name in view, and leaves its last control clear of a bar held at the screen's foot
- * once focused. Every pattern of the route tree is here, by an address or by why it is not; a
+ * the page's name in view, reads its sections in the order they stand, and leaves every control
+ * clear of a bar held at the screen's foot or top once focused (`support/layout.ts`). Every pattern of the route tree is here, by an address or by why it is not; a
  * pattern added without either fails, so the check grows with the app.
  */
 
@@ -25,11 +26,8 @@ const NOT_HERE: Record<string, string> = {
   "/": "Opens the reader's home view, a page checked under its own pattern.",
   "/teams": "The Microsoft Teams tab, outside the app's shell, checked by teams-tab.spec.ts.",
   "/projects/$projectSlug": "Sends to the project's cases, checked under that pattern.",
-  "/drafts/$draftId": "Needs a Draft the assistant made; draft pages are held by the drafts specs.",
-  "/settings/apps/$installationId": "Needs an installed app; apps.spec.ts installs one.",
-  "/settings/webhooks/$webhookId": "Needs a webhook; settings-admin.spec.ts adds one.",
-  "/projects/$projectSlug/cases/$caseId/meetings/$meetingId": "Needs a meeting; meetings.spec.ts.",
-  "/projects/$projectSlug/cases/$caseId/pages/$pageId": "Needs a page; pages.spec.ts.",
+  "/drafts/$draftId":
+    "Sends to its case's page with the Draft in the decision panel (mcp.spec.ts makes one), a page checked under the case's pattern.",
   "/exports/$exportId":
     "Needs a list export the reader asked for; list-export.spec.ts asks one and checks its page here.",
 };
@@ -67,6 +65,37 @@ async function seedOf(ctx: Parameters<typeof api>[0]): Promise<Seed> {
   );
   const requests = objects.items.find((o) => o.slug === "purchase-request");
   if (!requests) throw new Error("The seed has no purchase request object.");
+  // A case of the run's own where the seed holds none, which a seeded database alone does not.
+  const caseId =
+    (await first(`/api/v1/projects/${project.id}/cases?limit=1`, "id")) ??
+    (await startPurchase({ requester: ctx, marker: `Phone layout ${marker()}` })).caseId;
+  // What the five patterns of one thing need, each made for this run (final review CMP-12): an
+  // app installed, a webhook, a meeting and a page on the case.
+  const run = marker()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-");
+  const installation = await call.post<{ id: string }>("/api/v1/installations", {
+    manifest: {
+      slug: `layout-${run}`,
+      name: `Layout ${run}`,
+      api_version: "2026-10-21",
+      scopes: [{ operation: "list-cases", purpose: "Read cases." }],
+    },
+    project_ids: [project.id],
+  });
+  const webhook = await call.post<{ id: string }>("/api/v1/webhooks", {
+    url: "http://127.0.0.1:9/phone-layout",
+    description: `Layout ${run}`,
+  });
+  const meeting = await call.post<{ id: string }>(`/api/v1/projects/${project.id}/meetings`, {
+    case_id: caseId,
+    title: `Layout ${run}`,
+    starts_at: new Date(Date.now() + 86_400_000).toISOString(),
+  });
+  const casePage = await call.post<{ id: string }>(
+    `/api/v1/projects/${project.id}/cases/${caseId}/pages`,
+    { kind: "memo", title: `Layout ${run}` },
+  );
   let recordId = await first(`/api/v1/records?object_id=${requests.id}&limit=1`, "id");
   // A record of its own when the seed holds none, named for this run.
   recordId ??= (
@@ -90,7 +119,11 @@ async function seedOf(ctx: Parameters<typeof api>[0]): Promise<Seed> {
     processSlug: await first(`/api/v1/projects/${project.id}/processes`, "slug"),
     formSlug: await first(`/api/v1/forms?project_id=${project.id}`, "slug"),
     policySlug: await first(`/api/v1/policies?project_id=${project.id}`, "slug"),
-    caseId: await first(`/api/v1/projects/${project.id}/cases?limit=1`, "id"),
+    caseId,
+    installationId: installation.id,
+    webhookId: webhook.id,
+    meetingId: meeting.id,
+    pageId: casePage.id,
     recordId,
     memberId: await first("/api/v1/members", "id"),
     importId: draft.id,
@@ -110,68 +143,14 @@ const ANY_SEED: Seed = {
   recordId: "r",
   memberId: "m",
   importId: "i",
+  installationId: "a",
+  webhookId: "w",
+  meetingId: "mt",
+  pageId: "pg",
 };
 
-/** Whether the page scrolls sideways, and by how much. */
-const sideways = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.documentElement;
-    return root.scrollWidth > window.innerWidth + 1
-      ? [`scrolls sideways: ${root.scrollWidth} over ${window.innerWidth}`]
-      : [];
-  });
-
-/** Whether the page's name, the breadcrumb's page or a heading, is in view and not cut away. */
-const named = (page: Page) =>
-  page.evaluate(() =>
-    [
-      ...document.querySelectorAll<HTMLElement>('#main header [aria-current="page"], #main h1'),
-    ].some((el) => {
-      const box = el.getBoundingClientRect();
-      return el.checkVisibility() && box.width >= 24 && box.right <= window.innerWidth + 1;
-    })
-      ? []
-      : ["the page's name is not in view"],
-  );
-
-/**
- * Each of the page's last 40 controls, focused, is clear of every bar held at the screen's foot or
- * top (the tab bar, a page's own bar, the Inbox's bar on a case), as WCAG 2.4.11 asks.
- */
-const underBars = (page: Page) =>
-  page.evaluate(() => {
-    const found: string[] = [];
-    const bars = [
-      ...document.querySelectorAll<HTMLElement>(
-        "[data-sticky-bar], [data-tab-bar], [data-sticky-top]",
-      ),
-    ].filter((bar) => bar.checkVisibility());
-    if (!bars.length) return found;
-    const controls = [
-      ...document.querySelectorAll<HTMLElement>(
-        '#main a[href], #main button:not([disabled]), #main input:not([type="hidden"]), #main select, #main textarea',
-      ),
-    ].filter((el) => el.checkVisibility() && !bars.some((bar) => bar.contains(el)));
-    for (const control of controls.slice(-40)) {
-      control.focus();
-      const box = control.getBoundingClientRect();
-      const covered = bars.some((bar) => {
-        const edge = bar.getBoundingClientRect();
-        return box.bottom > edge.top + 1 && box.top < edge.bottom - 1;
-      });
-      if (covered)
-        found.push(`a focused control is under a bar: ${control.outerHTML.slice(0, 80)}`);
-      control.blur();
-    }
-    return found;
-  });
-
-/** What a page breaks at the width shown, as sentences, none when it holds. */
-const problems = async (page: Page) => [
-  ...(await sideways(page)),
-  ...(await named(page)),
-  ...(await underBars(page)),
-];
+/** What a page breaks at the width shown. */
+const problems = layoutProblems;
 
 test("every route pattern is checked here or says why not", () => {
   test.skip(test.info().project.name !== "phone", "One list is enough.");

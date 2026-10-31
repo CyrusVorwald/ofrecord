@@ -22,7 +22,7 @@ export function PageLoading({ what = "page" }: { what?: string }) {
  */
 export function RoutePending() {
   const routeId = useMatch({ strict: false, select: (match) => match.routeId });
-  useDocumentTitle(loadingTitle(routeId));
+  useDocumentTitle(loadingTitle(routeId ?? ""));
   return <PageLoading />;
 }
 
