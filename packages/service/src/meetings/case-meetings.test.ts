@@ -722,6 +722,9 @@ describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's p
     await expect(
       h.run("connect-calendar", "requester", { provider: "microsoft" }),
     ).rejects.toSatisfy(refusedWith("calendar-off"));
+    await expect(
+      h.run("list-calendar-events", "requester", { project_id: projectId, case_id: caseId }),
+    ).rejects.toSatisfy(refusedWith("calendar-off"));
   });
 });
 
