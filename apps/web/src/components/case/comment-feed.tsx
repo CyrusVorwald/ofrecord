@@ -24,7 +24,7 @@ import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
 import { firstNew, later, useMarkRead } from "@/lib/read-marker";
 import { mayRun, moderates, useSession } from "@/lib/session";
-import { type Comment, commentList, commentVersions, useActorNames } from "@/lib/tables";
+import { type Comment, commentList, commentVersions, useActorNames, whoActed } from "@/lib/tables";
 import { type FeedItem, folded, type ThreadResolution, timeline } from "@/lib/timeline";
 import { useHeldWrite, useWrite } from "@/lib/writes";
 import { CommentBody } from "./comment-body";
@@ -313,7 +313,8 @@ function ResolutionRow({
   onShow: () => void;
 }) {
   const nameOf = useActorNames();
-  const who = nameOf(resolution.actor_id) ?? "Someone";
+  // Named as the audit log names who acted (`whoActed`).
+  const who = whoActed(resolution.actor_id, nameOf);
   return (
     <li className="flex flex-wrap items-start gap-x-3 py-2.5 text-sm">
       <p className="min-w-0 flex-1 text-pretty text-muted-foreground max-md:basis-full">
