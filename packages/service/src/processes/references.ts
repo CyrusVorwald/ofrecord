@@ -54,12 +54,13 @@ export async function resolveReferences(
       : sql`SELECT email FROM members WHERE status = 'active'`,
   );
   const { documentTypes, forms } = await documentReferences(tx, scope, withArchived);
-  // The newest installation of a slug last, so its name is the one said.
+  // The active installations of a slug after any uninstalled, the newest last, so the name said is
+  // the newest active one's, in a fixed order when two were made at one instant.
   const apps = await rows<{ slug: string; name: string }>(
     tx,
     sql`SELECT slug, name FROM installations
          WHERE ${scope.projectId}::uuid = ANY(project_ids) AND ${withArchived ? sql`true` : sql`uninstalled_at IS NULL`}
-         ORDER BY created_at`,
+         ORDER BY uninstalled_at IS NULL, created_at, id`,
   );
   // The archived ones a definition may not name, said as archived rather than missing (review B1).
   const archived = await rows<{ slug: string }>(
