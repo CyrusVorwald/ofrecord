@@ -1,6 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { contracts as declared, type OperationDefinition, refusalCodes } from "@ofrecord/schemas";
+import {
+  contracts as declared,
+  type OperationDefinition,
+  type RefusalCode,
+  refusalCodes,
+} from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -81,7 +86,7 @@ describe("archived projects", () => {
  * another operation can draw it. Each entry must still be raised in that module and listed by
  * `send-draft`, so a stale one fails.
  */
-const listedElsewhere: Record<string, { code: string; by: string; why: string }[]> = {
+const listedElsewhere: Record<string, { code: RefusalCode; by: string; why: string }[]> = {
   "pages/operations.ts": [
     {
       code: "page-merge-conflict",
@@ -131,7 +136,7 @@ describe("refusal codes", () => {
       const listed = new Set<string>(
         implemented(file.text).flatMap((name) => [...(contractNamed.get(name)?.errors ?? [])]),
       );
-      const elsewhere = new Set((listedElsewhere[file.path] ?? []).map((e) => e.code));
+      const elsewhere = new Set<string>((listedElsewhere[file.path] ?? []).map((e) => e.code));
       for (const code of refusedCodes(file.text)) {
         if (!listed.has(code) && !elsewhere.has(code)) unlisted.push(`${file.path}: ${code}`);
       }
