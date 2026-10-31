@@ -13,7 +13,7 @@ import { defineJobKind } from "../jobs/define.ts";
 import { createNotice } from "../notifications/index.ts";
 import { asSystem } from "../permissions.ts";
 import { afterRecordChange, afterRecordsChange } from "../records/index.ts";
-import { type RecordWrite, setManyValues } from "../records/many-values.ts";
+import { namedIds, type RecordWrite, setManyValues } from "../records/many-values.ts";
 import {
   type AttributeDef,
   checkNamed,
@@ -733,13 +733,8 @@ async function cannotGoBack(
     const key = `${h.attribute_id}:${canonical(h.value as never)}`;
     holders.set(key, (holders.get(key) ?? new Set()).add(h.record_id));
   }
-  const named = (value: unknown) =>
-    [value]
-      .flat()
-      .map((e) => (e as { record_id?: unknown } | null)?.record_id)
-      .filter((id): id is string => typeof id === "string");
   const ids = backs.flatMap((b, i) =>
-    why[i] === undefined && b.a.type === "record_reference" ? named(b.value) : [],
+    why[i] === undefined && b.a.type === "record_reference" ? namedIds(b.value) : [],
   );
   const seen = new Map(
     (ids.length ? await referable(ctx.tx, ids) : []).map((r) => [r.id, r.object_id]),
@@ -751,7 +746,7 @@ async function cannotGoBack(
       return `Another record has this ${b.a.name}.`;
     if (
       b.a.type === "record_reference" &&
-      named(b.value).some((id) => seen.get(id) !== b.a.config.object_id)
+      namedIds(b.value).some((id) => seen.get(id) !== b.a.config.object_id)
     )
       return notARecord(b.a);
     return undefined;

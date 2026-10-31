@@ -122,7 +122,7 @@ function diffOne(
 }
 
 /** The record ids a reference value names. */
-const namedIds = (value: unknown) =>
+export const namedIds = (value: unknown) =>
   [value]
     .flat()
     .map((e) => (e as { record_id?: unknown } | null)?.record_id)

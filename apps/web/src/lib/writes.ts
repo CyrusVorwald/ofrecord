@@ -492,20 +492,24 @@ export function useHeldWrite<N extends OperationName>(
     // Sent as the page hides: its toast closes with it, so a page the browser restores from its
     // back/forward cache offers no Undo for a write already sent (final review C19).
     let flushed = false;
+    /** How the send ends, however it was sent: settled, or refused and shown by the row. */
+    const sent = (onRefused?: (error: Error) => void) => ({
+      done: () => {
+        setHeld(key, undefined);
+        applied.settle?.resolve();
+      },
+      refused: (error: Error) => {
+        setHeld(key, { state: "failed", error });
+        applied.settle?.reject(error);
+        onRefused?.(error);
+      },
+    });
     unloading.set(key, () => {
       flushed = true;
       setHeld(key, { state: "sending" });
       unsay(toastId);
-      apiFetch(operation, input, { idempotencyKey, keepalive: true }).then(
-        () => {
-          setHeld(key, undefined);
-          applied.settle?.resolve();
-        },
-        (error: Error) => {
-          setHeld(key, { state: "failed", error });
-          applied.settle?.reject(error);
-        },
-      );
+      const end = sent();
+      apiFetch(operation, input, { idempotencyKey, keepalive: true }).then(end.done, end.refused);
     });
     const toastId = say(title, {
       undo: () => {
@@ -518,16 +522,10 @@ export function useHeldWrite<N extends OperationName>(
         unloading.delete(key);
         if (flushed) return;
         setHeld(key, { state: "sending" });
+        const end = sent(onFail);
         sendWrite(queryClient, operation, input, { invalidates }, idempotencyKey).then(
-          () => {
-            setHeld(key, undefined);
-            applied.settle?.resolve();
-          },
-          (error: Error) => {
-            setHeld(key, { state: "failed", error });
-            applied.settle?.reject(error);
-            onFail?.(error);
-          },
+          end.done,
+          end.refused,
         );
       },
     });

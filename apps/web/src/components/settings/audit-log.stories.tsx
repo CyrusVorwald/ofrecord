@@ -151,10 +151,29 @@ export const Opened: Story = {
 };
 
 let downloaded = 0;
+/** The audit log's export, ready, as the server answers it. */
+const readyExport = {
+  id: "0190a000-0000-7000-8000-00000000e001",
+  kind: "audit_log",
+  filters: {},
+  status: "ready",
+  failure_reason: null,
+  as_of: "2026-10-21T12:00:00.000Z",
+  counts: { audit_events: 1204 },
+  left_out: [],
+  size_bytes: 1024,
+  sha256: "9f2c4e1ab3d7".padEnd(64, "0"),
+  ready_at: "2026-10-21T12:03:00.000Z",
+  expires_at: "2026-10-28T12:03:00.000Z",
+  requested_by_actor_id: "0190a000-0000-7000-8000-0000000000aa",
+  filename: null,
+  created_at: "2026-10-21T12:00:00.000Z",
+};
+
 /**
  * Export CSV is one press (admin walkthrough 9.3): it sends the filters shown at once, says how
- * many events the server counted and that it downloads here, and once the export is ready, while
- * the page is open, it downloads.
+ * many events the server counted, and follows the export in a toast whose Download saves it once
+ * ready (final review I6).
  */
 export const Export: Story = {
   beforeEach: () => {
@@ -167,54 +186,9 @@ export const Export: Story = {
           return json(202, { export_id: "0190a000-0000-7000-8000-00000000e001", count: 1204 });
         },
       ],
-      // The one export, as watchExport reads it (final review I6).
-      [
-        /GET \/api\/v1\/exports\/[^/?]+$/,
-        () =>
-          json(200, {
-            id: "0190a000-0000-7000-8000-00000000e001",
-            kind: "audit_log",
-            filters: {},
-            status: "ready",
-            failure_reason: null,
-            as_of: "2026-10-21T12:00:00.000Z",
-            counts: { audit_events: 1204 },
-            left_out: [],
-            size_bytes: 1024,
-            sha256: "9f2c4e1ab3d7".padEnd(64, "0"),
-            ready_at: "2026-10-21T12:03:00.000Z",
-            expires_at: "2026-10-28T12:03:00.000Z",
-            requested_by_actor_id: "0190a000-0000-7000-8000-0000000000aa",
-            filename: null,
-            created_at: "2026-10-21T12:00:00.000Z",
-          }),
-      ],
-      [
-        /GET \/api\/v1\/exports/,
-        () =>
-          json(
-            200,
-            page([
-              {
-                id: "0190a000-0000-7000-8000-00000000e001",
-                kind: "audit_log",
-                filters: {},
-                status: "ready",
-                failure_reason: null,
-                as_of: "2026-10-21T12:00:00.000Z",
-                counts: { audit_events: 1204 },
-                left_out: [],
-                size_bytes: 1024,
-                sha256: "9f2c4e1ab3d7".padEnd(64, "0"),
-                ready_at: "2026-10-21T12:03:00.000Z",
-                expires_at: "2026-10-28T12:03:00.000Z",
-                requested_by_actor_id: "0190a000-0000-7000-8000-0000000000aa",
-                filename: null,
-                created_at: "2026-10-21T12:00:00.000Z",
-              },
-            ]),
-          ),
-      ],
+      // The one export, as watchExport reads it (final review I6), and the exports list.
+      [/GET \/api\/v1\/exports\/[^/?]+$/, () => json(200, readyExport)],
+      [/GET \/api\/v1\/exports/, () => json(200, page([readyExport]))],
       [
         /POST \/api\/v1\/exports\/[^/]+\/download$/,
         () => {

@@ -55,7 +55,7 @@ const NEEDS: Record<ExportKind, readonly string[]> = {
  * it is built and when it is downloaded (eow-c C17): every case read, packages generated, and the
  * project's lists exported, as Linear's one export permission also holds its workspace export.
  */
-export const PACKAGE_NEEDS = [
+const PACKAGE_NEEDS = [
   "project.read",
   readAllCases,
   "project.audit_package.generate",
