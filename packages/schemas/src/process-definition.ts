@@ -218,8 +218,8 @@ const outlineKinds = ["minutes", "determination", "memo"] as const;
  * only the request's set takes, so the stored set is never written there.
  */
 function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
-  const id = <T extends z.ZodType>(schema: T, name: string): T =>
-    withIds ? schema.meta({ id: name }) : schema;
+  const id = <T extends z.ZodType>(schema: T, name: { id: string }): T =>
+    withIds ? schema.meta(name) : schema;
 
   const UnaryTest = z.union([
     Literal,
@@ -242,7 +242,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
       z.array(UnaryTest).min(1).max(limits.choices),
       z.strictObject({ not: z.array(UnaryTest).min(1).max(limits.choices) }),
     ]),
-    "UnaryTests",
+    { id: "UnaryTests" },
   );
 
   const Test = z.strictObject({
@@ -274,7 +274,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
         z.strictObject({ table: z.string().min(1, "Choose a table."), is: UnaryTests }),
       ]),
     ),
-    "Applicability",
+    { id: "Applicability" },
   );
 
   /** Shared logic for applicability (docs/process-definition.md, Rule tables); each rule tests every input once. */
@@ -313,7 +313,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
         message: "Each rule tests every input once.",
         path: ["rules"],
       }),
-    "RuleTable",
+    { id: "RuleTable" },
   );
 
   /** Who an assignment asks: people, by Role, by email, or as a Party's External Participants (2). */
@@ -378,7 +378,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
         .optional(),
       escalation: Escalation.optional(),
     }),
-    "ConditionSpec",
+    { id: "ConditionSpec" },
   );
 
   const Outcome = id(
@@ -388,13 +388,12 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
       returns: z.array(z.string().min(1)).max(limits.list).optional(),
       condition: ConditionSpec.optional(),
     }),
-    "Outcome",
+    { id: "Outcome" },
   );
 
-  const CheckAnswer = id(
-    checkAnswer(z.array(choice).max(limits.choices), limits.choices),
-    "CheckAnswer",
-  );
+  const CheckAnswer = id(checkAnswer(z.array(choice).max(limits.choices), limits.choices), {
+    id: "CheckAnswer",
+  });
 
   /**
    * A typed question a model answers (docs/assisted-submission.md, The Check). Structure only: an
@@ -413,7 +412,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
       advice: z.string().optional(),
       sample: z.number().optional(),
     }),
-    "Check",
+    { id: "Check" },
   );
 
   const Requirement = id(
@@ -487,10 +486,10 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
         checks: z.array(Check).max(limits.list).optional(),
       },
       {
-        error: (issue) => (issue.code === "invalid_type" ? "Describe the requirement." : undefined),
+        error: (issue) => (issue.code === "invalid_type" ? "Describe the step." : undefined),
       },
     ),
-    "Requirement",
+    { id: "Requirement" },
   );
 
   const Stage = id(
@@ -501,7 +500,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
       entersWhen: z.string().min(1).optional(),
       completesAt: z.string().min(1, "Choose a milestone."),
     }),
-    "Stage",
+    { id: "Stage" },
   );
 
   const Milestone = id(
@@ -511,7 +510,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
       requires: z.array(z.string().min(1)).max(limits.list),
       final: z.enum(milestoneFinals).optional(),
     }),
-    "Milestone",
+    { id: "Milestone" },
   );
 
   const ImpactPolicy = id(
@@ -523,7 +522,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
         limits.list,
       ).optional(),
     }),
-    "ImpactPolicy",
+    { id: "ImpactPolicy" },
   );
 
   /**
@@ -548,7 +547,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
         )
         .max(20, "An outline has at most 20 sections."),
     }),
-    "Outline",
+    { id: "Outline" },
   );
 
   const FormChecks = z.strictObject({
@@ -595,7 +594,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
       /** Absent: every class's default rule (wave 6; ADR 0018, section 8). */
       retention: RetentionRules.optional(),
     }),
-    "ProcessDefinition",
+    { id: "ProcessDefinition" },
   );
 
   return {

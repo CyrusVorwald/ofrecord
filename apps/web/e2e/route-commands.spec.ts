@@ -119,15 +119,15 @@ test("the admin reassigns, waives, reopens, adds, removes, and closes on a case"
     // 5. Add a requirement written for this case.
     const name = `Insurance check ${run}`;
     await page.getByRole("button", { name: "Case actions" }).click();
-    await page.getByRole("menuitem", { name: "Add requirement" }).click();
-    const add = page.getByRole("dialog", { name: "Add requirement" });
+    await page.getByRole("menuitem", { name: "Add step" }).click();
+    const add = page.getByRole("dialog", { name: "Add step" });
     await expect(add.getByRole("textbox", { name: "Name" })).toBeFocused();
     await add.getByRole("textbox", { name: "Name" }).fill(name);
     await add.getByRole("combobox", { name: "Kind" }).selectOption("Acknowledgement");
     await add.getByRole("combobox", { name: "Who is asked" }).selectOption("Legal");
     const addButton = await confirmWith(
       add,
-      "Add requirement",
+      "Add step",
       `The insurer asks for it ${run}`,
       new RegExp(`^Adding ${name}`),
     );

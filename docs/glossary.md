@@ -220,7 +220,7 @@ Terms of the assisted submission slice (A), specified in [Assisted submission](a
 
 Every sentence a person reads follows one set of rules, the practice of Linear, GitHub, and Stripe and of the GOV.UK, Apple, and Microsoft style guides. This document capitalizes the terms it defines; the product does not.
 
-- **Common nouns are lowercase in running text**: case, requirement, stage, milestone, record, object, attribute, evidence, decision, outcome, assignment, process, project, role, policy, form, document, version, view, member, organization, audit package. "This case ended on 27 September 2026 as approved."
+- **Common nouns are lowercase in running text**: case, step, stage, milestone, record, object, attribute, evidence, decision, outcome, assignment, process, project, role, policy, form, document, version, view, member, organization, audit package. "This case ended on 27 September 2026 as approved."
 - **Names keep the capitals their author gave them**: a Requirement's ("Budget review"), an Outcome's ("Reject"), a Role's ("Approver"), a Process's, a Project's, a Policy's, a person's, an Organization's. A numbered case is a name: "Case 4". A sentence opens with a capital as any sentence does.
 - **Names are not quoted**: "Reject on Approval needs a reason." Verification findings name Requirements and Milestones the same way: "Every approved case passes Legal review."
 - **Headings, titles, labels, and buttons are sentence case** and end without a full stop: "Decision recorded", "What happens next", "This case has ended". A sentence ends with one.
@@ -246,3 +246,25 @@ Every sentence a person reads follows one set of rules, the practice of Linear, 
 The product's nouns are the ones this glossary defines, and the engine renders every sentence about a Case; the web app words only identifiers and instants, beside the fixed sentences about the reader's own lists and controls that [Client architecture](client-architecture.md), Design system, quotes. Workflow-tool words for a unit of work are not used, but for "step", which is what a person calls a process's part on screen (owner, 23 October 2026; Requirement, above). API fields and schemas keep the model's noun: `banned-field.grit` refuses "step" in a property name in `packages/schemas`, since the versioned API names `requirement_*`.
 
 "Decision table" is also avoided, since a Decision is an act on a Requirement by a person, an Agent, or a fixed rule, never a table's output; say "rule table".
+
+### Internal words
+
+The model's words a person never reads, in a label, a heading, a sentence, a notice, a page, or a generated document (interaction standard CP-1). `tools/biome/internal-words.grit` refuses each form in the third column in every string literal and JSX text of the web app, the API's pages, the engine, the service, and the schemas' messages, and the engine's sentences are held to it in `packages/engine/src/writing.test.ts`; `tools/biome-config.test.ts` builds a case from each row, so the lint and this table cannot drift apart. What is not copy passes: an identifier (an operation's name, a key, a path), a placeholder (`{requirement}`), an API description (`description:`, where the API's own noun stays), SQL, and an internal error's message.
+
+| Internal word | Say instead | Forms the lint refuses |
+|---|---|---|
+| requirement | step | requirement, requirements, Requirement |
+| rationale | reason | rationale |
+| attach | add | attach, attaches, attached, attaching |
+| bind | add | bind, binds, binding |
+| log in | sign in | log in |
+| magic link | link | magic link |
+| past due | overdue | past due |
+| pool | the people asked, "Anyone in Approvers" | pool, pools |
+| unsent words | what was typed and not sent | unsent words, unsent text |
+| evaluation | the steps and where each stands | evaluation, evaluations |
+| claim | assign to me | claim, claims, claimed |
+| take, as a label | Assign to me | Take |
+| decision table | rule table | decision table |
+
+"Finished" is said "ended" of a case, and "release" is a legal hold's own act, so neither is in the lint: both are also ordinary English ("before it finished"), as "take" is in a sentence ("This may take a minute").

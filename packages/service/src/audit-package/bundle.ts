@@ -236,7 +236,7 @@ async function bundleHistory(tx: Tx, loaded: LoadedCase) {
     return (
       catalog.name(id) ??
       alone.map((c) => c.name(id)).find(Boolean) ??
-      "A requirement no longer in any version"
+      "A step no longer in any version"
     );
   };
   return { history, details, processVersionRows, requirementNameAt };

@@ -730,7 +730,7 @@ describe("verify", () => {
       milestones: [...purchaseRequest.milestones, { ...reviewed, name: "Other reviewed" }],
     } as ProcessDefinition;
     for (const [definition, message] of [
-      [requirements, "Two requirements share the id budget."],
+      [requirements, "Two steps share the id budget."],
       [stages, "Two stages share the id review."],
       [milestones, "Two milestones share the id reviewed."],
     ] as const) {
@@ -791,7 +791,7 @@ describe("verify", () => {
     expect(onRequirement({ ...rest, id })).toEqual([]);
     expect(onRequirement(renamed)).toEqual([]);
     expect(onRequirement({ ...renamed, assignment: { role: "Legal" } })).toEqual([
-      "Insurance check takes the id requirement-2, which an earlier version gave a different requirement.",
+      "Insurance check takes the id requirement-2, which an earlier version gave a different step.",
     ]);
     // A Process with no earlier version retires no id.
     expect(messages(draftWith(visit), "duplicate-id")).toEqual([]);

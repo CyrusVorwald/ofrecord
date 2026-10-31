@@ -31,9 +31,7 @@ export function DrillList({
   const drill = drillOf(insight, mark);
   const group = insight.groups.find((g) => g.key === mark.group)?.name ?? mark.group;
   const segment = insight.segments.find((s) => s.key === mark.segment)?.name;
-  const noun = { cases: "cases", requirements: "requirements", decisions: "decisions" }[
-    insight.subject
-  ];
+  const noun = { cases: "cases", requirements: "steps", decisions: "decisions" }[insight.subject];
   return (
     <section aria-labelledby="drill-title" className="flex flex-col gap-2 border-t pt-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -52,7 +50,7 @@ export function DrillList({
               {
                 cases: "Show in the list",
                 decisions: "Open in decisions",
-                requirements: "Open in requirements",
+                requirements: "Open in steps",
               }[insight.subject]
             }
           </Button>

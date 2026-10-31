@@ -82,7 +82,7 @@ export const atOnceLabels: Record<AtOnceNoticeKind, string> = {
   invited: "An invitation to join",
   job_failed: "Something OfRecord could not do for you",
   meeting_invited: "An invitation to a meeting on a case",
-  no_one_able: "A requirement no one can act on, where you manage assignments",
+  no_one_able: "A step no one can act on, where you manage assignments",
   export_ready: "An export you asked for is ready to download",
   import_done: "An import you started is done, or could not be",
   delegated: "Someone's decisions are yours while they are away",

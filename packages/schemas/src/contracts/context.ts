@@ -298,7 +298,7 @@ export const attachLead = contract({
   }),
   output: ContextItem,
   permissions: ["project.write"],
-  confirmation: "Attach this to the case.",
+  confirmation: "Add this to the case.",
   errors: [
     "context-account-needed",
     "context-lead-gone",

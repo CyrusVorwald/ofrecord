@@ -16,7 +16,7 @@ describe("tryOut (wave 7, AU-1)", () => {
     );
     expect(out.requirements.find((r) => r.id === "documents")?.asked).toEqual(["ana"]);
     expect(out.milestones.map((m) => m.name)).toEqual(["Reviewed", "Approved"]);
-    expect(out.summary).toBe("4 of 4 requirements apply. Nothing was saved or sent.");
+    expect(out.summary).toBe("4 of 4 steps apply. Nothing was saved or sent.");
   });
 
   it("says a requirement does not apply, with the facts that kept it out", () => {
@@ -26,7 +26,7 @@ describe("tryOut (wave 7, AU-1)", () => {
     expect(legal?.why).toBe(
       "Legal review does not apply because Amount is 900. It applies only when Amount is at least 25,000.",
     );
-    expect(out.summary).toBe("3 of 4 requirements apply. Nothing was saved or sent.");
+    expect(out.summary).toBe("3 of 4 steps apply. Nothing was saved or sent.");
   });
 
   it("names each check as one that would run, never running it", () => {

@@ -276,7 +276,7 @@ function PolicyEditor({
               <p>
                 {cited.length
                   ? `Applies to decisions from ${from ? formatDate(from) : "the day it is in force"} on ${and.format(cited.map((r) => r.name))}.`
-                  : "No requirement in this project cites it yet."}
+                  : "No step in this project cites it yet."}
               </p>
             </section>
           )}

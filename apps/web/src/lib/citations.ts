@@ -8,7 +8,7 @@ export const citationKinds: Record<ReferenceTargetKind, { one: string; many: str
   policy_version: { one: "Policy version", many: "Policies" },
   document_version: { one: "Evidence version", many: "Evidence" },
   decision: { one: "Decision", many: "Decisions" },
-  case_requirement: { one: "Requirement", many: "Requirements" },
+  case_requirement: { one: "Step", many: "Steps" },
   page_block: { one: "Frozen page", many: "Frozen pages" },
   transcript_segment: { one: "Transcript", many: "Transcripts" },
   record: { one: "Record", many: "Parties" },

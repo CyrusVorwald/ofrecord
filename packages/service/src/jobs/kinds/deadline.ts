@@ -66,7 +66,7 @@ export const deadline = defineJobKind({
   },
   async failure(ctx, job) {
     const spec = await loadRequirementSpec(ctx.tx, job.payload.case_requirement_id);
-    const name = spec?.name ?? "a requirement";
+    const name = spec?.name ?? "a step";
     return {
       title: jobFailure.name("Deadline tracking", name),
       what: `track the deadline for ${name}`,

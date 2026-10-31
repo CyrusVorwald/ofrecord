@@ -90,7 +90,7 @@ export function briefStatus(brief: Brief | null, drafting: boolean, queued = fal
   if (drafting) return "Drafting. The assistant is reading the case.";
   if (queued) return "Being drafted for you. It shows here once it is done.";
   if (!brief)
-    return "The assistant reads this case's requirements, evidence, comments, and everything connected to it, and drafts what each requirement needs, what conflicts, and what was said. Only you see it until you save it.";
+    return "The assistant reads this case's steps, evidence, comments, and everything connected to it, and drafts what each step needs, what conflicts, and what was said. Only you see it until you save it.";
   if (brief.stale) return "Something it read has changed since this brief.";
   const why = brief.trigger === "transcript" ? " when a meeting's transcript arrived" : "";
   return `Drafted by the assistant for you${why}, ${formatDateTime(brief.made_at)}. Only you can see it.`;

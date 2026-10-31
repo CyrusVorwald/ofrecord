@@ -10,6 +10,7 @@ import { Section } from "@/components/section";
 import { textLink } from "@/components/tab-link";
 import { apiFetch } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { useHeld } from "@/lib/pending";
 import type { Project } from "@/lib/tables";
 
 /** How many of the latest decisions the section lists before its link to them all. */
@@ -35,6 +36,7 @@ export function PolicyDecisions({ project, versionId }: { project: Project; vers
     queryFn: ({ signal }) => apiFetch("list-decisions", input, { signal }),
   });
   const total = read.data?.total ?? 0;
+  const held = useHeld(read.data);
   return (
     <Section
       title="Decisions under this version"
@@ -42,8 +44,8 @@ export function PolicyDecisions({ project, versionId }: { project: Project; vers
         total > 0 && <span className="text-xs text-muted-foreground tabular-nums">{total}</span>
       }
     >
-      {!read.data ? (
-        <Pending error={read.error} what="decisions under this version" />
+      {!held ? (
+        <Pending error={read.error} what="decisions under this version" text />
       ) : total === 0 ? (
         <p className="text-muted-foreground">
           No decision in this project has been made under this version yet.
@@ -51,7 +53,7 @@ export function PolicyDecisions({ project, versionId }: { project: Project; vers
       ) : (
         <div className="flex flex-col gap-2">
           <ul aria-label="Decisions under this version" className="flex flex-col divide-y">
-            {read.data.items.map((d) => (
+            {held.items.map((d) => (
               <li key={d.id} className="flex">
                 <Link
                   to="/projects/$projectSlug/cases/$caseId"
@@ -70,7 +72,7 @@ export function PolicyDecisions({ project, versionId }: { project: Project; vers
             search={{ filter: underVersion(versionId) }}
             className={cn(textLink, "self-start text-sm")}
           >
-            {total > read.data.items.length ? `All ${total} decisions` : "Open in Decisions"}
+            {total > held.items.length ? `All ${total} decisions` : "Open in Decisions"}
           </Link>
         </div>
       )}

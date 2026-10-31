@@ -486,9 +486,9 @@ export const FALLBACK_WHY =
 
 /**
  * Why the reader may act on a Requirement they are asked to act on or may decide (docs/product-
- * principles.md, 8): "You assigned yourself this requirement.", "This requirement was reassigned to you.",
+ * principles.md, 8): "You assigned yourself this step.", "This step was reassigned to you.",
  * "This requirement was escalated to you on 3 May 2026.", "You are asked because separation of
- * duties leaves no one else to decide this.", "You are named on this requirement.", or
+ * duties leaves no one else to decide this.", "You are named on this step.", or
  * "You hold the Approver role in Purchasing."; to a delegate who may act only for `onBehalfOf` (2),
  * "Sam Lee delegated reviews to you until 9 May 2026."; null for anyone else.
  */
@@ -505,22 +505,22 @@ export function whyYouMayAct(
   if (d) return delegationSentence({ ...d, kinds: [a.spec.kind] }, state.names.actors, now, reader);
   if (a.reassignment?.actorIds?.includes(reader)) {
     return a.reassignment.byClaim
-      ? "You assigned yourself this requirement."
-      : "This requirement was reassigned to you.";
+      ? "You assigned yourself this step."
+      : "This step was reassigned to you.";
   }
   if (a.escalated?.actorIds.includes(reader))
-    return `This requirement was escalated to you on ${formatDate(a.escalated.at, state.calendar?.timeZone)}.`;
+    return `This step was escalated to you on ${formatDate(a.escalated.at, state.calendar?.timeZone)}.`;
   if (a.fallback?.actorIds.includes(reader)) return FALLBACK_WHY;
   const policy = a.spec.assignment;
   const party = partyOf(a, state)?.name;
   if (party) return `You were invited to act for ${party}.`;
-  if ("members" in policy) return "You are named on this requirement.";
+  if ("members" in policy) return "You are named on this step.";
   if ("role" in policy) {
     return state.names.project
       ? `You hold the ${policy.role} role in ${state.names.project}.`
       : `You hold the ${policy.role} role.`;
   }
-  return "You were asked to act on this requirement.";
+  return "You were asked to act on this step.";
 }
 
 /** "Needed for Return and Reject.", naming the Outcomes that need a reason; else "Optional." */

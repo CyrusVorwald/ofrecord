@@ -128,10 +128,10 @@ async function changeableView(
 function requireProcessFor(definition: CaseViewDefinition, processId: string | null) {
   if (processId !== null) return;
   if (namesProcessParts(definition)) {
-    throw invalid("Choose a process before filtering by its stages or requirements.", [
+    throw invalid("Choose a process before filtering by its stages or steps.", [
       {
         path: ["process_id"],
-        message: "is required when the filters name a stage, requirement, or milestone",
+        message: "is required when the filters name a stage, step, or milestone",
       },
     ]);
   }

@@ -402,7 +402,7 @@ export const Problems: Story = {
     await expect(to).toHaveAccessibleDescription(expect.stringContaining("Choose a member."));
     const kinds = form.getByRole("group", { name: "Decisions on" });
     // Found in the browser, in the contract's words, nothing sent (owner, 24 October).
-    await expect(kinds).toHaveAccessibleDescription("Choose at least one kind of requirement.");
+    await expect(kinds).toHaveAccessibleDescription("Choose at least one kind of step.");
     const until = form.getByLabelText("Until");
     await expect(until).toHaveAttribute("aria-invalid", "true");
     await expect(until).toHaveAccessibleDescription("Choose when it ends.");

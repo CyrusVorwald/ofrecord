@@ -157,7 +157,7 @@ export const archivePolicy = contract({
   input: z.strictObject({ policy_id: rowId }),
   output: PolicyRow,
   permissions: ["project.definitions.manage"],
-  confirmation: "Archive the policy. No requirement can cite it.",
+  confirmation: "Archive the policy. No step can cite it.",
   errors: ["policy-in-use", "project-archived"],
   destructive: true,
   idempotent: true,

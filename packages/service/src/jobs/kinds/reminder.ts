@@ -106,7 +106,7 @@ export const reminder = defineJobKind({
       sql`SELECT case_requirement_id FROM assignments WHERE id = ${job.payload.assignment_id}`,
     );
     const spec = found && (await loadRequirementSpec(ctx.tx, found.case_requirement_id));
-    const name = spec?.name ?? "a requirement";
+    const name = spec?.name ?? "a step";
     return {
       title: jobFailure.name("Reminders", name),
       what: `send the reminders for ${name}`,

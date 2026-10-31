@@ -21,7 +21,7 @@ export interface LeftOut {
  */
 export const NEVER_EXPORTED: readonly LeftOut[] = [
   {
-    what: "Unsent words, Your notes, transcripts not added to a case, and drafts",
+    what: "Text you had not sent, your notes, transcripts not added to a case, and drafts",
     why: "Each is its writer's own until they add or send it.",
   },
   {

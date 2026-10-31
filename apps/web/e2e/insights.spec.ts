@@ -145,7 +145,7 @@ test("a requirements bar opens the Requirements list, and the pane goes fullscre
   );
   const insights = pane(page);
   await insights.getByRole("button", { name: /^Budget review/ }).click();
-  await insights.getByRole("button", { name: "Open in requirements" }).click();
+  await insights.getByRole("button", { name: "Open in steps" }).click();
   await expect(page).toHaveURL(/\/requirements\?/);
   const rows = page.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) });
   await expect(rows).toHaveCount(1);

@@ -90,7 +90,7 @@ describe("a command's body", () => {
       },
       reason: "x",
     });
-    expect(problems(both)).toEqual([["", "Choose a requirement or describe a new one, not both."]]);
+    expect(problems(both)).toEqual([["", "Choose a step or describe a new one, not both."]]);
   });
 
   it("needs an uploaded file's type, own name, and requirement, and no role", () => {
@@ -105,7 +105,7 @@ describe("a command's body", () => {
     const said = {
       document_type_slug: "Choose a document type.",
       original_name: "Enter the file's name.",
-      requirement_id: "Choose a requirement.",
+      requirement_id: "Choose a step.",
     };
     for (const [field, message] of Object.entries(said)) {
       const { [field as keyof typeof file]: _dropped, ...rest } = file;

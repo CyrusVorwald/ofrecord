@@ -38,7 +38,7 @@ const labels: Labelled = {
   "case.ended": "A case ended",
   "case.reopened": "A case was reopened",
   "case.updated": "A case was edited",
-  "case.requirement_unattended": "No one can act on a requirement, or someone can again",
+  "case.requirement_unattended": "No one can act on a step, or someone can again",
   "assignment.created": "An assignment was made",
   "assignment.reassigned": "An assignment was reassigned",
   "assignment.closed": "An assignment closed",

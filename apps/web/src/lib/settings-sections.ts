@@ -229,7 +229,7 @@ export const SETTINGS_SECTIONS = {
   // The reader's own accounts a case searches and reads as them (wave 6, slice K2).
   "Connected accounts": {
     path: "/settings/accounts",
-    description: "Read only. A case searches these as you, and keeps only what you attach.",
+    description: "Read only. A case searches these as you, and keeps only what you add.",
     sees: isMember,
     account: true,
     keywords: ["microsoft", "google", "outlook", "sharepoint", "connect"],

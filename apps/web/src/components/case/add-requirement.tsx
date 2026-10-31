@@ -96,7 +96,7 @@ function AddRequirementForm({
   const atField = Object.values(problems).some(Boolean);
   return (
     <RouteCommandLayer
-      label="Add requirement"
+      label="Add step"
       {...layer}
       onReset={() => {
         form.reset();
@@ -109,12 +109,12 @@ function AddRequirementForm({
               {(field) => (
                 <Select
                   id={`${id}-which`}
-                  label="Requirement"
+                  label="Step"
                   value={field.state.value}
                   onChange={field.handleChange}
                 >
                   {selectOptions(offered.map((o) => [o.id, o.name]))}
-                  <NativeSelectOption value="">A new requirement</NativeSelectOption>
+                  <NativeSelectOption value="">A new step</NativeSelectOption>
                 </Select>
               )}
             </form.Field>

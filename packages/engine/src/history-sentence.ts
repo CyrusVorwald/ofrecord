@@ -150,7 +150,7 @@ const through = (channel: string): string =>
   channel.startsWith("app:") ? "" : (channels[channel] ?? ` through ${channel}`);
 
 const requirement = (names: HistoryNames, id: string | null): string =>
-  id === null ? "a requirement" : nameOrId(names.requirements, id);
+  id === null ? "a step" : nameOrId(names.requirements, id);
 
 /** Whom the Actor acted for, after the act: " for Sam Lee", " for you"; empty for themselves. */
 function forWhom(entry: HistorySentenceEntry, names: HistoryNames, reader?: string): string {
@@ -256,8 +256,8 @@ function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: stri
     const opened = (entry.detail.opened ?? []).map((o) => requirement(names, o.requirement_id));
     if (!changed.length && opened.length) return `${capitalize(joinNames(opened))} opened`;
     return changed.length
-      ? `The requirements were rechecked after ${joinNames(changed)} changed`
-      : "The requirements were rechecked after a change to the record";
+      ? `The steps were rechecked after ${joinNames(changed)} changed`
+      : "The steps were rechecked after a change to the record";
   }
   const act = acts[entry.command](entry, names, reader);
   const who = capitalize(actorName(names.actors, entry.actor_id, reader));

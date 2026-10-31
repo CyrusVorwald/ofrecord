@@ -350,8 +350,12 @@ export const findings = {
   /** A key fact named twice, which would show twice and leave fewer than four (wave 7). */
   keyFactDuplicate: (slug: string) =>
     blocking("key-fact-duplicate", `The key fact ${slug} is named twice. Name each once.`),
+  /** `parts` is the definition's list ("requirements", "tables"), said as a person says it. */
   duplicateId: (parts: string, id: string) =>
-    blocking("duplicate-id", `Two ${parts} share the id ${id}.`),
+    blocking(
+      "duplicate-id",
+      `Two ${parts === "requirements" ? "steps" : parts} share the id ${id}.`,
+    ),
   /** A Requirement that takes an id a Condition's Requirements are given (2). */
   reservedId: (requirement: string, id: string) =>
     blocking("duplicate-id", `${requirement} takes the id ${id}, which conditions use.`),
@@ -363,7 +367,7 @@ export const findings = {
   retiredId: (part: Named, kind: "requirement" | "stage" | "milestone", earlier: string) =>
     blocking(
       "duplicate-id",
-      `${part.name} takes the id ${part.id}, which an earlier version gave ${earlier === part.name ? `a different ${kind}` : earlier}.`,
+      `${part.name} takes the id ${part.id}, which an earlier version gave ${earlier === part.name ? `a different ${kind === "requirement" ? "step" : kind}` : earlier}.`,
       kind === "requirement" ? part.id : undefined,
       kind === "milestone" ? part.id : undefined,
     ),
@@ -473,8 +477,7 @@ export const findings = {
   ),
   checkDecideMisplaced: blockingCheck(
     "check-decide-misplaced",
-    (check, item: string) =>
-      `${check} is attached to ${item}, so it can advise or hold but not decide.`,
+    (check, item: string) => `${check} is set on ${item}, so it can advise or hold but not decide.`,
   ),
   checkCannotSatisfy: blockingCheck(
     "check-cannot-satisfy",
@@ -518,7 +521,7 @@ export const findings = {
   ),
   checkNeverRuns: warningCheck(
     "check-never-runs",
-    (check, item: string) => `${check} is attached to ${item}, which this process never asks for.`,
+    (check, item: string) => `${check} is set on ${item}, which this process never asks for.`,
   ),
   checkCapped: warningCheck(
     "check-capped",

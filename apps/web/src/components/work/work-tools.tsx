@@ -77,7 +77,7 @@ function useFilters(requirements: string[], projects: Project[], search: WorkSea
       values: whoseValues.map((whose) => ({ value: whose, label: whoseWords[whose] })),
     },
     ...(names.length > 1 || search.ask
-      ? [{ key: "ask" as const, name: "Requirement", values: names }]
+      ? [{ key: "ask" as const, name: "Step", values: names }]
       : []),
     ...(projects.length > 1
       ? [

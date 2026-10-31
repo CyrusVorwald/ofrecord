@@ -267,7 +267,7 @@ function taskOf(scope: TurnScopeJson, input: AskInput) {
   const at = { projectId: scope.project_id, caseId: scope.case_id };
   if (input.task === "draft_reason") {
     if (!(input.requirement_id && input.outcome))
-      throw invalid("Choose an outcome on a requirement of this case first.");
+      throw invalid("Choose an outcome on a step of this case first.");
     return draftReason(at, input.requirement_id, input.outcome);
   }
   if (!(input.page_id && input.block_id && input.action))

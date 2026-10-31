@@ -129,7 +129,7 @@ export function WorkSelection({
   const take = sorted((row) =>
     owner(row) === "take"
       ? undefined
-      : `Case ${row.case_number} is not in a pool you may take from.`,
+      : `Case ${row.case_number} is not one you may assign to yourself.`,
   );
   const release = sorted((row) =>
     owner(row) === "release" ? undefined : `Case ${row.case_number} is not yours to release.`,

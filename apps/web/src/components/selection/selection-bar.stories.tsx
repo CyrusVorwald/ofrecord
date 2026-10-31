@@ -103,11 +103,11 @@ export const BulkTakeResults: Story = {
     await expect(await screen.findByText("3 selected")).toBeVisible();
     const take = bar().getByRole("button", { name: /^Assign/ });
     await expect(take).toHaveAccessibleDescription(
-      "2 of 3. Case 34 is not in a pool you may take from.",
+      "2 of 3. Case 34 is not one you may assign to yourself.",
     );
     await userEvent.click(take);
     await within(screen.getByRole("region", { name: "Notifications" })).findByRole("dialog", {
-      name: "Assigned 2 cases to you. 1 could not be assigned to you: Case 34 is not in a pool you may take from.",
+      name: "Assigned 2 cases to you. 1 could not be assigned to you: Case 34 is not one you may assign to yourself.",
     });
     await expect(posted).toHaveLength(2);
     await expect(selected(canvas)).toEqual([true, true, true]);

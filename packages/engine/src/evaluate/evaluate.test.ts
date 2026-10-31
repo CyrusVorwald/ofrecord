@@ -140,13 +140,11 @@ describe("evaluate", () => {
       eligibility: { ...caseWith().eligibility, documents: ["ana", "sam"] },
       reassignments: [reassignment(2, "documents", ["sam"])],
     });
-    expect(documents(reassigned, "sam")?.whyYouMayAct).toBe(
-      "This requirement was reassigned to you.",
-    );
+    expect(documents(reassigned, "sam")?.whyYouMayAct).toBe("This step was reassigned to you.");
     const members = caseWith({
       definition: withRequirement("documents", { assignment: { members: ["ana@example.org"] } }),
     });
-    expect(documents(members, "ana")?.whyYouMayAct).toBe("You are named on this requirement.");
+    expect(documents(members, "ana")?.whyYouMayAct).toBe("You are named on this step.");
     const handedBack = caseWith({
       reassignments: [reassignment(2, "documents", ["ana"]), reassignment(3, "documents", null)],
     });

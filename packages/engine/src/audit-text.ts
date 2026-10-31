@@ -244,7 +244,7 @@ const sentences: Record<string, Sentence> = {
 
   "settings.changed": (d) => settingChanged(d),
   "check.overridden": () => "Submitted past a held check, with a reason.",
-  "check.decided": () => "A check decided a requirement.",
+  "check.decided": () => "A check decided a step.",
   "check.setting_changed": () => "Changed a check's setting.",
   "chat_identity.connected": () => "Connected a chat account.",
   "chat_identity.revoked": () => "A chat account was disconnected.",

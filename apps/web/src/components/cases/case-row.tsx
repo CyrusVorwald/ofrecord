@@ -155,8 +155,7 @@ export function CaseRow({
           <span className="shrink-0 tabular-nums @2xl:hidden">
             <span aria-hidden>+{shown.length - 1}</span>
             <span className="sr-only">
-              , and {shown.length - 1} more open{" "}
-              {shown.length === 2 ? "requirement" : "requirements"}
+              , and {shown.length - 1} more open {shown.length === 2 ? "step" : "steps"}
             </span>
           </span>
         )}

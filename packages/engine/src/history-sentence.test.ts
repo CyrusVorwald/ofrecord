@@ -178,9 +178,9 @@ describe("historySentence per command", () => {
         channel: "system",
         detail: { changes: [], changed_attributes: ["amount"] },
       }),
-    ).toBe("The requirements were rechecked after Amount changed.");
+    ).toBe("The steps were rechecked after Amount changed.");
     expect(say({ command: "reevaluate", actor_id: "system", channel: "system" })).toBe(
-      "The requirements were rechecked after a change to the record.",
+      "The steps were rechecked after a change to the record.",
     );
   });
 
@@ -387,9 +387,7 @@ describe("historySentence channels and names", () => {
     expect(say({ command: "waive_requirement", requirement_id: "gone", reason: "x" })).toBe(
       "Ana Ruiz waived gone: x.",
     );
-    expect(say({ command: "decide", decision_id: "d1" })).toBe(
-      "Ana Ruiz chose Approve on a requirement.",
-    );
+    expect(say({ command: "decide", decision_id: "d1" })).toBe("Ana Ruiz chose Approve on a step.");
   });
 
   it("calls the reader you, and names two items added apart", () => {

@@ -63,8 +63,8 @@ describe("what the requester is told of a run", () => {
       "This file needs a person to look at it.",
     );
     expect(requesterSentence(run(steered))).toBe("The check Vendor on the quote found a concern.");
-    expect(requesterSentence(run({ result: "concern", advice: "Attach the signed quote" }))).toBe(
-      "Attach the signed quote.",
+    expect(requesterSentence(run({ result: "concern", advice: "Add the signed quote" }))).toBe(
+      "Add the signed quote.",
     );
     expect(requesterSentence(run({ result: "concern", advice: "" }))).toBe(
       "The check Vendor on the quote found a concern.",
@@ -111,11 +111,9 @@ describe("what the reviewer sees of a run", () => {
       "The subaward agreement says 1,200.00 and Total says 1,250.00 USD.",
     ]);
     expect(reviewerSentences(found)[1]).toBe(requesterSentence(found));
-    expect(
-      reviewerSentences(run({ result: "concern", advice: "Attach the signed quote" })),
-    ).toEqual([
+    expect(reviewerSentences(run({ result: "concern", advice: "Add the signed quote" }))).toEqual([
       "The check Vendor on the quote found a concern. Confidence 92%.",
-      "Attach the signed quote.",
+      "Add the signed quote.",
     ]);
   });
 

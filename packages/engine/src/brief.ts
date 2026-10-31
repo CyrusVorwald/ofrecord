@@ -18,9 +18,9 @@ export interface BriefSection {
 /** The case brief's own outline: what each open Requirement needs, what conflicts, what was said. */
 export const caseBriefSections: readonly BriefSection[] = [
   {
-    heading: "What each open requirement needs",
+    heading: "What each open step needs",
     instruction:
-      "For each open requirement: what it needs to be met, and what is still missing. Cite the requirement and what shows each need.",
+      "For each open step: what it needs to be met, and what is still missing. Cite the step and what shows each need.",
   },
   {
     heading: "What conflicts",

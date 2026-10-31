@@ -269,10 +269,10 @@ const delegationFields = {
   to_actor_id: idOf("Choose a member."),
   requirement_kinds: z
     .array(z.enum(delegableKinds, { error: "Choose review, approval, or submission." }), {
-      error: "Choose at least one kind of requirement.",
+      error: "Choose at least one kind of step.",
     })
-    .min(1, "Choose at least one kind of requirement.")
-    .max(delegableKinds.length, "Choose each kind of requirement once."),
+    .min(1, "Choose at least one kind of step.")
+    .max(delegableKinds.length, "Choose each kind of step once."),
   /** When it starts; now when absent or earlier. */
   starts_at: optionalInstant,
   /** When it stops holding: the next midnight UTC after the last day it holds, within five years. */

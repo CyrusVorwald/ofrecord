@@ -92,7 +92,7 @@ function Results({ at, found }: { at: OnCase; found: Found }) {
       {found.leads.length > 0 && (
         <section aria-label="Leads" className="flex flex-col gap-1">
           <h3 className="px-2 text-xs font-medium text-muted-foreground">
-            Leads from other apps, not on the case until attached
+            Leads from other apps, not on the case until added
           </h3>
           <ul className="flex flex-col">
             {found.leads.map((lead) => (
@@ -160,7 +160,7 @@ function LeadRow({ at, lead }: { at: OnCase; lead: Lead }) {
           disabled={attach.isPending || attach.isSuccess}
           onClick={() => attach.mutate({ ...at, provider: lead.provider, ref: lead.ref })}
         >
-          {attach.isSuccess ? "Attached" : attach.isPending ? "Attaching" : "Attach"}
+          {attach.isSuccess ? "Added" : attach.isPending ? "Adding" : "Add to case"}
         </Button>
       </div>
       {lead.excerpt && <p className="text-muted-foreground">{lead.excerpt}</p>}

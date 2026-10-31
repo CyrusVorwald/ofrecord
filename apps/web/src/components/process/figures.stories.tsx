@@ -169,7 +169,7 @@ export const ProcessHealth: Story = {
       ["Hours open, median, 90th, and longest", "3 h, 5 h, and 5 h"],
       ["Open", "2"],
       ["Overdue", "1"],
-      ["Returned after a submission", "40% of case requirements"],
+      ["Returned after a submission", "40% of case steps"],
     ] as const)
       await expect(first.getByText(term).nextSibling).toHaveTextContent(value);
     await expect(first.getByText("Sentinel quote")).toBeVisible();

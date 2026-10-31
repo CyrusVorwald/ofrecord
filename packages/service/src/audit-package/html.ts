@@ -406,11 +406,11 @@ ${pairs([
   ["Evidence items", String(c.evidence.length)],
   ["Distinct actors", String(bundle.actors.length)],
   [
-    "Requirements changed",
+    "Steps changed",
     e(
       changed.length
-        ? `Yes: a requirement was ${changed.join(", ")}.`
-        : "No requirement was added, removed, waived, or overridden.",
+        ? `Yes: a step was ${changed.join(", ")}.`
+        : "No step was added, removed, waived, or overridden.",
     ),
   ],
 ])}
@@ -557,7 +557,7 @@ ${c.decisions.length ? c.decisions.map((d) => decisionBlock(view, d)).join("\n")
 function evidenceBlock({ c, actorName, evidenceOf, entryAt }: CaseView, x: AuditEvidence): string {
   const superseded = x.supersedes_evidence_id ? evidenceOf(x.supersedes_evidence_id) : undefined;
   const common: [string, string][] = [
-    ["Requirement", e(x.requirement_name ?? "")],
+    ["Step", e(x.requirement_name ?? "")],
     ["Role", e(x.role ?? "None")],
     ["Kind", e(humanizeKey(x.kind))],
     ["Supersedes", e(superseded ? evidenceLabel(c, superseded) : "Nothing")],
@@ -813,7 +813,7 @@ function requirementsSection({ bundle, c, index, actorName }: CaseView): string 
   const versionTables = versionsRun.map(
     (v) =>
       `<h3>${e(index.versionName(v.id) ?? "")}</h3>${table(
-        ["Requirement", "Kind", "Enforcement"],
+        ["Step", "Kind", "Enforcement"],
         v.definition.requirements.map((r) =>
           row([
             e(r.name),
@@ -834,10 +834,10 @@ function requirementsSection({ bundle, c, index, actorName }: CaseView): string 
     return `<p>${e(head)}</p>${m.sentences.length ? `<ul>${m.sentences.map((s) => `<li>${e(s)}</li>`).join("")}</ul>` : ""}`;
   });
   return `<section>
-${numbered}Requirements</h2>
+${numbered}Steps</h2>
 ${table(
   [
-    "Requirement",
+    "Step",
     "Origin",
     "Enforcement",
     "Status then",
@@ -1051,7 +1051,7 @@ ${pairs([
 ${
   p.lines.length
     ? table(
-        ["Requirement", "Asked", "Opened", "Decided", "Identified by"],
+        ["Step", "Asked", "Opened", "Decided", "Identified by"],
         p.lines.map((l) => certificateLine(view, l)),
       )
     : ""

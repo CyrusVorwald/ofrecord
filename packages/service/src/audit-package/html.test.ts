@@ -372,7 +372,7 @@ describe("the package HTML", () => {
       "6. Attribute history",
       "7. Actors",
       "8. Policy versions",
-      "9. Requirements",
+      "9. Steps",
       "10. Shares and comments",
       "11. Certificate",
       "12. Integrity",
@@ -421,7 +421,7 @@ describe("the package HTML", () => {
     const more = { ...base, cases: [{ ...c, evidence: [item] }], actors: [...base.actors, system] };
     const shown = htmlText(renderPackageHtml(more, metaOf(more))).join("\n");
     expect(shown).toContain("Distinct actors\n3");
-    expect(shown).toContain("Requirement\nRole\nNone");
+    expect(shown).toContain("Step\nRole\nNone");
     expect(shown).not.toContain("The case");
   });
 

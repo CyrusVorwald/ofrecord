@@ -86,7 +86,7 @@ export const refusals = {
       "separation-of-duties",
       `${capitalize(actor)} cannot ${act} ${requirement} because ${pronoun} submitted the case.`,
     ),
-  unknownRequirement: () => refusal("unknown-requirement", "That requirement is not on this case."),
+  unknownRequirement: () => refusal("unknown-requirement", "That step is not on this case."),
   /** "Quote asks for no budget.", with no article to guess for "NDA". */
   typeNotNeeded: (requirement: string, type: string | undefined) =>
     refusal(
@@ -179,10 +179,7 @@ export const refusals = {
   mandatory: (requirement: string, enforcement: Enforcement, verb: string) =>
     refusal("mandatory", `${requirement} is ${enforcement} and cannot be ${verb}.`),
   vetoed: (requirement: string) =>
-    refusal(
-      "vetoed",
-      `${requirement} was vetoed. Override the veto or reopen the requirement first.`,
-    ),
+    refusal("vetoed", `${requirement} was vetoed. Override the veto or reopen the step first.`),
   notVetoed: (requirement: string) =>
     refusal("not-vetoed", `${requirement} has no veto to override.`),
   claimShared: (requirement: string) =>
@@ -221,7 +218,7 @@ export const refusals = {
     ),
   alreadyPresent: (requirement: string) =>
     refusal("already-present", `${requirement} is already on this case.`),
-  requirementUnnamed: () => refusal("requirement-unnamed", "Name the requirement to add."),
+  requirementUnnamed: () => refusal("requirement-unnamed", "Name the step to add."),
   notDiscretionary: (requirement: string) =>
     refusal("not-discretionary", `${requirement} is not ${WHEN_NEEDED}.`),
   invalidRequirement: (messages: string[]) => refusal("invalid-requirement", messages.join(" ")),

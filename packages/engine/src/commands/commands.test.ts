@@ -2365,19 +2365,19 @@ describe("routing a case", () => {
       ],
       [
         { command: "remove-requirement", requirementId: "budget", reason: "x" },
-        "remove a requirement",
+        "remove a step",
         "Budget review",
         "removed",
       ],
       [
         { command: "waive-requirement", requirementId: "budget", reason: "x" },
-        "waive a requirement",
+        "waive a step",
         "Budget review",
         "waived",
       ],
       [
         { command: "reopen-requirement", requirementId: "documents", reason: "x" },
-        "reopen a requirement",
+        "reopen a step",
         "Quote",
         "reopened",
       ],
@@ -2817,14 +2817,8 @@ describe("requires.forms and plannableBy", () => {
     );
     const others: [CommandInput, string][] = [
       [{ command: "close-case", reason: "x" }, "close this case"],
-      [
-        { command: "remove-requirement", requirementId: "budget", reason: "x" },
-        "remove a requirement",
-      ],
-      [
-        { command: "reopen-requirement", requirementId: "budget", reason: "x" },
-        "reopen a requirement",
-      ],
+      [{ command: "remove-requirement", requirementId: "budget", reason: "x" }, "remove a step"],
+      [{ command: "reopen-requirement", requirementId: "budget", reason: "x" }, "reopen a step"],
       [{ command: "migrate-case", definition: s.definition }, "migrate this case"],
     ];
     for (const [input, act] of others)
@@ -2913,7 +2907,7 @@ describe("vetoes and their override", () => {
         outcome: "Veto",
       }),
     ).toBe(
-      "blocks Legal review until the veto is overridden or the requirement reopened. The Reviewed milestone would no longer be reached.",
+      "blocks Legal review until the veto is overridden or the step reopened. The Reviewed milestone would no longer be reached.",
     );
     expect(refused(vetoed.state, decideOn("legal", "Approve"), actors.ana, at(12))).toEqual(
       refusals.notOpen("Legal review", "decided", statusPhrase.vetoed),
@@ -3237,7 +3231,7 @@ describe("claim", () => {
     expect(
       evaluate(taken.state, now, actors.sam, "sam").requirements.find((r) => r.id === "budget")
         ?.whyYouMayAct,
-    ).toBe("You assigned yourself this requirement.");
+    ).toBe("You assigned yourself this step.");
   });
 
   it("a pool reassigned to someone no longer eligible may be taken again", () => {
