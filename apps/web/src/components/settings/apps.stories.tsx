@@ -382,8 +382,11 @@ export const UninstallFromTheList: Story = {
     await expect(moved).toHaveTextContent("Sentinel app 1");
     await waitFor(() => expect(moved).toHaveFocus());
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
-    await expect(await body.findByRole("menuitem", { name: "Open" })).toBeVisible();
-    await expect(body.queryByRole("menuitem", { name: "Uninstall…" })).toBeNull();
+    // The menu opened on the uninstalled row, not the first one closing as it opens.
+    await waitFor(() => expect(body.getAllByRole("menu")).toHaveLength(1));
+    const menu = within(body.getByRole("menu"));
+    await expect(menu.getByRole("menuitem", { name: "Open" })).toBeVisible();
+    await expect(menu.queryByRole("menuitem", { name: "Uninstall…" })).toBeNull();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
   },
