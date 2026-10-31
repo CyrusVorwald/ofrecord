@@ -188,7 +188,6 @@ const noTestYet = (lane: string) => `No test yet (sub-lane ${lane}).`;
  * removed (quality T:T1-d1, part 2).
  */
 const refusalsNotYetTested: Record<string, string> = {
-  "connect-microsoft-tenant:microsoft-tenant-taken": noTestYet("organization"),
   "start-case:not-eligible": noTestYet("cases"),
 };
 

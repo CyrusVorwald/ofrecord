@@ -99,8 +99,9 @@ export function bindMeetingPlatforms(
     done: (page) => `${page}?tenant=connected`,
     cancelled: declined,
     unfinished: expired,
-    // A tenant another Organization connected is taken; any other refusal, an expired trip.
+    // A tenant another Organization connected is a conflict, so taken; anything else, such as a
+    // deployment that reads its own tenant, an expired trip.
     refused: (c, page, error) =>
-      c.redirect(`${page}?tenant=${error.code === "refused" ? "taken" : "expired"}`, 302),
+      c.redirect(`${page}?tenant=${error.code === "conflict" ? "taken" : "expired"}`, 302),
   });
 }
