@@ -300,7 +300,7 @@ function rowMarks(row: CaseListItem, shows: (column: string) => boolean) {
 }
 
 /** The short day of the earliest deadline its open steps have missed; none when none is listed. */
-export function earliestLate(requirements: readonly OpenRequirement[]): string | null {
+function earliestLate(requirements: readonly OpenRequirement[]): string | null {
   const late = requirements
     .filter((r) => r.overdue && r.due_at)
     .sort((a, b) => (a.due_at as string).localeCompare(b.due_at as string));

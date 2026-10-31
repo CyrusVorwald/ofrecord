@@ -294,6 +294,12 @@ export const Overdue: Story = {
   },
 };
 
+/** Overdue said once on the row, with the day it was due (IW-5, K-1). */
+async function saysLateOnce(canvas: { getAllByText: (text: string) => HTMLElement[] }) {
+  await expect(shown(canvas.getAllByText("Overdue"))).toHaveLength(1);
+  await expect(shown(canvas.getAllByText("· Sentinel 3 Oct"))).toHaveLength(1);
+}
+
 /**
  * On a phone only the first step's line shows, so a case whose second step is the late one carries
  * the mark itself, with that step's day (quality sweep K-1).
@@ -307,10 +313,7 @@ export const SecondOverdueOnAPhone: Story = {
       true,
     ),
   }),
-  play: async ({ canvas }) => {
-    await expect(shown(canvas.getAllByText("Overdue"))).toHaveLength(1);
-    await expect(shown(canvas.getAllByText("· Sentinel 3 Oct"))).toHaveLength(1);
-  },
+  play: async ({ canvas }) => await saysLateOnce(canvas),
 };
 
 /** With the Due column hidden, no step line says Overdue, so the case's own mark does (K-1). */
@@ -326,10 +329,7 @@ export const OverdueDueHidden: Story = {
       columns: listDefaults.columns.filter((c) => c !== "due"),
     },
   },
-  play: async ({ canvas }) => {
-    await expect(shown(canvas.getAllByText("Overdue"))).toHaveLength(1);
-    await expect(shown(canvas.getAllByText("· Sentinel 3 Oct"))).toHaveLength(1);
-  },
+  play: async ({ canvas }) => await saysLateOnce(canvas),
 };
 
 /**
@@ -451,23 +451,21 @@ const rowsOf = (canvas: { getAllByRole: (role: "link") => HTMLElement[] }) =>
 /**
  * The row standard at 1440 (VS-1, VS-2): 44 px a line and whole lines more, never clipped, the
  * title at 13 px and 500, an ended case's quieter at 400, the same height focused (owner, 31
- * October: rows measured 36 px with 14 px titles, the superseded CA:143 rule).
+ * October: rows measured 36 px with 14 px titles, the superseded CA:143 rule); Waiting on you's
+ * 20 px badge stays within its line.
  */
+async function rowsKeepTheStandard(canvas: { getAllByRole: (role: "link") => HTMLElement[] }) {
+  const rows = rowsOf(canvas);
+  await expectRows(rows.slice(0, 3));
+  await expectRows(rows.slice(3), { titleWeight: 400 });
+}
+
+/** The row standard at 1440. */
 export const RowStandardWide: Story = {
   name: "Row standard, wide",
   globals: wide,
   args: standardRows,
-  play: async ({ canvas }) => {
-    const [mine, first, second, ended] = rowsOf(canvas) as HTMLElement[] as [
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-    ];
-    // Waiting on you's badge, 20 px, stays within the line (beside Insights it is its icon).
-    await expectRows([mine, first, second]);
-    await expectRows([ended], { titleWeight: 400 });
-  },
+  play: async ({ canvas }) => await rowsKeepTheStandard(canvas),
 };
 
 /** On a phone a row is at least 44 px and its title 16 px (VS-2). */
@@ -475,16 +473,7 @@ export const RowStandardPhone: Story = {
   name: "Row standard, phone",
   globals: phone,
   args: standardRows,
-  play: async ({ canvas }) => {
-    const [mine, first, second, ended] = rowsOf(canvas) as HTMLElement[] as [
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-      HTMLElement,
-    ];
-    await expectRows([mine, first, second]);
-    await expectRows([ended], { titleWeight: 400 });
-  },
+  play: async ({ canvas }) => await rowsKeepTheStandard(canvas),
 };
 
 /** An ended case is quieter than work in progress: its title muted, its state plain text. */
