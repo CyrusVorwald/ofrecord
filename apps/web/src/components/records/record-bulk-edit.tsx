@@ -8,6 +8,7 @@ import { ValueControl } from "@/components/value-control";
 import { useRested } from "@/hooks/use-rested";
 import { ApiError, apiFetch, type Input, type Output } from "@/lib/api";
 import { SEARCH_MS } from "@/lib/case-list";
+import { countedNames } from "@/lib/format";
 import { formValues, type ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
@@ -18,8 +19,6 @@ import { useUndoableWrite } from "@/lib/writes";
 type Names = { one: string; many: string };
 
 /** "5 purchase requests", "1 party". */
-export const counted = (n: number, names: Names) =>
-  `${n} ${(n === 1 ? names.one : names.many).toLowerCase()}`;
 
 /**
  * What the change will do, as its dry run answers it (records-lists RL-7): how many it changes and
@@ -46,7 +45,7 @@ export function previewLine(
     : count === null
       ? "It re-checks the open cases that use them."
       : `It re-checks ${count === 1 ? "1 open case" : `${count} open cases`}.`;
-  return `Changing ${counted(changed, names)}. ${rechecks}${same}${left}`;
+  return `Changing ${countedNames(changed, names)}. ${rechecks}${same}${left}`;
 }
 
 /**
@@ -124,13 +123,13 @@ export function RecordBulkEdit({
       const moved = output.items.filter((r) => r.changed.length > 0);
       if (output.refused.length)
         say(
-          `${counted(output.refused.length, names)} not changed: ${output.refused
+          `${countedNames(output.refused.length, names)} not changed: ${output.refused
             .map((r) => `${nameOf(r.record_id)}: ${r.message}`)
             .join(" ")}`,
         );
       if (!moved.length) return undefined;
       return {
-        title: `Changed ${label} of ${counted(moved.length, names)}`,
+        title: `Changed ${label} of ${countedNames(moved.length, names)}`,
         // Each record's value as the server read it before the change, never the list's copy,
         // refused for a record someone changed since; the ones it leaves are said by name (S3).
         revert: async (send) => {
@@ -203,8 +202,8 @@ export function RecordBulkEdit({
       onOpenChange={onOpenChange}
       anchor={anchor}
       side="top"
-      title={`Edit ${counted(records.length, names)}`}
-      act={`Change ${counted(records.length, names)}`}
+      title={`Edit ${countedNames(records.length, names)}`}
+      act={`Change ${countedNames(records.length, names)}`}
       pending={write.isPending}
       error={write.error}
       form={{

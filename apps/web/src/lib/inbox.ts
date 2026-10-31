@@ -1,4 +1,5 @@
 import { type InboxNoticeKind, inboxNoticeKinds } from "@ofrecord/schemas/lists";
+import { counted } from "@/lib/format";
 import type { Input, Output } from "./api";
 import { clockWords, instantOfWall, pinnedZone, wallOf } from "./format";
 import { addMonths } from "./when";
@@ -189,7 +190,7 @@ export function alsoSaid(row: Pick<InboxRow, "main" | "others">): string | undef
   const later = row.others.filter((n) => n.created_at > row.main.created_at);
   const count = (kind: InboxNoticeKind, one: string, many: string) => {
     const n = later.filter((x) => x.kind === kind).length;
-    return n === 0 ? [] : [`${n} ${n === 1 ? one : many}`];
+    return n === 0 ? [] : [counted(n, one, many)];
   };
   // What came after, counted, not who said it: "and replied" read as the mentioner (review S4).
   const parts = [
@@ -201,7 +202,7 @@ export function alsoSaid(row: Pick<InboxRow, "main" | "others">): string | undef
 
 /** "6 reminders", and "4 still wait on you" once known. */
 export function remindersWords(summary: { count: number; still: number | undefined }) {
-  const count = summary.count === 1 ? "1 reminder" : `${summary.count} reminders`;
+  const count = counted(summary.count, "reminder");
   if (summary.still === undefined) return { count, still: undefined };
   const still =
     summary.still === 0

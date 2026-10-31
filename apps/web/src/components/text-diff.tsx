@@ -1,4 +1,5 @@
 import { cn } from "@ofrecord/ui/lib/utils";
+import { counted as countedNoun } from "@/lib/format";
 import { type DiffLine, diffCounts, lineDiff } from "@/lib/text-diff";
 
 /** A run of unchanged lines longer than this shows its first and last line around a count. */
@@ -31,11 +32,12 @@ function shownLines(lines: DiffLine[]): Shown[] {
   return shown;
 }
 
-const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-
 /** "2 lines added, 1 line removed", leaving out a count of none; empty when nothing changed. */
 export const changedLines = ({ added, removed }: { added: number; removed: number }) =>
-  [added && `${plural(added, "line")} added`, removed && `${plural(removed, "line")} removed`]
+  [
+    added && `${countedNoun(added, "line")} added`,
+    removed && `${countedNoun(removed, "line")} removed`,
+  ]
     .filter(Boolean)
     .join(", ");
 
@@ -66,7 +68,7 @@ export function TextDiff({
         {shownLines(lines).map((line, i) =>
           line.kind === "hidden" ? (
             <p key={i} className="bg-muted px-3 py-1 text-xs text-muted-foreground">
-              {plural(line.count, "unchanged line")}
+              {countedNoun(line.count, "unchanged line")}
             </p>
           ) : (
             <DiffRow key={i} line={line} />

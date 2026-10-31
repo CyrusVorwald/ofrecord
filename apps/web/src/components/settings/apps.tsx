@@ -20,7 +20,7 @@ import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
-import { formatAge, formatDate, formatDateTime } from "@/lib/format";
+import { counted, formatAge, formatDate, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { type Installation, installationList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
@@ -37,8 +37,6 @@ import {
 
 const invalidates = [keys.lists("installations")];
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** When an App was last used, as a row says it (parity P-B2, as GitHub's installations say). */
 export const lastUsed = (at: string | null, now: Date = new Date()) => {
   if (!at) return "Not used yet";
@@ -50,7 +48,7 @@ export const lastUsed = (at: string | null, now: Date = new Date()) => {
 const standing = (a: Installation) =>
   [
     a.channel,
-    plural(a.project_ids.length, "project", "projects"),
+    counted(a.project_ids.length, "project"),
     ...(a.status === "active" ? [lastUsed(a.last_used_at)] : []),
     ...(a.status === "uninstalled" ? ["Uninstalled"] : []),
     ...(a.pending ? [`Version ${a.pending.version} is waiting for approval`] : []),

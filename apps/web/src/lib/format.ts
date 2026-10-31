@@ -435,7 +435,7 @@ export function byDay<T>(
 const whole = new Intl.NumberFormat("en");
 
 /** A count's noun, one or many, for a phrase where the number stands elsewhere: "case", "cases". */
-export const noun = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many);
+const noun = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many);
 
 /**
  * A count with its noun, the number grouped as a reader reads it: "1 case", "1,204 cases" (final
@@ -443,3 +443,7 @@ export const noun = (n: number, one: string, many = `${one}s`): string => (n ===
  */
 export const counted = (n: number, one: string, many = `${one}s`): string =>
   `${whole.format(n)} ${noun(n, one, many)}`;
+
+/** A count with an object's names, lowercase as the glossary writes them: "1 vendor", "196 vendors". */
+export const countedNames = (n: number, { one, many }: { one: string; many: string }): string =>
+  counted(n, one.toLowerCase(), many.toLowerCase());

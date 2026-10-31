@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { Output } from "./api";
-import { countOf } from "./imports";
+import { countedNames } from "./format";
 import { watchExport } from "./package-toast";
 import { saveText } from "./save-file";
 import { say } from "./toasts";
@@ -20,8 +20,8 @@ export const deliverExport =
       saveText(answer.filename, answer.csv);
       // What was left out is said with it, never silently (review S2): "Left out: The parties of Grants."
       const out = answer.left_out.map((l) => l.what).join(", ");
-      say(`Exported ${countOf(answer.count, names)}${out ? `. Left out: ${out}.` : ""}`);
+      say(`Exported ${countedNames(answer.count, names)}${out ? `. Left out: ${out}.` : ""}`);
       return;
     }
-    watchExport(queryClient, answer.export.id, `Exporting ${countOf(answer.count, names)}…`);
+    watchExport(queryClient, answer.export.id, `Exporting ${countedNames(answer.count, names)}…`);
   };
