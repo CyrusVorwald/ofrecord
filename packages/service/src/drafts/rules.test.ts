@@ -251,7 +251,7 @@ describe("what decided each act is recorded", () => {
     );
     const deny = rule({ layer: "project", projectId: "p1", effect: "deny" });
     expect(decisionSentence(decide(act("claim-assignment"), [deny], []), "claim-assignment")).toBe(
-      "Claim assignment is refused, under a rule of the project.",
+      "Assign to me is refused, under a rule of the project.",
     );
   });
 });

@@ -325,15 +325,21 @@ interface SettingsProps {
 
 // Evidence before deciding --------------------------------------------------------------------
 
-/** "At least 2 items of evidence; Quote at least 2", or "None required". */
-const evidenceSummary = (r: Requirement) => {
+/**
+ * "At least 2 items of evidence and Quote at least 2", each document type by its name, as its
+ * picker shows it, never its id (final review S10); "None beyond its documents" for none.
+ */
+export const evidenceSummary = (r: Requirement, typeName: (slug: string) => string) => {
   const parts = [
     ...(r.requires?.evidence
       ? [`at least ${plural(r.requires.evidence.min, "item")} of evidence`]
       : []),
     ...(r.requires?.documents ?? [])
       .filter((d) => d.min !== undefined || d.role !== undefined)
-      .map((d) => `${d.type}${d.min ? ` at least ${d.min}` : ""}${d.role ? ` as ${d.role}` : ""}`),
+      .map(
+        (d) =>
+          `${typeName(d.type)}${d.min ? ` at least ${d.min}` : ""}${d.role ? ` as ${d.role}` : ""}`,
+      ),
   ];
   return parts.length ? and.format(parts) : "None beyond its documents";
 };
@@ -366,7 +372,7 @@ export function EvidenceSetting({ id, requirement: r, problems, update }: Settin
     <Setting
       id={fieldId(id, "evidence-setting")}
       title="Evidence before deciding"
-      summary={evidenceSummary(r)}
+      summary={evidenceSummary(r, typeName)}
     >
       <TextField
         id={fieldId(id, "evidence")}

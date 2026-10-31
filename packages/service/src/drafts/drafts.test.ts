@@ -728,7 +728,7 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
       channel: "mcp:claude-code",
     });
     expect(explained).toMatchObject({ effect: "deny", rule: { layer: "person" } });
-    expect(explained.sentence).toBe("Claim assignment is refused, under your own rule.");
+    expect(explained.sentence).toBe("Assign to me is refused, under your own rule.");
     expect(explained.chain.map((l) => l.layer)).toEqual([
       "builtin",
       "organization",

@@ -4,6 +4,7 @@ import {
   channelKinds,
   channelModes,
 } from "@ofrecord/schemas/lists";
+import { operationTitle } from "@ofrecord/schemas/operation-text";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
 import type { Input, Output } from "./api";
 
@@ -79,12 +80,15 @@ export const offeredUpTo = (kind: ChannelKind, loosest: ChannelMode): ChannelMod
 export const offeredSentence = (offered: readonly ChannelMode[]): string =>
   `Members and projects may choose ${or.format(offered.map((m) => lower(modeWords[m])))}.`;
 
-/** An operation as a person reads it: `follow-case` is "Follow case". */
-export const operationWords = (name: string): string => {
+/**
+ * An operation, or a rule's every or group of operations, as a person reads it: `follow-case` is
+ * "Follow case" and `claim-assignment` "Assign to me", by the one title the API and MCP give it
+ * (`operationTitle`; final review S10, I13).
+ */
+export const ruleOperationWords = (name: string): string => {
   if (name === "*") return "every operation";
   if (name.startsWith("group:")) return `the ${name.slice(6).replaceAll("-", " ")} operations`;
-  const words = name.replaceAll("-", " ");
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  return operationTitle(name);
 };
 
 /** A choice: its value and the words it shows. */
@@ -97,7 +101,7 @@ export interface Option {
 export const writeOperations = (): Option[] =>
   (Object.keys(operations) as OperationName[])
     .filter((name) => operations[name].method !== "GET")
-    .map((name) => ({ value: name, label: operationWords(name) }))
+    .map((name) => ({ value: name, label: ruleOperationWords(name) }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
 /** A slug as words, for a client or an App no list names: `claude-code` is "claude code". */
@@ -140,7 +144,7 @@ const effectVerbs: Record<Effect, string> = { act: "Allows", draft: "Drafts", de
  * fields it is limited to, and "through any client" when it names no channel.
  */
 export function ruleSentence(rule: Rule, clients: readonly ClientName[]): string {
-  const what = and.format(rule.operations.map(operationWords));
+  const what = and.format(rule.operations.map(ruleOperationWords));
   const through =
     rule.channels.length === 0
       ? "through any client"
@@ -183,7 +187,7 @@ export function explainSentence(
   const named = (id: string) => rules.find((r) => r.rule_id === id)?.name;
   const decider = answer.rule.kind === "rule" ? named(answer.rule.id) : undefined;
   if (decider)
-    return `${operationWords(operation)} ${effectEnds[answer.effect]}, under the rule ${decider}.`;
+    return `${ruleOperationWords(operation)} ${effectEnds[answer.effect]}, under the rule ${decider}.`;
   const others = answer.matched
     .filter((r) => r.kind === "rule")
     .map((r) => named(r.id))

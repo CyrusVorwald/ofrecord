@@ -1,3 +1,4 @@
+import { operationTitle } from "@ofrecord/schemas/operation-text";
 import { describe, expect, it } from "vitest";
 import type { Output } from "./api";
 import {
@@ -8,10 +9,10 @@ import {
   loosestOffered,
   offeredSentence,
   offeredUpTo,
-  operationWords,
   ruleDraft,
   ruleInput,
   ruleLayerWords,
+  ruleOperationWords,
   ruleSentence,
   writeOperations,
 } from "./permissions";
@@ -73,11 +74,12 @@ describe("ruleSentence", () => {
   });
 });
 
-describe("operationWords", () => {
+describe("ruleOperationWords", () => {
   it("words a registry name, a group, and every operation", () => {
-    expect(operationWords("create-comment")).toBe("Create comment");
-    expect(operationWords("group:cases")).toBe("the cases operations");
-    expect(operationWords("*")).toBe("every operation");
+    expect(ruleOperationWords("create-comment")).toBe("Create comment");
+    expect(ruleOperationWords("group:cases")).toBe("the cases operations");
+    expect(ruleOperationWords("*")).toBe("every operation");
+    expect(ruleOperationWords("claim-assignment")).toBe(operationTitle("claim-assignment"));
   });
 });
 
