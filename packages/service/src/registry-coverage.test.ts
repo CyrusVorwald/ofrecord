@@ -188,10 +188,7 @@ const noTestYet = (lane: string) => `No test yet (sub-lane ${lane}).`;
  * removed (quality T:T1-d1, part 2).
  */
 const refusalsNotYetTested: Record<string, string> = {
-  "confirm-context:context-not-linked-here": noTestYet("context"),
   "connect-microsoft-tenant:microsoft-tenant-taken": noTestYet("organization"),
-  "duplicate-process:blocking-findings": noTestYet("processes"),
-  "enable-template:blocking-findings": noTestYet("processes"),
   "enable-template:unknown-object": noTestYet("processes"),
   "freeze-page:page-writer-held": noTestYet("pages"),
   "import-source-item:source-missing": noTestYet("documents"),
@@ -201,7 +198,6 @@ const refusalsNotYetTested: Record<string, string> = {
   "record-consent:capture-not-running": noTestYet("meetings"),
   "restore-import:import-done": noTestYet("data"),
   "restore-page-revision:page-writer-held": noTestYet("pages"),
-  "restore-process:policy-archived": noTestYet("processes"),
   "resume-capture:capture-blocked": noTestYet("meetings"),
   "resume-capture:capture-not-running": noTestYet("meetings"),
   "resume-capture:capture-off": noTestYet("meetings"),

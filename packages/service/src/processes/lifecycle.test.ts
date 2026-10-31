@@ -422,6 +422,45 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
           blocked as { details: { report: { findings: { message: string }[] } } }
         ).details.report.findings.map((f) => f.message),
       ).toContain(archivedIntake?.message);
+      // A copy would name the archived form too, so none is made.
+      await expect(
+        h.run("duplicate-process", "admin", { ...own, name: "Copy", slug: "separate-copy" }),
+      ).rejects.toSatisfy(refusedWith("blocking-findings"));
+    });
+
+    it("brings a process back only once the policy it cites is back", async () => {
+      const policy = await h.run<{ id: string }>("create-policy", "admin", {
+        project_id: project,
+        name: "Travel rule",
+        slug: "travel-rule",
+      });
+      await h.run("save-policy-version", "admin", {
+        policy_id: policy.id,
+        text: "Book economy.",
+        effective_from: "2026-01-01",
+      });
+      const citing = await h.run<Process>(
+        "duplicate-process",
+        "admin",
+        at({ name: "Citing", slug: "citing" }),
+      );
+      const own = { project_id: project, process_id: citing.id };
+      await h.reviseProcess(
+        (definition) => ({
+          ...definition,
+          requirements: definition.requirements.map((r) =>
+            r.id === "approval" ? { ...r, cites: [...(r.cites ?? []), "travel-rule"] } : r,
+          ),
+        }),
+        { projectId: project, processId: citing.id },
+      );
+      await h.run("archive-process", "admin", own);
+      await h.run("archive-policy", "admin", { policy_id: policy.id });
+      await expect(h.run("restore-process", "admin", own)).rejects.toSatisfy(
+        refusedWith("policy-archived"),
+      );
+      await h.run("restore-policy", "admin", { policy_id: policy.id });
+      await h.run("restore-process", "admin", own);
     });
 
     it("refuses a version of an archived form or policy, under the lock, through the API too", async () => {

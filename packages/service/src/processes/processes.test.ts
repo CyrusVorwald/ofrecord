@@ -182,6 +182,15 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     await expect(
       h.run("enable-template", "admin", { project_id: h.organization.projectId, template: "nope" }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    // A fallback to a role no one defines is a blocking finding, so nothing is installed.
+    const fresh = await h.run<{ id: string }>("create-project", "admin", { name: "Fallback shop" });
+    await expect(
+      h.run("enable-template", "admin", {
+        project_id: fresh.id,
+        template: "purchase-request",
+        fallback_role: "Nobody",
+      }),
+    ).rejects.toSatisfy(refusedWith("blocking-findings"));
     const process = await h.run<{
       process: { slug: string };
       current_version: { verification_report: { blocking: boolean }; definition: { name: string } };
