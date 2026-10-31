@@ -64,11 +64,11 @@ function SecretValues({ values, onDone }: { values: Values; onDone: () => void }
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus(), []);
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex min-w-0 flex-col gap-3 text-sm">
       <p className="text-muted-foreground">Copy these now. They are not shown again.</p>
-      <dl className="flex flex-col gap-3">
+      <dl className="flex min-w-0 flex-col gap-3">
         {values.map(([label, value], i) => (
-          <div key={label} className="flex flex-col gap-1">
+          <div key={label} className="flex min-w-0 flex-col gap-1">
             <dt className="text-xs text-muted-foreground">{label}</dt>
             <dd className="flex min-w-0 items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1.5 font-mono text-xs">
