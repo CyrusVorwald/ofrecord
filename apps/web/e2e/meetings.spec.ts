@@ -115,12 +115,15 @@ async function linkedAndTranscribed(
   ).toBeVisible();
 
   // Teams makes the transcript and tells every subscriber, as Graph does; OfRecord then asks Graph.
+  // The subscription is a job's, which a machine running several suites at once starts late: its
+  // wait is the test's own budget's, not 20 s (review M5: it timed out here under load on the lane's
+  // database, and passed on a fresh one and on main alike).
   await expect
     .poll(
       async () =>
         (await (await page.request.get(`${baseURL}/fake-teams/graph-control/subscriptions`)).json())
           .length,
-      { timeout: 20_000 },
+      { timeout: 60_000 },
     )
     .toBeGreaterThan(0);
   await page.request.post(`${baseURL}/fake-teams/graph-control/transcribe`, {
