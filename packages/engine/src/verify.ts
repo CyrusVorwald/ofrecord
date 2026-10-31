@@ -466,6 +466,24 @@ type Counted = NonNullable<NormalizedRequirement["opensFrom"]>;
  * both counts by the same days as the 1st does, and the sweep is exact.
  */
 function opensLate(opens: Counted, due: Counted): boolean {
+  const offsets = (c: Counted) => [c.months ?? 0, c.days ?? 0, c.monthEnd ?? false];
+  const key = JSON.stringify([offsets(opens), offsets(due)]);
+  let late = swept.get(key);
+  if (late === undefined) {
+    if (swept.size >= 1000) swept.clear();
+    late = sweep(opens, due);
+    swept.set(key, late);
+  }
+  return late;
+}
+
+/**
+ * `opensLate`'s answers by the two counts' offsets, which are all it depends on: the sweep takes
+ * milliseconds, and `verify` runs on every add-requirement and inside save transactions.
+ */
+const swept = new Map<string, boolean>();
+
+function sweep(opens: Counted, due: Counted): boolean {
   const at = (month: number, day: number, c: Counted) =>
     calendarSum(2000, month, day, c.months ?? 0, c.days ?? 0, c.monthEnd);
   for (let month = 0; month < 4800; month++) {
