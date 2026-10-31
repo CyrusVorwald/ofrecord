@@ -551,4 +551,28 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     expect(after.length).toBe(entries + 1);
     expect(after.map((e) => e.sentence)).toContain("Budget review opened.");
   });
+
+  it("a deadline a reopening moved fires once, and the one before it never", async () => {
+    const c = await h.submittedPurchase({ vendor: "Reopened" });
+    await h.decide("reviewer", c.id, "legal", "Approve");
+    h.clock.advance(HOUR / 2);
+    await h.run("reopen-requirement", "admin", {
+      project_id: projectId,
+      case_id: c.id,
+      requirement_id: "legal",
+      reason: "Numbers changed.",
+    });
+    const jobs = await admin<{ due_at: string }>(
+      sql`SELECT payload->>'due_at' AS due_at FROM jobs WHERE kind = 'deadline' AND payload->>'kind' = 'due'
+           AND payload->>'case_id' = ${c.id}
+           AND payload->>'case_requirement_id' IN (SELECT id::text FROM case_requirements WHERE case_id = ${c.id} AND requirement_id = 'legal')
+          ORDER BY created_at`,
+    );
+    expect(jobs).toHaveLength(2);
+    h.clock.advance(3 * HOUR);
+    await h.drain();
+    expect((await overdueEvents(c.id, "legal")).map((e) => e.payload.due_at)).toEqual([
+      jobs[1]?.due_at,
+    ]);
+  });
 });

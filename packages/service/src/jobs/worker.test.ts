@@ -627,4 +627,33 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     );
     expect(made).toHaveLength(1);
   });
+
+  it("leaves jobs of unknown kinds for another worker", async () => {
+    const id = await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO jobs (id, organization_id, kind, payload, run_at, created_by_actor_id) VALUES (gen_random_uuid(), ${h.organization.organizationId}, 'future-kind', '{}', ${h.clock.now()}, ${h.people.admin.id}) RETURNING id`,
+      ),
+    );
+    const jobId = (id.rows[0] as { id: string }).id;
+    await h.drain();
+    const row = await h.sql("admin", (tx) =>
+      rows<{ locked_by: string | null; completed_at: Date | null }>(
+        tx,
+        sql`SELECT locked_by, completed_at FROM jobs WHERE id = ${jobId}`,
+      ),
+    );
+    expect(row[0]).toEqual({ locked_by: null, completed_at: null });
+    const worker = h.service.worker({
+      id: "w2",
+      kinds: { "future-kind": { maxAttempts: 1, leaseSeconds: 10, handler: async () => {} } },
+    });
+    await h.drain(worker);
+    const done = await h.sql("admin", (tx) =>
+      rows<{ completed_at: Date | null }>(
+        tx,
+        sql`SELECT completed_at FROM jobs WHERE id = ${jobId}`,
+      ),
+    );
+    expect(done[0]?.completed_at).toBeTruthy();
+  });
 });

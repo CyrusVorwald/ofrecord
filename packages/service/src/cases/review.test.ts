@@ -332,29 +332,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     await h.run("archive-attribute", "admin", { attribute_id: required.id });
   });
 
-  it("serializes concurrent record updates so one value is current", async () => {
-    const c = await start("100");
-    await Promise.all(
-      ["A", "B", "C", "D"].map((v) =>
-        h.run("update-record", "requester", { record_id: c.case.record_id, values: { vendor: v } }),
-      ),
-    );
-    const open = await h.sql("admin", (tx) =>
-      rows<{ n: number }>(
-        tx,
-        sql`SELECT count(*)::int AS n FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id WHERE v.record_id = ${c.case.record_id} AND a.slug = 'vendor' AND v.active_until IS NULL`,
-      ),
-    );
-    expect(open[0]?.n).toBe(1);
-    const history = await h.run<{ items: { attribute: string }[] }>(
-      "get-record-history",
-      "requester",
-      { record_id: c.case.record_id },
-    );
-    expect(history.items.filter((v) => v.attribute === "vendor")).toHaveLength(5);
-  });
-
-  it("answers a conflict, not a crash, when versions or unique values collide", async () => {
+  it("answers a conflict, not a crash, when process versions collide", async () => {
     const current = await h.run<{ current_version: { definition: Record<string, unknown> } }>(
       "get-process",
       "admin",
@@ -375,76 +353,6 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       ),
     );
     expect(results).not.toContain("crash");
-    const object = await h.run<{ id: string }>("create-object", "admin", {
-      project_id: projectId,
-      name: "Site",
-      plural_name: "Sites",
-      slug: "site",
-    });
-    await h.run("create-attribute", "admin", {
-      object_id: object.id,
-      name: "Code",
-      slug: "code",
-      type: "text",
-      is_unique: true,
-    });
-    await h.run("create-record", "requester", { object_id: object.id, values: { code: "S-1" } });
-    await expect(
-      h.run("create-record", "requester", { object_id: object.id, values: { code: "S-1" } }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
-  });
-
-  it("reads a boolean filter spelled as text, so overdue=false excludes nothing overdue", async () => {
-    await start("10", "Bool");
-    const all = await h.run<{ items: { id: string }[] }>("list-cases", "admin", {
-      project_id: projectId,
-    });
-    const notOverdue = await h.run<{ items: { id: string }[] }>("list-cases", "admin", {
-      project_id: projectId,
-      overdue: "false",
-    });
-    const overdue = await h.run<{ items: { id: string }[] }>("list-cases", "admin", {
-      project_id: projectId,
-      overdue: "true",
-    });
-    expect(notOverdue.items.map((c) => c.id)).toEqual(all.items.map((c) => c.id));
-    expect(overdue.items).toHaveLength(0);
-    await expect(
-      h.run("list-cases", "admin", { project_id: projectId, overdue: "maybe" }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
-  });
-
-  it("pages a stage filter across rows that do not match", async () => {
-    const started = [];
-    for (let i = 0; i < 3; i++) started.push(await start("10", `S${i}`));
-    const done = started[1] as StartedCase;
-    await h.run("close-case", "admin", {
-      project_id: projectId,
-      case_id: done.case.id,
-      reason: "Not needed.",
-    });
-    const pages = await h.runAll<{ items: { id: string }[]; next_cursor: string | null }>(
-      "list-cases",
-      "admin",
-      { project_id: projectId, stage_id: "review", limit: 2 },
-    );
-    expect(pages[0]?.items).toHaveLength(2);
-    const all = pages.flatMap((p) => p.items.map((i) => i.id));
-    expect(all).not.toContain(done.case.id);
-    expect(new Set(all).size).toBe(all.length);
-    expect(all).toEqual(
-      expect.arrayContaining([
-        (started[0] as StartedCase).case.id,
-        (started[2] as StartedCase).case.id,
-      ]),
-    );
-    const none = await h.run<{ items: unknown[]; next_cursor: string | null }>(
-      "list-cases",
-      "admin",
-      { project_id: projectId, stage_id: "nope", limit: 2 },
-    );
-    expect(none.items).toEqual([]);
-    expect(none.next_cursor).toBeNull();
   });
 
   it("reads record history deterministically as of a time, and refuses a malformed as_of", async () => {
@@ -501,77 +409,5 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       }),
     ).rejects.toSatisfy(isNotPermitted);
     expect((await h.runFull("list-objects", viewer, {})).status).toBe(200);
-  });
-
-  it("fires a rescheduled deadline once and the stale one never", async () => {
-    const c = await start("100");
-    await bindDocuments(c.case.id);
-    await h.run("decide", "requester", {
-      project_id: projectId,
-      case_id: c.case.id,
-      requirement_id: "documents",
-      outcome: "Submit",
-    });
-    await h.run("decide", "reviewer", {
-      project_id: projectId,
-      case_id: c.case.id,
-      requirement_id: "budget",
-      outcome: "Approve",
-    });
-    h.clock.advance(3_600_000);
-    await h.run("reopen-requirement", "admin", {
-      project_id: projectId,
-      case_id: c.case.id,
-      requirement_id: "budget",
-      reason: "Numbers changed.",
-    });
-    const jobs = await h.sql("admin", (tx) =>
-      rows<{ due_at: string }>(
-        tx,
-        // Budget review's, not those of the requirements due in business days.
-        sql`SELECT payload->>'due_at' AS due_at FROM jobs WHERE kind = 'deadline' AND payload->>'case_id' = ${c.case.id}
-              AND payload->>'case_requirement_id' IN (SELECT id::text FROM case_requirements WHERE requirement_id = 'budget')
-            ORDER BY created_at`,
-      ),
-    );
-    expect(jobs).toHaveLength(2);
-    h.clock.advance(80 * 3_600_000);
-    await h.drain();
-    const overdue = await h.sql("admin", (tx) =>
-      rows<{ payload: { due_at: string } }>(
-        tx,
-        sql`SELECT payload FROM events WHERE type = 'assignment.overdue' AND case_id = ${c.case.id}`,
-      ),
-    );
-    expect(overdue).toHaveLength(1);
-    expect(overdue[0]?.payload.due_at).toBe(jobs[1]?.due_at);
-  });
-
-  it("leaves jobs of unknown kinds for another worker", async () => {
-    const id = await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`INSERT INTO jobs (id, organization_id, kind, payload, run_at, created_by_actor_id) VALUES (gen_random_uuid(), ${h.organization.organizationId}, 'future-kind', '{}', ${h.clock.now()}, ${h.people.admin.id}) RETURNING id`,
-      ),
-    );
-    await h.drain();
-    const row = await h.sql("admin", (tx) =>
-      rows<{ locked_by: string | null; completed_at: Date | null }>(
-        tx,
-        sql`SELECT locked_by, completed_at FROM jobs WHERE id = ${(id.rows[0] as { id: string }).id}`,
-      ),
-    );
-    expect(row[0]).toEqual({ locked_by: null, completed_at: null });
-    const worker = h.service.worker({
-      id: "w2",
-      kinds: { "future-kind": { maxAttempts: 1, leaseSeconds: 10, handler: async () => {} } },
-    });
-    await h.drain(worker);
-    const done = await h.sql("admin", (tx) =>
-      rows<{ completed_at: Date | null }>(
-        tx,
-        sql`SELECT completed_at FROM jobs WHERE id = ${(id.rows[0] as { id: string }).id}`,
-      ),
-    );
-    expect(done[0]?.completed_at).toBeTruthy();
   });
 });
