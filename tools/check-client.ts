@@ -115,11 +115,14 @@ const KiB = 1024;
  * main cb1d645a5, eow-a's 683 and eow-b's change together, measured 619 KiB rounded up, so 619.
  * 2026-10-31, eow-b rebased onto main b07bbf945, with records-lists part 5's 675 (its object routes
  * as literals, G-2) beside eow-b's loaders in src/lib: measured 604 KiB rounded up, so 604.
+ * 2026-10-31, eow-full rebased onto main 496c3e7ef: main measured 604.31 KiB, a page under a case,
+ * from main's own growth and the seroval 1.6.12 pin (DECISIONS.md), so 605. The route split after
+ * wave 7 is the fix.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 604 * KiB,
+  route: 605 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
