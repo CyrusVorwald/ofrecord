@@ -4,6 +4,10 @@ import type { CaseState } from "./state.ts";
 import { isWorkable } from "./status.ts";
 import { count, groupDigits } from "./text.ts";
 
+/** "4 of 4 requirements apply. Nothing was saved or sent." */
+export const tryOutSummary = (applying: number, total: number): string =>
+  `${groupDigits(String(applying))} of ${count(total, "requirement")} ${applying === 1 ? "applies" : "apply"}. Nothing was saved or sent.`;
+
 /**
  * What a definition does to one case, as the editor's Try it shows it (wave 7, AU-1; GitHub's
  * rulesets evaluate without enforcing): each Requirement with whether it applies and why, where it
@@ -36,6 +40,6 @@ export function tryOut(state: CaseState, now: Date) {
       explanation,
     })),
     checks: checksOf(state.definition).map(({ check }) => `${check.name} would run.`),
-    summary: `${groupDigits(String(applying))} of ${count(total, "requirement")} ${applying === 1 ? "applies" : "apply"}. Nothing was saved or sent.`,
+    summary: tryOutSummary(applying, total),
   };
 }
