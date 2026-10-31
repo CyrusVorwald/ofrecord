@@ -127,15 +127,13 @@ describe.skipIf(!hasDatabase())("a party's cases", () => {
     });
     const enabled = await h.enable("purchase-request", other.id);
     await supplierOn(enabled.object_id);
-    const theirs = await h.run<{ case: { id: string; record_id: string } }>("start-case", "admin", {
-      project_id: other.id,
-      process_id: enabled.process.id,
-      intake_values: {
-        amount: { amount: "500", currency: "USD" },
-        item: "Chair Co",
-        vendor: "Chair Co",
-        reason: "Seats",
-      },
+    const theirs = await h.startPurchase({
+      amount: "500",
+      vendor: "Chair Co",
+      reason: "Seats",
+      by: "admin",
+      projectId: other.id,
+      processId: enabled.process.id,
     });
     await supply(theirs.case.record_id, acme);
     const mine = await h.startPurchase({ amount: "600", vendor: "Desk Co" });

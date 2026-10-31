@@ -35,17 +35,8 @@ describe.skipIf(!hasDatabase())("asking a party's people", () => {
     await h?.close();
   });
 
-  const asked = (caseId: string, requirementId: string) =>
-    h.sql("system", async (tx) =>
-      (
-        await rows<{ assignee_actor_id: string }>(
-          tx,
-          sql`SELECT a.assignee_actor_id FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
-               WHERE a.case_id = ${caseId} AND cr.requirement_id = ${requirementId} AND a.status = 'open'
-               ORDER BY a.assignee_actor_id`,
-        )
-      ).map((a) => a.assignee_actor_id),
-    );
+  const asked = async (caseId: string, requirementId: string) =>
+    (await h.openAssignees(caseId, requirementId)).map((a) => a.actor_id).sort();
   const sorted = (...ids: string[]) => [...ids].sort();
 
   it("asks the two people of the party the case names, and no other party's", async () => {
@@ -78,17 +69,8 @@ describe.skipIf(!hasDatabase())("asking a party's people", () => {
   });
 
   it("asks the party's people to provide a condition they own", async () => {
-    const current = await h.run<{ current_version: { id: string; definition: ProcessDefinition } }>(
-      "get-process",
-      "admin",
-      { project_id: f.projectId, process_id: f.processId },
-    );
-    const { definition } = current.current_version;
-    await h.run("save-process-version", "admin", {
-      project_id: f.projectId,
-      process_id: f.processId,
-      base_version_id: current.current_version.id,
-      definition: {
+    await h.reviseProcess(
+      (definition) => ({
         ...definition,
         requirements: definition.requirements.map((r) =>
           r.id === REVIEW
@@ -110,8 +92,9 @@ describe.skipIf(!hasDatabase())("asking a party's people", () => {
               }
             : r,
         ),
-      },
-    });
+      }),
+      { projectId: f.projectId, processId: f.processId },
+    );
     const c = await f.start(f.marrow);
     const { link } = await f.linkTo("owen@marrow.example");
     await submitReports(h, link);

@@ -33,14 +33,6 @@ describe.skipIf(!hasDatabase())("reopen-case, requires.forms, and plannableBy", 
   });
 
   const at = (caseId: string) => ({ project_id: purchase.projectId, case_id: caseId });
-  const openAssignments = (caseId: string, requirementId: string) =>
-    h.sql("admin", (tx) =>
-      rows<{ id: string }>(
-        tx,
-        sql`SELECT a.id FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
-             WHERE a.case_id = ${caseId} AND cr.requirement_id = ${requirementId} AND a.status = 'open'`,
-      ),
-    );
   const history = async (caseId: string) =>
     (await h.run<{ items: Entry[] }>("get-case-history", "admin", at(caseId))).items;
 
@@ -51,7 +43,7 @@ describe.skipIf(!hasDatabase())("reopen-case, requires.forms, and plannableBy", 
       rationale: "Too much.",
     });
     expect(rejected.case.final_state).toBe("rejected");
-    expect(await openAssignments(caseId, "approval")).toEqual([]);
+    expect(await h.openAssignees(caseId, "approval")).toEqual([]);
     h.clock.advance(MINUTE);
     const before = h.clock.now();
     h.clock.advance(MINUTE);
@@ -62,7 +54,7 @@ describe.skipIf(!hasDatabase())("reopen-case, requires.forms, and plannableBy", 
     expect([reopened.case.final_state, reopened.case.ended_at]).toEqual([null, null]);
     const approval = reopened.evaluation.requirements.find((r) => r.id === "approval");
     expect(approval?.status).toBe("open");
-    expect(await openAssignments(caseId, "approval")).toHaveLength(1);
+    expect(await h.openAssignees(caseId, "approval")).toHaveLength(1);
     expect((await history(caseId)).at(-1)?.sentence).toBe(
       "You reopened the case through the API: A second quote came in.",
     );
@@ -134,32 +126,22 @@ describe.skipIf(!hasDatabase())("reopen-case, requires.forms, and plannableBy", 
   });
 
   it("names the form a requirement asks for, and a plannableBy role adds it", async () => {
-    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
-      "get-process",
-      "admin",
-      { project_id: purchase.projectId, process_id: purchase.processId },
-    );
-    const { definition } = current_version;
-    await h.run("save-process-version", "admin", {
-      project_id: purchase.projectId,
-      process_id: purchase.processId,
-      definition: {
-        ...definition,
-        requirements: [
-          ...definition.requirements,
-          {
-            id: "vendor-check",
-            name: "Vendor check",
-            kind: "submission",
-            discretionary: true,
-            plannableBy: ["Requester"],
-            satisfiedBy: { any: true },
-            assignment: { role: "Requester" },
-            requires: { forms: ["purchase-request"] },
-          },
-        ],
-      },
-    });
+    await h.reviseProcess((definition) => ({
+      ...definition,
+      requirements: [
+        ...definition.requirements,
+        {
+          id: "vendor-check",
+          name: "Vendor check",
+          kind: "submission",
+          discretionary: true,
+          plannableBy: ["Requester"],
+          satisfiedBy: { any: true },
+          assignment: { role: "Requester" },
+          requires: { forms: ["purchase-request"] },
+        },
+      ],
+    }));
     const started = await h.startPurchase({ amount: "100" });
     const caseId = started.case.id;
     const add = { ...at(caseId), requirement_id: "vendor-check", reason: "New vendor." };

@@ -26,18 +26,14 @@ describe.skipIf(!hasDatabase())("search-cases", () => {
     };
     const other = await project("Elsewhere");
     elsewhere = other.id;
-    const intake = (vendor: string) => ({
-      amount: { amount: "10", currency: "USD" },
-      item: vendor,
-      vendor,
-      reason: "Because",
-    });
     const startIn = async (where: { id: string; processId: string }, vendor: string) =>
       (
-        await h.run<{ case: { id: string } }>("start-case", "admin", {
-          project_id: where.id,
-          process_id: where.processId,
-          intake_values: intake(vendor),
+        await h.startPurchase({
+          amount: "10",
+          vendor,
+          by: "admin",
+          projectId: where.id,
+          processId: where.processId,
         })
       ).case.id;
     // Started oldest first: the ranking, not the order of creation, decides the answer.

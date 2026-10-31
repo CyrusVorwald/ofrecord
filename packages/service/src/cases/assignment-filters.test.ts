@@ -43,12 +43,8 @@ describe.skipIf(!hasDatabase())("list-assignments filters and orders", () => {
     return seen;
   }
 
-  async function submitted(amount: string, vendor: string, processId?: string) {
-    const started = await h.startPurchase({ amount, vendor, ...(processId ? { processId } : {}) });
-    await h.bindQuoteAndJustification(started.case.id);
-    await h.decide("requester", started.case.id, "documents", "Submit");
-    return started.case.id;
-  }
+  const submitted = async (amount: string, vendor: string, processId?: string) =>
+    (await h.submittedPurchase({ amount, vendor, ...(processId ? { processId } : {}) })).id;
 
   beforeAll(async () => {
     h = await createHarness();

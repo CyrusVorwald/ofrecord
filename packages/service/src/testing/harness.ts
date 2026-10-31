@@ -11,7 +11,14 @@ import type {
   TranscriptionPort,
 } from "@ofrecord/ports";
 import { type FakeClock, fakeClock, memoryTenantConsent } from "@ofrecord/ports/testing";
-import type { CommandResult, Refusal, RefusalCode } from "@ofrecord/schemas";
+import type {
+  CommandResult,
+  HistoryEntryPublic,
+  ProcessDefinition,
+  Refusal,
+  RefusalCode,
+  Requirement,
+} from "@ofrecord/schemas";
 import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { type SQL, sql } from "drizzle-orm";
 import { expect, vi } from "vitest";
@@ -136,7 +143,28 @@ export interface Harness {
    * review and Legal review open. The documents' processing runs while they are seeded; no job runs
    * after the submission.
    */
-  submittedPurchase(input?: { vendor?: string; item?: string }): Promise<StartedCase["case"]>;
+  submittedPurchase(input?: {
+    vendor?: string;
+    item?: string;
+    /** 30000 unless named, so Legal review applies. */
+    amount?: string;
+    processId?: string;
+  }): Promise<StartedCase["case"]>;
+  /**
+   * Saves a new version of a Process, `change` applied to its current definition, over that version
+   * as its base: the purchase request's in the Organization's Project unless named.
+   */
+  reviseProcess(
+    change: (definition: ProcessDefinition) => ProcessDefinition,
+    at?: { projectId?: string; processId?: string },
+  ): Promise<void>;
+  /** Whom the open Assignments of a case's requirement ask, a person or a role, oldest first. */
+  openAssignees(
+    caseId: string,
+    requirementId: string,
+  ): Promise<{ actor_id: string | null; role: string | null }[]>;
+  /** The sentences of a case's history as the Admin reads it, in the Organization's Project unless named. */
+  historySentences(caseId: string, projectId?: string): Promise<string[]>;
   /**
    * Removes a person through `remove-member` as the Admin; answers the function that brings them
    * back with the grants they held, through `invite-member`, and signs them in again.
@@ -179,6 +207,8 @@ export interface Harness {
     item?: string;
     reason?: string;
     by?: Person | CallerContext;
+    /** The Organization's Project unless named, with the Process it names there. */
+    projectId?: string;
     processId?: string;
     recordId?: string | undefined;
   }): Promise<T>;
@@ -369,6 +399,24 @@ const linkPattern = /\/email\/([A-Za-z0-9_-]{43})/;
 /** The notice a sent message carries, from its `Message-ID` of `<notice>@host`. */
 export const noticeIdOf = (message: OutboundEmail): string | undefined =>
   /^<([^.@]+)@/.exec(message.headers?.["Message-ID"] ?? "")?.[1];
+
+/**
+ * A review a test adds to a case or a definition inline: decided by anyone `role` names, once,
+ * after the requirements `dependsOn` names.
+ */
+export const inlineReview = (
+  id: string,
+  name: string,
+  role: string,
+  dependsOn?: string[],
+): Requirement => ({
+  id,
+  name,
+  kind: "review",
+  ...(dependsOn ? { dependsOn } : {}),
+  satisfiedBy: { any: true },
+  assignment: { role },
+});
 
 /**
  * The passes a drain runs before it asks what is still due. Twenty were too few for work that is
@@ -656,12 +704,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     item = vendor,
     reason = "Because",
     by = "requester",
+    projectId,
     processId,
     recordId,
   }) => {
     const installed = purchase ?? (await installPurchaseRequest());
     const started = await runFull("start-case", by, {
-      project_id: installed.projectId,
+      project_id: projectId ?? installed.projectId,
       process_id: processId ?? installed.processId,
       ...(recordId ? { record_id: recordId } : {}),
       intake_values: { item, amount: { amount, currency: "USD" }, vendor, reason },
@@ -703,12 +752,58 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const submittedPurchase: Harness["submittedPurchase"] = async ({
     vendor = "Northwind",
     item = vendor,
+    amount = "30000",
+    processId,
   } = {}) => {
-    const started = await startPurchase({ amount: "30000", vendor, item, reason: "New laptops" });
+    const started = await startPurchase({
+      amount,
+      vendor,
+      item,
+      reason: "New laptops",
+      ...(processId ? { processId } : {}),
+    });
     await bindQuoteAndJustification(started.case.id);
     await decide("requester", started.case.id, "documents", "Submit");
     return started.case;
   };
+  const reviseProcess: Harness["reviseProcess"] = async (change, at = {}) => {
+    const installed = purchase ?? (await installPurchaseRequest());
+    const where = {
+      project_id: at.projectId ?? installed.projectId,
+      process_id: at.processId ?? installed.processId,
+    };
+    const { current_version } = (await setup("get-process", "admin", where)).body as {
+      current_version: { id: string; definition: ProcessDefinition };
+    };
+    await setup("save-process-version", "admin", {
+      ...where,
+      base_version_id: current_version.id,
+      definition: change(current_version.definition),
+    });
+  };
+  const openAssignees: Harness["openAssignees"] = (caseId, requirementId) =>
+    runSql("system", (tx) =>
+      rows<{ actor_id: string | null; role: string | null }>(
+        tx,
+        sql`SELECT a.assignee_actor_id AS actor_id, a.assignee_role AS role
+              FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+             WHERE a.case_id = ${caseId} AND cr.requirement_id = ${requirementId} AND a.status = 'open'
+             ORDER BY a.id`,
+      ),
+    );
+  const historySentences: Harness["historySentences"] = async (
+    caseId,
+    projectId = organization.projectId,
+  ) =>
+    (
+      (
+        await setup("get-case-history", "admin", {
+          project_id: projectId,
+          case_id: caseId,
+          limit: 200,
+        })
+      ).body as { items: HistoryEntryPublic[] }
+    ).items.map((e) => e.sentence);
   const purchaseToApproval: Harness["purchaseToApproval"] = async (input = {}) => {
     const c = await submittedPurchase(input);
     await decide("reviewer", c.id, "budget", "Approve");
@@ -946,6 +1041,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     linkFor,
     decide,
     submittedPurchase,
+    reviseProcess,
+    openAssignees,
+    historySentences,
     removeMember,
     revokeGrants,
     publicUrl,
