@@ -1,3 +1,4 @@
+import { mailpitEmail } from "@ofrecord/adapter-local";
 import { databaseUrl } from "@ofrecord/db/testing";
 import { type DeliveryReport, type EmailPort, PortError } from "@ofrecord/ports";
 import { sql } from "@ofrecord/service/testing";
@@ -59,9 +60,25 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
       body,
     });
 
-  it("is not bound where the email adapter reads no reports", async () => {
-    const response = await t.app.request(DELIVERY_REPORTS_PATH, { method: "POST", body: "[]" });
-    expect(response.status).toBe(404);
+  it("is not bound where the email adapter reads no reports, and refuses an unsigned one in dev", async () => {
+    const { send } = t.profile.ports.email;
+    const silent = createApp({
+      profile: { ...t.profile, ports: { ...t.profile.ports, email: { send } } },
+      db: t.harness.db,
+      databaseUrl: databaseUrl() as string,
+    });
+    try {
+      const response = await silent.app.request(DELIVERY_REPORTS_PATH, {
+        method: "POST",
+        body: "[]",
+      });
+      expect(response.status).toBe(404);
+    } finally {
+      await silent.close();
+    }
+    // The dev profile's mail stand-in reads the reports it signed, and nothing else.
+    const unsigned = await t.app.request(DELIVERY_REPORTS_PATH, { method: "POST", body: "[]" });
+    expect(unsigned.status).toBe(401);
   });
 
   it("refuses a report that is not the provider's or does not parse, and records one that is", async () => {
@@ -153,6 +170,73 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
     } finally {
       answer();
       email.send = original;
+    }
+  });
+
+  it("records a failure the dev mail stand-in reports through the hook, once, and only one it signed", async () => {
+    const h = t.harness;
+    const posted: Request[] = [];
+    const standIn = mailpitEmail({
+      url: "http://mail.test",
+      from: { address: "no-reply@ofrecord.local" },
+      fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+        posted.push(new Request(input, init));
+        return Response.json({ taken: 0 });
+      }) as typeof fetch,
+      reports: { to: `http://127.0.0.1${DELIVERY_REPORTS_PATH}`, secret: "s", delayMs: 0 },
+    });
+    const dev = createApp({
+      profile: { ...t.profile, ports: { ...t.profile.ports, email: standIn } },
+      db: t.harness.db,
+      databaseUrl: databaseUrl() as string,
+    });
+    const email = h.ports.email;
+    const original = email.send.bind(email);
+    // The approver's address is one the stand-in bounces, reported later.
+    email.send = (message) =>
+      message.to[0]?.address === h.people.approver.email
+        ? standIn.send({ ...message, to: [{ address: "ada@bounce.ofrecord.test" }] })
+        : original(message);
+    try {
+      const at = await h.purchaseToApproval({ vendor: "Stand-in" });
+      await h.drain();
+      await expect.poll(() => posted.length).toBe(1);
+      const report = posted[0] as Request;
+      const sent = (
+        await h.sql("system", (tx) =>
+          tx.execute(
+            sql`SELECT provider_message_id FROM notifications WHERE case_id = ${at.case.id} AND actor_id = ${h.people.approver.id} AND sent_at IS NOT NULL`,
+          ),
+        )
+      ).rows as { provider_message_id: string }[];
+      expect(sent).toEqual([{ provider_message_id: expect.stringMatching(/^simulated-/) }]);
+      const deliver = async (request: Request) => {
+        const answered = await dev.app.request(DELIVERY_REPORTS_PATH, {
+          method: "POST",
+          headers: request.headers,
+          body: await request.clone().text(),
+        });
+        return [answered.status, await answered.json()];
+      };
+      expect(await deliver(report)).toEqual([200, { taken: 1 }]);
+      // SNS may deliver a report twice; the failure is recorded once.
+      expect(await deliver(report)).toEqual([200, { taken: 1 }]);
+      await h.drain();
+      const failures = (
+        await h.sql("system", (tx) =>
+          tx.execute(sql`SELECT failure FROM delivery_failures WHERE case_id = ${at.case.id}`),
+        )
+      ).rows;
+      expect(failures).toEqual([{ failure: "bounced" }]);
+      const forged = new Request(report.url, {
+        method: "POST",
+        headers: { ...Object.fromEntries(report.headers), "x-ofrecord-signature": "v1=00" },
+        body: await report.clone().text(),
+      });
+      expect((await deliver(forged))[0]).toBe(401);
+    } finally {
+      email.send = original;
+      await dev.close();
     }
   });
 
