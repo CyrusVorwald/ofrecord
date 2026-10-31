@@ -3,7 +3,9 @@ import { policyViolations, watchPolicy } from "./support/page.ts";
 
 // The server sends an unsigned page request to sign-in, so the shell is judged signed in.
 test("a signed-in member lands in the app shell", async ({ page, signedIn }) => {
-  await signedIn("admin");
+  // A member, not the administrator, whom an organization with no case yet (a fresh run's seed)
+  // greets with Getting started at `/`.
+  await signedIn("requester");
   // A resource that fails to load under load is the network's, not the page's.
   const consoleErrors: string[] = [];
   page.on("console", (message) => {
