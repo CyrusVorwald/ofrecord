@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { refusals } from "@ofrecord/engine";
+import { attributeProblem, type CheckedAttribute } from "@ofrecord/schemas/value-checks";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
@@ -15,14 +16,30 @@ import {
   untilWaiting,
 } from "../testing/harness.ts";
 
-/**
- * Where an invalid request's issues are, by path: their words are the shared value checks', which
- * pin them in their own test.
- */
-const issuePaths = (e: unknown) =>
-  isServiceError(e, "invalid")
-    ? (e.details.issues as { path: string[] }[]).map((i) => i.path.join("."))
-    : [];
+/** Each issue of a refused request, as its path and its message. */
+const issues = async (run: Promise<unknown>) =>
+  ((await failure(run)).details.issues as { path: string[]; message: string }[]).map(
+    (i) => `${i.path.join(".")}: ${i.message}`,
+  );
+
+/** The issue the shared value checks give one record value, for a hand-written attribute. */
+const valueIssue = (
+  slug: string,
+  value: unknown,
+  attribute?: Partial<CheckedAttribute> & Pick<CheckedAttribute, "name" | "type">,
+) =>
+  `values.${slug}: ${attributeProblem(
+    attribute && {
+      slug,
+      config: {},
+      is_required: false,
+      is_multi_value: false,
+      archived_at: null,
+      ...attribute,
+    },
+    slug,
+    value,
+  )}`;
 
 describe.skipIf(!hasDatabase())("data operations", () => {
   let h: Harness;
@@ -269,12 +286,20 @@ describe.skipIf(!hasDatabase())("data operations", () => {
   });
 
   it("refuses values of the wrong type, a missing required value, and a duplicate unique value", async () => {
-    await expect(
-      h.run("create-record", "requester", { object_id: objectId, values: { amount: 5 } }),
-    ).rejects.toSatisfy((e) => issuePaths(e).join() === "values.amount");
-    await expect(
-      h.run("create-record", "requester", { object_id: objectId, values: {} }),
-    ).rejects.toSatisfy((e) => issuePaths(e).join() === "values.amount");
+    const amount = {
+      name: "Amount",
+      type: "currency",
+      config: { currency: "USD" },
+      is_required: true,
+    };
+    expect(
+      await issues(
+        h.run("create-record", "requester", { object_id: objectId, values: { amount: 5 } }),
+      ),
+    ).toEqual([valueIssue("amount", 5, amount)]);
+    expect(
+      await issues(h.run("create-record", "requester", { object_id: objectId, values: {} })),
+    ).toEqual([valueIssue("amount", undefined, amount)]);
     // Every problem at once, each at its value: those refused, then those missing.
     const every = h.run("create-record", "requester", {
       object_id: objectId,
@@ -283,9 +308,21 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     await expect(every).rejects.toSatisfy(
       (e) => isServiceError(e, "invalid") && e.message === "3 fields need changes.",
     );
-    await expect(every).rejects.toSatisfy(
-      (e) => issuePaths(e).join() === "values.tier,values.tags,values.amount",
-    );
+    const tier = {
+      name: "Tier",
+      type: "select",
+      config: {
+        options: [
+          { id: "gold", label: "Gold" },
+          { id: "silver", label: "Silver" },
+        ],
+      },
+    };
+    expect(await issues(every)).toEqual([
+      valueIssue("tier", { option_id: "bronze" }, tier),
+      valueIssue("tags", "one", { name: "Tags", type: "text", is_multi_value: true }),
+      valueIssue("amount", undefined, amount),
+    ]);
     await expect(
       h.run("create-record", "requester", {
         object_id: objectId,
@@ -306,12 +343,12 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       attribute_id: amountId,
     });
     expect(archived.archived_at).not.toBeNull();
-    await expect(
-      h.run("create-record", "requester", {
-        object_id: objectId,
-        values: { amount: { amount: "1", currency: "USD" } },
-      }),
-    ).rejects.toSatisfy((e) => issuePaths(e).join() === "values.amount");
+    const one = { amount: "1", currency: "USD" };
+    expect(
+      await issues(
+        h.run("create-record", "requester", { object_id: objectId, values: { amount: one } }),
+      ),
+    ).toEqual([valueIssue("amount", one, { ...amount, archived_at: "2026-01-01T00:00:00Z" })]);
   });
 
   it("never stores blank text or an empty list as a required value", async () => {
@@ -338,19 +375,22 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       object_id: object.id,
       values: { name: "  ", areas: [] },
     });
-    await expect(blank).rejects.toSatisfy(
-      (e) => issuePaths(e).join() === "values.name,values.areas",
-    );
+    const required = { name: "Name", type: "text", is_required: true };
+    const areas = { name: "Areas", type: "text", is_required: true, is_multi_value: true };
+    expect(await issues(blank)).toEqual([
+      valueIssue("name", "  ", required),
+      valueIssue("areas", [], areas),
+    ]);
     const record = await h.run<{ id: string }>("create-record", "requester", {
       object_id: object.id,
       values: { name: "North", areas: ["a"] },
     });
-    for (const name of [null, ""])
+    for (const value of [null, ""])
       expect(
         await issues(
-          h.run("update-record", "requester", { record_id: record.id, values: { name } }),
+          h.run("update-record", "requester", { record_id: record.id, values: { name: value } }),
         ),
-      ).toEqual([expect.stringMatching(/^values\.name: /)]);
+      ).toEqual([valueIssue("name", value, required)]);
     // A required value left out of a change is no problem.
     await h.run("update-record", "requester", { record_id: record.id, values: { areas: ["b"] } });
     await h.run("create-attribute", "admin", {
@@ -375,8 +415,8 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         }),
       ),
     ).toEqual([
-      expect.stringMatching(/^values\.nothing: /),
-      expect.stringMatching(/^values\.old: /),
+      valueIssue("nothing", "x"),
+      valueIssue("old", "y", { name: "Old", type: "text", archived_at: "2026-01-01T00:00:00Z" }),
     ]);
   });
 
@@ -403,11 +443,6 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       ["conflict", [{ path: ["values", "code"], message: "Another record has this Vendor code." }]],
     ]);
   });
-
-  const issues = async (run: Promise<unknown>) =>
-    ((await failure(run)).details.issues as { path: string[]; message: string }[]).map(
-      (i) => `${i.path.join(".")}: ${i.message}`,
-    );
 
   it("answers a taken slug with 409 at the slug, and a missing name at the name", async () => {
     const taken = await failure(
@@ -751,9 +786,13 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         }),
       ),
     ).toEqual([
-      expect.stringMatching(/^values\.name: /),
-      expect.stringMatching(/^values\.budget: /),
-      expect.stringMatching(/^values\.tier: /),
+      valueIssue("name", " ", { name: "Name", type: "text", is_required: true }),
+      valueIssue("budget", 5, { name: "Budget", type: "currency", config: { currency: "USD" } }),
+      valueIssue(
+        "tier",
+        { option_id: "tin" },
+        { name: "Tier", type: "select", config: { options: [{ id: "gold", label: "Gold" }] } },
+      ),
     ]);
     const clash = await failure(
       h.run("update-record", "requester", { record_id: south.id, values: { code: "N-1" } }),

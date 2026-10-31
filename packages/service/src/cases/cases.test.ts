@@ -1,4 +1,4 @@
-import { noOneCanAct, refusals } from "@ofrecord/engine";
+import { findings as finding, noOneCanAct, refusals } from "@ofrecord/engine";
 import { purchaseRequest } from "@ofrecord/engine/fixtures";
 import type { PreviewResult, Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -1126,9 +1126,13 @@ describe.skipIf(!hasDatabase())("cases", () => {
       (await check(requirement)).findings.filter((f) => f.code === "duplicate-id");
     expect(await duplicates(review("requirement-2", "Insurance review", "Finance"))).toEqual([]);
     const reused = review("requirement-2", "Site visit", "Legal");
-    // The engine words the finding, and its own test pins it: here, the requirement it points at.
+    // The engine's finding, naming the part an earlier version gave the id.
     expect(await duplicates(reused)).toEqual([
-      expect.objectContaining({ requirementIds: ["requirement-2"] }),
+      finding.retiredId(
+        { id: "requirement-2", name: "Site visit" },
+        "requirement",
+        "Insurance review",
+      ),
     ]);
     await expect(save(reused)).rejects.toSatisfy(refusedWith("blocking-findings"));
     // Under an id no version held, the Insurance review decision says nothing about the site visit.

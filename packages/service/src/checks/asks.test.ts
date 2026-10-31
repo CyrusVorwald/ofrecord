@@ -7,6 +7,7 @@ import {
   overrideConfirmation,
   refusals,
   returnedLead,
+  returnedMissing,
 } from "@ofrecord/engine";
 import type { AnswerInput } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
@@ -592,6 +593,10 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     const sentBack = await returned();
     const refused = await failure(resubmit(sentBack));
     expect(refused.details.refusal).toMatchObject({ code: "evidence-missing" });
+    // The sent-back branch: the quote returned, not one never added.
+    expect(refused.message).toBe(
+      refusals.evidenceMissing("Quote", "Submit", [returnedMissing("quote")]).message,
+    );
     const untouched = (await h.purchaseToApproval()).case.id;
     await returnWith(untouched, [
       { about: { field: "vendor" }, origin: "named" },

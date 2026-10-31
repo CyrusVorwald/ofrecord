@@ -1,6 +1,7 @@
 import {
   addThenDecide,
   askText,
+  documentMissing,
   participantNotice,
   participantPage,
   withSummary,
@@ -198,8 +199,7 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
         id: REPORTS,
         name: "Quarter 2 reports",
         hint: "Add the quarter's financial report and performance report, then submit.",
-        // One sentence of what is missing, the engine's; `needed` says which type.
-        missing: [expect.any(String)],
+        missing: [documentMissing("the financial report", 1)],
       },
       returned: null,
       // In the order asked, the Member's performance report ticking its type.
