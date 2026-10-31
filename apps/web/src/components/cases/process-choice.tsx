@@ -1,7 +1,7 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { Link } from "@tanstack/react-router";
 import { NotHere } from "@/components/empty-states";
-import { ListGroup, ListRow } from "@/components/list-rows";
+import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { SearchField } from "@/components/search-field";
 import { textLink } from "@/components/tab-link";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -132,15 +132,15 @@ function ProcessRows({
                     />
                   }
                   {...itemProps(key(g, p))}
-                  className="max-md:min-h-11"
+                  // The row standard: one line, or two with the process's line (VS-1, VS-1a).
+                  className={p.description ? rowStandard.two : rowStandard.one}
                 >
                   <span className="flex min-w-0 flex-col">
-                    <span className="font-medium">{p.name}</span>
+                    <span data-row-title className={rowStandard.title}>
+                      {p.name}
+                    </span>
                     {p.description && (
-                      <span
-                        className="truncate text-xs text-muted-foreground"
-                        title={p.description}
-                      >
+                      <span className={`truncate ${rowStandard.meta}`} title={p.description}>
                         {p.description}
                       </span>
                     )}

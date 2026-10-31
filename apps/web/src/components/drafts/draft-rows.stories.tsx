@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { type DraftSummary, openDrafts } from "@/lib/act-drafts";
 import { keys } from "@/lib/keys";
+import { rowStandardStories } from "@/testing/rows";
 import {
   CASE_ID,
   grants,
@@ -144,3 +145,8 @@ export const None: Story = {
     await expect(canvas.queryByRole("heading", { name: /Drafts/ })).toBeNull();
   },
 };
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Drafts", { lines: "two" });
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;
