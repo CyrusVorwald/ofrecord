@@ -622,7 +622,14 @@ export const updateRecords = contract({
   }),
   output: z.object({
     /** Each record changed, or unchanged since it already held the values, as `update-record` answers it. */
-    items: z.array(RecordRow),
+    items: z.array(
+      RecordRow.extend({
+        /** What each value sent held before the change, which an Undo sends back. */
+        previous: z.record(z.string(), z.unknown()),
+        /** The keys of the values the change moved; empty when the record held them already. */
+        changed: z.array(z.string()),
+      }),
+    ),
     /** Each record left as it was, with why: the sentence, and each problem at its value. */
     refused: z.array(
       z.object({
@@ -641,7 +648,7 @@ export const updateRecords = contract({
   confirmation: "Change the records' values. Earlier values are kept.",
   errors: ["project-archived"],
   description:
-    "Sets values on several records, each as update-record sets them: every earlier value stays in its history, every problem with a record's values is named at its value, and a value that no longer holds what `expected` says is refused, naming who changed it. A record the caller cannot change, or whose values are refused, is answered in `refused` and the others are changed. A unique attribute is set on one record at a time. The open cases of the records changed are re-evaluated once each for the whole change, and `rechecks` says how many.",
+    "Sets values on several records, each as update-record sets them: every earlier value stays in its history, every problem with a record's values is named at its value, and a value that no longer holds what `expected` says is refused, naming who changed it. A record the caller cannot change, or whose values are refused, is answered in `refused` and the others are changed; when none may change, the request is refused as `update-record` refuses one record (not found, then not permitted, then refused). Each record changed answers `previous`, what its values held before, and `changed`, the keys the change moved. A unique attribute is set on one record at a time. The open cases of the records changed are re-evaluated once each for the whole change, and `rechecks` says how many.",
 });
 
 /**

@@ -1,13 +1,34 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ServiceError } from "../errors.ts";
 import { createHarness, type Harness, hasDatabase, type StartedCase } from "../testing/harness.ts";
+import { firstRefusal } from "./index.ts";
 
 type Changed = {
-  items: { id: string; values: Record<string, unknown> }[];
+  items: {
+    id: string;
+    values: Record<string, unknown>;
+    previous: Record<string, unknown>;
+    changed: string[];
+  }[];
   refused: { record_id: string; message: string; issues: { path: (string | number)[] }[] }[];
   rechecks: { any: boolean; count: number | null };
 };
 
 const usd = (amount: string) => ({ amount, currency: "USD" });
+
+describe("a batch that changes nothing is refused as one record would be (review B1)", () => {
+  it("answers not found first, then not permitted, then refused, then the rest", () => {
+    const invalid = new ServiceError("invalid", "Bad.");
+    const forbidden = new ServiceError("not_permitted", "No.");
+    const archived = new ServiceError("refused", "Archived.");
+    const missing = new ServiceError("not_found", "Gone.");
+    expect(firstRefusal([invalid, archived, forbidden, missing])).toBe(missing);
+    expect(firstRefusal([invalid, archived, forbidden])).toBe(forbidden);
+    expect(firstRefusal([invalid, archived])).toBe(archived);
+    expect(firstRefusal([invalid])).toBe(invalid);
+  });
+});
 
 describe.skipIf(!hasDatabase())("update-records", () => {
   let h: Harness;
@@ -42,6 +63,9 @@ describe.skipIf(!hasDatabase())("update-records", () => {
     });
     expect(answer.refused).toEqual([]);
     expect(answer.items.map((r) => r.values.amount)).toEqual(started.map(() => usd("1000")));
+    // What each held before, which an Undo sends back, and what moved (review S3, N2).
+    expect(answer.items.map((r) => r.previous.amount)).toEqual(started.map(() => usd("40000")));
+    expect(answer.items.every((r) => r.changed.sort().join() === "amount,vendor")).toBe(true);
     expect(answer.rechecks).toEqual({ any: true, count: 3 });
     // The request answers before any case changes; one job each changes them.
     for (const [i, c] of started.entries())
@@ -145,17 +169,18 @@ describe.skipIf(!hasDatabase())("update-records", () => {
       type: "text",
       is_unique: true,
     });
-    const answer = await h.run<Changed>("update-records", "requester", {
-      records: [one, two].map((c) => ({
-        record_id: c.case.record_id,
-        values: { order_code: "PO-1" },
-      })),
+    // Both refused, so the batch is refused whole, at the value (review B1).
+    await expect(
+      h.run("update-records", "requester", {
+        records: [one, two].map((c) => ({
+          record_id: c.case.record_id,
+          values: { order_code: "PO-1" },
+        })),
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid",
+      details: { issues: [expect.objectContaining({ path: ["values", "order_code"] })] },
     });
-    expect(answer.items).toEqual([]);
-    expect(answer.refused.map((r) => r.issues[0]?.path)).toEqual([
-      ["values", "order_code"],
-      ["values", "order_code"],
-    ]);
     const alone = await h.run<Changed>("update-records", "requester", {
       records: [{ record_id: one.case.record_id, values: { order_code: "PO-1" } }],
     });
@@ -168,5 +193,93 @@ describe.skipIf(!hasDatabase())("update-records", () => {
     await expect(
       h.run("update-records", "requester", { records: [change, change] }),
     ).rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it("refuses a batch of only unknown records as not found, never a 500", async () => {
+    const unknown = randomUUID();
+    await expect(
+      h.run("update-records", "admin", {
+        records: [{ record_id: unknown, values: { vendor: "X" } }],
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("refuses a batch the caller may change none of as not permitted, and changes the rest of a mixed one", async () => {
+    const party = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: `Party ${randomUUID().slice(0, 8)}` },
+    });
+    await expect(
+      h.run("update-records", "requester", {
+        records: [{ record_id: party.id, values: { name: "Renamed" } }],
+      }),
+    ).rejects.toMatchObject({ code: "not_permitted" });
+    const [own] = started as [StartedCase];
+    const mixed = await h.run<Changed>("update-records", "requester", {
+      records: [
+        { record_id: party.id, values: { name: "Renamed" } },
+        { record_id: own.case.record_id, values: { vendor: "Mixed Ltd" } },
+      ],
+    });
+    expect(mixed.items.map((r) => r.id)).toEqual([own.case.record_id]);
+    expect(mixed.refused.map((r) => r.record_id)).toEqual([party.id]);
+  });
+
+  it("refuses a batch of only invalid values at the value, and says an unchanged record moved nothing", async () => {
+    const [c] = started as [StartedCase];
+    await expect(
+      h.run("update-records", "requester", {
+        records: [{ record_id: c.case.record_id, values: { amount: "lots" } }],
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    const same = await h.run<Changed>("update-records", "requester", {
+      records: [{ record_id: c.case.record_id, values: { vendor: "Mixed Ltd" } }],
+    });
+    expect(same.items[0]?.changed).toEqual([]);
+    expect(same.rechecks).toEqual({ any: false, count: 0 });
+  });
+
+  it("changes records of two projects in one batch, and refuses only the archived project's", async () => {
+    const other = await h.run<{ id: string }>("create-project", "admin", {
+      name: "Second",
+      slug: `second-${randomUUID().slice(0, 8)}`,
+    });
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: other.id,
+      name: "Site",
+      plural_name: "Sites",
+      slug: "site",
+    });
+    await h.run("create-attribute", "admin", {
+      object_id: object.id,
+      name: "Title",
+      slug: "title",
+      type: "text",
+    });
+    const site = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: object.id,
+      values: { title: "Elm" },
+    });
+    const [c] = started as [StartedCase];
+    const both = await h.run<Changed>("update-records", "admin", {
+      records: [
+        { record_id: site.id, values: { title: "Elm site" } },
+        { record_id: c.case.record_id, values: { vendor: "Two projects" } },
+      ],
+    });
+    expect(both.items.map((r) => r.id).sort()).toEqual([site.id, c.case.record_id].sort());
+    await h.run("archive-project", "admin", { project_id: other.id });
+    await expect(
+      h.run("update-records", "admin", {
+        records: [{ record_id: site.id, values: { title: "Archived" } }],
+      }),
+    ).rejects.toMatchObject({ code: "refused" });
+    const mixed = await h.run<Changed>("update-records", "admin", {
+      records: [
+        { record_id: site.id, values: { title: "Archived" } },
+        { record_id: c.case.record_id, values: { vendor: "Open project" } },
+      ],
+    });
+    expect(mixed.refused.map((r) => r.record_id)).toEqual([site.id]);
   });
 });

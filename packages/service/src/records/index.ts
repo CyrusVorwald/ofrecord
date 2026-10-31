@@ -1321,11 +1321,50 @@ export const updateRecord = implement(contracts.updateRecord, {
 /** A record `update-records` leaves as it was, with why. */
 type RecordRefusal = { record_id: string; message: string; issues: Issue[] };
 
-/** A refusal of one record from the error its check threw; any other error fails the request. */
-function refusalOf(recordId: string, error: unknown): RecordRefusal {
+/** A check's refusal of one record; any other error fails the request. */
+function refusable(error: unknown): ServiceError {
   if (!(error instanceof ServiceError) || error.code === "unavailable") throw error;
-  const issues = (error.details.issues as Issue[] | undefined) ?? [];
-  return { record_id: recordId, message: error.message, issues };
+  return error;
+}
+
+/** One record's refusal as the answer says it. */
+const refusalOf = (recordId: string, error: ServiceError): RecordRefusal => ({
+  record_id: recordId,
+  message: error.message,
+  issues: (error.details.issues as Issue[] | undefined) ?? [],
+});
+
+/**
+ * The refusal a batch that changes nothing answers with, as `update-record` would answer its one
+ * record: not found first, then not permitted, then refused (an archived Project), then the rest,
+ * so a refusal is never a 200 with nothing done and never runs without a permission decision.
+ */
+const REFUSAL_ORDER = ["not_found", "not_permitted", "refused"] as const;
+export function firstRefusal(errors: readonly ServiceError[]): ServiceError | undefined {
+  const rank = (e: ServiceError) => {
+    const i = (REFUSAL_ORDER as readonly string[]).indexOf(e.code);
+    return i === -1 ? REFUSAL_ORDER.length : i;
+  };
+  return [...errors].sort((x, y) => rank(x) - rank(y))[0];
+}
+
+/** What one request's records share, read once: each Object's Attributes, each Project's check. */
+function judgeCache(ctx: OperationContext) {
+  const attributes = new Map<string, Promise<AttributeDef[]>>();
+  const open = new Map<string, Promise<void>>();
+  return {
+    attributesOf: (objectId: string) => {
+      const read = attributes.get(objectId) ?? attributesOfObject(ctx.tx, objectId);
+      attributes.set(objectId, read);
+      return read;
+    },
+    refuseArchived: (projectId: string | null) => {
+      const key = projectId ?? "";
+      const read = open.get(key) ?? refuseArchived(ctx.tx, projectId);
+      open.set(key, read);
+      return read;
+    },
+  };
 }
 
 /**
@@ -1336,13 +1375,14 @@ function refusalOf(recordId: string, error: unknown): RecordRefusal {
  */
 async function judgeRecordChange(
   ctx: OperationContext,
+  cache: ReturnType<typeof judgeCache>,
   record: RecordColumns,
   change: { values: Record<string, unknown>; expected?: Record<string, unknown> | undefined },
   several: boolean,
 ): Promise<AttributeDef[]> {
   ctx.require("project.write", record.project_id);
-  await refuseArchived(ctx.tx, record.project_id);
-  const attributes = await attributesOfObject(ctx.tx, record.object_id);
+  await cache.refuseArchived(record.project_id);
+  const attributes = await cache.attributesOf(record.object_id);
   const issues = recordIssues(attributes, change.values, { partial: true });
   if (several)
     for (const a of attributes)
@@ -1358,11 +1398,46 @@ async function judgeRecordChange(
   return attributes;
 }
 
+type Asked = z.output<typeof contracts.updateRecords.input>["records"][number];
+
+/**
+ * The records an `update-records` may change, each locked in id order and judged; those it may
+ * not, each with why. Nothing is written yet.
+ */
+async function judgeBatch(ctx: OperationContext, asked: ReadonlyMap<string, Asked>) {
+  const found = await rows<RecordColumns>(
+    ctx.tx,
+    sql`SELECT ${recordColumns} FROM records WHERE id = ANY(${uuidArray([...asked.keys()])})
+         ORDER BY id FOR UPDATE`,
+  );
+  const errors: [string, ServiceError][] = [...asked.keys()]
+    .filter((id) => !found.some((r) => r.id === id))
+    .map((id) => [id, notFound("That record was not found.")]);
+  const judged: { record: RecordColumns; attributes: AttributeDef[] }[] = [];
+  const cache = judgeCache(ctx);
+  for (const record of found) {
+    try {
+      const change = asked.get(record.id) as Asked;
+      judged.push({
+        record,
+        attributes: await judgeRecordChange(ctx, cache, record, change, asked.size > 1),
+      });
+    } catch (error) {
+      errors.push([record.id, refusable(error)]);
+    }
+  }
+  // Nothing may change: the batch is refused as one record would be.
+  if (!judged.length) throw firstRefusal(errors.map(([, e]) => e));
+  return { judged, refused: errors.map(([id, e]) => refusalOf(id, e)) };
+}
+
 /**
  * Several Records changed together (wave 7, records-lists RL-7): each locked, in id order so two
  * such writes never wait on each other, then each judged as `update-record` judges it before any
  * is written, so a refused record leaves the others; their open cases re-evaluated in one
- * `afterRecordsChange`. A soft write, server-confirmed: the open cases it re-checks are why.
+ * `afterRecordsChange`. Each record answers the values it held before (`previous`), which an Undo
+ * sends back, and the Attributes the change moved (`changed`). A soft write, server-confirmed: the
+ * open cases it re-checks are why. A batch none of whose records may change is refused whole.
  */
 const updateRecords = implement(contracts.updateRecords, {
   scope: "handler",
@@ -1372,39 +1447,27 @@ const updateRecords = implement(contracts.updateRecords, {
       throw invalid("Name each record once.", [
         { path: ["records"], message: "Name each record once." },
       ]);
-    const found = await rows<RecordColumns>(
-      ctx.tx,
-      sql`SELECT ${recordColumns} FROM records WHERE id = ANY(${uuidArray([...asked.keys()])})
-           ORDER BY id FOR UPDATE`,
-    );
-    const refused: RecordRefusal[] = [...asked.keys()]
-      .filter((id) => !found.some((r) => r.id === id))
-      .map((id) => ({ record_id: id, message: "That record was not found.", issues: [] }));
-    const judged: { record: RecordColumns; attributes: AttributeDef[] }[] = [];
-    for (const record of found) {
-      try {
-        const attributes = await judgeRecordChange(
-          ctx,
-          record,
-          asked.get(record.id) as (typeof input.records)[number],
-          input.records.length > 1,
-        );
-        judged.push({ record, attributes });
-      } catch (error) {
-        refused.push(refusalOf(record.id, error));
-      }
-    }
+    const { judged, refused } = await judgeBatch(ctx, asked);
     // One instant for the whole change, read once every record is locked.
     const now = ctx.clock.now();
     const changes: { recordId: string; previous: Record<string, Fact> }[] = [];
+    const before = new Map<string, Record<string, unknown>>();
+    const moved = new Map<string, string[]>();
     for (const { record, attributes } of judged) {
+      const values = (asked.get(record.id) as Asked).values;
+      const held = await readValues(ctx.tx, { record_id: record.id }, attributes, null);
+      before.set(
+        record.id,
+        Object.fromEntries(Object.keys(values).map((k) => [k, held[k] ?? null])),
+      );
       const { changed, previous } = await setValues(
         ctx.tx,
         { ...scopeOf(ctx), now, channel: ctx.channel, projectId: record.project_id },
         { record_id: record.id },
         attributes,
-        (asked.get(record.id) as (typeof input.records)[number]).values,
+        values,
       );
+      moved.set(record.id, changed);
       if (!changed.length) continue;
       changes.push({ recordId: record.id, previous });
       ctx.emit([recordUpdated(record, changed, now)]);
@@ -1421,7 +1484,15 @@ const updateRecords = implement(contracts.updateRecords, {
           changes.map((c) => c.recordId),
         )
       : { any: false, count: 0 };
-    return { items: items as z.input<typeof RecordRow>[], refused, rechecks };
+    return {
+      items: (items as z.input<typeof RecordRow>[]).map((row) => ({
+        ...row,
+        previous: before.get(row.id) ?? {},
+        changed: moved.get(row.id) ?? [],
+      })),
+      refused,
+      rechecks,
+    };
   },
 });
 
