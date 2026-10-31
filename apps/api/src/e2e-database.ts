@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { createDb } from "@ofrecord/db";
+import { e2eSettings } from "./env.ts";
 
 /**
  * The browser tests' database made again before each run (final review §5), so a run starts from
@@ -39,7 +40,11 @@ async function makeAgain(name: string, server: string) {
     await pool.end();
   }
   const step = (script: string, cwd: string) => {
-    const run = spawnSync(process.execPath, [script], { cwd, stdio: "inherit", env: process.env });
+    const run = spawnSync(process.execPath, [script], {
+      cwd,
+      stdio: "inherit",
+      env: e2eSettings().env,
+    });
     if (run.status !== 0) throw new Error(`${script} failed while making ${name} again.`);
   };
   step("src/migrate.ts", resolve(import.meta.dirname, "../../../packages/db"));
@@ -47,7 +52,8 @@ async function makeAgain(name: string, server: string) {
 }
 
 if (import.meta.main) {
-  const found = e2eDatabase(process.env.DATABASE_URL, process.env.OFRECORD_E2E_RESET);
+  const { databaseUrl, reset } = e2eSettings();
+  const found = e2eDatabase(databaseUrl, reset);
   if (found) {
     await makeAgain(found.name, found.server);
     console.log(`Made ${found.name} again, migrated and seeded.`);

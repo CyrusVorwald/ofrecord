@@ -189,3 +189,13 @@ export function parseEmailAddress(value: string): EmailAddress {
   }
   return { address: value.trim() };
 }
+
+/**
+ * What the browser tests' database step reads (e2e-database.ts): the database Playwright's server
+ * runs against, and whether to make it again, `OFRECORD_E2E_RESET=0` running it as it is.
+ */
+export const e2eSettings = () => ({
+  databaseUrl: process.env.DATABASE_URL,
+  reset: process.env.OFRECORD_E2E_RESET,
+  env: process.env,
+});
