@@ -10,6 +10,9 @@
         "$TURBO_ROOT$/tools/lib/files.ts",
         "$TURBO_ROOT$/tools/precompress.ts"
       ]
+    },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/web-test.ts"]
     }
   }
 }

@@ -18,6 +18,7 @@ import {
   type AttributeDef,
   checkNamed,
   foreignRecordIssues,
+  lockedUniqueness,
   readRecordValues,
   setValues,
   withDefaults,
@@ -40,6 +41,7 @@ import {
   writable,
 } from "./job.ts";
 import { type PlannedRow, planRows } from "./plan.ts";
+import { plannedWrites, planWeight } from "./writes.ts";
 
 /**
  * Applying an import and undoing it (wave 7, OR-7; review S1): soft record data, written as
@@ -68,11 +70,21 @@ function countsMoved(before: Counts, now: Counts): string {
 }
 
 /**
- * Locks the records `ids` names in one order, as every writer of a Record locks it first:
- * `FOR NO KEY UPDATE`, as an `UPDATE` itself takes, so a comment, a case or a draft that only
- * names one of them waits for no import (records-lists R3-S3).
+ * The import's locks, in the order every writer of values takes them. First the uniqueness of the
+ * Attributes it may write (`lockedUniqueness`, `FOR KEY SHARE`), so an `update-attribute`
+ * meanwhile waits for it and never deadlocks against it (eow-b review R2-S1); then the Records
+ * `ids` names, in one order, `FOR NO KEY UPDATE`, as an `UPDATE` itself takes, so a comment, a
+ * case or a draft that only names one of them waits for no import (records-lists R3-S3).
  */
-async function lockRecords(ctx: OperationContext, ids: readonly string[]) {
+async function lockForWrite(
+  ctx: OperationContext,
+  attributes: readonly AttributeDef[],
+  ids: readonly string[],
+) {
+  await lockedUniqueness(
+    ctx.tx,
+    attributes.map((a) => a.id),
+  );
   if (ids.length)
     await ctx.tx.execute(
       sql`SELECT id FROM records WHERE id = ANY(${uuidArray([...new Set(ids)])}) ORDER BY id FOR NO KEY UPDATE`,
@@ -86,26 +98,6 @@ const importScope = (ctx: OperationContext, job: JobRow, now: Date) => ({
   channel: "import" as const,
   projectId: job.project_id,
 });
-
-/**
- * A row's values with each address it fills a part of laid over the address the record holds
- * (records-lists 6.6), so a column of City alone keeps the street.
- */
-function overAddresses(
-  attributes: readonly AttributeDef[],
-  values: Readonly<Record<string, unknown>>,
-  before: Readonly<Record<string, unknown>>,
-) {
-  const addresses = new Set(attributes.filter((a) => a.type === "location").map((a) => a.slug));
-  return Object.fromEntries(
-    Object.entries(values).map(([slug, value]) => [
-      slug,
-      addresses.has(slug) && before[slug] && typeof before[slug] === "object"
-        ? { ...(before[slug] as object), ...(value as object) }
-        : value,
-    ]),
-  );
-}
 
 /** The most new Records one statement inserts. */
 const RECORDS_A_STATEMENT = 5_000;
@@ -156,38 +148,18 @@ async function writeRows(
   for (const row of plan.rows)
     if (row.outcome === "create") idOf.set(row, uuidv7());
     else if (row.outcome === "update") idOf.set(row, row.record_id as string);
-  const created = plan.rows.filter((r) => r.outcome === "create");
+  const { created, ids, current, writes } = await plannedWrites(
+    ctx.tx,
+    attributes,
+    plan.rows,
+    (row) => idOf.get(row) as string,
+  );
   await insertRecords(
     ctx,
     job,
     created.map((r) => idOf.get(r) as string),
     at.now,
   );
-  // The plan lets one row alone update a Record (review B1); a second would lay its values over.
-  const updated = new Map<string, Record<string, unknown>>();
-  for (const row of plan.rows)
-    if (row.outcome === "update") {
-      const id = row.record_id as string;
-      updated.set(id, { ...updated.get(id), ...row.values });
-    }
-  const ids = [...updated.keys()];
-  const current = await readRecordValues(
-    ctx.tx,
-    ids.map((id) => ({ id, attributes })),
-    null,
-  );
-  const writes: RecordWrite[] = [
-    ...created.map((row) => ({
-      record_id: idOf.get(row) as string,
-      values: withDefaults(attributes, row.values, valueCheckOptions()),
-      current: null,
-    })),
-    ...ids.map((id, i) => ({
-      record_id: id,
-      values: overAddresses(attributes, updated.get(id) ?? {}, current[i] ?? {}),
-      current: current[i] ?? {},
-    })),
-  ];
   const written = await setManyValues(ctx.tx, importScope(ctx, job, at.now), attributes, writes);
   const changes: { recordId: string; previous: Record<string, Fact> }[] = [];
   const changedOf = new Map<string, string[]>();
@@ -269,20 +241,23 @@ async function checkedPlan(
   return { plan, counts };
 }
 
-/** The rows a plan creates and updates, and the columns mapped to an attribute. */
-const sizeOf = (plan: Awaited<ReturnType<typeof planRows>>, job: JobRow): ImportSize => {
+/** What a plan writes against the ceiling: the values it adds and replaces, and its rows. */
+const sizeOf = async (
+  ctx: OperationContext,
+  attributes: AttributeDef[],
+  plan: Awaited<ReturnType<typeof planRows>>,
+): Promise<ImportSize> => {
   const counts = countsOf(plan.rows);
   return {
-    created: counts.create,
-    updated: counts.update,
-    columns: job.mapping.filter((m) => m).length,
+    ...(await planWeight(ctx.tx, attributes, plan.rows)),
+    rows: counts.create + counts.update,
   };
 };
 
 /** The cells a plan writes: each writing row by the columns mapped to an attribute. */
 const cellsOf = (plan: Awaited<ReturnType<typeof planRows>>, job: JobRow) => {
-  const { created, updated, columns } = sizeOf(plan, job);
-  return (created + updated) * Math.max(1, columns);
+  const counts = countsOf(plan.rows);
+  return (counts.create + counts.update) * Math.max(1, job.mapping.filter((m) => m).length);
 };
 
 /** The plan as Import was pressed, kept while it applies in the background (R3-S4). */
@@ -308,8 +283,9 @@ async function applyPlan(
   attributes: AttributeDef[],
   plan: Awaited<ReturnType<typeof planRows>>,
 ) {
-  await lockRecords(
+  await lockForWrite(
     ctx,
+    attributes,
     plan.rows.flatMap((r) => (r.outcome === "update" ? [r.record_id as string] : [])),
   );
   const now = ctx.clock.now();
@@ -349,7 +325,7 @@ export const applyImport = implement(contracts.applyImport, {
     limitPlans(ctx, job.id);
     const { plan } = await checkedPlan(ctx, job, attributes, input);
     // No import holds its transaction past about a minute (R3-S1): a larger one is split.
-    const tooLarge = importTooLarge(sizeOf(plan, job));
+    const tooLarge = importTooLarge(await sizeOf(ctx, attributes, plan));
     if (tooLarge) throw refused({ code: "import-too-large", message: tooLarge });
     // A large import is applied in the background, as one transaction as its importer, so no
     // request waits on it past a proxy's limit and no part of it is ever committed alone (R2-S4).
@@ -840,7 +816,7 @@ export const undoImport = implement(contracts.undoImport, {
     const created = outcome.rows.flatMap((r) =>
       r.outcome === "create" && r.record_id ? [r.record_id] : [],
     );
-    await lockRecords(ctx, [...created, ...Object.keys(outcome.before)]);
+    await lockForWrite(ctx, attributes, [...created, ...Object.keys(outcome.before)]);
     const now = ctx.clock.now();
     if ((job.undo_until as Date).getTime() <= now.getTime())
       throw refused({

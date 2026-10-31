@@ -74,6 +74,25 @@ async function diffed(attributes: readonly AttributeDef[], writes: readonly Reco
   return { inserts, closes, written };
 }
 
+/**
+ * What `writes` cost `setManyValues`: each value it inserts, every element of a multi-value one
+ * included, and each value it closes because another replaces it or it is cleared. A value written
+ * as it stands costs nothing, as it writes nothing (eow-b review R2-S2, N1).
+ */
+export async function writeWeight(
+  attributes: readonly AttributeDef[],
+  writes: readonly RecordWrite[],
+): Promise<{ added: number; replaced: number }> {
+  const { inserts, closes } = await diffed(attributes, writes);
+  const slugOf = new Map(attributes.map((a) => [a.id, a.slug]));
+  const held = new Map(writes.map((w) => [w.record_id, w.current]));
+  const replaced = closes.filter((c) => {
+    const was = held.get(c.record_id)?.[slugOf.get(c.attribute_id) ?? ""];
+    return was !== null && was !== undefined && !(Array.isArray(was) && was.length === 0);
+  }).length;
+  return { added: inserts.length, replaced };
+}
+
 /** One Record's changes against `current`, its rows to close and to insert pushed onto `into`. */
 function diffOne(
   bySlug: ReadonlyMap<string, AttributeDef>,
@@ -151,16 +170,18 @@ export async function setManyValues(
 ): Promise<RecordWritten[]> {
   const { inserts, closes, written } = await diffed(attributes, writes);
   await refuseForeign(tx, attributes, writes, written);
+  // Locked before the closes, as setValues locks: a change of uniqueness that took the Attribute
+  // between the closes and this lock would wait on the closed rows while this waited on it.
+  const uniqueness = await lockedUniqueness(tx, [
+    ...inserts.map((r) => r.attribute_id),
+    ...closes.map((c) => c.attribute_id),
+  ]);
   for (const chunk of inChunks(closes))
     await tx.execute(
       sql`UPDATE attribute_values v SET active_until = ${scope.now}
             FROM jsonb_to_recordset(${jsonb(chunk)}) AS c(record_id uuid, attribute_id uuid)
            WHERE v.record_id = c.record_id AND v.attribute_id = c.attribute_id AND v.active_until IS NULL`,
     );
-  const uniqueness = await lockedUniqueness(
-    tx,
-    inserts.map((r) => r.attribute_id),
-  );
   const unique = new Map(
     attributes.filter((a) => uniqueness.get(a.id) ?? a.is_unique).map((a) => [a.id, a]),
   );

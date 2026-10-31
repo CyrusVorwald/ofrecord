@@ -51,29 +51,22 @@ describe("a file's name as stored", () => {
 });
 
 describe("an import too large to write in one transaction (records-lists R3-S1)", () => {
-  const size = (created: number, updated: number, columns: number) => ({
-    created,
-    updated,
-    columns,
-  });
-  it("weighs a created value once and an updated value twice", () => {
-    expect(importWeight(size(3000, 0, 100))).toBe(300_000);
-    expect(importWeight(size(0, 3000, 100))).toBe(600_000);
-    expect(importWeight(size(1000, 1000, 100))).toBe(300_000);
-    expect(importWeight(size(10, 0, 0))).toBe(10);
+  const size = (added: number, replaced: number, rows: number) => ({ added, replaced, rows });
+  it("weighs each value added once and each replaced once more", () => {
+    expect(importWeight(size(300_000, 0, 3000))).toBe(300_000);
+    expect(importWeight(size(300_000, 300_000, 3000))).toBe(600_000);
+    expect(importWeight(size(0, 0, 3000))).toBe(0);
   });
 
   it("allows up to the ceiling, then says what it counts, why, and the rows of a part", () => {
     expect(importTooLarge(size(IMPORT_MAX_CELLS, 0, 1))).toBeNull();
-    expect(importTooLarge(size(0, IMPORT_MAX_CELLS / 2, 1))).toBeNull();
-    expect(importTooLarge(size(1500, 0, 100))).toBeNull();
-    expect(importTooLarge(size(0, 1500, 100))).toBeNull();
-    expect(importTooLarge(size(5000, 0, 100))).toBe(
-      "This import counts 500,000 against the 300,000 one import writes at most: each value it adds counts once. Split the file into parts of 3,000 rows or fewer, or map fewer columns.",
+    expect(importTooLarge(size(150_000, 150_000, 1500))).toBeNull();
+    expect(importTooLarge(size(0, 0, 5000))).toBeNull();
+    expect(importTooLarge(size(500_000, 0, 5000))).toBe(
+      "This import counts 500,000 against the 300,000 one import writes at most: each value it writes counts once. Split the file into parts of 3,000 rows or fewer, or map fewer columns.",
     );
-    expect(importTooLarge(size(0, 3000, 100))).toBe(
-      "This import counts 600,000 against the 300,000 one import writes at most: each value it adds counts once and each value it replaces twice. Split the file into parts of 1,500 rows or fewer, or map fewer columns.",
+    expect(importTooLarge(size(300_000, 300_000, 3000))).toBe(
+      "This import counts 600,000 against the 300,000 one import writes at most: each value it writes counts once, and each value it replaces once more. Split the file into parts of 1,500 rows or fewer, or map fewer columns.",
     );
-    expect(importTooLarge(size(0, 2000, 100))).toMatch(/counts 400,000 .* parts of 1,500 rows/);
   });
 });
