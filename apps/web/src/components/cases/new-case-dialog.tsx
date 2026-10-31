@@ -40,7 +40,7 @@ export function NewCaseDialog({
   const projects = useSuspenseQuery(projectList).data.items;
   const project = projects.find((p) => p.slug === projectSlug);
   const may = project ? mayStartCase(session, project) : false;
-  const elsewhere = useStartsElsewhere(session, projects, project?.id ?? "");
+  const another = useAnotherProject(projects, project);
   const startable = useQuery({
     ...startableProcesses(project?.id ?? ""),
     enabled: !!project && may,
@@ -83,7 +83,7 @@ export function NewCaseDialog({
       history="address"
       // Named by what it makes, as Linear's says New issue (N5).
       title={newTitle(options.process.name)}
-      description={elsewhere ? anotherProject(project) : undefined}
+      description={another}
       size={expanded ? "xl" : "lg"}
       onKeyDown={expandKey}
       headerAction={
@@ -137,7 +137,9 @@ export function NewCaseDialog({
  * Project's page opened here leaves a press away, as Linear's create names its team and changes
  * it (SC-4); nothing when this is the one Project they may start in.
  */
-function anotherProject(here: Project) {
+function useAnotherProject(projects: Project[], here: Project | undefined) {
+  const elsewhere = useStartsElsewhere(useSession(), projects, here?.id ?? "");
+  if (!elsewhere || !here) return undefined;
   return (
     <>
       In {here.name}.{" "}
