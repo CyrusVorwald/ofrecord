@@ -1,7 +1,8 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { listen } from "./notify.ts";
+import { ListenerSilent, listen } from "./notify.ts";
 import { databaseUrl } from "./testing/connect.ts";
+import { startProxy } from "./testing/proxy.ts";
 
 describe.skipIf(!databaseUrl())("listen", () => {
   let client: Client;
@@ -70,6 +71,72 @@ describe.skipIf(!databaseUrl())("listen", () => {
       await expect.poll(notify("first"), { timeout: 10_000 }).toContain("first");
       await expect.poll(notify("second"), { timeout: 10_000 }).toContain("second");
       expect(errors).toContainEqual(new Error("the consumer failed"));
+    } finally {
+      await listener.close();
+    }
+  });
+
+  /**
+   * Runtime R3-5: a connection dropped without a reset went unnoticed for the OS's two hours of
+   * keep-alive, and every stream fell back to its 60 s poll with nothing logged.
+   */
+  it("notices a connection gone silent, reconnects, catches up, and delivers again", async () => {
+    const proxy = await startProxy(databaseUrl() as string);
+    const happened: string[] = [];
+    const seen: string[] = [];
+    const listener = listen({
+      connectionString: proxy.url,
+      channel: "ofrecord_test_silent",
+      onMessage: (payload) => {
+        seen.push(payload);
+        happened.push(`message ${payload}`);
+      },
+      onError: (error) => happened.push(error instanceof ListenerSilent ? "silent" : "error"),
+      onReconnect: () => happened.push("reconnected"),
+      probeMs: 200,
+      answerMs: 300,
+    });
+    const notify = (payload: string) => async () => {
+      await client.query("SELECT pg_notify('ofrecord_test_silent', $1)", [payload]);
+      return seen;
+    };
+    try {
+      await expect.poll(notify("before"), { timeout: 10_000 }).toContain("before");
+      proxy.pause();
+      await expect.poll(() => happened, { timeout: 5_000 }).toContain("silent");
+      await expect.poll(() => happened, { timeout: 10_000 }).toContain("reconnected");
+      await expect.poll(notify("after"), { timeout: 10_000 }).toContain("after");
+      const order = ["silent", "reconnected", "message after"].map((e) => happened.indexOf(e));
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    } finally {
+      await listener.close();
+      await proxy.close();
+    }
+  });
+
+  it("tells the caller once each time it listens again after its connection was ended", async () => {
+    const name = `ofrecord-listen-again-${process.pid}`;
+    let reconnects = 0;
+    const listener = listen({
+      connectionString: databaseUrl() as string,
+      channel: "ofrecord_test_again",
+      onMessage: () => {},
+      onReconnect: () => {
+        reconnects += 1;
+      },
+      applicationName: name,
+    });
+    const pid = () =>
+      client
+        .query<{ pid: number }>("SELECT pid FROM pg_stat_activity WHERE application_name = $1", [
+          name,
+        ])
+        .then((r) => r.rows[0]?.pid);
+    try {
+      const first = await expect.poll(pid, { timeout: 10_000 }).toBeDefined().then(pid);
+      expect(reconnects).toBe(0);
+      await client.query("SELECT pg_terminate_backend($1)", [first]);
+      await expect.poll(() => reconnects, { timeout: 20_000 }).toBe(1);
     } finally {
       await listener.close();
     }

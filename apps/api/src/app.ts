@@ -18,7 +18,13 @@ import { compress } from "./compress.ts";
 import { bindDeliveryReports, DELIVERY_REPORTS_PATH } from "./delivery-reports.ts";
 import { bindDevClock } from "./dev-clock.ts";
 import { bindEmail } from "./email.ts";
-import { bindEventStream, createEventHub, type EventHub, type StreamTiming } from "./events.ts";
+import {
+  bindEventStream,
+  createEventHub,
+  type EventHub,
+  type EventHubOptions,
+  type StreamTiming,
+} from "./events.ts";
 import { bindMcp } from "./mcp/http.ts";
 import { bindMeetingPlatforms } from "./meeting-platforms.ts";
 import { bindOAuth } from "./oauth.ts";
@@ -49,6 +55,8 @@ export interface AppOptions {
   databaseUrl?: string;
   /** The stream's heartbeat and poll cadence; tests shorten them. */
   streamTiming?: Partial<StreamTiming>;
+  /** How often the event listener checks its connection; tests shorten it. */
+  listen?: EventHubOptions["listen"];
   /** Where each request's access log line goes (access-log.ts); none writes none, as tests. */
   accessLog?: (line: string) => void;
   /** The pool `/readyz` asks, and how the server's clock last compared with the database's. */
@@ -112,6 +120,7 @@ export function createApp(options: AppOptions): App {
   const hub = createEventHub({
     databaseUrl: databaseUrl ?? profile.databaseUrl,
     onError: (error) => console.error("events: listener", error),
+    ...(options.listen ? { listen: options.listen } : {}),
   });
   let draining = false;
 
