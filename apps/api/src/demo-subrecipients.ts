@@ -113,7 +113,7 @@ function latestOn(bound: number, monthDay: string): number {
   return Date.UTC(Date.UTC(year, month - 1, day) <= bound ? year : year - 1, month - 1, day);
 }
 
-function dayOf(now: Date, w: When): Date {
+export function dayOf(now: Date, w: When): Date {
   const [year, month] = [now.getUTCFullYear(), now.getUTCMonth()];
   const base =
     w.month !== undefined
@@ -127,8 +127,24 @@ function dayOf(now: Date, w: When): Date {
 }
 
 /** The `n`th act on a day: mid-afternoon UTC, ten minutes apart, so a case's history keeps its order. */
-const instant = (now: Date, w: When, n: number) =>
+export const instant = (now: Date, w: When, n: number) =>
   new Date(dayOf(now, w).getTime() + 13 * HOUR + n * 600_000);
+
+/** Each subrecipient's named days as of `now`, by its name. */
+export const subrecipientDays = (now: Date) =>
+  Object.fromEntries(
+    seed.subrecipients.map((s) => [
+      s.name,
+      Object.fromEntries(Object.entries(s.dates).map(([key, w]) => [key, dayOf(now, w)])),
+    ]),
+  );
+
+/** Every day the file names, a subrecipient's, a case's, or a step's. */
+export const demoWhens = (): When[] =>
+  seed.subrecipients.flatMap((s) => [
+    ...Object.values(s.dates),
+    ...s.cases.flatMap((c) => [c.at, ...c.steps.map((st) => st.at)]),
+  ]);
 
 /** A subrecipient's names and days, each day as `asDay` writes it. */
 type Tokens = Record<string, string | Date>;

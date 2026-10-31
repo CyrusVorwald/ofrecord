@@ -15,7 +15,7 @@ import {
   hasDatabase,
   untilWaiting,
 } from "../testing/harness.ts";
-import { auditWatchParty } from "./audit-watch.ts";
+import { auditWatchParty, auditYearToStart } from "./audit-watch.ts";
 
 /**
  * The single audit watch (docs/public-records-plan.md, P2 and P3; acceptance rows R2 to R7): the
@@ -34,6 +34,22 @@ const filing = (fiscalYearEnd: string, more: Partial<AuditFiling> = {}): AuditFi
   federalExpenditures: 2900000,
   listingsWithFindings: ["93.568"],
   ...more,
+});
+
+describe("the year the watch starts", () => {
+  it("is the latest year after the one on record that ended a day or more ago, and none before", () => {
+    const ended = new Date("2025-06-30T00:00:00Z");
+    expect(auditYearToStart(ended, new Date("2026-06-30T12:00:00Z"))).toBeNull();
+    expect(auditYearToStart(ended, new Date("2026-07-01T00:00:00Z"))).toEqual({
+      end: new Date("2026-06-30T00:00:00Z"),
+      begins: "2025-07-01",
+      fiscalYearEnd: "2026-06-30",
+    });
+    expect(auditYearToStart(ended, new Date("2027-07-01T00:00:00Z"))).toMatchObject({
+      begins: "2026-07-01",
+      fiscalYearEnd: "2027-06-30",
+    });
+  });
 });
 
 describe.skipIf(!hasDatabase())("the single audit watch", () => {

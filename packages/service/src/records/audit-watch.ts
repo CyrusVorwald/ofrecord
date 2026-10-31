@@ -299,6 +299,25 @@ const yearsOf = (ctx: OperationContext, p: PartyPayload, objectId: string) =>
   );
 
 /**
+ * The fiscal year the watch starts for a subrecipient whose latest year on record ended on `ended`:
+ * the latest year after it, 12 months on as often as has passed, whose end was a day or more before
+ * `now`: its end, and the first and last days it covers; null while none has. A pure rule, so the demo checks
+ * its data against it (quality api T:T-10).
+ */
+export function auditYearToStart(ended: Date, now: Date) {
+  const endOf = (years: number) => addCalendar(ended, 12 * years, 0, true);
+  let years = 0;
+  while (now.getTime() >= endOf(years + 1).getTime() + DAY_MS) years += 1;
+  if (!years) return null;
+  const end = endOf(years);
+  return {
+    end,
+    begins: new Date(endOf(years - 1).getTime() + DAY_MS).toISOString().slice(0, 10),
+    fiscalYearEnd: end.toISOString().slice(0, 10),
+  };
+}
+
+/**
  * Starts the subrecipient's latest fiscal year that has ended, its latest year's end plus 12 months
  * as often as has passed, never an older one, as the System on its own channel, since a timer starts
  * it, not the FAC; under a lock on the year, so two runs start it once, and never where a Record of
@@ -320,16 +339,12 @@ async function startNextYear(
   const [latest] = watch ? await yearsOf(ctx, p, watch.object_id) : [];
   const ended = parseDay(latest?.fiscal_year_end);
   if (!(watch && latest && ended)) return;
-  const endOf = (years: number) => addCalendar(ended, 12 * years, 0, true);
-  let years = 0;
-  while (ctx.now.getTime() >= endOf(years + 1).getTime() + DAY_MS) years += 1;
-  if (!years) return;
-  const end = endOf(years);
-  const fiscalYearEnd = end.toISOString().slice(0, 10);
+  const year = auditYearToStart(ended, ctx.now);
+  if (!year) return;
+  const { end, fiscalYearEnd, begins } = year;
   await lockTx(ctx.tx, "audit-year", `${p.project_id}:${p.party_id}:${fiscalYearEnd}`);
   const held = await yearsOf(ctx, p, watch.object_id);
   if (held.some((y) => y.fiscal_year_end === fiscalYearEnd)) return;
-  const begins = new Date(endOf(years - 1).getTime() + DAY_MS).toISOString().slice(0, 10);
   const subaward = await subawardOf(ctx.tx, p.project_id);
   const subawards = await rows<{ listings: string | null }>(
     ctx.tx,
