@@ -1449,11 +1449,12 @@ const raisedPrefixes = [
 ];
 
 /**
- * A notice's subject: its own, or, threaded under `root`, a reply to the root's, which a root still
- * to be sent takes from this notice's own, since both name the same item.
+ * A notice's subject: its own, or, threaded under `root`, a reply to the root's, whose own subject
+ * it takes, never the reply's: a Member's ask says what it asks ("Approve: …") where a decision
+ * does not, and a client threads by the subject as well as by In-Reply-To.
  */
-const replySubject = (root: { subject: string | null } | undefined, own: string) =>
-  root ? `Re: ${root.subject ?? own}` : own;
+const replySubject = (root: { subject: string } | undefined, own: string) =>
+  root ? `Re: ${root.subject.replace(/^(Re: )+/, "")}` : own;
 
 /**
  * The first notice of the thread a Member's notice belongs to, which it replies to (wave 7;
@@ -1461,16 +1462,53 @@ const replySubject = (root: { subject: string | null } | undefined, own: string)
  * ask's own notices (its reminders, its Return, its new link) thread with the ask's first email; a
  * comment, a decision, an acknowledgement OfRecord raised, and every other notice about the case
  * thread with the first email the recipient had about the case. None for the first, which keeps its
- * own subject. First is by when each notice was made, not by when the worker sent it: an earlier
- * one emailed, or due now with its send still to run, is the root, so two notices sent at once, as
- * a backlog or the worker's parallel slots send them, thread the same way whichever sends first.
- * A root still to be sent has no subject yet: the reply takes its own, which names the same item.
+ * own subject.
+ *
+ * The first is the earliest made before this one that was emailed or is due to be: made, by the id,
+ * a UUIDv7 drawn as the notice is recorded (`created_at` can be moved past an inbox mark), so two
+ * sent at once by the worker's parallel slots or a backlog thread the same way whichever sends
+ * first. One due but not yet sent is staged first, in this transaction, as its own job would stage
+ * it, so the reply answers an email that goes, with its subject; one dropped meanwhile, read or
+ * turned off, hands its place to the next. Failing any, it is the earliest already emailed, made
+ * after this one, as a decision sent while this comment's wait ran.
  */
 async function threadRoot(
   ctx: OperationContext,
   notice: NoticeRow,
-): Promise<{ id: string; subject: string | null } | undefined> {
+): Promise<{ id: string; subject: string } | undefined> {
   if (!notice.case_id || notice.kind === "digest") return undefined;
+  const thread = await threadOf(ctx, notice);
+  const passed: string[] = [];
+  for (;;) {
+    const first = await one<{ id: string; subject: string | null }>(
+      ctx.tx,
+      sql`SELECT n.id, n.subject FROM notifications n ${thread.join}
+           WHERE ${thread.where} AND n.id < ${notice.id} AND NOT (n.id = ANY(${uuidArray(passed)}))
+             AND (n.subject IS NOT NULL OR (n.sent_at IS NULL AND n.dropped_at IS NULL
+               AND n.send_after <= ${ctx.now} AND EXISTS (SELECT 1 FROM jobs j
+                 WHERE j.key = 'notification:' || n.id::text AND j.completed_at IS NULL)))
+           ORDER BY n.id LIMIT 1`,
+    );
+    if (!first) break;
+    if (first.subject !== null) return { id: first.id, subject: first.subject };
+    await prepareNotice(ctx, first.id);
+    const staged = await one<{ subject: string | null }>(
+      ctx.tx,
+      sql`SELECT subject FROM notifications WHERE id = ${first.id}`,
+    );
+    if (staged?.subject) return { id: first.id, subject: staged.subject };
+    passed.push(first.id);
+  }
+  return one<{ id: string; subject: string }>(
+    ctx.tx,
+    sql`SELECT n.id, n.subject FROM notifications n ${thread.join}
+         WHERE ${thread.where} AND n.id <> ${notice.id} AND n.subject IS NOT NULL
+         ORDER BY n.id LIMIT 1`,
+  );
+}
+
+/** Which notices share `notice`'s thread: its recipient's of the same ask, else of the same case. */
+async function threadOf(ctx: OperationContext, notice: NoticeRow) {
   const ask = notice.assignment_id
     ? await one<{ case_requirement_id: string; requirement_id: string }>(
         ctx.tx,
@@ -1478,24 +1516,15 @@ async function threadRoot(
               JOIN case_requirements cr ON cr.id = a.case_requirement_id WHERE a.id = ${notice.assignment_id}`,
       )
     : undefined;
-  const ownAsk = ask && !raisedPrefixes.some((p) => ask.requirement_id.startsWith(p));
-  // Emailed, or due now with its send job still to run; and made before this notice.
-  const emailedBefore = sql`(n.subject IS NOT NULL OR (n.sent_at IS NULL AND n.dropped_at IS NULL
-      AND n.send_after <= ${ctx.now} AND EXISTS (SELECT 1 FROM jobs j
-        WHERE j.key = 'notification:' || n.id::text AND j.completed_at IS NULL)))
-    AND (n.created_at, n.id) < (SELECT created_at, id FROM notifications WHERE id = ${notice.id})`;
-  return one<{ id: string; subject: string | null }>(
-    ctx.tx,
-    ownAsk
-      ? sql`SELECT n.id, n.subject FROM notifications n JOIN assignments a ON a.id = n.assignment_id
-             WHERE n.actor_id = ${notice.actor_id} AND a.case_requirement_id = ${ask.case_requirement_id}
-               AND ${emailedBefore}
-             ORDER BY n.created_at, n.id LIMIT 1`
-      : sql`SELECT n.id, n.subject FROM notifications n
-             WHERE n.actor_id = ${notice.actor_id} AND n.case_id = ${notice.case_id}
-               AND ${emailedBefore}
-             ORDER BY n.created_at, n.id LIMIT 1`,
-  );
+  return ask && !raisedPrefixes.some((p) => ask.requirement_id.startsWith(p))
+    ? {
+        join: sql`JOIN assignments a ON a.id = n.assignment_id`,
+        where: sql`n.actor_id = ${notice.actor_id} AND a.case_requirement_id = ${ask.case_requirement_id}`,
+      }
+    : {
+        join: sql``,
+        where: sql`n.actor_id = ${notice.actor_id} AND n.case_id = ${notice.case_id}`,
+      };
 }
 
 /** The link an Assignment's notice carries, minted for its recipient as the notice is sent. */
