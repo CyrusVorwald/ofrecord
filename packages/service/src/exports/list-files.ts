@@ -12,6 +12,7 @@ import type { z } from "zod";
 import { heldValues } from "../cases/list-columns.ts";
 import { caseListWhere, readCaseList, stateNames } from "../cases/reads.ts";
 import { readAllCases } from "../permissions.ts";
+import { archivedAt } from "../records/display-name.ts";
 import { readRecordList } from "../records/index.ts";
 import { valueTexter } from "../records/values.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -303,12 +304,20 @@ async function caseValues(
   return out;
 }
 
-/** The object's live Attributes, which a records list's columns may name. */
-async function objectColumns(ctx: OperationContext, objectId: string): Promise<Column[]> {
+/**
+ * The object's Attributes live at the list's instant, by their archive periods (re-check minor 1),
+ * or now, which a records list's columns may name.
+ */
+async function objectColumns(
+  ctx: OperationContext,
+  objectId: string,
+  asOf: Date | null,
+): Promise<Column[]> {
+  const live = asOf ? sql`${archivedAt(sql`attributes`, asOf)} IS NULL` : sql`archived_at IS NULL`;
   return rows<Column>(
     ctx.tx,
     sql`SELECT id::text AS id, slug, name, type, is_multi_value, config FROM attributes
-         WHERE object_id = ${objectId} AND archived_at IS NULL`,
+         WHERE object_id = ${objectId} AND ${live}`,
   );
 }
 
@@ -340,7 +349,10 @@ export async function* recordListCsv(
   },
   file: Written,
 ): AsyncGenerator<string> {
-  const columns = columnsIn(options.columns, await objectColumns(ctx, input.object_id));
+  const columns = columnsIn(
+    options.columns,
+    await objectColumns(ctx, input.object_id, input.as_of ?? null),
+  );
   file.columns = columns.map((a) => a.id);
   const projects = new Set<string>();
   yield csvHead(recordFileColumns(columns, unnamed));

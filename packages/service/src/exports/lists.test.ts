@@ -572,6 +572,48 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     expect(job.rows[0]?.problems).toEqual([]);
   });
 
+  it("export-records as of an instant inside an archive leaves the archived column out (re-check minor 1)", async () => {
+    const crate = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Crate",
+      plural_name: "Crates",
+      slug: "crate-as-of",
+    });
+    const made = async (name: string, slug: string) =>
+      h.run<{ id: string }>("create-attribute", "admin", {
+        object_id: crate.id,
+        name,
+        slug,
+        type: "text",
+      });
+    await made("Label", "label");
+    const code = await made("Code", "code");
+    await h.run("create-record", "admin", {
+      object_id: crate.id,
+      values: { label: "Blue", code: "C-1" },
+    });
+    h.clock.advance(60_000);
+    await h.run("archive-attribute", "admin", { attribute_id: code.id });
+    h.clock.advance(60_000);
+    const inside = h.clock.now();
+    h.clock.advance(60_000);
+    await h.run("restore-attribute", "admin", { attribute_id: code.id });
+    h.clock.advance(60_000);
+    const header = async (asOf?: Date) =>
+      cells(
+        fileFrom(
+          await h.run<Answer>("export-records", "admin", {
+            object_id: crate.id,
+            project_id: h.organization.projectId,
+            columns: [`attribute:${code.id}`],
+            ...(asOf ? { as_of: asOf.toISOString() } : {}),
+          }),
+        ).csv,
+      )[0];
+    expect(await header(inside)).not.toContain("Code");
+    expect(await header()).toContain("Code");
+  });
+
   it("builds a longer list in the background as its requester, one at a time, and lets only them download it", async () => {
     const big = await seats(LIST_EXPORT_SYNC_ROWS + 1);
     const asked = await h.run<Answer>("export-records", "admin", {

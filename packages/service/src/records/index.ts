@@ -172,11 +172,13 @@ const linkOf = (links: Map<string, string>, id: string | null) => {
 async function attributesByObject(
   ctx: OperationContext,
   records: readonly { object_id: string }[],
+  /** Read as each was archived at this instant, by its archive periods (re-check minor 1). */
+  at: Date | null = null,
 ) {
   const byObject = new Map<string, AttributeDef[]>();
   for (const { object_id } of records)
     if (!byObject.has(object_id))
-      byObject.set(object_id, await attributesOfObject(ctx.tx, object_id));
+      byObject.set(object_id, await attributesOfObject(ctx.tx, object_id, at));
   return byObject;
 }
 
@@ -186,7 +188,7 @@ async function attributesByObject(
  * one text context.
  */
 const withValues = async (ctx: OperationContext, records: RecordColumns[], at: Date | null) => {
-  const byObject = await attributesByObject(ctx, records);
+  const byObject = await attributesByObject(ctx, records, at);
   const read = records.map((r) => ({ ...r, attributes: byObject.get(r.object_id) ?? [] }));
   const values = await readRecordValues(ctx.tx, read, at);
   const textOf = await valueTexter(

@@ -16,6 +16,7 @@ ALTER TABLE "attribute_archive_periods" ADD CONSTRAINT "attribute_archive_period
 ALTER TABLE "attribute_archive_periods" ADD CONSTRAINT "attribute_archive_periods_project_fk" FOREIGN KEY ("organization_id","project_id") REFERENCES "public"."projects"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "attribute_archive_periods" ADD CONSTRAINT "attribute_archive_periods_attribute_id_fk" FOREIGN KEY ("organization_id","attribute_id") REFERENCES "public"."attributes"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "attribute_archive_periods_attribute_id_archived_from_idx" ON "attribute_archive_periods" USING btree ("attribute_id","archived_from");--> statement-breakpoint
+CREATE UNIQUE INDEX "attribute_archive_periods_attribute_id_unique" ON "attribute_archive_periods" USING btree ("attribute_id") WHERE "attribute_archive_periods"."archived_until" is null;--> statement-breakpoint
 -- Row security and grants for the archive periods (grants.ts, attribute_archive_periods).
 ALTER TABLE "attribute_archive_periods" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attribute_archive_periods" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
