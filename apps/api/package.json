@@ -10,6 +10,7 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "openapi:write": "node src/openapi-write.ts",
+    "e2e:database": "node --env-file-if-exists=../../.env src/e2e-database.ts",
     "create-organization": "node src/create-organization.ts",
     "seed": "node --env-file-if-exists=../../.env src/seed.ts",
     "demo": "node --env-file-if-exists=../../.env src/demo.ts",
