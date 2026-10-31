@@ -78,24 +78,38 @@ export interface EmailPort {
 
 /**
  * The local and test adapters' simulated failures: mail to any address at these domains (RFC 2606's
- * reserved `.test`) is refused with that failure and never sent, so a person, a test, or the demo
- * can watch a failure raised (docs/deployment-profiles.md, Email).
+ * reserved `.test`) fails as named, so a person, a test, or the demo can watch a failure raised
+ * (docs/deployment-profiles.md, Email). Each is told when SES tells its own: `refused.ofrecord.test`
+ * at send, as SES refuses a message it rejects (`MessageRejected`, this message's and not the
+ * address's); the rest later, as SES's mailbox simulator reports a bounce, a complaint, or a
+ * suppressed address through SNS after it took the message.
  */
-const simulatedFailureDomains: Record<string, { failure: DeliveryFailure; permanent: boolean }> = {
-  "bounce.ofrecord.test": { failure: "bounced", permanent: true },
-  "mailboxfull.ofrecord.test": { failure: "bounced", permanent: false },
-  "blocked.ofrecord.test": { failure: "blocked", permanent: true },
-  "complaint.ofrecord.test": { failure: "complained", permanent: true },
+const simulatedFailureDomains: Record<
+  string,
+  { failure: DeliveryFailure; permanent: boolean; atSend: boolean }
+> = {
+  "bounce.ofrecord.test": { failure: "bounced", permanent: true, atSend: false },
+  "mailboxfull.ofrecord.test": { failure: "bounced", permanent: false, atSend: false },
+  "blocked.ofrecord.test": { failure: "blocked", permanent: true, atSend: false },
+  "complaint.ofrecord.test": { failure: "complained", permanent: true, atSend: false },
+  "refused.ofrecord.test": { failure: "blocked", permanent: false, atSend: true },
 };
 
-/** The failure a simulated domain answers for `message`'s first recipient, if any. */
-export function simulatedFailure(message: OutboundEmail): SendResult | undefined {
+/** A simulated failure, in the provider's words, and whether it is told at send or reported later. */
+interface SimulatedFailure {
+  failure: DeliveryFailure;
+  permanent: boolean;
+  said: string;
+  atSend: boolean;
+}
+
+/** The failure a simulated domain names for `message`'s first recipient, if any. */
+export function simulatedFailure(message: OutboundEmail): SimulatedFailure | undefined {
   const domain = message.to[0]?.address.split("@").pop()?.toLowerCase() ?? "";
   const simulated = simulatedFailureDomains[domain];
   return simulated
     ? {
-        refused: simulated.failure,
-        permanent: simulated.permanent,
+        ...simulated,
         said: `Simulated: ${domain} is ${simulated.permanent ? "" : "for now "}${simulated.failure}.`,
       }
     : undefined;

@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { isPortError } from "@ofrecord/ports";
 import { emailContract, requireService } from "@ofrecord/ports/testing";
 import { describe, expect, it } from "vitest";
@@ -6,27 +6,67 @@ import { mailpitEmail } from "./mailpit.ts";
 
 const url = requireService("MAILPIT_URL");
 
-// Mailpit takes every message, refuses a simulated failure's domain, and posts no reports.
-emailContract("mailpit", () => {
-  let n = 0;
-  const fake = (async () => Response.json({ ID: `mp-${++n}` })) as typeof fetch;
-  return {
-    port: mailpitEmail({
-      url: "http://mail.test",
-      from: { address: "no-reply@ofrecord.local" },
-      fetch: fake,
-    }),
-    refused: {
-      message: {
-        to: [{ address: "rowan@bounce.ofrecord.test" }],
-        subject: "s",
-        text: "t",
-        html: "<p>h</p>",
-      },
-      failure: "bounced",
+const SECRET = "test-mail-report-signing";
+const HOOK = "http://api.test/hooks/email";
+const reports = { to: HOOK, secret: SECRET };
+
+/** A report as the adapter posts it to the API's hook, signed with `secret`. */
+const reportRequest = (body: string, secret = SECRET) =>
+  new Request(HOOK, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-ofrecord-signature": `v1=${createHmac("sha256", secret).update(body).digest("hex")}`,
     },
-  };
-});
+    body,
+  });
+
+const reportBody = (input: { providerMessageId: string; reference: string; failure?: string }) =>
+  JSON.stringify({
+    ...input,
+    permanent: true,
+    said: "Simulated: bounce.ofrecord.test is bounced.",
+    at: "2026-10-31T12:00:00.000Z",
+  });
+
+// Mailpit takes every message; the stand-in refuses `refused.ofrecord.test` at send, as SES refuses
+// a message it rejects, and reports the other simulated failures later through the API's hook, as
+// SES reports its mailbox simulator's through SNS.
+emailContract(
+  "mailpit",
+  () => {
+    let n = 0;
+    const fake = (async () => Response.json({ ID: `mp-${++n}` })) as typeof fetch;
+    return {
+      port: mailpitEmail({
+        url: "http://mail.test",
+        from: { address: "no-reply@ofrecord.local" },
+        fetch: fake,
+        reports,
+      }),
+      refused: {
+        message: {
+          to: [{ address: "rowan@refused.ofrecord.test" }],
+          subject: "s",
+          text: "t",
+          html: "<p>h</p>",
+        },
+        failure: "blocked",
+      },
+      reports: {
+        genuine: (input) => reportRequest(reportBody(input)),
+        forged: (input) => {
+          const signed = reportRequest(reportBody(input));
+          return new Request(signed, { body: reportBody({ ...input, failure: "complained" }) });
+        },
+        malformed: () => reportRequest("not json"),
+        ignored: ({ providerMessageId, reference }) =>
+          reportRequest(JSON.stringify({ providerMessageId, reference, delivered: true })),
+      },
+    };
+  },
+  { reports: true },
+);
 
 describe("mailpit email", () => {
   it("posts the message to the send API and returns the id", async () => {
@@ -39,6 +79,7 @@ describe("mailpit email", () => {
       url: "http://mail.test/",
       from: { address: "no-reply@ofrecord.local", name: "OfRecord" },
       fetch: fake,
+      reports,
     });
     const result = await email.send({
       to: [{ address: "approver@example.com", name: "Ada" }],
@@ -70,6 +111,7 @@ describe("mailpit email", () => {
       url: "http://mail.test",
       from: { address: "no-reply@ofrecord.local", name: "OfRecord" },
       fetch: fake,
+      reports,
     }).send({
       to: [{ address: "dana@ferncliff.example" }],
       subject: "s",
@@ -87,18 +129,19 @@ describe("mailpit email", () => {
     });
   });
 
-  it("refuses mail to a simulated failure's domain without calling Mailpit", async () => {
-    let called = 0;
-    const fake = (async () => {
-      called++;
+  it("takes mail to a simulated failure's domain without calling Mailpit, and reports it later through the hook, but for the one refused at send", async () => {
+    const calls: Request[] = [];
+    const fake = (async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push(new Request(input, init));
       return Response.json({ ID: "never" });
     }) as typeof fetch;
     const email = mailpitEmail({
       url: "http://mail.test",
       from: { address: "no-reply@ofrecord.local" },
       fetch: fake,
+      reports: { ...reports, delayMs: 0 },
     });
-    const message = { subject: "s", text: "t", html: "<p>h</p>" };
+    const message = { subject: "s", text: "t", html: "<p>h</p>", reference: "o:n" };
     for (const [domain, failure, permanent] of [
       ["bounce.ofrecord.test", "bounced", true],
       // A soft bounce, a full mailbox, which may take the next message (P-D2).
@@ -106,10 +149,36 @@ describe("mailpit email", () => {
       ["Blocked.Ofrecord.Test", "blocked", true],
       ["complaint.ofrecord.test", "complained", true],
     ] as const) {
-      const result = await email.send({ ...message, to: [{ address: `rowan@${domain}` }] });
-      expect(result).toMatchObject({ refused: failure, permanent });
+      calls.length = 0;
+      const sent = await email.send({ ...message, to: [{ address: `rowan@${domain}` }] });
+      if (!("providerMessageId" in sent)) throw new Error(`${domain} was refused at send.`);
+      expect(sent.providerMessageId).toMatch(/^simulated-/);
+      await expect.poll(() => calls.length).toBe(1);
+      const [posted] = calls;
+      expect(posted?.url).toBe(HOOK);
+      expect(await email.deliveryReports?.read(posted as Request)).toEqual([
+        {
+          reference: "o:n",
+          providerMessageId: sent.providerMessageId,
+          failure,
+          permanent,
+          said: expect.any(String),
+          at: expect.any(Date),
+        },
+      ]);
     }
-    expect(called).toBe(0);
+    // SES's rejection at send refuses this message, not the address.
+    calls.length = 0;
+    expect(
+      await email.send({ ...message, to: [{ address: "rowan@refused.ofrecord.test" }] }),
+    ).toMatchObject({ refused: "blocked", permanent: false });
+    expect(calls).toEqual([]);
+    // A report signed with another secret is not the stand-in's.
+    await expect(
+      email.deliveryReports?.read(
+        reportRequest(reportBody({ providerMessageId: "m", reference: "o:n" }), "other"),
+      ),
+    ).rejects.toSatisfy((e) => isPortError(e, "unauthorized"));
   });
 
   it("refuses a failed send, an unreachable service, and an empty recipient list", async () => {
@@ -119,6 +188,7 @@ describe("mailpit email", () => {
       url: "http://mail.test",
       from: { address: "a@b" },
       fetch: failing,
+      reports,
     });
     const message = { to: [{ address: "x@y" }], subject: "s", text: "t", html: "h" };
     await expect(email.send(message)).rejects.toSatisfy((e) => isPortError(e, "provider_error"));
@@ -126,9 +196,12 @@ describe("mailpit email", () => {
       throw new TypeError("fetch failed");
     }) as typeof fetch;
     await expect(
-      mailpitEmail({ url: "http://mail.test", from: { address: "a@b" }, fetch: down }).send(
-        message,
-      ),
+      mailpitEmail({
+        url: "http://mail.test",
+        from: { address: "a@b" },
+        fetch: down,
+        reports,
+      }).send(message),
     ).rejects.toSatisfy((e) => isPortError(e, "provider_error"));
     await expect(email.send({ ...message, to: [] })).rejects.toSatisfy((e) =>
       isPortError(e, "provider_error"),
@@ -144,6 +217,7 @@ describe.skipIf(!url)("mailpit end to end", () => {
     const email = mailpitEmail({
       url: base,
       from: { address: "no-reply@ofrecord.local", name: "OfRecord" },
+      reports,
     });
     const messageId = `case-12.${randomBytes(6).toString("hex")}@ofrecord.local`;
     const sent = await email.send({
