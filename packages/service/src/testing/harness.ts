@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { createDb, type Db } from "@ofrecord/db";
 import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
 import type {
@@ -282,15 +281,6 @@ export const decideByLink = (
     outcome,
     ...body,
   });
-
-/** Runs a data migration of `packages/db/migrations` again as the owner, as a deploy would over rows already there. */
-export async function applyMigration(h: Harness, file: string): Promise<void> {
-  const text = await readFile(new URL(`../../../db/migrations/${file}`, import.meta.url), "utf8");
-  await h.db.transaction(async (tx) => {
-    for (const statement of text.split("--> statement-breakpoint"))
-      await tx.execute(sql.raw(statement));
-  });
-}
 
 /** Runs `query` as the owner with row-level security lifted from `tables`, to stage rows no operation writes. */
 export const asOwner = (h: Harness, tables: string[], query: SQL) =>

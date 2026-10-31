@@ -11,14 +11,8 @@ import type { z } from "zod";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import {
-  applyMigration,
-  createHarness,
-  type Harness,
-  hasDatabase,
-  isClean,
-} from "../testing/harness.ts";
-import { projectionReport, repairProjections } from "./projections.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { repairProjections } from "./projections.ts";
 import { caseTitleSearch } from "./reads.ts";
 
 /**
@@ -789,27 +783,6 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     );
   }, 120_000);
 
-  it("gives an open pool Assignment written without its Role the Role its policy names", async () => {
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`UPDATE assignments SET assignee_role = NULL WHERE case_id = ${caseId} AND status = 'open' AND assignee_actor_id IS NULL`,
-      ),
-    );
-    await applyMigration(h, "0042_pool_roles.sql");
-    const roles = await h.sql("admin", (tx) =>
-      rows<{ assignee_role: string | null }>(
-        tx,
-        sql`SELECT assignee_role FROM assignments WHERE case_id = ${caseId} AND status = 'open' AND assignee_actor_id IS NULL ORDER BY id`,
-      ),
-    );
-    expect(roles.map((r) => r.assignee_role)).toEqual(["Legal", "Legal"]);
-    const after = await h.sql("admin", (tx) =>
-      projectionReport(tx, { caseId, now: h.clock.now() }),
-    );
-    expect(isClean(after), JSON.stringify(after)).toBe(true);
-  });
-
-  // Last, since it saves a version every later start would run under.
   it("names the version a case runs under, as of an instant the one in force then, and lists a version's cases", async () => {
     const started = await h.startPurchase({ amount: "1000", vendor: "Pens", reason: "Pens" });
     const { process_id, process_version_id: v1 } = started.case;

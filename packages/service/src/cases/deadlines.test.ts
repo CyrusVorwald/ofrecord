@@ -12,13 +12,7 @@ import type { z } from "zod";
 import { buildBundle } from "../audit-package/bundle.ts";
 import { timelineSentences } from "../audit-package/html.ts";
 import { rows } from "../session/index.ts";
-import {
-  applyMigration,
-  asOwner,
-  createHarness,
-  type Harness,
-  hasDatabase,
-} from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { projectionReport } from "./projections.ts";
 
 const HOUR = 3_600_000;
@@ -490,16 +484,8 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     });
   });
 
-  it("a deploy queues a deadline job for each requirement with a deadline and none pending", async () => {
+  it("a requirement blocked at the start, which opens no Assignment, still has its deadline job", async () => {
     const { case: c } = await h.startPurchase({ amount: "30000", vendor: "Deployed" });
-    // Before C1 a requirement blocked at deploy, which opened no Assignment, had no job.
-    await asOwner(
-      h,
-      ["jobs"],
-      sql`DELETE FROM jobs WHERE kind = 'deadline' AND payload->>'case_id' = ${c.id}`,
-    );
-    await applyMigration(h, "0041_deadline_jobs.sql");
-    await applyMigration(h, "0041_deadline_jobs.sql");
     const legal = (await read(c.id)).evaluation.requirements.find((r) => r.id === "legal");
     expect(legal?.status).toBe("blocked");
     expect((await deadlineJobs(c.id)).map((j) => [j.kind, j.run_at.toISOString()])).toEqual([

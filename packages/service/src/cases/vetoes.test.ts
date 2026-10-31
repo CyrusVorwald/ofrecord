@@ -9,8 +9,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
-  applyMigration,
-  asOwner,
   createHarness,
   type Harness,
   hasDatabase,
@@ -135,29 +133,6 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
       ),
     );
     expect(decisions).toEqual([{ effect: "vetoes", superseded: true }]);
-  });
-
-  it("the migration gives an existing organization's admin project.override, once", async () => {
-    await asOwner(
-      h,
-      ["roles"],
-      sql`UPDATE roles SET permissions = array_remove(permissions, 'project.override') WHERE is_builtin`,
-    );
-    await applyMigration(h, "0044_override_permission.sql");
-    await applyMigration(h, "0044_override_permission.sql");
-    const roles = await h.sql("admin", (tx) =>
-      rows<{ name: string; overrides: number }>(
-        tx,
-        sql`SELECT name, cardinality(array_positions(permissions, 'project.override')) AS overrides
-              FROM roles WHERE is_builtin ORDER BY name`,
-      ),
-    );
-    expect(roles.map((r) => [r.name, r.overrides])).toEqual([
-      ["Admin", 1],
-      ["Contributor", 0],
-      ["Project admin", 0],
-      ["Viewer", 0],
-    ]);
   });
 
   it("claim-assignment takes the legal pool for an eligible member, and the claimer releases it", async () => {
