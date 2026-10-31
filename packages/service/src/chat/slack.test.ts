@@ -287,15 +287,27 @@ describeDb("approval cards in Slack", () => {
     const started = await h.purchaseToApproval({ vendor: "Closed before stored" });
     const kms = h.deps.ports.kms;
     const decrypt = kms.decrypt;
-    const waitingOn = (locktype: string) =>
-      h.sql("system", (tx) =>
-        rows<{ n: number }>(
-          tx,
-          sql`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype = ${locktype}`,
-        ),
-      );
-    const until = async (locktype: string) => {
-      while (!(await waitingOn(locktype))[0]?.n) await new Promise((r) => setTimeout(r, 20));
+    // Waits in this file's own database only, as the test cluster serves every run at once: one on
+    // this Organization's events lock (an advisory lock's key is its class and object ids), and
+    // one on another transaction.
+    const eventsKey = sql`hashtextextended(${`events:${h.organization.organizationId}`}, 0)`;
+    const waits = {
+      events: sql`l.locktype = 'advisory' AND l.objsubid = 1
+        AND l.classid::bigint = ((${eventsKey} >> 32) & 4294967295) AND l.objid::bigint = (${eventsKey} & 4294967295)`,
+      transaction: sql`l.locktype = 'transactionid'`,
+    };
+    const until = async (wait: keyof typeof waits) => {
+      for (;;) {
+        const [found] = await h.sql("system", (tx) =>
+          rows<{ n: number }>(
+            tx,
+            sql`SELECT count(*)::int AS n FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid
+                 WHERE NOT l.granted AND s.datname = current_database() AND ${waits[wait]}`,
+          ),
+        );
+        if (found?.n) return;
+        await new Promise((r) => setTimeout(r, 20));
+      }
     };
     let raced: Promise<unknown> | undefined;
     // The decision closes the Assignment and looks for live copies while the post's first
@@ -321,10 +333,10 @@ describeDb("approval cards in Slack", () => {
             .catch(failed);
         });
         const deciding = h.decide("approver", started.case.id, "approval", "Approve");
-        await until("advisory");
+        await until("events");
         raced = (async () => {
           try {
-            await until("transactionid");
+            await until("transaction");
           } finally {
             release();
           }
