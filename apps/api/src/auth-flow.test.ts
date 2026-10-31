@@ -161,6 +161,32 @@ describe("sign-in flow", async () => {
     ]);
   });
 
+  it("asks the identity provider to end the session it signed in, naming the ID token the session kept", async () => {
+    const { identity } = profile.ports;
+    vi.spyOn(service.sessions, "resolve").mockResolvedValueOnce({
+      id: "session-1",
+      session: {},
+      actor: {},
+    } as never);
+    vi.spyOn(service.sessions, "revoke").mockResolvedValueOnce({ idToken: "h.p.s" } as never);
+    const signOutUrl = vi
+      .spyOn(identity, "signOutUrl")
+      .mockResolvedValueOnce("https://idp.test/logout?id_token_hint=h.p.s");
+    const out = await app.request("/auth/sign-out", {
+      method: "POST",
+      headers: { cookie: "ofrecord_session=tok", origin: new URL(profile.publicUrl).origin },
+    });
+    expect(signOutUrl).toHaveBeenCalledWith({
+      postSignOutRedirectUri: `${new URL(profile.publicUrl).origin}/auth/signed-out`,
+      idTokenHint: "h.p.s",
+    });
+    expect([out.status, out.headers.get("location")]).toEqual([
+      303,
+      "https://idp.test/logout?id_token_hint=h.p.s",
+    ]);
+    vi.restoreAllMocks();
+  });
+
   it("keeps the bare names on a plain-HTTP development deployment, the sign-in cookie on path /", async () => {
     const begun = { url: "https://idp.test/auth", state: "s", nonce: "n", codeVerifier: "v" };
     vi.spyOn(profile.ports.identity, "beginSignIn").mockResolvedValueOnce(begun);

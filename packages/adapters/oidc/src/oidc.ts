@@ -1,10 +1,11 @@
 import type { Clock, IdentityClaims, IdentityPort, SignInStart } from "@ofrecord/ports";
-import { type IdentityErrorCode, PortError } from "@ofrecord/ports";
+import { heldToken, type IdentityErrorCode, PortError } from "@ofrecord/ports";
 import * as oauth from "oauth4webapi";
 
 /**
  * OpenID Connect relying party: authorization code flow with PKCE, confidential client, discovery
- * cached per process. Keycloak in development; the agency or customer identity provider in the
+ * held per process for an hour, then served while it is read again beside the call and while a
+ * read fails (RFC 5861, stale-while-revalidate and stale-if-error). Keycloak in development; the agency or customer identity provider in the
  * boundary profiles (ADR 0006). Signature and claim validation are the library's (ADR 0007).
  */
 export interface OidcOptions {
@@ -146,32 +147,33 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
     [oauth.clockSkew]: Math.round((options.clock.now().getTime() - Date.now()) / 1000),
   });
 
-  let cached: { server: oauth.AuthorizationServer; at: number } | undefined;
-  let pending: Promise<oauth.AuthorizationServer> | undefined;
   const jwks: oauth.JWKSCacheInput = {};
-  function server(): Promise<oauth.AuthorizationServer> {
-    const now = options.clock.now().getTime();
-    if (cached && now - cached.at < DISCOVERY_TTL_MS) return Promise.resolve(cached.server);
-    // Concurrent first calls share one discovery request; a failure is not cached.
-    pending ??= (async () => {
-      try {
-        const response = await oauth.discoveryRequest(issuer, http);
-        const found = await oauth.processDiscoveryResponse(issuer, response);
-        if (!found.authorization_endpoint || !found.token_endpoint) {
-          throw new PortError("unavailable", messages.unavailable);
-        }
-        cached = { server: found, at: options.clock.now().getTime() };
-        return found;
-      } catch (error) {
-        throw error instanceof PortError
-          ? error
-          : new PortError("unavailable", messages.unavailable, { cause: error });
-      } finally {
-        pending = undefined;
+  /** Reads the provider's discovery document; any failure is `unavailable`. */
+  async function discover(): Promise<oauth.AuthorizationServer> {
+    try {
+      const response = await oauth.discoveryRequest(issuer, http);
+      const found = await oauth.processDiscoveryResponse(issuer, response);
+      if (!found.authorization_endpoint || !found.token_endpoint) {
+        throw new PortError("unavailable", messages.unavailable);
       }
-    })();
-    return pending;
+      return found;
+    } catch (error) {
+      throw error instanceof PortError
+        ? error
+        : new PortError("unavailable", messages.unavailable, { cause: error });
+    }
   }
+  // A discovery document is held as a token is: fresh for an hour, then served for ever while it is
+  // read again beside the call, one read at a time, a failed read paused before the next. Only a
+  // process that never read one waits for discovery, and fails when it fails.
+  const discovery = heldToken(
+    async () => ({
+      value: await discover(),
+      expiresAt: options.clock.now().getTime() + DISCOVERY_TTL_MS,
+    }),
+    { advisoryMs: 0, mandatoryMs: Number.NEGATIVE_INFINITY, clock: options.clock },
+  );
+  const server = () => discovery.get();
 
   return {
     async beginSignIn({ redirectUri, loginHint, prompt }): Promise<SignInStart> {
@@ -231,12 +233,13 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
       }
     },
 
-    async signOutUrl({ postSignOutRedirectUri }) {
+    async signOutUrl({ postSignOutRedirectUri, idTokenHint }) {
       const as = await server();
       if (!as.end_session_endpoint) return null;
       const url = new URL(as.end_session_endpoint);
       url.searchParams.set("client_id", options.clientId);
       url.searchParams.set("post_logout_redirect_uri", postSignOutRedirectUri);
+      if (idTokenHint) url.searchParams.set("id_token_hint", idTokenHint);
       return url.toString();
     },
   };

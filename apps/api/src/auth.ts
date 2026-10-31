@@ -370,13 +370,11 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     try {
       provider = await deps.ports.identity.signOutUrl({
         postSignOutRedirectUri: `${new URL(deps.publicUrl).origin}${SIGNED_OUT}`,
+        ...(idToken ? { idTokenHint: idToken } : {}),
       });
     } catch (error) {
       if (!isPortError(error)) throw error;
     }
-    if (!provider) return c.redirect(SIGNED_OUT, 303);
-    const url = new URL(provider);
-    if (idToken) url.searchParams.set("id_token_hint", idToken);
-    return c.redirect(url.toString(), 303);
+    return c.redirect(provider ?? SIGNED_OUT, 303);
   });
 }
