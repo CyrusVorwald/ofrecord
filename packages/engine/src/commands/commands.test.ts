@@ -7,7 +7,7 @@ import {
   type RuleTable,
 } from "@ofrecord/schemas";
 import { EVIDENCE_PER_CASE_MAX } from "@ofrecord/schemas/limits";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { normalize, normalizeRequirement } from "../definition.ts";
 import { definitionSentences } from "../definition-sentences.ts";
 import { consequence, difference } from "../difference.ts";
@@ -72,18 +72,6 @@ function refused(state: CaseState, input: CommandInput, actor: Actor, when = now
   drawn.add(`${command}:${r.refusal.code}`);
   return r.refusal;
 }
-/**
- * The pairs drawn here are exactly `engineProvenRefusals`, which the service's registry coverage
- * counts as answered (quality T:T1-d1, part 2): a pair listed and no longer drawn fails here, and a
- * pair newly drawn is added there.
- */
-afterAll(({}, suite) => {
-  // Only a whole run of this file draws every pair; a filtered one checks nothing.
-  const tasks = (t: { tasks?: unknown[]; mode?: string }): { mode?: string }[] =>
-    t.tasks ? (t.tasks as { tasks?: unknown[]; mode?: string }[]).flatMap(tasks) : [t];
-  if (tasks(suite).some((t) => t.mode !== "run")) return;
-  expect([...drawn].sort()).toEqual([...engineProvenRefusals].sort());
-});
 const status = (r: { after: { requirements: { id: string; status: string }[] } }, rid: string) =>
   r.after.requirements.find((x) => x.id === rid)?.status;
 
@@ -3865,4 +3853,14 @@ describe("a task an operation completes (wave 7)", () => {
       ),
     ).toEqual(refusals.completedByOperation(task.name));
   });
+});
+
+/**
+ * Last, after every fixture above has run (a file's tests run in order): the pairs drawn here are
+ * exactly `engineProvenRefusals`, which the service's registry coverage counts as answered (quality
+ * T:T1-d1, part 2). A pair listed and no longer drawn fails here, and a pair newly drawn is added
+ * there.
+ */
+it("draws from each command exactly the refusals the engine is said to prove", () => {
+  expect([...drawn].sort()).toEqual([...engineProvenRefusals].sort());
 });
