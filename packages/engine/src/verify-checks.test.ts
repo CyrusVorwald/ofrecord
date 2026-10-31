@@ -4,7 +4,7 @@ import { check, checkReferences, environment, withChecks } from "./fixtures/chec
 import { purchaseRequest, references, withRequirement } from "./fixtures/purchase-request.ts";
 import type { CheckEnvironment, References } from "./state.ts";
 import { verify, verifyRequirement } from "./verify.ts";
-import { unavailableSentence } from "./verify-checks.ts";
+import { modelInUse, unavailableSentence } from "./verify-checks.ts";
 
 const ofCode = (list: Finding[], code: string) =>
   list.filter((f) => f.code === code).map(({ code: _code, ...rest }) => rest);
@@ -630,6 +630,14 @@ describe("verify, on a definition's checks", () => {
       "Purchase request refers to gone, which does not exist.",
       "Purchase request refers to missing, which does not exist.",
     ]);
+  });
+
+  it("runs Checks on the model only while the ceiling is above off", () => {
+    const model = environment().model;
+    expect(modelInUse("advise", model)).toBe(model);
+    expect(modelInUse("off", model)).toBeNull();
+    expect(modelInUse("decide", null)).toBeNull();
+    expect(modelInUse("decide", undefined)).toBeNull();
   });
 
   it("defaults to no adapter and a ceiling of off, so every check is unavailable", () => {
