@@ -568,6 +568,45 @@ describe("the Slack adapter", () => {
     await expect(chat.update(at, card)).rejects.toSatisfy((e) => isPortError(e, "access_revoked"));
   });
 
+  it("keys an org-wide install by its Enterprise organization, and refuses an answer without a conversation or an ID token that reads", async () => {
+    const chat = port({ ...fake.host, api: `${origin}/scripted/` });
+    const oauth = chat.oauth;
+    if (!oauth) throw new Error("no OAuth");
+    script = [
+      Response.json({
+        ok: true,
+        access_token: "xoxb-e",
+        token_type: "bot",
+        scope: "chat:write,im:write",
+        is_enterprise_install: true,
+        team: null,
+        enterprise: { id: "E0GRID01", name: "Acme Grid" },
+      }),
+    ];
+    expect(await oauth.install({ code: "c", redirectUri: `${origin}/i` })).toEqual({
+      tenantId: "E0GRID01",
+      enterpriseId: "E0GRID01",
+      name: "Acme Grid",
+      scopes: ["chat:write", "im:write"],
+      token: "xoxb-e",
+    });
+    const card: ChatCard = { summary: "s", title: "t", blocks: [], actions: [] };
+    script = [Response.json({ ok: true, channel: {} })];
+    await expect(
+      chat.post({ user: { tenantId: "T1", userId: "U1" }, access: { token: "xoxb-1" } }, card),
+    ).rejects.toSatisfy(
+      (e) =>
+        isPortError(e, "provider_error") &&
+        (e as Error).message === "Slack opened no conversation.",
+    );
+    for (const answered of [{ ok: true }, { ok: true, id_token: "a.not-json.c" }]) {
+      script = [Response.json(answered)];
+      await expect(
+        oauth.signIn({ code: "c", redirectUri: `${origin}/c`, nonce: "n" }),
+      ).rejects.toSatisfy((e) => isPortError(e, "provider_error"));
+    }
+  });
+
   it("stands in for Slack's consent pages, saying so, and returns a cancel as Slack does, with an error for a code", async () => {
     const redirectUri = `${origin}/installed`;
     const query = `redirect_uri=${encodeURIComponent(redirectUri)}&state=s`;
