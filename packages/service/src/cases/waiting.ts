@@ -1,10 +1,4 @@
-import {
-  codeHoldWords,
-  joinNames,
-  pendingOf,
-  waitingOnPhrase,
-  waitingOnShort,
-} from "@ofrecord/engine";
+import { codeHoldWords, pendingOf, waitingOnPhrase, waitingOnShort } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { causeSentence, type StoredCause } from "./no-one.ts";
@@ -45,7 +39,7 @@ export function waitingWords(
   const actorIds = held ? [...held.setters].sort(byCodeUnit) : asked;
   const waiting = {
     actorIds,
-    role: !noOne && q.roles.length ? joinNames([...q.roles].sort(byCodeUnit), "or") : null,
+    roles: noOne ? [] : q.roles,
     poolAsksReader: !noOne && q.waiting_on_you,
     reader: env.reader,
     actors: env.actors,

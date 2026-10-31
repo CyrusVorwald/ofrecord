@@ -17,7 +17,7 @@ import { fileTarget } from "../index.ts";
 import { storedStatus } from "../projections.ts";
 import { refusals } from "../refusals.ts";
 import type { Actor, CaseState, Change } from "../state.ts";
-import { explanationWithDue } from "./explain.ts";
+import { explanationWithDue, waitingOnPhrase, waitingOnShort } from "./explain.ts";
 import { asks, evaluate } from "./index.ts";
 import { policiesInForce } from "./policies.ts";
 
@@ -1414,6 +1414,17 @@ describe("evaluate", () => {
     expect(reminds(actors.sam)).toEqual([]);
     // Never on a requirement that is done.
     expect(reminds(actors.kim).map(([id]) => id)).not.toContain("documents");
+  });
+
+  it("says a pool of several roles once, in code-unit order, whatever order the roles came in", () => {
+    const waiting = {
+      actorIds: [],
+      roles: ["Finance", "Approver"],
+      poolAsksReader: false,
+      actors: {},
+    };
+    expect(waitingOnPhrase(waiting)).toBe("waiting on anyone with the Approver or Finance role");
+    expect(waitingOnShort(waiting)).toBe("Approver or Finance role");
   });
 
   it("lists the actions an Actor may take", () => {
