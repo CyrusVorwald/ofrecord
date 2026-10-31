@@ -410,6 +410,12 @@ const foldNames = (names: string[]): string[] =>
     ? [...names.slice(0, NAMED_DECIDERS - 1), count(names.length - NAMED_DECIDERS + 1, "other")]
     : names;
 
+/** The Role a step asks by, while it asks no one beside the Role's holders; null otherwise. */
+const poolRole = (a: RequirementAnalysis): string | null =>
+  "role" in a.spec.assignment && !a.reassignment && !a.escalated && !a.fallback
+    ? a.spec.assignment.role
+    : null;
+
 /**
  * The rule a Requirement is decided by and who may still decide it, said above the conditions where
  * the decision is made, as GitHub's merge box states "At least 1 approving review is required":
@@ -438,14 +444,18 @@ export function whoDecides(
   if (open.length === 0 || open.length < pending) return null;
   const name = (id: string) => actorName(state.names.actors, id, reader);
   const names = foldNames(open.map(name));
+  // Where the step asks a Role, and no reassignment, escalation, or fallback asks anyone else, the
+  // rule names it, so who decides reads as the pool it is (CP-3): "…, with the Approver role, …".
+  const role = poolRole(a);
+  const who = (list: string) => (role ? `${list}, with the ${role} role,` : list);
   const rule =
     pending === 1
       ? open.length === 1
-        ? `${capitalize(names[0] as string)} can decide.`
-        : `Any one of ${joinNames(names, "or")} can decide.`
+        ? `${capitalize(who(names[0] as string))} can decide.`
+        : `Any one of ${who(joinNames(names, "or"))} can decide.`
       : pending < open.length
-        ? `${pending} of ${joinNames(names)} must decide.`
-        : `Each of ${joinNames(names)} must decide.`;
+        ? `${pending} of ${who(joinNames(names))} must decide.`
+        : `Each of ${who(joinNames(names))} must decide.`;
   const decided = first([...a.decisions.deciders]).map(name);
   const has = decided.length === 1 && decided[0] !== "you" ? "has" : "have";
   const done =
