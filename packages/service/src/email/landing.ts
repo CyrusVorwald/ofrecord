@@ -37,7 +37,7 @@ import { actorFor } from "../cases/actor.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
-import { type Opener, openAssignments, openEvidence } from "../cases/opens.ts";
+import { type Opener, recordAssignmentOpens, recordEvidenceOpen } from "../cases/opens.ts";
 import { dueOf } from "../cases/plain-due.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { type CaseHeading, caseFacts, keyFactsOf, readCaseHeading } from "../cases/summary.ts";
@@ -742,7 +742,7 @@ export async function emailEvidenceUrl(
            WHERE e.id = ${evidenceId} AND e.case_id = ${link.caseId} AND e.kind = 'document' ${own}`,
     );
     if (!bound) return null;
-    await openEvidence(ctx.tx, linkOpener(link, ctx.now), evidenceId);
+    await recordEvidenceOpen(ctx.tx, linkOpener(link, ctx.now), evidenceId);
     return (await signedFile(ctx, bound.file_id, bound.original_name))?.url ?? null;
   });
 }
@@ -764,6 +764,6 @@ const linkOpener = (link: ResolvedLink, now: Date): Opener => ({
  */
 export async function emailOpened(deps: ServiceDeps, link: ResolvedLink): Promise<void> {
   await readAs(deps, link, "email-opened", (ctx) =>
-    openAssignments(ctx.tx, linkOpener(link, ctx.now), link.assignmentId),
+    recordAssignmentOpens(ctx.tx, linkOpener(link, ctx.now), link.assignmentId),
   );
 }

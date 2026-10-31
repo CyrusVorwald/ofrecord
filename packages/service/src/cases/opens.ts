@@ -55,7 +55,11 @@ async function insertOpens(
  * work lists by (`inMyWork`), so a pool's Role and a delegation count as they do there; or, given
  * `assignmentId`, of that Assignment alone, which an emailed link names.
  */
-export async function openAssignments(tx: Tx, o: Opener, assignmentId?: string): Promise<number> {
+export async function recordAssignmentOpens(
+  tx: Tx,
+  o: Opener,
+  assignmentId?: string,
+): Promise<number> {
   const which = assignmentId ? sql`a.id = ${assignmentId}` : inMyWork(o.actorId, o.at);
   const found = await rows<{ id: string }>(
     tx,
@@ -74,7 +78,7 @@ export async function openAssignments(tx: Tx, o: Opener, assignmentId?: string):
  * The first open of a document Evidence item's Version on the Case; undefined when the Case has no
  * such item, so the caller answers not found.
  */
-export async function openEvidence(
+export async function recordEvidenceOpen(
   tx: Tx,
   o: Opener,
   evidenceId: string,
@@ -108,8 +112,9 @@ const recordCaseOpen = implement(contracts.recordCaseOpen, {
       channel: input.from ?? "web",
       at: ctx.now,
     };
-    if (input.evidence_id === undefined) return { recorded: await openAssignments(ctx.tx, opener) };
-    const recorded = await openEvidence(ctx.tx, opener, input.evidence_id);
+    if (input.evidence_id === undefined)
+      return { recorded: await recordAssignmentOpens(ctx.tx, opener) };
+    const recorded = await recordEvidenceOpen(ctx.tx, opener, input.evidence_id);
     if (recorded === undefined) throw notFound("That evidence item was not found.");
     return { recorded };
   },
