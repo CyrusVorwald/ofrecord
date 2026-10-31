@@ -158,24 +158,18 @@ export const NoTryAgainForARefusal: StoryObj = {
   },
 };
 
+/** The placeholder in `canvas`, once its height is checked to be `height`. */
+async function placeholderOf(canvas: HTMLElement, height: number) {
+  const box = canvas.querySelector<HTMLElement>("[aria-busy=true]");
+  if (!box) throw new Error("No placeholder");
+  await expect(Math.round(box.getBoundingClientRect().height)).toBe(height);
+  return box;
+}
+
 /**
  * A part still loading holds the box of what replaces it from the first instant, shows nothing for
  * 350 ms, then quiet static blocks that never pulse (interaction standard ST-5, review S5).
  */
-export const TwoLinePlaceholder: StoryObj = {
-  name: "A two-line list's placeholder",
-  render: () => (
-    <div style={{ width: 320 }}>
-      <Pending error={undefined} what="imports" lines={3} rows="two" />
-    </div>
-  ),
-  play: async ({ canvasElement }) => {
-    const box = canvasElement.querySelector<HTMLElement>("[aria-busy=true]");
-    if (!box) throw new Error("No placeholder");
-    await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 56);
-  },
-};
-
 export const Placeholder: StoryObj = {
   name: "A part's placeholder",
   render: () => (
@@ -184,10 +178,8 @@ export const Placeholder: StoryObj = {
     </div>
   ),
   play: async ({ canvasElement }) => {
-    const box = canvasElement.querySelector<HTMLElement>("[aria-busy=true]");
-    if (!box) throw new Error("No placeholder");
     // Three rows the size of the 44 px rows that replace them, held before anything shows.
-    await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 44);
+    const box = await placeholderOf(canvasElement, 3 * 44);
     const blocks = [...box.querySelectorAll<HTMLElement>("[data-slot=skeleton]")];
     await expect(blocks.map((b) => getComputedStyle(b).visibility)).toEqual([
       "hidden",
@@ -202,5 +194,18 @@ export const Placeholder: StoryObj = {
     ]);
     await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 44);
     await expect(blocks.flatMap((b) => b.getAnimations())).toEqual([]);
+  },
+};
+
+/** A two-line list's placeholder holds the 56 px rows that replace it (VS-1a). */
+export const TwoLinePlaceholder: StoryObj = {
+  name: "A two-line list's placeholder",
+  render: () => (
+    <div style={{ width: 320 }}>
+      <Pending error={undefined} what="imports" lines={3} rows="two" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await placeholderOf(canvasElement, 3 * 56);
   },
 };
