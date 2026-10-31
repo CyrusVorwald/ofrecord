@@ -14,7 +14,14 @@ import { createNotice } from "../notifications/index.ts";
 import { asSystem } from "../permissions.ts";
 import { afterRecordChange, afterRecordsChange } from "../records/index.ts";
 import { type RecordWrite, setManyValues } from "../records/many-values.ts";
-import { type AttributeDef, readRecordValues, setValues, withDefaults } from "../records/values.ts";
+import {
+  type AttributeDef,
+  checkNamed,
+  foreignRecordIssues,
+  readRecordValues,
+  setValues,
+  withDefaults,
+} from "../records/values.ts";
 import { inSavepoint } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -643,6 +650,156 @@ async function undoRecord(
   ]);
 }
 
+/** The Attributes of each Record whose values are still the import's, as `stillImported`, in one read. */
+async function stillImportedMany(
+  ctx: OperationContext,
+  job: JobRow,
+  recordIds: readonly string[],
+  attributeIds: readonly string[],
+) {
+  const touched = await asSystem(ctx.tx, ctx.session, (tx) =>
+    rows<{ record_id: string; attribute_id: string }>(
+      tx,
+      sql`SELECT DISTINCT record_id, attribute_id FROM attribute_values
+           WHERE record_id = ANY(${uuidArray([...recordIds])}) AND attribute_id = ANY(${uuidArray([...attributeIds])})
+             AND (active_from > ${job.applied_at}
+                  OR (active_from = ${job.applied_at} AND channel = 'import' AND active_until IS NOT NULL))`,
+    ),
+  );
+  const changed = new Set(touched.map((t) => `${t.record_id}:${t.attribute_id}`));
+  return (recordId: string, attributeId: string) => !changed.has(`${recordId}:${attributeId}`);
+}
+
+/**
+ * Why one old value can no longer go back, judged before anything is written (review R2-S1): a
+ * value its Attribute now refuses, one another Record now holds for a unique Attribute, or a
+ * reference to a Record gone from sight; nothing when it can.
+ */
+async function cannotGoBack(
+  ctx: OperationContext,
+  attributes: AttributeDef[],
+  recordId: string,
+  a: AttributeDef,
+  value: unknown,
+): Promise<string | undefined> {
+  const bySlug = new Map(attributes.map((x) => [x.slug, x]));
+  try {
+    withLenientContacts(() => checkNamed(bySlug, a.slug, value ?? null));
+  } catch (error) {
+    if (!isServiceError(error)) throw error;
+    return error.message;
+  }
+  if (a.is_unique && value !== null && value !== undefined) {
+    const held = await asSystem(ctx.tx, ctx.session, (tx) =>
+      one<{ id: string }>(
+        tx,
+        sql`SELECT id FROM attribute_values WHERE attribute_id = ${a.id} AND active_until IS NULL
+             AND record_id <> ${recordId} AND value = ${jsonb(value)} LIMIT 1`,
+      ),
+    );
+    if (held) return `Another record has this ${a.name}.`;
+  }
+  if (a.type === "record_reference") {
+    const [issue] = await foreignRecordIssues(ctx.tx, [a], { [a.slug]: value ?? null });
+    if (issue) return issue.message;
+  }
+  return undefined;
+}
+
+/**
+ * The values an Undo writes back (review R2-S1): each Record's values the import changed and that
+ * are still its own, each judged first; one someone changed since is kept, and one that can no
+ * longer go back is kept and named with why.
+ */
+async function undoWrites(
+  ctx: OperationContext,
+  job: JobRow,
+  attributes: AttributeDef[],
+  at: { before: Record<string, Record<string, unknown>>; kept: Kept },
+): Promise<RecordWrite[]> {
+  const recordIds = Object.keys(at.before).sort();
+  const ours = await stillImportedMany(
+    ctx,
+    job,
+    recordIds,
+    attributes.map((a) => a.id),
+  );
+  const current = await readRecordValues(
+    ctx.tx,
+    recordIds.map((id) => ({ id, attributes })),
+    null,
+  );
+  const writes: RecordWrite[] = [];
+  for (const [i, recordId] of recordIds.entries()) {
+    const before = at.before[recordId] ?? {};
+    const values: Record<string, unknown> = {};
+    for (const a of attributes.filter((x) => x.slug in before)) {
+      const why = ours(recordId, a.id)
+        ? await cannotGoBack(ctx, attributes, recordId, a, before[a.slug])
+        : null;
+      if (why === undefined) values[a.slug] = before[a.slug] ?? null;
+      else keep(at.kept, recordId, a, why);
+    }
+    if (Object.keys(values).length)
+      writes.push({ record_id: recordId, values, current: current[i] ?? {} });
+  }
+  return writes;
+}
+
+/** A value an Undo leaves as it is, counted, and named with why where it could not go back. */
+function keep(kept: Kept, recordId: string, a: AttributeDef, why: string | null) {
+  kept.values += 1;
+  if (why) kept.problems.push({ record_id: recordId, attribute: a.name, message: why });
+}
+
+/**
+ * Puts back every Record's values the import changed in a few statements whatever the count
+ * (review R2-S1, as the apply writes, R3-S1), so the values' trigger stamps each Record once. Should
+ * a write still be refused (another writer between the judging and the write), each Record goes
+ * back value by value instead.
+ */
+async function undoRecords(
+  ctx: OperationContext,
+  job: JobRow,
+  attributes: AttributeDef[],
+  at: { before: Record<string, Record<string, unknown>>; now: Date; kept: Kept },
+) {
+  const writes = await undoWrites(ctx, job, attributes, at);
+  if (!writes.length) return;
+  const scope = importScope(ctx, job, at.now);
+  let written: Awaited<ReturnType<typeof setManyValues>>;
+  try {
+    // A value stored before email and phone were checked goes back as it was (review S1).
+    written = await withLenientContacts(() =>
+      inSavepoint(ctx, (inner) => setManyValues(inner.tx, scope, attributes, writes)),
+    );
+  } catch (error) {
+    if (!isServiceError(error)) throw error;
+    for (const w of writes)
+      await undoRecord(ctx, job, attributes, {
+        recordId: w.record_id,
+        before: w.values as Record<string, unknown>,
+        now: at.now,
+        kept: at.kept,
+      });
+    return;
+  }
+  const changes = writes.flatMap((w, i) => {
+    const { changed, previous } = written[i] ?? { changed: [], previous: {} };
+    return changed.length ? [{ recordId: w.record_id, previous, changed }] : [];
+  });
+  await afterRecordsChange(ctx, changes);
+  ctx.emit(
+    changes.map((c) => ({
+      type: "record.updated" as const,
+      subjectId: c.recordId,
+      projectId: job.project_id,
+      payload: { record_id: c.recordId, object_id: job.object_id, attributes: c.changed },
+      at: at.now,
+    })),
+  );
+}
+
 /** An Undo of more than this many records is confirmed first (interaction standard FB-4). */
 const UNDO_CONFIRMS_OVER = 15;
 
@@ -691,13 +848,7 @@ export const undoImport = implement(contracts.undoImport, {
     refuseUnconfirmed(input.confirm, created.length, Object.keys(outcome.before).length);
     const archived = await undoCreated(ctx, job, created, now);
     const kept: Kept = { records: created.length - archived.length, values: 0, problems: [] };
-    for (const recordId of Object.keys(outcome.before).sort())
-      await undoRecord(ctx, job, attributes, {
-        recordId,
-        before: outcome.before[recordId] ?? {},
-        now,
-        kept,
-      });
+    await undoRecords(ctx, job, attributes, { before: outcome.before, now, kept });
     await ctx.tx.execute(
       sql`UPDATE import_jobs SET status = 'undone', undone_at = ${now}, undone_by_actor_id = ${ctx.actor.id},
                  outcome = ${jsonb({ ...outcome, kept })}
