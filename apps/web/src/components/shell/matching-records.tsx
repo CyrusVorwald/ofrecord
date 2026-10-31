@@ -37,31 +37,47 @@ export function useFoundRecords(project: Project | undefined, projects: Project[
           icon: DatabaseIcon,
           unfiltered: true,
           // As "Matching cases" says while its next search is read, so nothing earlier is chosen.
-          status: searching
-            ? found.isPaused
-              ? "Waiting for a connection"
-              : "Searching"
-            : undefined,
-          items: items.flatMap((r): (Action & { value: string })[] => {
-            // A Party opens under the Project shown, or the first the reader reads.
-            const at = under(r.project_id);
-            if (!at) return [];
-            return [
-              {
-                id: `record:${r.id}`,
-                value: `record:${r.id}`,
-                label: r.title,
-                detail: r.object_name,
-                scope: "global",
-                kind: "navigate",
-                run: () =>
-                  navigate({
-                    to: "/projects/$projectSlug/objects/$objectSlug/records/$recordId",
-                    params: { projectSlug: at.slug, objectSlug: r.object_slug, recordId: r.id },
-                  }),
-              },
-            ];
-          }),
+          status: waitingWords(searching, found.isPaused),
+          items: recordActions(items, under, navigate),
         };
   return { group, everywhere: searching ? undefined : everywhere };
+}
+
+/** What the group says while its next search is read, offline or not. */
+const waitingWords = (searching: boolean, paused: boolean) =>
+  searching ? (paused ? "Waiting for a connection" : "Searching") : undefined;
+
+type Found = {
+  id: string;
+  title: string;
+  object_slug: string;
+  object_name: string;
+  project_id: string | null;
+};
+
+/** Each record found, opening its page under its Project, or a Party under `under`'s. */
+function recordActions(
+  items: Found[],
+  under: (projectId: string | null) => Project | undefined,
+  navigate: ReturnType<typeof useNavigate>,
+) {
+  return items.flatMap((r): (Action & { value: string })[] => {
+    const at = under(r.project_id);
+    if (!at) return [];
+    return [
+      {
+        id: `record:${r.id}`,
+        value: `record:${r.id}`,
+        label: r.title,
+        detail: r.object_name,
+        scope: "global",
+        kind: "navigate",
+        run: () =>
+          navigate({
+            to: "/projects/$projectSlug/objects/$objectSlug/records/$recordId",
+            params: { projectSlug: at.slug, objectSlug: r.object_slug, recordId: r.id },
+          }),
+      },
+    ];
+  });
 }
