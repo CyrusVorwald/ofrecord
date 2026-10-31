@@ -1,4 +1,4 @@
-import { canonical, jobFailure } from "@ofrecord/engine";
+import { canonical, count, groupDigits, jobFailure } from "@ofrecord/engine";
 import {
   EXPORT_DAYS,
   EXPORT_LIMIT_TEXT,
@@ -697,10 +697,9 @@ async function buildList(
  * 12,340 when you asked".
  */
 function countOf(n: number, noun: { one: string; many: string }, requested?: number) {
-  const words = (k: number) => `${k.toLocaleString("en-US")} ${k === 1 ? noun.one : noun.many}`;
   return requested === undefined || requested === n
-    ? words(n)
-    : `${words(n)}, ${requested.toLocaleString("en-US")} when you asked`;
+    ? count(n, noun.one, noun.many)
+    : `${count(n, noun.one, noun.many)}, ${groupDigits(String(requested))} when you asked`;
 }
 
 export const assembleExport = defineJobKind({

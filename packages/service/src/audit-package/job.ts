@@ -1,4 +1,4 @@
-import { canonical, caseLabel, jobFailure } from "@ofrecord/engine";
+import { canonical, caseLabel, count, jobFailure } from "@ofrecord/engine";
 import { isPortError, type PdfRendererPort } from "@ofrecord/ports";
 import type {
   AuditBundle,
@@ -550,7 +550,7 @@ export const generateAuditPackage = defineJobKind({
            WHERE p.id = ${job.payload.audit_package_id}`,
     );
     if (!row) return null;
-    const named = row.number === null ? `${row.cases} cases` : caseLabel(row.number);
+    const named = row.number === null ? count(row.cases, "case") : caseLabel(row.number);
     return {
       title: jobFailure.name("Audit package", named),
       what: `generate the audit package for ${named}`,

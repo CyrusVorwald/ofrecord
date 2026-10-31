@@ -561,6 +561,29 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     );
   });
 
+  it("reads a party's one case as one case", async () => {
+    const vendor = `One case ${uuidv7().slice(-6)}`;
+    const found = await h.submittedPurchase({ vendor });
+    const [c] = await h.sql("admin", (tx) =>
+      rows<{ record_id: string }>(tx, sql`SELECT record_id FROM cases WHERE id = ${found.id}`),
+    );
+    const read = await h.run<{ items: { title: string }[] }>("get-records-by-ids", "requester", {
+      ids: [c?.record_id],
+    });
+    const record = { record_id: c?.record_id, title: read.items[0]?.title };
+    let summary = "";
+    script((input) => {
+      summary ||= lastSummary(input);
+      return citeEachSource(input);
+    });
+    await h.run<Asked>("ask-assistant", web("requester"), {
+      scope_kind: "party",
+      record_id: record?.record_id,
+      text: "What has this party asked for?",
+    });
+    expect(summary).toBe(`1 case for ${record?.title}.`);
+  });
+
   it("searches connected sources as the person, and drafts attaching a lead, which only they send", async () => {
     const search = memoryContextSearch([
       {
