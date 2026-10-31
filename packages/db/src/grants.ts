@@ -101,6 +101,12 @@ export const tableGrants = {
   actor_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
   /** A naming choice is closed when the next is made, and otherwise kept (wave 7). */
   object_namings: { policy: "nullable_project", update: ["active_until"], delete: false },
+  /** An archive's period is closed by its restore, once, and otherwise kept (final review M1). */
+  attribute_archive_periods: {
+    policy: "nullable_project",
+    update: ["archived_until"],
+    delete: false,
+  },
   objects: {
     policy: "nullable_project",
     update: ["name", "plural_name", "title_attribute_id"],

@@ -31,7 +31,7 @@ import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
 import { valueCheckOptions } from "../value-era.ts";
-import { recordNames } from "./display-name.ts";
+import { archivedAt, recordNames } from "./display-name.ts";
 
 /**
  * Attribute values (docs/data-model.md, Attribute values rules 1 to 8): a new value closes the
@@ -208,19 +208,31 @@ const typeOf = (field: TypedField): AttributeType => {
   return t;
 };
 
-const attributeColumns = sql`id, object_id, process_id, slug, name, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config, archived_at`;
+const attributeColumns = sql`id, object_id, process_id, slug, name, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config`;
 
-export async function attributesOfObject(tx: Tx, objectId: string): Promise<AttributeDef[]> {
+/** Its archive as it stands now, or as it stood at `asOf`, as `archived_at`. */
+const archiveColumn = (asOf: Date | null | undefined) =>
+  asOf ? sql`${archivedAt(sql`attributes`, asOf)} AS archived_at` : sql`archived_at`;
+
+export async function attributesOfObject(
+  tx: Tx,
+  objectId: string,
+  asOf?: Date | null,
+): Promise<AttributeDef[]> {
   return rows<AttributeDef>(
     tx,
-    sql`SELECT ${attributeColumns} FROM attributes WHERE object_id = ${objectId} ORDER BY id`,
+    sql`SELECT ${attributeColumns}, ${archiveColumn(asOf)} FROM attributes WHERE object_id = ${objectId} ORDER BY id`,
   );
 }
 
-export async function attributesOfProcess(tx: Tx, processId: string): Promise<AttributeDef[]> {
+export async function attributesOfProcess(
+  tx: Tx,
+  processId: string,
+  asOf?: Date | null,
+): Promise<AttributeDef[]> {
   return rows<AttributeDef>(
     tx,
-    sql`SELECT ${attributeColumns} FROM attributes WHERE process_id = ${processId} ORDER BY id`,
+    sql`SELECT ${attributeColumns}, ${archiveColumn(asOf)} FROM attributes WHERE process_id = ${processId} ORDER BY id`,
   );
 }
 

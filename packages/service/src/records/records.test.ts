@@ -1323,6 +1323,69 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect(again.archived_at).toBeNull();
   });
 
+  it("reads an instant inside an archive as archived after the attribute is restored (review M1)", async () => {
+    // Label is the first text attribute, so the rule names each record by it while it is live.
+    const { objectId, ids } = await objectWith("trunk", [
+      { name: "Label", slug: "label", type: "text" },
+      { name: "Code", slug: "code", type: "text" },
+    ]);
+    const record = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: objectId,
+      values: { label: "Blue", code: "T-1" },
+    });
+    h.clock.advance(60_000);
+    await h.run("archive-attribute", "admin", { attribute_id: ids.label });
+    h.clock.advance(60_000);
+    const inside = h.clock.now();
+    h.clock.advance(60_000);
+    await h.run("restore-attribute", "admin", { attribute_id: ids.label });
+    h.clock.advance(60_000);
+    const titleAt = async (asOf?: Date) =>
+      (
+        await h.run<{ items: { title: string | null }[] }>("get-records-by-ids", "admin", {
+          ids: [record.id],
+          ...(asOf ? { as_of: asOf.toISOString() } : {}),
+        })
+      ).items[0]?.title;
+    // While archived, the rule named the record by Code; restored, by Label again.
+    expect(await titleAt(inside)).toBe("T-1");
+    expect(await titleAt()).toBe("Blue");
+  });
+
+  it("refuses a restore to whoever may not define the object", async () => {
+    const { ids } = await objectWith("basket", [{ name: "Code", slug: "code", type: "text" }]);
+    await h.run("archive-attribute", "admin", { attribute_id: ids.code });
+    await expect(
+      h.run("restore-attribute", "requester", { attribute_id: ids.code }),
+    ).rejects.toSatisfy(isNotPermitted);
+  });
+
+  it("holds a restored required attribute to new writes only, as Attio and Airtable do (review m2)", async () => {
+    const { objectId, ids } = await objectWith("pallet", [
+      { name: "Code", slug: "code", type: "text" },
+      { name: "Weight", slug: "weight", type: "text", is_required: true },
+    ]);
+    await h.run("archive-attribute", "admin", { attribute_id: ids.weight });
+    // Made while Weight was archived, so it holds none.
+    const made = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: objectId,
+      values: { code: "P-1" },
+    });
+    await h.run("restore-attribute", "admin", { attribute_id: ids.weight });
+    const read = await h.run<{ items: { values: Record<string, unknown> }[] }>(
+      "get-records-by-ids",
+      "admin",
+      { ids: [made.id] },
+    );
+    expect(read.items[0]?.values.weight ?? null).toBeNull();
+    // A change of another value is taken; the missing one is not asked for until it is written.
+    await h.run("update-record", "admin", { record_id: made.id, values: { code: "P-2" } });
+    // A new record is held to it.
+    await expect(
+      h.run("create-record", "admin", { object_id: objectId, values: { code: "P-3" } }),
+    ).rejects.toSatisfy(isServiceError);
+  });
+
   it("leaves a naming chosen after the archive when the attribute comes back", async () => {
     const { objectId, ids } = await objectWith("satchel", [
       { name: "Code", slug: "code", type: "text" },

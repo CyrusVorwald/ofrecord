@@ -13,6 +13,17 @@ import { uuidArray } from "../sql.ts";
  */
 
 /**
+ * Whether an Attribute (`a`, a column of its id's table) was archived at `at`, by its archive
+ * periods, which a restore closes and never removes (final review M1): the period's start when it
+ * was, else null.
+ */
+export const archivedAt = (a: SQL, at: Date | SQL) =>
+  sql`(SELECT p.archived_from FROM attribute_archive_periods p
+        WHERE p.attribute_id = ${a}.id AND p.archived_from <= ${at}
+          AND (p.archived_until IS NULL OR p.archived_until > ${at})
+        ORDER BY p.archived_from DESC LIMIT 1)`;
+
+/**
  * Whether value `v` of Attribute `a` is held now, or at `asOf`, among the Attributes that may title
  * a Record: the one its Object chose, else any text or record Attribute. As of an instant, an
  * Attribute archived since still names the Record, and the choice is the one in force then
@@ -28,7 +39,7 @@ const titling = (v: SQL, a: SQL, asOf: Date | null) =>
     })
     AND ${
       asOf
-        ? sql`${v}.active_from <= ${asOf} AND (${v}.active_until IS NULL OR ${v}.active_until > ${asOf}) AND (${a}.archived_at IS NULL OR ${a}.archived_at > ${asOf})`
+        ? sql`${v}.active_from <= ${asOf} AND (${v}.active_until IS NULL OR ${v}.active_until > ${asOf}) AND ${archivedAt(a, asOf)} IS NULL`
         : sql`${v}.active_until IS NULL AND ${a}.archived_at IS NULL`
     }`;
 

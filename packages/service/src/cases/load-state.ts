@@ -230,7 +230,7 @@ async function readCaseTables(
     tx,
     found.map((f) => versionIdOf(f, history.get(f.id) ?? [], options.asOf)),
   );
-  const attributes = await attributesOfCases(tx, found);
+  const attributes = await attributesOfCases(tx, found, options.asOf ?? null);
   const requirementRows = byCase(
     await rows<{ of_case: string; id: string; requirement_id: string }>(
       tx,
@@ -325,14 +325,14 @@ async function readDefinitions(tx: Tx, versionIds: readonly string[]) {
 }
 
 /** Each Case's Attributes, its Process's object's then its Process's own, each set read once. */
-async function attributesOfCases(tx: Tx, found: readonly FoundCase[]) {
+async function attributesOfCases(tx: Tx, found: readonly FoundCase[], asOf: Date | null) {
   const ofObject = new Map<string, AttributeDef[]>();
   const ofProcess = new Map<string, AttributeDef[]>();
   for (const f of found) {
     if (!ofObject.has(f.process_object_id))
-      ofObject.set(f.process_object_id, await attributesOfObject(tx, f.process_object_id));
+      ofObject.set(f.process_object_id, await attributesOfObject(tx, f.process_object_id, asOf));
     if (!ofProcess.has(f.process_id))
-      ofProcess.set(f.process_id, await attributesOfProcess(tx, f.process_id));
+      ofProcess.set(f.process_id, await attributesOfProcess(tx, f.process_id, asOf));
   }
   return new Map(
     found.map((f) => [

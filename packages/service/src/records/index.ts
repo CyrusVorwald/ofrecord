@@ -709,9 +709,17 @@ const archiveAttribute = implement(contracts.archiveAttribute, {
     // Counted in every Project, as the System, so a use where the caller cannot read still holds it.
     const inUse = await archiveRefusal(ctx, row);
     if (inUse) throw refused(inUse);
-    await ctx.tx.execute(
-      sql`UPDATE attributes SET archived_at = ${ctx.clock.now()} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
+    // Its period opens at the archive, kept when it is restored, so a read as of an instant in it
+    // reads it archived (final review M1).
+    const at = ctx.clock.now();
+    const archived = await ctx.tx.execute(
+      sql`UPDATE attributes SET archived_at = ${at} WHERE id = ${input.attribute_id} AND archived_at IS NULL`,
     );
+    if (archived.rowCount)
+      await ctx.tx.execute(
+        sql`INSERT INTO attribute_archive_periods (id, organization_id, project_id, attribute_id, archived_from, created_by_actor_id)
+            VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${row.project_id}, ${row.id}, ${at}, ${ctx.actor.id})`,
+      );
     // An archived Attribute names no record: its Object goes back to the rule.
     const named = await one<z.input<typeof ObjectRow>>(
       ctx.tx,
@@ -763,12 +771,19 @@ const restoreAttribute = implement(contracts.restoreAttribute, {
     await ctx.tx.execute(
       sql`UPDATE attributes SET archived_at = NULL WHERE id = ${input.attribute_id}`,
     );
+    // Its period closes now; the archive stays what an earlier instant reads (final review M1).
+    await ctx.tx.execute(
+      sql`UPDATE attribute_archive_periods SET archived_until = ${ctx.clock.now()}
+          WHERE attribute_id = ${row.id} AND archived_until IS NULL`,
+    );
     const named = row.object_id
       ? await namedBefore(ctx, row.object_id, row.id, row.archived_at)
       : null;
-    if (named) await changeNaming(ctx, named, row.id, "restored");
     definitionChanged(ctx, "attribute", row.id, row.project_id);
-    await retitleOpenCases(ctx, row);
+    // The cases are titled again once: by the naming given back, which titles every case of the
+    // Object's Records, or else by the projections' repair.
+    if (named) await changeNaming(ctx, named, row.id, "restored");
+    else await retitleOpenCases(ctx, row);
     return loadAttributeRow(ctx, input.attribute_id);
   },
 });
