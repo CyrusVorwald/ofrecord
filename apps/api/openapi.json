@@ -10319,11 +10319,25 @@
             ],
             "x-ofrecord-since": "2026-10-21"
           },
+          "undo_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "undo_until": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "undoing_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           },
           "undone_at": {
             "type": [
@@ -10389,6 +10403,8 @@
           "undone_by_actor_id",
           "applying_at",
           "apply_error",
+          "undoing_at",
+          "undo_error",
           "discarded_at",
           "discarded_by_actor_id",
           "kept",
@@ -10542,6 +10558,12 @@
           "id": {
             "type": "string"
           },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "row_count": {
             "type": "integer"
           },
@@ -10561,6 +10583,13 @@
               "null"
             ]
           },
+          "undoing_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "undone_at": {
             "type": [
               "string",
@@ -10576,6 +10605,7 @@
         },
         "required": [
           "id",
+          "project_id",
           "file_name",
           "status",
           "row_count",
@@ -10587,6 +10617,7 @@
           "undone_at",
           "undone_by_actor_id",
           "applying_at",
+          "undoing_at",
           "counts"
         ],
         "type": "object"
@@ -13165,6 +13196,13 @@
           "actor_id": {
             "type": "string"
           },
+          "away_time_zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "away_until": {
             "type": [
               "string",
@@ -13241,6 +13279,7 @@
           "joined_at",
           "last_seen_at",
           "away_until",
+          "away_time_zone",
           "invited_at"
         ],
         "type": "object"
@@ -19315,6 +19354,7 @@
               "decision-superseded",
               "delegate-not-permitted",
               "document-archived",
+              "draft-not-restorable",
               "evidence-already-added",
               "evidence-full",
               "evidence-missing",
@@ -32657,7 +32697,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Makes one delegation in each project named, as `delegate` makes one, all or none: a project where the delegation could not be made refuses them all, naming it. They share a `group_id` and revoking one revokes them all.",
+        "description": "Makes one delegation in each project named, as `delegate` makes one, all or none: a project where the delegation could not be made refuses them all, naming it. They share a `group_id` and revoking one revokes them all. The caller decides in each project for their own, or manages assignments in each for another's (`from_actor_id`).",
         "operationId": "delegate-across-projects",
         "parameters": [
           {
@@ -36649,7 +36689,7 @@
     },
     "/api/v1/drafts/{draft_id}/discard": {
       "post": {
-        "description": "Discards one of the caller's open Drafts, with an optional reason the drafter is told. The Draft is kept, marked discarded, with who and when.",
+        "description": "Discards one of the caller's open Drafts, with an optional reason the drafter is told. The Draft is kept, marked discarded, with who and when. For `UNDO_HOLD_MS` (30 seconds) after, its person may restore it (restore-draft); only then is its outcome counted (since 2026-10-21).",
         "operationId": "discard-draft",
         "parameters": [
           {
@@ -36844,6 +36884,191 @@
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/drafts/{draft_id}/restore": {
+      "post": {
+        "description": "Puts one of the caller's discarded Drafts back to open, as it was before the discard, within `UNDO_HOLD_MS` (30 seconds) of it, before its outcome is counted; an open Draft is answered as it is. Refused `draft-not-restorable` once that window has passed, or for a Draft that was sent.",
+        "operationId": "restore-draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DraftSummary"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "drafts"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "draft-not-restorable"
+        ],
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     },
@@ -40555,7 +40780,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Sets which attribute, or part of an address, each column of an import fills, and what a row whose name matches a record already there does (on_match: skip, update, or create), and answers the plan again. Every problem with the mapping is named in one reply, each at its column (mapping.N): two columns on one attribute or part, an attribute that is archived or not of the object, a whole address, or one no column may fill.",
+        "description": "Sets which attribute, or part of an address, each column of an import fills, and what a row whose name matches a record already there does (on_match: skip, update, or create), and answers the plan again. Every problem with the mapping is named in one reply, each at its column (mapping.N): two columns on one attribute or part, an attribute that is archived or not of the object, a whole address, or one no column may fill. Only its importer maps it (403 for anyone else; since 2026-10-21).",
         "operationId": "map-import",
         "parameters": [
           {
@@ -41402,7 +41627,7 @@
     },
     "/api/v1/imports/{import_id}/undo": {
       "post": {
-        "description": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). A record someone changed since or that a case or another record names now is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`; a value stored before email and phone were checked is put back as it was. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it.",
+        "description": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). Its importer undoes it, or an administrator of where it lives (`project.manage`, or `org.manage` for an Organization's object); anyone else is refused 403. A record someone changed since, that a case or another record names now, or that someone commented on is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`; a value stored before email and phone were checked is put back as it was. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it. An Undo writing more values than `IMPORT_APPLY_AT_ONCE_CELLS` (each record it archives by the columns mapped, and each value it puts back) is made in the background, in one transaction as whoever pressed it: the answer reads `undoing_at`, and they are told by an `import_done` notice when it is undone or why it could not be (`undo_error`).",
         "operationId": "undo-import",
         "parameters": [
           {
@@ -41612,7 +41837,7 @@
     },
     "/api/v1/imports/{import_id}/values": {
       "post": {
-        "description": "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared. Every row holding the value takes it, and the job answers with its plan again.",
+        "description": "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared. Every row holding the value takes it, and the job answers with its plan again. Only its importer reviews it (403 for anyone else; since 2026-10-21).",
         "operationId": "review-import",
         "parameters": [
           {
@@ -56527,7 +56752,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). By a filter or of more than one case it is a bulk export and needs project.export too (since 2026-10-21). It is generated in the background; read it with get-audit-package.",
+        "description": "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). By a filter or of more than one case it is a bulk export and needs project.export too, when asked for, built and read, a filter's that matched one case included (since 2026-10-21); an App granted this operation holds project.export with it. It is generated in the background; read it with get-audit-package.",
         "operationId": "generate-cases-audit-package",
         "parameters": [
           {
@@ -57071,7 +57296,7 @@
     },
     "/api/v1/projects/{project_id}/audit-packages/{audit_package_id}": {
       "get": {
-        "description": "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy.",
+        "description": "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy. A bulk package, of several cases, chosen by a filter, or made for an organization export, needs project.export too (since 2026-10-21).",
         "operationId": "get-audit-package",
         "parameters": [
           {

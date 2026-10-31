@@ -10319,11 +10319,25 @@
             ],
             "x-ofrecord-since": "2026-10-21"
           },
+          "undo_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "undo_until": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "undoing_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           },
           "undone_at": {
             "type": [
@@ -10389,6 +10403,8 @@
           "undone_by_actor_id",
           "applying_at",
           "apply_error",
+          "undoing_at",
+          "undo_error",
           "discarded_at",
           "discarded_by_actor_id",
           "kept",
@@ -10542,6 +10558,12 @@
           "id": {
             "type": "string"
           },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "row_count": {
             "type": "integer"
           },
@@ -10561,6 +10583,13 @@
               "null"
             ]
           },
+          "undoing_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "undone_at": {
             "type": [
               "string",
@@ -10576,6 +10605,7 @@
         },
         "required": [
           "id",
+          "project_id",
           "file_name",
           "status",
           "row_count",
@@ -10587,6 +10617,7 @@
           "undone_at",
           "undone_by_actor_id",
           "applying_at",
+          "undoing_at",
           "counts"
         ],
         "type": "object"
@@ -13165,6 +13196,13 @@
           "actor_id": {
             "type": "string"
           },
+          "away_time_zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "away_until": {
             "type": [
               "string",
@@ -13241,6 +13279,7 @@
           "joined_at",
           "last_seen_at",
           "away_until",
+          "away_time_zone",
           "invited_at"
         ],
         "type": "object"
@@ -19315,6 +19354,7 @@
               "decision-superseded",
               "delegate-not-permitted",
               "document-archived",
+              "draft-not-restorable",
               "evidence-already-added",
               "evidence-full",
               "evidence-missing",
@@ -24734,15 +24774,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted; records-lists part 4 rebased onto main 6e1ba34cb: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out; after the spot checks: an import's defaults_left_out and too_large, and apply-import's import-too-large; records-lists part 5: update-records, the records list's updated order, and search-records across every open project with its total; after review: update-records answers each record's previous values and changed keys; after the re-check: a refusal's refused_records",
-      "date": "2026-10-31",
-      "allowed_breaking": {
-        "reason": "; update-records' values and expected bounded at 1,000 names, as update-record's, in 2026-10-21, which is not released",
-        "changes": [
-          "request-property-max-properties-set",
-          "request-property-max-properties-set"
-        ]
-      }
+      "reason": "eow-c (final review): restore-draft; an import's undoing_at and undo_error, and project_id and undoing_at on its summary; a member's away_time_zone",
+      "date": "2026-10-31"
     }
   },
   "openapi": "3.1.0",
@@ -32668,7 +32701,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Makes one delegation in each project named, as `delegate` makes one, all or none: a project where the delegation could not be made refuses them all, naming it. They share a `group_id` and revoking one revokes them all.",
+        "description": "Makes one delegation in each project named, as `delegate` makes one, all or none: a project where the delegation could not be made refuses them all, naming it. They share a `group_id` and revoking one revokes them all. The caller decides in each project for their own, or manages assignments in each for another's (`from_actor_id`).",
         "operationId": "delegate-across-projects",
         "parameters": [
           {
@@ -36660,7 +36693,7 @@
     },
     "/api/v1/drafts/{draft_id}/discard": {
       "post": {
-        "description": "Discards one of the caller's open Drafts, with an optional reason the drafter is told. The Draft is kept, marked discarded, with who and when.",
+        "description": "Discards one of the caller's open Drafts, with an optional reason the drafter is told. The Draft is kept, marked discarded, with who and when. For `UNDO_HOLD_MS` (30 seconds) after, its person may restore it (restore-draft); only then is its outcome counted (since 2026-10-21).",
         "operationId": "discard-draft",
         "parameters": [
           {
@@ -36855,6 +36888,191 @@
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/drafts/{draft_id}/restore": {
+      "post": {
+        "description": "Puts one of the caller's discarded Drafts back to open, as it was before the discard, within `UNDO_HOLD_MS` (30 seconds) of it, before its outcome is counted; an open Draft is answered as it is. Refused `draft-not-restorable` once that window has passed, or for a Draft that was sent.",
+        "operationId": "restore-draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DraftSummary"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "drafts"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "draft-not-restorable"
+        ],
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 1
       }
     },
@@ -40566,7 +40784,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Sets which attribute, or part of an address, each column of an import fills, and what a row whose name matches a record already there does (on_match: skip, update, or create), and answers the plan again. Every problem with the mapping is named in one reply, each at its column (mapping.N): two columns on one attribute or part, an attribute that is archived or not of the object, a whole address, or one no column may fill.",
+        "description": "Sets which attribute, or part of an address, each column of an import fills, and what a row whose name matches a record already there does (on_match: skip, update, or create), and answers the plan again. Every problem with the mapping is named in one reply, each at its column (mapping.N): two columns on one attribute or part, an attribute that is archived or not of the object, a whole address, or one no column may fill. Only its importer maps it (403 for anyone else; since 2026-10-21).",
         "operationId": "map-import",
         "parameters": [
           {
@@ -40795,7 +41013,7 @@
     },
     "/api/v1/imports/{import_id}/apply": {
       "post": {
-        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One writing more than `IMPORT_MAX_CELLS` (30,000 values, about a minute in one transaction) is refused `import-too-large`, saying how to split it. The answer names each default its new records left out (`defaults_left_out`). It may be undone as one batch for a day.",
+        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One counting more than `IMPORT_MAX_CELLS` (300,000: each value it writes once, each value it replaces once more, a value it leaves as it is nothing; under a minute in one transaction) is refused `import-too-large`, saying how many rows each part may hold. The answer names each default its new records left out (`defaults_left_out`). It may be undone as one batch for a day.",
         "operationId": "apply-import",
         "parameters": [
           {
@@ -41413,7 +41631,7 @@
     },
     "/api/v1/imports/{import_id}/undo": {
       "post": {
-        "description": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). A record someone changed since or that a case or another record names now is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`; a value stored before email and phone were checked is put back as it was. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it.",
+        "description": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). Its importer undoes it, or an administrator of where it lives (`project.manage`, or `org.manage` for an Organization's object); anyone else is refused 403. A record someone changed since, that a case or another record names now, or that someone commented on is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`; a value stored before email and phone were checked is put back as it was. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it. An Undo writing more values than `IMPORT_APPLY_AT_ONCE_CELLS` (each record it archives by the columns mapped, and each value it puts back) is made in the background, in one transaction as whoever pressed it: the answer reads `undoing_at`, and they are told by an `import_done` notice when it is undone or why it could not be (`undo_error`).",
         "operationId": "undo-import",
         "parameters": [
           {
@@ -41623,7 +41841,7 @@
     },
     "/api/v1/imports/{import_id}/values": {
       "post": {
-        "description": "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared. Every row holding the value takes it, and the job answers with its plan again.",
+        "description": "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared. Every row holding the value takes it, and the job answers with its plan again. Only its importer reviews it (403 for anyone else; since 2026-10-21).",
         "operationId": "review-import",
         "parameters": [
           {
@@ -56538,7 +56756,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). By a filter or of more than one case it is a bulk export and needs project.export too (since 2026-10-21). It is generated in the background; read it with get-audit-package.",
+        "description": "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). By a filter or of more than one case it is a bulk export and needs project.export too, when asked for, built and read, a filter's that matched one case included (since 2026-10-21); an App granted this operation holds project.export with it. It is generated in the background; read it with get-audit-package.",
         "operationId": "generate-cases-audit-package",
         "parameters": [
           {
@@ -57082,7 +57300,7 @@
     },
     "/api/v1/projects/{project_id}/audit-packages/{audit_package_id}": {
       "get": {
-        "description": "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy.",
+        "description": "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy. A bulk package, of several cases, chosen by a filter, or made for an organization export, needs project.export too (since 2026-10-21).",
         "operationId": "get-audit-package",
         "parameters": [
           {
