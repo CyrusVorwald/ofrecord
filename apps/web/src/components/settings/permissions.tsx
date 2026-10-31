@@ -22,6 +22,7 @@ import { ListGroup, ListRow } from "@/components/list-rows";
 import { ReferencePicker } from "@/components/process/reference-picker";
 import { Section } from "@/components/section";
 import { apiFetch, type Output } from "@/lib/api";
+import { passEscapeWhenClosed } from "@/lib/combobox-escape";
 import { keys } from "@/lib/keys";
 import {
   type ClientName,
@@ -757,15 +758,7 @@ function OperationPicker({
         <ComboboxInput
           id={id}
           showTrigger={false}
-          // Base UI clears the field on Escape while its list is closed, and keeps the key; an
-          // operation is always chosen, so here Escape only closes, and the layer around it hears it.
-          onKeyDown={(event) => {
-            if (
-              event.key === "Escape" &&
-              event.currentTarget.getAttribute("aria-expanded") !== "true"
-            )
-              event.preventBaseUIHandler();
-          }}
+          onKeyDown={passEscapeWhenClosed}
           className="w-full max-md:h-11"
         />
         <ComboboxContent>

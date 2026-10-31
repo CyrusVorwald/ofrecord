@@ -14,6 +14,7 @@ import {
 } from "@ofrecord/ui/components/combobox";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { FieldProblem } from "@/components/field-problem";
+import { passEscapeWhenClosed } from "@/lib/combobox-escape";
 
 export interface Option {
   value: string;
@@ -81,15 +82,7 @@ export function ReferencePicker({
                   </ComboboxChip>
                 ))}
                 <ComboboxChipsInput
-                  // Base UI clears every chip on Escape while the list is closed; here Escape only
-                  // closes, and the card around it hears it.
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === "Escape" &&
-                      event.currentTarget.getAttribute("aria-expanded") !== "true"
-                    )
-                      event.preventBaseUIHandler();
-                  }}
+                  onKeyDown={passEscapeWhenClosed}
                   id={id}
                   placeholder={value.length ? undefined : placeholder}
                   aria-label={label}
