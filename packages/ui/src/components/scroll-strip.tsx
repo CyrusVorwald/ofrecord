@@ -5,12 +5,10 @@ import {
   itemInView,
   type OverflowEdges,
   overflowEdges,
+  wholeIn,
 } from "@ofrecord/ui/lib/scroll-strip";
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
-
-/** How long after a press in the strip what it chose is taken as the press's, not the address's. */
-const PRESS_MS = 1000;
 
 /**
  * A row of tabs or views that scrolls sideways within itself when it is wider than its place, as a
@@ -20,12 +18,14 @@ const PRESS_MS = 1000;
  * (the `edge-fade-start` and `edge-fade-end` utilities, which know a right-to-left layout).
  * The strip scrolls, never the page; it keeps its own edges, with no negative margin. A pointer's
  * press never scrolls it under the pointer (interaction standard ST-1): an item chosen by a press
- * in the strip, or focused by one, stays where it was pressed.
+ * while the pointer is still over the strip stays where it was pressed if it shows whole, and one
+ * half hidden is brought just into view, as GitHub's tabs are; the address choosing it, or the
+ * keys reaching it, bring it clear of the fade.
  */
 function ScrollStrip({ render, className, ...props }: useRender.ComponentProps<"div">) {
   const ref = useRef<HTMLElement>(null);
-  // When a pointer last pressed inside the strip: what it chose in that moment stays put.
-  const pressed = useRef(Number.NEGATIVE_INFINITY);
+  // The item a pointer pressed while it stays over the strip: what it chooses is the press's.
+  const pressed = useRef<Element | null>(null);
   const [edges, setEdges] = useState<OverflowEdges>({ start: false, end: false });
   useEffect(() => {
     const strip = ref.current;
@@ -37,7 +37,10 @@ function ScrollStrip({ render, className, ...props }: useRender.ComponentProps<"
       });
     const chosenInView = () => {
       const chosen = strip.querySelector<HTMLElement>(CHOSEN);
-      if (chosen && performance.now() - pressed.current > PRESS_MS) itemInView(strip, chosen);
+      const press = pressed.current;
+      const byPress =
+        press !== null && chosen !== null && (chosen.contains(press) || press.contains(chosen));
+      if (chosen && (!byPress || !wholeIn(strip, chosen))) itemInView(strip, chosen, byPress);
       measure();
     };
     chosenInView();
@@ -69,8 +72,11 @@ function ScrollStrip({ render, className, ...props }: useRender.ComponentProps<"
           "flex min-w-0 scroll-px-4 overflow-x-auto data-more-after:edge-fade-end data-more-before:edge-fade-start",
           className,
         ),
-        onPointerDown: () => {
-          pressed.current = performance.now();
+        onPointerDown: (event) => {
+          pressed.current = event.target instanceof Element ? event.target : null;
+        },
+        onPointerLeave: () => {
+          pressed.current = null;
         },
         onFocus: (event) => {
           // Reached by the keyboard, an item comes into view; a pointer's focus leaves it be.
