@@ -22,7 +22,7 @@ import {
   hasDatabase,
   untilWaiting,
 } from "../testing/harness.ts";
-import { auditWatchParty, auditYearToStart } from "./audit-watch.ts";
+import { auditWatchParty, auditYearToStart, listingsIn } from "./audit-watch.ts";
 
 /**
  * The single audit watch (docs/public-records-plan.md, P2 and P3; acceptance rows R2 to R7): the
@@ -56,6 +56,37 @@ describe("the year the watch starts", () => {
       begins: "2026-07-01",
       fiscalYearEnd: "2027-06-30",
     });
+  });
+
+  it.each([
+    // A latest year three years old starts the most recent ended year only.
+    ["2024-06-30", "2027-07-01T06:01:00Z", "2026-07-01", "2027-06-30"],
+    // A year ending on 29 February ends on the last day of February after it.
+    ["2024-02-29", "2025-02-28T12:00:00Z", null, null],
+    ["2024-02-29", "2025-03-01T00:00:00Z", "2024-03-01", "2025-02-28"],
+    ["2024-02-29", "2028-03-01T00:00:00Z", "2027-03-01", "2028-02-29"],
+    ["2027-02-28", "2028-03-01T00:00:00Z", "2027-03-01", "2028-02-29"],
+  ])("after a year ending %s, at %s, begins %s and ends %s", (ended, now, begins, end) => {
+    const year = auditYearToStart(new Date(`${ended}T00:00:00Z`), new Date(now));
+    expect(year && { begins: year.begins, fiscalYearEnd: year.fiscalYearEnd }).toEqual(
+      begins === null ? null : { begins, fiscalYearEnd: end },
+    );
+  });
+});
+
+describe("the listings a text names", () => {
+  it.each([
+    ["LIHEAP, 93.568", ["93.568"]],
+    ["10.555, 93.568", ["10.555", "93.568"]],
+    ["Community Services Block Grant, 93.569; 93.568", ["93.569", "93.568"]],
+    ["93.568 10.558\n21.027", ["93.568", "10.558", "21.027"]],
+    // Each item is read whole: 193.5681 is not 93.568, nor is 93.5680 or 93.56.
+    ["193.5681", []],
+    ["93.5680, 93.56", []],
+    ["", []],
+    [null, []],
+  ])("%j names %j", (text, listings) => {
+    expect(listingsIn(text)).toEqual(listings);
   });
 });
 
@@ -750,27 +781,6 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
       await subaward(id, "2026-01-01", "2027-12-31", "93.568");
       await whileHeld(id, "DEMO0000OM01", 1, () => hand(id, "2027-06-30"));
       expect(await yearsOf(id)).toHaveLength(2);
-    });
-
-    it("a latest year three years old starts the most recent ended year only", async () => {
-      const id = await subrecipient("Quarry Lane Housing", "DEMO0000QL01", ["2024-06-30"]);
-      await subaward(id, "2026-07-01", "2027-12-31", "93.568");
-      await nextSweep();
-      await nextSweep();
-      const years = await h.sql("admin", (tx) =>
-        rows<{ fy: string; channel: string }>(
-          tx,
-          sql`SELECT v.value #>> '{}' AS fy, v.channel FROM cases c
-                JOIN attribute_values v ON v.record_id = c.record_id AND v.active_until IS NULL
-                JOIN attributes a ON a.id = v.attribute_id AND a.slug = 'fiscal_year_end'
-                JOIN attribute_values pv ON pv.record_id = c.record_id AND pv.reference_record_id = ${id}
-               ORDER BY 1`,
-        ),
-      );
-      expect(years).toEqual([
-        { fy: "2024-06-30", channel: "api" },
-        { fy: "2027-06-30", channel: "system" },
-      ]);
     });
 
     it("starts_cases off starts nothing", async () => {
