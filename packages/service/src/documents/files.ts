@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { count } from "@ofrecord/engine";
 import { type ExtractedText, isPortError, type Ports, type StoragePort } from "@ofrecord/ports";
 import type { FileInfo } from "@ofrecord/schemas";
 import { fileName, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
@@ -32,7 +33,7 @@ const UPLOAD_PURGE_LIMIT = 500;
 
 /** "240 KB", "2.4 MB": a size as a page says it, in units of 1024 bytes. */
 export function fileSizeText(bytes: number): string {
-  if (bytes < 1024) return bytes === 1 ? "1 byte" : `${bytes} bytes`;
+  if (bytes < 1024) return count(bytes, "byte");
   const kb = Math.round(bytes / 1024);
   if (kb < 1024) return `${kb} KB`;
   const mb = bytes / (1024 * 1024);
