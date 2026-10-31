@@ -1559,4 +1559,32 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     );
     expect(objects.items.find((o) => o.id === object.id)?.title_attribute_id).toBeNull();
   });
+
+  it("serializes concurrent record updates so one value is current", async () => {
+    const { objectId: stall, ids } = await objectWith("stall", [
+      { name: "Colour", slug: "colour", type: "text" },
+    ]);
+    const record = await h.run<{ id: string }>("create-record", "requester", {
+      object_id: stall,
+      values: { colour: "Grey" },
+    });
+    await Promise.all(
+      ["A", "B", "C", "D"].map((v) =>
+        h.run("update-record", "requester", { record_id: record.id, values: { colour: v } }),
+      ),
+    );
+    const open = await h.sql("admin", (tx) =>
+      rows<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM attribute_values WHERE record_id = ${record.id} AND attribute_id = ${ids.colour} AND active_until IS NULL`,
+      ),
+    );
+    expect(open[0]?.n).toBe(1);
+    const history = await h.run<{ items: { attribute: string }[] }>(
+      "get-record-history",
+      "requester",
+      { record_id: record.id },
+    );
+    expect(history.items.filter((v) => v.attribute === "colour")).toHaveLength(5);
+  });
 });

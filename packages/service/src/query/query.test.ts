@@ -887,6 +887,48 @@ describe.skipIf(!hasDatabase())("the case query", () => {
     });
     expect(none.total + listed.total).toBe(all.total);
   });
+
+  it("reads a boolean filter spelled as text as the boolean itself", async () => {
+    for (const spelled of ["true", "false"])
+      expect((await list({ overdue: spelled })).items.map((c) => c.id)).toEqual(
+        (await list({ overdue: spelled === "true" })).items.map((c) => c.id),
+      );
+    await expect(list({ overdue: "maybe" })).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+  });
+
+  it("pages a stage filter across rows that do not match", async () => {
+    const started = [];
+    for (let i = 0; i < 3; i++)
+      started.push(await h.startPurchase({ amount: "10", vendor: `S${i}` }));
+    const done = started[1] as (typeof started)[number];
+    await h.run("close-case", "admin", {
+      project_id: projectId,
+      case_id: done.case.id,
+      reason: "Not needed.",
+    });
+    const pages = await h.runAll<{ items: { id: string }[]; next_cursor: string | null }>(
+      "list-cases",
+      "admin",
+      { project_id: projectId, stage_id: "review", limit: 2 },
+    );
+    expect(pages[0]?.items).toHaveLength(2);
+    const all = pages.flatMap((p) => p.items.map((i) => i.id));
+    expect(all).not.toContain(done.case.id);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all).toEqual(
+      expect.arrayContaining([
+        (started[0] as (typeof started)[number]).case.id,
+        (started[2] as (typeof started)[number]).case.id,
+      ]),
+    );
+    const none = await h.run<{ items: unknown[]; next_cursor: string | null }>(
+      "list-cases",
+      "admin",
+      { project_id: projectId, stage_id: "nope", limit: 2 },
+    );
+    expect(none.items).toEqual([]);
+    expect(none.next_cursor).toBeNull();
+  });
 });
 
 const formatted = (d: Date) => {
