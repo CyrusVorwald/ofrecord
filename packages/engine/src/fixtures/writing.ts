@@ -56,7 +56,8 @@ export function breaches(sentence: string, names: readonly string[]): string[] {
     const numbered = m[0] === "Case" && /^ \d/.test(text.slice((m.index ?? 0) + 4));
     if (!opens && !numbered) out.push(`capitalized "${m[0]}"`);
   }
-  if (/["“”‘]|(^|[\s(])'|'($|[\s.,;:)])/.test(text)) out.push("quotation mark");
+  // A plural possessive, "the records' values", is an apostrophe after an s and before a word.
+  if (/["“”‘]|(^|[\s(])'|(?<!s(?=' [a-z]))'($|[\s.,;:)])/.test(text)) out.push("quotation mark");
   if (!sentence.trim().endsWith(".")) out.push("no full stop");
   if (sentence.includes("—")) out.push("em-dash");
   const internal = text.match(internalWord);

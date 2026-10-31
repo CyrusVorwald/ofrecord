@@ -10,6 +10,7 @@ export { addFileRefusal } from "./commands/data.ts";
 export { conditionRequirementsOf } from "./commands/decide.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { decideBlocker, historyCommand, preview, run, startCase } from "./commands/run.ts";
+export { confirmationText } from "./confirmation.ts";
 export * from "./context.ts";
 export { addCalendar, DAY_MS, dayOf, parseDay } from "./dates.ts";
 export { isSatisfying, normalize, offeredOutcomes } from "./definition.ts";
