@@ -47,9 +47,6 @@ export function SecretDialog({
         }}
         title={title}
         finalFocus={finalFocus}
-        // One column that may narrow below a value's length, so a long secret is cut short beside
-        // its Copy and never widens the sheet past a phone's screen.
-        className="grid-cols-[minmax(0,1fr)]"
       >
         <SecretValues values={shown.current ?? []} onCopied={() => setCopied(true)} onDone={done} />
       </ReadDialog>
