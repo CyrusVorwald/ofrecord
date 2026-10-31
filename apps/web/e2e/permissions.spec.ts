@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { test as base, expect, marker } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { axe, phone, typeInCombobox } from "./support/page.ts";
 
 type Rules = { rules: { rule_id: string; name: string }[] };
 
@@ -45,10 +45,18 @@ test("an administrator adds a permission rule, checks an operation against it, a
   const form = page.getByRole("form", { name: "Add a rule" });
   await form.getByRole("textbox", { name: "Name" }).fill(name);
   await form.getByRole("combobox", { name: "Where" }).selectOption({ label: project });
-  await form.getByRole("combobox", { name: "Operations" }).fill("delete vi");
+  await typeInCombobox(form.getByRole("combobox", { name: "Operations" }), "delete vi");
   await page.getByRole("option", { name: "Delete view" }).click();
-  await form.getByRole("combobox", { name: /^Through, or any client/ }).fill("any api");
-  await page.getByRole("option", { name: "Any API client" }).click();
+  // A list that takes several stays open on a phone's sheet until it is closed.
+  if (phone(page)) await page.keyboard.press("Escape");
+  await typeInCombobox(form.getByRole("combobox", { name: /^Through, or any client/ }), "any api");
+  // The open list's option, as the first list's sheet may still be closing on a phone.
+  await page
+    .getByRole("option", { name: "Any API client" })
+    .filter({ visible: true })
+    .last()
+    .click();
+  if (phone(page)) await page.keyboard.press("Escape");
   await expect(form.getByRole("combobox", { name: "Example 1" })).toHaveValue("delete-view");
   await expect(form.getByRole("combobox", { name: "Should" })).toHaveValue("deny");
   await form.getByRole("button", { name: "Add rule" }).click();
@@ -63,7 +71,7 @@ test("an administrator adds a permission rule, checks an operation against it, a
   // Other runs' rules and projects arrive as events and draw the page again, which can close the
   // list of operations under the pointer; typing again opens it again.
   await expect(async () => {
-    await check.getByRole("combobox", { name: "Operation" }).fill("delete vi");
+    await typeInCombobox(check.getByRole("combobox", { name: "Operation" }), "delete vi");
     await page.getByRole("option", { name: "Delete view" }).click({ timeout: 3_000 });
   }).toPass();
   await check.getByRole("combobox", { name: "Through" }).selectOption("api");
@@ -79,8 +87,8 @@ test("an administrator adds a permission rule, checks an operation against it, a
   await asked.getByRole("button", { name: "Remove rule" }).click();
   // The list behind the question is hidden from the page while it is open, so it closes first.
   await expect(asked).toHaveCount(0);
-  await expect(rules).toBeVisible();
-  await expect(rules.getByText(name)).toHaveCount(0);
+  // The list goes with its last rule, as on a fresh run's seed, which holds no other.
+  await expect(page.getByText(name)).toHaveCount(0);
 });
 
 /**

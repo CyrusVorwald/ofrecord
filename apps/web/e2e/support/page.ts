@@ -124,13 +124,40 @@ export async function openPalette(page: Page, scope: Page | Locator = page.locat
 }
 
 /**
+ * Types `text` into a combobox `field` as a person does at the width shown: into the field itself,
+ * or on a phone, where a form's combobox is a button that opens a sheet holding its input (CT-7),
+ * into the sheet's input once the button is pressed. Answers the field's own control where it is
+ * that button, as its id finds it, none where the field is its input.
+ */
+export async function typeInCombobox(field: Locator, text: string): Promise<Locator | undefined> {
+  const typed = await field.evaluate((el) => el instanceof HTMLInputElement);
+  if (typed) {
+    await field.fill(text);
+    return undefined;
+  }
+  // The field itself, by its id, since the sheet's input takes its name too while it is open.
+  const id = await field.getAttribute("id");
+  const control = id ? field.page().locator(`[id="${id}"]`) : field;
+  await field.click();
+  const input = field
+    .page()
+    .locator('[data-slot="combobox-content"][data-phone-sheet] input')
+    .first();
+  await expect(input).toBeVisible();
+  await input.fill(text);
+  return control;
+}
+
+/**
  * Chooses the record named `name` in a record field, its combobox `field`, as a person does: the name
- * typed, the search's answer awaited, and the record taken from the list; the field then shows it.
+ * typed, the search's answer awaited, and the record taken from the list; the field then shows it,
+ * as its value or, a phone's sheeted field, as its button's words.
  */
 export async function chooseRecord(field: Locator, name: string) {
-  await field.fill(name);
+  const control = await typeInCombobox(field, name);
   await field.page().getByRole("option", { name, exact: true }).click();
-  await expect(field).toHaveValue(name);
+  if (control) await expect(control).toHaveText(name);
+  else await expect(field).toHaveValue(name);
 }
 
 /**
