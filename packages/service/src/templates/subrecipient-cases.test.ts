@@ -2,12 +2,16 @@ import {
   type Actor,
   type CaseState,
   type CommandInput,
+  definitionSentences,
   evaluate,
   type Fact,
   fileTarget,
+  historySentence,
+  noticeLead,
   run,
 } from "@ofrecord/engine";
 import { decide, okAt, upload } from "@ofrecord/engine/fixtures/state";
+import { definitionNames, expectWritten } from "@ofrecord/engine/fixtures/writing";
 import { describe, expect, it } from "vitest";
 import {
   fact,
@@ -20,8 +24,9 @@ import {
 
 /**
  * The subrecipient monitoring templates on the engine, with no database
- * (docs/subrecipient-monitoring-plan.md, T3 and the acceptance rows A3, A6 to A10). Their sentences
- * are in the engine's writing.test.ts; with a database, in subrecipient.test.ts.
+ * (docs/subrecipient-monitoring-plan.md, T3 and the acceptance rows A3, A6 to A10), and the
+ * sentences it writes of them by the engine's writing rules; with a database, in
+ * subrecipient.test.ts.
  */
 
 const when = (day: string) => new Date(`${day}T10:00:00Z`);
@@ -676,5 +681,172 @@ describe("single audit follow-up", () => {
     expect(ok(year, decide("exemption", "Accept"), rowan).ended).toMatchObject({
       state: "approved",
     });
+  });
+});
+
+describe("how the engine writes the subrecipient templates", () => {
+  it("writes the sentences of the subrecipient monitoring templates by the rules", () => {
+    const refs = subrecipientReferences;
+    const day = (d: string) => new Date(`${d}T10:00:00Z`);
+    const { rowan, ada } = people;
+    const step = (state: CaseState, input: Parameters<typeof run>[1], who: Actor, d: string) => {
+      const r = run(state, input, who, day(d));
+      if (!r.ok) throw new Error(r.refusal.message);
+      return r;
+    };
+    const of = (s: CaseState, id: string, d: string) =>
+      evaluate(s, day(d)).requirements.find((r) => r.id === id);
+    // A nonprofit's fiscal year to 31 December 2025, its audit accepted 15 May 2026, later corrected to 20 May.
+    let audit = subrecipientCase(singleAuditFollowUp, {
+      entity_type: "nonprofit",
+      fiscal_year_end: "2025-12-31",
+      federal_expenditures: 2900000,
+      audit_accepted: null,
+      findings_on_subaward: null,
+    });
+    const steps: [Parameters<typeof run>[1], Actor][] = [
+      [upload("audit-obtained", "single-audit-reporting-package"), rowan],
+      [decide("audit-obtained", "Accept"), rowan],
+      [fact("findings_on_subaward", "yes"), rowan],
+      [decide("audit-review", "Accept"), rowan],
+    ];
+    const opened = step(audit, ...(steps[0] as [Parameters<typeof run>[1], Actor]), "2026-01-02");
+    const pending = of(opened.state, "audit-obtained", "2026-01-02")?.dueSentence;
+    for (const [input, who] of steps) audit = step(audit, input, who, "2026-05-01").state;
+    const unset = of(audit, "management-decision", "2026-05-02")?.dueSentence;
+    audit = step(audit, fact("audit_accepted", "2026-05-15"), rowan, "2026-05-16").state;
+    const moved = step(audit, fact("audit_accepted", "2026-05-20"), rowan, "2026-05-21");
+    const due = [
+      of(moved.state, "management-decision", "2026-06-01")?.dueSentence,
+      of(moved.state, "management-decision", "2026-11-25")?.dueSentence,
+    ];
+    const sustained = step(
+      step(
+        moved.state,
+        upload("management-decision", "management-decision-letter"),
+        ada,
+        "2026-11-02",
+      ).state,
+      decide("management-decision", "Sustain with corrective action", {
+        conditionText: "Carry out the corrective action for finding 2026-002",
+      }),
+      ada,
+      "2026-11-03",
+    );
+    const rechecked = historySentence(
+      {
+        command: moved.entry.command,
+        process_version_id: "pv1",
+        requirement_id: null,
+        decision_id: null,
+        attribute_value_id: null,
+        actor_id: "rowan",
+        authority: moved.entry.authority,
+        on_behalf_of_actor_id: null,
+        channel: "web",
+        reason: null,
+        milestones_before: [],
+        milestones_after: [],
+        open_requirements_after: [],
+        milestone_names_after: [],
+        evidence_ids: [],
+        detail: moved.entry.detail,
+      },
+      {
+        ...sustained.state.names,
+        requirements: {
+          "audit-review": "Audit review",
+          "management-decision": "Management decision",
+        },
+        milestones: {},
+        outcomes: {},
+        evidence: {},
+        values: {},
+        processVersions: {},
+      },
+    );
+    // A subaward whose repeat finding makes it high, awarded, with payments withheld on 2 February 2027.
+    let subaward = subrecipientCase(subawardMonitoring, {
+      level_set: null,
+      latest_audit: "clean",
+      repeat_finding: "yes",
+      fraud_indicators: "no",
+      open_corrective_action: "no",
+      prior_experience: "same",
+      new_personnel_or_systems: "no",
+      federal_monitoring: "none known",
+      budget_period_start: "2026-07-01",
+    });
+    const site = of(subaward, "site-visit", "2026-07-02")?.whyRequired;
+    const strict = run(
+      subaward,
+      { command: "waive-requirement", requirementId: "exclusion", reason: "Known." },
+      { ...rowan, permissions: [...rowan.permissions, "project.waive"] },
+      day("2026-07-02"),
+    );
+    subaward = step(
+      subaward,
+      { command: "add-requirement", requirementId: "enforcement", reason: "Match." },
+      ada,
+      "2027-02-01",
+    ).state;
+    const withheld = step(
+      subaward,
+      decide("enforcement", "Withhold payments", {
+        conditionText: "Restore the match documentation",
+      }),
+      ada,
+      "2027-02-02",
+    );
+    const definitions = [singleAuditFollowUp, subawardMonitoring].flatMap((d) => {
+      const s = definitionSentences(d, refs);
+      return [s.requirements, s.stages, s.milestones, s.tables ?? {}].flatMap(Object.values);
+    });
+    const sentences = [
+      definitionSentences(singleAuditFollowUp, refs).requirements["management-decision"] as string,
+      definitionSentences(singleAuditFollowUp, refs).requirements["audit-obtained"] as string,
+      pending as string,
+      unset as string,
+      ...(due as string[]),
+      rechecked,
+      sustained.after.conditions?.[0]?.sentence as string,
+      withheld.after.conditions?.[0]?.sentence as string,
+      site as string,
+      strict.ok ? "" : strict.refusal.message,
+      ...noticeLead("assigned", {
+        requirement: "Single audit obtained",
+        caseNumber: 4,
+        escalated: true,
+      }),
+    ];
+    expect(sentences).toEqual([
+      "Management decision: an approval by anyone with the Finance director role, after Audit review, when Audit required is yes and Findings on our subaward is not set to no, asking for the management decision letter, under 2 CFR 200.521 and 2 CFR 200.332(e), by someone other than whoever submitted the case, due 6 months after Audit accepted, mandatory.",
+      "Single audit obtained: a review by anyone with the Grants manager role, when Audit required is yes, asking for the single audit reporting package, under 2 CFR 200.512(a), 2 CFR 200.512(b), 2 CFR 200.332(g), and Subrecipient monitoring procedures, by someone other than whoever submitted the case, due 9 months after Fiscal year end, from month end to month end, or the next business day, escalated to anyone with the Finance director role 30 days after it is overdue, mandatory.",
+      "It is due on 30 September 2026, 9 months after Fiscal year end (31 December 2025), or the next business day.",
+      "It has no deadline until Audit accepted is set.",
+      "It is due on 20 November 2026, 6 months after Audit accepted (20 May 2026).",
+      "It was due on 20 November 2026, 6 months after Audit accepted (20 May 2026).",
+      "Rowan Reviewer changed the case details. Audit review is now due on 20 August 2026, not 15 August 2026. Management decision is now due on 20 November 2026, not 15 November 2026.",
+      "Ada Approver set a condition on Management decision on 3 November 2026: Carry out the corrective action for finding 2026-002. It blocks the end of the case until it is met.",
+      "Ada Approver set a condition on Enforcement review on 2 February 2027: Restore the match documentation. It blocks the end of the case until it is met.",
+      "Site visit applies when Monitoring level is high, under 2 CFR 200.332(f), Subrecipient monitoring procedures, and 2 CFR 200.332(c). Repeat finding is yes. Monitoring level is high: rule 5 matched. A repeat finding shows corrective action did not hold.",
+      "Exclusion check is strict and cannot be waived.",
+      "Single audit obtained is overdue and was escalated to you.",
+    ]);
+    expectWritten(
+      [...sentences, ...definitions],
+      [
+        ...definitionNames(singleAuditFollowUp),
+        ...definitionNames(subawardMonitoring),
+        ...refs.attributes.map((a) => a.name),
+        ...refs.policies.map((p) => p.name),
+        ...refs.documentTypes.map((t) => t.name),
+        "Monitoring level",
+        "Audit required",
+        "Ada Approver",
+        "Carry out the corrective action for finding 2026-002",
+        "Restore the match documentation",
+      ],
+    );
   });
 });

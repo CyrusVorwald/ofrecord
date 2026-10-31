@@ -1,0 +1,89 @@
+import type { ProcessDefinition } from "@ofrecord/schemas";
+import { expect } from "vitest";
+import type { CaseState } from "../state.ts";
+
+/**
+ * The rules of docs/glossary.md, "How the product writes", that a test can check, over every
+ * sentence the engine renders: its common nouns lowercase except where a sentence opens or in a
+ * numbered "Case 4"; names as authored and never quoted; a full stop at the end; no em-dash. Every name the sentences carry is distinctive and capitalized, and contains a common
+ * noun, so a name that kept its capitals is told apart from running text that should not have.
+ */
+const nouns = [
+  "Cases?",
+  "Requirements?",
+  "Stages?",
+  "Milestones?",
+  "Records?",
+  "Objects?",
+  "Attributes?",
+  "Evidence",
+  "Decisions?",
+  "Outcomes?",
+  "Assignments?",
+  "Process(?:es)?",
+  "Projects?",
+  "Roles?",
+  "Polic(?:y|ies)",
+  "Forms?",
+  "Documents?",
+  "Versions?",
+  "Views?",
+  "Members?",
+  "Organizations?",
+  "Audit packages?",
+];
+const capitalNoun = new RegExp(`\\b(?:${[...nouns, "Someone"].join("|")})\\b`, "g");
+
+/** What a sentence breaks, once the names in it are set aside. */
+export function breaches(sentence: string, names: readonly string[]): string[] {
+  const out: string[] = [];
+  const text = [...names]
+    .sort((a, b) => b.length - a.length)
+    .reduce((s, name) => s.split(name).join("Nym"), sentence);
+  for (const m of text.matchAll(capitalNoun)) {
+    const before = text.slice(0, m.index);
+    const opens = before.trim() === "" || /[.!?]\s+$/.test(before);
+    const numbered = m[0] === "Case" && /^ \d/.test(text.slice((m.index ?? 0) + 4));
+    if (!opens && !numbered) out.push(`capitalized "${m[0]}"`);
+  }
+  if (/["“”‘]|(^|[\s(])'|'($|[\s.,;:)])/.test(text)) out.push("quotation mark");
+  if (!sentence.trim().endsWith(".")) out.push("no full stop");
+  if (sentence.includes("—")) out.push("em-dash");
+  if (/(^|[.!?]\s+)[a-z]/.test(text)) out.push("lowercase opening");
+  if (/\b(?!sign-in\b|for-profit\b)[a-z]+(?:-[a-z0-9]+)+\b/.test(text)) out.push("raw id");
+  return out;
+}
+
+export function expectWritten(sentences: string[], names: readonly string[]): void {
+  const broken = sentences
+    .map((s) => ({ s, why: breaches(s, names) }))
+    .filter((b) => b.why.length > 0);
+  expect(broken).toEqual([]);
+}
+
+/** Every name a definition carries: Requirements, their Outcomes and Roles, Stages, Milestones. */
+export function definitionNames(d: ProcessDefinition): string[] {
+  return [
+    ...d.requirements.flatMap((r) => [
+      r.name,
+      ...(r.outcomes ?? []).map((o) => o.name),
+      ...("role" in r.assignment ? [r.assignment.role] : []),
+    ]),
+    ...(d.stages ?? []).map((s) => s.name),
+    ...d.milestones.map((m) => m.name),
+    "Approve",
+    "Return",
+    "Submit",
+    "Acknowledge",
+  ];
+}
+
+export function stateNames(s: CaseState): string[] {
+  return [
+    ...definitionNames(s.definition),
+    ...Object.values(s.names).flatMap((m: Record<string, string> | undefined) =>
+      Object.values(m ?? {}),
+    ),
+    ...s.policies.map((p) => p.name),
+  ];
+}
