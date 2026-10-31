@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { addToContext, axe } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
+import { boxOf, expectInPlace } from "./support/stability.ts";
 
 // Meetings on a case against the running app (ADR 0018; wave 6, slice C): a Teams meeting linked by
 // its join link, by an invitee whose Microsoft 365 account is connected, its transcript fetched
@@ -154,6 +155,23 @@ test("a transcript uploaded from a WebVTT file becomes the meeting's, and a page
   const transcript = await openTranscript(page);
   await expect(transcript.getByText("We will send it on Friday.")).toBeVisible();
   await expect(transcript.getByText("not confirmed").first()).toBeVisible();
+
+  // Removing a line's words asks in a dialog over the transcript, so no line moves (final review
+  // S9), Cancel first; Escape gives focus back to the eraser.
+  const line = transcript.getByText("We will send it on Friday.");
+  const eraser = transcript.getByRole("button", { name: "Remove these words" }).first();
+  await line.hover();
+  const [lineWas, eraserWas] = [await boxOf(line), await boxOf(eraser)];
+  await eraser.click();
+  const asking = page.getByRole("alertdialog", { name: "Remove these words?" });
+  await expect(asking).toBeVisible();
+  await expect(asking.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expectInPlace(line, lineWas, "a transcript line, as its removal is asked");
+  await expectInPlace(eraser, eraserWas, "the eraser, as its removal is asked");
+  expect(await axe(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(asking).toHaveCount(0);
+  await expect(eraser).toBeFocused();
 
   // A page on the case cites the segment by id, its words chosen from the transcript.
   await page.goto(`/projects/purchasing/cases/${caseId}?tab=pages`);

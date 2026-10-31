@@ -5,6 +5,7 @@ import { askRow, openDecision, sendOf, shownLabel } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe, isDecide } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
+import { boxOf, expectInPlace } from "./support/stability.ts";
 
 /**
  * Acceptance criterion A10, the web half (docs/assisted-submission.md, Return asks): the approver's
@@ -121,9 +122,17 @@ test("the requester answers a field's ask by changing the record's value in plac
     asks: [{ about: { field: "vendor" }, origin: "named" }],
   });
   const { requester, requesting, mine } = await asRequester(browser, person, atApproval.caseId);
-  await expect(mine.getByText("Still to do: Change Vendor.")).toBeVisible();
-  await mine.getByRole("button", { name: "Change Vendor" }).click();
+  const ask = mine.getByText("Still to do: Change Vendor.");
+  await expect(ask).toBeVisible();
+  // The field opens in a layer on its button, so the ask and the button stay where they were
+  // (final review S9).
+  const change = mine.getByRole("button", { name: "Change Vendor" });
+  const [askWas, changeWas] = [await boxOf(ask), await boxOf(change)];
+  await change.click();
   const form = mine.getByRole("form", { name: "Edit Vendor" });
+  await expect(form).toBeVisible();
+  await expectInPlace(ask, askWas, "the ask, as its field opens");
+  await expectInPlace(change, changeWas, "Change Vendor, as its field opens");
   const field = form.getByRole("textbox", { name: /^Vendor/ });
   await expect(field).toBeFocused();
   await field.fill(`Contoso ${atApproval.run}`);
