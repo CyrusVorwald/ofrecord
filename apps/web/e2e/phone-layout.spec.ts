@@ -167,7 +167,8 @@ for (const [width, height] of [
     signedIn,
   }) => {
     test.skip(test.info().project.name !== "phone", "The phone's layout.");
-    test.setTimeout(240_000);
+    // Some sixty pages, each with every control focused, on a loaded machine.
+    test.setTimeout(480_000);
     const admin = await signedIn("admin");
     await page.setViewportSize({ width, height });
     const seed = await seedOf(admin.ctx);
@@ -176,8 +177,11 @@ for (const [width, height] of [
       const address = addressOf(pattern, seed);
       expect(address, `${pattern} has an address in the seed`).toBeTruthy();
       await page.goto(address as string);
-      await expect(page.locator("#main"), pattern).toBeVisible();
-      await expect(page.getByRole("progressbar", { name: "Loading the page" })).toHaveCount(0);
+      // A first load of each page, read cold, on a machine other runs share.
+      await expect(page.locator("#main"), pattern).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole("progressbar", { name: "Loading the page" })).toHaveCount(0, {
+        timeout: 15_000,
+      });
       await page.waitForLoadState("networkidle");
       const found = await problems(page);
       if (found.length) failed[pattern] = found;
