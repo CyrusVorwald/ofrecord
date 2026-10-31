@@ -1,11 +1,24 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 import { testWorkers } from "@ofrecord/typescript-config/test-workers.ts";
 import { defineConfig, devices } from "@playwright/test";
 
 // The repository's .env, as `pnpm dev` reads it, so MAILPIT_URL and the slot's ports reach the tests.
 const envFile = fileURLToPath(new URL("../../.env", import.meta.url));
+const dotenv = existsSync(envFile) ? parseEnv(readFileSync(envFile, "utf8")) : {};
 if (existsSync(envFile)) process.loadEnvFile(envFile);
+// The browser tests run against the slot's own `<db>_e2e` beside `.env`'s database, as ci:local
+// does (tools/ci-local.ts), whatever DATABASE_URL the shell exports, so a run never touches the
+// dev database or another slot's; the web server makes it again first (apps/api/src/
+// e2e-database.ts). With no `.env` (CI, ci:local's checkout) the exported DATABASE_URL stands.
+const slotUrl = dotenv.DATABASE_URL;
+if (slotUrl) {
+  const e2e = new URL(slotUrl);
+  e2e.pathname = `/${decodeURIComponent(e2e.pathname.slice(1))}_e2e`;
+  // Read by the specs that reach the database themselves (organization-setup, delivery, join).
+  process.env.DATABASE_URL = e2e.toString();
+}
 
 // The production process on the slot's port, 3100 + 10n (`pnpm dev:slot`), or on PORT where one is
 // set. It serves the web app built in apps/web/dist, so `pnpm --filter @ofrecord/web build` runs
@@ -33,6 +46,8 @@ export default defineConfig({
     // tests are deterministic and call out to no one (ADR 0009, section 2).
     env: {
       NODE_ENV: "production",
+      ...(process.env.DATABASE_URL ? { DATABASE_URL: process.env.DATABASE_URL } : {}),
+      ...(slotUrl ? { OFRECORD_E2E_SLOT_DATABASE_URL: slotUrl } : {}),
       PORT: port,
       OFRECORD_PUBLIC_URL: baseURL,
       OFRECORD_SECRET_ANTHROPIC_KEY: "",
