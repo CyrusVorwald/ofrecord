@@ -56,17 +56,20 @@ type Counts = ReturnType<typeof countsOf>;
 const sameCounts = (a: Counts, b: Counts) =>
   a.create === b.create && a.update === b.update && a.skip === b.skip;
 
-/** "2 rows now create a record (1 before), and 0 update one (1 before)": what moved, in words. */
-function countsMoved(before: Counts, now: Counts): string {
+/** "2 rows now create a record (1 before) and 0 rows now update one (1 before)": what moved, in words. */
+export function countsMoved(before: Counts, now: Counts): string {
   const said = [
     ["create a record", now.create, before.create],
     ["update one", now.update, before.update],
     ["are skipped", now.skip, before.skip],
   ] as const;
-  return said
-    .filter(([, n, was]) => n !== was)
-    .map(([what, n, was]) => `${count(n, "row")} now ${what} (${groupDigits(String(was))} before)`)
-    .join(", and ");
+  return joinNames(
+    said
+      .filter(([, n, was]) => n !== was)
+      .map(
+        ([what, n, was]) => `${count(n, "row")} now ${what} (${groupDigits(String(was))} before)`,
+      ),
+  );
 }
 
 /**
