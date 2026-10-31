@@ -14,23 +14,13 @@ describe.skipIf(!hasDatabase())("fallback approver", () => {
   let h: Harness;
   beforeAll(async () => {
     h = await createHarness();
-    const { projectId, processId } = await h.installPurchaseRequest();
-    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
-      "get-process",
-      "admin",
-      { project_id: projectId, process_id: processId },
-    );
-    const { definition } = current_version;
-    await h.run("save-process-version", "admin", {
-      project_id: projectId,
-      process_id: processId,
-      definition: {
-        ...definition,
-        requirements: definition.requirements.map((r) =>
-          r.id === "approval" ? { ...r, fallback: { members: [h.people.admin.email] } } : r,
-        ),
-      },
-    });
+    await h.installPurchaseRequest();
+    await h.reviseProcess((definition) => ({
+      ...definition,
+      requirements: definition.requirements.map((r) =>
+        r.id === "approval" ? { ...r, fallback: { members: [h.people.admin.email] } } : r,
+      ),
+    }));
     // The requester is the only Approver: separation of duties bars them from their own case.
     await h.revokeGrants("approver", { role: "Approver" });
     await h.grantRole("requester", "Approver");
@@ -52,14 +42,8 @@ describe.skipIf(!hasDatabase())("fallback approver", () => {
     const approval = read.evaluation.requirements.find((r) => r.id === "approval");
     expect(approval?.waitingOn).toEqual([h.people.admin.id]);
     expect(approval?.whyYouMayAct).toBe(FALLBACK_WHY);
-    const opened = await h.sql("admin", (tx) =>
-      rows<{ assignee_actor_id: string | null }>(
-        tx,
-        sql`SELECT a.assignee_actor_id FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
-             WHERE a.case_id = ${c.case.id} AND cr.requirement_id = 'approval' AND a.status = 'open'`,
-      ),
-    );
-    expect(opened.map((a) => a.assignee_actor_id)).toContain(h.people.admin.id);
+    const opened = await h.openAssignees(c.case.id, "approval");
+    expect(opened.map((a) => a.actor_id)).toContain(h.people.admin.id);
     const mail = await h.mailTo("admin");
     const [lead] = noticeLead("assigned", {
       requirement: "Approval",

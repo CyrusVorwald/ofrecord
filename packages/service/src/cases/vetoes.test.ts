@@ -30,14 +30,6 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
     (
       await h.run<CaseDetail>("get-case", "admin", { project_id: projectId, case_id: caseId })
     ).evaluation.requirements.find((r) => r.id === "legal");
-  const sentences = async (caseId: string) =>
-    (
-      await h.run<{ items: HistoryEntryPublic[] }>("get-case-history", "admin", {
-        project_id: projectId,
-        case_id: caseId,
-        limit: 100,
-      })
-    ).items.map((e) => e.sentence);
   const vetoed = async (vendor: string) => {
     const c = await h.submittedPurchase({ vendor });
     await h.decide("reviewer", c.id, "legal", "Veto", { rationale: "The indemnity is missing." });
@@ -56,30 +48,20 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
     h = await createHarness();
     const purchase = await h.installPurchaseRequest();
     ({ projectId } = purchase);
-    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
-      "get-process",
-      "admin",
-      { project_id: projectId, process_id: purchase.processId },
-    );
-    const { definition } = current_version;
-    await h.run("save-process-version", "admin", {
-      project_id: projectId,
-      process_id: purchase.processId,
-      definition: {
-        ...definition,
-        requirements: definition.requirements.map((r) =>
-          r.id === "legal"
-            ? {
-                ...r,
-                outcomes: [
-                  { name: "Approve", effect: "satisfies" },
-                  { name: "Veto", effect: "vetoes" },
-                ],
-              }
-            : r,
-        ),
-      },
-    });
+    await h.reviseProcess((definition) => ({
+      ...definition,
+      requirements: definition.requirements.map((r) =>
+        r.id === "legal"
+          ? {
+              ...r,
+              outcomes: [
+                { name: "Approve", effect: "satisfies" },
+                { name: "Veto", effect: "vetoes" },
+              ],
+            }
+          : r,
+      ),
+    }));
     lee = await h.addMember("lee", "Lee Legal", "Legal");
   });
   afterAll(async () => {
@@ -115,7 +97,7 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
       as_of: vetoedAt,
     });
     expect(asOf.evaluation.requirements.find((r) => r.id === "legal")?.status).toBe("vetoed");
-    expect((await sentences(c.id)).at(-1)).toBe(
+    expect((await h.historySentences(c.id)).at(-1)).toBe(
       "You overrode the veto on Legal review through the API: Covered by the master agreement.",
     );
     const events = await h.sql("admin", (tx) =>
@@ -168,7 +150,7 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
     expect((await noticesOf(c.id)).slice(noticed)).toEqual([
       { kind: "assigned", actor_id: h.people.reviewer.id },
     ]);
-    expect((await sentences(c.id)).slice(-2)).toEqual([
+    expect((await h.historySentences(c.id)).slice(-2)).toEqual([
       "Lee Legal assigned themselves Legal review through the API.",
       "Lee Legal unassigned themselves from Legal review through the API.",
     ]);

@@ -6,7 +6,7 @@ import { buildBundle } from "../audit-package/bundle.ts";
 import { timelineSentences } from "../audit-package/html.ts";
 import { rows } from "../session/index.ts";
 import { type AuditScenario, auditScenario, unresolvedIds } from "../testing/audit-scenario.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, inlineReview } from "../testing/harness.ts";
 import { loadCase } from "./load-state.ts";
 
 /**
@@ -397,13 +397,7 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
       h.run("add-requirement", "admin", {
         ...target,
         reason: "A second look.",
-        requirement: {
-          id: "second-look",
-          name,
-          kind: "review",
-          satisfiedBy: { any: true },
-          assignment: { role: "Finance" },
-        },
+        requirement: inlineReview("second-look", name, "Finance"),
       });
     await add("First look");
     await h.run("remove-requirement", "admin", {

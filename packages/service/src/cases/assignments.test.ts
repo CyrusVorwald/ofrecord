@@ -16,6 +16,7 @@ import {
   createHarness,
   type Harness,
   hasDatabase,
+  inlineReview,
   isClean,
   type Person,
 } from "../testing/harness.ts";
@@ -93,13 +94,8 @@ describe.skipIf(!hasDatabase())("assignments", () => {
   const mine = async (person: Person) =>
     (await h.runAll<Page<Row>>("list-assignments", person, { mine: true })).flatMap((p) => p.items);
   /** A purchase of 10, below Legal review's threshold, with its documents submitted. */
-  async function smallSubmitted() {
-    const started = await h.startPurchase({ amount: "10", vendor: "Fabrikam" });
-    await h.bindQuoteAndJustification(started.case.id);
-    await h.drain();
-    await h.decide("requester", started.case.id, "documents", "Submit");
-    return started.case.id;
-  }
+  const smallSubmitted = async () =>
+    (await h.submittedPurchase({ amount: "10", vendor: "Fabrikam" })).id;
 
   /** The ZIP of a Case's Audit package as of `at`, generated at `at` so only the Case decides its bytes. */
   const packageAt = async (caseId: string, at: Date) => {
@@ -349,13 +345,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       project_id: projectId,
       case_id: caseId,
       reason: "A second look.",
-      requirement: {
-        id: "second-look",
-        name: "Second look",
-        kind: "review",
-        satisfiedBy: { any: true },
-        assignment: { role: "Finance" },
-      },
+      requirement: inlineReview("second-look", "Second look", "Finance"),
     });
     expect((await openRows(caseId, "budget")).map((r) => r.id)).toEqual([pool.id]);
     expect(isClean(await report(caseId))).toBe(true);
@@ -376,13 +366,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       project_id: projectId,
       case_id: caseId,
       reason: "A second look.",
-      requirement: {
-        id: "second-look",
-        name: "Second look",
-        kind: "review",
-        satisfiedBy: { any: true },
-        assignment: { role: "Finance" },
-      },
+      requirement: inlineReview("second-look", "Second look", "Finance"),
     });
     h.clock.advance(MINUTE);
     // A duplicate of the pool row, open from now, which no command has seen.
@@ -488,13 +472,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       project_id: projectId,
       case_id: caseId,
       reason: "A second look.",
-      requirement: {
-        id: "second-look",
-        name: "Second look",
-        kind: "review",
-        satisfiedBy: { any: true },
-        assignment: { role: "Finance" },
-      },
+      requirement: inlineReview("second-look", "Second look", "Finance"),
     });
     expect((await packageAt(caseId, at)).zip.equals(before.zip)).toBe(true);
     // A read now prints the open row as the package does.
@@ -912,14 +890,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         project_id: projectId,
         case_id: added,
         reason: "Security review needed.",
-        requirement: {
-          id: "security",
-          name: "Security review",
-          kind: "review",
-          dependsOn: ["documents"],
-          satisfiedBy: { any: true },
-          assignment: { role: "Legal" },
-        },
+        requirement: inlineReview("security", "Security review", "Legal", ["documents"]),
       });
       await h.run("waive-requirement", "admin", {
         project_id: projectId,
