@@ -2,7 +2,7 @@
  * The one knip setting whose outcome this repository decides: `includeEntryExports` on the
  * packages whose every module is an entry (knip.json), so an export of `packages/schemas` that
  * nothing reads is reported though its `exports` wildcard makes the module an entry, and one of
- * `packages/engine` though its index re-exports the module whole, and one of `packages/ui`'s own
+ * `packages/engine` though its index re-exports the module whole, and of that index itself, and one of `packages/ui`'s own
  * modules, while the components shadcn ships keep every export whole. knip's own detection is
  * knip's to test.
  */
@@ -75,6 +75,8 @@ describe("knip.json", () => {
       assert.deepEqual(
         unused.sort(),
         [
+          // The index is held too: it re-exports only, so a value declared there that nothing reads is reported.
+          "packages/engine/src/index.ts: read",
           "packages/engine/src/part.ts: unreadPart",
           "packages/schemas/src/shapes.ts: unread",
           "packages/ui/src/components/tip.tsx: unreadOwn",
