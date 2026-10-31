@@ -76,6 +76,7 @@ function Start() {
   const session = useSession();
   const startable = useSuspenseQuery(startableProcesses(project.id)).data.items;
   const search = Route.useSearch();
+  const projects = useSuspenseQuery(projectList).data.items;
   const process = processToStart(startable, search.process);
   if (process)
     return (
@@ -84,7 +85,6 @@ function Start() {
         back={search.from === "new" ? "new" : startable.length > 1 ? "project" : undefined}
       />
     );
-  const projects = useSuspenseQuery(projectList).data.items;
   return startable.length ? (
     <ProcessChoice
       projectSlug={project.slug}
