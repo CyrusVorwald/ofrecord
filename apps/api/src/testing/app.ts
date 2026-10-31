@@ -51,7 +51,7 @@ async function asSent(init: RequestInit | undefined): Promise<RequestInit | unde
 export interface TestAppOptions
   extends Pick<
     AppOptions,
-    "streamTiming" | "accessLog" | "databaseUrl" | "listen" | "streamReadsAtOnce"
+    "streamTiming" | "accessLog" | "databaseUrl" | "listen" | "streamShare"
   > {
   /**
    * Runs the app on the harness's fixed clock instead of the system's, so emailed links the

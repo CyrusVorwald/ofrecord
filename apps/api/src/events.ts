@@ -11,7 +11,7 @@ import {
 } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { type SSEStreamingApi, streamSSE } from "hono/streaming";
-import { inTurn } from "./at-most.ts";
+import { inTurn, TurnSkipped } from "./at-most.ts";
 import { type CallerDeps, callerFrom, errorResponse, logFailure, notSignedIn } from "./caller.ts";
 import { API_BASE } from "./router.ts";
 
@@ -190,6 +190,22 @@ const tryJson = (text: string): unknown => {
 export const streamReadsAtOnce = (poolMax: number): number =>
   Math.max(1, Math.floor((poolMax - WORKER_CONCURRENCY - 2) / 2));
 
+/**
+ * How many of the pool's clients stay free when the streams borrow past their share: room for the
+ * jobs worker's slots, which are usually idle, to start again without waiting long. A request that
+ * arrives just after a borrow waits at most one read, about 10 ms.
+ */
+const BORROW_KEEP = 4;
+
+/** The pool's clients free now, none while anything waits for one: what the streams may borrow. */
+export const spareClients = (pool: {
+  waitingCount: number;
+  totalCount: number;
+  idleCount: number;
+  options: { max?: number | undefined };
+}): number =>
+  pool.waitingCount > 0 ? 0 : (pool.options.max ?? 10) - pool.totalCount + pool.idleCount;
+
 export function bindEventStream(
   app: Hono<Env>,
   deps: CallerDeps & {
@@ -197,11 +213,15 @@ export function bindEventStream(
     clock: Clock;
     hub: EventHub;
     timing?: Partial<StreamTiming>;
-    /** How many stream reads run at once in this process (`streamReadsAtOnce`). */
-    readsAtOnce: number;
+    /**
+     * How many stream reads run at once in this process (`streamReadsAtOnce`), and, with `spare`,
+     * the pool's free clients, which they may borrow past that while `BORROW_KEEP` stay free.
+     */
+    share: { readsAtOnce: number; spare?: (() => number) | undefined };
   },
 ): void {
-  const reading = inTurn(deps.readsAtOnce);
+  const { readsAtOnce, spare } = deps.share;
+  const reading = inTurn(readsAtOnce, spare ? { spare, keep: BORROW_KEEP } : undefined);
   const timing = {
     heartbeatMs: HEARTBEAT_MS,
     pollEveryTicks: POLL_EVERY_TICKS,
@@ -406,16 +426,24 @@ interface StreamDeps {
   signedIn: () => Promise<boolean>;
   /**
    * Runs one of the stream's reads within the streams' share of the pool (runtime R3-6), so they
-   * queue among themselves and not in front of requests and the jobs worker.
+   * queue among themselves and not in front of requests and the jobs worker. A read whose stream
+   * has ended (`ended`) is dropped from the line, rejecting with `TurnSkipped`.
    */
-  reading: <T>(read: () => Promise<T>) => Promise<T>;
+  reading: <T>(read: () => Promise<T>, ended?: AbortSignal) => Promise<T>;
   cursor: { given: boolean; value: number | null };
 }
 
-function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
-  const recheckMs = deps.timing.heartbeatMs * deps.timing.pollEveryTicks;
+function streamEvents(c: Context, session: BoundSession, given: StreamDeps) {
+  const recheckMs = given.timing.heartbeatMs * given.timing.pollEveryTicks;
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   return streamSSE(c, async (stream) => {
+    // Once the stream ends, a read it still waits to make is dropped: a closed tab, a shutdown,
+    // or a browser reconnecting past its silence limit never spends the streams' share.
+    const ended = new AbortController();
+    const deps: StreamDeps = {
+      ...given,
+      reading: (read) => given.reading(read, ended.signal),
+    };
     let alive = !deps.hub.closing.aborted;
     let woken = false;
     let wake: (() => void) | undefined;
@@ -446,6 +474,7 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
     });
     const stop = () => {
       alive = false;
+      ended.abort();
       wake?.();
     };
     stream.onAbort(stop);
@@ -454,17 +483,21 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
       let defines = await deps.reading(() => deps.service.events.definer(session));
       let last = await startingPoint(stream, session, deps);
       let ticks = 0;
+      // The first pass reads what follows the starting point, but takes no new ceiling: the
+      // starting point just read it.
+      let first = true;
       let checked = performance.now();
       while (alive) {
         let sent = await tellWaiting(stream, told, drafts, defines, deps.clock);
-        const polling = ticks % deps.timing.pollEveryTicks === 0;
+        const polling = !first && ticks % deps.timing.pollEveryTicks === 0;
         // Sign-out or removal ends an open stream within a poll's time, woken or not.
         if (performance.now() - checked >= recheckMs) {
           if (!(await deps.reading(deps.signedIn))) break;
           defines = await deps.reading(() => deps.service.events.definer(session));
           checked = performance.now();
         }
-        if (woken || polling) {
+        if (woken || polling || first) {
+          first = false;
           const told = await tellChanges(
             stream,
             session,
@@ -506,7 +539,8 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
     } catch (error) {
       // The stream ends, and the client's EventSource comes back; the failure is logged as every
       // other is, a busy database in one line, never by Hono's raw console.error (quality api A-24).
-      logFailure(String(c.get("requestId")), error);
+      // A read dropped because the stream had already ended is no failure.
+      if (!(error instanceof TurnSkipped)) logFailure(String(c.get("requestId")), error);
     } finally {
       unsubscribe();
       unsubscribeWriter();
