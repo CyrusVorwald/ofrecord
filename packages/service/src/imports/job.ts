@@ -21,6 +21,7 @@ import {
   type PlannedRow,
   planRows,
 } from "./plan.ts";
+import { planWeight } from "./writes.ts";
 
 /** How many rows a plan shows before the skipped ones, as Airtable's and Attio's previews do. */
 const PREVIEW_ROWS = 20;
@@ -212,6 +213,7 @@ async function plannedOf(
       match_by: plan.match_by,
       planned: plan.rows,
       duplicates: plan.duplicates,
+      fresh: plan.rows,
     };
   }
   const outcome = job.outcome as Outcome;
@@ -226,6 +228,8 @@ async function plannedOf(
       cells: job.rows[at.get(r.row) ?? -1] ?? [],
     })),
     duplicates: null as Plan["duplicates"],
+    /** Planned now, as a draft not applying is, with each row's values; else null. */
+    fresh: null,
   };
 }
 
@@ -237,7 +241,12 @@ export async function jobOut(
 ): Promise<z.input<typeof contracts.ImportJob>> {
   // The naming Attribute read once for the plan and the answer (review S4).
   const naming = await namingOf(ctx.tx, job.object_id, attributes);
-  const { match, match_by, planned, duplicates } = await plannedOf(ctx, job, attributes, naming);
+  const { match, match_by, planned, duplicates, fresh } = await plannedOf(
+    ctx,
+    job,
+    attributes,
+    naming,
+  );
   const listed = shown(planned);
   const counts = countsOf(planned);
   const readable = await readableRecords(
@@ -307,15 +316,14 @@ export async function jobOut(
     discarded_at: iso(job.discarded_at),
     discarded_by_actor_id: job.discarded_by_actor_id,
     kept: job.status === "undone" ? ((job.outcome as Outcome).kept ?? null) : null,
-    // Said on every answer, so a caller knows before Import, as apply-import refuses it (R4-N2).
-    too_large:
-      job.status === "draft"
-        ? importTooLarge({
-            created: counts.create,
-            updated: counts.update,
-            columns: job.mapping.filter((m) => m).length,
-          })
-        : null,
+    // Said on every answer, so a caller knows before Import, as apply-import refuses it (R4-N2),
+    // weighed by what applying would write; an import applying already passed it.
+    too_large: fresh
+      ? importTooLarge({
+          ...(await planWeight(ctx.tx, [...attributes], fresh)),
+          rows: counts.create + counts.update,
+        })
+      : null,
     defaults_left_out:
       job.status === "draft" ? [] : ((job.outcome as Outcome).defaults_left_out ?? []),
   };

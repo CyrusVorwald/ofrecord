@@ -13,10 +13,14 @@ describe("the web package's test runs", () => {
     ]);
   });
 
-  it("passes the arguments given to every run, and an empty shard passes", () => {
+  it("passes the arguments given to every run, where a run left empty passes", () => {
     for (const run of runs(["src/a.stories.tsx", "--maxWorkers=2"])) {
       assert.deepEqual(run.slice(-2), ["src/a.stories.tsx", "--maxWorkers=2"]);
       assert.ok(run.includes("--passWithNoTests"));
     }
+  });
+
+  it("fails a project that finds no test when no argument narrows it", () => {
+    for (const run of runs([])) assert.ok(!run.includes("--passWithNoTests"));
   });
 });

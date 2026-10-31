@@ -416,7 +416,7 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       });
       const job = await h.run<Job>("create-import", "admin", {
         object_id: object.id,
-        file_name: "desks.csv",
+        file_name: "benches.csv",
         text: "Name\nCorner desk",
       });
       expect(job.counts).toEqual({ create: 1, update: 0, skip: 0 });
@@ -529,17 +529,67 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       expect(job.counts.create).toBe(5000);
       // Said in the import's answer before Import, from create-import on (R4-N2).
       expect(job.too_large).toBe(
-        importTooLarge({ created: 5000, updated: 0, columns: slugs.length }),
+        importTooLarge({ added: 5000 * slugs.length, replaced: 0, rows: 5000 }),
       );
       const refused = await failure(apply(job));
       expect(refused.details.refusal).toEqual({
         code: "import-too-large",
-        message: importTooLarge({ created: 5000, updated: 0, columns: slugs.length }),
+        message: importTooLarge({ added: 5000 * slugs.length, replaced: 0, rows: 5000 }),
       });
       // Fewer columns mapped, it fits.
       const fewer = await map(job, { mapping: ["name", "c0", ...slugs.slice(2).map(() => null)] });
       expect(fewer.too_large).toBeNull();
     }, 120_000);
+
+    it("weighs what an apply writes: the same file back weighs nothing, its every value changed twice (eow-b R2-S2)", async () => {
+      const object = await h.run<{ id: string }>("create-object", "admin", {
+        project_id: h.organization.projectId,
+        name: "Bench",
+        plural_name: "Benches",
+        slug: "bench",
+      });
+      // 2,600 rows of 61 columns: 158,600 values to create, and to replace every one but the name
+      // 156,000 written and 156,000 closed, 312,000, past the ceiling.
+      const slugs = ["name", ...Array.from({ length: 60 }, (_, i) => `d${i}`)];
+      for (const slug of slugs)
+        await h.run("create-attribute", "admin", {
+          object_id: object.id,
+          name: slug === "name" ? "Name" : slug.toUpperCase(),
+          slug,
+          type: "text",
+        });
+      const file = (value: string) =>
+        [
+          slugs.map((s) => (s === "name" ? "Name" : s.toUpperCase())).join(","),
+          ...Array.from({ length: 2600 }, (_, i) =>
+            slugs.map((s) => (s === "name" ? `Bench ${i}` : value)).join(","),
+          ),
+        ].join("\n");
+      const made = await h.run<Job>("create-import", "admin", {
+        object_id: object.id,
+        file_name: "benches.csv",
+        text: file("x"),
+      });
+      expect(made.too_large).toBeNull();
+      await apply(made);
+      await h.drain();
+      const again = (value: string) =>
+        h
+          .run<Job>("create-import", "admin", {
+            object_id: object.id,
+            file_name: "benches.csv",
+            text: file(value),
+          })
+          .then((job) => map(job, { on_match: "update" }));
+      // The file exported and imported back as it is: every row updates, and writes nothing.
+      const same = await again("x");
+      expect(same.counts.update).toBe(2600);
+      expect(same.too_large).toBeNull();
+      const changed = await again("y");
+      expect(changed.too_large).toBe(
+        importTooLarge({ added: 2600 * 60, replaced: 2600 * 60, rows: 2600 }),
+      );
+    }, 240_000);
 
     it("answers a change to the import with why at once while its apply holds it (R3-S2)", async () => {
       const job = await start(big("Held"));

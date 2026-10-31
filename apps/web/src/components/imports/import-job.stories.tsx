@@ -727,7 +727,7 @@ export const TooLarge: Story = {
         row_count: 5_000,
         counts: { create: 5_000, update: 0, skip: 0 },
         too_large:
-          "This import counts 305,000 against the 300,000 one import writes at most: each value it adds counts once. Split the file into parts of 4,918 rows or fewer, or map fewer columns.",
+          "This import counts 305,000 against the 300,000 one import writes at most: each value it writes counts once. Split the file into parts of 4,918 rows or fewer, or map fewer columns.",
       }),
     ),
   },

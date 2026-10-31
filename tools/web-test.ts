@@ -3,8 +3,8 @@
  * the stories in `SHARDS` shards, the stories at full motion, then the PDF stories, each run a
  * Vitest and a Chromium of its own, since one browser for every story file closed partway under
  * memory pressure and skipped over a hundred of them (end-of-wave fix list, 29 October). Every run
- * takes the arguments given, so a file or `--maxWorkers=2` reaches each, and a shard a filter
- * leaves empty passes. Every run runs whatever an earlier one answered, and the script fails if
+ * takes the arguments given, so a file or `--maxWorkers=2` reaches each, and a run a filter
+ * leaves empty passes; with none, a project that finds no test fails, as `vitest run` does. Every run runs whatever an earlier one answered, and the script fails if
  * any did, naming each.
  *
  *   node ../../tools/web-test.ts [vitest arguments]   (from apps/web)
@@ -21,7 +21,7 @@ export function runs(args: readonly string[]): string[][] {
     "run",
     "--project",
     name,
-    "--passWithNoTests",
+    ...(args.length ? ["--passWithNoTests"] : []),
     ...more,
     ...args,
   ];

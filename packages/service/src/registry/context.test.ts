@@ -14,7 +14,8 @@ describe("database errors a request caused", () => {
   });
 
   it("answer a wait the pool's limits cut short as busy, to try again (503)", () => {
-    for (const code of ["55P03", "57014", "25P03"]) {
+    // 40P01, a deadlock Postgres broke by rolling this side back, the writers' lock order's net.
+    for (const code of ["55P03", "57014", "25P03", "40P01"]) {
       const wrapped = { message: "Failed query", cause: { code } };
       expect(isServiceError(translateDatabaseError(wrapped), "unavailable"), code).toBe(true);
     }

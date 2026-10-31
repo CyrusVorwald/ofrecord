@@ -105,7 +105,9 @@ export const databaseConstraint = (error: unknown): string | undefined =>
 /**
  * A wait the database pool cut short (`@ofrecord/db` `serverPoolLimits`): a lock held past the
  * lock limit (55P03), a statement past its limit (57014), a transaction idle past its limit
- * (25P03), or no client free within the wait; or a session the server ended, by an administrator
+ * (25P03), or no client free within the wait; a deadlock Postgres broke by rolling this side back
+ * (40P01), which the writers' one lock order should never make, a safety net that answers it as a
+ * wait; or a session the server ended, by an administrator
  * or a failover (57P01) or a crash (57P02), before COMMIT was sent, so it rolled back. Answered 503
  * to try again, never a 500, since the same request a moment later usually goes through. A session
  * ended during COMMIT reaches here as `CommitOutcomeUnknown`, with no code, and stays a 500, since
@@ -117,6 +119,7 @@ export function busyDatabase(error: unknown): ServiceError | null {
     code === "55P03" ||
     code === "57014" ||
     code === "25P03" ||
+    code === "40P01" ||
     code === "57P01" ||
     code === "57P02" ||
     /timeout exceeded when trying to connect/i.test(String((error as Error | undefined)?.message));

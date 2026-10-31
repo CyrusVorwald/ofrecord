@@ -355,7 +355,9 @@ const ownerKey = (owner: { record_id: string } | { case_id: string }) =>
  * locked `FOR KEY SHARE` until the write commits. `update-attribute` takes the Attribute `FOR
  * UPDATE`, so a change of its uniqueness waits for the write, and the flag sent with each value is
  * the one the table's statement check holds it to (migration 0149; eow-b review N1). In id order,
- * as every lock of several rows is taken.
+ * as every lock of several rows is taken, and before the write closes any value (R2-S1). It is the
+ * lock the value's `attribute_id` foreign key takes at the first insert anyway, as the table's
+ * owner and outside row security, taken earlier: it opens no way to hold an Attribute there was not.
  */
 export async function lockedUniqueness(tx: Tx, ids: readonly string[]) {
   if (!ids.length) return new Map<string, boolean>();
@@ -390,14 +392,17 @@ export async function setValues(
   /** Each changed Attribute and the rows of its new values. */
   const writes: [AttributeDef, SQL[]][] = [];
   const historyId = opts.historyId ?? null;
+  const changing = named.filter(
+    ([a, elements]) =>
+      canonical(current[a.slug]) !== canonical(a.is_multi_value ? elements : (elements[0] ?? null)),
+  );
+  // Only the Attributes whose values change are locked, before any value is closed.
   const uniqueness = await lockedUniqueness(
     tx,
-    named.map(([a]) => a.id),
+    changing.map(([a]) => a.id),
   );
   const unique = (a: AttributeDef) => uniqueness.get(a.id) ?? a.is_unique;
-  for (const [a, elements] of named) {
-    const after = a.is_multi_value ? elements : (elements[0] ?? null);
-    if (canonical(current[a.slug]) === canonical(after)) continue;
+  for (const [a, elements] of changing) {
     changed.push(a.slug);
     previous[a.slug] = toLiteral(a, current[a.slug]);
     const rows = elements.map((element, ordinal) => {
@@ -477,13 +482,10 @@ async function readOwners(
              ORDER BY attribute_id, ordinal`,
       )
     : [];
-  return owners.map((o) =>
-    valuesBySlug(
-      o.attributes,
-      found.filter((v) => v.owner === o.id),
-      held,
-    ),
-  );
+  // Grouped once: filtering every value found for each owner was quadratic, and held the event
+  // loop, every request of the process with it, 5 to 14 s for an import at its ceiling.
+  const byOwner = Map.groupBy(found, (v) => v.owner);
+  return owners.map((o) => valuesBySlug(o.attributes, byOwner.get(o.id) ?? [], held));
 }
 
 /** Current (or as-of) values of one owner, keyed by Attribute slug; a multi-value Attribute is an array. */
