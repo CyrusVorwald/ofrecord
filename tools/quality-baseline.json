@@ -29,7 +29,7 @@
   ],
   "scores": {
     "apps/api/src/events.test.ts: void (async () => {": 24,
-    "apps/api/src/events.ts: return streamSSE(c, async (stream) => {": 24,
+    "apps/api/src/events.ts: return streamSSE(c, async (stream) => {": 28,
     "apps/api/src/openapi.ts: function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {": 16,
     "apps/api/src/router.test.ts: it(\"places every field where the router reads it, and documents the status, headers, and tier\", () => {": 21,
     "apps/web/src/components/case/decision-panel.tsx: export function DecisionPanel({": 19,
