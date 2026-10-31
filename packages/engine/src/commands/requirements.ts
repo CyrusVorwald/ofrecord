@@ -12,16 +12,17 @@ import {
   reassignBarredRefusal,
   reassignRefusal,
   releaseRefusal,
+  remindAuthority,
+  remindRefusal,
   removeRefusal,
   separationBypass,
   waiveRefusal,
 } from "../evaluate/actions.ts";
-import { waitingOn } from "../evaluate/explain.ts";
 import { actorName } from "../evaluate/names.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
-import type { Actor, Change } from "../state.ts";
-import { isPending, isReopenable, noOneCanAct } from "../status.ts";
+import type { Change } from "../state.ts";
+import { isReopenable } from "../status.ts";
 import { verifyRequirement } from "../verify.ts";
 import {
   type Applied,
@@ -37,8 +38,6 @@ import {
 
 /** A day, the least time between two reminders about one Requirement (Ramp's Remind). */
 const REMIND_EVERY_MS = DAY_MS;
-
-const manages = (actor: Actor) => actor.permissions.includes(permissions.manageAssignments);
 
 /** The people and pools a remind tells: each once, in code-unit order, never the person reminding. */
 const remindedBy = (ctx: Context<Input<"remind">>) => ({
@@ -59,12 +58,9 @@ export const remind: Handler<Input<"remind">> = {
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
+    const refused = remindRefusal(a, ctx.actor, ctx.state);
+    if (refused) return refused;
     const name = a.spec.name;
-    if (!isPending(a.status)) return refusals.notOpen(name, "reminded", a.status);
-    if (ctx.state.submitterId !== ctx.actor.id && !manages(ctx.actor))
-      return refusals.remindNotAllowed(actorName(ctx.state.names.actors, ctx.actor.id), name);
-    if (noOneCanAct({ status: a.status, waitingOn: waitingOn(a) }))
-      return refusals.remindNoOne(name);
     if (ctx.input.onlyYou) return refusals.remindOnlyYou(name);
     const { actorIds, roles } = remindedBy(ctx);
     const [unreached] = ctx.input.unreached;
@@ -81,8 +77,7 @@ export const remind: Handler<Input<"remind">> = {
     const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
     return {
       state: { ...ctx.state, lastSequence: ctx.sequence },
-      // The basis the operation took: managing assignments, else reading the case one started.
-      authority: manages(ctx.actor) ? "assignments.manage" : "project.read",
+      authority: remindAuthority(ctx.actor),
       requirementId: a.id,
       reminded: remindedBy(ctx),
     };
