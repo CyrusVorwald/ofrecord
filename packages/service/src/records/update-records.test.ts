@@ -197,11 +197,24 @@ describe.skipIf(!hasDatabase())("update-records", () => {
 
   it("refuses a batch of only unknown records as not found, never a 500", async () => {
     const unknown = randomUUID();
+    const other = randomUUID();
+    // Each record named with why, so an Undo can say which it left (re-check R2-S2).
     await expect(
       h.run("update-records", "admin", {
-        records: [{ record_id: unknown, values: { vendor: "X" } }],
+        records: [
+          { record_id: unknown, values: { vendor: "X" } },
+          { record_id: other, values: { vendor: "Y" } },
+        ],
       }),
-    ).rejects.toMatchObject({ code: "not_found" });
+    ).rejects.toMatchObject({
+      code: "not_found",
+      details: {
+        records: expect.arrayContaining([
+          expect.objectContaining({ record_id: unknown }),
+          expect.objectContaining({ record_id: other }),
+        ]),
+      },
+    });
   });
 
   it("refuses a batch the caller may change none of as not permitted, and changes the rest of a mixed one", async () => {

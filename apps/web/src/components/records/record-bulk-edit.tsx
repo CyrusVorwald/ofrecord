@@ -61,7 +61,7 @@ export function undoneLine(
   if (!answer.refused.length) return undefined;
   const back = answer.items.length;
   const why = answer.refused.map((r) => `${nameOf(r.record_id)}: ${r.message}`).join(" ");
-  return `${back} of ${asked} put back. ${why}`;
+  return `${back === 0 ? "None" : back} of ${asked} put back. ${why}`;
 }
 
 /** The change sent to each record: the one value, and nothing else. */
@@ -134,12 +134,18 @@ export function RecordBulkEdit({
         // Each record's value as the server read it before the change, never the list's copy,
         // refused for a record someone changed since; the ones it leaves are said by name (S3).
         revert: async (send) => {
-          const answer = await send("update-records", {
+          const sent = {
             records: moved.map((r) => ({
               record_id: r.id,
               values: Object.fromEntries(r.changed.map((k) => [k, r.previous[k] ?? null])),
               expected: Object.fromEntries(r.changed.map((k) => [k, r.values[k] ?? null])),
             })),
+          };
+          // Every record refused: none put back, each named with why, never one sentence alone.
+          const answer = await send("update-records", sent).catch((error: unknown) => {
+            if (!(error instanceof ApiError) || !error.records?.length || moved.length < 2)
+              throw error;
+            return { items: [], refused: error.records, rechecks: { any: false, count: 0 } };
           });
           const left = undoneLine(answer, moved.length, nameOf);
           if (left) say(left);

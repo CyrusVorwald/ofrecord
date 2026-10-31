@@ -1445,8 +1445,15 @@ async function judgeBatch(ctx: OperationContext, asked: ReadonlyMap<string, Aske
       errors.push([record.id, refusable(error)]);
     }
   }
-  // Nothing may change: the batch is refused as one record would be.
-  if (!judged.length) throw firstRefusal(errors.map(([, e]) => e));
+  // Nothing may change: the batch is refused as one record would be, every record named with why,
+  // so an Undo can say which it left (re-check R2-S2).
+  if (!judged.length) {
+    const first = firstRefusal(errors.map(([, e]) => e)) as ServiceError;
+    throw new ServiceError(first.code, first.message, {
+      ...first.details,
+      records: errors.map(([id, e]) => refusalOf(id, e)),
+    });
+  }
   return { judged, refused: errors.map(([id, e]) => refusalOf(id, e)) };
 }
 
