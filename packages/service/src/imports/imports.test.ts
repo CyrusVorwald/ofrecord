@@ -277,9 +277,17 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
         { type: "record.updated", subject_id: acmeId },
       ]),
     );
-    expect(await failure(apply(job))).toMatchObject({
-      details: { refusal: { code: "import-done" } },
-    });
+    // Applied, the import takes no second apply, review, or restore.
+    const done = { details: { refusal: { code: "import-done" } } };
+    expect(await failure(apply(job))).toMatchObject(done);
+    expect(
+      await failure(
+        h.run("review-import", "reviewer", { import_id: job.id, column: 3, raw: "Bronze" }),
+      ),
+    ).toMatchObject(done);
+    expect(await failure(h.run("restore-import", "reviewer", { import_id: job.id }))).toMatchObject(
+      done,
+    );
     const read = await h.run<Job>("get-import", "admin", { import_id: job.id });
     expect(read.counts).toEqual({ create: 1, update: 1, skip: 3 });
   });

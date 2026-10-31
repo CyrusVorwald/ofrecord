@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, refusedWith } from "../testing/harness.ts";
 import {
   nextSourceCheckAt,
   SOURCE_CHECK_BATCH,
@@ -601,5 +601,24 @@ describe.skipIf(!hasDatabase())("source change polling with nothing bound", () =
     expect(await changedAt(last)).toEqual(slot);
     // Only the loose Version is left to check, unchanged, so the chain goes on at the next slot.
     expect((await pendingChecks(h)).map((c) => c.run_at)).toEqual([nextSourceCheckAt(slot)]);
+  });
+
+  it("refuses a folder or an item the source no longer has", async () => {
+    await expect(
+      h.run("list-source-items", "requester", { provider: "memory", parent_id: "gone-folder" }),
+    ).rejects.toSatisfy(refusedWith("source-missing"));
+    const document = await h.run<{ id: string }>("create-document", "requester", {
+      project_id: h.organization.projectId,
+      document_type_slug: "quote",
+      name: "Missing quote",
+    });
+    await expect(
+      h.run("import-source-item", "requester", {
+        document_id: document.id,
+        provider: "memory",
+        item_id: "gone-item",
+        version: "v-1",
+      }),
+    ).rejects.toSatisfy(refusedWith("source-missing"));
   });
 });
