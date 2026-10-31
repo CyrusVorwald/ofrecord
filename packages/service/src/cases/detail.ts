@@ -20,7 +20,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { accessCodeStates } from "./access-codes.ts";
 import { actorFor } from "./actor.ts";
-import { allDecisions, assignmentsAsOf, decisionsAsOf, openAssignments } from "./as-of.ts";
+import { assignmentsAsOf, decisionsAsOf, openAssignments } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { evidenceItems } from "./evidence-items.ts";
 import { factSources } from "./fact-sources.ts";
@@ -163,9 +163,9 @@ export async function caseDetail(
       ? await assignmentsAsOf(ctx.tx, caseId, asOf, { onlyOpen: true })
       : await openAssignments(ctx.tx, caseId)
   ).filter((a) => catalog.spec(a.requirement_id) !== undefined);
-  const decisions = asOf
-    ? await decisionsAsOf(ctx.tx, caseId, state.lastSequence)
-    : await allDecisions(ctx.tx, caseId);
+  // The Decisions recorded by the loaded state's last entry, now as of an instant: one read, and a
+  // command committed after the load belongs to the next read, as its Assignments do.
+  const decisions = await decisionsAsOf(ctx.tx, caseId, state.lastSequence);
   // Each Decision names the Policy versions it cited, read once for all of them.
   const cited = new Map(
     (

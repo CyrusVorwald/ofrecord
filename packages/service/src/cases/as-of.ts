@@ -118,12 +118,3 @@ export async function decisionsAsOf(tx: Tx, caseId: string, lastSequence: number
     d.superseded_by_sequence === null ? { ...d, superseded_by_history_id: null } : d,
   );
 }
-
-/** Every Decision now, as `get-case` shows them without `as_of` and in the same order. */
-export const allDecisions = (tx: Tx, caseId: string) =>
-  rows<StoredDecision>(
-    tx,
-    sql`SELECT ${decisionColumns} FROM decisions d JOIN case_requirements cr ON cr.id = d.case_requirement_id
-          JOIN case_history h ON h.id = d.history_id
-         WHERE d.case_id = ${caseId} ORDER BY h.sequence, d.id`,
-  );
