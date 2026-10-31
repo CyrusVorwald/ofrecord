@@ -5,7 +5,7 @@ import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
-import { PageLoading } from "./components/page-loading";
+import { RoutePending } from "./components/page-loading";
 import { PageError } from "./components/shell/page-error";
 import { retryTransient } from "./lib/api";
 import { noteArrival } from "./lib/back";
@@ -64,7 +64,7 @@ export function getRouter() {
     // most slow reads at about 870 ms, which a shorter wait made the bar flash on).
     defaultPendingMs: 1000,
     defaultPendingMinMs: 500,
-    defaultPendingComponent: PageLoading,
+    defaultPendingComponent: RoutePending,
     defaultErrorComponent: PageError,
     ...(nonce ? { ssr: { nonce } } : {}),
   });

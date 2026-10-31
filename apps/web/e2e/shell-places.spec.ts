@@ -25,6 +25,34 @@ test("each page names itself in the title, as Linear's do", async ({ page, atApp
   await expect(page).toHaveTitle("Notifications");
 });
 
+test("a page still loading is titled by what it loads, never the last page's name (SC-1)", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("requester");
+  await page.goto("/inbox");
+  await expect(page).toHaveTitle(/^Inbox/);
+  // My work's reads held past the second the router waits before it shows the loading bar.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/api\/v1\/assignments/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openSidebar(page);
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "My work" })
+    .click();
+  await expect(page.getByRole("progressbar", { name: "Loading the page" })).toBeVisible();
+  await expect(page).toHaveTitle("My work");
+  release();
+  await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+  await expect(page).toHaveTitle(/^My work/);
+});
+
 test("a navigation from the sidebar says the page it arrived at", async ({ page, signedIn }) => {
   await signedIn("requester");
   await page.goto("/work");

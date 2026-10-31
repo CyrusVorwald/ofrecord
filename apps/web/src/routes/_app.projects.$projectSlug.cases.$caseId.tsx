@@ -36,8 +36,9 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId"
     void queryClient.prefetchQuery(processList(project.id));
     await loadOrNotFound([queryClient.ensureQueryData(caseOptions(project.id, params.caseId))]);
   },
+  // Titled as what it loads, a case, never its project's cases list (final review SC-1).
   pendingComponent: () => (
-    <Page>
+    <Page title="Case">
       <PageLoading />
     </Page>
   ),
