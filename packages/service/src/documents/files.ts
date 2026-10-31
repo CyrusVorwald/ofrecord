@@ -251,6 +251,8 @@ export async function putCapped(
     await ports.storage.put(key, hashed.stream, contentType);
     return await hashed.rest();
   } catch (error) {
+    // A put that failed before reading it all lets the body go, so its source stops sending.
+    await hashed.cancel(error).catch(() => {});
     await ports.storage.delete(key).catch(() => {});
     // An adapter may wrap the stream's own error; past the limit, the refusal is the limit's.
     throw size > max ? fileTooLarge(max) : error;

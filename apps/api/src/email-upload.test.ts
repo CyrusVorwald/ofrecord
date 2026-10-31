@@ -14,7 +14,8 @@ const encoder = new TextEncoder();
  * A multipart body as a client streams it, pulled only as the server reads: the text fields, then
  * one file of `size` bytes in 64 KB chunks. `pause` holds the file's bytes after `at` bytes until
  * `until` settles; `fail` errors the body after `at` bytes once `when` settles; `pulled` counts
- * the bytes the server has taken.
+ * the bytes the server has taken. Its `length` is what the whole body would be, which a post states
+ * as a browser does, unless it tests a post that does not.
  */
 function multipartBody(options: {
   fields?: [string, string][];
@@ -22,7 +23,7 @@ function multipartBody(options: {
   pause?: { at: number; until: Promise<unknown> };
   fail?: { at: number; when: Promise<unknown> };
   pulled?: { bytes: number };
-}): ReadableStream<Uint8Array> {
+}): ReadableStream<Uint8Array> & { length: number } {
   const { fields = [], file } = options;
   const head = [
     ...fields.map(
@@ -55,7 +56,9 @@ function multipartBody(options: {
     yield encoder.encode(tail);
   }
   const source = parts();
-  return new ReadableStream<Uint8Array>(
+  const length =
+    encoder.encode(head).byteLength + (file?.size ?? 0) + encoder.encode(tail).byteLength;
+  const stream = new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
         const next = await source.next();
@@ -68,6 +71,7 @@ function multipartBody(options: {
     },
     { highWaterMark: 0 },
   );
+  return Object.assign(stream, { length });
 }
 
 /**
@@ -112,15 +116,20 @@ describe.skipIf(!hasDatabase())("reading an emailed upload as it arrives", () =>
     }
     return held;
   };
+  /** Posts a streamed body, its length stated as a browser states it unless `said` is false. */
   const send = (
-    body: ReadableStream<Uint8Array>,
+    body: ReadableStream<Uint8Array> & { length?: number },
     path = "evidence",
     link = secret,
-    headers: Record<string, string> = {},
+    said = true,
   ) =>
     t.app.request(`/email/${link}/${path}`, {
       method: "POST",
-      headers: { origin, "content-type": `multipart/form-data; boundary=${BOUNDARY}`, ...headers },
+      headers: {
+        origin,
+        "content-type": `multipart/form-data; boundary=${BOUNDARY}`,
+        ...(said && body.length !== undefined ? { "content-length": String(body.length) } : {}),
+      },
       body,
       duplex: "half",
     } as RequestInit);
@@ -219,6 +228,9 @@ describe.skipIf(!hasDatabase())("reading an emailed upload as it arrives", () =>
         fields: [["document_type_slug", "quote"]],
         file: { name: "unsized.txt", type: "text/plain", size: 1024 },
       }),
+      "evidence",
+      secret,
+      false,
     );
     expect(answer.status).toBe(303);
     expect(await evidence()).toContain("unsized.txt");
@@ -229,7 +241,12 @@ describe.skipIf(!hasDatabase())("reading an emailed upload as it arrives", () =>
     const before = await evidence();
     const file = { name: "over.txt", type: "text/plain", size: EMAIL_UPLOAD_MAX_BYTES + 1 };
     // Unsaid, read as it streams; said, with its length under the request's limit (covering).
-    const unsaid = await send(multipartBody({ fields: [["document_type_slug", "quote"]], file }));
+    const unsaid = await send(
+      multipartBody({ fields: [["document_type_slug", "quote"]], file }),
+      "evidence",
+      secret,
+      false,
+    );
     const form = new FormData();
     form.set("document_type_slug", "quote");
     form.set("file", new File([new Uint8Array(file.size)], file.name, { type: file.type }));
@@ -327,6 +344,43 @@ describe.skipIf(!hasDatabase())("reading an emailed upload as it arrives", () =>
       }),
     );
     expect(next.status).toBe(303);
+  });
+
+  it("answers a body cut off inside a part it skips, and the process goes on", async () => {
+    const thrown: unknown[] = [];
+    const caught = (error: unknown) => thrown.push(error);
+    process.on("uncaughtException", caught);
+    try {
+      spyPuts();
+      const before = await evidence();
+      // A part the route does not take, its bytes cut off before the closing boundary: busboy
+      // errors the part, which nothing reads.
+      const cut = [
+        `--${BOUNDARY}\r\nContent-Disposition: form-data; name="document_type_slug"\r\n\r\nquote\r\n`,
+        `--${BOUNDARY}\r\nContent-Disposition: form-data; name="other"; filename="x.txt"\r\n`,
+        "Content-Type: text/plain\r\n\r\nThe bytes stop here",
+      ].join("");
+      const answer = await send(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(cut));
+            controller.close();
+          },
+        }),
+        "evidence",
+        secret,
+        false,
+      );
+      expect(answer.status).toBe(400);
+      expect(await answer.text()).toContain("Nothing was added.");
+      // An error thrown past the request would surface by the next turns of the event loop.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(thrown).toEqual([]);
+      expect(await kept()).toEqual([]);
+      expect(await evidence()).toEqual(before);
+    } finally {
+      process.off("uncaughtException", caught);
+    }
   });
 
   it("answers a post through a used link without reading its body (covering)", async () => {

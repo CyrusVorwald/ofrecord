@@ -1094,6 +1094,23 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(said).toContain("Nothing was added.");
   });
 
+  it("says nothing was added when the link is refused while the file is stored (D-1)", async () => {
+    // The file is stored before the rest of the post is read, under the link's check, which a
+    // press that won the race through the same link refuses (magic-links.ts, rejected).
+    const lost = new ServiceError("conflict", linkRejectionMessages.used, {
+      link_rejection: "used",
+    });
+    vi.spyOn(t.service, "emailStageFile").mockRejectedValueOnce(lost);
+    const before = await documentEvidence();
+    const file = new File(["A late quote."], "quote.txt", { type: "text/plain" });
+    const refused = await upload({ file, document_type_slug: "quote" });
+    expect(refused.status).toBe(409);
+    const said = await refused.text();
+    expect(said).toContain(`<title>${linkRejectionMessages.used}</title>`);
+    expect(said).toContain("Nothing was added.");
+    expect(await documentEvidence()).toEqual(before);
+  });
+
   it("reads only a few posts with files at once, and asks the next to try again shortly (D-9)", async () => {
     let release = () => {};
     const held = new Promise<never>((_, reject) => {
@@ -1447,6 +1464,38 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       sql`SELECT outcome, evidence_ids FROM decisions WHERE case_id = ${other.case.id} AND outcome = 'Return'`,
     );
     expect(returned).toEqual({ outcome: "Return", evidence_ids: shown });
+  });
+
+  it("sends a file press that lost the race to the page after, its decision recorded (D-1)", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Lost With File" });
+    await t.harness.drain();
+    const approval = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("Lost With File")));
+    const page = await (await t.app.request(`/email/${approval}`)).text();
+    const decisions = async () =>
+      (
+        await query<{ outcome: string }>(
+          t,
+          sql`SELECT outcome FROM decisions WHERE case_id = ${other.case.id} ORDER BY id`,
+        )
+      ).map((d) => d.outcome);
+    const before = await decisions();
+    const stage = t.service.emailStageFile.bind(t.service);
+    let won: Response | undefined;
+    // The other press, through the same link, is recorded after this post has opened the link and
+    // before its file is stored, so the file's link check finds the link used.
+    vi.spyOn(t.service, "emailStageFile").mockImplementationOnce(async (...args) => {
+      won = await post(pressWith(page, "Approve", undefined).sent);
+      return stage(...args);
+    });
+    const lost = await post(pressWith(page, "Approve", quoteFile("Sent too late.")).sent);
+    expect(won?.status).toBe(303);
+    expect(lost.status).toBe(303);
+    expect(lost.headers.get("location")).toBe(`/email/${approval}/decided`);
+    const after = await (await followed(t, lost)).text();
+    expect(after).toContain("Decision recorded");
+    expect(after).not.toContain(">The file you chose was not added</div>");
+    // One decision, the winner's: the file press recorded nothing of its own.
+    expect(await decisions()).toEqual([...before, "Approve"]);
   });
 
   it("decides with no file after a file was refused", async () => {

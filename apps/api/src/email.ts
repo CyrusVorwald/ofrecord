@@ -42,7 +42,7 @@ import {
   signInPage,
   type Typed,
 } from "./email-pages.ts";
-import { readUpload } from "./multipart.ts";
+import { readUpload, type UploadRefusal } from "./multipart.ts";
 import { heading, isPageStatus, notice, type PageStatus, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
@@ -343,12 +343,20 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * A multipart post through an opened link, read as it arrives (`readUpload`): each file the route
    * takes stored under the link's checks, before the other fields are read; then `answer` with the
    * fields and files. Every file stored is deleted unless `answer` hands it to the service, which
-   * then owns it (`handed`); a post that could not be read is answered as its refusal.
+   * then owns it (`handed`); a post that could not be read is answered as its refusal. A file the
+   * service would not store, the link refused under its lock by another post's press among them,
+   * is answered by the route as the service's own refusal (`refused`), as it would have been from
+   * the operation the file went on to (D-1).
    */
   async function withUpload(
     c: Context,
     o: Opened,
-    route: { takes: (field: string) => boolean; keepsTooLarge: boolean; done: string },
+    route: {
+      takes: (field: string) => boolean;
+      keepsTooLarge: boolean;
+      done: string;
+      refused: (fields: DecisionFields, error: ServiceError) => Promise<Response> | Response;
+    },
     answer: (fields: DecisionFields, handed: () => void) => Promise<Response>,
   ): Promise<Response> {
     const read = await readUpload(
@@ -370,22 +378,11 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         discard: (files) => service.discardStaged(files),
       },
     );
-    if ("refused" in read) {
-      if (read.refused === "file too large") return tooLargeFile(c, o);
-      if (read.refused === "form too large")
-        return notice(
-          c,
-          413,
-          "The form is too large",
-          `Nothing was ${route.done}. Shorten what you typed and send it again from the page.`,
-        );
-      return notice(
-        c,
-        400,
-        "The form could not be read",
-        `Nothing was ${route.done}. Send it again from the page.`,
-      );
+    if ("failed" in read) {
+      if (!isServiceError(read.failed)) throw read.failed;
+      return route.refused(fieldsOf(read.fields), read.failed);
     }
+    if ("refused" in read) return unread(c, o, read.refused, route.done);
     let handed = false;
     try {
       return await answer(fieldsOf(read.fields, read.files), () => {
@@ -394,6 +391,24 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     } finally {
       if (!handed) await service.discardStaged(read.files.map((f) => f.file));
     }
+  }
+
+  /** A multipart post not read: a file past its limit at the file, else a page for the form. */
+  function unread(c: Context, o: Opened, why: UploadRefusal, done: string) {
+    if (why === "file too large") return tooLargeFile(c, o);
+    if (why === "form too large")
+      return notice(
+        c,
+        413,
+        "The form is too large",
+        `Nothing was ${done}. Shorten what you typed and send it again from the page.`,
+      );
+    return notice(
+      c,
+      400,
+      "The form could not be read",
+      `Nothing was ${done}. Send it again from the page.`,
+    );
   }
 
   /** An opened link with who is signed in here and, for a participant, the code's proof this browser holds. */
@@ -696,7 +711,12 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         c,
         o,
         // A file too large goes on: only an Outcome that takes it refuses it (D-4).
-        { takes: (f) => f === "file" || FILE_ROW.test(f), keepsTooLarge: true, done: "recorded" },
+        {
+          takes: (f) => f === "file" || FILE_ROW.test(f),
+          keepsTooLarge: true,
+          done: "recorded",
+          refused: (fields, error) => decideRefused(c, o, fields, error),
+        },
         (fields, handed) => decide(c, o, fields, handed),
       ),
     );
@@ -732,12 +752,25 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
           decideBody(link, fields, overrides),
         );
     } catch (error) {
-      // Lost to another post through this link: the same person's own press, whose decision is
-      // recorded. A browser shows this answer, not the winner's, so this one keeps the page after
-      // too, which reads the decision recorded; no file of its own is said not added (D-1).
-      if (!isServiceError(error) || error.details.link_rejection !== "used")
-        return notDecided(c, o, error, { fields, overrides });
+      return decideRefused(c, o, fields, error);
     }
+    return decided(c, o, fileNotAdded);
+  }
+
+  /**
+   * A decision the service refused. Lost to another post through this link, the same person's own
+   * press, whose decision is recorded: a browser shows this answer, not the winner's, so this one
+   * keeps the page after too, which reads the decision recorded; no file of its own is said not
+   * added (D-1). Anything else is the page again with why.
+   */
+  function decideRefused(c: Context, o: Opened, fields: DecisionFields, error: unknown) {
+    if (!isServiceError(error) || error.details.link_rejection !== "used")
+      return notDecided(c, o, error, { fields, overrides: reasonsSent(fields) });
+    return decided(c, o, false);
+  }
+
+  /** The browser sent to the page after a recorded decision, what it shows kept for it. */
+  async function decided(c: Context, o: Opened, fileNotAdded: boolean) {
     // What the participant's page after shows, from the page as the decision left it.
     const done: ParticipantDone | undefined = participating(o)
       ? await participantDone(o).catch(() => undefined)
@@ -846,7 +879,12 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         withUpload(
           c,
           o,
-          { takes: (f) => f === "file", keepsTooLarge: false, done: "added" },
+          {
+            takes: (f) => f === "file",
+            keepsTooLarge: false,
+            done: "added",
+            refused: (fields, error) => addRefused(c, o, fields, error),
+          },
           (fields, handed) => addPosted(c, o, fields, handed),
         ),
       "added",
@@ -867,13 +905,19 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       handed();
       await addFile(o, file, fields);
     } catch (error) {
-      return formRefused(c, o, "Nothing was added", error, (problem) => ({
-        uploadRefusal: problem,
-        ...kept,
-      }));
+      return addRefused(c, o, fields, error);
     }
     // The page after carries what was typed one way, the flash, or the page itself (quality D-2).
     return afterChange(c, o, 200, { done: "file", ...kept }, "#upload");
+  }
+
+  /** A file the service would not add: the page again with why at the file, what was typed kept. */
+  function addRefused(c: Context, o: Opened, fields: DecisionFields, error: unknown) {
+    const kept = typedOf(fields);
+    return formRefused(c, o, "Nothing was added", error, (problem) => ({
+      uploadRefusal: problem,
+      ...kept,
+    }));
   }
 
   /**
