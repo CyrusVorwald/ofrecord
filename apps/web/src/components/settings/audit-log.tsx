@@ -10,6 +10,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { DownloadIcon } from "lucide-react";
 import { useState } from "react";
 import { CommandButton } from "@/components/command-button";
+import { NotHere } from "@/components/empty-states";
 import { ErrorMessage, Pending } from "@/components/error-message";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
@@ -181,14 +182,17 @@ export function AuditLogPage() {
       {!held ? (
         <Pending error={query.error} what="audit log" lines={6} />
       ) : events.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {narrowed(search) ? "No events match. " : "Nothing is recorded yet."}
-          {narrowed(search) && (
-            <Button variant="link" className="h-auto p-0" onClick={clear}>
-              Clear search and filters
-            </Button>
-          )}
-        </p>
+        <NotHere
+          level={2}
+          title={narrowed(search) ? "No events match" : "Nothing is recorded yet"}
+          action={
+            narrowed(search) && (
+              <Button variant="outline" touch onClick={clear}>
+                Clear search and filters
+              </Button>
+            )
+          }
+        />
       ) : (
         <div className="flex flex-col">
           <div aria-hidden className={`hidden pb-1 text-xs text-muted-foreground ${columns}`}>

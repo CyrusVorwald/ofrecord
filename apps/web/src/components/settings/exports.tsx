@@ -3,6 +3,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { DownloadIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
+import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { Check } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
@@ -72,7 +73,7 @@ export function ExportsPage() {
         export and each download is recorded.
       </p>
       {exports.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No exports yet.</p>
+        <NotHere level={2} title="No exports yet" />
       ) : (
         <ListGroup name="Exports" layout="plain">
           {exports.map((e) => (
