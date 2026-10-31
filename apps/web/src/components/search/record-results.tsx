@@ -46,7 +46,19 @@ export function RecordResults({
           const project = record.project_id
             ? projects.find((p) => p.id === record.project_id)
             : projects[0];
-          if (!project) return null;
+          // A record no project of the reader's shows has no page to open: it is named, and why.
+          if (!project)
+            return (
+              <li
+                key={record.id}
+                className="flex min-h-11 flex-col justify-center gap-0.5 px-4 py-2 md:px-8"
+              >
+                <span className="truncate font-medium">{record.title}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {record.object_name} · Opens in a project, and you read none
+                </span>
+              </li>
+            );
           const where = record.project_id && several ? ` · ${project.name}` : "";
           return (
             <li key={record.id}>

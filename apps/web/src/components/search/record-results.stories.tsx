@@ -78,3 +78,14 @@ export const NoMatch: Story = {
     await expect(canvas.getByRole("heading", { name: "No records match juniper" })).toBeVisible();
   },
 };
+
+/** A reader in no project still sees the record the count names, and why it does not open (N8). */
+export const NoProject: Story = {
+  name: "No project to open it in",
+  args: { projects: [], items: [found[0] as FoundRecord], total: 1 },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Juniper Ridge Food Bank")).toBeVisible();
+    await expect(canvas.getByText(/you read none/)).toBeVisible();
+    await expect(canvas.queryByRole("link")).toBeNull();
+  },
+};
