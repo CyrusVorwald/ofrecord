@@ -113,11 +113,13 @@ const KiB = 1024;
  * rounded up, from 681, so 617. The operations table stays in every first load, 6.2 KiB of it:
  * apiFetch reads its method and path for every call and the session its permissions. Rebased on
  * main cb1d645a5, eow-a's 683 and eow-b's change together, measured 619 KiB rounded up, so 619.
+ * 2026-10-31, eow-b rebased onto main b07bbf945, with records-lists part 5's 675 (its object routes
+ * as literals, G-2) beside eow-b's loaders in src/lib: measured 604 KiB rounded up, so 604.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 675 * KiB,
+  route: 604 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
