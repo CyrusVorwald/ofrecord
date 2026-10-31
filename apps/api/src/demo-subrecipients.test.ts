@@ -326,7 +326,7 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       [/^(.+) is waiting on you\.$/, "asked"],
       [/^(.+) is overdue and was escalated to you\.$/, "escalated"],
       [/^(.+) is overdue\.$/, "overdue"],
-      [/^No one can act on (.+?)\. /, "no one can act"],
+      [/^No one is currently able to act on (.+?)\. /, "no one can act"],
     ];
     const noticesOf = async (person: "reviewer" | "approver" | "requester" | "admin") =>
       (await t.harness.mailTo(person))
@@ -378,7 +378,7 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       [quillon, "Site visit", "no one can act"],
     ]);
     for (const mail of await t.harness.mailTo("admin"))
-      expect(mail.text).toMatch(/^No one can act on Site visit\. /);
+      expect(mail.text).toMatch(/^No one is currently able to act on Site visit\. /);
     // Each participant's open asks, from the organization, the first introducing who added them;
     // a quarter's reports are asked once it has ended, so the later quarters send nothing yet.
     const org = (await run<{ organization: { name: string } }>("whoami", {})).organization.name;
