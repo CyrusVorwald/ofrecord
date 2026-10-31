@@ -1,4 +1,5 @@
 import {
+  count,
   formatDate,
   formatDateTime,
   formatInstant,
@@ -112,7 +113,7 @@ const band = (content: string) =>
 const packageTitle = (bundle: AuditBundle): string =>
   bundle.cases.length === 1
     ? (bundle.cases[0]?.display_name ?? "")
-    : `${bundle.project.name}, ${bundle.cases.length} cases`;
+    : `${bundle.project.name}, ${count(bundle.cases.length, "case")}`;
 
 /** The document's title: the HTML's, and the PDF's in its metadata. */
 export const packageDocumentTitle = (bundle: AuditBundle): string =>

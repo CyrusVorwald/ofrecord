@@ -3,6 +3,7 @@ import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import { ensureRole } from "../testing/index.ts";
 
 type Home = { kind: string; project_slug: string | null; view_id: string | null; from: string };
 type Whoami = { home: Home; member: { home_view: { kind: string; id: string | null } | null } };
@@ -198,6 +199,27 @@ describe.skipIf(!hasDatabase())("the home view", () => {
     await h.run("archive-project", "admin", { project_id: other.id });
     expect(await home("admin")).toMatchObject({ kind: "inbox", from: "default" });
     await choose("admin", null);
+  });
+
+  it("counts the members an organization default would leave out, one as one", async () => {
+    const annex = await h.run<{ id: string }>("create-project", "admin", { name: "Annex two" });
+    const scope = { organizationId: h.organization.organizationId, actorId: h.people.admin.id };
+    const reader = await h.sql("admin", (tx) =>
+      ensureRole(tx, scope, "Annex reader", ["project.read"]),
+    );
+    for (const person of ["requester", "reviewer"] as const)
+      await h.run("grant-role", "admin", {
+        member_id: h.people[person].memberId,
+        role_id: reader,
+        project_id: annex.id,
+      });
+    // Only the approver cannot open it now.
+    await expect(setDefault({ kind: "project", id: annex.id })).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        e.message ===
+          "1 member cannot open that project, so they would land on the Inbox. Choose one everyone can open.",
+    );
   });
 
   it("getting started ticks itself from the organization's rows", async () => {

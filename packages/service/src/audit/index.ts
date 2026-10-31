@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical } from "@ofrecord/engine";
+import { canonical, groupDigits } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
 import { refused } from "../errors.ts";
@@ -92,7 +92,7 @@ const exportAuditLog = implement(contracts.exportAuditLog, {
     if (count > exportLimits.events)
       throw refused({
         code: "export-too-large",
-        message: `An export holds at most ${exportLimits.events.toLocaleString("en-US")} events. Narrow the time range.`,
+        message: `An export holds at most ${groupDigits(String(exportLimits.events))} events. Narrow the time range.`,
       });
     const id = uuidv7();
     const filters = recordedFilter(filter);

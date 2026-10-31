@@ -209,7 +209,7 @@ export function caseSources(detail: Json): { ref: CaseRef; version: number; sour
       ...at,
       id: ref.caseId,
       version,
-      label: `Case ${ref.number}, ${ref.title}`,
+      label: `${caseLabel(ref.number)}, ${ref.title}`,
       text: caseText,
     }),
     ...list(evaluation.requirements).map((r) =>
@@ -329,9 +329,9 @@ export function caseRowSource(row: Json): Source {
   return source("case", {
     id: str(row.id),
     version: Number(row.version),
-    label: `Case ${String(row.number)}`,
+    label: caseLabel(Number(row.number)),
     text: [
-      `Case ${String(row.number)}, ${str(row.title)}, under ${str(row.process_name)}.`,
+      `${caseLabel(Number(row.number))}, ${str(row.title)}, under ${str(row.process_name)}.`,
       row.final_state ? `It ended: ${str(row.final_state)}.` : "It is active.",
       `Started ${str(row.started_at).slice(0, 10)}.`,
       ...waiting,

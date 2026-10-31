@@ -1,4 +1,4 @@
-import { type Ledger, readSentence, tally } from "@ofrecord/engine";
+import { caseLabel, count, type Ledger, readSentence, tally } from "@ofrecord/engine";
 import type { CompletionSource } from "@ofrecord/ports";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
@@ -369,7 +369,10 @@ export async function readCase(
   const decisions = list(detail.decisions).length;
   if (!whole) {
     tally(run.ledger, "decision", decisions);
-    return { summary: `Case ${ref.number} at version ${version}.`, sources: keep(run, sources) };
+    return {
+      summary: `${caseLabel(ref.number)} at version ${version}.`,
+      sources: keep(run, sources),
+    };
   }
   const history = await call(
     run,
@@ -409,7 +412,7 @@ export async function readCase(
   tally(run.ledger, "comment", list(comments?.items).length);
   tally(run.ledger, "decision", decisions);
   if (!comments) run.ledger.notRead.push("comments");
-  return { summary: `Case ${ref.number} at version ${version}.`, sources: keep(run, read) };
+  return { summary: `${caseLabel(ref.number)} at version ${version}.`, sources: keep(run, read) };
 }
 
 /** The most Cases of a Party a turn reads whole; past it, the rest are read from the list alone. */
@@ -442,7 +445,7 @@ export async function readParty(
   const found = keep(run, rowsRead.map(caseRowSource));
   for (const row of rowsRead.slice(0, PARTY_CASES_READ))
     found.push(...(await readCase(run, String(row.project_id), String(row.id), false)).sources);
-  return { summary: `${rowsRead.length} cases for ${name}.`, sources: found };
+  return { summary: `${count(rowsRead.length, "case")} for ${name}.`, sources: found };
 }
 
 /**

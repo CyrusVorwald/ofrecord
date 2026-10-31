@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical, type Fact, jobFailure } from "@ofrecord/engine";
+import { canonical, count, type Fact, groupDigits, jobFailure, joinNames } from "@ofrecord/engine";
 import type { ActorKind } from "@ofrecord/schemas";
 import type { ApiVersion } from "@ofrecord/schemas/api-versions";
 import * as contracts from "@ofrecord/schemas/contracts/imports";
@@ -65,7 +65,7 @@ function countsMoved(before: Counts, now: Counts): string {
   ] as const;
   return said
     .filter(([, n, was]) => n !== was)
-    .map(([what, n, was]) => `${n} ${n === 1 ? "row" : "rows"} now ${what} (${was} before)`)
+    .map(([what, n, was]) => `${count(n, "row")} now ${what} (${groupDigits(String(was))} before)`)
     .join(", and ");
 }
 
@@ -537,7 +537,7 @@ const doneWords = ({ create, update, skip }: Counts) =>
     [skip, "skipped"],
   ]
     .filter(([n]) => n)
-    .map(([n, what]) => `${(n as number).toLocaleString("en-US")} ${what}`)
+    .map(([n, what]) => `${groupDigits(String(n))} ${what}`)
     .join(" · ");
 
 /**
@@ -883,13 +883,14 @@ const UNDO_CONFIRMS_OVER = 15;
 function refuseUnconfirmed(confirm: boolean | undefined, created: number, updated: number) {
   if (confirm || created + updated <= UNDO_CONFIRMS_OVER) return;
   const parts = [
-    created && `archives the ${created === 1 ? "record" : `${created} records`} it created`,
-    updated &&
-      `puts back the values it changed on ${updated === 1 ? "1 record" : `${updated} records`}`,
-  ].filter(Boolean);
+    ...(created
+      ? [`archives the ${created === 1 ? "record" : count(created, "record")} it created`]
+      : []),
+    ...(updated ? [`puts back the values it changed on ${count(updated, "record")}`] : []),
+  ];
   throw refused({
     code: "undo-unconfirmed",
-    message: `Undoing this import ${parts.join(" and ")}. Confirm it to undo.`,
+    message: `Undoing this import ${joinNames(parts)}. Confirm it to undo.`,
   });
 }
 
@@ -1002,7 +1003,7 @@ const undoneWords = (archived: number, putBack: number, kept: Kept) =>
     [kept.records + kept.values, "kept"],
   ]
     .filter(([n]) => n)
-    .map(([n, what]) => `${(n as number).toLocaleString("en-US")} ${what}`)
+    .map(([n, what]) => `${groupDigits(String(n))} ${what}`)
     .join(" · ") || "nothing changed";
 
 /** Sets a background Undo aside with why, the import still applied and undoable. */

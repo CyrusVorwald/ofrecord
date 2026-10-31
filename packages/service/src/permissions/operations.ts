@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { joinNames } from "@ofrecord/engine";
 import {
   contracts as all,
   assistantOf,
@@ -359,7 +360,10 @@ const setPermissionMode = implement(contracts.setPermissionMode, {
       );
       const allowed = offered?.modes.length ? offered.modes : channelModes;
       if (!allowed.includes(modes[0])) {
-        const message = `The organization does not offer ${modeWords[modes[0]]}. Choose ${allowed.map((m) => modeWords[m]).join(" or ")}.`;
+        const message = `The organization does not offer ${modeWords[modes[0]]}. Choose ${joinNames(
+          allowed.map((m) => modeWords[m]),
+          "or",
+        )}.`;
         throw invalid(message, [{ path: ["modes"], message }]);
       }
     }

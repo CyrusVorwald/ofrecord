@@ -1,3 +1,4 @@
+import { groupDigits } from "@ofrecord/engine";
 import { MAX_EXPORTED_EVENTS } from "@ofrecord/schemas/contracts/audit";
 import { MAX_EXPORT_BYTES } from "@ofrecord/schemas/contracts/exports";
 import { LIST_EXPORT_MAX_ROWS } from "@ofrecord/schemas/limits";
@@ -14,4 +15,4 @@ export const exportLimits = { bytes: MAX_EXPORT_BYTES, events: MAX_EXPORTED_EVEN
  * in the background (eow-c C18), since it may have grown between the two.
  */
 export const tooManyRows = (many: string) =>
-  `An export holds at most ${LIST_EXPORT_MAX_ROWS.toLocaleString("en-US")} ${many}. Narrow the filter or the search.`;
+  `An export holds at most ${groupDigits(String(LIST_EXPORT_MAX_ROWS))} ${many}. Narrow the filter or the search.`;

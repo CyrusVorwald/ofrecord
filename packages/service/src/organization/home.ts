@@ -1,3 +1,4 @@
+import { count } from "@ofrecord/engine";
 import type { HomeView, HomeViewKind } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
@@ -124,7 +125,7 @@ async function ensureEveryoneReaches(ctx: OperationContext, view: HomeView): Pro
   const message = !found?.shared
     ? "Choose a shared view: a private one is yours alone, so everyone else would land on the Inbox."
     : found.left_out > 0
-      ? `${found.left_out === 1 ? "1 member" : `${found.left_out} members`} cannot open that project, so they would land on the Inbox. Choose one everyone can open.`
+      ? `${count(found.left_out, "member")} cannot open that project, so they would land on the Inbox. Choose one everyone can open.`
       : undefined;
   if (message)
     throw refused(

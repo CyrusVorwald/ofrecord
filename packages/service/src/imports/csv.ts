@@ -1,3 +1,4 @@
+import { count, groupDigits } from "@ofrecord/engine";
 import { IMPORT_MAX_COLUMNS, IMPORT_MAX_ROWS } from "@ofrecord/schemas/contracts/imports";
 import { unguarded } from "@ofrecord/schemas/csv";
 
@@ -114,7 +115,7 @@ export function readSheet(text: string): Sheet {
   if (rows.length === 0) throw new SheetProblem("The file has a header row and no rows under it.");
   if (rows.length > IMPORT_MAX_ROWS)
     throw new SheetProblem(
-      `A file to import has at most ${IMPORT_MAX_ROWS.toLocaleString("en-GB")} rows. This one has ${rows.length.toLocaleString("en-GB")}. Split it and import each part.`,
+      `A file to import has at most ${count(IMPORT_MAX_ROWS, "row")}. This one has ${groupDigits(String(rows.length))}. Split it and import each part.`,
     );
   // A row shorter than the header has blanks at its end; one longer keeps its extra cells, which
   // the plan skips it for, so nothing in the file is dropped unsaid. Each row keeps the number the

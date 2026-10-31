@@ -2,10 +2,10 @@ import {
   bucketLabel,
   bySize,
   canonical,
+  count,
   emptyGroupName,
   type Fold,
   foldItems,
-  groupDigits,
   groupItems,
   type InsightGroup,
   keyCounts,
@@ -401,7 +401,7 @@ async function fromHistory(
   // Until the engine stores each span and judgement, the history is read whole for each Case.
   if (cases.size > a.limits.historyCases)
     throw invalid(
-      `This reading covers more than ${groupDigits(String(a.limits.historyCases))} ${a.limits.historyCases === 1 ? "case" : "cases"}. Add filters or a shorter window.`,
+      `This reading covers more than ${count(a.limits.historyCases, "case")}. Add filters or a shorter window.`,
     );
   const read = itemsOf(query.measure, rows, await measured(ctx, query, [...cases], at));
   const items = p.fixedValues
