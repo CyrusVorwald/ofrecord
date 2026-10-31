@@ -104,8 +104,8 @@ export const Results: Story = {
     await expect(row).toHaveTextContent("Mosaic Learning");
     await expect(row).toHaveAttribute("href", `/projects/purchasing/cases/${waiting.id}`);
     await expect(within(row).getByText("You or the Approver role")).toBeVisible();
-    // One line of the case list's height, the deadline beside whom it waits on.
-    await expect(row.getBoundingClientRect().height).toBeLessThanOrEqual(40);
+    // One line of the case list's height, 44 px (VS-1), the deadline beside whom it waits on.
+    await expect(row.getBoundingClientRect().height).toBe(44);
   },
 };
 
