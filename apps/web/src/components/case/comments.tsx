@@ -14,8 +14,9 @@ const CommentFeed = lazy(() => import("./comment-feed").then((m) => ({ default: 
 
 /**
  * A subject's comments in the feed, a case's or a record's, as of an instant when given; with no
- * history, once read. `foot` is drawn under the feed once its comments have read too, so nothing
- * the feed adds above it moves it under the reader.
+ * history, once read. `foot` is drawn under the feed once its comments' read has settled, read,
+ * refused, or waiting for a connection, so nothing the feed adds above it moves it under the
+ * reader, and offline it still shows.
  */
 export function Comments({
   asOf,
@@ -41,7 +42,7 @@ export function Comments({
         readThrough={comments.data?.read_through}
         commentsError={comments.error}
       />
-      {(comments.data || comments.error) && foot}
+      {(comments.data || comments.error || comments.isPaused) && foot}
     </Suspense>
   );
 }

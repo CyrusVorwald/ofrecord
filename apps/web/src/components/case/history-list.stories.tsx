@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
+import { keys } from "@/lib/keys";
 import { commentList, history, packageList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
@@ -7,8 +8,10 @@ import {
   caseQueries,
   comment,
   decision,
+  generator,
   historyEntry,
   mockApi,
+  offline,
   PROJECT_ID,
   people,
   storyCase,
@@ -166,6 +169,28 @@ export const WithComments: Story = {
     await expect(await canvas.findByText("Sentinel after the close.")).toBeVisible();
     const after = [...canvasElement.querySelectorAll("ol > li")].map((li) => li.textContent ?? "");
     await expect(after.at(-1)).toContain("Sentinel after the close.");
+  },
+};
+
+/**
+ * Offline with the history read but its comments never read, the audit package's section still
+ * shows at the foot, saying generating one needs a connection: the comments' read is paused, which
+ * settles it as a refusal would.
+ */
+export const OfflineWithoutComments: Story = {
+  name: "Offline, comments never read",
+  parameters: {
+    // A reader who may generate one, so the section shows with no package yet.
+    queries: [
+      ...meta.parameters.queries.filter(([key]) => key !== commentsKey),
+      [keys.session(), generator()],
+    ],
+  },
+  beforeEach: () => offline(),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("You are offline. Generating a package needs a connection."),
+    ).toBeVisible();
   },
 };
 
