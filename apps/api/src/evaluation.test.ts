@@ -516,8 +516,13 @@ describe("the evaluation set", () => {
     const first = await once();
     expect(await once()).toBe(first);
     // Every item is answered, in the held-out half and in the other, which together are the set.
-    const held = Number(/Held out: (\d+) items\. Answered \1 of \1 /.exec(first)?.[1]);
-    const other = Number(/the bound: (\d+) items\. Answered \1 of \1 /.exec(first)?.[1]);
+    // "1 item" or "1,200 items": a count the engine writes, its number grouped.
+    const items = (lead: string) => {
+      const n = new RegExp(`${lead} ([\\d,]+) items?\\. Answered \\1 of \\1 `).exec(first)?.[1];
+      return Number(n?.replaceAll(",", ""));
+    };
+    const held = items("Held out:");
+    const other = items("the bound:");
     expect(held).toBeGreaterThan(0);
     expect(other).toBeGreaterThan(0);
     expect(held + other).toBe(set.items.length);
