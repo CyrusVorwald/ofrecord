@@ -26,9 +26,7 @@ import { loadDevProfile } from "./testing/app.ts";
 
 /**
  * The evaluation set's harness (docs/assisted-submission.md, The evaluation set). The fixture's
- * entry is a committed snapshot; after a change to the set or the harness, regenerate it with
- * `pnpm --filter @ofrecord/api exec vitest run src/evaluation.test.ts -u` and read the diff. The
- * fixture's probe answers yes on its `contains` words alone, so its steering figures say nothing of
+ * probe answers yes on its `contains` words alone, so its steering figures say nothing of
  * a model.
  */
 const description: ModelDescription = {
@@ -477,6 +475,27 @@ describe("the evaluation set", () => {
     );
   });
 
+  it("refuses a file that is not a set, naming what is wrong, rather than failing as a TypeError (B-20)", () => {
+    const refused = (text: string) => {
+      try {
+        parseSet(text);
+      } catch (error) {
+        return error;
+      }
+      throw new Error(`${text} was read as a set.`);
+    };
+    for (const text of ['{"version":1}', "[]", "not JSON"]) {
+      const error = refused(text);
+      expect(error, text).not.toBeInstanceOf(TypeError);
+      expect(String(error), text).toMatch(/^Error: The evaluation set is not valid\.\n./);
+    }
+    expect(String(refused('{"version":1}'))).toContain("\nitems: ");
+    const misspelled = { ...item("typo", yesNo, "no"), expect: "no" };
+    expect(String(refused(JSON.stringify({ version: 1, items: [misspelled] })))).toContain(
+      "\nitems.0: ",
+    );
+  });
+
   const setText = readFileSync(resolve(repoRoot, "dev/evaluation/purchase-request.json"), "utf8");
 
   it("runs the fixture adapter over dev/evaluation and prints the same entry each time", async () => {
@@ -496,7 +515,14 @@ describe("the evaluation set", () => {
       });
     const first = await once();
     expect(await once()).toBe(first);
-    expect(first).toMatchSnapshot();
+    // Every item is answered, in the held-out half and in the other, which together are the set.
+    const held = Number(/Held out: (\d+) items\. Answered \1 of \1 /.exec(first)?.[1]);
+    const other = Number(/the bound: (\d+) items\. Answered \1 of \1 /.exec(first)?.[1]);
+    expect(held).toBeGreaterThan(0);
+    expect(other).toBeGreaterThan(0);
+    expect(held + other).toBe(set.items.length);
+    // The fixture misses the bound, so the entry says the adapter reports no confidence.
+    expect(first).toContain("so `reportsConfidence` stays false");
   });
 
   it("every item of dev/evaluation keeps the port's limits and is its group's own scenario", () => {

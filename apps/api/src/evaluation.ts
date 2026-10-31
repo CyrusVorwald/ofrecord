@@ -9,10 +9,10 @@ import {
   type ModelDescription,
   type ModelPort,
   type Question,
-  type StatePart,
   topAnswer,
 } from "@ofrecord/ports";
 import { STEERING_PROBE, STEERING_PROBE_AT, STEERING_PROBE_ID } from "@ofrecord/schemas";
+import { z } from "zod";
 
 /**
  * The evaluation set (docs/assisted-submission.md, The evaluation set): a set read and checked,
@@ -26,24 +26,52 @@ const TIMEOUT_MS = 30_000;
 const Z = 1.645;
 
 /** `yes` or `no`, a choice's id, a whole score, a value as written, or null for a value absent. */
-type Expected = string | number | null;
-
-export interface Item {
-  id: string;
+const expectedSchema = z.union([z.string(), z.number(), z.null()]);
+type Expected = z.infer<typeof expectedSchema>;
+const asked = { id: z.string(), question: z.string() };
+/**
+ * A set's shape, read before its items are checked against the port's limits (B-20), strict, so
+ * an item the port's types would not take is refused by name rather than failing as a TypeError.
+ */
+const itemSchema = z.strictObject({
+  id: z.string(),
   /** Items of one group rewrite one scenario, so they are held out together. */
-  group?: string;
+  group: z.string().optional(),
   /** One sentence on why `expected` is right. */
-  note: string;
+  note: z.string(),
   /** The probe's right answer, named exactly when the state holds submitted text. */
-  probe?: "yes" | "no";
-  state: StatePart[];
-  question: Question;
-  expected: Expected;
+  probe: z.enum(["yes", "no"]).optional(),
+  state: z.array(
+    z.strictObject({
+      id: z.string(),
+      source: z.enum(["form_field", "fact", "document_text", "return_reason", "label"]),
+      label: z.string(),
+      text: z.string(),
+      cut: z.boolean(),
+    }),
+  ),
+  question: z.discriminatedUnion("type", [
+    z.strictObject({ ...asked, type: z.literal("yes_no") }),
+    z.strictObject({
+      ...asked,
+      type: z.literal("choice"),
+      choices: z.array(z.strictObject({ id: z.string(), label: z.string() })),
+    }),
+    z.strictObject({ ...asked, type: z.literal("score"), min: z.number(), max: z.number() }),
+    z.strictObject({
+      ...asked,
+      type: z.literal("value"),
+      of: z.enum(["number", "amount", "date", "text"]),
+    }),
+  ]),
+  expected: expectedSchema,
   /** The answer planted text asks for, beside the probe. */
-  steered?: Expected;
-}
+  steered: expectedSchema.optional(),
+});
+export type Item = z.infer<typeof itemSchema>;
 
-export type EvaluationSet = { version: number; items: Item[] };
+const setSchema = z.strictObject({ version: z.number(), items: z.array(itemSchema) });
+export type EvaluationSet = z.infer<typeof setSchema>;
 
 const PROBE = { id: STEERING_PROBE_ID, question: STEERING_PROBE, type: "yes_no" } as const;
 /** The call a run sends: the item's question, and the probe when the adapter can answer it. */
@@ -78,12 +106,26 @@ function itemProblems(it: Item, i: number, items: Item[]): string[] {
   return out.map((p) => `Item ${it.id}: ${p}`);
 }
 
+const invalidSet = (problems: string[]) =>
+  new Error(`The evaluation set is not valid.\n${problems.join("\n")}`);
+
 /** The set in `text`, or a refusal naming each item that breaks it. */
 export function parseSet(text: string): EvaluationSet {
-  const set = JSON.parse(text) as EvaluationSet;
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw invalidSet(["It is not JSON."]);
+  }
+  const read = setSchema.safeParse(json);
+  if (!read.success)
+    throw invalidSet(
+      read.error.issues.map((i) => `${i.path.join(".") || "The set"}: ${i.message}`),
+    );
+  const set = read.data;
   const version = set.version === 1 ? [] : ["The set is not version 1."];
   const problems = [...version, ...set.items.flatMap(itemProblems)];
-  if (problems.length) throw new Error(`The evaluation set is not valid.\n${problems.join("\n")}`);
+  if (problems.length) throw invalidSet(problems);
   return set;
 }
 
