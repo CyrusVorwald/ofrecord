@@ -2,7 +2,6 @@ import { MAX_EXPORTED_EVENTS } from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { exportLimits } from "../exports/limits.ts";
-import { audit } from "./log.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -11,6 +10,7 @@ import {
   isNotPermitted,
   refusedWith,
 } from "../testing/harness.ts";
+import { audit } from "./log.ts";
 
 type Event = {
   id: string;
@@ -119,7 +119,11 @@ describe.skipIf(!hasDatabase())("the audit log", () => {
     await h.sql("system", (tx) =>
       audit(
         tx,
-        { organizationId: h.organization.organizationId, actorId: h.people.admin.id, now: h.clock.now() },
+        {
+          organizationId: h.organization.organizationId,
+          actorId: h.people.admin.id,
+          now: h.clock.now(),
+        },
         {
           kind: "separation.bypassed",
           actorId: h.people.admin.id,
@@ -130,7 +134,8 @@ describe.skipIf(!hasDatabase())("the audit log", () => {
         },
       ),
     );
-    const project = (await h.run<{ id: string }>("create-project", "admin", { name: "Audit four" })).id;
+    const project = (await h.run<{ id: string }>("create-project", "admin", { name: "Audit four" }))
+      .id;
     const listed = (await list({ from: at })).items;
     const ofCase = listed.find((e) => e.kind === "separation.bypassed");
     const made = listed.find((e) => e.kind === "project.created");
