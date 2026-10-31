@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import { layerShown } from "@/testing/stability";
 import { phone } from "@/testing/stories";
 import { SecretDialog } from "./secret-once";
@@ -30,6 +30,33 @@ export const OnAPhone: Story = {
       .getByRole("button", { name: "Done" })
       .closest('[role="dialog"]') as HTMLElement;
     await expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+    await userEvent.click(sheet.getByRole("button", { name: "Done" }));
+    await expect(args.onDone).toHaveBeenCalled();
+  },
+};
+
+/**
+ * On a phone, Back before a copy asks first and Keep it open leaves the sheet as it was, its
+ * history entry kept, so the next Back asks again rather than leaving the page (re-check M3).
+ */
+export const BackAsksFirst: Story = {
+  name: "Back asks first",
+  globals: phone,
+  play: async ({ args, userEvent }) => {
+    const sheet = await layerShown("dialog", "Expense sync is installed");
+    const depth = window.history.length;
+    for (const round of [1, 2]) {
+      window.history.back();
+      const asking = await layerShown("alertdialog", "Close without copying?");
+      await waitFor(() =>
+        expect(asking.getByRole("button", { name: "Keep it open" })).toHaveFocus(),
+      );
+      await userEvent.click(asking.getByRole("button", { name: "Keep it open" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      await expect(sheet.getByRole("button", { name: "Done" }), `round ${round}`).toBeVisible();
+    }
+    await expect(window.history.length).toBeGreaterThanOrEqual(depth);
+    await expect(args.onDone).not.toHaveBeenCalled();
     await userEvent.click(sheet.getByRole("button", { name: "Done" }));
     await expect(args.onDone).toHaveBeenCalled();
   },

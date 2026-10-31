@@ -42,8 +42,11 @@ export function SecretDialog({
         open={values !== null}
         onOpenChange={(open) => {
           if (open) return;
-          if (copied) done();
-          else setAsking(true);
+          if (copied) return done();
+          // Refused: the question asks first, and the dialog keeps its history entry under it, so
+          // Keep it open leaves it as it was and the next Back asks again (re-check M3).
+          setAsking(true);
+          return false;
         }}
         title={title}
         finalFocus={finalFocus}

@@ -163,7 +163,8 @@ export function ReadDialog({
   children,
 }: {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  /** Answers `false` when it refuses to close, which keeps its history entry for the next Back. */
+  onOpenChange: (open: boolean) => unknown;
   title: string;
   description?: ReactNode;
   titleHidden?: boolean;
