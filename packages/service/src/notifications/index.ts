@@ -1946,6 +1946,8 @@ async function stillApplies(ctx: OperationContext, notice: NoticeRow) {
  */
 export const sendNotification = defineJobKind({
   name: SEND_NOTIFICATION_JOB,
+  failure: null,
+  quiet: "A notice that cannot be sent is audited: raising it would mail again.",
   payload: z.object({ notification_id: z.string() }),
   key: (p) => `notification:${p.notification_id}`,
   maxAttempts: 5,

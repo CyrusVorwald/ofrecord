@@ -85,6 +85,9 @@ export async function recordFailureOnce(
 
 export const recordJobFailure = defineJobKind({
   name: RECORD_JOB_FAILURE_JOB,
+  failure: null,
+  quiet:
+    "The worker audits its failure inline: raising it would record a failure about recording one.",
   payload: RecordJobFailurePayload,
   key: (p) => recordJobFailureKey(p.job_id),
   maxAttempts: 3,

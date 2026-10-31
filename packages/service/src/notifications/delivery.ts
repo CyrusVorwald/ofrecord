@@ -204,6 +204,8 @@ async function recordedAs(
 /** A notice's failure, as the provider reported it or refused it at `send`. */
 export const recordDeliveryFailure = defineJobKind({
   name: RECORD_DELIVERY_FAILURE_JOB,
+  failure: null,
+  quiet: "A failure to record a notice's failure is audited: raising it would mail again.",
   payload: z.object({
     notification_id: z.string(),
     failure: z.enum(deliveryFailures),
@@ -300,6 +302,9 @@ export const recordDeliveryFailure = defineJobKind({
  */
 export const checkNoticeOpened = defineJobKind({
   name: CHECK_NOTICE_OPENED_JOB,
+  failure: null,
+  quiet:
+    "Whether a link was opened is bookkeeping about mail: telling an admin by mail would be mail about mail.",
   payload: z.object({ magic_link_id: z.string() }),
   key: openedKey,
   maxAttempts: 3,

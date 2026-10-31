@@ -14,6 +14,8 @@ import { runPlannedIn } from "./operations.ts";
  */
 export const versionChecks = defineJobKind({
   name: "run-version-checks",
+  failure: null,
+  quiet: "The people the case waits on are already asked.",
   payload: z.object({
     project_id: z.string(),
     case_id: z.string(),

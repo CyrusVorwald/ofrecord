@@ -16,7 +16,8 @@ export type { FailedJobSubject } from "../registry/definition.ts";
  * own imports of feature modules make no cycle (wave 5 static review S1).
  */
 
-export type JobKind<P = Record<string, unknown>> = {
+/** A kind as the worker runs it, but for what it raises when it runs out of attempts. */
+export type JobKindCore<P = Record<string, unknown>> = {
   maxAttempts: number;
   leaseSeconds: number;
   /**
@@ -25,11 +26,6 @@ export type JobKind<P = Record<string, unknown>> = {
    * returns holds no slot for ever. Three leases when absent.
    */
   timeoutSeconds?: number;
-  /**
-   * What a job that ran out of attempts was for, so it can be raised to a person (notifications/
-   * raise.ts); absent or null when the failure is only audited, as for sending a notice.
-   */
-  failure?(ctx: OperationContext, job: TypedJob<P>): Promise<FailedJobSubject | null>;
   /**
    * What the job's own subject records when it ran out of attempts, such as a Document Version
    * that could not be processed moving to `failed`. Runs in the follow-up that records the
@@ -48,6 +44,15 @@ export type JobKind<P = Record<string, unknown>> = {
       handler?: undefined;
     }
 );
+
+/** A kind as the worker runs it. */
+export type JobKind<P = Record<string, unknown>> = JobKindCore<P> & {
+  /**
+   * What a job that ran out of attempts was for, so it can be raised to a person (notifications/
+   * raise.ts); absent, or answering null, when the failure is only audited, as for sending a notice.
+   */
+  failure?(ctx: OperationContext, job: TypedJob<P>): Promise<FailedJobSubject | null>;
+};
 
 /** A claimed job whose payload its kind's schema has read. */
 export type TypedJob<P> = Omit<ClaimedJob, "payload"> & { payload: P };

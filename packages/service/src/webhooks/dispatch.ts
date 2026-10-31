@@ -221,6 +221,8 @@ async function dispatchCallback(ctx: OperationContext, callbackId: string): Prom
 
 export const dispatch = defineJobKind({
   name: DISPATCH_JOB,
+  failure: null,
+  quiet: "The next event queues the dispatch again, and each cursor stays where it stopped.",
   payload: z.object({}),
   maxAttempts: 3,
   leaseSeconds: 120,

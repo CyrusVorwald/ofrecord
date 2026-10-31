@@ -174,6 +174,9 @@ async function digestFor(
 /** One Member's summary for their day, in a transaction and with attempts of its own. */
 export const sendDigest = defineJobKind({
   name: SEND_DIGEST_JOB,
+  failure: null,
+  quiet:
+    "One person's summary that fails leaves their notices held for the next day's: telling an admin by mail would be mail about mail.",
   payload: z.object({ actor_id: z.string(), day: z.string(), time_zone: z.string() }),
   key: (p) => `${SEND_DIGEST_JOB}:${p.actor_id}:${p.day}`,
   maxAttempts: SEND_DIGEST_ATTEMPTS,
@@ -197,6 +200,9 @@ const slotOf = (payload: { slot?: string | undefined }, now: Date): Date =>
 
 export const sendDigests = defineJobKind({
   name: SEND_DIGESTS_JOB,
+  failure: null,
+  quiet:
+    "Maintenance starts the hourly run again where none waits: telling an admin by mail would be mail about mail.",
   payload: z.object({ slot: z.iso.datetime().exactOptional() }),
   /** One per slot while it waits: the slot given, else the hour the run was asked in. */
   key: (payload, scope) => `${SEND_DIGESTS_JOB}:${slotOf(payload, scope.now).toISOString()}`,

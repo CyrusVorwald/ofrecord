@@ -214,6 +214,8 @@ async function tell(
 
 export const judgeSubscriptions = defineJobKind({
   name: JUDGE_SUBSCRIPTIONS_JOB,
+  failure: null,
+  quiet: "A judgement that fails is audited, and the next change to the case judges it again.",
   payload: z.object({
     case_ids: z.array(z.string()),
     record_ids: z.array(z.string()),

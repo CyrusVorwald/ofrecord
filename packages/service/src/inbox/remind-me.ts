@@ -30,6 +30,9 @@ const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : nul
  */
 export const selfReminder = defineJobKind({
   name: "self-reminder",
+  failure: null,
+  quiet:
+    "A reminder a person set is theirs alone, as a snooze is: its failure would be one more notice to them about their own reminder.",
   payload: z.object({ actor_id: z.string(), case_id: z.string(), at: z.string() }),
   key: (p) => `self-reminder:${p.actor_id}:${p.case_id}:${p.at}`,
   maxAttempts: 3,

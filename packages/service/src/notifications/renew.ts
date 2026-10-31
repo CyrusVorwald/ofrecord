@@ -15,6 +15,9 @@ import { createNotice, noticeKey } from "./index.ts";
  */
 export const renewExpiringLink = defineJobKind({
   name: RENEW_LINK_JOB,
+  failure: null,
+  quiet:
+    "A renewal that fails loses nothing: the link still works until it expires, and the page it opens offers a new one.",
   payload: z.object({ magic_link_id: z.string() }),
   key: renewKey,
   maxAttempts: 3,

@@ -475,6 +475,8 @@ async function triedAndThrew(ctx: OperationContext, deliveryId: string, error: s
 
 export const deliver = defineJobKind({
   name: DELIVER_JOB,
+  failure: null,
+  quiet: "A delivery logs each try and tells the webhook's owner after three days.",
   payload: z.object({ delivery_id: z.string(), manual_by: z.string().optional() }),
   // Each try is a job of its own, so the queue's own retry is not the schedule.
   maxAttempts: 1,
