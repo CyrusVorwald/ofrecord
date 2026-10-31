@@ -150,7 +150,8 @@ function Table({
     />
   );
   return (
-    <table aria-label={names.many} className="w-full border-collapse text-sm">
+    // The row standard (VS-1, VS-2): each row 44 px, its name 13 px at 500 and its cells 13 px.
+    <table aria-label={names.many} className="w-full border-collapse text-row">
       <thead className="sticky top-0 z-20 bg-background">
         <tr>
           <th
@@ -218,11 +219,12 @@ function Table({
                 {...itemProps(record.id)}
                 className={cn(
                   rowLink,
-                  "flex h-9 items-center truncate px-3 font-medium",
+                  "flex h-[43px] items-center truncate px-3 font-medium",
                   selection && "pl-8",
                 )}
                 // The whole name, where the column cuts a long one.
                 title={record.title ?? names.one}
+                data-row-title
               >
                 {record.title ?? names.one}
               </Link>
@@ -269,9 +271,12 @@ function Table({
   );
 }
 
-/** Every cell's line and its hover, the row's tint under the pointer and on the keys' row. */
+/**
+ * Every cell's line and its hover, the row's tint under the pointer and on the keys' row; 43 px
+ * and its rule, so a row is the row standard's 44 (VS-1).
+ */
 const cellClass =
-  "h-9 border-r border-b text-left align-middle group-hover:bg-muted/50 group-has-[[data-active]]:bg-muted/50";
+  "h-[43px] border-r border-b text-left align-middle group-hover:bg-muted/50 group-has-[[data-active]]:bg-muted/50";
 const nameCell = "sticky left-0 z-10 w-64 max-w-64 min-w-56";
 
 /** A sorted header's `aria-sort`, so a screen reader hears which column orders the list. */
@@ -499,7 +504,9 @@ function Rows({
                     shown && "justify-end pb-0.5",
                   )}
                 >
-                  <span className="font-medium break-words">{record.title ?? names.one}</span>
+                  <span data-row-title className="text-base font-medium break-words">
+                    {record.title ?? names.one}
+                  </span>
                   {!shown && facts.length > 0 && (
                     <span className="truncate text-xs text-muted-foreground">
                       {facts.map((f) => f.text).join(" · ")}
