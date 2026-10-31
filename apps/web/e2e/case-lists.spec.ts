@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openView, phone, toast } from "./support/page.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
+import { subawardIntake, subawardProject } from "./support/subaward.ts";
 
 // Wave 7, case lists, against the running app: a case no one can act on, the cases a person started
 // and follows, a View's bare link, the keys, acts on rows and on the rows selected, and each open
@@ -190,10 +191,68 @@ test("each open requirement keeps to one line, and a phone's row says whom it wa
     expect(line.height).toBeLessThanOrEqual(line.lineHeight * 1.5);
     expect(line.who.every(Boolean)).toBe(true);
   }
+  // Its deadline, or the overdue mark, whole beside whom it waits on (CL-X1).
+  expect((await stepLines(row)).flatMap((line) => line.cut)).toEqual([]);
   if (phone(page)) await expect(row.getByText("+1", { exact: true })).toBeVisible();
   // The engine's full sentence stays the row's to a screen reader.
   await expect(row).toContainText("waiting on you or anyone else with the Finance role");
   await expect(row).toContainText("Finance role");
+});
+
+/** Each shown step line of a row: how tall against its line, and whether any of its parts is cut. */
+const stepLines = (row: ReturnType<typeof rowOf>) =>
+  row.evaluate((link) =>
+    [...link.querySelectorAll<HTMLElement>("[data-slot=tooltip-trigger]")]
+      .filter((line) => line.checkVisibility())
+      .map((line) => ({
+        height: line.getBoundingClientRect().height,
+        lineHeight: Number.parseFloat(getComputedStyle(line).lineHeight),
+        // Whom it waits on, and its deadline or overdue mark, each whole (CL-X1).
+        cut: [...line.querySelectorAll<HTMLElement>("span")]
+          .filter((part) => part.checkVisibility() && !part.classList.contains("sr-only"))
+          // A step's name gives way by design, cut with its ellipsis; whom and when never are.
+          .filter((part) => !part.classList.contains("truncate"))
+          .filter((part) => part.scrollWidth > part.clientWidth + 1)
+          .map((part) => part.textContent),
+      })),
+  );
+
+test("a subaward's steps keep to one line each at 1440 in Subrecipients, and at 390 its first says whom and when (CL-5, CL-X1)", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  test.setTimeout(180_000);
+  const run = marker();
+  const project = await subawardProject(person, `Lines ${run}`);
+  await project.enable();
+  const party = await project.partyNamed(`Ferncliff ${run}`);
+  // Started and not yet determined, it waits on the Grants manager role, the longest pool name.
+  const award = (
+    await project.calls.post<{ case: { number: number } }>(
+      `/api/v1/projects/${project.project.id}/cases`,
+      { process_id: await project.processId(), intake_values: subawardIntake(party.id) },
+    )
+  ).case;
+  await signedIn("reviewer");
+  if (!phone(page)) await page.setViewportSize({ width: 1440, height: 900 });
+  // The project is the run's own, so its list holds this case alone.
+  await page.goto(`/projects/${project.project.slug}/cases`);
+  const row = page
+    .getByRole("link")
+    .filter({ hasText: new RegExp(`Case ${award.number}\\D`) })
+    .first();
+  await expect(row).toBeVisible();
+  const lines = await stepLines(row);
+  expect(lines.length).toBeGreaterThan(0);
+  if (phone(page)) expect(lines.length).toBe(1);
+  for (const line of lines) {
+    expect(line.height).toBeLessThanOrEqual(line.lineHeight * 1.5);
+    expect(line.cut).toEqual([]);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()?.width ?? 0,
+  );
 });
 
 test("the list groups by whom a case waits on, a case waiting on two roles in both groups, no one last (CL-4)", async ({
