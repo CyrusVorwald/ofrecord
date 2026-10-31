@@ -581,6 +581,8 @@ const undoStory = (name: string, mocks: () => unknown, says: string): Story => (
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(await body.findByRole("button", { name: "Undo" }));
     await expect(await body.findByText(says)).toBeVisible();
+    // Never an "Undone:" over it, which would claim every record went back.
+    await expect(body.queryByText(/^Undone:/)).toBeNull();
   },
 });
 

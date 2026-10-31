@@ -147,8 +147,11 @@ export function RecordBulkEdit({
               throw error;
             return { items: [], refused: error.refusedRecords, rechecks: { any: false, count: 0 } };
           });
+          // What it left is said instead of "Undone:", which would claim every record went back.
           const left = undoneLine(answer, moved.length, nameOf);
-          if (left) say(left);
+          if (!left) return true;
+          say(left);
+          return false;
         },
       };
     },
