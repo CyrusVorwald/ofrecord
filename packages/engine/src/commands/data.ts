@@ -11,6 +11,7 @@ import { refusals } from "../refusals.ts";
 import type { Actor, CaseState, EvidenceItem } from "../state.ts";
 import {
   type Context,
+  endedRefusal,
   type Handler,
   type Input,
   isRefusal,
@@ -177,7 +178,9 @@ export function addFileRefusal(
   file?: { type: string; asNew?: boolean },
 ): Refusal | null {
   const analysis = analyze(state, now);
-  const denied = addEvidenceDenied({ state, analysis, actor }, requirementId);
+  // In the order `run` checks it: an ended Case refuses before anything about the file.
+  const denied =
+    endedRefusal(state, analysis) ?? addEvidenceDenied({ state, analysis, actor }, requirementId);
   if (denied || !file || !evidenceFull({ state, analysis })) return denied;
   const target = fileTarget(state, requirementId, file.type, actor, file.asNew);
   // A target refused is the command's to say, with its own reason.

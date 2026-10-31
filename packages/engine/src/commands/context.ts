@@ -169,6 +169,15 @@ export const stamp = (ctx: Context): { by: string; sequence: number; at: Date } 
   at: ctx.now,
 });
 
+/** That the Case has ended, which refuses every command but `reopen-case` before its own check. */
+export const endedRefusal = (
+  state: Pick<CaseState, "calendar">,
+  analysis: Pick<CaseAnalysis, "ended">,
+): Refusal | null =>
+  analysis.ended
+    ? refusals.ended(analysis.ended.state, analysis.ended.at, state.calendar?.timeZone)
+    : null;
+
 /** The Requirement on the Case, or the refusal that explains why it is not there. */
 export function requirementOf(
   ctx: Pick<Context, "analysis"> & Partial<Pick<Context, "state">>,

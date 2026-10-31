@@ -23,10 +23,16 @@ import {
   events,
   reassignedRequirements,
 } from "../projections.ts";
-import { refusals } from "../refusals.ts";
 import type { Actor, CaseState, Change, Decision, EvidenceItem } from "../state.ts";
 import { isActive, isPending, isWorkable } from "../status.ts";
-import type { Applied, Command, CommandInput, Context, Handler } from "./context.ts";
+import {
+  type Applied,
+  type Command,
+  type CommandInput,
+  type Context,
+  endedRefusal,
+  type Handler,
+} from "./context.ts";
 import { addEvidence, reevaluate, setFact } from "./data.ts";
 import { decide, decideBlockedBy, reconfirm } from "./decide.ts";
 import { closeCase, migrateCase, reopenCase } from "./lifecycle.ts";
@@ -202,10 +208,8 @@ function context<I extends CommandInput>(
 
 /** What refuses any command before its own check: the Case's end, then the command's authority. */
 function caseRefusal(ctx: Context): Refusal | null {
-  const { ended } = ctx.analysis;
-  if (ended && ctx.input.command !== "reopen-case")
-    return refusals.ended(ended.state, ended.at, ctx.state.calendar?.timeZone);
-  return commandAuthority(ctx, ctx.input.command);
+  const ended = ctx.input.command === "reopen-case" ? null : endedRefusal(ctx.state, ctx.analysis);
+  return ended ?? commandAuthority(ctx, ctx.input.command);
 }
 
 function check(ctx: Context): Refusal | null {
