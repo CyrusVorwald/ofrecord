@@ -1,3 +1,10 @@
+import {
+  factSourceSentence,
+  offerSentence,
+  takenSentence,
+  typeSourceSentence,
+  withChecksLine,
+} from "@ofrecord/engine";
 import type { AnswerInput } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { CheckRunView, HeldCheck } from "@ofrecord/schemas";
@@ -172,7 +179,7 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
     const bound = body.evidence.find((e) => e.kind === "document");
     expect(bound).toMatchObject({ original_name: "Acme quote.txt", type_source: "only_type" });
     // A rule set the type, and the row says so.
-    expect(bound?.type_sentence).toBe("Type set by rule.");
+    expect(bound?.type_sentence).toBe(typeSourceSentence("only_type", "Riley Requester"));
     expect((await uploadRow(fileId))?.confirmed_at).not.toBeNull();
   });
 
@@ -329,7 +336,7 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
       expect.objectContaining({
         field: "amount",
         value: { amount: "1050.00", currency: "USD" },
-        sentence: "The quote says 1,050.00 USD.",
+        sentence: offerSentence("Quote", "1,050.00 USD"),
       }),
     ]);
     // Accepted, the value's source is kept, and the Check over that same file says so.
@@ -359,11 +366,11 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
       },
     });
     const bound = body.evidence.find((e) => e.kind === "document");
-    expect(bound?.type_sentence).toMatch(/^Type guessed by a check, kept by .+\.$/);
+    expect(bound?.type_sentence).toBe(typeSourceSentence("check", "Riley Requester"));
     // The approver reads where the amount came from beside the fact; the vendor, typed, says nothing.
     const facts = body.facts as { slug: string; source?: string | null }[];
-    expect(facts.find((f) => f.slug === "amount")?.source).toMatch(
-      /^from the quote, accepted by .+$/,
+    expect(facts.find((f) => f.slug === "amount")?.source).toBe(
+      factSourceSentence("Quote", "Riley Requester"),
     );
     expect(facts.find((f) => f.slug === "vendor")?.source).toBeUndefined();
     // The quote's own Check over the amount taken from it says so, asking no model.
@@ -373,7 +380,8 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
       case_id: body.case.id,
       check_id: "quote-amount",
     });
-    expect(runs.items[0]?.reviewer_sentences).toEqual(["Amount was taken from the quote."]);
+    const taken = takenSentence("Amount", "Quote");
+    expect(runs.items[0]?.reviewer_sentences).toEqual([taken]);
     expect(runs.items[0]?.model_name).toBeNull();
     // The reviewer reads the Checks run at the submit beside the quote, and the checklist says the
     // amount was taken, never "no concern" (review B2).
@@ -387,16 +395,14 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
     });
     const quoteChecks = reviewed.evidence.find((e) => e.kind === "document")?.checks ?? [];
     expect(quoteChecks.map((c) => c.check_id).sort()).toEqual(["quote-amount", "vendor-on-quote"]);
-    expect(quoteChecks.find((c) => c.check_id === "quote-amount")?.taken).toBe(
-      "Amount was taken from the quote.",
-    );
+    expect(quoteChecks.find((c) => c.check_id === "quote-amount")?.taken).toBe(taken);
     const lines = reviewed.evaluation.requirements.flatMap((r) =>
       r.checklist.filter((l) => l.kind === "checks").map((l) => l.sentence),
     );
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) {
-      expect(line).not.toBe("The checks found no concern.");
-      expect(line).toContain("Amount was taken from the quote.");
+      expect(line).not.toBe(withChecksLine([], [{ name: "Any", result: "clear" }])[0]?.sentence);
+      expect(line).toContain(taken);
     }
   });
 

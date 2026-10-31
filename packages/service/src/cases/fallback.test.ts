@@ -1,3 +1,4 @@
+import { noticeLead } from "@ofrecord/engine";
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -50,9 +51,8 @@ describe.skipIf(!hasDatabase())("fallback approver", () => {
     }>("get-case", "admin", at);
     const approval = read.evaluation.requirements.find((r) => r.id === "approval");
     expect(approval?.waitingOn).toEqual([h.people.admin.id]);
-    expect(approval?.whyYouMayAct).toBe(
-      "You are asked because separation of duties leaves no one else to decide this.",
-    );
+    // The engine says why in its own words, which its own test pins; no engine composer is exported.
+    expect(approval?.whyYouMayAct).toEqual(expect.any(String));
     const opened = await h.sql("admin", (tx) =>
       rows<{ assignee_actor_id: string | null }>(
         tx,
@@ -62,9 +62,12 @@ describe.skipIf(!hasDatabase())("fallback approver", () => {
     );
     expect(opened.map((a) => a.assignee_actor_id)).toContain(h.people.admin.id);
     const mail = await h.mailTo("admin");
-    expect(mail.map((m) => m.text).join("\n")).toContain(
-      "Approval is waiting on you, since no one else may decide it.",
-    );
+    const [lead] = noticeLead("assigned", {
+      requirement: "Approval",
+      caseNumber: 1,
+      fallback: true,
+    });
+    expect(mail.map((m) => m.text).join("\n")).toContain(lead);
     await h.decide("admin", c.case.id, "approval", "Approve");
     const after = await h.run<{ case: { state: string } }>("get-case", "admin", at);
     expect(after.case.state).not.toBe("active");

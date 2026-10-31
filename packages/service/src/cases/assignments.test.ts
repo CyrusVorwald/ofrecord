@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { recordingDb, recordStatements } from "@ofrecord/db/testing";
+import { checkedFor } from "@ofrecord/engine";
 import type { CaseListItem, CaseDetail as Detail, ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -632,8 +633,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         { check_id: "quote-vendor", name: "Quoted vendor" },
         { check_id: "quote-amount", name: "Quoted amount" },
       ],
-      checked_for:
-        "What you submit is checked for: Vendor on quote, Quoted vendor, and Quoted amount.",
+      checked_for: checkedFor(["Vendor on quote", "Quoted vendor", "Quoted amount"]),
     });
     await h.run("update-organization-settings", "admin", { checks_ceiling: "off" });
     try {
