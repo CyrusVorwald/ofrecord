@@ -25,6 +25,7 @@ import {
   refusedWith,
 } from "../testing/harness.ts";
 import { assembleExport, exportDeadline, LIST_EXPORT_DEADLINE_MS, readsList } from "./assemble.ts";
+import { exportLimits } from "./limits.ts";
 
 /**
  * A list exported as CSV (wave 7, RL-1; export-standard.md): answered at once up to the sync
@@ -1010,10 +1011,36 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
         ),
     );
     expect((await auditOf("cases.exported")).length).toBe(before);
+    // Past the most rows an export holds, a whole list of cases or records, lowered to one here.
+    const seated = await seats(2);
+    exportLimits.rows = 1;
+    try {
+      await expect(exportCases("admin")).rejects.toSatisfy(refusedWith("export-too-large"));
+      await expect(
+        h.run("export-records", "admin", {
+          object_id: seated,
+          project_id: h.organization.projectId,
+        }),
+      ).rejects.toSatisfy(refusedWith("export-too-large"));
+    } finally {
+      exportLimits.rows = LIST_EXPORT_MAX_ROWS;
+    }
+    expect((await auditOf("cases.exported")).length).toBe(before);
     const elsewhere = await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" });
     await expect(
       h.run("export-cases", "requester", { project_id: elsewhere.id }),
     ).rejects.toSatisfy(isNotFound);
+  });
+
+  it("builds one list of cases at a time per person in the background", async () => {
+    exportLimits.syncRows = 1;
+    try {
+      expect((await exportCases("admin")).delivery).toBe("background");
+      await expect(exportCases("admin")).rejects.toSatisfy(refusedWith("export-in-progress"));
+    } finally {
+      exportLimits.syncRows = LIST_EXPORT_SYNC_ROWS;
+    }
+    await h.drain();
   });
 
   it("is refused to an emailed link, and slowed past its rate", async () => {

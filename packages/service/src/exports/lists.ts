@@ -14,7 +14,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
 import { assembleExport, exportDeadline, LIST_EXPORT_DEADLINE_MS, readsList } from "./assemble.ts";
-import { tooManyRows } from "./limits.ts";
+import { exportLimits, tooManyRows } from "./limits.ts";
 import {
   type CaseListInput,
   caseListCsv,
@@ -90,7 +90,7 @@ async function exportList(
 ): Promise<z.input<typeof contracts.exportCases.output>> {
   // Counted first by a read of one row, so a long list's request builds none of it (re-check R3-N7).
   const count = await counted();
-  if (count > contracts.LIST_EXPORT_MAX_ROWS) throw tooLarge(named.noun);
+  if (count > exportLimits.rows) throw tooLarge(named.noun);
   const record = (delivery: "file" | "background", n: number, more: Record<string, unknown>) =>
     audit(ctx.tx, scopeOf(ctx), {
       kind: named.audited.kind,
@@ -107,7 +107,7 @@ async function exportList(
         ...more,
       },
     });
-  if (count <= contracts.LIST_EXPORT_SYNC_ROWS) {
+  if (count <= exportLimits.syncRows) {
     const file = written();
     const chunks: string[] = [];
     for await (const chunk of csv(file)) chunks.push(chunk);
