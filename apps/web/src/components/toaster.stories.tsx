@@ -13,6 +13,8 @@ function Saying({ lines }: { lines: { title: string; undo?: () => void }[] }) {
 }
 
 const meta = {
+  // Also run at full motion, the layers' enter and exit with it (vitest.config.ts, "motion stories").
+  tags: ["motion"],
   title: "Toasts",
   // Each story closes what it said, so the next starts empty.
   beforeEach: () => () => closeEveryToast(),

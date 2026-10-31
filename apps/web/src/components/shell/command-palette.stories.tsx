@@ -90,6 +90,8 @@ const found = (q: RegExp, rows: ReturnType<typeof caseRow>[]): [RegExp, () => Re
 ];
 
 const meta = {
+  // Also run at full motion, the layers' enter and exit with it (vitest.config.ts, "motion stories").
+  tags: ["motion"],
   title: "Shell/Command palette",
   component: CommandPalette,
   parameters: {

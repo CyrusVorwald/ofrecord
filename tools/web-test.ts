@@ -1,0 +1,47 @@
+/**
+ * The web package's tests, its `test` script (`pnpm --filter @ofrecord/web test`): the unit tests,
+ * the stories in `SHARDS` shards, the stories at full motion, then the PDF stories, each run a
+ * Vitest and a Chromium of its own, since one browser for every story file closed partway under
+ * memory pressure and skipped over a hundred of them (end-of-wave fix list, 29 October). Every run
+ * takes the arguments given, so a file or `--maxWorkers=2` reaches each, and a shard a filter
+ * leaves empty passes. Every run runs whatever an earlier one answered, and the script fails if
+ * any did, naming each.
+ *
+ *   node ../../tools/web-test.ts [vitest arguments]   (from apps/web)
+ */
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+
+/** How many shards the story project runs in. */
+export const SHARDS = 4;
+
+/** Each run's Vitest arguments, `args` passed to every one. */
+export function runs(args: readonly string[]): string[][] {
+  const project = (name: string, ...more: string[]) => [
+    "run",
+    "--project",
+    name,
+    "--passWithNoTests",
+    ...more,
+    ...args,
+  ];
+  return [
+    project("web"),
+    ...Array.from({ length: SHARDS }, (_, i) => project("stories", `--shard=${i + 1}/${SHARDS}`)),
+    project("motion stories"),
+    project("pdf stories"),
+  ];
+}
+
+if (import.meta.main) {
+  const failed: string[] = [];
+  for (const run of runs(process.argv.slice(2))) {
+    // The web package's own Vitest, run from apps/web as its script is.
+    const done = spawnSync(join("node_modules", ".bin", "vitest"), run, { stdio: "inherit" });
+    if (done.status !== 0) failed.push(run.slice(1).join(" "));
+  }
+  if (failed.length) {
+    console.error(`These web test runs failed:\n  ${failed.join("\n  ")}`);
+    process.exit(1);
+  }
+}

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
+import { settled } from "@/testing/stability";
 import { caseQueries, mockApi, PROJECT_ID, posted, preview, storyCase } from "@/testing/stories";
 import { RemindDialog, type RemindItem } from "./remind-dialog";
 
@@ -68,7 +69,7 @@ const dialog = () => within(screen.getByRole("dialog"));
 export const RemindSome: Story = {
   name: "Remind on some cases",
   play: async ({ userEvent }) => {
-    await expect(await screen.findByText("Sentinel reminding Sam Lee on Case 33.")).toBeVisible();
+    await settled(await screen.findByText("Sentinel reminding Sam Lee on Case 33."));
     // Each case's preview answers in its own time.
     await waitFor(() => expect(dialog().getByText(/reminded less than a day ago/)).toBeVisible());
     await expect(dialog().getByText(/A notice cannot be unsent/)).toBeVisible();

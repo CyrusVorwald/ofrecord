@@ -513,7 +513,11 @@ function assignedRoles(loaded: LoadedCase): Map<string, string> {
  * A Case's open pool Assignments, with the names of the Roles granted since it opened to whoever
  * opened it, counting only grants that cover the Assignment's Project. Both rows take their
  * operation's instant from the clock, which a test holds still, so two operations may share one:
- * then the later id, monotonic within a process (`@ofrecord/db/ids`), is the later write.
+ * then the later id is the later write. That holds within one process, whose ids are monotonic
+ * (`@ofrecord/db/ids`), which is where a tie happens: a test's still clock. In production a tie
+ * needs two operations in one millisecond, and between the API's process and the worker's the ids
+ * then order by their random bits, so a repair may misjudge that one pair and send, or skip, one
+ * notice.
  */
 function openPoolAssignments(tx: Tx, caseId: string) {
   return rows<{

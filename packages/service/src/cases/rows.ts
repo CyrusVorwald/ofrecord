@@ -20,12 +20,12 @@ export const assignmentUpdatedAt = (open: SQL) =>
   sql`CASE WHEN ${open} THEN a.created_at ELSE a.updated_at END AS updated_at`;
 
 /**
- * When Assignment `a` opened: the instant of the history entry in whose transaction it was created,
- * the entry whose `created_at`, the transaction's start, equals its own; one a repair of the
- * projections created has no entry and opened at its own `created_at`.
+ * When Assignment `a` opened: its own `created_at`, the instant its operation took from the clock,
+ * a command's and a repair's alike, the same instant its history entry's `occurred_at` holds
+ * (eow-b, 29 October). Before, a command's row took the transaction's start, so this found the
+ * entry of that transaction to read its instant.
  */
-export const assignmentOpenedAt = sql`COALESCE((SELECT h.occurred_at FROM case_history h
-   WHERE h.case_id = a.case_id AND h.created_at = a.created_at ORDER BY h.sequence LIMIT 1), a.created_at)`;
+export const assignmentOpenedAt = sql`a.created_at`;
 
 /**
  * An open Assignment as a live read shows it: its deadline is its Requirement's, which may have moved

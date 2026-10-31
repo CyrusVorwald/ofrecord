@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { runs, SHARDS } from "./web-test.ts";
+
+describe("the web package's test runs", () => {
+  it("runs the unit tests, each story shard, the motion stories and the PDF stories, apart", () => {
+    const projects = runs([]).map((r) => [r[2], r.find((a) => a.startsWith("--shard"))]);
+    assert.deepEqual(projects, [
+      ["web", undefined],
+      ...Array.from({ length: SHARDS }, (_, i) => ["stories", `--shard=${i + 1}/${SHARDS}`]),
+      ["motion stories", undefined],
+      ["pdf stories", undefined],
+    ]);
+  });
+
+  it("passes the arguments given to every run, and an empty shard passes", () => {
+    for (const run of runs(["src/a.stories.tsx", "--maxWorkers=2"])) {
+      assert.deepEqual(run.slice(-2), ["src/a.stories.tsx", "--maxWorkers=2"]);
+      assert.ok(run.includes("--passWithNoTests"));
+    }
+  });
+});

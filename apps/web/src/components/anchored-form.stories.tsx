@@ -51,6 +51,8 @@ function Row({ onSend }: { onSend: (code: string) => void }) {
 }
 
 const meta = {
+  // Also run at full motion, the layers' enter and exit with it (vitest.config.ts, "motion stories").
+  tags: ["motion"],
   title: "Layers/Anchored form",
   component: Row,
   args: { onSend: fn() },
