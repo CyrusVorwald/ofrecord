@@ -96,7 +96,10 @@ export function SidePanel({
     ...stray,
     ...popup,
   };
-  const header = (
+  // Named by a heading of its own inside (`aria-labelledby`) with its title hidden, it draws no
+  // second heading of the same name for a screen reader to meet (eow-f; the Insights sheet).
+  const named = titleHidden && popup["aria-labelledby"] !== undefined;
+  const header = named ? null : (
     <SheetHeader
       className={cn(
         titleHidden && "sr-only",
