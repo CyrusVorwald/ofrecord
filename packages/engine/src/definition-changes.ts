@@ -74,7 +74,7 @@ export const restoredSentence = (versionNumber: number) =>
 export function definitionChanges(
   before: ProcessDefinition | null,
   after: ProcessDefinition,
-  references: Pick<References, "policies" | "attributes" | "documentTypes" | "formFields">,
+  references: Pick<References, "policies" | "attributes" | "documentTypes" | "formFields" | "apps">,
 ): string[] {
   return definitionChangesByPart(before, after, references).map((c) => c.sentence);
 }
@@ -161,7 +161,7 @@ const requirementChecks: RequirementCheck[] = [
   (p, q, r, { names }) =>
     said(
       !same(p.assignment, q.assignment),
-      () => `${r} is now asked of ${askedWords(q, names.attributes) || "no one"}.`,
+      () => `${r} is now asked of ${askedWords(q, names) || "no one"}.`,
     ),
   (p, q, r) =>
     said(!same(p.satisfiedBy, q.satisfiedBy), () => `${r} now needs ${decisionsNeeded(q)}.`),
@@ -221,15 +221,11 @@ const requirementChecks: RequirementCheck[] = [
   },
   (p, q, r, { names }) =>
     said(!same(p.escalation, q.escalation), () =>
-      q.escalation
-        ? `${r} is now ${escalationWords(q, names.attributes)}.`
-        : `${r} no longer escalates.`,
+      q.escalation ? `${r} is now ${escalationWords(q, names)}.` : `${r} no longer escalates.`,
     ),
   (p, q, r, { names }) =>
     said(!same(p.fallback, q.fallback), () =>
-      q.fallback
-        ? `${r} is now ${fallbackWords(q, names.attributes)}.`
-        : `${r} no longer names a fallback.`,
+      q.fallback ? `${r} is now ${fallbackWords(q, names)}.` : `${r} no longer names a fallback.`,
     ),
   (p, q, r) => {
     const [bound, binds] = [p.enforcement ?? "standard", q.enforcement ?? "standard"];
@@ -340,7 +336,7 @@ function processChanges(before: ProcessDefinition | null, after: ProcessDefiniti
 export function definitionChangesByPart(
   before: ProcessDefinition | null,
   after: ProcessDefinition,
-  references: Pick<References, "policies" | "attributes" | "documentTypes" | "formFields">,
+  references: Pick<References, "policies" | "attributes" | "documentTypes" | "formFields" | "apps">,
 ): PartChange[] {
   const names = sentenceNames(references, before ? [before, after] : [after]);
   const v: Versions = { before, after, names };

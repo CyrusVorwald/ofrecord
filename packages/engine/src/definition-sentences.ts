@@ -23,25 +23,32 @@ import {
   withArticle,
 } from "./text.ts";
 
+/** The names a policy's words read: Attributes and installed Apps, each by slug. */
+interface PolicyNames {
+  attributes: Readonly<Record<string, string>>;
+  apps: Readonly<Record<string, string>>;
+}
+
 /**
- * Whom an assignment policy asks: "anyone with the Legal role", its members, or a Party's people,
- * "the people invited for Subrecipient" (2); "" for none.
+ * Whom an assignment policy asks: "anyone with the Legal role", its members, a Party's people,
+ * "the people invited for Subrecipient" (2), or an App by its name, "the app Expense sync"; "" for
+ * none.
  */
 const policyWords = (
   policy: Requirement["assignment"],
   conjunction: string,
-  attributes: Record<string, string>,
+  names: PolicyNames,
 ): string => {
   if ("role" in policy) return anyoneWith([policy.role]);
   if ("partyAttribute" in policy)
-    return `the people invited for ${attributes[policy.partyAttribute] ?? policy.partyAttribute}`;
-  if ("app" in policy) return `the app ${policy.app}`;
+    return `the people invited for ${names.attributes[policy.partyAttribute] ?? policy.partyAttribute}`;
+  if ("app" in policy) return `the app ${names.apps[policy.app] ?? policy.app}`;
   return joinNames(policy.members, conjunction);
 };
 
 /** Whom a requirement asks: "anyone with the Legal role", or its members; "" for none. */
-export const askedWords = (r: Requirement, attributes: Record<string, string>): string =>
-  policyWords(r.assignment, "all" in r.satisfiedBy ? "and" : "or", attributes);
+export const askedWords = (r: Requirement, names: PolicyNames): string =>
+  policyWords(r.assignment, "all" in r.satisfiedBy ? "and" : "or", names);
 
 /**
  * A requirement's deadline after "due": "within 72 hours", or from a fact "6 months after Audit
@@ -111,10 +118,10 @@ export function remindersWords(r: NonNullable<ProcessDefinition["reminders"]>): 
  */
 export const escalationWords = (
   { escalation }: Requirement,
-  attributes: Record<string, string>,
+  names: PolicyNames,
 ): string | undefined =>
   escalation &&
-  `escalated to ${policyWords(escalation.to, "or", attributes) || "no one"} ${escalation.afterHours % 24 ? count(escalation.afterHours, "hour") : count(escalation.afterHours / 24, "day")} after it is overdue`;
+  `escalated to ${policyWords(escalation.to, "or", names) || "no one"} ${escalation.afterHours % 24 ? count(escalation.afterHours, "hour") : count(escalation.afterHours / 24, "day")} after it is overdue`;
 
 /** "added only when needed", with who may add it besides route holders. */
 const discretionaryClause = (roles: string[] = []): string =>
@@ -150,7 +157,7 @@ export const tableClauses = (t: RuleTable, attributes: Record<string, string>): 
 
 type SentenceReferences = Pick<
   References,
-  "policies" | "attributes" | "documentTypes" | "formFields"
+  "policies" | "attributes" | "documentTypes" | "formFields" | "apps"
 >;
 
 /** What a definition's sentences name: the references by slug, and the parts by id. */
@@ -161,6 +168,7 @@ export const sentenceNames = (
   policies: bySlug(references.policies),
   types: bySlug(references.documentTypes),
   attributes: bySlug(references.attributes),
+  apps: bySlug(references.apps ?? []),
   forms: bySlug(references.formFields ?? []),
   tables: tableNames(definitions.flatMap((d) => d.tables ?? [])),
   ...partNames(definitions),
@@ -186,12 +194,9 @@ function separationWords(r: Requirement, names: SentenceNames): string | false {
  * Who is asked when separation of duties leaves too few: "asking anyone with the Finance lead role
  * when that leaves no one to decide it"; undefined without a fallback.
  */
-export const fallbackWords = (
-  { fallback }: Requirement,
-  attributes: Readonly<Record<string, string>>,
-): string | undefined =>
+export const fallbackWords = ({ fallback }: Requirement, names: PolicyNames): string | undefined =>
   fallback &&
-  `asking ${policyWords(fallback, "or", attributes) || "no one"} when separation of duties leaves no one to decide it`;
+  `asking ${policyWords(fallback, "or", names) || "no one"} when separation of duties leaves no one to decide it`;
 /** `words` after `word`, or nothing when there are none. */
 const after = (word: string, words: string | undefined) => words && `${word} ${words}`;
 
@@ -249,7 +254,7 @@ export function requirementClauses(
   names: SentenceNames,
   milestones: readonly Milestone[] = [],
 ): string {
-  const who = askedWords(r, names.attributes);
+  const who = askedWords(r, names);
   const several =
     "all" in r.satisfiedBy || ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > 1);
   const { asked: documents, optional } = documentWords(r, names);
@@ -269,10 +274,10 @@ export function requirementClauses(
     optional.length > 0 && `taking ${joinNames(optional)} if one is added`,
     r.cites?.length && `under ${joinNames(r.cites.map((p) => names.policies[p] ?? p))}`,
     separationWords(r, names),
-    fallbackWords(r, names.attributes),
+    fallbackWords(r, names),
     after("opening", dayWords(r.opensFrom, names.attributes)),
     after("due", deadlineWords(r, names.attributes)),
-    escalationWords(r, names.attributes),
+    escalationWords(r, names),
     r.enforcement !== "standard" && r.enforcement,
     r.discretionary && discretionaryClause(r.plannableBy),
     r.requireAccessCode && "with an access code",

@@ -203,6 +203,8 @@ export interface References {
   }[];
   members: string[];
   documentTypes: { slug: string; name: string }[];
+  /** The Apps installed in the Project, which a requirement asks by slug and its sentence names. */
+  apps?: { slug: string; name: string }[];
   /** What the Check findings need about the deployment; absent, no Check runs. */
   checks?: CheckEnvironment;
   /**
