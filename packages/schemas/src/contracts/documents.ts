@@ -148,12 +148,13 @@ export const createDocumentType = contract({
   archived: "allowed",
   confirmation: "Create the document type {name}.",
   description:
-    "Creates a document type that steps can name; with `outside`, one an outside participant may send.",
+    "Creates a document type that steps can name; with `outside` true, one an outside participant is offered unasked, which a type is not by default.",
 });
 
 /**
- * Whether outside participants may send files of a document type (wave 7, review B2): a type is
- * theirs to send unless marked otherwise, as one only the Organization holds is.
+ * Whether outside participants may send files of a document type unasked (wave 7, review B2; final
+ * review ET-10): a new type is not offered to them until marked so; one a step asks them for is
+ * theirs to send either way.
  */
 export const updateDocumentType = contract({
   name: "update-document-type",

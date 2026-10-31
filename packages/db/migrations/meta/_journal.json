@@ -1072,6 +1072,13 @@
       "when": 1793484430806,
       "tag": "0152_attribute_archive_periods",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1793487206833,
+      "tag": "0153_eow_f_outside_types",
+      "breakpoints": true
     }
   ]
 }

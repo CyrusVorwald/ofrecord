@@ -12,9 +12,9 @@ const sends = { yes: "Outside people may send", no: "Only this organization" } a
 type Sends = keyof typeof sends;
 
 /**
- * Which document types outside participants may send (wave 7, ET-10; review B2), as their emailed
- * pages offer them: every type unless marked as one only the Organization holds, a desk review
- * checklist or a site visit report. A row each, what holds in its line and the choice at its end,
+ * Which document types outside participants may send unasked (wave 7, ET-10; review B2), as their
+ * emailed pages offer them: a type marked so, a performance report, never one only the
+ * Organization holds unless chosen, a new type included (final review ET-10). A row each, what holds in its line and the choice at its end,
  * saved as chosen with Undo; a reader who may not change them reads the lines alone.
  */
 export function DocumentTypesSection({ manages }: { manages: boolean }) {

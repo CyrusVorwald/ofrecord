@@ -175,11 +175,27 @@ const optionalDocuments: ChangeModule = {
   forward: (_operation, input) => withOptionalDocuments(input) as Record<string, unknown>,
 };
 
+/**
+ * Wave 7, final review ET-10: a new document type is offered to outside participants unasked only
+ * when `outside` says so; before, every type was. A caller pinned to 2026-10-11, which names no
+ * `outside`, creates a type outside parties are offered, as it always did.
+ */
+const outsideTypes: ChangeModule = {
+  date: "2026-10-21",
+  title: "A new document type is offered outside only when marked",
+  reason:
+    "What an outside participant is offered unasked is chosen, never assumed, so `create-document-type` leaves a type off their page unless `outside` is true; a caller pinned to 2026-10-11 creates one offered, as before.",
+  operations: ["create-document-type"],
+  back: (_operation, body) => body,
+  forward: (_operation, input) => ("outside" in input ? input : { ...input, outside: true }),
+};
+
 /** Every change module, oldest first. */
 export const changeModules: readonly ChangeModule[] = [
   remindersGroup,
   chosenEvents,
   optionalDocuments,
+  outsideTypes,
 ];
 
 /**

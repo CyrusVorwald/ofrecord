@@ -128,7 +128,8 @@ export async function insertVersion(
 
 /**
  * Creates a document type unless the Organization has one with its slug; answers the new row.
- * An outside participant may send files of it unless `outside` is false (wave 7, ET-10; review B2).
+ * An outside participant may send files of it unasked only where `outside` is true (wave 7, ET-10;
+ * final review): what is offered to someone outside is chosen, never assumed.
  */
 export function ensureDocumentType(
   ctx: OperationContext,
@@ -137,7 +138,7 @@ export function ensureDocumentType(
   return one<z.input<typeof DocumentTypeRow>>(
     ctx.tx,
     sql`INSERT INTO document_types (id, organization_id, slug, name, outside, created_by_actor_id)
-        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.slug}, ${input.name}, ${input.outside ?? true}, ${ctx.actor.id})
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.slug}, ${input.name}, ${input.outside ?? false}, ${ctx.actor.id})
         ON CONFLICT (organization_id, slug) DO NOTHING RETURNING ${typeColumns}`,
   );
 }

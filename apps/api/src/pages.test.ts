@@ -750,6 +750,17 @@ app.get("/participant/condition", (c) =>
     needed: [],
   }),
 );
+// A condition whose process lets one type through: chosen, so nothing asks what only one answers.
+app.get("/participant/condition-one-type", (c) =>
+  participantPage(c, 200, "s", {
+    ...participant,
+    ask: `${org} asks Ferncliff Housing Alliance to meet a condition.`,
+    condition: "Send the general ledger detail.",
+    requirement: { ...conditionRequirement, missing: ["1 more piece of evidence is missing."] },
+    needed: [],
+    upload: { ...participant.upload, accepts: participant.upload.accepts.slice(0, 1) },
+  }),
+);
 app.get("/participant/chosen", (c) =>
   participantPage(c, 200, "s", {
     ...participant,
@@ -1719,6 +1730,15 @@ describe("an External Participant's page", () => {
       ">Submit</span></button>",
     ]);
     expect(page).not.toMatch(/Asked for|still needed|>Add file</);
+  });
+
+  it("chooses the one type a condition's page offers, so nothing asks what only one answers (ET-10)", async () => {
+    const page = await text("/participant/condition-one-type");
+    inOrder(page, [
+      '<select id="upload-type" name="document_type_slug" required',
+      '<option value="financial-report" selected>Financial report</option>',
+    ]);
+    expect(page).not.toContain("Choose one");
   });
 
   it("offers an acknowledgement's button and no upload", async () => {

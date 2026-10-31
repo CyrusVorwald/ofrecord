@@ -1015,9 +1015,14 @@ function askedRows(secret: string, view: ParticipantView, typed: Typed) {
           : ""
       }<input id="file-${t.slug}" type="file" name="file[${t.slug}]"${refusedHere && t.slug === first ? html` autofocus` : ""}${describedBy("upload-error", problem)} data-size="touch" class="${ui.input}"></div></li>`,
   );
+  // The type a Return asks for again where it is one of these, else the one type left, chosen, so
+  // nothing is asked that only one answer fits (ET-10); with several, "Choose one".
+  const chosen =
+    others.find((o) => o.slug === upload.chosen)?.slug ??
+    (others.length === 1 ? others[0]?.slug : undefined);
   const other = others.length
     ? html`<div class="flex flex-col gap-5">${needed.length ? html`<p class="font-medium">Anything else</p>` : ""}
-${typeSelect(others, "inside", upload.chosen, true)}
+${typeSelect(others, "inside", chosen, true)}
 ${fileField("File", upload.maxBytes, needed.length ? undefined : problem, "inside")}</div>`
     : "";
   return html`<section id="upload" class="flex flex-col gap-3">${needed.length ? subheading("Asked for") : ""}
