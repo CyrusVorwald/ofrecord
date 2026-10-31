@@ -21,3 +21,24 @@ export function atMost(n: number) {
     }
   };
 }
+
+/**
+ * A bound on work of one kind running at once in this process that waits rather than refuses: the
+ * function it returns runs `work` once fewer than `n` run, in the order asked.
+ */
+export function inTurn(n: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(work: () => Promise<T>): Promise<T> => {
+    if (running >= n) await new Promise<void>((go) => waiting.push(go));
+    else running += 1;
+    try {
+      return await work();
+    } finally {
+      // The place passes straight to the next in line, so `running` counts it throughout.
+      const next = waiting.shift();
+      if (next) next();
+      else running -= 1;
+    }
+  };
+}
