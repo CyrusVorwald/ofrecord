@@ -197,6 +197,21 @@ describe.skipIf(!hasDatabase())("pages", () => {
     await expect(h.run("take-page-writer", "reviewer", onPage)).rejects.toSatisfy(
       refusedWith("page-writer-held"),
     );
+    // Freezing and restoring write the page too, so they wait for the writer as a save does.
+    await expect(
+      h.run("freeze-page", "reviewer", {
+        ...onPage,
+        revision_id: head,
+        text_hash: sha256Hex(renderPageText((page.head as PageRevision).content)),
+      }),
+    ).rejects.toSatisfy(refusedWith("page-writer-held"));
+    await expect(
+      h.run("restore-page-revision", "reviewer", {
+        ...onPage,
+        revision_id: head,
+        base_revision_id: head,
+      }),
+    ).rejects.toSatisfy(refusedWith("page-writer-held"));
     await h.clock.advance(9 * 60_000);
     // A save keeps the place for ten minutes more.
     await save("requester", onPage, head, doc(para("a", text("Still mine"))));
