@@ -1,3 +1,4 @@
+import type { AuditSubjectKind } from "@ofrecord/schemas/lists";
 /**
  * The audit log's search and filters (wave 7, SA-3), kept in the address so Back undoes them, as
  * the members table's are: words, who acted, what kind, a time window, and acts on one's own item,
@@ -128,32 +129,103 @@ export function channelText(channel: string): string {
   return named[channel] ?? channel;
 }
 
-/** What an event is about, by its subject's kind: its name, and the settings page it is on. */
-const subjects: Record<string, { label: string; to?: (id: string) => string }> = {
-  member: { label: "Member", to: () => "/settings/members" },
-  role_grant: { label: "Role grant", to: () => "/settings/members" },
-  delegation: { label: "Delegation", to: () => "/settings/delegations" },
-  project: { label: "Project", to: () => "/settings/projects" },
-  organization: { label: "Organization", to: () => "/settings/organization" },
-  webhook: { label: "Webhook", to: (id) => `/settings/webhooks/${id}` },
-  installation: { label: "App", to: (id) => `/settings/apps/${id}` },
-  export: { label: "Export", to: () => "/settings/exports" },
-  legal_hold: { label: "Legal hold", to: () => "/settings/holds" },
-  chat_workspace: { label: "Slack workspace", to: () => "/settings/organization" },
-  oauth_client: { label: "Client", to: () => "/settings/connections" },
-  case: { label: "Case" },
-  draft: { label: "Draft" },
+/** What an audit row reads of its event to say what it is about. */
+export interface AuditSubject {
+  subject_kind: string | null;
+  subject_id: string | null;
+  /** The Project the subject lies in, where the reader may read it. */
+  project_id: string | null;
+  /** The subject by name where its kind alone does not say it: "Case 12". */
+  subject_name: string | null;
+  detail: Record<string, unknown>;
+}
+
+type Link = (
+  event: AuditSubject & { subject_id: string },
+  slug: string | undefined,
+) => string | undefined;
+const page =
+  (path: string): Link =>
+  () =>
+    path;
+
+/**
+ * What an event can be about, by its subject's kind (the closed `auditSubjectKinds`, so none goes
+ * unnamed): its name, and where it is shown, a case by its Project, a person by their page.
+ */
+const subjects: Record<AuditSubjectKind, { label: string; to?: Link }> = {
+  access_code: { label: "Access code" },
+  actor: { label: "Person" },
+  audit_package: { label: "Audit package" },
+  case: {
+    label: "Case",
+    to: (e, slug) => (slug ? `/projects/${slug}/cases/${e.subject_id}` : undefined),
+  },
+  chat_card: { label: "Chat card" },
+  chat_identity: { label: "Chat account", to: page("/settings/integrations") },
+  chat_workspace: { label: "Slack workspace", to: page("/settings/organization") },
+  context_item: { label: "Context" },
+  delegation: { label: "Delegation", to: page("/settings/delegations") },
+  delivery_failure: { label: "Failed delivery" },
+  draft: { label: "Draft", to: (e) => `/drafts/${e.subject_id}` },
+  export: { label: "Export", to: page("/settings/exports") },
+  external_participant: { label: "Outside participant", to: page("/settings/members") },
+  form: { label: "Form" },
+  installation: { label: "App", to: (e) => `/settings/apps/${e.subject_id}` },
+  job: { label: "Background job" },
+  legal_hold: { label: "Legal hold", to: page("/settings/holds") },
+  magic_link: { label: "Emailed link" },
+  meeting: { label: "Meeting" },
+  member: { label: "Member", to: (e) => `/settings/members/${e.subject_id}` },
+  notification: { label: "Notice" },
+  oauth_client: { label: "Client", to: page("/settings/connections") },
+  oauth_grant: { label: "Client access", to: page("/settings/connections") },
+  object: { label: "Object" },
+  operation: { label: "Operation" },
+  organization: { label: "Organization", to: page("/settings/organization") },
+  page: { label: "Page" },
+  permission_mode: { label: "Permissions", to: page("/settings/permissions") },
+  permission_rule: { label: "Permission rule", to: page("/settings/permissions") },
+  policy: { label: "Policy" },
+  process: { label: "Process" },
+  process_version: { label: "Process version" },
+  project: {
+    label: "Project",
+    to: (_e, slug) => (slug ? `/settings/projects/${slug}` : "/settings/projects"),
+  },
+  resource: { label: "Resource" },
+  role: { label: "Role", to: page("/settings/roles") },
+  role_grant: {
+    label: "Role grant",
+    to: (e) =>
+      typeof e.detail.member_id === "string"
+        ? `/settings/members/${e.detail.member_id}`
+        : "/settings/members",
+  },
+  session: { label: "Sign-in" },
+  view: { label: "View" },
+  webhook: { label: "Webhook", to: (e) => `/settings/webhooks/${e.subject_id}` },
 };
 
-/** The "On what" of a row: the subject's name and, where it has one, a link to its settings. */
+const isKind = (kind: string): kind is AuditSubjectKind => Object.hasOwn(subjects, kind);
+
+/**
+ * The "On what" of a row (final review SA-3): the subject by name, "Case 12", else its kind's, and
+ * a link where it is shown, a case's within its Project by `slugOf`; null with no subject.
+ */
 export function onWhat(
-  subjectKind: string | null,
-  subjectId: string | null,
+  event: AuditSubject,
+  slugOf: (projectId: string) => string | undefined = () => undefined,
 ): { label: string; to?: string } | null {
-  if (!subjectKind) return null;
-  const known = subjects[subjectKind];
-  if (!known) return { label: subjectKind.replaceAll("_", " ") };
-  return known.to && subjectId
-    ? { label: known.label, to: known.to(subjectId) }
-    : { label: known.label };
+  const kind = event.subject_kind;
+  if (!kind) return null;
+  if (!isKind(kind)) return { label: kind.replaceAll("_", " ") };
+  const known = subjects[kind];
+  const label = event.subject_name ?? known.label;
+  const slug = event.project_id ? slugOf(event.project_id) : undefined;
+  const to =
+    known.to && event.subject_id
+      ? known.to({ ...event, subject_id: event.subject_id }, slug)
+      : undefined;
+  return to ? { label, to } : { label };
 }

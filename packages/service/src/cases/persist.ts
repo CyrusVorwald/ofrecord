@@ -302,7 +302,7 @@ async function auditChecks(
   input: PersistInput,
   decision: Result["decision"],
 ): Promise<void> {
-  const about = { actorId: w.scope.actorId, channel: w.channel, subjectKind: "case" };
+  const about = { actorId: w.scope.actorId, channel: w.channel, subjectKind: "case" as const };
   for (const o of input.checks?.overrides ?? [])
     await audit(w.tx, w.scope, {
       kind: "check.overridden",

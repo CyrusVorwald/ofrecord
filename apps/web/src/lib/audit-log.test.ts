@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type AuditSubject,
   auditFilter,
   channelText,
   narrowed,
@@ -43,10 +44,37 @@ describe("the audit log's search (SA-3)", () => {
     expect(channelText("web")).toBe("Web");
   });
 
-  it("names what an event is about, and links where it is managed", () => {
-    expect(onWhat("webhook", "w1")).toEqual({ label: "Webhook", to: "/settings/webhooks/w1" });
-    expect(onWhat("case", "c1")).toEqual({ label: "Case" });
-    expect(onWhat("meeting_thing", "x")).toEqual({ label: "meeting thing" });
-    expect(onWhat(null, null)).toBeNull();
+  it("names what an event is about, and links where it is shown (SA-3)", () => {
+    const event = (fields: Partial<AuditSubject>): AuditSubject => ({
+      subject_kind: null,
+      subject_id: null,
+      project_id: null,
+      subject_name: null,
+      detail: {},
+      ...fields,
+    });
+    const slugOf = (id: string) => ({ p1: "purchasing" })[id];
+    expect(onWhat(event({ subject_kind: "webhook", subject_id: "w1" }))).toEqual({
+      label: "Webhook",
+      to: "/settings/webhooks/w1",
+    });
+    // A case by its label, within its Project; one whose Project the reader cannot read, unlinked.
+    const ofCase = { subject_kind: "case", subject_id: "c1", subject_name: "Case 12" };
+    expect(onWhat(event({ ...ofCase, project_id: "p1" }), slugOf)).toEqual({
+      label: "Case 12",
+      to: "/projects/purchasing/cases/c1",
+    });
+    expect(onWhat(event({ ...ofCase, project_id: "p2" }), slugOf)).toEqual({ label: "Case 12" });
+    // A role grant is shown on its member's page.
+    expect(
+      onWhat(event({ subject_kind: "role_grant", subject_id: "g1", detail: { member_id: "m1" } })),
+    ).toEqual({ label: "Role grant", to: "/settings/members/m1" });
+    expect(onWhat(event({ subject_kind: "meeting", subject_id: "x" }))).toEqual({
+      label: "Meeting",
+    });
+    expect(onWhat(event({ subject_kind: "meeting_thing", subject_id: "x" }))).toEqual({
+      label: "meeting thing",
+    });
+    expect(onWhat(event({}))).toBeNull();
   });
 });

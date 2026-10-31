@@ -1,4 +1,4 @@
-import { auditText } from "@ofrecord/engine";
+import { auditText, caseLabel } from "@ofrecord/engine";
 import { type SQL, sql } from "drizzle-orm";
 
 /** What the audit log is filtered by (`list-audit-events`, `export-audit-log`; wave 7, SA-3). */
@@ -40,7 +40,8 @@ export const auditFrom = (f: AuditFilter): { from: SQL; where: SQL } => {
       LEFT JOIN roles r ON r.id = ${detailId("role_id")}
       LEFT JOIN roles fr ON fr.id = ${detailId("from_role_id")}
       LEFT JOIN projects p ON p.id = COALESCE(${detailId("project_id")}, CASE WHEN e.subject_kind = 'project' THEN e.subject_id END)
-      LEFT JOIN installations i ON e.subject_kind = 'installation' AND i.id = e.subject_id`,
+      LEFT JOIN installations i ON e.subject_kind = 'installation' AND i.id = e.subject_id
+      LEFT JOIN cases sc ON e.subject_kind = 'case' AND sc.id = e.subject_id`,
     where: sql`(${f.kind ?? null}::text IS NULL OR e.kind = ${f.kind ?? null}::text)
       AND (${f.from ?? null}::timestamptz IS NULL OR e.occurred_at >= ${f.from ?? null}::timestamptz)
       AND (${f.until ?? null}::timestamptz IS NULL OR e.occurred_at < ${f.until ?? null}::timestamptz)
@@ -55,7 +56,8 @@ export const auditFrom = (f: AuditFilter): { from: SQL; where: SQL } => {
 
 /** The columns a listed event is read with. */
 export const auditColumns = sql`e.id, e.kind, e.actor_id, e.channel, e.subject_kind, e.subject_id, e.affected_actor_id, e.detail, e.occurred_at,
-  ac.display_name AS actor_name, af.display_name AS affected_name, r.name AS role_name, fr.name AS from_role_name, p.name AS project_name, i.name AS app_name`;
+  ac.display_name AS actor_name, af.display_name AS affected_name, r.name AS role_name, fr.name AS from_role_name, p.name AS project_name, i.name AS app_name,
+  COALESCE(p.id, sc.project_id) AS subject_project_id, sc.number AS case_number`;
 
 export interface ReadEvent {
   id: string;
@@ -75,6 +77,10 @@ export interface ReadEvent {
   from_role_name: string | null;
   project_name: string | null;
   app_name: string | null;
+  /** The Project the event's subject lies in, where the reader may read it (wave 7, SA-3). */
+  subject_project_id: string | null;
+  /** A case subject's number, where the reader may read the case. */
+  case_number: number | null;
 }
 
 /** The event's sentence, from the names read with it. */
@@ -87,8 +93,29 @@ export const textOf = (e: ReadEvent): string =>
     subject: e.app_name ?? e.project_name ?? undefined,
   });
 
+/**
+ * What an event is about by name, for its On what (wave 7, final review SA-3): a case by its
+ * label, an app or a project by its name; null where the kind alone says it, or the reader may
+ * not read the subject.
+ */
+const subjectName = (e: ReadEvent): string | null => {
+  if (e.subject_kind === "case") return e.case_number === null ? null : caseLabel(e.case_number);
+  if (e.subject_kind === "installation") return e.app_name;
+  if (e.subject_kind === "project") return e.project_name;
+  return null;
+};
+
 /** An event as `list-audit-events` answers it: its row, without the names, and its sentence. */
 export function listed(e: ReadEvent) {
-  const { actor_name, affected_name, role_name, project_name, app_name, ...row } = e;
-  return { ...row, text: textOf(e) };
+  const {
+    actor_name,
+    affected_name,
+    role_name,
+    project_name,
+    app_name,
+    subject_project_id,
+    case_number,
+    ...row
+  } = e;
+  return { ...row, project_id: subject_project_id, subject_name: subjectName(e), text: textOf(e) };
 }

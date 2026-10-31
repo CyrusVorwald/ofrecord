@@ -35,6 +35,13 @@ export const AuditEventRow = z
     detail: z.record(z.string(), z.unknown()),
     /** What happened, in one plain sentence ("Granted Approver in Purchasing to Rowan Reviewer."). */
     text: since(z.string(), "2026-10-21"),
+    /**
+     * The Project the event's subject lies in, where the caller may read it (wave 7, final review
+     * SA-3): the one its detail names, the subject itself, or a case's Project; null otherwise.
+     */
+    project_id: since(z.string().nullable(), "2026-10-21"),
+    /** The subject by name where its kind alone does not say it: "Case 12", an app's or a project's name. */
+    subject_name: since(z.string().nullable(), "2026-10-21"),
     occurred_at: z.string(),
   })
   .meta({ id: "AuditEventRow" });
