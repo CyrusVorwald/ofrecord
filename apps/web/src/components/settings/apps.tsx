@@ -4,10 +4,10 @@ import { operationTitle, sensitiveText } from "@ofrecord/schemas/operation-text"
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { useForm, useStore } from "@tanstack/react-form";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, type ReactElement, useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { NotHere } from "@/components/empty-states";
@@ -22,6 +22,7 @@ import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { counted, formatAge, formatDate, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import type { FinalFocus } from "@/lib/layer-focus";
 import { type Installation, installationList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DescribeApp, handOn, ManifestForm } from "./app-form";
@@ -83,20 +84,7 @@ export function AppsPage() {
   const list = (apps: Installation[], label: string) => (
     <ListGroup name={label} layout="plain">
       {apps.map((a) => (
-        <LinkRowMenu key={a.id} label={a.name} href={`/settings/apps/${a.id}`}>
-          <ListRow
-            layout="plain"
-            render={<Link to="/settings/apps/$installationId" params={{ installationId: a.id }} />}
-            {...itemProps(a.id)}
-            className="flex-col items-start gap-0.5 max-md:min-h-11"
-          >
-            {/* Cut short within the row, which lays its lines out at their own width (items-start). */}
-            <span className="max-w-full min-w-0 truncate font-medium">{a.name}</span>
-            <span className="max-w-full min-w-0 truncate text-xs text-muted-foreground">
-              {standing(a)}
-            </span>
-          </ListRow>
-        </LinkRowMenu>
+        <AppRow key={a.id} app={a} item={itemProps(a.id)} />
       ))}
     </ListGroup>
   );
@@ -143,6 +131,130 @@ export function AppsPage() {
       {live.length > 0 && list(live, "Installed apps")}
       {gone.length > 0 && <Section title="Uninstalled">{list(gone, "Uninstalled apps")}</Section>}
     </SettingsLayout>
+  );
+}
+
+const appRowId = (id: string) => `app-${id}`;
+
+/**
+ * One App in the list, a link to its page, with its row menu (wave 7, SET-X1): Open, Uninstall
+ * while it is active and the reader may, which asks first in the page's own dialog, and Copy link.
+ */
+function AppRow({
+  app,
+  item,
+}: {
+  app: Installation;
+  item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
+}) {
+  const [uninstalling, setUninstalling] = useState(false);
+  const may = app.status === "active" && app.uninstalling !== null;
+  const row = () => document.getElementById(appRowId(app.id));
+  return (
+    <LinkRowMenu
+      label={app.name}
+      href={`/settings/apps/${app.id}`}
+      actions={
+        may
+          ? [
+              {
+                id: "uninstall",
+                label: "Uninstall…",
+                scope: "row",
+                kind: "command",
+                destructive: true,
+                opens: true,
+                run: () => setUninstalling(true),
+              },
+            ]
+          : []
+      }
+    >
+      <ListRow
+        layout="plain"
+        id={appRowId(app.id)}
+        render={<Link to="/settings/apps/$installationId" params={{ installationId: app.id }} />}
+        {...item}
+        className="flex-col items-start gap-0.5 max-md:min-h-11"
+      >
+        {/* Cut short within the row, which lays its lines out at their own width (items-start). */}
+        <span className="max-w-full min-w-0 truncate font-medium">{app.name}</span>
+        <span className="max-w-full min-w-0 truncate text-xs text-muted-foreground">
+          {standing(app)}
+        </span>
+      </ListRow>
+      {may && (
+        <UninstallApp
+          app={app}
+          open={uninstalling}
+          onOpenChange={setUninstalling}
+          // Back to the row, and to it again once it is drawn under Uninstalled.
+          finalFocus={row}
+          onUninstalled={() => {
+            if (document.activeElement === document.body) row()?.focus();
+          }}
+        />
+      )}
+    </LinkRowMenu>
+  );
+}
+
+/**
+ * Uninstall, asked first with what it stops (ADR 0014): its tokens stop working, its webhooks end
+ * and the outside systems waiting on it are told, so the server confirms it, never undone; from
+ * the App's page by its button, from the list by its row's menu.
+ */
+function UninstallApp({
+  app,
+  open,
+  onOpenChange,
+  trigger,
+  finalFocus,
+  onUninstalled,
+}: {
+  app: Installation;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger?: ReactElement;
+  finalFocus?: FinalFocus;
+  /** Once the list has it uninstalled. */
+  onUninstalled?: () => void;
+}) {
+  const offline = useOfflineReason();
+  const queryClient = useQueryClient();
+  const uninstall = useWrite("uninstall-app", { invalidates });
+  if (!app.uninstalling) return null;
+  return (
+    <ConfirmDialog
+      open={open}
+      trigger={trigger}
+      onOpen={() => onOpenChange(true)}
+      title={`Uninstall ${app.name}?`}
+      text={app.uninstalling.confirmation}
+      action="Uninstall"
+      pending={uninstall.isPending}
+      error={uninstall.error}
+      describedBy={offline}
+      finalFocus={finalFocus}
+      onConfirm={() =>
+        uninstall.mutate(
+          { installation_id: app.id },
+          {
+            onSuccess: () => {
+              onOpenChange(false);
+              // The list reads it again; a row that moved under Uninstalled is drawn anew there.
+              void queryClient
+                .invalidateQueries({ queryKey: installationList.queryKey })
+                .then(onUninstalled);
+            },
+          },
+        )
+      }
+      onCancel={() => {
+        uninstall.reset();
+        onOpenChange(false);
+      }}
+    />
   );
 }
 
@@ -408,7 +520,6 @@ function AppSettings({ app }: { app: Installation }) {
   const projects = useSuspenseQuery(projectList).data.items;
   const nameOf = useActorNames();
   const [uninstalling, setUninstalling] = useState(false);
-  const uninstall = useWrite("uninstall-app", { invalidates });
   const approve = useWrite("update-installation", { invalidates });
   const live = app.status === "active";
   const [ticked, setTicked] = useState<string[]>([]);
@@ -431,32 +542,17 @@ function AppSettings({ app }: { app: Installation }) {
     <SettingsLayout section="Apps" page={app.name}>
       <div className="flex flex-wrap items-center gap-2">
         <PageHeading id={APP_HEADING}>{app.name}</PageHeading>
-        {live && app.uninstalling && (
+        {live && (
           // Asked first, in a dialog over the page (review S8).
-          <ConfirmDialog
+          <UninstallApp
+            app={app}
             open={uninstalling}
+            onOpenChange={setUninstalling}
             trigger={
               <Button id={UNINSTALL} variant="ghost" size="sm" touch>
                 Uninstall
               </Button>
             }
-            onOpen={() => setUninstalling(true)}
-            title={`Uninstall ${app.name}?`}
-            text={app.uninstalling.confirmation}
-            action="Uninstall"
-            pending={uninstall.isPending}
-            error={uninstall.error}
-            describedBy={offline}
-            onConfirm={() =>
-              uninstall.mutate(
-                { installation_id: app.id },
-                { onSuccess: () => setUninstalling(false) },
-              )
-            }
-            onCancel={() => {
-              uninstall.reset();
-              setUninstalling(false);
-            }}
           />
         )}
       </div>
