@@ -1,9 +1,10 @@
+import { refusals } from "@ofrecord/engine";
 import { purchaseRequest } from "@ofrecord/engine/fixtures";
 import type { PreviewResult, Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
-import { isServiceError } from "../errors.ts";
+import { isServiceError, type ServiceError } from "../errors.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
@@ -137,6 +138,27 @@ describe.skipIf(!hasDatabase())("cases", () => {
       requirement_id: "documents",
     });
     expect(bound.case.version).toBe(2);
+    // The same Version bound again is refused, and the Case keeps one item of it (api T:T-5).
+    const twice = await h
+      .run("add-evidence", "requester", {
+        project_id: projectId,
+        case_id: c.case.id,
+        kind: "document",
+        document_version_id: quote.versionIds[0],
+        requirement_id: "documents",
+      })
+      .catch((e: unknown) => e);
+    expect(refusedWith("evidence-already-added")(twice)).toBe(true);
+    expect((twice as ServiceError).details.refusal).toEqual(
+      refusals.evidenceAlreadyAdded("Quote", "Quote"),
+    );
+    const held = await h.sql("admin", (tx) =>
+      rows<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM evidence WHERE case_id = ${c.case.id} AND document_version_id = ${quote.versionIds[0]}`,
+      ),
+    );
+    expect(held).toEqual([{ n: 1 }]);
     await h.run("add-evidence", "requester", {
       project_id: projectId,
       case_id: c.case.id,
