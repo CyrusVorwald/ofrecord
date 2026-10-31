@@ -1,5 +1,5 @@
 import { X509Certificate } from "node:crypto";
-import { fromPem } from "@ofrecord/ports";
+import { answerTypes, fromPem } from "@ofrecord/ports";
 import { type ChecksCeiling, checksCeilings } from "@ofrecord/schemas";
 import { z } from "zod";
 
@@ -211,9 +211,17 @@ export function webhookDestinations(spec: ProfileFile) {
   };
 }
 
-/** The adapters that call a provider the profile must list (ADR 0009, ADR 0010), and their ports. */
-const listed: readonly string[] = ["jev", "claude", "fac"];
 type Listing = "model_decisions" | "model_text" | "audit_filings";
+/**
+ * The adapters that call a provider the profile must list (ADR 0009, ADR 0010), by port. Text
+ * completion's `endpoint` has no entry to list until an agency's endpoint is wired, so its builder
+ * refuses it, not the parse.
+ */
+const listed: Record<Listing, readonly string[]> = {
+  model_decisions: ["jev", "claude", "endpoint"],
+  model_text: ["claude"],
+  audit_filings: ["fac"],
+};
 
 /**
  * Where a listed adapter may call: its provider's host name, with no scheme, port, or path, the
@@ -228,6 +236,12 @@ const provider = {
 };
 const registryService = z.strictObject({ adapter: z.literal("fac"), host: provider.host });
 /**
+ * The model an agency's own endpoint serves, as the profile records it (owner, 2026-10-30;
+ * quality api C-5): the port describes it with no call at startup, and the endpoint naming another
+ * is refused.
+ */
+const pinnedModel = z.strictObject({ name: z.string().min(1), version: z.string().min(1) });
+/**
  * Where a transcription adapter that calls out may call (ADR 0009, section 4): Speech-to-Text's
  * regional host with the pinned model and region, or the agency's own endpoint's host.
  */
@@ -238,7 +252,7 @@ const speechService = z.discriminatedUnion("adapter", [
     // Google names its models with an underscore, as `chirp_3`.
     model: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/),
   }),
-  z.strictObject({ adapter: z.literal("endpoint"), host: provider.host }),
+  z.strictObject({ adapter: z.literal("endpoint"), host: provider.host, model: pinnedModel }),
 ]);
 type SpeechService = z.infer<typeof speechService>;
 /** Whether every PEM block is a certificate Node reads, and there is at least one. */
@@ -284,6 +298,18 @@ const allowedService = z.discriminatedUnion("adapter", [
     adapter: z.literal("claude"),
     ...provider,
     credentials: z.enum(["federation", "key"]),
+  }),
+  /**
+   * The agency's own typed-decision endpoint: its host and the description it serves, pinned, as
+   * `jev` and `claude` pin their model (owner, 2026-10-30; quality api C-5).
+   */
+  z.strictObject({
+    adapter: z.literal("endpoint"),
+    host: provider.host,
+    model: pinnedModel,
+    answer_types: z.array(z.enum(answerTypes)).min(1),
+    reports_confidence: z.boolean(),
+    max_state_characters: z.int().min(1),
   }),
 ]);
 type AllowedService = z.infer<typeof allowedService>;
@@ -440,7 +466,7 @@ const profileFileSchema = z
           ["adapters", port],
           `is a ${file.shape} profile, which allows ${allowed.join(", ")} for ${port}.`,
         );
-      else if (listed.includes(selected) && !services.some((e) => e.adapter === selected))
+      else if (listed[port].includes(selected) && !services.some((e) => e.adapter === selected))
         refuse(
           ["allowed_services", port],
           `selects ${selected} but does not list where it may call.`,
@@ -624,9 +650,9 @@ export const platformNotifications = (spec: ProfileFile) => shapeOf(spec).platfo
  * Refuses a provider call the profile does not list: one entry must name the adapter, host, model,
  * and region it would use.
  */
-export function allowedModelService<A extends AllowedService["adapter"]>(
+export function allowedModelService<A extends "jev" | "claude">(
   spec: ProfileFile,
-  used: { adapter: A } & Omit<AllowedService, "adapter" | "credentials">,
+  used: { adapter: A } & Omit<AllowedServiceOf<"jev">, "adapter">,
   port: "model_decisions" | "model_text" = "model_decisions",
 ): AllowedServiceOf<A> {
   const { adapter, host, model, region } = used;
@@ -671,9 +697,26 @@ function transcriptionProblems(file: {
   return [];
 }
 
+/** The typed-decision endpoint the profile lists at `host`, with the description it pins. */
+export function allowedEndpointModel(
+  spec: ProfileFile,
+  host: string,
+): AllowedServiceOf<"endpoint"> {
+  const entry = spec.allowed_services.model_decisions.find(
+    (e): e is AllowedServiceOf<"endpoint"> => e.adapter === "endpoint" && e.host === host,
+  );
+  if (entry) return entry;
+  throw new Error(`Profile ${spec.profile} does not list endpoint at ${host} for model_decisions.`);
+}
+
 /** The listed host of the transcription adapter that calls out, with Speech-to-Text's model and region. */
-export function allowedSpeechService(spec: ProfileFile, used: SpeechService): SpeechService {
-  const same = (e: SpeechService) =>
+export function allowedSpeechService<A extends SpeechService["adapter"]>(
+  spec: ProfileFile,
+  used: A extends "endpoint"
+    ? { adapter: A; host: string }
+    : Extract<SpeechService, { adapter: "google-stt" }>,
+): Extract<SpeechService, { adapter: A }> {
+  const same = (e: SpeechService): e is Extract<SpeechService, { adapter: A }> =>
     e.adapter === used.adapter &&
     e.host === used.host &&
     (e.adapter === "endpoint" ||

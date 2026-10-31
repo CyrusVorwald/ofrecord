@@ -60,6 +60,7 @@ import { type ProcessClock, processClock, startingShift } from "./clock.ts";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
 import {
   type AllowedServiceOf,
+  allowedEndpointModel,
   allowedModelService,
   allowedRegistryService,
   allowedSpeechService,
@@ -381,8 +382,9 @@ function federation(settings: Env) {
 /**
  * Typed decisions (A): none, the committed fixture, an endpoint the deployment authorized, or a
  * provider's adapter, `jev` or `claude`, only at the host, model, and region the profile lists (ADR
- * 0009). An endpoint that does not describe its model leaves them absent. A token exchange that
- * fails at startup does not: the adapter is built, and each call asks again (quality api C-5).
+ * 0009), or the endpoint at the host and with the description it lists. None calls out at startup
+ * to be built: a token exchange or an endpoint that fails then fails only the calls made meanwhile
+ * (quality api C-5; owner, 2026-10-30).
  */
 const buildModel = (l: Loading, kms: KmsPort) =>
   build<ModelPort | undefined>("model_decisions", l.spec.adapters.model_decisions, {
@@ -400,8 +402,18 @@ const buildModel = (l: Loading, kms: KmsPort) =>
     endpoint: async () => {
       const url = l.settings.MODEL_DECISIONS_URL;
       if (!url) throw new Error("The endpoint for model_decisions needs MODEL_DECISIONS_URL.");
+      const entry = allowedEndpointModel(l.spec, new URL(url).hostname);
       const key = await kms.getSecret("model-decisions-key");
-      return (await endpointModel({ url, key })) ?? undefined;
+      return endpointModel({
+        url,
+        key,
+        description: {
+          model: entry.model,
+          answerTypes: entry.answer_types,
+          reportsConfidence: entry.reports_confidence,
+          maxStateCharacters: entry.max_state_characters,
+        },
+      });
     },
   });
 
@@ -448,9 +460,9 @@ const buildText = (l: Loading, kms: KmsPort) =>
 /**
  * Transcription for meeting capture (ADR 0009, section 4): none, the scripted fixture the demo
  * meeting plays, a device's own text, Speech-to-Text at the host, model, and region the profile
- * lists, or the agency's endpoint at the host it lists. An endpoint that cannot describe its model
- * is absent, and capture says it is unavailable; Speech-to-Text with no token at startup is built,
- * and each session asks again (quality api C-5).
+ * lists, or the agency's endpoint at the host and with the model it lists. Neither needs a call at
+ * startup to be built: with no token or the endpoint down, only the sessions started meanwhile fail
+ * (quality api C-5; owner, 2026-10-30).
  */
 const buildTranscription = (l: Loading, kms: KmsPort) =>
   build<TranscriptionPort | undefined>("transcription", l.spec.adapters.transcription, {
@@ -475,9 +487,12 @@ const buildTranscription = (l: Loading, kms: KmsPort) =>
     endpoint: async () => {
       const url = l.settings.SPEECH_ENDPOINT_URL;
       if (!url) throw new Error("The endpoint for transcription needs SPEECH_ENDPOINT_URL.");
-      allowedSpeechService(l.spec, { adapter: "endpoint", host: new URL(url).hostname });
+      const entry = allowedSpeechService(l.spec, {
+        adapter: "endpoint",
+        host: new URL(url).hostname,
+      });
       const key = await kms.getSecret("speech-endpoint-key");
-      return (await endpointTranscription({ url, key: key.trim() })) ?? undefined;
+      return endpointTranscription({ url, key: key.trim(), model: entry.model });
     },
   });
 

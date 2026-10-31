@@ -11,7 +11,6 @@ import {
   type TranscriptionEvent,
   type TranscriptionPort,
   type TranscriptionSession,
-  transcriptionDescriptionProblems,
   transcriptionInputProblems,
 } from "@ofrecord/ports";
 
@@ -29,7 +28,12 @@ export interface EndpointTranscriptionOptions {
   url: string;
   /** The secret `speech-endpoint-key`, sent as a bearer token. */
   key: string;
-  /** How long `ready` and `description` may take. */
+  /**
+   * The model the profile pins for the endpoint (owner, 2026-10-30; quality api C-5): what
+   * `describe` answers from the start, with no call, and what each stream's `ready` must name.
+   */
+  model: ModelName;
+  /** How long `ready` may take. */
   readyTimeoutMs?: number;
   /** How long the last finals may take after `end`. */
   drainTimeoutMs?: number;
@@ -41,6 +45,9 @@ const HIGH_WATER_BYTES = 256_000;
 const WAIT_STEP_MS = 10;
 
 type Message = Record<string, unknown>;
+
+/** The messages that carry or close a transcript, refused before `ready` names the model. */
+const transcript = new Set(["interim", "final", "done"]);
 
 const failed = (what: string) => new PortError("provider_error", `The speech endpoint ${what}.`);
 const late = (what: string) =>
@@ -68,33 +75,6 @@ const connect = (o: EndpointTranscriptionOptions) =>
     headers: { Authorization: `Bearer ${o.key}` },
   });
 
-/** Asks the endpoint which model it runs, once at startup; refuses when it cannot say. */
-async function describeEndpoint(o: EndpointTranscriptionOptions): Promise<ModelName> {
-  const ws = connect(o);
-  try {
-    return await new Promise<ModelName>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(late("describe its model")),
-        o.readyTimeoutMs ?? 10_000,
-      );
-      ws.onopen = () => ws.send(JSON.stringify({ type: "describe" }));
-      ws.onmessage = (e) => {
-        const m = parse(e.data);
-        if (m?.type !== "description") return;
-        clearTimeout(timer);
-        const model = m.model as ModelName | undefined;
-        resolve({ name: String(model?.name ?? ""), version: String(model?.version ?? "") });
-      };
-      ws.onerror = () => {
-        clearTimeout(timer);
-        reject(failed("could not be reached"));
-      };
-    });
-  } finally {
-    ws.close();
-  }
-}
-
 /** A final message as the port's segment, its times past the channel's offset; null when malformed. */
 function segmentOf(m: Message, model: ModelName, offset: (c: CaptureChannel) => number) {
   const channel = m.channel as CaptureChannel;
@@ -112,30 +92,24 @@ function segmentOf(m: Message, model: ModelName, offset: (c: CaptureChannel) => 
 }
 
 /**
- * Built at startup, once the endpoint has described its model; null, logged, when it cannot, so
- * capture is unavailable until a restart.
+ * Built from the profile's pinned model, with no call at startup, so an endpoint that is down when
+ * the process starts fails only the sessions opened while it is down (owner, 2026-10-30; quality
+ * api C-5). Each stream's `ready` must name the pinned model; one naming another is logged and the
+ * stream refused, naming both.
  */
-export async function endpointTranscription(
-  options: EndpointTranscriptionOptions,
-): Promise<TranscriptionPort | null> {
-  const log = options.log ?? console.error;
-  let model: ModelName;
-  try {
-    model = await describeEndpoint(options);
-  } catch (error) {
-    log(`Capture is unavailable until a restart. ${(error as Error).message}`);
-    return null;
-  }
-  const description: TranscriptionDescription = { adapter: "endpoint", model, takes: "audio" };
-  if (transcriptionDescriptionProblems(description).length) {
-    log("Capture is unavailable until a restart. The speech endpoint did not name its model.");
-    return null;
-  }
+export function endpointTranscription(options: EndpointTranscriptionOptions): TranscriptionPort {
+  const description: TranscriptionDescription = {
+    adapter: "endpoint",
+    model: options.model,
+    takes: "audio",
+  };
   return {
     describe: () => description,
     open: (open) => endpointSession(options, description, open.language, open.offsetMs ?? {}),
   };
 }
+
+const named = (m: ModelName) => `${m.name} version ${m.version}`;
 
 function endpointSession(
   o: EndpointTranscriptionOptions,
@@ -149,6 +123,8 @@ function endpointSession(
   let state: "open" | "ending" | "closed" = "open";
   let failure: PortError | null = null;
   let onDone: (() => void) | undefined;
+  /** Whether `ready` has named the pinned model: until then no transcript is taken (C-5). */
+  let verified = false;
   let notReady: ((error: PortError) => void) | undefined;
   const offset = (c: CaptureChannel) => offsetMs[c] ?? 0;
   const fail = (error: PortError) => {
@@ -174,9 +150,18 @@ function endpointSession(
         }),
       );
     const handlers: Record<string, (m: Message) => void> = {
-      ready: () => {
+      ready: (m) => {
         clearTimeout(timer);
-        resolve();
+        const model = m.model as Partial<ModelName> | undefined;
+        const said = { name: String(model?.name ?? ""), version: String(model?.version ?? "") };
+        const pinned = description.model;
+        if (said.name === pinned.name && said.version === pinned.version) {
+          verified = true;
+          return resolve();
+        }
+        const message = `The speech endpoint is ready as ${named(said)}, and the profile pins ${named(pinned)}.`;
+        (o.log ?? console.error)(message);
+        reject(new PortError("provider_error", message));
       },
       interim: (m) => {
         if (captureChannels.includes(m.channel as CaptureChannel))
@@ -201,7 +186,11 @@ function endpointSession(
     };
     ws.onmessage = (e) => {
       const m = parse(e.data);
-      if (m && typeof m.type === "string" && Object.hasOwn(handlers, m.type)) handlers[m.type]?.(m);
+      if (!(m && typeof m.type === "string" && Object.hasOwn(handlers, m.type))) return;
+      // A transcript before `ready` named the model would carry a model no one verified.
+      if (!verified && transcript.has(m.type))
+        return fail(failed("sent a transcript before it named its model"));
+      handlers[m.type]?.(m);
     };
     ws.onerror = () => {
       clearTimeout(timer);
