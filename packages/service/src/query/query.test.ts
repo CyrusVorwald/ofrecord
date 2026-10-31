@@ -1,4 +1,4 @@
-import { allOf, type QueryFilter } from "@ofrecord/schemas/query";
+import { allOf, type QueryField, type QueryFilter } from "@ofrecord/schemas/query";
 import { filterRefusal } from "@ofrecord/schemas/query-check";
 import { type MatchContext, matches, type QueryRow } from "@ofrecord/schemas/query-match";
 import { sql } from "drizzle-orm";
@@ -120,13 +120,22 @@ describe.skipIf(!hasDatabase())("the case query", () => {
         (e: unknown) =>
           isServiceError(e, "invalid") ? { message: e.message, issues: e.details.issues } : e,
       );
-    // The sentences are the shared filter check's, which its own test pins; here, the check's own
-    // answer, at its path.
-    const catalog = await h.sql("admin", (tx) =>
-      queryCatalog({ tx } as unknown as OperationContext, { projectId }),
-    );
+    // The sentences are the shared filter check's, which its own test pins; here, the check's
+    // answer for the fields written by hand (the template's currency Amount, and the case list's
+    // Delivery failed, known only now), at its path.
+    const fields: Record<string, QueryField> = {
+      "attribute:amount": { key: "attribute:amount", name: "Amount", kind: "number", many: false },
+      delivery_failed: {
+        key: "delivery_failed",
+        name: "Delivery failed",
+        kind: "yes_no",
+        many: false,
+        operators: ["is"],
+        now_only: true,
+      },
+    };
     const owner = (filter: QueryFilter, asOf: boolean) =>
-      filterRefusal(filter, { subject: "cases", fieldOf: catalog.fieldOf, asOf })?.message;
+      filterRefusal(filter, { subject: "cases", fieldOf: (_, key) => fields[key], asOf })?.message;
     const contains = owner({ field: "attribute:amount", op: "contains", value: "1" }, false);
     expect(contains).toBeDefined();
     expect(await refused({ field: "attribute:amount", op: "contains", value: "1" })).toEqual({
