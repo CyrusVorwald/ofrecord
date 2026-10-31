@@ -188,9 +188,6 @@ const noTestYet = (lane: string) => `No test yet (sub-lane ${lane}).`;
  * removed (quality T:T1-d1, part 2).
  */
 const refusalsNotYetTested: Record<string, string> = {
-  "add-evidence:document-archived": noTestYet("cases"),
-  "add-evidence:requirement-removed": noTestYet("cases"),
-  "add-evidence:upload-confirmed": noTestYet("cases"),
   "confirm-context:context-not-linked-here": noTestYet("context"),
   "connect-microsoft-tenant:microsoft-tenant-taken": noTestYet("organization"),
   "duplicate-process:blocking-findings": noTestYet("processes"),
@@ -201,8 +198,6 @@ const refusalsNotYetTested: Record<string, string> = {
   "list-calendar-events:calendar-off": noTestYet("meetings"),
   "list-source-items:source-missing": noTestYet("documents"),
   "pause-capture:not-attendee": noTestYet("meetings"),
-  "read-upload:upload-confirmed": noTestYet("documents"),
-  "read-upload:upload-missing": noTestYet("documents"),
   "record-consent:capture-not-running": noTestYet("meetings"),
   "restore-import:import-done": noTestYet("data"),
   "restore-page-revision:page-writer-held": noTestYet("pages"),
@@ -216,10 +211,7 @@ const refusalsNotYetTested: Record<string, string> = {
   "run-checks:upload-missing": noTestYet("checks"),
   "run-checks:version-not-ready": noTestYet("checks"),
   "save-page-revision:page-merge-conflict": noTestYet("pages"),
-  "start-case:evidence-missing": noTestYet("cases"),
   "start-case:not-eligible": noTestYet("cases"),
-  "start-case:submit-not-asked": noTestYet("cases"),
-  "start-case:upload-confirmed": noTestYet("cases"),
   "stop-capture:capture-not-running": noTestYet("meetings"),
   "stop-capture:not-attendee": noTestYet("meetings"),
   "suggest-return-asks:blocked": noTestYet("checks"),

@@ -1,3 +1,4 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import {
   factSourceSentence,
   offerSentence,
@@ -18,6 +19,7 @@ import {
   failure,
   type Harness,
   hasDatabase,
+  type Person,
   refusedWith,
   type StartedCase,
 } from "../testing/harness.ts";
@@ -90,9 +92,9 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
   });
 
   /** Reserves an intake upload as `name` and puts `text` where its signed link would. */
-  const upload = async (text: string, name = "file.txt") => {
+  const upload = async (text: string, name = "file.txt", person: Person = "requester") => {
     const bytes = new TextEncoder().encode(text);
-    const reserved = await h.run<{ file_id: string }>("create-upload", "requester", {
+    const reserved = await h.run<{ file_id: string }>("create-upload", person, {
       project_id: projectId,
       content_type: "text/plain",
       size_bytes: bytes.byteLength,
@@ -156,6 +158,7 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
     // An intake upload is kept a day, not an hour after its link.
     const row = await uploadRow(fileId);
     expect((row?.expires_at.getTime() ?? 0) - Date.now()).toBeGreaterThan(23 * 60 * 60 * 1000);
+    await expect(read(uuidv7())).rejects.toSatisfy(refusedWith("upload-missing"));
   });
 
   it("starts, binds the file, and submits in one command, with nothing read inside it", async () => {
@@ -181,6 +184,8 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
     // A rule set the type, and the row says so.
     expect(bound?.type_sentence).toBe(typeSourceSentence("only_type", "Riley Requester"));
     expect((await uploadRow(fileId))?.confirmed_at).not.toBeNull();
+    // Bound, the upload is the case's: it is not read again.
+    await expect(read(fileId)).rejects.toSatisfy(refusedWith("upload-confirmed"));
   });
 
   it("previews a start with its files and submit: whom it goes to, with nothing made", async () => {
@@ -229,6 +234,11 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
       start({ files: [quoteFile("01890000-0000-7000-8000-000000000000")], submit: true }),
     );
     expect(gone).toSatisfy(refusedWith("upload-missing"));
+    // A submit with no quote, and one file named twice, which the first binding confirms.
+    expect(await failure(start({ submit: true }))).toSatisfy(refusedWith("evidence-missing"));
+    expect(await failure(start({ files: [quoteFile(fileId), quoteFile(fileId)] }))).toSatisfy(
+      refusedWith("upload-confirmed"),
+    );
     // A Check that holds the submit, with no reason given: the vendor is not on the quote.
     const held = await failure(
       start({ intake_values: values("Northwind"), files: [quoteFile(fileId)], submit: true }),
@@ -274,7 +284,7 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
   });
 
   it("refuses files when the starter is asked to submit nothing, and starts without them as it is", async () => {
-    const fileId = await upload("Acme quote");
+    const fileId = await upload("Acme quote", "file.txt", "admin");
     const error = await failure(
       h.run("start-case", "admin", {
         project_id: projectId,
@@ -284,7 +294,7 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
         submit: true,
       }),
     );
-    expect(isServiceError(error, "refused") || isServiceError(error, "invalid")).toBe(true);
+    expect(error).toSatisfy(refusedWith("submit-not-asked"));
     // With no files, the case starts as it is, submitting nothing.
     const started = await h.runFull<StartedCase & { sent?: string | null }>("start-case", "admin", {
       project_id: projectId,
