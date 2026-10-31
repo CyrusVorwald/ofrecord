@@ -889,6 +889,18 @@ describe.skipIf(!hasDatabase())("the case query", () => {
   });
 
   it("reads a boolean filter spelled as text as the boolean itself", async () => {
+    // One case overdue, so true and false list different cases and a filter read as absent fails.
+    const late = (await h.startPurchase({ amount: "10", vendor: "Late" })).case.id;
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE case_requirements SET due_at = ${new Date(h.clock.now().getTime() - 3_600_000)}
+             WHERE case_id = ${late} AND status = 'open'`,
+      ),
+    );
+    const ids = async (overdue: boolean) => (await list({ overdue })).items.map((c) => c.id);
+    expect(await ids(true)).toEqual([late]);
+    expect(await ids(false)).not.toContain(late);
+    expect((await ids(false)).length).toBeGreaterThan(0);
     for (const spelled of ["true", "false"])
       expect((await list({ overdue: spelled })).items.map((c) => c.id)).toEqual(
         (await list({ overdue: spelled === "true" })).items.map((c) => c.id),
