@@ -54,11 +54,20 @@ test("ticks three requests, sets Urgent on them in one change that says what it 
     const sent = page.waitForResponse(
       (r) => r.url().endsWith("/api/v1/records/updates") && r.request().method() === "POST",
     );
+    // The rows as shown before the change, which it must not reorder under the pointer (S5).
+    const rowsShown = () => table.getByRole("rowheader").allTextContents();
+    const shownBefore = await rowsShown();
+    const lastRow = table.getByRole("rowheader").last();
+    const lastAt = (await lastRow.boundingBox())?.y;
     // 6: Change.
     await layer.getByRole("button", { name: "Change 3 purchase requests" }).click();
     expect((await sent).ok()).toBe(true);
     const said = toast(page, "Changed Urgent of 3 purchase requests");
     await expect(said).toBeVisible();
+    // Read again, the list keeps its order and place.
+    await page.waitForLoadState("networkidle");
+    expect(await rowsShown()).toEqual(shownBefore);
+    expect((await lastRow.boundingBox())?.y).toBe(lastAt);
     const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
       `/api/v1/objects?project_id=${projectId}`,
     );
