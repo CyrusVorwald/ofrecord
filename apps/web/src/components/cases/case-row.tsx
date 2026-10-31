@@ -98,12 +98,13 @@ export function CaseRow({
           {leadsWithProcess ? row.process_name : row.title}
         </span>
         {marks && (
-          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground @max-4xl:hidden">
+          // A 20 px badge kept within the row's 16 px line, so a mark never makes it taller (VS-1).
+          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground md:-my-0.5 @max-4xl:hidden">
             {marks}
           </span>
         )}
         {compactMarks && (
-          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground @max-2xl:hidden @4xl:hidden">
+          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground md:-my-0.5 @max-2xl:hidden @4xl:hidden">
             {compactMarks}
           </span>
         )}

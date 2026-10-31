@@ -824,33 +824,32 @@ test("the editor's panel holds a part's name still as it is typed, and J and K s
 
 test("a bar of Insights narrows the list beside it, and the list does not move (review S7)", async ({
   page,
-  signedIn,
+  atApproval,
 }) => {
   test.skip(phone(page), "On a phone the pane is a sheet that closes after the press.");
-  await signedIn("admin");
   await page.setViewportSize({ width: 1440, height: 900 });
   const reading = Buffer.from(JSON.stringify({ measure: "cases", slice: "stage" })).toString(
     "base64url",
   );
-  await page.goto(`/projects/purchasing/cases?view=active&insights=${reading}`);
+  // The test's own case, at its decision, which a seeded database alone holds none of (§5).
+  await page.goto(`/projects/purchasing/cases?view=active&q=${atApproval.run}&insights=${reading}`);
   const list = page.getByRole("list", { name: "Cases" });
   await expect(list).toBeVisible();
   const pane = page.getByRole("complementary", { name: "Insights" });
-  const bar = pane.getByRole("button", { name: /^Review/ }).first();
+  const bar = pane.getByRole("button", { name: /^Decision/ }).first();
   await expect(bar).toBeVisible();
   const was = await boxOf(list);
   await bar.click();
   await expect(page).toHaveURL(/drill=/);
-  await expect(page.getByText(/^Stage is Review$/)).toBeVisible();
+  await expect(page.getByText(/^Stage is Decision$/)).toBeVisible();
   await expectInPlace(list, was, "The case list");
 });
 
 test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the rest behind +N, and the View's actions lie over no tab (review R3-3, R3-7)", async ({
   page,
-  signedIn,
+  atApproval,
 }) => {
   test.skip(phone(page), "On a phone the filters are the sheet's and the pane is a sheet.");
-  await signedIn("admin");
   const reading = Buffer.from(JSON.stringify({ measure: "cases", slice: "stage" })).toString(
     "base64url",
   );
@@ -859,10 +858,13 @@ test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the 
     a.x < b.x + b.width && b.x < a.x + a.width;
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/projects/purchasing/cases?view=active&insights=${reading}`);
+    // The test's own case, which a seeded database alone holds none of (§5).
+    await page.goto(
+      `/projects/purchasing/cases?view=active&q=${atApproval.run}&insights=${reading}`,
+    );
     const pane = page.getByRole("complementary", { name: "Insights" });
     await pane
-      .getByRole("button", { name: /^Review/ })
+      .getByRole("button", { name: /^Decision/ })
       .first()
       .click();
     await expect(page).toHaveURL(/drill=/);
@@ -880,7 +882,7 @@ test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the 
       const box = await boxOf(control);
       expect(box.x + box.width, `${width}`).toBeLessThanOrEqual(right);
     }
-    await expect(page.getByText(/^Stage is Review$/)).toBeVisible();
+    await expect(page.getByText(/^Stage is Decision$/)).toBeVisible();
     // The chips out of view are counted, without Clear filters, and opened by "+N".
     const more = page.getByRole("button", { name: /^\d+ more filters?$/ });
     if (await more.isVisible()) {
