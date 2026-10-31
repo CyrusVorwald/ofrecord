@@ -25,6 +25,7 @@ import { eventFollowers } from "../event-followers.ts";
 import { createService, type Service, type Worker } from "../index.ts";
 import { maintenanceTasks } from "../maintenance.ts";
 import { raiseFailedJob } from "../notifications/raise.ts";
+import type { AssignmentNotice } from "../notifications/templates.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { asSystem } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
@@ -113,12 +114,14 @@ export interface Harness {
   /** The emailed link's secret in a message's text, or throws. */
   linkIn(message: OutboundEmail): string;
   /**
-   * The newest message to a person whose text opens with `lead`, with its link's secret and the
-   * link it opens; throws when there is none or it does not open.
+   * The last message sent to a person for a notice of `kind` (an Assignment's, `assigned` unless
+   * named) on the Requirement `requirementId`, with its link's secret and the link it opens; throws
+   * when there is none or it does not open. Found by the notice, never by its words.
    */
   linkFor(
     person: Person,
-    lead: string,
+    requirementId: string,
+    kind?: AssignmentNotice["kind"],
   ): Promise<{ message: OutboundEmail; secret: string; link: ResolvedLink }>;
   /** Records a decision as a person in the Organization's Project; `extra` adds to the body. */
   decide<T = StartedCase>(
@@ -872,9 +875,19 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     if (!found) throw new Error(`No emailed link in the message "${message.subject}".`);
     return found;
   };
-  const linkFor: Harness["linkFor"] = async (person, lead) => {
-    const message = (await mailTo(person)).findLast((m) => m.text.startsWith(`${lead}\n`));
-    if (!message) throw new Error(`No message to the ${person} opening "${lead}".`);
+  const linkFor: Harness["linkFor"] = async (person, requirementId, kind = "assigned") => {
+    const notices = await runSql("system", (tx) =>
+      tx.execute(
+        sql`SELECT n.id FROM notifications n
+              JOIN assignments a ON a.id = n.assignment_id
+              JOIN case_requirements r ON r.id = a.case_requirement_id
+             WHERE n.actor_id = ${people[person].id} AND n.kind = ${kind} AND r.requirement_id = ${requirementId}`,
+      ),
+    );
+    const ids = new Set(notices.rows.map((r) => r.id as string));
+    const message = (await mailTo(person)).findLast((m) => ids.has(noticeIdOf(m) ?? ""));
+    if (!message)
+      throw new Error(`No ${kind} message to the ${person} for the requirement ${requirementId}.`);
     const secret = linkIn(message);
     const resolved = await service.resolveMagicLink(secret);
     if (!resolved.ok) throw new Error(`The ${person}'s link did not open: ${resolved.reason}.`);

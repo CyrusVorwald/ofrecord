@@ -78,7 +78,7 @@ describe.skipIf(!hasDatabase())("what the checks found, on My work's rows", () =
     await h.drain();
     await h.decide("requester", c.id, "documents", "Submit");
     await h.drain();
-    const { link, secret } = await h.linkFor("reviewer", "Budget review is waiting on you.");
+    const { link, secret } = await h.linkFor("reviewer", "budget");
     expect(link.caseId).toBe(c.id);
     const { concerns } = (await h.service.emailLanding(link, secret)).requirement;
     expect(concerns).toHaveLength(1);

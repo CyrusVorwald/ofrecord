@@ -45,7 +45,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
   const approvalLink = async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
-    const { secret, link, message } = await h.linkFor("approver", "Approval is waiting on you.");
+    const { secret, link, message } = await h.linkFor("approver", "approval");
     return { caseId: at.case.id, number: at.case.number, secret, link, message };
   };
 
@@ -282,7 +282,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     const at = await h.purchaseToApproval();
     await h.drain();
     const linkOf = async (person: "approver" | "admin") =>
-      (await h.linkFor(person, "Approval is waiting on you.")).link;
+      (await h.linkFor(person, "approval")).link;
     return {
       caseId: at.case.id,
       approver: await linkOf("approver"),
@@ -330,7 +330,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       },
     });
     await h.drain();
-    const { secret, link } = await h.linkFor("approver", "Contract sign-off is waiting on you.");
+    const { secret, link } = await h.linkFor("approver", "sign-off");
     const page = await h.service.emailLanding(link, secret);
     expect(page.signIn).toMatchObject({ required: true, satisfied: false });
     expect(page.recipient.whyYouMayAct).toBe("You are named on this requirement.");
@@ -372,10 +372,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       },
     });
     await h.drain();
-    const { secret, link: reviewLink } = await h.linkFor(
-      "approver",
-      "Contract review is waiting on you.",
-    );
+    const { secret, link: reviewLink } = await h.linkFor("approver", "contract-review");
     const page = await h.service.emailLanding(reviewLink, secret);
     expect(page.requirement.missing.length).toBeGreaterThan(0);
     expect(page.requirement.missing.join(" ")).toMatch(/quote/i);
@@ -496,7 +493,7 @@ describe.skipIf(!hasDatabase())("emailed links under a sign-in floor", () => {
   it("refuses a decision without a session when the profile requires sign-in", async () => {
     await h.purchaseToApproval();
     await h.drain();
-    const { link } = await h.linkFor("approver", "Approval is waiting on you.");
+    const { link } = await h.linkFor("approver", "approval");
     await expect(decideByLink(h, link, "Approve")).rejects.toSatisfy(
       (e) => isServiceError(e, "not_permitted") && e.details.link_rejection === "sign_in_required",
     );
@@ -507,7 +504,7 @@ describe.skipIf(!hasDatabase())("emailed links under a sign-in floor", () => {
   it("refuses any operation but decide through an emailed link", async () => {
     await h.purchaseToApproval();
     await h.drain();
-    const { link } = await h.linkFor("approver", "Approval is waiting on you.");
+    const { link } = await h.linkFor("approver", "approval");
     await expect(
       h.run("get-case", linkCaller(link), {
         project_id: link.projectId,

@@ -115,7 +115,7 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
     const h = t.harness;
     await h.purchaseToApproval({ vendor: "Opened" });
     await h.drain();
-    const { secret, link } = await h.linkFor("approver", "Approval is waiting on you.");
+    const { secret, link } = await h.linkFor("approver", "approval");
     const openedAt = async () =>
       (
         (

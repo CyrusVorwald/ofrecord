@@ -250,7 +250,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     await h.drain();
     const [before] = await openRows(caseId, "budget");
     expect(before?.assignee_role).toBe("Finance");
-    const { secret } = await h.linkFor("reviewer", "Budget review is waiting on you.");
+    const { secret } = await h.linkFor("reviewer", "budget");
     // The Admin who migrates holds the new Role, and is not told of work their own command opened.
     await h.grantRole("admin", "Approver");
     const v2 = await h.run<{ id: string }>("save-process-version", "admin", {

@@ -98,7 +98,7 @@ describe.skipIf(!hasDatabase())("first opens and identification", () => {
   it("records an emailed page's open and its file download on channel email, and the decision's link", async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
-    const { link } = await h.linkFor("approver", "Approval is waiting on you.");
+    const { link } = await h.linkFor("approver", "approval");
     await h.service.emailOpened(link);
     await h.service.emailOpened(link);
     const [first] = await opens(at.case.id).then((all) =>
