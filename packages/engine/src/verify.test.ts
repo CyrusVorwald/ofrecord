@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { attributeUses } from "./attribute-references.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { findings } from "./findings.ts";
-import { check } from "./fixtures/checks.ts";
+import { check, checkReferences, environment } from "./fixtures/checks.ts";
 import {
   purchaseRequest,
   references,
@@ -1041,6 +1041,48 @@ describe("verify", () => {
     expect(
       verifyRequirement(mandatory, purchaseRequest, references).findings.map((f) => f.code),
     ).not.toContain("mandatory-bypass");
+  });
+
+  it("verifies an inline Requirement's Checks against the intake form, which the case keeps", () => {
+    const security: Requirement = {
+      id: "security",
+      name: "Security review",
+      kind: "review",
+      satisfiedBy: { any: true },
+      assignment: { role: "Finance" },
+      checks: [
+        check("nope", "Security check", { reads: [{ field: "nope" }] }),
+        check("units", "Units check", { reads: [{ field: "units" }] }),
+      ],
+    };
+    const report = verifyRequirement(
+      security,
+      purchaseRequest,
+      checkReferences(environment()),
+    ).findings;
+    expect(
+      report.filter((f) => f.code === "check-unknown-input").map((f) => [f.level, f.message]),
+    ).toEqual([
+      ["blocking", "Security check reads nope, which Purchase request form does not have."],
+    ]);
+    expect(report.filter((f) => f.code === "check-reads").map((f) => f.message)).toContain(
+      "Units check sends Units to the model this deployment uses.",
+    );
+  });
+
+  it("does not warn that a final Milestone waits for a step added only when needed", () => {
+    const security: Requirement = {
+      id: "security",
+      name: "Security review",
+      kind: "review",
+      satisfiedBy: { any: true },
+      assignment: { role: "Finance" },
+      discretionary: true,
+      plannableBy: ["Requester"],
+    };
+    expect(
+      verifyRequirement(security, purchaseRequest, references).findings.map((f) => f.code),
+    ).not.toContain("milestone-requires-discretionary");
   });
 });
 
