@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../organization/writes.ts";
-import { one } from "../session/index.ts";
+import { one, withSession } from "../session/index.ts";
 import {
   asOwner,
   createHarness,
@@ -87,6 +87,31 @@ describe.skipIf(!hasDatabase())("editor drafts", () => {
         isNotPermitted,
       );
     }
+  });
+
+  it("keeps an admin's draft from a second admin, whose own every read and row leaves out the first's words (AU-11)", async () => {
+    // A second administrator, who holds every permission, the audit log's read included.
+    const second = await h.addMember("second-admin", "Sam Second", "Admin");
+    const subject = { policy_id: policyId };
+    const body = JSON.stringify({
+      base_version_id: null,
+      value: { secret: "Words not yet saved" },
+    });
+    await h.run("save-unsent-text", "admin", { ...subject, place: "version", body });
+    expect((await h.run<{ items: Unsent[] }>("list-unsent-texts", second, subject)).items).toEqual(
+      [],
+    );
+    const others = await h.run<Listed>("list-version-drafts", second, subject);
+    expect(others.items.map((d) => d.actor_id)).toEqual([h.people.admin.id]);
+    expect(JSON.stringify(others)).not.toContain("Words not yet saved");
+    // Under the second admin's own session the row itself is out of reach (row security).
+    const seen = await withSession(h.db, second.session, (tx) =>
+      one<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM unsent_texts WHERE place = 'version' AND body LIKE '%Words not yet saved%'`,
+      ),
+    );
+    expect(seen?.n).toBe(0);
   });
 
   it("keeps a definition's longer draft at its version alone, and refuses a place it has not", async () => {
