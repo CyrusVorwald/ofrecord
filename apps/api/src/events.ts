@@ -1,4 +1,4 @@
-import { type Listener, listen } from "@ofrecord/db/notify";
+import { type Listener, type ListenOptions, listen } from "@ofrecord/db/notify";
 import type { Clock } from "@ofrecord/ports";
 import type { EventMessage } from "@ofrecord/schemas";
 import {
@@ -84,10 +84,14 @@ export interface EventHub {
 const later = (a: number | null, b: number | null | undefined): number | null =>
   b != null && (a === null || b > a) ? b : a;
 
-export function createEventHub(input: {
+export interface EventHubOptions {
   databaseUrl: string;
   onError?: (e: unknown) => void;
-}): EventHub {
+  /** The listener's timing, for a test. */
+  listen?: Pick<ListenOptions, "probeMs" | "answerMs">;
+}
+
+export function createEventHub(input: EventHubOptions): EventHub {
   const subscribers = new Map<string, Set<(lastSequence?: number) => void>>();
   const writers = new Map<string, Set<(notice: OwnNotice) => void>>();
   const definers = new Map<string, Set<(notice: VersionDraftNotice) => void>>();
@@ -121,6 +125,13 @@ export function createEventHub(input: {
         else wake(notice.organization_id, notice.last_sequence);
       },
       onError: input.onError,
+      // Notifications sent while no connection listened are gone: every Organization's streams
+      // read once now rather than at their next poll (runtime R3-5). Own and draft notices from the
+      // gap are not sent again.
+      onReconnect: () => {
+        for (const organizationId of subscribers.keys()) wake(organizationId);
+      },
+      ...input.listen,
     });
   };
   return {

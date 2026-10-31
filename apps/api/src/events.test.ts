@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
+import { databaseUrl, type PausableProxy, startProxy } from "@ofrecord/db/testing";
 import { ServiceError } from "@ofrecord/service";
 import { ensureRole, sql } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -650,5 +651,48 @@ describe.skipIf(!hasDatabase())("an open stream after sign-out", () => {
     } finally {
       await stream.close();
     }
+  });
+});
+
+/**
+ * Runtime R3-5: notifications sent while the listener's connection was down were gone, and the
+ * streams caught up only at their next poll, a minute later.
+ */
+describe.skipIf(!hasDatabase())("the event stream across a lost listener", () => {
+  let t: TestApp;
+  let proxy: PausableProxy;
+  beforeAll(async () => {
+    proxy = await startProxy(databaseUrl() as string);
+    // The poll never comes in this test's time, so only a wake delivers.
+    t = await testApp({
+      databaseUrl: proxy.url,
+      listen: { probeMs: 200, answerMs: 300 },
+      streamTiming: { heartbeatMs: 100, pollEveryTicks: 100_000 },
+    });
+    await t.harness.installPurchaseRequest();
+  });
+  afterAll(async () => {
+    await t?.close();
+    await proxy?.close();
+  });
+
+  it("delivers a change committed while its listener was down, once it listens again", async () => {
+    const stream = frames(
+      await t.app.request("/api/v1/events/stream", {
+        headers: { cookie: await t.cookieFor("admin") },
+      }),
+    );
+    await stream.until((e) => e.type === "heartbeat");
+    await t.harness.startPurchase({ amount: "10", vendor: "Before the gap" });
+    await stream.until((e) => e.type === "case.command_applied");
+    // The connection goes silent and no new one gets through, so the commit lands in the gap.
+    proxy.refuse();
+    proxy.pause();
+    await sleep(1_500);
+    await t.harness.startPurchase({ amount: "20", vendor: "In the gap" });
+    proxy.admit();
+    const after = await stream.until((e) => e.type === "case.command_applied", 15_000);
+    expect(after.some((e) => e.type === "case.command_applied")).toBe(true);
+    await stream.close();
   });
 });

@@ -48,7 +48,8 @@ async function asSent(init: RequestInit | undefined): Promise<RequestInit | unde
   return { ...init, headers, body: bytes };
 }
 
-export interface TestAppOptions extends Pick<AppOptions, "streamTiming" | "accessLog"> {
+export interface TestAppOptions
+  extends Pick<AppOptions, "streamTiming" | "accessLog" | "databaseUrl" | "listen"> {
   /**
    * Runs the app on the harness's fixed clock instead of the system's, so emailed links the
    * harness's worker mints are read at the same time they were issued and have not expired.
