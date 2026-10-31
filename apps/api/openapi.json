@@ -91944,7 +91944,7 @@
     },
     "/api/v1/records/updates": {
       "post": {
-        "description": "Sets values on several records, each as update-record sets them: every earlier value stays in its history, every problem with a record's values is named at its value, and a value that no longer holds what `expected` says is refused, naming who changed it. A record the caller cannot change, or whose values are refused, is answered in `refused` and the others are changed. A unique attribute is set on one record at a time. The open cases of the records changed are re-evaluated once each for the whole change, and `rechecks` says how many.",
+        "description": "Sets values on several records, each as update-record sets them: every earlier value stays in its history, every problem with a record's values is named at its value, and a value that no longer holds what `expected` says is refused, naming who changed it. A record the caller cannot change, or whose values are refused, is answered in `refused` and the others are changed; when none may change, the request is refused as `update-record` refuses one record (not found, then not permitted, then refused). Each record changed answers `previous`, what its values held before, and `changed`, the keys the change moved. A unique attribute is set on one record at a time. The open cases of the records changed are re-evaluated once each for the whole change, and `rechecks` says how many.",
         "operationId": "update-records",
         "parameters": [
           {
@@ -92028,7 +92028,75 @@
                       "properties": {
                         "items": {
                           "items": {
-                            "$ref": "#/components/schemas/RecordRow"
+                            "properties": {
+                              "archived_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "changed": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "facts": {
+                                "items": {
+                                  "$ref": "#/components/schemas/Fact"
+                                },
+                                "type": "array"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "object_id": {
+                                "type": "string"
+                              },
+                              "previous": {
+                                "additionalProperties": {},
+                                "type": "object"
+                              },
+                              "project_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "title_slug": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "values": {
+                                "additionalProperties": {},
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "object_id",
+                              "project_id",
+                              "archived_at",
+                              "created_at",
+                              "values",
+                              "title",
+                              "title_slug",
+                              "facts",
+                              "previous",
+                              "changed"
+                            ],
+                            "type": "object"
                           },
                           "type": "array"
                         },
