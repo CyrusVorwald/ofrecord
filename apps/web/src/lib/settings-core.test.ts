@@ -180,12 +180,12 @@ describe("a webhook's health in words (SA-7)", () => {
     expect(lastDeliveryText(hook(), now)).toBe("Nothing sent yet");
     expect(
       lastDeliveryText(hook({ last_delivery: { status: "delivered", at, status_code: 200 } }), now),
-    ).toBe("Delivered 7 minutes ago");
+    ).toBe("Delivered 7m ago");
     const failing = hook({
       last_delivery: { status: "pending", at, status_code: 405 },
       failing_since: at,
     });
-    expect(lastDeliveryText(failing, now)).toBe("Last delivery failed, 405, 7 minutes ago");
+    expect(lastDeliveryText(failing, now)).toBe("Last delivery failed, 405, 7m ago");
     expect(lastFailed(failing)).toBe(true);
     expect(
       lastDeliveryText(hook({ last_delivery: { status: "pending", at, status_code: null } }), now),

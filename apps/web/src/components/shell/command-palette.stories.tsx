@@ -8,7 +8,7 @@ import { OFFLINE_REASON } from "@/components/command-button";
 import { type DraftSummary, openDrafts } from "@/lib/act-drafts";
 import { type Action, inGroup, useActions } from "@/lib/actions";
 import { keys } from "@/lib/keys";
-import { apple } from "@/lib/send-keys";
+import { apple } from "@/lib/platform";
 import { sectionsFor } from "@/lib/settings-sections";
 import { organizationProcessList, type Project } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";

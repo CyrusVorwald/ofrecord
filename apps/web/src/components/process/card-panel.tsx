@@ -8,29 +8,11 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useSyncExternalStore,
 } from "react";
 import { SidePanel } from "@/components/layers";
 import { type Action, bind, singleKeysOn, useActions } from "@/lib/actions";
 import { layerClosed, layerClosing } from "@/lib/toasts";
 import { HeldLines } from "./held-lines";
-
-/** Tailwind's `lg`, from which the panel overlays the editor's right side beside the stack. */
-const WIDE = "(width >= 64rem)";
-
-const subscribe = (onChange: () => void) => {
-  const query = window.matchMedia(WIDE);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
-
-/** Whether the window is 1024 px wide or more, as the stylesheet's `lg` reads it. */
-export const useWide = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
 
 /** Moving the panel to the part before or after the open one, in the stack's order. */
 export interface PanelSteps {

@@ -1,18 +1,28 @@
 import { useSyncExternalStore } from "react";
 
-/** Tailwind's `xl`, so a width between 1279 and 1280 px agrees with the stylesheet. */
-const WIDE_QUERY = "(width >= 80rem)";
+/** Tailwind's breakpoints the app reads in script, so a width at the edge agrees with the stylesheet. */
+const widths = {
+  /** 1024 px: the process editor's panel sits over the editor beside its stack. */
+  lg: "(width >= 64rem)",
+  /** 1280 px: Inbox and My work show a row's decision beside the list; Insights its pane. */
+  xl: "(width >= 80rem)",
+} as const;
 
-function subscribe(onChange: () => void) {
-  const mql = window.matchMedia(WIDE_QUERY);
+const subscribe = (query: string) => (onChange: () => void) => {
+  const mql = window.matchMedia(query);
   mql.addEventListener("change", onChange);
   return () => mql.removeEventListener("change", onChange);
-}
+};
+const subscribers = { lg: subscribe(widths.lg), xl: subscribe(widths.xl) };
 
-const getSnapshot = () => window.matchMedia(WIDE_QUERY).matches;
-const getServerSnapshot = () => false;
-
-/** Whether the window is 1280 px wide or more, where My work shows a row's decision beside the list. */
-export function useWide() {
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+/**
+ * Whether the window is at least `at` wide, 1280 px unless told 1024 (`lg`): the one hook for it
+ * (final review I10), as `useMedium` is for 768 px.
+ */
+export function useWide(at: keyof typeof widths = "xl") {
+  return useSyncExternalStore(
+    subscribers[at],
+    () => window.matchMedia(widths[at]).matches,
+    () => false,
+  );
 }

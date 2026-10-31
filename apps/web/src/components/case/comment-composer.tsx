@@ -9,7 +9,7 @@ import { ApiError, type Input } from "@/lib/api";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
 import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
-import { SEND_KEYS, SendKeyHint } from "@/lib/send-keys";
+import { SEND_KEY, SendKeyHint } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
 import { type Comment, type CommentSubject, commentList } from "@/lib/tables";
 import { useUnsentText } from "@/lib/unsent";
@@ -305,7 +305,7 @@ function CommentField({
           disabled={!sendable || offline}
           focusableWhenDisabled
           onClick={onSend}
-          aria-keyshortcuts={SEND_KEYS}
+          aria-keyshortcuts={SEND_KEY.aria}
           className={send.send}
         >
           {words.send ?? label}

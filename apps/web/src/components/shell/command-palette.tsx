@@ -76,9 +76,9 @@ import { useNativeMeetings } from "@/lib/meetings";
 import { newCaseOffProject, newCaseOver } from "@/lib/new-case";
 import { useOnline } from "@/lib/online";
 import { openState } from "@/lib/open-state";
+import { apple } from "@/lib/platform";
 import { type ProjectKey, projectKeys } from "@/lib/project-key";
 import { useStoredRows } from "@/lib/replica";
-import { apple } from "@/lib/send-keys";
 import { managesDefinitions, mayStartCase, type Session, useSession } from "@/lib/session";
 import {
   ALL_SECTIONS,

@@ -52,7 +52,7 @@ import {
 import { arrival, keptIntake, keptText, tooLong } from "@/lib/kept-intake";
 import { useLiveChecks } from "@/lib/live-checks";
 import { useOnline } from "@/lib/online";
-import { SEND_KEYS, SendKeyHint, sendKeys } from "@/lib/send-keys";
+import { onSendKey, SEND_KEY, SendKeyHint } from "@/lib/send-keys";
 import { say } from "@/lib/toasts";
 import { UNSENT_DELAY_MS, useUnsentText } from "@/lib/unsent";
 import { CheckList } from "./check-list";
@@ -262,7 +262,7 @@ export function IntakeForm({
     live.ask(valuesNow());
     start.askSoon(body());
   };
-  const sendByKeys = sendKeys(`${id}-send`);
+  const sendByKeys = onSendKey(`${id}-send`);
   const change = (event: FormEvent<HTMLFormElement>) => {
     const { name } = event.target as HTMLInputElement;
     const slug = name.split(".")[0] ?? name;
@@ -598,7 +598,7 @@ function IntakeFooter({
               .filter(Boolean)
               .join(" ") || undefined
           }
-          aria-keyshortcuts={SEND_KEYS}
+          aria-keyshortcuts={SEND_KEY.aria}
           onFocus={onIntent}
           onPointerEnter={onIntent}
           touch

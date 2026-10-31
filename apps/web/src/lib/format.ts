@@ -200,7 +200,10 @@ export const lastDayOf = (endsAt: string): string => new Date(Date.parse(endsAt)
 /** Today as a UTC day, `YYYY-MM-DD`, the day a policy's versions are in force by. */
 export const utcDay = (now: Date = new Date()): string => now.toISOString().slice(0, 10);
 
-/** How long ago an instant was, as a list's right edge says it: "now", "5m", "2h", "3d", "4mo", "2y". */
+/**
+ * How long ago an instant was, as a list's right edge says it: "now", "5m", "2h", "3d", "4mo", "2y";
+ * the one relative time the web app writes, `formatAgo` its form inside a line.
+ */
 export function formatAge(instant: string, now: Date = new Date()): string {
   const minutes = Math.floor((now.getTime() - new Date(instant).getTime()) / 60_000);
   if (minutes < 1) return "now";
@@ -214,18 +217,13 @@ export function formatAge(instant: string, now: Date = new Date()): string {
 }
 
 /**
- * How long ago an instant was, in words, as a history line says it: "just now", "5 minutes ago",
- * "2 hours ago", "3 days ago", and from a week back its date, "27 September 2026".
+ * How long ago an instant was, inside a line, in the one short form `formatAge` writes, as Linear's
+ * activity says "created the issue · 1d ago" (final review I9): "just now", "5m ago", "2h ago",
+ * "3d ago", "4mo ago". Each use gives the exact instant on hover (`title`).
  */
 export function formatAgo(instant: string, now: Date = new Date()): string {
-  const minutes = Math.floor((now.getTime() - new Date(instant).getTime()) / 60_000);
-  const of = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return of(minutes, "minute");
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return of(hours, "hour");
-  const days = Math.floor(hours / 24);
-  return days < 7 ? of(days, "day") : formatDate(instant);
+  const age = formatAge(instant, now);
+  return age === "now" ? "just now" : `${age} ago`;
 }
 
 /**

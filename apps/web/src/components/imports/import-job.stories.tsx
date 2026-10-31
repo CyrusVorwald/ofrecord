@@ -374,7 +374,7 @@ export const Applied: Story = {
     await expect(canvas.getByText("Imported 2 vendors")).toBeVisible();
     await expect(canvas.getByText(/confirmed it/)).toHaveTextContent(
       new RegExp(
-        `^${people.ada.name} confirmed it 1 minute ago, .* · 1 created · 1 updated · 1 skipped$`,
+        `^${people.ada.name} confirmed it 1m ago, .* · 1 created · 1 updated · 1 skipped$`,
       ),
     );
     await expect(canvas.getByRole("link", { name: "Created" })).toHaveAttribute(

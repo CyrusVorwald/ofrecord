@@ -13,8 +13,8 @@ import { type ReactElement, type ReactNode, useEffect, useId, useRef } from "rea
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt, TextField } from "@/components/fields";
-import { onSubmitKey } from "@/components/form-dialog";
 import { type FinalFocus, useReturnFocus } from "@/lib/layer-focus";
+import { onSendKey } from "@/lib/send-keys";
 import { useStrayGuard } from "@/lib/stray-press";
 
 /**
@@ -125,7 +125,7 @@ export function ConfirmDialog({
           noValidate
           aria-label={action}
           className="contents"
-          onKeyDown={onSubmitKey}
+          onKeyDown={onSendKey()}
           onSubmit={(event) => {
             // Portalled, yet React bubbles its events through the page's tree: a form the dialog
             // sits inside must not send too.
