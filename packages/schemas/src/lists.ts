@@ -624,6 +624,7 @@ export const findingCodes = [
 ] as const;
 export type FindingCode = (typeof findingCodes)[number];
 
+/**
  * What an audit event can be about, its `subject_kind` (wave 7, final review SA-3): one closed
  * list the service writes by and the audit log names each by, so no kind is left unnamed.
  */
