@@ -351,7 +351,6 @@ export const suggestReturnAsks = contract({
   permissions: ["project.assignments.complete"],
   errors: [
     "not-a-person",
-    "not-permitted",
     "not-eligible",
     "separation-of-duties",
     "unknown-requirement",

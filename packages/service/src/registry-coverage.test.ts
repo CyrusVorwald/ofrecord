@@ -192,7 +192,6 @@ const refusalsNotYetTested: Record<string, string> = {
   "enable-template:unknown-object": noTestYet("processes"),
   "save-page-revision:page-merge-conflict": noTestYet("pages"),
   "start-case:not-eligible": noTestYet("cases"),
-  "suggest-return-asks:not-permitted": noTestYet("checks"),
 };
 
 /**
