@@ -1,4 +1,4 @@
-import { refusals } from "@ofrecord/engine";
+import { noOneCanAct, refusals } from "@ofrecord/engine";
 import { purchaseRequest } from "@ofrecord/engine/fixtures";
 import type { PreviewResult, Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -110,10 +110,11 @@ describe.skipIf(!hasDatabase())("cases", () => {
     await expect(
       h.run("start-case", "requester", { project_id: projectId, process_id: processId }),
     ).rejects.toSatisfy(
+      // The shared schema words the issue, and its own test pins it: here, where it lands.
       (e) =>
         isServiceError(e, "invalid") &&
-        (e.details.issues as { message: string }[])[0]?.message ===
-          "Give an intake form response or intake values.",
+        JSON.stringify((e.details.issues as { path: unknown[] }[])[0]?.path) ===
+          JSON.stringify(["intake_values"]),
     );
   });
 
@@ -989,7 +990,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     });
     const documents = byAdmin.evaluation.requirements.find((r) => r.id === "documents");
     expect(documents?.eligible).toEqual([]);
-    expect(documents?.explanation).toContain("No one is currently able to act on this.");
+    expect(documents && noOneCanAct(documents)).toBe(true);
     // A holder who reads every case is asked though they did not start it.
     await h.grantRole("reviewer", "Requester");
     const read = await h.run<{ evaluation: Evaluation }>("get-case", "admin", {
@@ -1125,11 +1126,9 @@ describe.skipIf(!hasDatabase())("cases", () => {
       (await check(requirement)).findings.filter((f) => f.code === "duplicate-id");
     expect(await duplicates(review("requirement-2", "Insurance review", "Finance"))).toEqual([]);
     const reused = review("requirement-2", "Site visit", "Legal");
+    // The engine words the finding, and its own test pins it: here, the requirement it points at.
     expect(await duplicates(reused)).toEqual([
-      expect.objectContaining({
-        message:
-          "Site visit takes the id requirement-2, which an earlier version gave Insurance review.",
-      }),
+      expect.objectContaining({ requirementIds: ["requirement-2"] }),
     ]);
     await expect(save(reused)).rejects.toSatisfy(refusedWith("blocking-findings"));
     // Under an id no version held, the Insurance review decision says nothing about the site visit.

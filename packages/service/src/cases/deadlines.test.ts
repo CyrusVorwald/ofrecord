@@ -1,4 +1,4 @@
-import { addCalendar, formatDate, parseDay } from "@ofrecord/engine";
+import { addCalendar, formatDate, noticeLead, parseDay } from "@ofrecord/engine";
 import type {
   AssignmentListItem,
   CaseDetail,
@@ -82,6 +82,12 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     ).totals.requirements.find((r) => r.requirement_id === requirementId)?.overdue;
   const day = (dueOn: string | undefined) => formatDate(parseDay(dueOn) as Date);
   /** The first line of each notice sent to `person` about the case `vendor` names, since `from`. */
+  /** A notice's first line about Budget review, in the engine's words, which its own test pins. */
+  const lead = (kind: "assigned" | "overdue", escalated = false) =>
+    noticeLead(kind, { requirement: "Budget review", caseNumber: 1, escalated })[0];
+  const ESCALATED = lead("assigned", true);
+  const WAITING = lead("assigned");
+  const OVERDUE = lead("overdue");
   const leads = async (person: "reviewer" | "approver", vendor: string, from = 0) =>
     (await h.mailTo(person))
       .slice(from)
@@ -137,9 +143,10 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
 
   it("a record change that moves only a deadline records it and queues a new deadline job, and a decision after it stands", async () => {
     const c = await h.submittedPurchase({ vendor: "Moves" });
-    expect((await budgetOf(c.id))?.dueSentence).toBe(
-      "It has no deadline until Audit accepted is set.",
-    );
+    // No deadline yet; the engine says so in its own words, naming the fact it waits for.
+    const unset = await budgetOf(c.id);
+    expect(unset?.dueAt ?? null).toBeNull();
+    expect(unset?.dueSentence).toContain("Audit accepted");
     const accepted = acceptedFor(10);
     await accept(c.record_id, accepted);
     const set = await budgetOf(c.id);
@@ -266,9 +273,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       sql`SELECT payload FROM events WHERE type = 'assignment.created' AND case_id = ${c.id} AND occurred_at > ${budget?.dueAt}`,
     );
     expect(created.map((e) => e.payload.requirement_id)).toEqual(["budget"]);
-    expect(await leads("approver", "Escalates", told)).toEqual([
-      "Budget review is overdue and was escalated to you.",
-    ]);
+    expect(await leads("approver", "Escalates", told)).toEqual([ESCALATED]);
     // It changes no status and writes no history entry.
     expect((await history(c.id)).length).toBe(entries);
     expect((await budgetOf(c.id))?.status).toBe("open");
@@ -346,12 +351,10 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     const c = await h.submittedPurchase({ vendor: "Long past" });
     await accept(c.record_id, acceptedFor(-10));
     await h.drain();
-    expect(await leads("approver", "Long past")).toEqual([
-      "Budget review is overdue and was escalated to you.",
-    ]);
+    expect(await leads("approver", "Long past")).toEqual([ESCALATED]);
     expect((await leads("reviewer", "Long past")).filter((l) => l?.startsWith("Budget"))).toEqual([
-      "Budget review is waiting on you.",
-      "Budget review is overdue.",
+      WAITING,
+      OVERDUE,
     ]);
   });
 
@@ -371,8 +374,8 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     ).items.filter((a) => a.case_id === c.id && a.requirement_id === "budget");
     expect(mine).toHaveLength(1);
     expect((await leads("approver", "Both roles")).filter((l) => l?.startsWith("Budget"))).toEqual([
-      "Budget review is waiting on you.",
-      "Budget review is overdue.",
+      WAITING,
+      OVERDUE,
     ]);
     const budget = (
       await h.run<CaseDetail>("get-case", "approver", { project_id: projectId, case_id: c.id })
@@ -415,7 +418,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       await h.grantRole("approver", "Approver");
       expect(
         (await leads("approver", "Shared role")).filter((l) => l?.startsWith("Budget")),
-      ).toEqual(["Budget review is overdue and was escalated to you."]);
+      ).toEqual([ESCALATED]);
     } finally {
       await h.grantRole("approver", "Approver");
       await save(current_version.definition);
@@ -469,7 +472,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       await accept(c.record_id, acceptedFor(-10));
       await h.drain();
       expect((await leads("approver", "Left out")).filter((l) => l?.startsWith("Budget"))).toEqual([
-        "Budget review is overdue and was escalated to you.",
+        ESCALATED,
       ]);
     });
   });
@@ -484,7 +487,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       await h.drain();
       expect(
         (await leads("approver", "Granted later")).filter((l) => l?.startsWith("Budget")),
-      ).toEqual(["Budget review is overdue and was escalated to you."]);
+      ).toEqual([ESCALATED]);
     });
   });
 
@@ -557,7 +560,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     expect((await openRows(c.id, "budget")).map((r) => r.assignee_role)).toEqual(["Finance"]);
     // The first case's Budget review, open since its start, is reminded as the clock moves on.
     const fresh = (await budgetLeads()).slice(told).filter((l) => !l?.includes("still waiting"));
-    expect(fresh).toEqual(["Budget review is waiting on you."]);
+    expect(fresh).toEqual([WAITING]);
     expect((await budgetOf(c.id))?.status).toBe("open");
     const after = await history(c.id);
     expect(after.length).toBe(entries + 1);

@@ -78,12 +78,14 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
     await h.decide("approver", c.id, "approval", "Return", { rationale: "The quote is old." });
     await h.drain();
 
+    // The engine words the pause, and its own test pins it: here, that it names what it waits for.
+    const naming = expect.stringContaining("Quote");
     const paused = await approvalOf(c.id);
     expect(paused).toMatchObject({
       status: "blocked",
       overdue: false,
       dueAt: before?.dueAt,
-      dueSentence: "Its deadline is paused until Quote is resubmitted.",
+      dueSentence: naming,
     });
     expect(paused?.pausedSince).toBeDefined();
     expect(await pausedAt(c.id)).toBeInstanceOf(Date);
@@ -96,9 +98,9 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
         case_id: c.id,
         requirement_id: "approval",
         requirement_name: "Approval",
-        waiting: "Waiting for Quote to be resubmitted.",
+        waiting: naming,
         waiting_on: "requester",
-        due_sentence: "Its deadline is paused until Quote is resubmitted.",
+        due_sentence: paused?.dueSentence,
       }),
     ]);
     expect((await returned("admin")).items.some((i) => i.case_id === c.id)).toBe(false);
@@ -108,7 +110,7 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
       reason: "Approval was assigned to you.",
       standing: {
         state: "waiting",
-        sentence: "Waiting for Quote to be resubmitted.",
+        sentence: naming,
       },
     });
 

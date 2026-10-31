@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { FormSchema } from "@ofrecord/schemas";
+import { checkFormValues } from "@ofrecord/schemas/value-checks";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { one } from "../session/index.ts";
@@ -28,6 +29,19 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     await h?.close();
   });
 
+  /**
+   * What the shared value checks say of the intake's amount, urgent, and reason fields, as the
+   * purchase form sets them; their own tests pin the words.
+   */
+  const intakeFields: FormSchema["fields"] = [
+    { slug: "amount", label: "Amount", type: "currency", currency: "USD", required: true },
+    { slug: "urgent", label: "Urgent", type: "checkbox" },
+    { slug: "reason", label: "Reason for the purchase", type: "text", required: true },
+  ];
+  const owner = (values: Record<string, unknown>) =>
+    checkFormValues({ fields: intakeFields }, values, "intake_values").issues;
+  const ownerSays = (values: Record<string, unknown>) => owner(values)[0]?.message;
+
   const start = (intake_values: Record<string, unknown>) =>
     h.run<Started>("start-case", "requester", {
       project_id: purchase.projectId,
@@ -47,26 +61,29 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     expect(error.status).toBe(400);
     expect(error.message).toBe("3 fields need changes.");
     // Amount's attribute is required too; the field already says what is wrong with it.
-    expect(error.details.issues).toEqual([
-      { path: ["intake_values", "amount"], message: "Amount must be a number, such as 30,000.00." },
-      { path: ["intake_values", "urgent"], message: "Urgent must be yes or no." },
-      { path: ["intake_values", "reason"], message: "Reason for the purchase is required." },
+    const issues = error.details.issues as { path: unknown[]; message: string }[];
+    expect(issues.map((i) => i.path)).toEqual([
+      ["intake_values", "amount"],
+      ["intake_values", "urgent"],
+      ["intake_values", "reason"],
     ]);
+    expect(issues).toEqual(owner({ urgent: "yes", amount: { amount: "a lot", currency: "USD" } }));
   });
 
   it("answers one problem with its own message", async () => {
     const error = await failure(
       start({ item: "V", amount: { amount: "10", currency: "USD" }, vendor: "V" }),
     );
-    expect(error.message).toBe("Reason for the purchase is required.");
+    expect(error.details.issues).toMatchObject([{ path: ["intake_values", "reason"] }]);
+    expect(error.message).toBe(ownerSays({ amount: { amount: "10", currency: "USD" } }));
   });
 
   it("refuses a currency other than the field's, and a code that is not one", async () => {
     const base = { item: "V", vendor: "V", reason: "R" };
     const other = await failure(start({ ...base, amount: { amount: "10", currency: "EUR" } }));
-    expect(other.message).toBe("Amount must be an amount in USD.");
+    expect(other.message).toBe(ownerSays({ ...base, amount: { amount: "10", currency: "EUR" } }));
     const lower = await failure(start({ ...base, amount: { amount: "10", currency: "usd" } }));
-    expect(lower.message).toBe("Amount needs a three-letter currency code.");
+    expect(lower.message).toBe(ownerSays({ ...base, amount: { amount: "10", currency: "usd" } }));
   });
 
   it("stores an amount grouped in threes without its commas, so thresholds read it", async () => {
@@ -88,7 +105,7 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
       start({ item: "V", amount: { amount: "30,00", currency: "USD" }, vendor: "V", reason: "R" }),
     );
     expect(decimalComma.message).toBe(
-      "Amount may have a comma only before each group of three digits.",
+      ownerSays({ amount: { amount: "30,00", currency: "USD" }, reason: "R" }),
     );
     const places = await failure(
       start({ item: "V", amount: { amount: "10.555", currency: "USD" }, vendor: "V", reason: "R" }),
@@ -96,7 +113,7 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     expect(places.details.issues).toEqual([
       {
         path: ["intake_values", "amount"],
-        message: "Amount may have at most 2 decimal places in USD.",
+        message: ownerSays({ amount: { amount: "10.555", currency: "USD" }, reason: "R" }),
       },
     ]);
   });
