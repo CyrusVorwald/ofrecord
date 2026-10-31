@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-29",
-  "reason": "records-lists part 5 lowered it: the object routes share objectLoader and objectStates from object-route.tsx, so part 4's repeated loader and page states are one; the search page's two tabs share their states and rows; the scores as measured now",
+  "date": "2026-10-31",
+  "reason": "records-lists part 5 lowered it: the object routes share objectLoader and objectStates from object-route.tsx, so part 4's repeated loader and page states are one; the search page's two tabs share their states and rows; the scores as measured now; eow-b lowered it: the process page's four tab routes, written as literals the splitter splits (quality web.md G-1, G-2), share processTabLoader and processStates as the object routes share theirs, so they add no clone; two more of main's clones no longer occur on this branch",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
