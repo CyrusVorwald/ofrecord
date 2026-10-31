@@ -861,16 +861,14 @@ function outlineFindings(d: ProcessDefinition, references: References): Finding[
   });
 }
 
-/** A Process's key facts (wave 7): each an Attribute of the Object, each named once. */
+/**
+ * A Process's key facts (wave 7): each an Attribute of the Object. The schema refuses one named
+ * twice.
+ */
 function keyFactFindings(keyFacts: string[], references: References): Finding[] {
-  return [
-    ...keyFacts
-      .filter((slug) => !attributeOf(references, slug))
-      .map((slug) => findings.keyFactUnknown(slug)),
-    ...[...new Set(keyFacts.filter((slug, i) => keyFacts.indexOf(slug) !== i))].map((slug) =>
-      findings.keyFactDuplicate(slug),
-    ),
-  ];
+  return keyFacts
+    .filter((slug) => !attributeOf(references, slug))
+    .map((slug) => findings.keyFactUnknown(slug));
 }
 
 /**

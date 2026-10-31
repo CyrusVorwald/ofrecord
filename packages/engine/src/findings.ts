@@ -365,9 +365,6 @@ export const findings = {
   /** A key fact naming no fact of the Case: not an Attribute of the Object (wave 7). */
   keyFactUnknown: (slug: string) =>
     blocking("key-fact-unknown", `The key fact ${slug} is not an attribute of this object.`),
-  /** A key fact named twice, which would show twice and leave fewer than four (wave 7). */
-  keyFactDuplicate: (slug: string) =>
-    blocking("key-fact-duplicate", `The key fact ${slug} is named twice. Name each once.`),
   /** `parts` is the definition's list ("requirements", "tables"), said as a person says it. */
   duplicateId: (parts: string, id: string) =>
     blocking(
