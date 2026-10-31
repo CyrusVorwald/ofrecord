@@ -5,6 +5,7 @@ import { openCard, opened, toStack } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
+import { startPurchase } from "./support/purchase.ts";
 import type { SignedIn } from "./support/session.ts";
 
 // A process's lifecycle against the running app (wave 7, AU-1, AU-3, AU-4, AU-8): restore and
@@ -190,6 +191,53 @@ test.describe("a process's lifecycle", () => {
         "aria-disabled",
         "true",
       );
+    });
+  });
+
+  test("Try it runs the draft on a real open case and replays it over the closed ones (final review AU-1)", async ({
+    page,
+    signedIn,
+  }, testInfo) => {
+    const run = marker();
+    await inOwnProject(signedIn, testInfo, `Real ${run}`, async (admin, slug) => {
+      const open = await startPurchase({
+        requester: admin.ctx,
+        marker: run,
+        projectSlug: slug,
+        vendor: `Open ${run}`,
+      });
+      const closed = await startPurchase({
+        requester: admin.ctx,
+        marker: run,
+        projectSlug: slug,
+        vendor: `Closed ${run}`,
+        amount: "900.00",
+      });
+      const calls = api(admin.ctx);
+      await calls.post(`${closed.casePath}/close-case`, { reason: "Closed to replay." });
+      try {
+        await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
+        await toStack(page);
+        const tryIt = page.getByRole("region", { name: "Try it" });
+        await tryIt.getByRole("radio", { name: "A case" }).check();
+        await tryIt
+          .getByRole("combobox", { name: "Case" })
+          .selectOption({ label: `Case ${open.caseNumber}: Open ${run}` });
+        await tryIt.getByRole("button", { name: "Try" }).click();
+        await expect(tryIt).toContainText("Nothing was saved or sent.");
+        await expect(tryIt).toContainText("Legal review applies when Amount is at least 25,000");
+        expect(await axe(page)).toEqual([]);
+
+        await tryIt.getByRole("radio", { name: "Past cases" }).check();
+        await tryIt.getByRole("button", { name: "Replay" }).click();
+        await expect(
+          tryIt.getByText(/^Over the last 1 closed case, this draft would have changed nothing\./),
+        ).toBeVisible();
+        await expect(tryIt).not.toContainText("This process has no closed case to replay.");
+        expect(await axe(page)).toEqual([]);
+      } finally {
+        await calls.post(`${open.casePath}/close-case`, { reason: "E2E cleanup" }).catch(() => {});
+      }
     });
   });
 

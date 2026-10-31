@@ -1,10 +1,16 @@
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { Page, Route } from "@playwright/test";
 import { api } from "./support/api.ts";
-import { expect, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
+import { requireService } from "./support/env.ts";
+import { expect, marker, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
-import { addFile } from "./support/purchase.ts";
+import { projectWithTemplate } from "./support/projects.ts";
+import { addFile, startPurchase } from "./support/purchase.ts";
+import { signedInPage } from "./support/session.ts";
 import { chooseInboxRow, inboxRow, noticeRow } from "./support/work.ts";
 
 // Wave 7, inbox-work: a Return pauses the approver's deadline and keeps the case in My work under
@@ -235,6 +241,60 @@ test("the home view is the person's choice, set in Preferences, and / lands ther
   }
   await page.goto("/");
   await expect(page).toHaveURL(/\/inbox$/);
+});
+
+/**
+ * The Organization's default and a choice that leads nowhere (final review OWN-1): in an
+ * organization of the test's own, since a default reaches every member who chose none, an
+ * administrator's default is where `/` lands for a person with no choice, and their own View,
+ * once deleted, gives way to it. An organization has no delete, so each run adds one.
+ */
+test("/ lands on the organization's default for a person with no choice, and falls back to it once their view is deleted", async ({
+  page,
+  playwright,
+  origin,
+}) => {
+  test.skip(!requireService("DATABASE_URL"), "The CLI needs DATABASE_URL.");
+  test.skip(phone(page), "Where / lands does not depend on the width.");
+  const slug = `home-${marker()}`;
+  await promisify(execFile)(
+    process.execPath,
+    [
+      "apps/api/src/create-organization.ts",
+      ...["--slug", slug, "--name", `Home ${slug}`],
+      ...["--admin-email", "admin@example.com", "--admin-name", "Avery Admin"],
+    ],
+    { cwd: fileURLToPath(new URL("../../../", import.meta.url)), env: process.env },
+  );
+  const admin = await signedInPage({ playwright, page, baseURL: origin }, "admin", slug);
+  try {
+    const calls = api(admin.ctx);
+    const project = await projectWithTemplate(admin.ctx, `Home ${slug}`);
+    // A case started, so `/` is past Getting started.
+    await startPurchase({ requester: admin.ctx, marker: slug, projectSlug: project.slug });
+    await calls.patch("/api/v1/organization/settings", {
+      default_home_view: { kind: "project", id: project.id },
+    });
+    await page.goto("/");
+    await expect(page).toHaveURL(new RegExp(`/projects/${project.slug}/cases$`));
+
+    const view = await calls.post<{ id: string }>(`/api/v1/projects/${project.id}/views`, {
+      name: `Mine ${slug}`,
+      is_shared: false,
+      definition: { sort: "updated", direction: "desc", group: "none" },
+    });
+    await calls.patch("/api/v1/me/preferences", { home_view: { kind: "view", id: view.id } });
+    await page.goto("/");
+    await expect(page).toHaveURL(new RegExp(`/projects/${project.slug}/cases\\?view=${view.id}$`));
+    const deleted = await admin.ctx.delete(`/api/v1/projects/${project.id}/views/${view.id}`, {
+      headers: { "content-type": "application/json" },
+    });
+    expect(deleted.ok()).toBe(true);
+    await page.goto("/");
+    await expect(page).toHaveURL(new RegExp(`/projects/${project.slug}/cases$`));
+  } finally {
+    await admin.ctx.dispose();
+  }
 });
 
 test("My work marks a row changed since the last look, and the mark clears on the next", async ({
