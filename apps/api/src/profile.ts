@@ -785,11 +785,17 @@ const signUpOf = (l: Loading): Profile["signUp"] => ({
   perDay: l.spec.defaults.sign_up_per_day ?? SIGN_UP_PER_DAY,
 });
 
+/** Why a process with no profile named does not start, and how to name one. */
+export const NO_PROFILE =
+  "OFRECORD_PROFILE is not set. Set it to a profile in apps/api/profiles, or the path of a profile file. For local development, copy .env.example to .env, which sets it to dev.";
+
 export async function loadProfile({
   env = process.env,
-  name = env.OFRECORD_PROFILE || "dev",
+  name = env.OFRECORD_PROFILE,
   profilesDir = resolve(import.meta.dirname, "../profiles"),
 }: LoadProfileOptions = {}): Promise<Profile> {
+  // No default: a forgotten variable must not run a process with dev's allowances (C-1).
+  if (!name) throw new Error(NO_PROFILE);
   const spec = readProfileFile(name, profilesDir);
   const dev = spec.profile === "dev";
   const settings = parseEnv(env, { dev });

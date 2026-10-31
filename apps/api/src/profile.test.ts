@@ -7,7 +7,7 @@ import { isPortError, pem } from "@ofrecord/ports";
 import { fakeTimestampAuthority } from "@ofrecord/ports/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseEmailAddress, parseEnv, repoRoot } from "./env.ts";
-import { loadProfile } from "./profile.ts";
+import { loadProfile, NO_PROFILE } from "./profile.ts";
 import {
   allowedModelService,
   parseProfileFile,
@@ -522,6 +522,11 @@ describe("profile loader", () => {
     expect(chat("state-local", { slack: { host: "slack.com" } })).toThrow(
       "Slack reaches OfRecord over the public internet, so it needs inbound_authorized",
     );
+  });
+
+  it("refuses to start with no profile named, saying how to name one (owner, 2026-10-28; C-1)", async () => {
+    for (const OFRECORD_PROFILE of [undefined, ""])
+      await expect(loadProfile({ env: { ...env, OFRECORD_PROFILE } })).rejects.toThrow(NO_PROFILE);
   });
 
   it("refuses an unknown profile name", async () => {

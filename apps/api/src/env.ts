@@ -36,8 +36,12 @@ const port = z.coerce.number().int().min(1).max(65535);
 
 /** Settings the adapters need, from the environment: docs/deployment-profiles.md, Environment. */
 export const envSchema = z.object({
-  /** The profile file the loader reads (`apps/api/profiles/<name>.json`), or a path to one. */
-  OFRECORD_PROFILE: z.string().min(1).default("dev"),
+  /**
+   * The profile file the loader reads (`apps/api/profiles/<name>.json`), or a path to one. No
+   * profile has a default: the loader refuses to start when it is unset (`loadProfile`), so a
+   * forgotten variable never runs a process with dev's allowances (owner, 2026-10-28; C-1).
+   */
+  OFRECORD_PROFILE: z.string().min(1).optional(),
   /** The HTTP listener's port, as a host or CI sets it; it wins over `API_PORT`. */
   PORT: port.optional(),
   /** The checkout's slot port in `.env` (tools/dev-slot.ts); 3001 when neither is set. */

@@ -89,6 +89,9 @@ jobs:
       # A runner has one throwaway cluster, so the app's database is on postgres-test too; ci:local
       # points this at the slot's own <db>_e2e on the dev cluster.
       DATABASE_URL: postgres://ofrecord:ofrecord@127.0.0.1:5433/ofrecord
+      # No profile has a default (C-1): the seed, the server Playwright starts, and the
+      # organization setup test's create-organization all read it from here.
+      OFRECORD_PROFILE: dev
       OIDC_ISSUER: http://localhost:8080/realms/ofrecord
       OIDC_CLIENT_ID: ofrecord-web
       MAILPIT_URL: http://localhost:8025

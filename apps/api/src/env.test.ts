@@ -56,10 +56,6 @@ describe("the server's own settings (A-23)", () => {
       expect(parseSettings({ NODE_ENV }, { dev: true }).NODE_ENV).toBe(NODE_ENV);
     expect(() => parseSettings({ NODE_ENV: "prod" }, { dev: true })).toThrow(/NODE_ENV/);
   });
-
-  it("names the dev profile when OFRECORD_PROFILE is unset", () => {
-    expect(parseSettings({}, { dev: true }).OFRECORD_PROFILE).toBe("dev");
-  });
 });
 
 /**
