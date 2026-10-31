@@ -25,6 +25,7 @@ import {
   ComboboxTrigger,
 } from "@ofrecord/ui/components/combobox";
 import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { ChartColumnIcon, ListFilterIcon, XIcon } from "lucide-react";
@@ -37,6 +38,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { afterLayerCloses, useBackCloses } from "@/components/form-dialog";
 import { AdvancedFilter } from "@/components/query/advanced-filter";
 import { ConditionChips } from "@/components/query/condition-chips";
 import {
@@ -178,6 +180,8 @@ export function FilterBar({
   const [advanced, setAdvanced] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
   const valueFocus = useValueFocus();
+  // On a phone the value's editor takes a history entry, so Back closes it (CT-7, re-check R2-N4).
+  useBackCloses(useIsMobile() && editing !== null, () => setEditing(null));
   const parties = useParties(projectId, choosing || advanced, search.party_record_id);
   // Read once the person reaches for Filter, before the menu opens (review N9).
   const [reaching, setReaching] = useState(false);
@@ -536,7 +540,8 @@ export function FilterBar({
                 field={editing}
                 onApply={(condition) => {
                   setEditing(null);
-                  add(condition);
+                  // The filter moves the address once the editor's entry is gone (R2-N4).
+                  afterLayerCloses(() => add(condition));
                 }}
                 onCancel={() => setEditing(null)}
                 counts={(value: string) => countOf(editing.key, value)}
