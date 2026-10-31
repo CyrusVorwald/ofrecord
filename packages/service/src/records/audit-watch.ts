@@ -227,7 +227,7 @@ async function openYears(ctx: OperationContext, p: PartyPayload) {
 }
 
 /** The assistance listings a text value names, each item read whole: "93.568" in "LIHEAP, 93.568". */
-const listingsIn = (text: unknown): string[] =>
+export const listingsIn = (text: unknown): string[] =>
   String(text ?? "")
     .split(/[\s,;]+/)
     .filter((l) => /^\d{2}\.\d{3}$/.test(l));
