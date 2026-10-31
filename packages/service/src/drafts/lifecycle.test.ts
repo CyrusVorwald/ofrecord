@@ -225,6 +225,36 @@ describe.skipIf(!hasDatabase())("a Draft's life", () => {
     ).rejects.toThrow();
   });
 
+  // eow-c review 1: a discard undone and made again waits its own window; the first discard's
+  // job counts nothing, so the second Undo is not cut short.
+  it("counts a discard made again after an Undo only once its own window has passed", async () => {
+    const outcomes = (id: string) =>
+      h.sql("approver", (tx) =>
+        rows<{ outcome: string }>(
+          tx,
+          sql`SELECT outcome FROM draft_outcomes WHERE draft_id = ${id}`,
+        ),
+      );
+    const c = await h.purchaseToApproval();
+    const draft = await decideDraft(c.case.id, "Approve");
+    await h.run("discard-draft", "approver", { draft_id: draft.id }, web);
+    h.clock.advance(5_000);
+    await h.run("restore-draft", "approver", { draft_id: draft.id }, web);
+    h.clock.advance(5_000);
+    await h.run("discard-draft", "approver", { draft_id: draft.id }, web);
+    // Past the first discard's window, inside the second's.
+    h.clock.advance(UNDO_HOLD_MS - 5_000);
+    await h.drain();
+    expect(await outcomes(draft.id)).toEqual([]);
+    const restored = await h.run<{ status: string }>(
+      "restore-draft",
+      "approver",
+      { draft_id: draft.id },
+      web,
+    );
+    expect(restored.status).toBe("open");
+  });
+
   it("answers a Draft its own decision superseded, unchanged, when it is discarded", async () => {
     const c = await h.purchaseToApproval();
     const draft = await decideDraft(c.case.id, "Approve");

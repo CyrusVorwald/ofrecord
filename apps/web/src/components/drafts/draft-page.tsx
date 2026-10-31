@@ -1,5 +1,5 @@
 import type { CaseCommandName, PageDoc } from "@ofrecord/schemas";
-import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
+import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Textarea } from "@ofrecord/ui/components/textarea";
@@ -155,12 +155,14 @@ function Resolved({ draft }: { draft: DraftDetail }) {
 
 /**
  * Restore, the opposite of Discard, while the server holds the discard (`UNDO_HOLD_MS`; eow-c C8),
- * so a toast dismissed or pushed out is never the only way back (interaction standard FB-1). It
- * leaves once the window has passed, when the discard stands.
+ * so a toast dismissed or pushed out is never the only way back (interaction standard FB-1). Shown
+ * with the discard as it is painted, which carries its instant, so it never arrives late beside the
+ * status line; offered for `UNDO_DEADLINE_MS` of it, inside the hold by a margin for the device's
+ * clock against the server's. A refusal stays said until the reader moves on; once restored, focus
+ * goes to Discard, shown again (eow-c review 6).
  */
 function RestoreDiscarded({ draft }: { draft: DraftDetail }) {
-  // Until when the server holds the discard, once its answer says when it was made.
-  const until = draft.resolved_at ? Date.parse(draft.resolved_at) + UNDO_HOLD_MS : 0;
+  const until = draft.resolved_at ? Date.parse(draft.resolved_at) + UNDO_DEADLINE_MS : 0;
   const [, passed] = useState(0);
   useEffect(() => {
     const left = until - Date.now();
@@ -168,22 +170,31 @@ function RestoreDiscarded({ draft }: { draft: DraftDetail }) {
     const timer = setTimeout(() => passed((n) => n + 1), left);
     return () => clearTimeout(timer);
   }, [until]);
-  const open = until > Date.now();
   const restore = useWrite("restore-draft", {
     invalidates: [keys.lists("drafts"), keys.draft(draft.id)],
   });
-  if (!open) return null;
+  if (until <= Date.now() && !restore.error) return null;
   return (
     <>
-      <CommandButton
-        size="sm"
-        variant="outline"
-        touch
-        pending={restore.isPending}
-        onClick={() => restore.mutate({ draft_id: draft.id })}
-      >
-        Restore
-      </CommandButton>
+      {until > Date.now() && (
+        <CommandButton
+          size="sm"
+          variant="outline"
+          touch
+          pending={restore.isPending}
+          onClick={() =>
+            restore.mutate(
+              { draft_id: draft.id },
+              {
+                onSuccess: () =>
+                  requestAnimationFrame(() => focusShown(document.getElementById(DISCARD))),
+              },
+            )
+          }
+        >
+          Restore
+        </CommandButton>
+      )}
       {restore.error && <ErrorMessage error={restore.error} />}
     </>
   );

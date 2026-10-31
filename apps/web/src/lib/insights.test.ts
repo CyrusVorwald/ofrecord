@@ -1,6 +1,6 @@
 import { CSV_BOM } from "@ofrecord/schemas/csv";
 import { builtInField } from "@ofrecord/schemas/query";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { listDefaults, listInput, validateCasesSearch } from "./case-list";
 import {
   changeReading,
@@ -19,10 +19,12 @@ import {
   measureChoices,
   pointsOf,
   readReading,
+  saveInsightCsv,
   scaleOf,
   searchCondition,
   withListCases,
 } from "./insights";
+import { saveText } from "./save-file";
 
 const insight = (patch: Partial<Insight> = {}): Insight => ({
   measure: "cases",
@@ -93,6 +95,8 @@ const insight = (patch: Partial<Insight> = {}): Insight => ({
   query_run_id: null,
   ...patch,
 });
+
+vi.mock("./save-file", () => ({ saveText: vi.fn() }));
 
 describe("insights in the browser", () => {
   it("reads a reading from untrusted JSON, dropping what is not one", () => {
@@ -353,5 +357,14 @@ describe("insights in the browser", () => {
       op: "contains",
       value: "laptops",
     });
+  });
+});
+
+describe("an Insight saved as a file (eow-c review 2)", () => {
+  it("saves the writer's bytes, one byte-order mark first", () => {
+    saveInsightCsv("insight.csv", insight());
+    const text = vi.mocked(saveText).mock.calls.at(-1)?.[1] ?? "";
+    expect(text.startsWith(CSV_BOM)).toBe(true);
+    expect(text.slice(CSV_BOM.length).startsWith(CSV_BOM)).toBe(false);
   });
 });

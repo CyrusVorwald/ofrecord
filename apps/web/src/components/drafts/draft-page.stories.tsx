@@ -583,8 +583,11 @@ export const DiscardRestored: Story = {
   beforeEach: lifecycle(),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Discard" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Restore" }));
-    await expect(await canvas.findByRole("button", { name: "Discard" })).toBeVisible();
+    // Painted with the discard, never arriving after it (eow-c review 6).
+    const restore = canvas.getByRole("button", { name: "Restore" });
+    await userEvent.click(restore);
+    const discard = await canvas.findByRole("button", { name: "Discard" });
+    await waitFor(() => expect(discard).toHaveFocus());
     await expect(sent.map((s) => s.line).at(-1)).toBe(`POST /api/v1/drafts/${DRAFT_ID}/restore`);
   },
 };

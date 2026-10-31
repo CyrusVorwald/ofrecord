@@ -1,4 +1,4 @@
-import { MULTI_VALUE_SEPARATOR } from "@ofrecord/schemas/csv";
+import { splitValues } from "@ofrecord/schemas/csv";
 import { checkElement } from "@ofrecord/schemas/value-checks";
 import { optionsOf } from "../records/values.ts";
 
@@ -132,7 +132,7 @@ const element: Reader = (a, text, lookups) =>
 
 /**
  * A cell as the Attribute's value: one element, or for an Attribute of several values (Choices
- * among them) the cell split at semicolons, the mark an export writes them with (C9). Each element is read by its type; the first
+ * among them) the cell split at semicolons outside quotes, as an export writes them (C9). Each element is read by its type; the first
  * that cannot be is the cell's problem.
  */
 export function cellValue(
@@ -148,12 +148,7 @@ export function cellValue(
   const why = notImportable(a);
   if (why) return { problem: why };
   const several = a.is_multi_value;
-  const parts = several
-    ? text
-        .split(MULTI_VALUE_SEPARATOR)
-        .map((p) => p.trim())
-        .filter(Boolean)
-    : [text];
+  const parts = several ? splitValues(text) : [text];
   const values: unknown[] = [];
   for (const part of parts) {
     const read = element(a, part, lookups);

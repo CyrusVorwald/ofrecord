@@ -1,7 +1,7 @@
 import { canonical } from "@ofrecord/engine";
 import type { Issue } from "@ofrecord/schemas";
 import { RECORD_ID_KEY } from "@ofrecord/schemas/contracts/imports";
-import { MULTI_VALUE_SEPARATOR } from "@ofrecord/schemas/csv";
+import { splitValues } from "@ofrecord/schemas/csv";
 import { type SQL, sql } from "drizzle-orm";
 import { asSystem } from "../permissions.ts";
 import { displayNameOf } from "../records/display-name.ts";
@@ -60,9 +60,8 @@ async function lookups(
     mapped.flatMap((a, n) =>
       a?.type === type
         ? cells.flatMap((row) =>
-            (row[n] ?? "")
-              .split(a.is_multi_value ? MULTI_VALUE_SEPARATOR : "\u0000")
-              .map((v) => v.trim().toLowerCase())
+            (a.is_multi_value ? splitValues(row[n] ?? "") : [(row[n] ?? "").trim()])
+              .map((v) => v.toLowerCase())
               .filter(Boolean),
           )
         : [],

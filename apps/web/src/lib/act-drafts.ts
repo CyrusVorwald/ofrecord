@@ -200,8 +200,16 @@ export function useDiscardDraft(draftId: string) {
   return {
     hold: (onUndo?: () => void, onFail?: (error: Error) => void) => {
       const pressed = Date.now();
+      // Painted with its instant, so what the discard offers (Restore) shows with it (review 6).
       queryClient.setQueryData(shown, (d) =>
-        d ? { ...d, status: "discarded" as const, discard_reason: null } : d,
+        d
+          ? {
+              ...d,
+              status: "discarded" as const,
+              discard_reason: null,
+              resolved_at: new Date(pressed).toISOString(),
+            }
+          : d,
       );
       const answered = write.mutateAsync({ draft_id: draftId });
       const id = say("Discarded the draft", {

@@ -12,19 +12,19 @@ import { type CasesSearch, isDrill, type ListDisplay, treeOf, type View } from "
 import { copyLink } from "@/lib/copy-link";
 import { type Reading, useOwnReading } from "@/lib/display";
 import {
-  csvOf,
+  type csvOf,
   decodeReading,
   encodeReading,
   firstReading,
   type InsightInput,
   insightInput,
   percentilesOf,
+  saveInsightCsv,
   searchCondition,
   useInsight,
   withListCases,
 } from "@/lib/insights";
 import type { ListField } from "@/lib/query-fields";
-import { saveText } from "@/lib/save-file";
 import { mayExport, useSession } from "@/lib/session";
 import { useProject } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -277,7 +277,7 @@ function useMenu({
       label: "Export CSV",
       run: async () => {
         const run = await keepThen("exported");
-        if (shownCsv && run) download(`insight-${run.id}.csv`, csvOf(shownCsv));
+        if (shownCsv && run) saveInsightCsv(`insight-${run.id}.csv`, shownCsv);
       },
     });
   if (reading.measure === "time_to_decide" || reading.measure === "time_open")
@@ -298,9 +298,6 @@ function useMenu({
   if (own.differs) actions.push({ label: "Reset to default", run: own.reset });
   return actions;
 }
-
-/** Hands the reader the table as a file, with the byte order mark spreadsheets read UTF-8 by. */
-const download = (name: string, text: string) => saveText(name, `\uFEFF${text}`);
 
 /** ⌘⇧I, Linear's key for its Insights tab (Alt⇧I where there is no Command key). */
 const INSIGHTS_KEY = bind("i", { mod: true, shift: true });
