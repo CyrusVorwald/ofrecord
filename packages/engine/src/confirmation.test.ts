@@ -6,7 +6,7 @@ import { confirmationText } from "./confirmation.ts";
 import { consequence } from "./difference.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { at, caseWith } from "./fixtures/state.ts";
-import { expectWritten, name, stateNames } from "./fixtures/writing.ts";
+import { breaches, expectWritten, name, stateNames } from "./fixtures/writing.ts";
 
 describe("confirmation text", () => {
   it("fills the template with its variables, the engine's consequence among them", () => {
@@ -38,6 +38,12 @@ describe("confirmation text", () => {
         reason: "Wait... then go",
       }),
     ).toBe("Closing Notes... ends it as closed. Reason: Wait... then go.");
+  });
+
+  it("reads a plural possessive as one, and a quote opened after any mark as a quote", () => {
+    expect(breaches("Change the records' values.", [])).toEqual([]);
+    expect(breaches("Named:'Grants' here.", [])).toEqual(["quotation mark"]);
+    expect(breaches("Named 'Grants' here.", [])).toEqual(["quotation mark"]);
   });
 
   it("fills every operation's template by the rules, the engine's consequence and overrides among its variables", () => {

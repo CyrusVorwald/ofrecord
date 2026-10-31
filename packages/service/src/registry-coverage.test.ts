@@ -363,9 +363,10 @@ describe.skipIf(!templateUrl())("registry coverage", () => {
   /**
    * The reverse: each refusal an operation lists is answered by a test of this run, or is one the
    * engine's command tests draw from that command (`engineProvenRefusals`), which the service
-   * passes through as the engine answers it. A code the service also raises itself for that
-   * command needs a test here, whatever the engine proves. What is left waits, named, in
-   * `refusalsNotYetTested`.
+   * passes through as the engine answers it. What is left waits, named, in `refusalsNotYetTested`.
+   * Not checked here, only by reading (2026-10-31, no such raise found): a code the service raises
+   * itself for that command, around `run`, needs a service test whatever the engine proves, since
+   * the engine's list proves only the engine's own path.
    */
   it("every refusal an operation lists is answered by a test, or proven by the engine", () => {
     const answered = new Set(
