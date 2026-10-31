@@ -13,8 +13,10 @@ import { expectStill } from "./support/stability.ts";
  * The keyboard path's presses as measured on 27 October 2026, which may only fall: each Tab, a
  * letter in a select, Enter and Escape counts, so a field a pointer presses directly costs a Tab or
  * more here; the palette's "Add step to Decision", "Add money field" and "Publish version 1" are two
- * presses each (presses.ts runs both paths, review N5). The object's is one more since 28 October:
- * its page's Imports link (43712ff07) is a Tab between the page's heading and Add attribute.
+ * presses each (presses.ts runs both paths, review N5). History: the object's rose from 27 to 28
+ * on 31 October (eow-full, accepted by the coordinator): its page's Imports link (43712ff07, 28
+ * October) is a Tab between the page's heading and Add attribute, and the leaders give an object an
+ * import entry too (Attio's object settings, Airtable's import), so the press buys a feature.
  */
 const KEYS_TASK_4 = 23;
 const KEYS_FORM = 31;
