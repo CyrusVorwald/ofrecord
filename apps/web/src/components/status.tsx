@@ -120,11 +120,8 @@ export const Overdue = ({
   /** Where the day gives way first, as a phone's row does to whom a step waits on. */
   dayClassName?: string;
 }) => (
-  <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-    <span
-      data-tone="warning"
-      className="inline-flex items-baseline gap-1 font-medium whitespace-nowrap text-warning"
-    >
+  <span data-tone="warning" className="inline-flex items-baseline gap-1 whitespace-nowrap">
+    <span className="inline-flex items-baseline gap-1 font-medium whitespace-nowrap text-warning">
       <ClockAlertIcon aria-hidden className="size-3.5 shrink-0 self-center" />
       Overdue
     </span>
