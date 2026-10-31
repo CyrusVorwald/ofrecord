@@ -801,7 +801,7 @@ export const noticeFooter = {
     },
   ): string | undefined {
     const req = input.requirement ?? "a step";
-    const by = input.by ?? SOMEONE;
+    const by = input.by ?? lower(SOMEONE);
     const theCase = input.caseNumber === undefined ? "the case" : caseLabel(input.caseNumber);
     const reasons: Record<string, string> = {
       assigned: `${req} is waiting on you`,
