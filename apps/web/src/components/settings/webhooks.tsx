@@ -43,7 +43,7 @@ import { type WebhookEvent, webhookEventGroups } from "@/lib/webhook-events";
 import { failingText, lastDeliveryText, lastFailed } from "@/lib/webhook-health";
 import { useWrite } from "@/lib/writes";
 import { LinkRowMenu } from "./link-row";
-import { SecretDialog, SecretOnce } from "./secret-once";
+import { SecretDialog } from "./secret-once";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
@@ -79,6 +79,9 @@ export function WebhooksPage() {
   const hooks = useSuspenseQuery(webhookList).data.items;
   const [adding, setAdding] = useAskedToOpen(true);
   useSectionAction("Webhooks", true, () => setAdding(true));
+  // The new webhook's secret, shown once in its own dialog, then its page.
+  const [made, setMade] = useState<Made | null>(null);
+  const navigate = useNavigate();
   const { itemProps } = useListNavigation(
     hooks.map((w) => w.id),
     undefined,
@@ -101,10 +104,24 @@ export function WebhooksPage() {
             </Button>
           }
         >
-          <AddWebhook />
+          <AddWebhook
+            onMade={(made) => {
+              setAdding(false);
+              setMade(made);
+            }}
+          />
         </FormDialog>
       }
     >
+      <SecretDialog
+        title="The webhook is added"
+        values={made && [["Signing secret", made.secret]]}
+        onDone={() => {
+          if (made)
+            void navigate({ to: "/settings/webhooks/$webhookId", params: { webhookId: made.id } });
+          setMade(null);
+        }}
+      />
       <p className="text-sm text-muted-foreground">
         A webhook sends each change you can read to an address, naming what changed but never its
         content, signed so the receiver can check it came from OfRecord.
@@ -289,10 +306,8 @@ function EventChoice({
  * Add webhook: its address, a description, and its events, held by TanStack Form (SET-X5), the
  * server's problems at their fields; then its secret, once.
  */
-function AddWebhook() {
+function AddWebhook({ onMade }: { onMade: (made: Made) => void }) {
   const id = useId();
-  const navigate = useNavigate();
-  const [made, setMade] = useState<Made | null>(null);
   const create = useWrite("create-webhook", { invalidates });
   const form = useForm({
     defaultValues: { url: "", description: "", choosing: false, events: [] as string[] },
@@ -305,7 +320,7 @@ function AddWebhook() {
           ...(value.choosing ? { events: value.events as WebhookEvent[] } : {}),
           ...(description ? { description } : {}),
         },
-        { onSuccess: setMade },
+        { onSuccess: onMade },
       );
     },
   });
@@ -314,16 +329,6 @@ function AddWebhook() {
     ["description", `${id}-description`],
     ["events", `${id}-events-choose`],
   ]);
-  if (made)
-    return (
-      <SecretOnce
-        title="The webhook is added"
-        values={[["Signing secret", made.secret]]}
-        onDone={() =>
-          navigate({ to: "/settings/webhooks/$webhookId", params: { webhookId: made.id } })
-        }
-      />
-    );
   return (
     <DialogForm
       form={form}

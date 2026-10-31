@@ -240,7 +240,7 @@ for (const action of actions)
 /**
  * A webhook's rotated secret shows once in a dialog over the page (final review S9), never a block
  * inserted above its facts: the control and the facts stay where they were, focus is in the dialog
- * on Copy, and Escape gives it back to Rotate secret. The Secret fact's own line then says the old
+ * on Copy, and Done gives it back to Rotate secret. The Secret fact's own line then says the old
  * one still signs, which lies wholly below the control (ST-1).
  */
 test("a webhook's Rotate secret shows the new secret in a dialog and moves nothing", async ({
@@ -264,7 +264,15 @@ test("a webhook's Rotate secret shows the new secret in a dialog and moves nothi
     await expectInPlace(control, controlWas, "Rotate secret");
     await expectInPlace(address, addressWas, "the webhook's facts");
     await expectAxeLightAndDark(page);
+    // Escape before a copy asks first, Keep it open the default, so a stray key loses no secret
+    // (review M3); Done closes it, focus back on Rotate secret.
     await page.keyboard.press("Escape");
+    const asking = page.getByRole("alertdialog", { name: "Close without copying?" });
+    await expect(asking.getByRole("button", { name: "Keep it open" })).toBeFocused();
+    await asking.getByRole("button", { name: "Keep it open" }).click();
+    await expect(asking).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(control).toBeFocused();
   } finally {

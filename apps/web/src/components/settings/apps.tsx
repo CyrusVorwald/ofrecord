@@ -26,7 +26,7 @@ import { type Installation, installationList, projectList, useActorNames } from 
 import { useWrite } from "@/lib/writes";
 import { DescribeApp, handOn, ManifestForm } from "./app-form";
 import { LinkRowMenu } from "./link-row";
-import { SecretDialog, SecretOnce } from "./secret-once";
+import { SecretDialog } from "./secret-once";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
@@ -72,6 +72,8 @@ export function AppsPage() {
     setInstalling(false);
     setRound((r) => r + 1);
   };
+  // The installed App's secrets, shown once in their own dialog once the install's has closed.
+  const [installed, setInstalled] = useState<Installed | null>(null);
   const { itemProps } = useListNavigation(
     all.map((a) => a.id),
     undefined,
@@ -112,10 +114,28 @@ export function AppsPage() {
             </Button>
           }
         >
-          <InstallApp key={round} onClose={close} />
+          <InstallApp
+            key={round}
+            onClose={close}
+            onInstalled={(made) => {
+              close();
+              setInstalled(made);
+            }}
+          />
         </FormDialog>
       }
     >
+      <SecretDialog
+        title={installed ? `${installed.name} is installed` : undefined}
+        values={
+          installed && [
+            ["Client id", installed.client_id],
+            ["Client secret", installed.client_secret],
+            ["Signing secret", installed.signing_secret],
+          ]
+        }
+        onDone={() => setInstalled(null)}
+      />
       {all.length === 0 && <NotHere title="No apps installed" level={2} />}
       {live.length > 0 && list(live, "Installed apps")}
       {gone.length > 0 && <Section title="Uninstalled">{list(gone, "Uninstalled apps")}</Section>}
@@ -141,26 +161,20 @@ type Installed = Output<"install-app">;
  * one unticked until an administrator ticks it, where it sends, and the projects it sees; then the
  * secrets, once.
  */
-function InstallApp({ onClose }: { onClose: () => void }) {
+function InstallApp({
+  onClose,
+  onInstalled,
+}: {
+  onClose: () => void;
+  /** Installed: the dialog gives way to its secrets', shown once. */
+  onInstalled: (installed: Installed) => void;
+}) {
   const [manifest, setManifest] = useState<AppManifest | null>(null);
   // The manifest its maker gives first, as Slack approves the scopes an app asks for (SA-11).
   const [describing, setDescribing] = useState(false);
-  const [installed, setInstalled] = useState<Installed | null>(null);
-  if (installed)
-    return (
-      <SecretOnce
-        title={`${installed.name} is installed`}
-        values={[
-          ["Client id", installed.client_id],
-          ["Client secret", installed.client_secret],
-          ["Signing secret", installed.signing_secret],
-        ]}
-        onDone={onClose}
-      />
-    );
   if (manifest)
     return (
-      <Consent manifest={manifest} onBack={() => setManifest(null)} onInstalled={setInstalled} />
+      <Consent manifest={manifest} onBack={() => setManifest(null)} onInstalled={onInstalled} />
     );
   return describing ? (
     <DescribeApp onRead={setManifest} onPaste={() => setDescribing(false)} onCancel={onClose} />

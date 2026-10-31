@@ -218,11 +218,46 @@ export const Install: Story = {
         { manifest, project_ids: [PROJECT_ID], sensitive: ["create-webhook"] },
       ]),
     );
-    const secrets = within(
-      await within(document.body).findByRole("region", { name: "Expense sync is installed" }),
-    );
+    // The install's dialog gives way to the secrets', shown once (review M3).
+    const secrets = await layerShown("dialog", "Expense sync is installed");
     await expect(secrets.getByText("appsecret_sentinel")).toBeVisible();
     await expect(secrets.getByText("Copy these now. They are not shown again.")).toBeVisible();
+  },
+};
+
+/**
+ * A secret not yet copied is never lost to a stray key (review M3): Escape asks first, Keep it
+ * open the default, which keeps it; once copied, Escape closes it.
+ */
+export const SecretKeptUntilCopied: Story = {
+  render: () => <AppPage installationId={id(1)} />,
+  beforeEach: () => {
+    const writeText = navigator.clipboard.writeText;
+    navigator.clipboard.writeText = () => Promise.resolve();
+    api([
+      [
+        /PATCH \/api\/v1\/installations\/[^/]+$/,
+        () => json(200, { ...app(1), signing_secret: "appsecret_signing" }),
+      ],
+    ])();
+    return () => {
+      navigator.clipboard.writeText = writeText;
+    };
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Rotate signing secret" }));
+    const secret = await layerShown("dialog", "The new secret");
+    await userEvent.keyboard("{Escape}");
+    const asking = await layerShown("alertdialog", "Close without copying?");
+    await expect(asking.getByText("You won't be able to see this secret again.")).toBeVisible();
+    await waitFor(() => expect(asking.getByRole("button", { name: "Keep it open" })).toHaveFocus());
+    await userEvent.click(asking.getByRole("button", { name: "Keep it open" }));
+    await waitFor(() => expect(within(document.body).queryByRole("alertdialog")).toBeNull());
+    await expect(secret.getByText("appsecret_signing")).toBeVisible();
+    await userEvent.click(secret.getByRole("button", { name: "Copy the signing secret" }));
+    await expect(await secret.findByText("Copied")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
   },
 };
 

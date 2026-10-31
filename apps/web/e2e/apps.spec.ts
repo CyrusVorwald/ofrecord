@@ -41,7 +41,7 @@ test("an administrator installs an app, then uninstalls it", async ({ page, sign
   const purchasing = consent.getByRole("checkbox", { name: "Purchasing", exact: true });
   await purchasing.check();
   await consent.getByRole("button", { name: "Install" }).click();
-  const secrets = page.getByRole("region", { name: `${name} is installed` });
+  const secrets = page.getByRole("dialog", { name: `${name} is installed` });
   await expect(secrets.getByText(/^appsecret_/)).toBeVisible();
   await secrets.getByRole("button", { name: "Done" }).click();
 
