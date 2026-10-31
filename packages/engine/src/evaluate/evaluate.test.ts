@@ -2070,6 +2070,10 @@ describe("how the evaluation words asks, waits, and decisions", () => {
       decidesBudget({ satisfiedBy: { atLeast: 2 } }, ["sam", "lee", "kim"], ["kim"]),
       decidesBudget({ satisfiedBy: { atLeast: 3 } }, ["sam", "lee", "kim", "ana"], ["kim"]),
       decidesBudget({}, Object.keys(many), [], undefined, many),
+      decidesBudget({ assignment: { members: ["sam@example.com", "lee@example.com"] } }, [
+        "sam",
+        "lee",
+      ]),
     ] as string[];
     // Lee decided for Sam under a delegation: both hold a place, so only Kim is left (review S3).
     const onBehalf = evaluate(
@@ -2098,14 +2102,17 @@ describe("how the evaluation words asks, waits, and decisions", () => {
     ).requirements.find((r) => r.id === "budget")?.whoDecides as string;
     sentences.push(onBehalf, delegate);
     expect(sentences).toEqual([
-      "Any one of you or Lee Park can decide.",
-      "Sam Lee can decide.",
-      "Each of Sam Lee and Lee Park must decide.",
-      "Any one of Sam Lee or Lee Park can decide. Kim Chen has decided.",
-      "2 of Sam Lee, Lee Park, and Ana Ruiz must decide. Kim Chen has decided.",
-      "Any one of Person 1, Person 2, Person 3, Person 4, or 2 others can decide.",
-      "Kim Chen can decide. Sam Lee has decided.",
-      "Sam Lee can decide. You can decide for Sam Lee.",
+      // A step that asks a Role names it, so its pool reads as one (CP-3).
+      "Any one of you or Lee Park, with the Finance role, can decide.",
+      "Sam Lee, with the Finance role, can decide.",
+      "Each of Sam Lee and Lee Park, with the Finance role, must decide.",
+      "Any one of Sam Lee or Lee Park, with the Finance role, can decide. Kim Chen has decided.",
+      "2 of Sam Lee, Lee Park, and Ana Ruiz, with the Finance role, must decide. Kim Chen has decided.",
+      "Any one of Person 1, Person 2, Person 3, Person 4, or 2 others, with the Finance role, can decide.",
+      // One that names its people names no Role.
+      "Any one of Sam Lee or Lee Park can decide.",
+      "Kim Chen, with the Finance role, can decide. Sam Lee has decided.",
+      "Sam Lee, with the Finance role, can decide. You can decide for Sam Lee.",
     ]);
     // Fewer people left than decisions needed: no rule can be met, so no line (N1).
     expect(decidesBudget({ satisfiedBy: { atLeast: 3 } }, ["sam", "lee"])).toBeUndefined();
