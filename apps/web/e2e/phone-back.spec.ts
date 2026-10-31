@@ -97,8 +97,9 @@ test("Back closes each kind of layer on a case and its list, and then leaves the
     context,
     atContext,
   );
-  // Six layers opened and closed left no entry of their own: one more for the context's address.
-  expect(await entries(page)).toBeLessThanOrEqual(held + 1);
+  // Six layers opened and closed left no entry of their own: the tab holds the context's address
+  // and, ahead of it, only the last layer's popped entry, as any Back leaves one to go Forward to.
+  expect(await entries(page)).toBeLessThanOrEqual(held + 2);
 
   // The list: a row's long press opens its menu as a sheet, and the filter's list is a sheet too.
   await page.goto(list);

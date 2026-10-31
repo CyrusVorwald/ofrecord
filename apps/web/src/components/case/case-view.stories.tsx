@@ -1930,7 +1930,8 @@ export const HistoryWithFivePackages: Story = {
   },
   play: async ({ canvas }) => {
     const panel = canvas.getByRole("tabpanel");
-    const section = within(within(panel).getByRole("region", { name: "Audit package" }));
+    // Drawn at the history's foot once its comments have read too (main's eow-full change).
+    const section = within(await within(panel).findByRole("region", { name: "Audit package" }));
     await expect(section.getAllByRole("listitem")).toHaveLength(1);
     await expect(section.getByRole("button", { name: "4 earlier packages" })).toHaveAttribute(
       "aria-expanded",

@@ -119,7 +119,7 @@ const KiB = 1024;
  * from main's own growth and the seroval 1.6.12 pin (DECISIONS.md), so 605. The route split after
  * wave 7 is the fix.
  * 2026-10-31, eow-d (final review S1, I2): about +4 KiB on the two routes that open an editor at
- * once, a draft and a case's page; rebased on eow-full's 605, measured 609 KiB rounded up, so 609.
+ * once, a draft and a case's page; rebased on eow-full's 605, measured 608 KiB rounded up, so 608.
  * Of it, about 1.7 KiB is the one owner of every layer's history entry and the shared focus return
  * (`lib/layer-history.ts`, `useLayerEntry`, `lib/layer-focus.ts`), which every route's shell
  * loads; the rest is the context menu's and the combobox's phone sheets and the caret list beside
@@ -128,7 +128,7 @@ const KiB = 1024;
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 609 * KiB,
+  route: 608 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
