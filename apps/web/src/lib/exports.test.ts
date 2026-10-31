@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { exportCounts, exportKindNames, exportStanding, exportTitle, sizeText } from "./exports";
+import {
+  exportCounts,
+  exportKindNames,
+  exportSaid,
+  exportStanding,
+  exportTitle,
+  sizeText,
+} from "./exports";
 import type { ExportRow } from "./tables";
 
 const row = (over: Partial<ExportRow>): ExportRow => ({
@@ -90,5 +97,13 @@ describe("an export's row (SET-X6)", () => {
       "Case list export",
       "Records export",
     ]);
+  });
+});
+
+describe("an export of another kind than a list, as its toast says it (final review I6)", () => {
+  it("is named by its kind", () => {
+    expect(exportSaid({ kind: "audit_log", filters: {}, counts: { events: 8 } })).toBe(
+      "Audit log export, 8 events",
+    );
   });
 });
