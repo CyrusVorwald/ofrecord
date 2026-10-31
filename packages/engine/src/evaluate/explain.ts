@@ -481,6 +481,10 @@ function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string):
   return none ?? noOneAble("this");
 }
 
+/** Why a fallback approver may act: no one else may decide it (separation of duties). */
+export const FALLBACK_WHY =
+  "You are asked because separation of duties leaves no one else to decide this.";
+
 /**
  * Why the reader may act on a Requirement they are asked to act on or may decide (docs/product-
  * principles.md, 8): "You assigned yourself this requirement.", "This requirement was reassigned to you.",
@@ -507,8 +511,7 @@ export function whyYouMayAct(
   }
   if (a.escalated?.actorIds.includes(reader))
     return `This requirement was escalated to you on ${formatDate(a.escalated.at, state.calendar?.timeZone)}.`;
-  if (a.fallback?.actorIds.includes(reader))
-    return "You are asked because separation of duties leaves no one else to decide this.";
+  if (a.fallback?.actorIds.includes(reader)) return FALLBACK_WHY;
   const policy = a.spec.assignment;
   const party = partyOf(a, state)?.name;
   if (party) return `You were invited to act for ${party}.`;
@@ -770,12 +773,15 @@ export function dueSentenceOf(a: RequirementAnalysis, state: CaseState, now: Dat
   return a.paused ? pausedSentence(a.paused) : runningDueSentence(a, state, now);
 }
 
+/** "It has no deadline until Audit accepted is set.": a deadline counted from a fact not yet set. */
+export const noDeadlineUntil = (fact: string): string => `It has no deadline until ${fact} is set.`;
+
 /** The deadline of a Requirement still to be worked whose deadline runs, as `dueSentenceOf` says it. */
 function runningDueSentence(a: RequirementAnalysis, state: CaseState, now: Date): string | null {
   const from = a.spec.deadlineFrom;
   if (!a.dueAt)
     return from && state.openedAt[a.id]
-      ? `It has no deadline until ${nameOrId(state.names.attributes, from.fact)} is set.`
+      ? noDeadlineUntil(nameOrId(state.names.attributes, from.fact))
       : null;
   const passed = a.dueAt.getTime() < now.getTime();
   if (a.dueOn) {
@@ -801,7 +807,7 @@ function runningDueSentence(a: RequirementAnalysis, state: CaseState, now: Date)
  * Quote is resubmitted.", or for a Return to a review, "until Final review is
  * decided again."
  */
-function pausedSentence(p: Pause): string {
+export function pausedSentence(p: Pick<Pause, "waitingFor">): string {
   return `Its deadline is paused until ${backClauses(p, "is")}.`;
 }
 
@@ -810,7 +816,7 @@ function pausedSentence(p: Pause): string {
  * resubmitted", "Quote is resubmitted and Legal review is decided again"; with
  * "to be", "Quote to be resubmitted".
  */
-function backClauses(p: Pause, verb: "is" | "to be"): string {
+function backClauses(p: Pick<Pause, "waitingFor">, verb: "is" | "to be"): string {
   const groups = [
     {
       names: p.waitingFor.filter((w) => w.kind === "submission").map((w) => w.name),
@@ -831,7 +837,8 @@ function backClauses(p: Pause, verb: "is" | "to be"): string {
 }
 
 /** What a paused Requirement waits for, as a row says it: "Waiting for Quote to be resubmitted." */
-export const pausedWaiting = (p: Pause): string => `Waiting for ${backClauses(p, "to be")}.`;
+export const pausedWaiting = (p: Pick<Pause, "waitingFor">): string =>
+  `Waiting for ${backClauses(p, "to be")}.`;
 
 /**
  * A deadline as a list row prints it after a requirement's name: "Due 3 May 2026". One that is a

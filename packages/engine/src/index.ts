@@ -50,6 +50,7 @@ export {
   delegationSentence,
   delegationStanding,
 } from "./evaluate/delegations.ts";
+export { replacesSentence, returnedMissing, staleWords } from "./evaluate/evidence.ts";
 /**
  * The sentence a page shows for a Decision, for a reader, an explanation with its deadline, and
  * whom a list row's Requirement waits on and by when.
@@ -60,9 +61,13 @@ export {
   dueText,
   type ExplanationParts,
   explanationWithDue,
+  FALLBACK_WHY,
   joinExplanation,
   type NoOneAbleCause,
+  noDeadlineUntil,
   noOneAbleCause,
+  pausedSentence,
+  pausedWaiting,
   pendingOf,
   waitingOnPhrase,
   waitingOnShort,
