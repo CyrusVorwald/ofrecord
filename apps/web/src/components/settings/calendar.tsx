@@ -1,13 +1,12 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, problemAt, Select, selectOptions, TextField } from "@/components/fields";
 import { Section } from "@/components/section";
 import { TimeZonePicker } from "@/components/time-zone-picker";
-import { apiFetch } from "@/lib/api";
 import {
   calendarSentence,
   holidayOptions,
@@ -18,7 +17,6 @@ import {
 import { counted, formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
-import { SettingRow } from "./setting-row";
 import { useOfflineReason } from "./settings-layout";
 
 /** One part of the working calendar, as each control sends it (review S4). */
@@ -63,8 +61,9 @@ export function CalendarSection({
 }) {
   const offline = useOfflineReason();
   const queryClient = useQueryClient();
-  // The open deadlines a change leaves on an earlier calendar, read again after each save.
-  const ask = () => void queryClient.invalidateQueries({ queryKey: keys.deadlinePlan() });
+  // The open deadlines a change leaves on an earlier calendar: the dry run, once per save.
+  const preview = useWrite("recompute-deadlines", { invalidates: [] });
+  const ask = () => preview.mutate({ dry_run: true });
   // What the part being saved replaced, read by its toast's Undo: one save at a time.
   const replaced = useRef<{ was: WorkingCalendar; part: Part } | null>(null);
   const save = useUndoableWrite("update-organization-settings", {
@@ -156,7 +155,12 @@ export function CalendarSection({
             !problem("time_zone") &&
             !problem("working_days") &&
             !problem("closed_days") && <ErrorMessage error={save.error} />}
-          <OpenDeadlines />
+          <DeadlinesLine
+            plan={preview.data}
+            pending={preview.isPending}
+            error={preview.error}
+            onDone={() => preview.reset()}
+          />
         </div>
       )}
     </Section>
@@ -240,61 +244,54 @@ function ClosedDays({
 }
 
 /**
- * The open deadlines that count on an earlier calendar (the dry run of `recompute-deadlines`), as a
- * standing row at the section's foot, read as the section shows and again after each change: its
- * line says how many in how many cases, or that every one counts on this calendar, and Move them,
- * asked first in a `ConfirmDialog` naming how many, is the one step here that changes open cases'
- * dates (docs/process-definition.md, Deadlines). The row is always there, so a change that leaves
- * deadlines behind changes its line, never the page under it (final review S9, ST-3).
+ * What a calendar save leaves behind, said under the controls in a line whose room is held
+ * (ST-2): after a save, the open deadlines that still count on an earlier calendar (the save's
+ * dry run of `recompute-deadlines`, one per save), with Move them, asked first in a
+ * `ConfirmDialog` naming how many, the one step here that changes open cases' dates
+ * (docs/process-definition.md, Deadlines); once moved, how many moved. Nothing when nothing would
+ * move, as Linear's settings say nothing after a save that changes nothing else (review M4).
  */
-function OpenDeadlines() {
-  const plan = useQuery({
-    queryKey: keys.deadlinePlan(),
-    queryFn: ({ signal }) => apiFetch("recompute-deadlines", { dry_run: true }, { signal }),
-  });
+export function DeadlinesLine({
+  plan,
+  pending,
+  error,
+  onDone,
+}: {
+  plan: { cases: number; moved: number } | undefined;
+  pending: boolean;
+  error: Error | null;
+  onDone: () => void;
+}) {
   const recompute = useWrite("recompute-deadlines", {
-    invalidates: [keys.deadlinePlan(), keys.lists("cases"), keys.lists("assignments")],
+    invalidates: [keys.lists("cases"), keys.lists("assignments")],
   });
   const offline = useOfflineReason();
   const [asking, setAsking] = useState(false);
-  const left = plan.data;
-  const moved = left && counted(left.moved, "open deadline", "open deadlines");
+  const deadlines = (n: number) => counted(n, "open deadline", "open deadlines");
   const line = () => {
-    if (plan.error) return "The open deadlines could not be counted. Reload to try again.";
-    if (!left) return "Counting the open deadlines.";
-    if (left.moved === 0)
-      return recompute.data
-        ? `Moved ${counted(recompute.data.moved, "open deadline", "open deadlines")} in ${counted(recompute.data.cases, "case", "cases")}. Every open deadline counts on this calendar.`
-        : "Every open deadline counts on this calendar.";
-    return `${moved} in ${counted(left.cases, "case", "cases")} still count on an earlier calendar.`;
-  };
-  const none = !left || left.moved === 0;
-  return (
-    <SettingRow
-      id="calendar-open-deadlines"
-      label="Open deadlines"
-      line={line()}
-      // Two lines held on a phone, where the longest of its sentences wraps, so a change of the
-      // calendar never moves the sections under it (ST-2).
-      lineClassName="max-md:min-h-10"
-      control={
+    const done = recompute.data;
+    if (done)
+      return (
+        <p role="status">{`Moved ${deadlines(done.moved)} in ${counted(done.cases, "case")}.`}</p>
+      );
+    if (pending) return <p className="text-muted-foreground">Counting the open deadlines…</p>;
+    if (error) return <ErrorMessage error={error} />;
+    if (!plan || plan.moved === 0) return null;
+    const moved = deadlines(plan.moved);
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p role="status">{`${moved} in ${counted(plan.cases, "case")} still count on the earlier calendar.`}</p>
         <ConfirmDialog
           open={asking}
           trigger={
-            <Button
-              variant="outline"
-              touch
-              disabled={none}
-              focusableWhenDisabled
-              aria-describedby="calendar-open-deadlines-line"
-            >
+            <Button variant="outline" size="sm" touch aria-describedby={offline}>
               Move them
             </Button>
           }
           onOpen={() => setAsking(true)}
           title="Move the open deadlines?"
-          text={`This moves ${moved} in ${counted(left?.cases ?? 0, "case", "cases")} to the days they fall on in this calendar.`}
-          action={`Move ${counted(left?.moved ?? 0, "deadline", "deadlines")}`}
+          text={`This moves ${moved} in ${counted(plan.cases, "case")} to the days they fall on in this calendar.`}
+          action={`Move ${counted(plan.moved, "deadline")}`}
           destructive={false}
           pending={recompute.isPending}
           error={recompute.error}
@@ -303,9 +300,21 @@ function OpenDeadlines() {
             recompute.reset();
             setAsking(false);
           }}
-          onConfirm={() => recompute.mutate({}, { onSuccess: () => setAsking(false) })}
+          onConfirm={() =>
+            recompute.mutate(
+              {},
+              {
+                onSuccess: () => {
+                  setAsking(false);
+                  onDone();
+                },
+              },
+            )
+          }
         />
-      }
-    />
-  );
+      </div>
+    );
+  };
+  // Two lines' room on a phone, where the sentence and Move them wrap; one from 768 px.
+  return <div className="min-h-9 text-sm max-md:min-h-20">{line()}</div>;
 }
