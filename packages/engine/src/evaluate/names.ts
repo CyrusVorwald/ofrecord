@@ -6,6 +6,13 @@ import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 export const SOMEONE = "Someone";
 
 /**
+ * The one wording of a Requirement no one is able to act on, which the Case page, a list row, the
+ * headline, the blockers, a preview, and the notice and inbox line share: "No one is currently
+ * able to act on Budget review."
+ */
+export const NO_ONE_ABLE = "no one is currently able to act on";
+
+/**
  * Display names for ids, with a fallback. The maps come
  * from the Case state (`state.names`) or, for a history entry, from the caller's `HistoryNames`.
  * An explanation shown to a reader calls that reader "you" (DECISIONS.md), so an Actor who is the

@@ -47,6 +47,7 @@ import {
   actorName,
   dependencyNames,
   milestoneName,
+  NO_ONE_ABLE,
   nameOrId,
   noOneInvitedSentence,
   partyOf,
@@ -310,11 +311,7 @@ function waitingOnWords(input: {
   return named.length ? joinAsked(named, input.pending ?? 1) : null;
 }
 
-/**
- * The one wording of a Requirement no one is able to act on, which the Case page, a list row, the
- * headline, the blockers, and a preview share: "No one is currently able to act on Budget review."
- */
-const NO_ONE_ABLE = "no one is currently able to act on";
+/** The Case page's "No one is currently able to act on Budget review." */
 export const noOneAble = (names: string): string => `${capitalize(NO_ONE_ABLE)} ${names}.`;
 
 /** A list row's "waiting on you or Sam Lee", which follows the Requirement's name. */

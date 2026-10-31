@@ -239,7 +239,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       {},
     );
     expect(inbox.items.flatMap((g) => [g.main, ...g.others]).map((n) => n.reason)).toContain(
-      "No one can act on Quote. No one with the Requester role may read this case, which Avery Admin started.",
+      "No one is currently able to act on Quote. No one with the Requester role may read this case, which Avery Admin started.",
     );
     // Someone who does not manage assignments reads that it waits on no one, not why, and no mark.
     const asReviewer = await h.run<

@@ -1,6 +1,15 @@
-import type { RequirementKind } from "@ofrecord/schemas";
-import { SOMEONE } from "./evaluate/names.ts";
-import { count, formatDate, formatInstant, groupDigits, joinNames, lower, stop } from "./text.ts";
+import type { InboxNoticeKind, RequirementKind } from "@ofrecord/schemas";
+import { NO_ONE_ABLE, SOMEONE } from "./evaluate/names.ts";
+import {
+  capitalize,
+  count,
+  formatDate,
+  formatInstant,
+  groupDigits,
+  joinNames,
+  lower,
+  stop,
+} from "./text.ts";
 
 /** A Case by its number, "Case 12": how one whose Record has no title is named. */
 export const caseLabel = (n: number): string => `Case ${n}`;
@@ -507,28 +516,6 @@ export const approvalCard = {
   },
 };
 
-/** The kinds of notice the inbox lists, as `inboxReason` words them. */
-export type InboxReasonKind =
-  | "assigned"
-  | "reassigned"
-  | "returned"
-  | "overdue"
-  | "reminder"
-  | "due_soon"
-  | "mentioned"
-  | "replied"
-  | "commented"
-  | "decided"
-  | "job_failed"
-  | "export_ready"
-  | "import_done"
-  | "checks_ceiling_raised"
-  | "view_matched"
-  | "no_one_able"
-  | "self_reminder"
-  | "delegated"
-  | "delegation_ended";
-
 /**
  * An inbox row's reason line (ADR 0012): one sentence saying why the notice reached the reader,
  * as an event, past tense, as GitHub's "Review requested" and Linear's "assigned you" name what
@@ -539,7 +526,7 @@ export type InboxReasonKind =
  * may not read them; `excerpt` the words quoted, a comment's first words or a Return's reason.
  */
 export function inboxReason(
-  kind: InboxReasonKind,
+  kind: InboxNoticeKind,
   input: {
     by?: string | undefined;
     requirement?: string | undefined;
@@ -561,7 +548,7 @@ export function inboxReason(
   const by = input.by ?? SOMEONE;
   const requirement = input.requirement ?? "A step";
   const quoting = (said: string) => (input.excerpt ? `${said}: ${input.excerpt}` : said);
-  const reasons: Record<InboxReasonKind, () => string> = {
+  const reasons: Record<InboxNoticeKind, () => string> = {
     assigned: () =>
       input.escalated
         ? `${requirement} was escalated to you after its deadline`
@@ -596,9 +583,10 @@ export function inboxReason(
         ? `${input.status} in ${input.what ?? "a view you subscribe to"}`
         : `Now matches ${input.what ?? "a view you subscribe to"}`,
     // An open requirement no one is able to act on (wave 7), to who manages assignments, with
-    // why as `what`: "No one can act on Site visit. No one holds the Program officer role."
+    // why as `what`, in the Case page's words: "No one is currently able to act on Site visit. No
+    // one holds the Program officer role."
     no_one_able: () =>
-      `No one can act on ${input.requirement ?? "a step"}${input.what ? `. ${input.what.replace(/\.$/, "")}` : ""}`,
+      `${capitalize(NO_ONE_ABLE)} ${input.requirement ?? "a step"}${input.what ? `. ${input.what.replace(/\.$/, "")}` : ""}`,
     // A reminder the reader set about a case came due (wave 7, IW-7), as Linear's issueReminder.
     self_reminder: () => "You asked to be reminded about this case",
     // Someone's decisions are the reader's while they are away (wave 7, D-5): `what` is the
@@ -724,11 +712,9 @@ export const deliveryFailure = {
  * How a Case's state changed, as a subscriber to a View it matches hears of it: "Ended as
  * approved", "Reopened"; null for a change that leaves the state as it was.
  */
-export function caseStateChange(
-  change: { kind: "ended"; state: string } | { kind: "case_reopened" } | { kind: string },
-): string | null {
+export function caseStateChange(change: { kind: string; state?: string }): string | null {
   if (change.kind === "case_reopened") return "Reopened";
-  if (change.kind === "ended" && "state" in change) return `Ended as ${change.state}`;
+  if (change.kind === "ended" && change.state) return `Ended as ${change.state}`;
   return null;
 }
 
