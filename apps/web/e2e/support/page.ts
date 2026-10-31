@@ -82,6 +82,9 @@ export async function openOrganizationMenu(page: Page) {
 export async function openSettings(page: Page) {
   await openOrganizationMenu(page);
   await page.getByRole("menuitem", { name: "Settings" }).click();
+  // Arrived, so nothing after acts on the page it leaves: on a phone, a sidebar sheet opened
+  // meanwhile closes as the navigation lands, its links taken from under the press.
+  await expect(page).toHaveURL(/\/settings(\/|$)/);
 }
 
 /**
