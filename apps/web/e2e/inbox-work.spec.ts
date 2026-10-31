@@ -1,5 +1,5 @@
 import type { CaseDetail } from "@ofrecord/schemas";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
@@ -147,9 +147,13 @@ test("deciding in the Inbox's pane with a question to the reader unread keeps th
     )?.unread;
   await expect.poll(unread).toBe(false);
   // The question is pressed past before the pane's dwell reads it, as a decision made within the
-  // dwell is: the page's reads of the row are held from here, else one reads the question first
-  // whenever its event reaches the page well before the press.
-  await page.route("**/api/v1/inbox/read", () => {});
+  // dwell is: the page's reads of the row are held until the press and then dropped, else one
+  // reads the question first whenever its event reaches the page well before the press.
+  const reads = "**/api/v1/inbox/read";
+  const held: Route[] = [];
+  await page.route(reads, (route) => {
+    held.push(route);
+  });
   const requester = await person("requester");
   await api(requester.ctx).post("/api/v1/comments", {
     case_id: atApproval.caseId,
@@ -158,11 +162,20 @@ test("deciding in the Inbox's pane with a question to the reader unread keeps th
   await expect.poll(unread, { timeout: 15_000 }).toBe(true);
   const approve = pane.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toHaveAccessibleDescription(/\S/);
+  await page.unroute(reads);
+  for (const route of held.splice(0)) await route.abort();
+  // From the press on, the page sends no read of its own: the decision reads the row.
+  let readsAfter = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/v1/inbox/read")) readsAfter++;
+  });
   await approve.click();
   await expect(pane.getByText("Approval waits on you.")).toHaveCount(0, { timeout: 15_000 });
-  // The question is not answered by the decision: the row stays, and nothing says Done.
+  // The question is not answered by the decision: the row stays, read, and nothing says Done.
   await expect(row).toBeVisible();
+  await expect.poll(unread).toBe(false);
   await expect(toast(page, `Done for Case ${atApproval.caseNumber}`)).toHaveCount(0);
+  expect(readsAfter).toBe(0);
 });
 
 test("My work groups by what the checks found, the quote's concern first, and never says ready", async ({
