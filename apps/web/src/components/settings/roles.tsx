@@ -1,4 +1,9 @@
 import { organizationOnly, permissionText, roleSummary } from "@ofrecord/schemas/permission-text";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@ofrecord/ui/components/collapsible";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
@@ -53,9 +58,10 @@ export function RolesPage() {
   const manages = mayRun(useSession(), "update-role");
   const [open, setOpen] = useState<string>();
   const toggle = (id: string) => setOpen((was) => (was === id ? undefined : id));
+  // Enter on a row is its disclosure's own, as a press is (`CollapsibleTrigger`).
   const { itemProps } = useListNavigation(
     roles.map((r) => r.id),
-    toggle,
+    undefined,
     false,
     { primary: true },
   );
@@ -66,15 +72,21 @@ export function RolesPage() {
           const shown = open === role.id;
           const holders = holdersOf(role, grants, names, projectNames);
           return (
-            <li key={role.id} className="flex flex-col">
-              <ListRow
-                layout="plain"
-                {...itemProps(role.id)}
-                role="button"
-                aria-expanded={shown}
-                aria-controls={`role-${role.id}`}
-                onClick={() => toggle(role.id)}
-                className="cursor-default flex-col items-start gap-0.5"
+            <Collapsible
+              key={role.id}
+              open={shown}
+              onOpenChange={() => toggle(role.id)}
+              render={<li className="flex flex-col" />}
+            >
+              <CollapsibleTrigger
+                nativeButton={false}
+                render={
+                  <ListRow
+                    layout="plain"
+                    {...itemProps(role.id)}
+                    className="cursor-default flex-col items-start gap-0.5"
+                  />
+                }
               >
                 <span className="flex w-full items-center gap-2">
                   <ChevronRightIcon
@@ -90,24 +102,22 @@ export function RolesPage() {
                   {roleSummary(role.permissions)}
                   {organizationOnly(role.permissions) && " Granted across the organization only."}
                 </span>
-              </ListRow>
-              {shown && (
-                <div id={`role-${role.id}`} className="flex flex-col gap-3 pb-3 pl-9 text-sm">
-                  <ul aria-label={`What ${role.name} allows`} className="list-disc pl-4">
-                    {/* Export is said once: by its box, to whoever switches it. */}
-                    {role.permissions
-                      .filter((p) => !(manages && p === "project.export"))
-                      .map((p) => (
-                        <li key={p}>{permissionText[p as keyof typeof permissionText] ?? p}</li>
-                      ))}
-                  </ul>
-                  {manages && <ExportSwitch role={role} />}
-                  <p className="text-muted-foreground">
-                    {holders.length ? `Held by ${holders.join(", ")}.` : "No one holds it yet."}
-                  </p>
-                </div>
-              )}
-            </li>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="flex flex-col gap-3 pb-3 pl-9 text-sm">
+                <ul aria-label={`What ${role.name} allows`} className="list-disc pl-4">
+                  {/* Export is said once: by its box, to whoever switches it. */}
+                  {role.permissions
+                    .filter((p) => !(manages && p === "project.export"))
+                    .map((p) => (
+                      <li key={p}>{permissionText[p as keyof typeof permissionText] ?? p}</li>
+                    ))}
+                </ul>
+                {manages && <ExportSwitch role={role} />}
+                <p className="text-muted-foreground">
+                  {holders.length ? `Held by ${holders.join(", ")}.` : "No one holds it yet."}
+                </p>
+              </CollapsibleContent>
+            </Collapsible>
           );
         })}
       </ListGroup>

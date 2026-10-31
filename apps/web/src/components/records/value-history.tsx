@@ -1,4 +1,9 @@
 import { Button } from "@ofrecord/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@ofrecord/ui/components/collapsible";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
@@ -142,14 +147,13 @@ function ActLine({
   const [open, setOpen] = useState(false);
   const caseNumber = act.values[0]?.case_number;
   return (
-    <li className="flex flex-col py-1.5">
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      render={<li className="flex flex-col py-1.5" />}
+    >
       <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="-ml-1 flex items-baseline gap-1 rounded-sm px-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
+        <CollapsibleTrigger className="-ml-1 flex items-baseline gap-1 rounded-sm px-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ChevronRightIcon
             aria-hidden
             className={cn("size-3.5 self-center text-muted-foreground", open && "rotate-90")}
@@ -161,7 +165,7 @@ function ActLine({
             {made ? "created this record" : <>changed {listed(act.attributes)}</>}
             {how(act.channel) && <> {how(act.channel)}</>}
           </span>
-        </button>
+        </CollapsibleTrigger>
         <ImportLink value={act.values[0]} />
         {act.caseId && caseProject && (
           <Link
@@ -185,22 +189,20 @@ function ActLine({
           <time dateTime={act.at}>{formatAgo(act.at)}</time>
         </Link>
       </p>
-      {open && (
-        <ul className="mt-1 ml-5 flex flex-col gap-1 border-l pl-3">
-          {act.values.map((v) => (
-            <li key={v.id} className="flex flex-wrap gap-x-2 text-sm">
-              <span className="text-muted-foreground">{v.attribute_name}</span>
-              <ValueText value={v} projectSlug={projectSlug} />
-              {v.active_until && (
-                <span className="text-xs text-muted-foreground">
-                  until <time dateTime={v.active_until}>{formatInstant(v.active_until)}</time>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </li>
+      <CollapsibleContent render={<ul className="mt-1 ml-5 flex flex-col gap-1 border-l pl-3" />}>
+        {act.values.map((v) => (
+          <li key={v.id} className="flex flex-wrap gap-x-2 text-sm">
+            <span className="text-muted-foreground">{v.attribute_name}</span>
+            <ValueText value={v} projectSlug={projectSlug} />
+            {v.active_until && (
+              <span className="text-xs text-muted-foreground">
+                until <time dateTime={v.active_until}>{formatInstant(v.active_until)}</time>
+              </span>
+            )}
+          </li>
+        ))}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

@@ -1,5 +1,10 @@
 import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@ofrecord/ui/components/collapsible";
 import { useInfiniteQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { DownloadIcon } from "lucide-react";
@@ -80,9 +85,10 @@ export function AuditLogPage() {
   useSectionAction("Audit log", mayExport, () => void exportCsv.start());
   const [open, setOpen] = useState<string>();
   const toggle = (id: string) => setOpen((was) => (was === id ? undefined : id));
+  // Enter on a row is its disclosure's own, as a press is (`CollapsibleTrigger`).
   const { itemProps } = useListNavigation(
     events.map((e) => e.id),
-    (id) => toggle(id),
+    undefined,
     false,
     { primary: true },
   );
@@ -228,15 +234,17 @@ function EventRow({
   const own = event.affected_actor_id !== null && event.affected_actor_id === event.actor_id;
   const on = onWhat(event.subject_kind, event.subject_id);
   return (
-    <li className="flex flex-col">
-      <ListRow
-        layout="plain"
-        id={rowId(event.id)}
-        {...item}
-        role="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className={`flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5 ${columns}`}
+    <Collapsible open={open} onOpenChange={onToggle} render={<li className="flex flex-col" />}>
+      <CollapsibleTrigger
+        nativeButton={false}
+        render={
+          <ListRow
+            layout="plain"
+            id={rowId(event.id)}
+            {...item}
+            className={`flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5 ${columns}`}
+          />
+        }
       >
         <span className={`text-sm text-muted-foreground tabular-nums ${col.when}`}>
           <time dateTime={event.occurred_at} title={formatInstant(event.occurred_at)}>
@@ -256,35 +264,35 @@ function EventRow({
         <span className={`text-sm text-muted-foreground ${col.how}`}>
           {channelText(event.channel)}
         </span>
-      </ListRow>
-      {open && (
-        <dl className="mb-2 flex flex-col gap-1 rounded-md bg-muted px-3 py-2 text-xs">
-          {[
-            ["When", formatInstant(event.occurred_at)],
-            ["Kind", event.kind],
-            ...(event.subject_kind
-              ? [["On", `${event.subject_kind} ${event.subject_id ?? ""}`]]
-              : []),
-            ["Event", event.id],
-            ["Detail", JSON.stringify(event.detail, null, 2)],
-          ].map(([term, value]) => (
-            <div key={term} className="flex gap-4">
-              <dt className="w-12 shrink-0 text-muted-foreground">{term}</dt>
-              <dd
-                className={`min-w-0 break-all ${term === "When" ? "" : "font-mono whitespace-pre-wrap"}`}
-              >
-                {value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      </CollapsibleTrigger>
+      <CollapsibleContent
+        render={<dl className="mb-2 flex flex-col gap-1 rounded-md bg-muted px-3 py-2 text-xs" />}
+      >
+        {[
+          ["When", formatInstant(event.occurred_at)],
+          ["Kind", event.kind],
+          ...(event.subject_kind
+            ? [["On", `${event.subject_kind} ${event.subject_id ?? ""}`]]
+            : []),
+          ["Event", event.id],
+          ["Detail", JSON.stringify(event.detail, null, 2)],
+        ].map(([term, value]) => (
+          <div key={term} className="flex gap-4">
+            <dt className="w-12 shrink-0 text-muted-foreground">{term}</dt>
+            <dd
+              className={`min-w-0 break-all ${term === "When" ? "" : "font-mono whitespace-pre-wrap"}`}
+            >
+              {value}
+            </dd>
+          </div>
+        ))}
+      </CollapsibleContent>
       {open && on?.to && (
         <Link to={on.to} className="mb-2 w-fit text-xs underline underline-offset-4">
           Open the {on.label.toLowerCase()} in settings
         </Link>
       )}
-    </li>
+    </Collapsible>
   );
 }
 

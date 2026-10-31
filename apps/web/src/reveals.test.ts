@@ -16,17 +16,11 @@ const INLINE_CONFIRM: readonly string[] = [];
 
 /**
  * A hand-set `aria-expanded` on a button: the mark of a form or a panel opened in the page. A
- * layer's trigger (Dialog, AlertDialog, Popover, Menu, Collapsible) sets it itself. The count each
- * file may still hold: reveals of open lanes, and read-only disclosures that move to `Collapsible`.
+ * layer's trigger (Dialog, AlertDialog, Popover, Menu, Collapsible) sets it itself. None is left:
+ * the read-only disclosures (a resolved thread, a record's act, an audit event, a role) moved to
+ * `Collapsible` (final review S13), so a file that sets it by hand fails here.
  */
-const HAND_SET_EXPANDED: Readonly<Record<string, number>> = {
-  // Read-only disclosures of resolved comment threads, merged with p2-case: to Collapsible.
-  "components/case/comment-feed.tsx": 2,
-  "components/case/decision-context.tsx": 1,
-  "components/records/value-history.tsx": 1,
-  "components/settings/audit-log.tsx": 1,
-  "components/settings/roles.tsx": 1,
-};
+const HAND_SET_EXPANDED: Readonly<Record<string, number>> = {};
 
 const sources = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" })
   .filter((f) => f.endsWith(".tsx") && !f.endsWith(".stories.tsx"))
