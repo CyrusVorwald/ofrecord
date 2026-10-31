@@ -141,6 +141,8 @@ export const tableGrants = {
       "discarded_by_actor_id",
       "applying_at",
       "apply_error",
+      "undoing_at",
+      "undo_error",
       "outcome",
       "status",
       "applied_by_actor_id",
