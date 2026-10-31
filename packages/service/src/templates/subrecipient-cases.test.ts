@@ -10,7 +10,7 @@ import {
   noticeLead,
   run,
 } from "@ofrecord/engine";
-import { decide, okAt, upload } from "@ofrecord/engine/fixtures/state";
+import { decide, historyEntryOf, okAt, upload } from "@ofrecord/engine/fixtures/state";
 import { definitionNames, expectWritten } from "@ofrecord/engine/fixtures/writing";
 import { describe, expect, it } from "vitest";
 import {
@@ -733,38 +733,18 @@ describe("how the engine writes the subrecipient templates", () => {
       ada,
       "2026-11-03",
     );
-    const rechecked = historySentence(
-      {
-        command: moved.entry.command,
-        process_version_id: "pv1",
-        requirement_id: null,
-        decision_id: null,
-        attribute_value_id: null,
-        actor_id: "rowan",
-        authority: moved.entry.authority,
-        on_behalf_of_actor_id: null,
-        channel: "web",
-        reason: null,
-        milestones_before: [],
-        milestones_after: [],
-        open_requirements_after: [],
-        milestone_names_after: [],
-        evidence_ids: [],
-        detail: moved.entry.detail,
+    const rechecked = historySentence(historyEntryOf(moved, "rowan"), {
+      ...sustained.state.names,
+      requirements: {
+        "audit-review": "Audit review",
+        "management-decision": "Management decision",
       },
-      {
-        ...sustained.state.names,
-        requirements: {
-          "audit-review": "Audit review",
-          "management-decision": "Management decision",
-        },
-        milestones: {},
-        outcomes: {},
-        evidence: {},
-        values: {},
-        processVersions: {},
-      },
-    );
+      milestones: {},
+      outcomes: {},
+      evidence: {},
+      values: {},
+      processVersions: {},
+    });
     // A subaward whose repeat finding makes it high, awarded, with payments withheld on 2 February 2027.
     let subaward = subrecipientCase(subawardMonitoring, {
       level_set: null,
