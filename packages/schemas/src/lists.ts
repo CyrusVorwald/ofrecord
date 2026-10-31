@@ -534,10 +534,10 @@ export const channelKinds = ["assistant", "mcp", "api", "app"] as const;
 export type ChannelKind = (typeof channelKinds)[number];
 
 /**
- * The codes a verification finding carries (docs/process-definition.md, Verification), one per
- * factory in the engine's findings.ts and the three a Freeze refuses a page with (ADR 0016). Open in
- * responses: a reader takes an unknown code as `unknown`. A shipped code is never removed, since
- * stored verification reports are read with this list.
+ * The codes a verification finding carries (docs/process-definition.md, Verification): every code a
+ * factory in the engine's findings.ts gives, and the three a Freeze refuses a page with (ADR 0016).
+ * Open in responses: a reader takes an unknown code as `unknown`. From the first release, a code is
+ * never removed, since stored verification reports are read with this list.
  */
 export const findingCodes = [
   "dependency-cycle",
