@@ -23,15 +23,14 @@ export function HistoryList({ detail }: { detail: CaseDetail }) {
   const { data, error } = query;
   if (!data) return error ? <ErrorMessage error={error} /> : <FeedLoading />;
   return (
-    <>
-      <Comments
-        place={{ subject: { case_id: detail.case.id }, projectId: detail.case.project_id }}
-        rationales={new Map(detail.decisions.map((d) => [d.id, d.rationale]))}
-        history={{ ...query, entries: data.pages.flatMap((page) => page.items) }}
-        more={<ShowMore pages={query} />}
-      />
-      {/* At the foot, once the story it seals has read, so it never moves under the reader. */}
-      <AuditPackages detail={detail} />
-    </>
+    <Comments
+      place={{ subject: { case_id: detail.case.id }, projectId: detail.case.project_id }}
+      rationales={new Map(detail.decisions.map((d) => [d.id, d.rationale]))}
+      history={{ ...query, entries: data.pages.flatMap((page) => page.items) }}
+      more={<ShowMore pages={query} />}
+      // At the foot, once the story it seals has read, its comments too, so it never moves
+      // under the reader, nor out of view once the palette's Audit package focused it.
+      foot={<AuditPackages detail={detail} />}
+    />
   );
 }
