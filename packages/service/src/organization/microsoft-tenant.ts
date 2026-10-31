@@ -4,7 +4,7 @@ import { isPortError } from "@ofrecord/ports";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { databaseConstraint, invalid, refused } from "../errors.ts";
+import { databaseConstraint, invalid, refused, ServiceError } from "../errors.ts";
 import { sha256Base64Url } from "../hash.ts";
 import { meetingSettingsOf } from "../meetings/settings.ts";
 import { runInContext } from "../registry/context.ts";
@@ -170,8 +170,10 @@ async function claim(ctx: OperationContext, tenantId: string, nonce: string, acc
            WHERE organization_id = ${organizationId}`,
     )
     .catch((error: unknown) => {
+      // One Organization's at a time: a clash on the unique tenant is a conflict, which the
+      // browser's return reads as taken (meeting-platforms.ts); no operation answers it.
       if (databaseConstraint(error) === "organization_settings_teams_tenant_unique")
-        throw refused({ code: "microsoft-tenant-taken", message: TAKEN });
+        throw new ServiceError("conflict", TAKEN);
       throw error;
     });
   await record(ctx, "settings.changed", "organization", organizationId, {

@@ -148,7 +148,12 @@ describe.skipIf(!hasDatabase())("connecting the organization's Microsoft tenant"
 
   it("refuses the tenant to a second organization until the first disconnects it", async () => {
     const second = await connect(other, "chief@other.example");
-    await expect(second.finish()).rejects.toSatisfy(refusedWith("microsoft-tenant-taken"));
+    await expect(second.finish()).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "conflict") &&
+        e.message ===
+          "That Microsoft tenant is already connected to another OfRecord organization.",
+    );
     expect((await settings(other)).meetings.teams_tenant_id).toBeNull();
     await h.run("disconnect-microsoft-tenant", "admin", {});
     expect((await settings("admin")).meetings.teams_tenant_id).toBeNull();

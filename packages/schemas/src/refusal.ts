@@ -69,7 +69,6 @@ export const refusalCodes = [
   "last-administrator",
   "mandatory",
   "meeting-ai-off",
-  "microsoft-tenant-taken",
   "microsoft-tenant-unavailable",
   "no-delegation",
   "no-policy-version",

@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ServiceError } from "@ofrecord/service";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /**
@@ -89,5 +90,29 @@ describe.skipIf(!hasDatabase())("meeting platforms' and calendars' paths", () =>
     expect(forged.headers.get("location")).toBe("/settings/organization?tenant=expired");
     const signedIn = await at("/microsoft/signed-in?code=c&state=forged");
     expect(signedIn.headers.get("location")).toBe("/settings/organization?tenant=expired");
+  });
+
+  it("says a tenant another organization holds is taken, and a deployment that reads its own tenant an expired trip", async () => {
+    const cookie = await t.cookieFor("admin");
+    const finish = vi.spyOn(t.service.microsoftTenant, "finish");
+    const returned = async (error: ServiceError) => {
+      finish.mockRejectedValueOnce(error);
+      const back = await t.app.request("/microsoft/signed-in?code=c&state=s", {
+        headers: { cookie },
+      });
+      return back.headers.get("location");
+    };
+    try {
+      // The service answers a tenant another Organization holds as a conflict (microsoft-tenant.ts).
+      expect(await returned(new ServiceError("conflict", "That tenant is taken."))).toBe(
+        "/settings/organization?tenant=taken",
+      );
+      const unavailable = new ServiceError("refused", "This deployment reads its own tenant.", {
+        refusal: { code: "microsoft-tenant-unavailable", message: "Reads its own tenant." },
+      });
+      expect(await returned(unavailable)).toBe("/settings/organization?tenant=expired");
+    } finally {
+      finish.mockRestore();
+    }
   });
 });

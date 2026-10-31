@@ -1301,7 +1301,7 @@ export const connectMicrosoftTenant = contract({
   permissions: ["org.manage"],
   archived: "allowed",
   confirmation: "Connect the organization's Microsoft tenant.",
-  errors: ["microsoft-tenant-unavailable", "microsoft-tenant-taken"],
+  errors: ["microsoft-tenant-unavailable"],
   description:
     "Starts connecting the organization's Microsoft tenant: the administrator consents to OfRecord's app on Microsoft's page, then signs in to that tenant, and OfRecord keeps the tenant only when Microsoft's sign-in names it and the app then holds access there. One organization holds a tenant at a time.",
 });
