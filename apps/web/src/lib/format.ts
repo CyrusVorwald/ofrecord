@@ -219,12 +219,16 @@ export function formatAge(instant: string, now: Date = new Date()): string {
 /**
  * How long ago an instant was, inside a line, in the one short form `formatAge` writes, as Linear's
  * activity says "created the issue · 1d ago" (final review I9): "just now", "5m ago", "2h ago",
- * "3d ago", "4mo ago". Each use gives the exact instant on hover (`title`).
+ * "3d ago", and from a week back its date, "27 September 2026", which a history reads better than
+ * "4mo ago". Each use gives the exact instant on hover (`title`).
  */
 export function formatAgo(instant: string, now: Date = new Date()): string {
+  if (now.getTime() - new Date(instant).getTime() >= WEEK_MS) return formatDate(instant);
   const age = formatAge(instant, now);
   return age === "now" ? "just now" : `${age} ago`;
 }
+
+const WEEK_MS = 7 * 86_400_000;
 
 /**
  * A share as a whole percent, "80%", never 0% or 100% unless exactly that ("under 1%", "over

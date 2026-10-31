@@ -65,7 +65,7 @@ describe("the members table", () => {
   });
 
   it("says a member's standing, month joined, and last seen in words", () => {
-    expect(standingOf(member("Pat", "invited"), now)).toBe("Invited 20d ago");
+    expect(standingOf(member("Pat", "invited"), now)).toBe("Invited 1 October 2026");
     expect(
       standingOf(member("Sam", "active", { away_until: "2026-10-25T00:00:00.000Z" }), now),
     ).toBe("Away until 24 October 2026");
