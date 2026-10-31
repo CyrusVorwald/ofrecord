@@ -44,7 +44,7 @@ import { containing, jsonb, lockTx, orgOrProject, startingWith, uuidArray } from
 import { clearNewRecord } from "../unsent/index.ts";
 import { valueCheckOptions } from "../value-era.ts";
 import { archiveRefusal, clearedDefaultRefusal, listAttributeUses } from "./attribute-uses.ts";
-import { displayNameOf, mayBeNamed, recordDisplayNames } from "./display-name.ts";
+import { displayNameOf, mayBeNamed, recordNames } from "./display-name.ts";
 import { setManyValues } from "./many-values.ts";
 import {
   type AttributeDef,
@@ -194,9 +194,9 @@ const withValues = async (ctx: OperationContext, records: RecordColumns[], at: D
     read.flatMap((r, i) => r.attributes.map((a) => ({ type: a.type, value: values[i]?.[a.slug] }))),
     at,
   );
-  const titles = await recordDisplayNames(
+  const titles = await recordNames(
     ctx.tx,
-    records.map((r) => ({ record_id: r.id, number: 0 })),
+    records.map((r) => r.id),
     at,
   );
   return read.map(({ attributes, ...record }, i): z.input<typeof RecordRow> => {

@@ -21,7 +21,7 @@ import { one, rows, type Tx } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
 import { auditYearSlugs } from "../templates/single-audit-follow-up.ts";
 import { subawardSlugs } from "../templates/subaward-monitoring.ts";
-import { recordDisplayNames } from "./display-name.ts";
+import { recordNames } from "./display-name.ts";
 import { updateRecord } from "./index.ts";
 import { type AttributeDef, attributesOfObject } from "./values.ts";
 import type { watchedFacts } from "./watched-facts.ts";
@@ -164,8 +164,11 @@ export const auditWatchSweep = defineJobKind({
     );
     const read = watched.filter((p) => !told.some((t) => t.project_id === p.project_id));
     const malformed = read.filter((p) => !isUei(p.uei));
-    const asCases = malformed.map((p) => ({ record_id: p.party_id, number: 0 }));
-    const names = await recordDisplayNames(ctx.tx, asCases, null);
+    const names = await recordNames(
+      ctx.tx,
+      malformed.map((p) => p.party_id),
+      null,
+    );
     for (const { project_id, party_id, value_id } of malformed) {
       const said = `The external id of ${names.text(party_id) ?? "a subrecipient"} is not a UEI.`;
       told.push({ project_id, key: value_id, said });
@@ -373,7 +376,7 @@ async function startNextYear(
       if (!(error instanceof ServiceError)) throw error;
       cause = error.message;
     }
-  const names = await recordDisplayNames(ctx.tx, [{ record_id: p.party_id, number: 0 }], null);
+  const names = await recordNames(ctx.tx, [p.party_id], null);
   const said = yearNotStarted(names.text(p.party_id), end, cause);
   await tell(ctx, job, { project_id: p.project_id, key: `${p.party_id}:${fiscalYearEnd}`, said });
 }
@@ -407,7 +410,7 @@ export const auditWatchParty = defineJobKind({
   /** No case and no one person: those who manage the Project are told. */
   async failure(ctx, job) {
     const { project_id, party_id } = job.payload;
-    const names = await recordDisplayNames(ctx.tx, [{ record_id: party_id, number: 0 }], null);
+    const names = await recordNames(ctx.tx, [party_id], null);
     return {
       title: jobFailure.name("Single audit watch"),
       what: `read the FAC for ${names.text(party_id) ?? "a subrecipient"}`,

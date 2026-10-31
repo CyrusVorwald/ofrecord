@@ -2,7 +2,7 @@ import { automaticStart, caseStarted, startSentence } from "@ofrecord/engine";
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { caseNotFound } from "../errors.ts";
-import { recordDisplayNames } from "../records/display-name.ts";
+import { recordNames } from "../records/display-name.ts";
 import { valueTexter } from "../records/values.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
@@ -31,9 +31,9 @@ export async function caseFactsOf(
   loaded: readonly Pick<LoadedCase, "row" | "attributes" | "values">[],
   asOf: Date | null = null,
 ): Promise<{ slug: string; label: string; value: string }[][]> {
-  const titles = await recordDisplayNames(
+  const titles = await recordNames(
     tx,
-    loaded.map((l) => l.row),
+    loaded.map((l) => l.row.record_id),
     asOf,
   );
   const intakes = await intakeAnswers(
@@ -152,7 +152,7 @@ export async function readCaseHeading(
   );
   if (!c) throw caseNotFound();
   const { record_id, started_at, by, starter, system, zone, ...heading } = c;
-  const text = (await recordDisplayNames(tx, [c], null)).text(record_id);
+  const text = (await recordNames(tx, [record_id], null)).text(record_id);
   const names = starter ? { [by]: starter } : {};
   // The day the case started where it counts its days, as its deadlines name theirs (CMP-3).
   const day = zone ?? undefined;
@@ -178,7 +178,7 @@ export async function participantHeading(
          WHERE c.id = ${caseId}`,
   );
   if (!c) throw caseNotFound();
-  const names = await recordDisplayNames(tx, [c], null);
+  const names = await recordNames(tx, [c.record_id], null);
   const own = names.reference(c.record_id) === c.party;
   return {
     title: own ? names.text(c.record_id) : null,

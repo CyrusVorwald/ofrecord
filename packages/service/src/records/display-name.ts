@@ -1,5 +1,3 @@
-import { caseLabel } from "@ofrecord/engine";
-import { byCodeUnit } from "@ofrecord/schemas/order";
 import { type SQL, sql } from "drizzle-orm";
 import type { OutboundEvent } from "../events.ts";
 import { rows, type Tx } from "../session/index.ts";
@@ -13,42 +11,6 @@ import { uuidArray } from "../sql.ts";
  * display name of the Record it names, one hop. The Audit package names the Record by it, and every
  * Case read titles the Case by it.
  */
-
-/** One value the Record holds, now or at the instant read, of a `text` or `record_reference` Attribute. */
-interface TitleValue {
-  attribute_id: string;
-  value: unknown;
-}
-
-/** The Record a reference value names, or null. */
-const referenced = (value: unknown): string | null => {
-  const id = (value as { record_id?: unknown } | null)?.record_id;
-  return typeof id === "string" ? id : null;
-};
-
-/** The value that titles the Record: the first held, by its Attribute's creation order. */
-const titleValue = (values: readonly TitleValue[]): TitleValue | undefined =>
-  values
-    .filter((v) => (typeof v.value === "string" && v.value.trim() !== "") || referenced(v.value))
-    .sort((a, b) => byCodeUnit(a.attribute_id, b.attribute_id))[0];
-
-/** The Record's text: its title value on one line, a reference by `named`, or null. */
-function recordText(
-  values: readonly TitleValue[],
-  named: (recordId: string) => string | null = () => null,
-): string | null {
-  const first = titleValue(values)?.value;
-  if (typeof first === "string") return first.replace(/\s+/g, " ").trim();
-  const target = referenced(first);
-  return target ? named(target) : null;
-}
-
-/** The rule itself: the Record's text, else the Case's own label. */
-export const recordDisplayName = (
-  values: readonly TitleValue[],
-  caseNumber: number,
-  named?: (recordId: string) => string | null,
-): string => recordText(values, named) ?? caseLabel(caseNumber);
 
 /**
  * Whether value `v` of Attribute `a` is held now, or at `asOf`, among the Attributes that may title
@@ -70,67 +32,29 @@ const titling = (v: SQL, a: SQL, asOf: Date | null) =>
         : sql`${v}.active_until IS NULL AND ${a}.archived_at IS NULL`
     }`;
 
-/** The title values the Records hold, now or at `asOf`, by Record. */
-async function titleValues(tx: Tx, recordIds: readonly string[], asOf: Date | null) {
-  const found =
-    recordIds.length === 0
-      ? []
-      : await rows<TitleValue & { record_id: string }>(
-          tx,
-          sql`SELECT v.record_id, v.attribute_id, v.value
-                FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
-               WHERE v.record_id = ANY(${uuidArray([...new Set(recordIds)])})
-                 AND ${titling(sql`v`, sql`a`, asOf)}
-               ORDER BY v.record_id, v.attribute_id, v.ordinal`,
-        );
-  const byRecord = new Map<string, TitleValue[]>();
-  for (const v of found) byRecord.set(v.record_id, [...(byRecord.get(v.record_id) ?? []), v]);
-  return byRecord;
-}
-
 /**
- * The display names of a page of Cases' Records, read in two queries: each Record's title values
- * active now, or at `asOf`, then those of the Records their references name, at the same instant,
- * whose own references are not followed. Answers the title of each Case given.
+ * White space as JavaScript's `\s` has it, in escapes Postgres's regular expressions read, so a
+ * name folds the same on every database: `\s` there follows the database's locale, under which a
+ * no-break space may or may not count (quality B-6).
  */
-export async function recordDisplayNames(
-  tx: Tx,
-  cases: readonly { record_id: string; number: number }[],
-  asOf: Date | null,
-): Promise<
-  ((c: { record_id: string; number: number }) => string) & {
-    text: (recordId: string) => string | null;
-    /** The id of the Attribute whose value titles the Record, if one does. */
-    attribute: (recordId: string) => string | undefined;
-    /** The Record a reference that titles the Record names, if one does. */
-    reference: (recordId: string) => string | null;
-  }
-> {
-  const byRecord = await titleValues(
-    tx,
-    cases.map((c) => c.record_id),
-    asOf,
-  );
-  const targets = [...byRecord.values()].flatMap((v) => referenced(titleValue(v)?.value) ?? []);
-  const byTarget = await titleValues(tx, targets, asOf);
-  const named = (recordId: string) => recordText(byTarget.get(recordId) ?? []);
-  const titleOf = (c: { record_id: string; number: number }) =>
-    recordDisplayName(byRecord.get(c.record_id) ?? [], c.number, named);
-  return Object.assign(titleOf, {
-    text: (recordId: string) => recordText(byRecord.get(recordId) ?? [], named),
-    attribute: (recordId: string) => titleValue(byRecord.get(recordId) ?? [])?.attribute_id,
-    reference: (recordId: string) => referenced(titleValue(byRecord.get(recordId) ?? [])?.value),
-  });
-}
+const SPACE =
+  "[\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]";
+/** A constant pattern as SQL text, not a parameter, so the same name in a SELECT and its GROUP BY is one expression. */
+const pattern = (p: string) => sql.raw(`'${p}'`);
+
+/** Text `text` on one line: each run of white space one space, none at either end. */
+const oneLine = (text: SQL) =>
+  sql`btrim(regexp_replace(${text}, ${pattern(`${SPACE}+`)}, ' ', 'g'), ' ')`;
 
 /**
- * The value that titles Record `record`, as `titleValue` picks it, as `v` of Attribute `a`: the
- * FROM, WHERE, and order of a query that reads at most that one row.
+ * The value that titles Record `record`, as `v` of Attribute `a`: the first held, by its
+ * Attribute's creation order (a v7 id), text that is not all white space or a reference. The FROM,
+ * WHERE, and order of a query that reads at most that one row.
  */
 const firstTitleValue = (record: SQL, v: SQL, a: SQL, asOf: Date | null) =>
   sql`FROM attribute_values ${v} JOIN attributes ${a} ON ${a}.id = ${v}.attribute_id
      WHERE ${v}.record_id = ${record} AND ${titling(v, a, asOf)}
-       AND ((jsonb_typeof(${v}.value) = 'string' AND ${v}.value #>> '{}' ~ '\\S')
+       AND ((jsonb_typeof(${v}.value) = 'string' AND ${v}.value #>> '{}' !~ ${pattern(`^${SPACE}*$`)})
          OR jsonb_typeof(${v}.value -> 'record_id') = 'string')
      ORDER BY ${v}.attribute_id, ${v}.ordinal LIMIT 1`;
 
@@ -140,17 +64,48 @@ const textOf = (v: SQL) =>
 
 /**
  * The display name of Record `record`, now or at `asOf`, one line and trimmed, else null
- * (docs/api-surface.md, `list-records` `q`): `recordText`'s rule in SQL, so a search pages with its
- * list. The first title value on one line, else, for a reference, the first title value of the
- * Record it names when that is text; read under the caller's row security, as `recordDisplayNames`
- * reads, so a Record they cannot see names nothing. records.test.ts holds the search to the titles
- * `list-records` answers.
+ * (docs/api-surface.md, `list-records` `q`), the one rule every read names a Record by, so a search
+ * pages with its list. The first title value on one line, else, for a reference, the first title
+ * value of the Record it names when that is text, whose own references are not followed; read under
+ * the caller's row security, so a Record they cannot see names nothing.
  */
 export function displayNameOf(record: SQL, asOf: Date | null): SQL {
   const [v, a, w, b] = [sql`v`, sql`a`, sql`w`, sql`b`];
   const named = sql`(SELECT ${textOf(w)} ${firstTitleValue(sql`(${v}.value ->> 'record_id')::uuid`, w, b, asOf)})`;
-  return sql`(SELECT btrim(regexp_replace(COALESCE(${textOf(v)}, ${named}), '\\s+', ' ', 'g'))
-                ${firstTitleValue(record, v, a, asOf)})`;
+  return sql`(SELECT ${oneLine(sql`COALESCE(${textOf(v)}, ${named})`)} ${firstTitleValue(record, v, a, asOf)})`;
+}
+
+/**
+ * The Records' display names now, or at `asOf`, in one query by `displayNameOf`: each Record's
+ * name, else null, the Attribute whose value titles it, and the Record a reference that titles it
+ * names. A Case is titled by its Record's name, else its own label (`caseLabel`).
+ */
+export async function recordNames(tx: Tx, recordIds: readonly string[], asOf: Date | null) {
+  const ids = [...new Set(recordIds)];
+  const found =
+    ids.length === 0
+      ? []
+      : await rows<{
+          id: string;
+          text: string | null;
+          attribute_id: string | null;
+          reference_id: string | null;
+        }>(
+          tx,
+          sql`SELECT r.id, ${displayNameOf(sql`r.id`, asOf)} AS text, t.attribute_id, t.reference_id
+                FROM unnest(${uuidArray(ids)}) AS r(id)
+                LEFT JOIN LATERAL (SELECT v.attribute_id, v.value ->> 'record_id' AS reference_id
+                                     ${firstTitleValue(sql`r.id`, sql`v`, sql`a`, asOf)}) t ON true`,
+        );
+  const byId = new Map(found.map((f) => [f.id, f]));
+  return {
+    text: (recordId: string): string | null => byId.get(recordId)?.text ?? null,
+    /** The id of the Attribute whose value titles the Record, if one does. */
+    attribute: (recordId: string): string | undefined =>
+      byId.get(recordId)?.attribute_id ?? undefined,
+    /** The Record a reference that titles the Record names, if one does. */
+    reference: (recordId: string): string | null => byId.get(recordId)?.reference_id ?? null,
+  };
 }
 
 /**
@@ -169,10 +124,7 @@ export async function retitleCases(
   await tx.execute(
     sql`SELECT 1 FROM objects WHERE id = (SELECT object_id FROM records WHERE id = ${recordId}) FOR SHARE`,
   );
-  const text = (await recordDisplayNames(tx, [{ record_id: recordId, number: 0 }], null)).text(
-    recordId,
-  );
-  const title = sql`COALESCE(${text}, 'Case ' || number)`;
+  const title = sql`COALESCE(${displayNameOf(sql`${recordId}::uuid`, null)}, 'Case ' || number)`;
   return rows<{ id: string; project_id: string }>(
     tx,
     sql`UPDATE cases SET title = ${title} WHERE ${where} AND title IS DISTINCT FROM ${title} RETURNING id, project_id`,
@@ -210,9 +162,7 @@ export const mayBeNamed = (like: string, objects: SQL): SQL => {
   // A pattern without white space matches the text as stored wherever it matches it on one line,
   // so only one with a space pays for the line's folding.
   const text = (v: SQL) =>
-    /\s/.test(like)
-      ? sql`btrim(regexp_replace(${v}.value #>> '{}', '\\s+', ' ', 'g'))`
-      : sql`(${v}.value #>> '{}')`;
+    /\s/.test(like) ? oneLine(sql`${v}.value #>> '{}'`) : sql`(${v}.value #>> '{}')`;
   const of = (type: string) =>
     sql`ARRAY(SELECT a.id FROM attributes a WHERE a.object_id = ANY(ARRAY(${objects})) AND a.type = ${type})`;
   return sql`(
