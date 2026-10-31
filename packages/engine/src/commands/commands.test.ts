@@ -7,7 +7,7 @@ import {
   type RuleTable,
 } from "@ofrecord/schemas";
 import { EVIDENCE_PER_CASE_MAX } from "@ofrecord/schemas/limits";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { normalize, normalizeRequirement } from "../definition.ts";
 import { definitionSentences } from "../definition-sentences.ts";
 import { consequence, difference } from "../difference.ts";
@@ -22,6 +22,7 @@ import {
   withMilestone,
   withRequirement,
 } from "../fixtures/purchase-request.ts";
+import { engineProvenRefusals } from "../fixtures/refusal-proofs.ts";
 import {
   actors,
   at,
@@ -58,6 +59,8 @@ const ok = okAt(now);
 const listed = new Map<string, readonly string[]>(
   commandContracts.map((c) => [c.name, c.errors ?? []]),
 );
+/** Each `<command>:<code>` a fixture here drew, which the reverse half checks after them all. */
+const drawn = new Set<string>();
 function refused(state: CaseState, input: CommandInput, actor: Actor, when = now) {
   const r = run(state, input, actor, when);
   if (r.ok) throw new Error("expected a refusal");
@@ -66,8 +69,21 @@ function refused(state: CaseState, input: CommandInput, actor: Actor, when = now
   expect(listed.get(command), `${command}'s contract lists ${r.refusal.code}`).toContain(
     r.refusal.code,
   );
+  drawn.add(`${command}:${r.refusal.code}`);
   return r.refusal;
 }
+/**
+ * The pairs drawn here are exactly `engineProvenRefusals`, which the service's registry coverage
+ * counts as answered (quality T:T1-d1, part 2): a pair listed and no longer drawn fails here, and a
+ * pair newly drawn is added there.
+ */
+afterAll(({}, suite) => {
+  // Only a whole run of this file draws every pair; a filtered one checks nothing.
+  const tasks = (t: { tasks?: unknown[]; mode?: string }): { mode?: string }[] =>
+    t.tasks ? (t.tasks as { tasks?: unknown[]; mode?: string }[]).flatMap(tasks) : [t];
+  if (tasks(suite).some((t) => t.mode !== "run")) return;
+  expect([...drawn].sort()).toEqual([...engineProvenRefusals].sort());
+});
 const status = (r: { after: { requirements: { id: string; status: string }[] } }, rid: string) =>
   r.after.requirements.find((x) => x.id === rid)?.status;
 
