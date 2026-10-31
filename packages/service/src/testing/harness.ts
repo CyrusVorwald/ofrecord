@@ -326,7 +326,7 @@ export const asOwner = (h: Harness, tables: string[], query: SQL) =>
 
 /** A projection report that names no difference. */
 export const isClean = (r: ProjectionReport) =>
-  r.requirement_statuses.length === 0 &&
+  r.requirements.length === 0 &&
   r.assignments.opened.length === 0 &&
   r.assignments.updated.length === 0 &&
   r.assignments.closed.length === 0 &&
