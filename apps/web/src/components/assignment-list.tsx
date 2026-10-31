@@ -449,7 +449,9 @@ function AssignmentRow({
               className="text-muted-foreground"
             />
             <span className="flex min-w-0 flex-1 items-baseline gap-2">
-              <span className="min-w-0 truncate font-medium">{row.case_title}</span>
+              <span data-row-title className="min-w-0 truncate font-medium">
+                {row.case_title}
+              </span>
               {mark && <SinceMark mark={mark} />}
             </span>
           </RowTitle>

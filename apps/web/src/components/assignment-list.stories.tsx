@@ -6,6 +6,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { byCheckGroup, caseTogether, type WorkSignals } from "@/lib/work";
 import { signalKey, WorkSignalsContext } from "@/lib/work-signals";
 import { commandResult, json } from "@/testing/fixtures";
+import { expectRows } from "@/testing/rows";
 import {
   assignmentRow,
   caseQueries,
@@ -102,6 +103,24 @@ export const TwoLineRowWide: Story = {
     await expect(left(first, /^Sentinel case title/)).toBe(left(second, /^Sentinel case title/));
     await expect(left(first, /^Case 32/)).toBe(left(first, /^Sentinel decide/));
     await expect(getComputedStyle(first).borderBottomWidth).toBe("0px");
+  },
+};
+
+/** The row standard for a two-line row (VS-1a): 56 px from 768 px, the title 13 px at 500. */
+export const RowStandardWide: Story = {
+  name: "Row standard, wide",
+  globals: wide,
+  play: async ({ canvas }) => {
+    await expectRows(canvas.getAllByRole("link"), { lines: "two" });
+  },
+};
+
+/** On a phone a row is at least 44 px and its title 16 px (VS-2). */
+export const RowStandardPhone: Story = {
+  name: "Row standard, phone",
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expectRows(canvas.getAllByRole("link"), { lines: "two" });
   },
 };
 

@@ -63,7 +63,9 @@ export function CaseRow({
         // The row standard (VS-1, VS-2): from 768 px 44 px a line, 14 px above and below a 16 px
         // line, and whole lines more where its steps wrap; on a phone at least 44 px. Its meta is
         // 12 px, its title 13 px at 500 from 768 px and 16 px on a phone.
-        "@container flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs max-md:min-h-11 md:min-h-11 md:gap-y-0 md:py-3.5",
+        // Centred on each line from 768 px, as 13 and 12 px text on one baseline would make the
+        // line a pixel taller than its 16 px.
+        "@container flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs max-md:min-h-11 md:min-h-11 md:items-center md:gap-y-0 md:py-3.5",
         selectable && "md:pl-10",
       )}
     >
@@ -85,7 +87,7 @@ export function CaseRow({
        * The title takes the room the row has (review S6): from 672 px it shares the line with the
        * requirements, at least 10rem, and from 896 px it is 18rem; between, its marks are icons.
        */}
-      <span className="flex min-w-0 flex-1 items-baseline gap-2 @2xl:min-w-40 @4xl:w-72 @4xl:flex-none">
+      <span className="flex min-w-0 flex-1 items-baseline gap-2 md:items-center @2xl:min-w-40 @4xl:w-72 @4xl:flex-none">
         <span
           data-row-title
           className={cn(
