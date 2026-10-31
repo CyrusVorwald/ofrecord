@@ -2283,7 +2283,7 @@ describe("how the engine writes", () => {
     const texts = [
       askText({ document: "Quote", bound: true }),
       askText({ document: "Signed quote", bound: false }),
-      askText({ field: name.field }),
+      askText({ field: name.field, filled: true }),
       askText({ check: name.check }),
       askText({ check: name.check, advice: "Name the vendor as on the quote." }),
     ];
@@ -2314,8 +2314,8 @@ describe("how the engine writes", () => {
       ...texts,
       ASKS_LINE,
       ASKS_UNAVAILABLE,
-      returnedLead(name.actor, 3),
-      returnedLead("You", 1),
+      returnedLead(name.actor, false, 3),
+      returnedLead(name.actor, true, 1),
       ...(["done", "to_do", "doubt", "judge"] as const).flatMap((s) =>
         texts.map((t) => askStandingSentence(s, t)),
       ),

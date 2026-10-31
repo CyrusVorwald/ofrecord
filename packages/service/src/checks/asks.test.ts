@@ -238,9 +238,9 @@ describe.skipIf(!hasDatabase())("return asks", () => {
         askText({ document: "Justification", bound: true }),
         false,
       ],
-      [{ field: "item" }, "Item", askText({ field: "Item" }), false],
-      [{ field: "amount" }, "Amount", askText({ field: "Amount" }), false],
-      [{ field: "vendor" }, "Vendor", askText({ field: "Vendor" }), false],
+      [{ field: "item" }, "Item", askText({ field: "Item", filled: true }), false],
+      [{ field: "amount" }, "Amount", askText({ field: "Amount", filled: true }), false],
+      [{ field: "vendor" }, "Vendor", askText({ field: "Vendor", filled: true }), false],
       // Left empty at intake: the requester's to fill.
       [{ field: "urgent" }, "Urgent", askText({ field: "Urgent", filled: false }), false],
       [{ field: "category" }, "Category", askText({ field: "Category", filled: false }), false],
@@ -307,7 +307,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     // The intake left Urgent empty: still the requester's to give.
     expect(await urgent()).toBe(askText({ field: "Urgent", filled: false }));
     await setRecord(c.id, { urgent: true });
-    expect(await urgent()).toBe(askText({ field: "Urgent" }));
+    expect(await urgent()).toBe(askText({ field: "Urgent", filled: true }));
     // A Return may ask for it either way.
     await setRecord(c.id, { urgent: null });
     await returnWith(c.id, [{ about: { field: "urgent" }, origin: "named" }]);
@@ -375,7 +375,12 @@ describe.skipIf(!hasDatabase())("return asks", () => {
         origin: "suggested",
         check_run_id: expect.any(String),
       },
-      { id: "2", about: { field: "vendor" }, text: askText({ field: "Vendor" }), origin: "named" },
+      {
+        id: "2",
+        about: { field: "vendor" },
+        text: askText({ field: "Vendor", filled: true }),
+        origin: "named",
+      },
       { id: "3", about: { other: true }, text: "Sign the second page.", origin: "named" },
     ]);
   });
@@ -445,7 +450,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
 
   it("reads each ask still to do, then done as the requester fixes it, as of any instant", async () => {
     const caseId = await returned();
-    const lead = returnedLead("Ada Approver", 3);
+    const lead = returnedLead("Ada Approver", false, 3);
     const before = (await assignment(caseId)).returned_asks;
     expect(before).toMatchObject({
       by_requirement_id: "approval",
@@ -455,10 +460,10 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     });
     expect(before?.asks.map((a) => a.sentence)).toEqual([
       askStandingSentence("to_do", askText({ document: "Quote", bound: true })),
-      askStandingSentence("to_do", askText({ field: "Vendor" })),
+      askStandingSentence("to_do", askText({ field: "Vendor", filled: true })),
       askStandingSentence("to_do", "Sign the second page."),
     ]);
-    expect((await asksOn(caseId))?.lead).toBe(returnedLead("You", 3));
+    expect((await asksOn(caseId))?.lead).toBe(returnedLead("Ada Approver", true, 3));
     const then = new Date(h.clock.now().getTime());
     h.clock.advance(60_000);
 
@@ -499,7 +504,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     const after = await asksOn(caseId);
     expect(after?.asks.map((a) => a.sentence)).toEqual([
       askStandingSentence("doubt", askText({ document: "Quote", bound: true })),
-      askStandingSentence("done", askText({ field: "Vendor" })),
+      askStandingSentence("done", askText({ field: "Vendor", filled: true })),
       askStandingSentence("done", "Sign the second page."),
     ]);
     expect(after?.tally).toBe(askTally("Ada Approver", true, 2, 3));
@@ -559,7 +564,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     await resubmit(caseId);
     expect((await asksOn(caseId))?.asks.map((a) => a.sentence)).toEqual([
       askStandingSentence("done", askText({ document: "Quote", bound: true })),
-      askStandingSentence("done", askText({ field: "Vendor" })),
+      askStandingSentence("done", askText({ field: "Vendor", filled: true })),
       askStandingSentence("judge", "Sign the second page."),
     ]);
   });
@@ -669,7 +674,9 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     };
     await review();
     await returnWith(caseId, [{ about: { field: "amount" }, origin: "named" }], "Fix the amount.");
-    expect((await asksOn(caseId))?.asks.map((a) => a.text)).toEqual([askText({ field: "Amount" })]);
+    expect((await asksOn(caseId))?.asks.map((a) => a.text)).toEqual([
+      askText({ field: "Amount", filled: true }),
+    ]);
     await review();
     expect((await asksOn(caseId))?.tally).toBe(askTally("Ada Approver", true, 0, 1));
     await h.decide("approver", caseId, "approval", "Approve");
@@ -698,7 +705,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       expect(held.message).toBe(refusals.checkHeld(2).message);
       const checks = held.details.checks as HeldCheck[];
       const quote = askText({ document: "Quote", bound: true });
-      const vendor = askText({ field: "Vendor" });
+      const vendor = askText({ field: "Vendor", filled: true });
       expect(checks.map((c) => [c.ask_id, c.check_name, c.result, c.sentence])).toEqual([
         ["1", quote, "concern", askStandingSentence("doubt", quote)],
         ["2", vendor, "concern", askStandingSentence("to_do", vendor)],

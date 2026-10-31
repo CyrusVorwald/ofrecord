@@ -7,9 +7,11 @@ describe("how a return's asks read", () => {
     expect(askText({ document: "Quote", bound: false })).toBe("Add the quote.");
     expect(askText({ document: "NDA", bound: false })).toBe("Add the NDA.");
     expect(askText({ document: "W-9", bound: false })).toBe("Add the W-9.");
-    expect(askText({ field: "Vendor name" })).toBe("Change Vendor name.");
+    expect(askText({ field: "Vendor name", filled: true })).toBe("Change Vendor name.");
     expect(askText({ field: "Tax ID", filled: false })).toBe("Fill in Tax ID.");
-    expect(askText({ field: "Is the vendor new?" })).toBe("Answer again: Is the vendor new?");
+    expect(askText({ field: "Is the vendor new?", filled: true })).toBe(
+      "Answer again: Is the vendor new?",
+    );
     expect(askText({ field: "Is the vendor new?", filled: false })).toBe(
       "Answer: Is the vendor new?",
     );
@@ -21,10 +23,10 @@ describe("how a return's asks read", () => {
   });
 
   it("leads with who sent it back and how many things they asked for", () => {
-    expect(returnedLead("Ada Approver", 3)).toBe(
+    expect(returnedLead("Ada Approver", false, 3)).toBe(
       "Ada Approver sent this back and asked for 3 things.",
     );
-    expect(returnedLead("You", 1)).toBe("You sent this back and asked for 1 thing.");
+    expect(returnedLead("Ada Approver", true, 1)).toBe("You sent this back and asked for 1 thing.");
   });
 
   it("says where each ask stands, the ask as written", () => {
