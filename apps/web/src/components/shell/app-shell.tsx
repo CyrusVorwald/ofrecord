@@ -724,12 +724,20 @@ function CloseSheetOnNavigation() {
   const { setOpenMobile } = useSidebar();
   const router = useRouter();
   useEffect(() => {
+    // The address it closed for, until that navigation lands; a later one to it closes again.
     let closedFor: string | undefined;
-    return router.subscribe("onBeforeNavigate", ({ hrefChanged, toLocation }) => {
+    const starts = router.subscribe("onBeforeNavigate", ({ hrefChanged, toLocation }) => {
       if (!hrefChanged || toLocation.href === closedFor) return;
       closedFor = toLocation.href;
       setOpenMobile(false);
     });
+    const lands = router.subscribe("onResolved", () => {
+      closedFor = undefined;
+    });
+    return () => {
+      starts();
+      lands();
+    };
   }, [router, setOpenMobile]);
   return null;
 }
