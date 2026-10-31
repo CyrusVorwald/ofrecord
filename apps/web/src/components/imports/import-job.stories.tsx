@@ -733,7 +733,9 @@ export const TooLarge: Story = {
   },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^This import counts 305,000 against the 300,000 one import writes at most/),
+      await canvas.findByText(
+        /^This import counts 305,000 against the 300,000 one import writes at most/,
+      ),
     ).toBeVisible();
     await expect(canvas.getByRole("button", { name: /^Import / })).toHaveAttribute(
       "aria-disabled",

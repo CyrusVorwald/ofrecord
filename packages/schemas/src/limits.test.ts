@@ -51,7 +51,11 @@ describe("a file's name as stored", () => {
 });
 
 describe("an import too large to write in one transaction (records-lists R3-S1)", () => {
-  const size = (created: number, updated: number, columns: number) => ({ created, updated, columns });
+  const size = (created: number, updated: number, columns: number) => ({
+    created,
+    updated,
+    columns,
+  });
   it("weighs a created value once and an updated value twice", () => {
     expect(importWeight(size(3000, 0, 100))).toBe(300_000);
     expect(importWeight(size(0, 3000, 100))).toBe(600_000);
