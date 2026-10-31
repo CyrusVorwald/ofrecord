@@ -1,6 +1,6 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import type { Fact } from "@/components/facts";
 import { problemAt } from "@/components/fields";
@@ -275,6 +275,14 @@ function ChangeFact({
   const sending = useCommand("set-fact", { projectId: row.project_id, caseId: row.id });
   const [value, setValue] = useState<unknown>(detail.values[field.slug] ?? null);
   const [early, setEarly] = useState(false);
+  // The value changed from elsewhere while open here (a returned ask's Change): the field closes,
+  // so no draft stands over a value it was not opened on (re-check nit).
+  const openedOn = useRef(JSON.stringify(detail.values[field.slug] ?? null));
+  const now = JSON.stringify(detail.values[field.slug] ?? null);
+  const closeMoved = useEffectEvent((held: string) => {
+    if (!sending.isPending && held !== openedOn.current) onClose();
+  });
+  useEffect(() => closeMoved(now), [now]);
   const { changed, current, said, refused, previewError, ask } = useFactPreview(
     detail,
     field,
