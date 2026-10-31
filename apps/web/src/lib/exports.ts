@@ -86,11 +86,7 @@ const many = (n: number, one: string) =>
 export function exportSaid(e: Pick<ExportRow, "kind" | "filters" | "counts">): string {
   // A list by its own name; an export of another kind by its kind's (final review I6).
   const list =
-    typeof e.filters.list_name === "string"
-      ? e.filters.list_name
-      : e.kind === "case_list" || e.kind === "record_list"
-        ? "Your list"
-        : exportKindNames[e.kind];
+    typeof e.filters.list_name === "string" ? e.filters.list_name : exportKindNames[e.kind];
   const counts = exportCounts(e);
   const held = e.counts.cases ?? e.counts.records;
   const asked = typeof e.filters.requested === "number" ? e.filters.requested : undefined;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { joinValues, splitValues } from "./csv.ts";
+import { joinValues } from "./csv.ts";
+import { splitValues } from "./csv-split.ts";
 
 describe("several values in one cell (eow-c review)", () => {
   it("writes plain values bare, and quotes one holding the mark, a quote, or edge space", () => {

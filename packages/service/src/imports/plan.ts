@@ -1,7 +1,7 @@
 import { canonical } from "@ofrecord/engine";
 import type { Issue } from "@ofrecord/schemas";
 import { RECORD_ID_KEY } from "@ofrecord/schemas/contracts/imports";
-import { splitValues } from "@ofrecord/schemas/csv";
+import { splitValues } from "@ofrecord/schemas/csv-split";
 import { type SQL, sql } from "drizzle-orm";
 import { asSystem } from "../permissions.ts";
 import { displayNameOf } from "../records/display-name.ts";

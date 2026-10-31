@@ -122,8 +122,6 @@ export function sayWhile(title: string, onClose?: () => void) {
         title: next,
         ...(action ? { actionProps: { children: action.label, onClick: action.run } } : {}),
       }),
-    /** Closes it, as when what it waited on is said in a toast of its own. */
-    close: () => toast.close(id),
   };
 }
 

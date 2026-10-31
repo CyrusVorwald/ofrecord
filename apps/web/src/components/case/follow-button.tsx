@@ -46,7 +46,7 @@ export function useFollow(detail: CaseDetail) {
       announce(want ? `Following Case ${number}` : `Unfollowed Case ${number}`);
       return write.mutate(body);
     }
-    write.sendSaying(body, {
+    void write.sendSaying(body, {
       title: want ? `Following Case ${number}` : `Unfollowed Case ${number}`,
       revert: (send) => {
         setAsked({ want: !want, was: want });
