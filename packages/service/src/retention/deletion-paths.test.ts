@@ -26,8 +26,11 @@ interface Path {
   sites: number;
   verdict: Verdict;
   why: string;
-  /** Where the verdict is proved, for the paths a hold reaches. */
-  proof?: string;
+  /**
+   * Where the verdict is proved, for the paths a hold reaches: a test file, from the repository's
+   * root, and the titles of the tests or describe blocks in it that prove it.
+   */
+  proof?: { file: string; tests: string[] };
 }
 
 const register: Record<string, Path> = {
@@ -35,27 +38,37 @@ const register: Record<string, Path> = {
     sites: 4,
     verdict: "skipped",
     why: "The 30-day unsent purge: a held row is passed over by the trigger unsent_texts_hold_delete. The webhook delivery log (two) and expired tokens, links, and sessions are not material: ids and headers, never content, and what an event said stays in the change feed.",
-    proof: "holds.test.ts: passes a held unsent text over in the maintenance purge",
+    proof: {
+      file: "packages/service/src/retention/holds.test.ts",
+      tests: ["passes a held unsent text over in the maintenance purge, and purges the rest"],
+    },
   },
   "unsent/index.ts": {
     sites: 4,
     verdict: "kept",
     why: "A writer clearing or rewriting unsent words, a started case clearing its intake form's words in the start's transaction, a saved version clearing its saver's editor draft in the save's (AU-11), and a made record clearing its maker's New record in the create's (OR-9): the trigger unsent_texts_hold_update keeps the earlier words of held ones.",
-    proof:
-      "packages/db holds.test.ts: a held intake form, a held New record, and a held editor's draft each keep their earlier words",
+    proof: {
+      file: "packages/db/src/holds.test.ts",
+      tests: ["a held intake form", "a held New record (OR-9)", "a held editor's draft (AU-11)"],
+    },
   },
   "meetings/case-meetings.ts": {
     sites: 1,
     verdict: "kept",
     why: "A writer saving Your notes over earlier ones: the trigger personal_notes_hold_guard keeps the earlier words of held notes, and refuses their delete.",
-    proof: "holds.test.ts: keeps held notes' earlier words when a save removes most of them",
+    proof: {
+      file: "packages/service/src/retention/holds.test.ts",
+      tests: ["keeps a held writer's notes' earlier words when a save removes most of them"],
+    },
   },
   "context/store.ts": {
     sites: 1,
     verdict: "kept",
     why: "A connector's refresh, the Case mailbox's merge of a thread included: the trigger context_items_hold_update keeps the earlier words of a held item at every change.",
-    proof:
-      "holds.test.ts: keeps a held context item's words when the Case mailbox's merge changes them",
+    proof: {
+      file: "packages/service/src/retention/holds.test.ts",
+      tests: ["keeps a held context item's words when the Case mailbox's merge changes them"],
+    },
   },
   "comments/index.ts": {
     sites: 1,
@@ -162,13 +175,21 @@ const register: Record<string, Path> = {
     sites: 2,
     verdict: "skipped",
     why: "The disposal job calls dispose_transcript and dispose_deleted_notes, which remove nothing a hold covers.",
-    proof: "holds.test.ts: the disposal job",
+    proof: { file: "packages/service/src/retention/holds.test.ts", tests: ["the disposal job"] },
   },
 };
 
 /** What counts as a site: deleting rows or bytes, marking deleted, or overwriting words. */
 const SITE =
   /DELETE FROM|storage\.delete\(|deleted_at = |SET (body|content|text|title) ?=|dispose_(transcript|deleted_notes)\(/g;
+
+/** The titles of the tests and describe blocks in `source`, in double quotes as Biome writes them. */
+const titlesIn = (source: string) =>
+  new Set(
+    [...source.matchAll(/\b(?:it|describe)\(\s*("(?:[^"\\]|\\.)*")/g)].map(
+      ([, quoted]) => JSON.parse(quoted as string) as string,
+    ),
+  );
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -197,6 +218,18 @@ describe("every deletion path, classified (ADR 0018, section 8)", () => {
     const reached = Object.values(register).filter(
       (p) => p.verdict !== "not material" && p.verdict !== "nothing destroyed",
     );
-    expect(reached.every((p) => p.proof)).toBe(true);
+    expect(reached.filter((p) => !p.proof)).toEqual([]);
+  });
+
+  it("names, as each proof, tests that exist under those titles", () => {
+    const repo = join(root, "../../..");
+    const missing = Object.values(register).flatMap(({ proof }) => {
+      if (!proof) return [];
+      const titles = titlesIn(readFileSync(join(repo, proof.file), "utf8"));
+      return proof.tests
+        .filter((title) => !titles.has(title))
+        .map((title) => `${proof.file}: ${title}`);
+    });
+    expect(missing).toEqual([]);
   });
 });
