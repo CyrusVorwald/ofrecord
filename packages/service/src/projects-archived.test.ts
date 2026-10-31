@@ -128,6 +128,7 @@ const inputs: Record<string, (f: Fixture) => Record<string, unknown>> = {
   "reopen-case": (f) => onCase(f, { reason: "Archived." }),
   "reopen-requirement": reasoned,
   "resolve-comment": (f) => ({ comment_id: f.commentId, resolved: true }),
+  "restore-attribute": (f) => ({ attribute_id: f.attributeId }),
   "restore-form": (f) => ({ form_id: f.formId }),
   "restore-import": onImport,
   "restore-page-revision": (f) => onPage(f, { revision_id: id(), base_revision_id: id() }),
