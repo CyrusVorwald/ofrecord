@@ -251,7 +251,7 @@ describe.skipIf(!hasDatabase())("conditions", () => {
     const packaged = (JSON.parse(first.packageJson) as AuditBundle).cases[0];
     const decisionIds = new Set([packaged?.id, ...(packaged?.decisions ?? []).map((d) => d.id)]);
     expect(uuidsIn(section.join("\n")).filter((id) => !decisionIds.has(id))).toEqual([]);
-    const requirements = lines.slice(lines.findIndex((l) => l.includes("9. Requirements")));
+    const requirements = lines.slice(lines.findIndex((l) => l.includes("9. Steps")));
     expect(requirements.join(" ")).toContain(`${text} Condition Mandatory Open`);
     const [header, ...decisions] = parseCsv(first.csv["csv/decisions.csv"] as string);
     const at = (name: string) => header?.indexOf(name) ?? -1;

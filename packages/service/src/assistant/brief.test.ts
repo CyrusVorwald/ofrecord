@@ -209,7 +209,7 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
   };
   const brief = (input: CompletionInput) =>
     answered([
-      ["## What each open requirement needs", []],
+      ["## What each open step needs", []],
       [
         "- Budget review needs a second quote.",
         [idOf(input, "requirement:", "Budget review"), idOf(input, "context:")],
@@ -229,7 +229,7 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     expect(made.draft).toMatchObject({ status: "open", kind: "analysis" });
     const blocks = made.draft?.content.content ?? [];
     expect(texts(blocks).filter((t) => t !== " ")).toEqual([
-      "What each open requirement needs",
+      "What each open step needs",
       "Budget review needs a second quote.",
       "What conflicts",
       NOTHING_RECORDED,

@@ -303,9 +303,10 @@ export function DialogForm({
       label={label}
       pending={pending}
       error={error}
-      className={cn("gap-4", className)}
+      // On a phone's full-height sheet it fills the screen under the title, its footer at the foot.
+      className={cn("gap-4 max-md:flex-1", className)}
       footer={(describedBy) => (
-        <DialogFooter>
+        <DialogFooter className="max-md:mt-auto">
           {secondary}
           <DialogClose
             render={<Button type="button" variant="ghost" touch disabled={pending} />}

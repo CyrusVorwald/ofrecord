@@ -51,8 +51,8 @@ const reserve = "invisible col-start-1 row-start-1 h-0 overflow-hidden";
  * and disabled offline. It stays focusable while disabled, so focus is not lost when pressed, and
  * names its variant, so which of a panel's buttons leads can be read. `checking` says "Checking…"
  * while what the press would send waits for its confirmation (a decision, docs/client-
- * architecture.md, The Case page). It keeps the width of its widest label, the spinner's room
- * included, so a change of label moves nothing beside it (interaction standard ST-1, review S7);
+ * architecture.md, The Case page). It keeps the width of its widest label, the spinner sitting
+ * in its own padding, so a change of label moves nothing beside it (interaction standard ST-1, review S7);
  * "Checking…" takes room only on a button that can check.
  */
 export function CommandButton({
@@ -83,20 +83,20 @@ export function CommandButton({
         {shown !== "label" && (
           <span className={cell}>
             {pending ? (
-              <>
-                {/* The spinner's room, kept with no spinner running while it is not shown. */}
-                {spinner ? <Spinner aria-hidden /> : <span aria-hidden className="size-4" />}
+              <span className="relative">
+                {/* In the button's own padding, so its room takes no width (a phone's header). */}
+                {spinner && <Spinner aria-hidden className="absolute top-0.5 -left-4 size-3.5" />}
                 Sending
-              </>
+              </span>
             ) : (
               "Checking…"
             )}
           </span>
         )}
         {/* The other labels' widths, held by text no reader and no textContent sees. */}
-        <span aria-hidden className={cn(reserve, "pl-5.5 before:content-['Sending']")} />
+        <span aria-hidden data-reserve="Sending" className={reserve} />
         {checking !== undefined && (
-          <span aria-hidden className={cn(reserve, "before:content-['Checking…']")} />
+          <span aria-hidden data-reserve="Checking…" className={reserve} />
         )}
       </span>
     </Button>

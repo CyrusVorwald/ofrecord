@@ -770,7 +770,7 @@ describe.skipIf(!hasDatabase())("the case query", () => {
       return [await not("started"), await not("finished")];
     });
     expect(said[0]).toMatch(/^Started on or after /);
-    expect(said[1]).toMatch(/^not Finished before /);
+    expect(said[1]).toMatch(/^not Ended before /);
   });
 
   it("names a requirement in a filter by its own Project's process, never another's (I-12)", async () => {
@@ -804,8 +804,8 @@ describe.skipIf(!hasDatabase())("the case query", () => {
           "requirements",
         );
       });
-    expect(await said(projectId)).toBe("Requirement is Budget review");
-    expect(await said(other.id)).toBe("Requirement is Spend check");
+    expect(await said(projectId)).toBe("Step is Budget review");
+    expect(await said(other.id)).toBe("Step is Spend check");
   });
 
   it("compiles Requirement and Decision filters, a Case filter nested in each", async () => {
