@@ -2,7 +2,7 @@ import type { CaseDetail, EvidenceItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
@@ -415,7 +415,7 @@ export const RequirementOpenOnAPhone: Story = {
   parameters: { url: "/?requirement=budget" },
   globals: phone,
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("tab", { name: "Requirements" })).toBeNull();
+    await expect(canvas.queryByRole("tab", { name: "Steps" })).toBeNull();
     await expect(canvas.getByText("Sentinel blocker one.")).not.toBeVisible();
     const order = [
       canvas.getByRole("heading", { level: 2, name: "Budget review" }),
@@ -475,7 +475,7 @@ export const FromThePalette: Story = {
       "Sign out",
     ]);
     // Once the palette has grown in.
-    await waitFor(() => expect(screen.getByRole("group", { name: "Requirements" })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole("group", { name: "Steps" })).toBeVisible());
     await expect(screen.getByRole("group", { name: "Documents" })).toBeVisible();
     await userEvent.keyboard("approve");
     await waitFor(() => expect(options()[0]).toBe("Decide on Budget review"));
@@ -677,36 +677,48 @@ const routable = storyCase({
   },
 });
 
+/** The case menu's items, as its control opens it. */
+const caseMenu = async (
+  canvas: { getByRole: (role: string, options: { name: string }) => HTMLElement },
+  userEvent: { click: (element: Element) => Promise<void> },
+) => {
+  await userEvent.click(canvas.getByRole("button", { name: "Case actions" }));
+  return screen.findAllByRole("menuitem");
+};
+
+/** The case's header with its actions' control, above the story. */
+const withCaseActions = (
+  Story: () => ReactNode,
+  { args }: { args: { detail: Parameters<typeof CaseActions>[0]["detail"] } },
+) => (
+  <>
+    <header className="flex h-12 items-center justify-end border-b px-3">
+      <CaseActions detail={args.detail} />
+    </header>
+    <Story />
+  </>
+);
+
 /**
- * The case's commands sit behind one control in the page's header; Add requirement opens its form
- * at the end of the requirements, with focus in its first field, and Cancel returns to the control.
+ * The case's commands sit behind one control in the page's header; Add step opens its form
+ * at the end of the steps, with focus in its first field, and Cancel returns to the control.
  */
 export const CaseActionsMenu: Story = {
   name: "Case actions",
   globals: wide,
   args: { detail: routable },
   parameters: { queries: [...meta.parameters.queries, definitionQueries[0]] },
-  decorators: [
-    (Story, { args }) => (
-      <>
-        <header className="flex h-12 items-center justify-end border-b px-3">
-          <CaseActions detail={args.detail} />
-        </header>
-        <Story />
-      </>
-    ),
-  ],
+  decorators: [withCaseActions],
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Case actions" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Add requirement" }));
+    const items = await caseMenu(canvas, userEvent);
+    const add = items.find((i) => i.textContent === "Add step");
+    if (add) await userEvent.click(add);
     // A dialog over the page, its first field focused.
-    const form = await screen.findByRole("dialog", { name: "Add requirement" });
+    const form = await screen.findByRole("dialog", { name: "Add step" });
     const name = within(form).getByRole("textbox", { name: "Name" });
     await waitFor(() => expect(name).toHaveFocus());
     await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Add requirement" })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add step" })).toBeNull());
     await waitFor(() => expect(canvas.getByRole("button", { name: "Case actions" })).toHaveFocus());
   },
 };
@@ -781,13 +793,11 @@ export const AddingFromTheAddress: Story = {
   args: { detail: routable },
   parameters: { url: "/?act=add", queries: [...meta.parameters.queries, definitionQueries[0]] },
   play: async ({ canvas, userEvent }) => {
-    const form = await screen.findByRole("dialog", { name: "Add requirement" });
+    const form = await screen.findByRole("dialog", { name: "Add step" });
     await waitFor(() => expect(form).toBeVisible());
     await userEvent.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Add requirement" })).toBeNull(),
-    );
-    await expect(canvas.getByRole("tab", { name: "Requirements" })).toHaveAttribute(
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add step" })).toBeNull());
+    await expect(canvas.getByRole("tab", { name: "Steps" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -831,14 +841,14 @@ export const RequirementAdded: Story = {
     () => json(200, commandResult(withSecurity)),
   ),
   play: async ({ canvas, userEvent }) => {
-    const form = await screen.findByRole("dialog", { name: "Add requirement" });
+    const form = await screen.findByRole("dialog", { name: "Add step" });
     await userEvent.type(within(form).getByRole("textbox", { name: "Name" }), "Security review");
     await userEvent.selectOptions(
       within(form).getByRole("combobox", { name: "Who is asked" }),
       "Finance",
     );
     await userEvent.type(within(form).getByRole("textbox", { name: "Reason" }), "Sentinel reason");
-    await userEvent.click(within(form).getByRole("button", { name: "Add requirement" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Add step" }));
     await waitFor(() =>
       expect(canvas.getByRole("heading", { level: 2, name: "Security review" })).toHaveFocus(),
     );
@@ -868,7 +878,7 @@ export const RouteCommandsFromThePalette: Story = {
       "Waive Budget review",
       "Reopen Budget review",
       "Remove Budget review",
-      "Add requirement",
+      "Add step",
     ]);
     await userEvent.keyboard("excuse");
     await waitFor(() => expect(options()[0]).toBe("Waive Budget review"));
@@ -1010,7 +1020,7 @@ const refused = (code: string, message: string) =>
   json(422, failure("refused", message, { refusal: { code, message } }));
 
 /**
- * The case's menu holds Add requirement, Migrate to the process's newer version, and Close case,
+ * The case's menu holds Add step, Migrate to the process's newer version, and Close case,
  * last below a separator in the destructive colour.
  */
 export const CaseActionsAll: Story = {
@@ -1018,21 +1028,11 @@ export const CaseActionsAll: Story = {
   globals: wide,
   args: { detail: caseLevel },
   parameters: { queries: [...meta.parameters.queries, onVersion2] },
-  decorators: [
-    (Story, { args }) => (
-      <>
-        <header className="flex h-12 items-center justify-end border-b px-3">
-          <CaseActions detail={args.detail} />
-        </header>
-        <Story />
-      </>
-    ),
-  ],
+  decorators: [withCaseActions],
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Case actions" }));
-    const items = await screen.findAllByRole("menuitem");
+    const items = await caseMenu(canvas, userEvent);
     await expect(items.map((i) => i.textContent)).toEqual([
-      "Add requirement",
+      "Add step",
       "Migrate to version 2",
       "Close case",
     ]);
@@ -1079,9 +1079,8 @@ export const CaseActionsOnCurrent: Story = {
   name: "Case actions on the current version",
   args: { detail: { ...caseLevel, process_version_number: 2 } },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Case actions" }));
-    const items = await screen.findAllByRole("menuitem");
-    await expect(items.map((i) => i.textContent)).toEqual(["Add requirement", "Close case"]);
+    const items = await caseMenu(canvas, userEvent);
+    await expect(items.map((i) => i.textContent)).toEqual(["Add step", "Close case"]);
   },
 };
 
@@ -1626,7 +1625,7 @@ export const DocumentBesideTheDecision: Story = {
     ).toBeVisible();
     await expect(shown(canvas, "Case 12")).toBeVisible();
     await expect(shown(canvas, "30,000.00 USD")).toBeVisible();
-    await expect(canvas.queryByRole("tab", { name: "Requirements" })).toBeNull();
+    await expect(canvas.queryByRole("tab", { name: "Steps" })).toBeNull();
     const approve = canvas.getByRole("button", { name: "Approve" });
     await expect(approve.getBoundingClientRect().bottom).toBeLessThan(800);
     await expect(canvas.queryByRole("button", { name: "Decide on Budget review" })).toBeNull();
@@ -1906,7 +1905,7 @@ export const CommentFromThePalette: Story = {
     await userEvent.keyboard("discuss");
     await userEvent.click(await screen.findByRole("option", { name: "Comment" }));
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Comment" })).toHaveFocus());
-    await expect(screen.getByRole("tab", { name: "Requirements" })).toHaveAttribute(
+    await expect(screen.getByRole("tab", { name: "Steps" })).toHaveAttribute(
       "aria-selected",
       "true",
     );

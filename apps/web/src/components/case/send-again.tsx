@@ -1,6 +1,6 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import { type ReactElement, useEffect, useId, useRef, useState } from "react";
+import { type ReactElement, useId, useState } from "react";
 import { TextField } from "@/components/fields";
 import { DialogForm, FormDialog, type Submittable } from "@/components/form-dialog";
 import { formatInstant } from "@/lib/format";
@@ -41,28 +41,6 @@ export function SendAgain({
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState(failed.address ?? "");
   const send = useWrite("send-notice-again", { invalidates: [keys.case(caseId)] });
-  // Reassign from inside the dialog waits for the dialog's own history entry to go before it
-  // navigates (`useBackCloses`: a layer is never closed and navigated away from in one tick).
-  const afterClose = useRef<(() => void) | null>(null);
-  useEffect(() => {
-    const run = afterClose.current;
-    if (open || !run) return;
-    afterClose.current = null;
-    let ran = false;
-    const go = () => {
-      if (ran) return;
-      ran = true;
-      window.removeEventListener("popstate", go);
-      run();
-    };
-    window.addEventListener("popstate", go);
-    // A dialog that pushed no entry (a phone's sheet is the same dialog) leaves nothing to pop.
-    const timer = window.setTimeout(go, 300);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("popstate", go);
-    };
-  }, [open]);
   const corrected =
     failed.address_correctable &&
     address.trim().toLowerCase() !== (failed.address ?? "").toLowerCase();
@@ -75,9 +53,9 @@ export function SendAgain({
         size="sm"
         touch
         onClick={() => {
-          if (!inDialog) return onReassign();
-          afterClose.current = onReassign;
-          setOpen(false);
+          // Reassign's navigation waits for the dialog's entry to go (lib/layer-history).
+          if (inDialog) setOpen(false);
+          onReassign();
         }}
       >
         Reassign

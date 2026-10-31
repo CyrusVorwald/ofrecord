@@ -1,14 +1,6 @@
 import type { LegalHold } from "@ofrecord/schemas";
 import { type HoldScopeProblem, holdScopeProblems } from "@ofrecord/schemas/hold-scope";
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
 import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { type ReactElement, useId, useRef, useState } from "react";
@@ -17,6 +9,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { Check, problemAt, TextareaField, TextField } from "@/components/fields";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { ReferencePicker } from "@/components/process/reference-picker";
 import { RadioChoice } from "@/components/radio-choice";
@@ -26,6 +19,7 @@ import type { Output } from "@/lib/api";
 import { useFocusOn } from "@/lib/focus";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import type { FinalFocus } from "@/lib/layer-focus";
 import {
   holdDays,
   holdKindLabels,
@@ -82,10 +76,9 @@ export function HoldsPage() {
     >
       <PlaceHoldDialog
         open={placing}
-        onOpenChange={(open) => {
-          setPlacing(open);
-          if (!open) placeButton.current?.focus();
-        }}
+        onOpenChange={setPlacing}
+        // Opened by the section's key too: focus goes to Place hold, or to the hold placed.
+        finalFocus={placeButton}
         onPlaced={(id) => {
           setPlacing(false);
           focusOn(rowId(id));
@@ -388,12 +381,13 @@ const meetingOption = (p: Project) => (m: Choices["meetings"][number]) => ({
 
 /**
  * Each Project's newest cases and meetings, grouped by Project, to choose what a hold covers, in
- * one read: two reads for every Project queued the dialog's own write behind them.
+ * one read while the dialog is open: two reads for every Project queued the dialog's own write
+ * behind them.
  */
-function useChoices() {
+function useChoices(open: boolean) {
   const projects = useSuspenseQuery(projectList).data.items;
   const several = projects.length > 1;
-  const choices = useQuery(holdChoices).data;
+  const choices = useQuery({ ...holdChoices, enabled: open }).data;
   const of = <T extends { project_id: string }>(rows: T[] | undefined, p: Project) =>
     (rows ?? []).filter((r) => r.project_id === p.id);
   return {
@@ -413,36 +407,35 @@ function PlaceHoldDialog({
   open,
   onOpenChange,
   onPlaced,
+  finalFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPlaced: (id: string) => void;
+  finalFocus: FinalFocus;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-svh overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Place hold</DialogTitle>
-          <DialogDescription>
-            Nothing the hold covers can be deleted until it is released. Private notes it covers are
-            read only when a records officer exports them.
-          </DialogDescription>
-        </DialogHeader>
-        {open && <PlaceHoldForm onPlaced={onPlaced} />}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Place hold"
+      description="Nothing the hold covers can be deleted until it is released. Private notes it covers are read only when a records officer exports them."
+      finalFocus={finalFocus}
+    >
+      <PlaceHoldForm open={open} onPlaced={onPlaced} />
+    </FormDialog>
   );
 }
 
-function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
+function PlaceHoldForm({ open, onPlaced }: { open: boolean; onPlaced: (id: string) => void }) {
   const id = useId();
   const offline = useOfflineReason();
-  const choices = useChoices();
+  const choices = useChoices(open);
   const caseOptions = choices.cases;
   const meetingOptions = choices.meetings;
   const [checked, setChecked] = useState<HoldScopeProblem[]>([]);
-  const people = useSuspenseQuery(memberList)
-    .data.items.map((m) => ({ value: m.actor_id, label: m.display_name }))
+  const people = (useQuery({ ...memberList, enabled: open }).data?.items ?? [])
+    .map((m) => ({ value: m.actor_id, label: m.display_name }))
     .sort((a, b) => a.label.localeCompare(b.label));
   const place = useWrite("place-legal-hold", { invalidates });
   const wholeConfirmed = useRef(false);
@@ -479,9 +472,17 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
         starts_on: value.starts_on || null,
         ends_on: value.ends_on || null,
       });
+      discard();
       onPlaced(placed.id);
     },
   });
+  // Placed or cancelled, the form starts afresh; Escape keeps what was typed.
+  const discard = () => {
+    form.reset();
+    setChecked([]);
+    setAskingWhole(false);
+    wholeConfirmed.current = false;
+  };
   const [askingWhole, setAskingWhole] = useState(false);
   const problem = (path: string) =>
     checked.find((p) => p.path === path)?.message ?? problemAt(place.error, path);
@@ -498,183 +499,170 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
   ];
   const unshown = place.error && !shown.some((p) => problem(p)) ? place.error : null;
   return (
-    <div className="flex flex-col gap-4">
-      <form
-        noValidate
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
+    <DialogForm
+      form={{ handleSubmit: form.handleSubmit, reset: discard }}
+      label="Place hold"
+      act="Place hold"
+      pending={place.isPending}
+      error={unshown}
+      actProps={{ "aria-describedby": offline }}
+    >
+      <form.Field name="name">
+        {(field) => (
+          <TextField
+            id={`${id}-name`}
+            label="Name"
+            aria-required
+            value={field.state.value}
+            onChange={(e) => field.handleChange(e.target.value)}
+            problem={problem("name")}
+          />
+        )}
+      </form.Field>
+      <form.Field name="kind">
+        {(field) => (
+          <fieldset className="flex flex-col gap-1 md:flex-row md:gap-4">
+            <legend className="mb-1 text-sm font-medium">For</legend>
+            {kinds.map((k) => (
+              <RadioChoice
+                key={k}
+                id={`${id}-${k}`}
+                name={`${id}-kind`}
+                label={k === "litigation" ? "Litigation or an audit" : "A records request"}
+                checked={field.state.value === k}
+                onChange={() => field.handleChange(k)}
+              />
+            ))}
+          </fieldset>
+        )}
+      </form.Field>
+      <form.Field name="reason">
+        {(field) => (
+          <TextareaField
+            id={`${id}-reason`}
+            label="Reason"
+            aria-required
+            rows={2}
+            value={field.state.value}
+            onChange={(e) => field.handleChange(e.target.value)}
+            problem={problem("reason")}
+          />
+        )}
+      </form.Field>
+      <form.Field name="whole_organization">
+        {(field) => (
+          <div className="flex flex-col gap-1">
+            <Check
+              id={`${id}-whole`}
+              label="The whole organization"
+              checked={field.state.value}
+              onChange={(on) => {
+                field.handleChange(on);
+                setAskingWhole(false);
+              }}
+            />
+            <FieldProblem id={`${id}-whole`} problem={problem("whole_organization")} />
+          </div>
+        )}
+      </form.Field>
+      <form.Subscribe selector={(s) => s.values.whole_organization}>
+        {(whole) =>
+          !whole && (
+            <>
+              <form.Field name="case_ids">
+                {(field) => (
+                  <ReferencePicker
+                    id={`${id}-cases`}
+                    label="Cases"
+                    options={caseOptions}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    problem={problem("case_ids")}
+                  />
+                )}
+              </form.Field>
+              <form.Field name="meeting_ids">
+                {(field) => (
+                  <ReferencePicker
+                    id={`${id}-meetings`}
+                    label="Meetings"
+                    options={meetingOptions}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    problem={problem("meeting_ids")}
+                  />
+                )}
+              </form.Field>
+              <form.Field name="custodian_actor_ids">
+                {(field) => (
+                  <ReferencePicker
+                    id={`${id}-people`}
+                    label="People"
+                    options={people}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    problem={problem("custodian_actor_ids")}
+                  />
+                )}
+              </form.Field>
+            </>
+          )
+        }
+      </form.Subscribe>
+      <form.Field name="search_terms">
+        {(field) => (
+          <TextField
+            id={`${id}-words`}
+            label="Words"
+            description="Hold what holds these words, written now or later, within what is chosen above or across the organization."
+            placeholder="zebra crossing -draft"
+            value={field.state.value}
+            onChange={(e) => field.handleChange(e.target.value)}
+            problem={problem("search_terms")}
+          />
+        )}
+      </form.Field>
+      <div className="flex flex-col gap-3 md:flex-row">
+        <form.Field name="starts_on">
+          {(field) => (
+            <TextField
+              id={`${id}-from`}
+              label="Material from"
+              type="date"
+              value={field.state.value}
+              onChange={(e) => field.handleChange(e.target.value)}
+              problem={problem("starts_on")}
+            />
+          )}
+        </form.Field>
+        <form.Field name="ends_on">
+          {(field) => (
+            <TextField
+              id={`${id}-to`}
+              label="Material until"
+              type="date"
+              value={field.state.value}
+              onChange={(e) => field.handleChange(e.target.value)}
+              problem={problem("ends_on")}
+            />
+          )}
+        </form.Field>
+      </div>
+      {/* Over the Place hold dialog: Escape closes this question alone. */}
+      <ConfirmDialog
+        open={askingWhole}
+        title="Hold everything in the organization?"
+        text="This holds every case, meeting, transcript, page, and linked item, and every person's private notes and what they have typed but not sent."
+        action="Hold everything"
+        pending={place.isPending}
+        error={place.error}
+        describedBy={offline}
+        onConfirm={() => {
+          wholeConfirmed.current = true;
           void form.handleSubmit().catch(() => {});
         }}
-      >
-        <form.Field name="name">
-          {(field) => (
-            <TextField
-              id={`${id}-name`}
-              label="Name"
-              aria-required
-              autoFocus
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-              problem={problem("name")}
-            />
-          )}
-        </form.Field>
-        <form.Field name="kind">
-          {(field) => (
-            <fieldset className="flex flex-col gap-1 md:flex-row md:gap-4">
-              <legend className="mb-1 text-sm font-medium">For</legend>
-              {kinds.map((k) => (
-                <RadioChoice
-                  key={k}
-                  id={`${id}-${k}`}
-                  name={`${id}-kind`}
-                  label={k === "litigation" ? "Litigation or an audit" : "A records request"}
-                  checked={field.state.value === k}
-                  onChange={() => field.handleChange(k)}
-                />
-              ))}
-            </fieldset>
-          )}
-        </form.Field>
-        <form.Field name="reason">
-          {(field) => (
-            <TextareaField
-              id={`${id}-reason`}
-              label="Reason"
-              aria-required
-              rows={2}
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-              problem={problem("reason")}
-            />
-          )}
-        </form.Field>
-        <form.Field name="whole_organization">
-          {(field) => (
-            <div className="flex flex-col gap-1">
-              <Check
-                id={`${id}-whole`}
-                label="The whole organization"
-                checked={field.state.value}
-                onChange={(on) => {
-                  field.handleChange(on);
-                  setAskingWhole(false);
-                }}
-              />
-              <FieldProblem id={`${id}-whole`} problem={problem("whole_organization")} />
-            </div>
-          )}
-        </form.Field>
-        <form.Subscribe selector={(s) => s.values.whole_organization}>
-          {(whole) =>
-            !whole && (
-              <>
-                <form.Field name="case_ids">
-                  {(field) => (
-                    <ReferencePicker
-                      id={`${id}-cases`}
-                      label="Cases"
-                      options={caseOptions}
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      problem={problem("case_ids")}
-                    />
-                  )}
-                </form.Field>
-                <form.Field name="meeting_ids">
-                  {(field) => (
-                    <ReferencePicker
-                      id={`${id}-meetings`}
-                      label="Meetings"
-                      options={meetingOptions}
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      problem={problem("meeting_ids")}
-                    />
-                  )}
-                </form.Field>
-                <form.Field name="custodian_actor_ids">
-                  {(field) => (
-                    <ReferencePicker
-                      id={`${id}-people`}
-                      label="People"
-                      options={people}
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      problem={problem("custodian_actor_ids")}
-                    />
-                  )}
-                </form.Field>
-              </>
-            )
-          }
-        </form.Subscribe>
-        <form.Field name="search_terms">
-          {(field) => (
-            <TextField
-              id={`${id}-words`}
-              label="Words"
-              description="Hold what holds these words, written now or later, within what is chosen above or across the organization."
-              placeholder="zebra crossing -draft"
-              value={field.state.value}
-              onChange={(e) => field.handleChange(e.target.value)}
-              problem={problem("search_terms")}
-            />
-          )}
-        </form.Field>
-        <div className="flex flex-col gap-3 md:flex-row">
-          <form.Field name="starts_on">
-            {(field) => (
-              <TextField
-                id={`${id}-from`}
-                label="Material from"
-                type="date"
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.target.value)}
-                problem={problem("starts_on")}
-              />
-            )}
-          </form.Field>
-          <form.Field name="ends_on">
-            {(field) => (
-              <TextField
-                id={`${id}-to`}
-                label="Material until"
-                type="date"
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.target.value)}
-                problem={problem("ends_on")}
-              />
-            )}
-          </form.Field>
-        </div>
-        {unshown && <ErrorMessage error={unshown} />}
-        {/* Over the Place hold dialog: Escape closes this question alone. */}
-        <ConfirmDialog
-          open={askingWhole}
-          title="Hold everything in the organization?"
-          text="This holds every case, meeting, transcript, page, and linked item, and every person's private notes and unsent words."
-          action="Hold everything"
-          pending={place.isPending}
-          error={place.error}
-          describedBy={offline}
-          onConfirm={() => {
-            wholeConfirmed.current = true;
-            void form.handleSubmit().catch(() => {});
-          }}
-          onCancel={() => setAskingWhole(false)}
-        />
-        <DialogFooter>
-          <form.Subscribe selector={(s) => s.isSubmitting}>
-            {(submitting) => (
-              <CommandButton type="submit" touch pending={submitting} aria-describedby={offline}>
-                Place hold
-              </CommandButton>
-            )}
-          </form.Subscribe>
-        </DialogFooter>
-      </form>
-    </div>
+        onCancel={() => setAskingWhole(false)}
+      />
+    </DialogForm>
   );
 }

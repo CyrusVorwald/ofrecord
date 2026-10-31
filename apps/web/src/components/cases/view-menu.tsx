@@ -2,14 +2,7 @@ import type { ViewReach, ViewRow } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { useForm } from "@tanstack/react-form";
@@ -19,7 +12,7 @@ import { EllipsisIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import type { LeadItem } from "@/components/list-menu";
+import { type LeadItem, LeadMenuSection, leadSections } from "@/components/list-menu";
 import { everyoneIn, ViewName } from "@/components/save-as-new-view";
 import { inGroup, useActions } from "@/lib/actions";
 import { openView, searchOf } from "@/lib/case-list";
@@ -163,6 +156,7 @@ function viewItems(view: ViewRow, acts: ItemActs): ViewItem[] {
       label: "Copy link",
       palette: "Copy link to view",
       keywords: ["view", "share", "url"],
+      inGesture: true,
       run: acts.copy,
     },
     ...(mayChange && view.may_share ? visibilityItems(view, acts) : []),
@@ -293,99 +287,11 @@ export function ViewMenu({ menu, unsent }: { menu: ViewMenuOf; unsent: object })
         // Rename and the questions open a layer of their own, which keeps focus.
         finalFocus={() => !menu.opening.current}
       >
-        {sectionsOf(items).map((section, i) => (
-          <MenuSection key={section.group ?? `acts-${i}`} section={section} first={i === 0} />
+        {leadSections(items).map((section, i) => (
+          <LeadMenuSection key={section.group ?? `acts-${i}`} section={section} first={i === 0} />
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-/** Items in runs: the acts alone, and each group's choices under its label. */
-function sectionsOf(items: ViewItem[]) {
-  const sections: { group?: string | undefined; items: ViewItem[] }[] = [];
-  for (const item of items) {
-    const last = sections.at(-1);
-    if (last && last.group === item.group && !item.destructive && !last.items[0]?.destructive)
-      last.items.push(item);
-    else sections.push({ group: item.group, items: [item] });
-  }
-  return sections;
-}
-
-function MenuSection({
-  section,
-  first,
-}: {
-  section: ReturnType<typeof sectionsOf>[number];
-  first: boolean;
-}) {
-  const press = (item: ViewItem) => () => item.run();
-  const body = section.items.map((item) => {
-    const note = item.disabledReason ?? item.detail;
-    // The note describes the item, so its name stays its label.
-    const words = (
-      <span className="flex flex-col">
-        <span>{item.label}</span>
-        {note && (
-          <span aria-hidden className="text-xs text-muted-foreground">
-            {note}
-          </span>
-        )}
-      </span>
-    );
-    if (item.radio)
-      return (
-        <DropdownMenuRadioItem
-          key={item.id}
-          aria-description={note}
-          value={item.id}
-          disabled={item.disabledReason !== undefined}
-          // A choice that asks first closes the menu for its question; sharing keeps it open.
-          closeOnClick={item.opens === true}
-        >
-          {words}
-        </DropdownMenuRadioItem>
-      );
-    if (item.checked !== undefined)
-      return (
-        <DropdownMenuCheckboxItem
-          key={item.id}
-          checked={item.checked}
-          onCheckedChange={press(item)}
-        >
-          {words}
-        </DropdownMenuCheckboxItem>
-      );
-    return (
-      <DropdownMenuItem
-        key={item.id}
-        aria-description={note}
-        variant={item.destructive ? "destructive" : "default"}
-        onClick={press(item)}
-      >
-        {words}
-      </DropdownMenuItem>
-    );
-  });
-  const radios = section.items.filter((i) => i.radio);
-  return (
-    <>
-      {!first && <DropdownMenuSeparator />}
-      <DropdownMenuGroup>
-        {section.group && <DropdownMenuLabel>{section.group}</DropdownMenuLabel>}
-        {radios.length ? (
-          <DropdownMenuRadioGroup
-            value={radios.find((i) => i.checked)?.id ?? ""}
-            onValueChange={(id: string) => radios.find((i) => i.id === id)?.run()}
-          >
-            {body}
-          </DropdownMenuRadioGroup>
-        ) : (
-          body
-        )}
-      </DropdownMenuGroup>
-    </>
   );
 }
 

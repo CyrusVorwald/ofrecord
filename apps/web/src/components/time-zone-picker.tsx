@@ -60,6 +60,7 @@ export function TimeZonePicker({
       >
         <ComboboxInput
           id={id}
+          label={label}
           disabled={disabled}
           // The field opens the list on a press; a second, unnamed control beside it would not help.
           showTrigger={false}

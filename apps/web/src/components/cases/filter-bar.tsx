@@ -24,10 +24,8 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from "@ofrecord/ui/components/combobox";
-import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
-import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ChartColumnIcon, ListFilterIcon, XIcon } from "lucide-react";
 import {
   type ReactNode,
@@ -38,7 +36,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { afterLayerCloses, useBackCloses } from "@/components/form-dialog";
+import { AnchoredLayer } from "@/components/anchored-form";
 import { AdvancedFilter } from "@/components/query/advanced-filter";
 import { ConditionChips } from "@/components/query/condition-chips";
 import {
@@ -186,13 +184,24 @@ export function FilterBar({
   const [advanced, setAdvanced] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
   const valueFocus = useValueFocus();
-  // On a phone the value's editor takes a history entry, so Back closes it (CT-7, re-check R2-N4).
-  useBackCloses(useIsMobile() && editing !== null, () => setEditing(null));
-  // Read once the person reaches for Filter, before the menu opens (review N9): the roles and the
-  // parties alike, so neither lands in the list under the reader's typing (RL-9).
-  const [reaching, setReaching] = useState(false);
-  const parties = useParties(projectId, reaching || choosing || advanced, search.party_record_id);
-  const roles = useAskedRoles(projectId, search, reaching || choosing, search.waiting_on_role);
+  // Fetched once the person reaches for Filter, before the menu opens, and read while it is open
+  // (review N9): the roles and the parties alike, so neither lands in the list under the reader's
+  // typing (RL-9); reaching sets no state, so nothing on the page changes under the pointer (ST-1).
+  const { parties, prefetchParties } = useParties(
+    projectId,
+    choosing || advanced,
+    search.party_record_id,
+  );
+  const { roles, prefetchRoles } = useAskedRoles(
+    projectId,
+    search,
+    choosing,
+    search.waiting_on_role,
+  );
+  const reach = () => {
+    prefetchRoles();
+    prefetchParties();
+  };
   const when = useQueryWhen();
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows, actors);
   const { strip, hiddenChips, measureStrip } = useChipStrip();
@@ -427,8 +436,8 @@ export function FilterBar({
       kind: "focus",
       opens: true,
       run: () => {
-        // The roles are read from the key's press, as from a hover or focus (review R2-7).
-        setReaching(true);
+        // The roles are fetched from the key's press, as from a hover or focus (review R2-7).
+        prefetchRoles();
         document.getElementById("filter")?.click();
       },
     },
@@ -481,11 +490,7 @@ export function FilterBar({
             if (o) pick(o);
           }}
           itemToStringLabel={(o: Option) => o.label}
-          onOpenChange={(open) => {
-            setChoosing(open);
-            // Read again on the next reach, not on every change of the list meanwhile (R2-7).
-            if (!open) setReaching(false);
-          }}
+          onOpenChange={setChoosing}
           autoHighlight
         >
           <ComboboxTrigger
@@ -498,9 +503,9 @@ export function FilterBar({
                 size="sm"
                 touch
                 className="text-muted-foreground"
-                onPointerEnter={() => setReaching(true)}
-                onPointerDown={() => setReaching(true)}
-                onFocus={() => setReaching(true)}
+                onPointerEnter={reach}
+                onPointerDown={reach}
+                onFocus={reach}
               />
             }
           >
@@ -536,30 +541,32 @@ export function FilterBar({
             </ComboboxList>
           </ComboboxContent>
         </Combobox>
-        {/* An Attribute's condition, edited beside the Filter control that offered it. */}
-        <Popover open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-          <PopoverContent
-            initialFocus={valueFocus.initialFocus}
-            anchor={filterButton}
-            align="start"
-            aria-label="Filter"
-            className="w-auto"
-          >
-            {editing && (
-              <ConditionEditor
-                formRef={valueFocus.form}
-                field={editing}
-                onApply={(condition) => {
-                  setEditing(null);
-                  // The filter moves the address once the editor's entry is gone (R2-N4).
-                  afterLayerCloses(() => add(condition));
-                }}
-                onCancel={() => setEditing(null)}
-                counts={(value: string) => countOf(editing.key, value)}
-              />
-            )}
-          </PopoverContent>
-        </Popover>
+        {/* An Attribute's condition, edited beside the Filter control that offered it; on a phone
+            a sheet with its history entry, which Back closes (CT-7). */}
+        <AnchoredLayer
+          open={editing !== null}
+          onOpenChange={(open) => !open && setEditing(null)}
+          anchor={filterButton}
+          title={editing ? `Filter by ${editing.name}` : "Filter"}
+          titleHidden
+          initialFocus={valueFocus.initialFocus}
+          className="w-auto"
+        >
+          {editing && (
+            <ConditionEditor
+              formRef={valueFocus.form}
+              field={editing}
+              onApply={(condition) => {
+                // Closed and applied at once: the layer's history waits the filter's address out
+                // until the editor's entry is gone (R2-N4).
+                setEditing(null);
+                add(condition);
+              }}
+              onCancel={() => setEditing(null)}
+              counts={(value: string) => countOf(editing.key, value)}
+            />
+          )}
+        </AnchoredLayer>
       </div>
       {search.drill && (
         // A bar of Insights pressed (RL-11), pinned before the row at its full width, so its
@@ -591,25 +598,7 @@ export function FilterBar({
       >
         {chips}
       </div>
-      {hiddenChips > 0 && (
-        <Popover>
-          <PopoverTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="sm"
-                className="shrink-0 text-muted-foreground tabular-nums max-md:hidden"
-                aria-label={`${hiddenChips} more ${hiddenChips === 1 ? "filter" : "filters"}`}
-              />
-            }
-          >
-            +{hiddenChips}
-          </PopoverTrigger>
-          <PopoverContent align="end" aria-label="Filters" className="w-auto max-w-96">
-            <div className="flex flex-col items-start gap-1">{chips}</div>
-          </PopoverContent>
-        </Popover>
-      )}
+      {hiddenChips > 0 && <MoreChips count={hiddenChips}>{chips}</MoreChips>}
       {changed && (
         // Outside the row, so it shows however many chips the row holds (review R3-3).
         <Button
@@ -632,6 +621,33 @@ export function FilterBar({
       <DisplayMenu {...display} open={showing} onOpenChange={setShowing} onPhone />
       {menu}
     </div>
+  );
+}
+
+/** "+N", the chips out of the row's view, all of them in a list beside it (R2-2, R3-3). */
+function MoreChips({ count, children }: { count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <AnchoredLayer
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="shrink-0 text-muted-foreground tabular-nums max-md:hidden"
+          aria-label={`${count} more ${count === 1 ? "filter" : "filters"}`}
+        >
+          +{count}
+        </Button>
+      }
+      title="Filters"
+      titleHidden
+      align="end"
+      className="w-auto max-w-96"
+    >
+      <div className="flex flex-col items-start gap-1">{children}</div>
+    </AnchoredLayer>
   );
 }
 
@@ -723,13 +739,16 @@ function useAskedRoles(
     { ...others, limit: 1 },
     { ...listDefaults, group: "waiting_on" },
   );
-  const totals = useQuery({
+  const read = {
     queryKey: keys.waitingOnRoles(input as Record<string, unknown>),
-    queryFn: ({ signal }) => apiFetch("list-cases", input, { signal }),
-    enabled,
+    queryFn: ({ signal }: { signal: AbortSignal }) => apiFetch("list-cases", input, { signal }),
+    // Fetched again on the next reach once a minute old, not on every change of the list (R2-7).
     staleTime: 60_000,
-  }).data?.group_totals;
-  return useMemo(() => {
+  };
+  const client = useQueryClient();
+  const prefetchRoles = () => void client.prefetchQuery(read);
+  const totals = useQuery({ ...read, enabled }).data?.group_totals;
+  const roles = useMemo(() => {
     const named = new Set<string>();
     for (const g of totals ?? []) {
       const role = roleOfValue(g.key);
@@ -738,6 +757,7 @@ function useAskedRoles(
     if (chosen) named.add(chosen);
     return [...named].sort((a, b) => a.localeCompare(b));
   }, [totals, chosen]);
+  return { roles, prefetchRoles };
 }
 
 /**
@@ -817,15 +837,22 @@ const partyOption = (r: { id: string; title: string | null }): Option => ({
  * or the phone's sheet is open, not on every visit; until then the one chosen, which names its chip.
  */
 function useParties(projectId: string, choosing: boolean, chosen: string | undefined) {
-  const party = useQuery({ ...objectList(projectId), enabled: choosing }).data?.items.find(
-    (o) => o.is_builtin && o.slug === "party",
-  );
+  const client = useQueryClient();
+  const isParty = (o: { is_builtin: boolean; slug: string }) => o.is_builtin && o.slug === "party";
+  const party = useQuery({ ...objectList(projectId), enabled: choosing }).data?.items.find(isParty);
   const all = useQuery({
     ...records.listOptions({ object_id: party?.id ?? "", limit: 200 }),
     enabled: choosing && party !== undefined,
   }).data?.items;
   const one = useQuery({ ...recordOptions(chosen ?? ""), enabled: chosen !== undefined && !all });
-  return all ?? one.data?.items;
+  /** Warms the parties' read as the reader reaches for Filter, drawing nothing (RL-9, ST-1). */
+  const prefetchParties = () =>
+    void client.fetchQuery(objectList(projectId)).then((objects) => {
+      const found = objects.items.find(isParty);
+      if (found)
+        return client.prefetchQuery(records.listOptions({ object_id: found.id, limit: 200 }));
+    }, () => {});
+  return { parties: all ?? one.data?.items, prefetchParties };
 }
 
 /** Puts focus on the Filter control, where a cleared filter leaves the reader. */

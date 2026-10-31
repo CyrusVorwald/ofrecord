@@ -1,14 +1,5 @@
 import type { ReferenceAttrs, ReferenceTargetKind } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
-import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +7,8 @@ import { Extension, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { useLayoutEffect, useRef, useState } from "react";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
+import { CaretPopover } from "@/components/layers";
 import { citationKinds } from "@/lib/citations";
 import { type ReferenceTarget, referenceTargets, referenceTargetText } from "@/lib/pages";
 
@@ -60,7 +53,8 @@ function useTargets(at: OnCase, query: string | null) {
 /**
  * Choosing what to quote (docs/client-architecture.md, Pages and references): the target's text is
  * shown, the writer selects a passage, and the quote is that passage exactly, never typed. Citing
- * the whole target quotes nothing.
+ * the whole target quotes nothing. A `FormDialog` whose act is Quote passage, with Cite whole
+ * beside Cancel.
  */
 export function QuoteDialog({
   at,
@@ -73,9 +67,44 @@ export function QuoteDialog({
   onCite: (attrs: ReferenceAttrs) => void;
   onClose: () => void;
 }) {
+  // The last target asked for stays shown while it closes.
+  const [shown, setShown] = useState(target);
+  if (target !== null && target !== shown) setShown(target);
+  return (
+    <FormDialog
+      open={target !== null}
+      onOpenChange={(open) => !open && onClose()}
+      size="lg"
+      title={shown?.label ?? ""}
+      description="Select the passage to quote, or cite it whole."
+    >
+      {shown && (
+        <Quoting
+          key={`${shown.target_kind}:${shown.target_id}:${shown.target_block_id ?? ""}`}
+          at={at}
+          target={shown}
+          open={target !== null}
+          onCite={onCite}
+        />
+      )}
+    </FormDialog>
+  );
+}
+
+function Quoting({
+  at,
+  target,
+  open,
+  onCite,
+}: {
+  at: OnCase;
+  target: ReferenceTarget;
+  open: boolean;
+  onCite: (attrs: ReferenceAttrs) => void;
+}) {
   const read = useQuery({
-    ...referenceTargetText(at, target?.target_kind ?? "policy_version", target?.target_id ?? ""),
-    enabled: target !== null,
+    ...referenceTargetText(at, target.target_kind, target.target_id),
+    enabled: open,
   });
   const [span, setSpan] = useState<{ start: number; end: number } | null>(null);
   const text = read.data?.text ?? "";
@@ -86,47 +115,36 @@ export function QuoteDialog({
         ? { start: field.selectionStart, end: field.selectionEnd }
         : null,
     );
+  const quote = () => {
+    if (span) onCite(referenceTo(target, { ...span, quote: text.slice(span.start, span.end) }));
+  };
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{target?.label}</DialogTitle>
-          <DialogDescription>Select the passage to quote, or cite it whole.</DialogDescription>
-        </DialogHeader>
-        <textarea
-          readOnly
-          aria-label={`Text of ${target?.label ?? "the source"}`}
-          value={read.isPending ? "Reading…" : text}
-          onSelect={(event) => pick(event.currentTarget)}
-          onKeyUp={(event) => pick(event.currentTarget)}
-          onMouseUp={(event) => pick(event.currentTarget)}
-          rows={12}
-          className="w-full resize-none rounded-md border bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        />
-        <p aria-live="polite" className="text-sm text-muted-foreground">
-          {span ? `Quoting ${span.end - span.start} characters.` : "Nothing selected."}
-        </p>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => target && onCite(referenceTo(target))}
-            disabled={target === null}
-          >
-            Cite whole
-          </Button>
-          <Button
-            onClick={() =>
-              target &&
-              span &&
-              onCite(referenceTo(target, { ...span, quote: text.slice(span.start, span.end) }))
-            }
-            disabled={span === null}
-          >
-            Quote passage
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DialogForm
+      form={{ handleSubmit: quote, reset: () => setSpan(null) }}
+      label={`Quote ${target.label}`}
+      act="Quote passage"
+      pending={false}
+      actProps={{ disabled: span === null }}
+      secondary={
+        <Button type="button" variant="outline" touch onClick={() => onCite(referenceTo(target))}>
+          Cite whole
+        </Button>
+      }
+    >
+      <textarea
+        readOnly
+        aria-label={`Text of ${target.label}`}
+        value={read.isPending ? "Reading…" : text}
+        onSelect={(event) => pick(event.currentTarget)}
+        onKeyUp={(event) => pick(event.currentTarget)}
+        onMouseUp={(event) => pick(event.currentTarget)}
+        rows={12}
+        className="w-full resize-none rounded-md border bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      />
+      <p aria-live="polite" className="text-sm text-muted-foreground">
+        {span ? `Quoting ${span.end - span.start} characters.` : "Nothing selected."}
+      </p>
+    </DialogForm>
   );
 }
 
@@ -225,60 +243,57 @@ export function CitePopover({
   const flat = groups.flatMap((g) => g.items);
   citing.shown.current = flat;
   return (
-    <Popover open={picking !== null} modal={false}>
-      <PopoverContent
-        anchor={{ getBoundingClientRect: () => picking?.rect() ?? new DOMRect() }}
-        side={phone ? "top" : "bottom"}
-        align="start"
-        initialFocus={false}
-        finalFocus={false}
-        aria-label="Cite"
-        className="w-80 gap-0 p-1"
-      >
-        {flat.length > 0 ? (
-          <div id={listId} role="listbox" aria-label="What you can cite">
-            {groups.map((group) => (
-              // biome-ignore lint/a11y/useSemanticElements: a listbox's options are grouped by role, as the ARIA listbox pattern groups them; a fieldset groups form controls.
-              <div key={group.kind} role="group" aria-label={citationKinds[group.kind].many}>
-                <p className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
-                  {citationKinds[group.kind].many}
-                </p>
-                {group.items.map((target) => {
-                  const i = flat.indexOf(target);
-                  return (
-                    <div
-                      key={`${target.target_kind}:${target.target_id}:${target.target_block_id ?? ""}`}
-                      id={`${listId}-${i}`}
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={i === active}
-                      onPointerDown={(event) => {
-                        event.preventDefault();
-                        if (picking) citing.choose(target, picking.range);
-                      }}
-                      className={cn(
-                        "flex min-h-8 cursor-default flex-col justify-center rounded-md px-2 py-1 text-sm max-md:min-h-11",
-                        "aria-selected:bg-accent aria-selected:text-accent-foreground",
-                      )}
-                    >
-                      <span className="truncate">{target.label}</span>
-                      {target.detail && (
-                        <span className="truncate text-xs text-muted-foreground">
-                          {target.detail}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="px-2 py-1.5 text-sm text-muted-foreground">
-            {targets ? "Nothing you can read matches." : "Reading…"}
-          </p>
-        )}
-      </PopoverContent>
-    </Popover>
+    <CaretPopover
+      open={picking !== null}
+      anchor={{ getBoundingClientRect: () => picking?.rect() ?? new DOMRect() }}
+      side={phone ? "top" : "bottom"}
+      align="start"
+      aria-label="Cite"
+      className="w-80 gap-0 p-1"
+    >
+      {flat.length > 0 ? (
+        <div id={listId} role="listbox" aria-label="What you can cite">
+          {groups.map((group) => (
+            // biome-ignore lint/a11y/useSemanticElements: a listbox's options are grouped by role, as the ARIA listbox pattern groups them; a fieldset groups form controls.
+            <div key={group.kind} role="group" aria-label={citationKinds[group.kind].many}>
+              <p className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
+                {citationKinds[group.kind].many}
+              </p>
+              {group.items.map((target) => {
+                const i = flat.indexOf(target);
+                return (
+                  <div
+                    key={`${target.target_kind}:${target.target_id}:${target.target_block_id ?? ""}`}
+                    id={`${listId}-${i}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={i === active}
+                    onPointerDown={(event) => {
+                      event.preventDefault();
+                      if (picking) citing.choose(target, picking.range);
+                    }}
+                    className={cn(
+                      "flex min-h-8 cursor-default flex-col justify-center rounded-md px-2 py-1 text-sm max-md:min-h-11",
+                      "aria-selected:bg-accent aria-selected:text-accent-foreground",
+                    )}
+                  >
+                    <span className="truncate">{target.label}</span>
+                    {target.detail && (
+                      <span className="truncate text-xs text-muted-foreground">
+                        {target.detail}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="px-2 py-1.5 text-sm text-muted-foreground">
+          {targets ? "Nothing you can read matches." : "Reading…"}
+        </p>
+      )}
+    </CaretPopover>
   );
 }

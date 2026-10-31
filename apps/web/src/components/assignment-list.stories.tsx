@@ -313,7 +313,10 @@ export const Offline: Story = {
       "aria-disabled",
       "true",
     );
-    await expect(screen.getAllByText(sentence)).toHaveLength(1);
+    // Once, where it applies: a closed dialog kept on the page holds its own line hidden.
+    await expect(screen.getAllByText(sentence).filter((el) => el.checkVisibility())).toHaveLength(
+      1,
+    );
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     for (const link of canvas.getAllByRole("link")) {

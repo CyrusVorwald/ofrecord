@@ -8,11 +8,14 @@ import {
   AlertDialogTrigger,
 } from "@ofrecord/ui/components/alert-dialog";
 import { Button } from "@ofrecord/ui/components/button";
+import { useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt, TextField } from "@/components/fields";
-import { type FinalFocus, finalFocusOf, onSubmitKey } from "@/components/form-dialog";
+import { onSubmitKey } from "@/components/form-dialog";
+import { type FinalFocus, useReturnFocus } from "@/lib/layer-focus";
 import { useStrayGuard } from "@/lib/stray-press";
 
 /**
@@ -23,8 +26,9 @@ import { useStrayGuard } from "@/lib/stray-press";
  * `errorAction`, shows inside it, and it stays open until the write is done or cancelled; while the
  * act is out, Escape and Cancel wait for its answer. A stray click from the press that opened it is
  * dropped (`useStrayGuard`). Escape
- * cancels; focus returns to the control that opened it, or to `finalFocus`. A bottom sheet below
- * 768 px. It replaces confirming in place.
+ * cancels; focus returns to the control that opened it (a menu's control, for one a menu's item
+ * opened), or to `finalFocus`. A bottom sheet below 768 px, with a history entry, so Back cancels
+ * it. It replaces confirming in place.
  */
 export function ConfirmDialog({
   open,
@@ -45,6 +49,8 @@ export function ConfirmDialog({
   finalFocus,
   trigger,
   onOpen,
+  cancelLabel = "Cancel",
+  children,
 }: {
   open: boolean;
   /** The control that asks for the act, a button, which says it is open; absent from a menu. */
@@ -74,6 +80,10 @@ export function ConfirmDialog({
   /** The server requires the reason, which the field says before anything is sent. */
   reasonRequired?: boolean;
   finalFocus?: FinalFocus | undefined;
+  /** Cancel's own words where the act's opposite says more, as Don't capture beside Capture. */
+  cancelLabel?: string;
+  /** What the consequence lists below its sentence, such as the findings that asked first. */
+  children?: ReactNode;
 }) {
   const id = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -96,10 +106,19 @@ export function ConfirmDialog({
   const cancelUnlessSending = () => {
     if (!pending) onCancel();
   };
+  // On a phone its sheet has a history entry, so Back cancels it as Escape does (CT-7, review S1).
+  const phone = useIsMobile();
+  useLayerEntry(open && phone, cancelUnlessSending);
+  const back = useReturnFocus(open, finalFocus);
   return (
     <AlertDialog open={open} onOpenChange={(next) => (next ? onOpen?.() : cancelUnlessSending())}>
       {trigger && <AlertDialogTrigger render={trigger} />}
-      <AlertDialogContent initialFocus={cancel} finalFocus={finalFocusOf(finalFocus)} {...stray}>
+      <AlertDialogContent
+        initialFocus={cancel}
+        ref={back.popup}
+        finalFocus={back.finalFocus}
+        {...stray}
+      >
         <form
           ref={form}
           noValidate
@@ -118,6 +137,7 @@ export function ConfirmDialog({
             <AlertDialogTitle>{title ?? `${action}?`}</AlertDialogTitle>
             <AlertDialogDescription className="text-pretty">{text}</AlertDialogDescription>
           </AlertDialogHeader>
+          {children}
           {reason && (
             <TextField
               id={`${id}-reason`}
@@ -138,7 +158,7 @@ export function ConfirmDialog({
               disabled={pending}
               onClick={cancelUnlessSending}
             >
-              Cancel
+              {cancelLabel}
             </Button>
             <CommandButton
               type="submit"

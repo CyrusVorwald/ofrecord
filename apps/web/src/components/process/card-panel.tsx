@@ -1,19 +1,4 @@
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@ofrecord/ui/components/sheet";
-import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -25,8 +10,8 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { useBackCloses } from "@/components/form-dialog";
-import { type Action, bind, useActions } from "@/lib/actions";
+import { SidePanel } from "@/components/layers";
+import { type Action, bind, singleKeysOn, useActions } from "@/lib/actions";
 import { layerClosed, layerClosing } from "@/lib/toasts";
 import { HeldLines } from "./held-lines";
 
@@ -122,8 +107,6 @@ export function CardPanel({
   /** The open card's first field, which takes focus as a sheet opens. */
   initialFocus: () => HTMLElement | null;
 }) {
-  const phone = useIsMobile();
-  useBackCloses(open && !wide, onClose);
   // A toast said by a press that closes the sheet (Remove) waits until it has gone (NT-1).
   // Counted once, and given back when the close completes or the panel goes first, so no toast
   // waits on a close that never ends (re-check R2-N3).
@@ -170,7 +153,6 @@ export function CardPanel({
     touch: true,
     "aria-label": `Close ${title}`,
   } as const;
-  const close = <Button {...closeProps} />;
   const head = (heading: ReactNode, closer: ReactElement) => (
     <>
       <div className="min-w-0 flex-1">{heading}</div>
@@ -192,22 +174,15 @@ export function CardPanel({
     </div>
   );
   // A sheet and the phone's screen are dialogs, where the page's keys stop, so J and K are heard
-  // here, outside a field.
+  // here, outside a field, and only while single-letter keys are on (KB-7, review S4).
   const stepKeys = (event: KeyboardEvent<HTMLElement>) => {
+    if (!singleKeysOn()) return;
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.target instanceof Element && event.target.closest(TYPING)) return;
     const go = event.key === "j" ? next : event.key === "k" ? previous : undefined;
     if (!go) return;
     event.preventDefault();
     go();
-  };
-  const focus = {
-    onKeyDown: stepKeys,
-    // What the specs find the panel by, as an overlay, a sheet, or a phone's screen.
-    "data-card-panel": "",
-    initialFocus: () => initialFocus() ?? true,
-    // The editor puts focus back on the card's row as it closes.
-    finalFocus: false as const,
   };
   // A card nested in the open one (a step's check) takes its own Escape first.
   const change = (shown: boolean, details: { event?: Event | undefined }) => {
@@ -239,58 +214,41 @@ export function CardPanel({
         {body}
       </section>
     ) : null;
-  if (phone)
-    return (
-      <Dialog open={open} onOpenChange={change}>
-        <DialogContent
-          fullOnPhone
-          showCloseButton={false}
-          className="flex flex-col gap-0 overflow-hidden p-0"
-          {...focus}
-        >
-          <DialogHeader className="shrink-0 flex-row items-center gap-1 border-b p-4">
-            {head(
-              <DialogTitle id={TITLE} tabIndex={-1} className="truncate outline-none">
-                {title}
-              </DialogTitle>,
-              <DialogClose render={close}>
-                <XIcon aria-hidden />
-              </DialogClose>,
-            )}
-          </DialogHeader>
-          {body}
-        </DialogContent>
-      </Dialog>
-    );
+  // Narrower a sheet from the right over a light scrim; on a phone the whole visible screen above
+  // the keyboard, as a form's sheet is. Either has its own history entry, so Back closes it.
   return (
-    <Sheet
+    <SidePanel
       open={open}
       onOpenChange={change}
       onOpenChangeComplete={(opened) => {
         if (!opened) closed();
       }}
+      side="right"
+      fullOnPhone
+      title={title}
+      titleProps={{ id: TITLE, tabIndex: -1, className: "min-w-0 flex-1 truncate outline-none" }}
+      headerEnd={
+        <>
+          <StepButtons steps={stepped} />
+          <Button {...closeProps} onClick={onClose}>
+            <XIcon aria-hidden />
+          </Button>
+        </>
+      }
+      showCloseButton={false}
+      // A light scrim, unblurred, so the stack under it stays legible (Linear's narrow layouts).
+      overlayClassName="bg-overlay/50 supports-backdrop-filter:backdrop-blur-none"
+      className="w-full gap-0 overflow-hidden data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+      headerClassName="shrink-0 border-b"
+      onKeyDown={stepKeys}
+      // What the specs find the panel by, as an overlay, a sheet, or a phone's screen.
+      data-card-panel=""
+      initialFocus={initialFocus}
+      // The editor puts focus back on the card's row as it closes.
+      finalFocus={() => false}
     >
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        // A light scrim, unblurred, so the stack under it stays legible (Linear's narrow layouts).
-        overlayClassName="bg-overlay/50 supports-backdrop-filter:backdrop-blur-none"
-        className="w-full gap-0 overflow-hidden data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
-        {...focus}
-      >
-        <SheetHeader className="shrink-0 flex-row items-center gap-1 border-b">
-          {head(
-            <SheetTitle id={TITLE} tabIndex={-1} className="truncate outline-none">
-              {title}
-            </SheetTitle>,
-            <SheetClose render={close}>
-              <XIcon aria-hidden />
-            </SheetClose>,
-          )}
-        </SheetHeader>
-        {body}
-      </SheetContent>
-    </Sheet>
+      {body}
+    </SidePanel>
   );
 }
 

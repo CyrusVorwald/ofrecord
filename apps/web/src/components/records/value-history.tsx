@@ -1,12 +1,11 @@
 import { Button } from "@ofrecord/ui/components/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
-import { Sheet, SheetContent } from "@ofrecord/ui/components/sheet";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ChevronRightIcon, HistoryIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
+import { AnchoredLayer } from "@/components/anchored-form";
 import { Pending } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import { textLink } from "@/components/tab-link";
@@ -256,40 +255,33 @@ export function AttributeHistory({
       onUse={onUse}
     />
   );
-  // On a phone the value's menu opens it as a sheet from the foot of the screen, with no clock.
-  if (!medium)
-    return (
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        {/* No focus back to the value once a link here left the page: the next page puts it on
-            the record's name. */}
-        <SheetContent
-          side="bottom"
-          aria-label={`History of ${name}`}
-          className="p-4"
-          finalFocus={() => !leaving.current}
-        >
-          {values}
-        </SheetContent>
-      </Sheet>
-    );
+  // From 768 px a popover from the clock beside the value; on a phone the value's menu opens it as
+  // a sheet from the foot of the screen, with no clock, which Back closes (CT-7).
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger
-        render={
+    <AnchoredLayer
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={
+        medium ? (
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label={`History of ${name}`}
             className="text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
-          />
-        }
-      >
-        <HistoryIcon aria-hidden />
-      </PopoverTrigger>
-      <PopoverContent align="start" aria-label={`History of ${name}`} className="w-96">
-        {values}
-      </PopoverContent>
-    </Popover>
+          >
+            <HistoryIcon aria-hidden />
+          </Button>
+        ) : undefined
+      }
+      title={`History of ${name}`}
+      titleHidden
+      // No focus back to the value once a link here left the page: the next page puts it on the
+      // record's name.
+      finalFocus={() => (leaving.current ? false : null)}
+      wide
+    >
+      {values}
+    </AnchoredLayer>
   );
 }
 

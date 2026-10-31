@@ -1,21 +1,14 @@
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { cn } from "@ofrecord/ui/lib/utils";
+import { useForm, useStore } from "@tanstack/react-form";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { Unattended } from "@/components/case/route-command";
-import { OFFLINE_REASON } from "@/components/command-button";
 import { TextareaField } from "@/components/fields";
+import { DialogForm, FormDialog, LayerFooter } from "@/components/form-dialog";
 import { RadioChoice } from "@/components/radio-choice";
 import { useRested } from "@/hooks/use-rested";
 import { ApiError } from "@/lib/api";
@@ -82,30 +75,40 @@ export function BulkDecide({
   onOpenChange: (open: boolean) => void;
   onClosed: (left: string[]) => void;
 }) {
+  // The caller clears the rows as it closes: the last ones asked for stay shown while it does,
+  // and what was typed for them stays until Cancel or Done, or a new selection, starts afresh.
+  const [shown, setShown] = useState(rows);
+  if (rows.length > 0 && rows !== shown) setShown(rows);
+  const [round, setRound] = useState(0);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-svh flex-col gap-4 sm:max-w-2xl">
-        {open && (
-          <Panel
-            rows={rows}
-            onClose={(left) => {
-              onOpenChange(false);
-              onClosed(left);
-            }}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="lg"
+      title={`Decide on ${shown.length} ${shown.length === 1 ? "case" : "cases"}`}
+      description="Each case gets its own decision under your name, sent once its confirmation is shown."
+    >
+      <Panel
+        key={`${round} ${shown.map((row) => row.id).join(" ")}`}
+        rows={shown}
+        open={open}
+        onClose={(left) => {
+          onOpenChange(false);
+          onClosed(left);
+          setRound((r) => r + 1);
+        }}
+      />
+    </FormDialog>
   );
 }
 
 /** The rows as their cases read: which the panel decides on, which it leaves out and why, and the Outcomes they share. */
-function useJudged(rows: BulkRow[]) {
+function useJudged(rows: BulkRow[], open: boolean) {
   const nameOf = useActorNames();
   const details = useQueries({
     queries: rows.map((row) => ({
       ...caseOptions(row.projectId, row.caseId),
-      enabled: row.requirementId !== undefined && !row.onBehalfOf,
+      enabled: open && row.requirementId !== undefined && !row.onBehalfOf,
     })),
   });
   const judged = rows.map((row, index) => judge(row, details[index]?.data, nameOf));
@@ -174,19 +177,28 @@ function useSending() {
   };
 }
 
-function Panel({ rows, onClose }: { rows: BulkRow[]; onClose: (left: string[]) => void }) {
+function Panel({
+  rows,
+  open,
+  onClose,
+}: {
+  rows: BulkRow[];
+  open: boolean;
+  onClose: (left: string[]) => void;
+}) {
   const id = useId();
   const online = useOnline();
-  const { detailOf, reading, known, included, left, outcomes } = useJudged(rows);
-  const [chosen, setChosen] = useState<string | undefined>(undefined);
-  const outcome = chosen ?? outcomes[0]?.name;
-  const [reason, setReason] = useState("");
+  const { detailOf, reading, known, included, left, outcomes } = useJudged(rows, open);
+  const sending = useSending();
+  const form = useDecideForm((value) => confirm(value.outcome || outcomes[0]?.name, value.reason));
+  const chosen = useStore(form.store, (state) => state.values.outcome);
+  const reason = useStore(form.store, (state) => state.values.reason);
+  const outcome = chosen || outcomes[0]?.name;
   const rested = useRested(reason, REASON_REST_MS);
   const reasonNeeded = outcome !== undefined && needsReason(known, outcome);
-  const sending = useSending();
   const idle = !(sending.sending || sending.sent);
-  // Asked for once an Outcome is chosen and, where it needs one, a reason given.
-  const asked = idle && outcome !== undefined && (!reasonNeeded || rested.trim() !== "");
+  // Asked for while open, once an Outcome is chosen and, where it needs one, a reason given.
+  const asked = open && idle && outcome !== undefined && (!reasonNeeded || rested.trim() !== "");
   const confirmations = useConfirmations(
     included,
     (row) => bodyOf(row, outcome ?? "", rested),
@@ -195,197 +207,148 @@ function Panel({ rows, onClose }: { rows: BulkRow[]; onClose: (left: string[]) =
   const { shown, waiting } = confirmations;
   // Every confirmation in hand for exactly the reason typed: nothing goes before (tier 4).
   const ready = online && !reading && shown.length > 0 && waiting.length === 0 && rested === reason;
-  const confirm = () => {
-    if (!ready || outcome === undefined) return;
-    void sending.send(
-      outcome,
+  function confirm(decided: string | undefined, typed: string) {
+    if (!ready || decided === undefined) return;
+    return sending.send(
+      decided,
       shown.map((row) => ({
         id: row.id,
         projectId: row.projectId,
         caseId: row.caseId,
-        body: bodyOf(row, outcome, reason),
+        body: bodyOf(row, decided, typed),
         // The case as the reader last saw it, its read kept current by every command's answer.
         expectedVersion: detailOf(row)?.case.version,
       })),
     );
-  };
+  }
   const needingALook = () =>
     rows.filter((row) => sending.statuses.get(row.id)?.state !== "done").map((row) => row.id);
-  const why = whyWaiting({
-    online,
-    reading,
-    outcome,
-    outcomes,
-    reasonNeeded,
-    reason,
-    rested,
-    waiting,
-  });
+  const why = whyWaiting({ reading, outcome, outcomes, reasonNeeded, reason, rested, waiting });
   const count = `${shown.length} ${shown.length === 1 ? "case" : "cases"}`;
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>
-          Decide on {rows.length} {rows.length === 1 ? "case" : "cases"}
-        </DialogTitle>
-        <DialogDescription>
-          Each case gets its own decision under your name, sent once its confirmation is shown.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="-mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4">
-        {outcomes.length > 0 && (
-          <DecisionFields
-            id={id}
-            outcomes={outcomes.map((o) => o.name)}
-            outcome={outcome}
-            onOutcome={setChosen}
-            reason={reason}
-            onReason={setReason}
-            reasonNeeded={reasonNeeded}
-            disabled={!idle}
-          />
-        )}
-        <section aria-label="Cases to decide on">
-          <ul className="flex flex-col divide-y rounded-lg border empty:hidden">
-            {included.map((row) => (
-              <CaseLine
-                key={row.id}
-                row={{ ...row, fact: row.fact ?? detailOf(row)?.facts[0] }}
-                confirmation={confirmations.of(row)}
-                status={sending.statuses.get(row.id)}
-              />
-            ))}
-          </ul>
-        </section>
-        <LeftOut id={`${id}-left`} left={left} />
+  const footer = footerOf(sending, why);
+  const line = (
+    <p role="status" className="text-sm text-pretty text-muted-foreground sm:mr-auto">
+      {footer.line}
+    </p>
+  );
+  const body = (
+    <div className="flex flex-col gap-4">
+      {outcomes.length > 0 && (
+        <DecisionFields
+          id={id}
+          form={form}
+          outcomes={outcomes.map((o) => o.name)}
+          outcome={outcome}
+          reasonNeeded={reasonNeeded}
+          disabled={!idle}
+        />
+      )}
+      <section aria-label="Cases to decide on">
+        <ul className="flex flex-col divide-y rounded-lg border empty:hidden">
+          {included.map((row) => (
+            <CaseLine
+              key={row.id}
+              row={{ ...row, fact: row.fact ?? detailOf(row)?.facts[0] }}
+              confirmation={confirmations.of(row)}
+              status={sending.statuses.get(row.id)}
+            />
+          ))}
+        </ul>
+      </section>
+      <LeftOut id={`${id}-left`} left={left} />
+    </div>
+  );
+  if (sending.sent)
+    return (
+      <div className="flex flex-col gap-4">
+        {body}
+        <LayerFooter className="sm:items-center">
+          {line}
+          <Button touch onClick={() => onClose(needingALook())}>
+            Done
+          </Button>
+        </LayerFooter>
       </div>
-      <PanelFooter
-        {...footerOf(sending, ready, why)}
-        label={`${outcome ?? "Decide"} ${count}`}
-        onConfirm={confirm}
-        onCancel={() => onClose(rows.map((r) => r.id))}
-        onDone={() => onClose(needingALook())}
-      />
-    </>
+    );
+  return (
+    <DialogForm
+      form={{ handleSubmit: form.handleSubmit, reset: () => onClose(rows.map((r) => r.id)) }}
+      label={`Decide on ${rows.length} ${rows.length === 1 ? "case" : "cases"}`}
+      act={`${outcome ?? "Decide"} ${count}`}
+      pending={sending.sending}
+      secondary={line}
+      actProps={{ disabled: !ready }}
+    >
+      {body}
+    </DialogForm>
   );
 }
 
-/** The footer's line and where the confirm stands, from the sending and whether it may go. */
-const footerOf = (
-  sending: { summary: string | undefined; sending: boolean; sent: boolean },
-  ready: boolean,
-  why: string,
-) => ({
+/** The footer's line: what the sending came to, Sending while it is out, else why it waits. */
+const footerOf = (sending: { summary: string | undefined; sending: boolean }, why: string) => ({
   line: sending.summary ?? (sending.sending ? "Sending" : why),
-  state: sending.sent
-    ? ("sent" as const)
-    : sending.sending
-      ? ("sending" as const)
-      : ready
-        ? ("ready" as const)
-        : ("waiting" as const),
 });
 
-/**
- * The panel's line, which a screen reader hears as it changes, and its buttons: Cancel and the
- * confirm, which waits until it may be pressed and says Sending as it sends; once sent, Done.
- */
-function PanelFooter({
-  line,
-  state,
-  label,
-  onConfirm,
-  onCancel,
-  onDone,
-}: {
-  line: string;
-  state: "waiting" | "ready" | "sending" | "sent";
-  label: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-  onDone: () => void;
-}) {
-  const sending = state === "sending";
-  return (
-    <DialogFooter className="sm:items-center">
-      <p role="status" className="text-sm text-pretty text-muted-foreground sm:mr-auto">
-        {line}
-      </p>
-      {state === "sent" ? (
-        <Button touch onClick={onDone}>
-          Done
-        </Button>
-      ) : (
-        <>
-          <Button variant="outline" touch disabled={sending} onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button
-            variant="brand"
-            touch
-            disabled={state !== "ready"}
-            aria-busy={sending || undefined}
-            onClick={onConfirm}
-          >
-            {sending ? "Sending" : label}
-          </Button>
-        </>
-      )}
-    </DialogFooter>
-  );
-}
+/** The panel's two fields, the Outcome (empty for the first offered) and the reason. */
+const useDecideForm = (onSubmit: (value: { outcome: string; reason: string }) => unknown) =>
+  useForm({ defaultValues: { outcome: "", reason: "" }, onSubmit: ({ value }) => onSubmit(value) });
+type DecideForm = ReturnType<typeof useDecideForm>;
 
 /** The one Outcome for every case, as a row of choices, and the one reason. */
 function DecisionFields({
   id,
+  form,
   outcomes,
   outcome,
-  onOutcome,
-  reason,
-  onReason,
   reasonNeeded,
   disabled,
 }: {
   id: string;
+  form: DecideForm;
   outcomes: string[];
   outcome: string | undefined;
-  onOutcome: (outcome: string) => void;
-  reason: string;
-  onReason: (reason: string) => void;
   reasonNeeded: boolean;
   disabled: boolean;
 }) {
   return (
     <>
-      <fieldset className="flex flex-col" disabled={disabled}>
-        <legend className="mb-2 text-sm font-medium">Outcome</legend>
-        <div className="flex flex-wrap gap-x-6 gap-y-1 *:w-auto">
-          {outcomes.map((name) => (
-            <RadioChoice
-              key={name}
-              id={`${id}-outcome-${name}`}
-              name={`${id}-outcome`}
-              label={name}
-              checked={outcome === name}
-              onChange={() => onOutcome(name)}
-            />
-          ))}
-        </div>
-      </fieldset>
-      <TextareaField
-        id={`${id}-reason`}
-        label="Reason"
-        description={
-          reasonNeeded
-            ? `Needed for ${outcome}. The same reason goes on every case.`
-            : "Optional. The same reason goes on every case."
-        }
-        problem={undefined}
-        value={reason}
-        disabled={disabled}
-        onChange={(event) => onReason(event.target.value)}
-        rows={2}
-      />
+      <form.Field name="outcome">
+        {(field) => (
+          <fieldset className="flex flex-col" disabled={disabled}>
+            <legend className="mb-2 text-sm font-medium">Outcome</legend>
+            <div className="flex flex-wrap gap-x-6 gap-y-1 *:w-auto">
+              {outcomes.map((name) => (
+                <RadioChoice
+                  key={name}
+                  id={`${id}-outcome-${name}`}
+                  name={`${id}-outcome`}
+                  label={name}
+                  checked={outcome === name}
+                  onChange={() => field.handleChange(name)}
+                />
+              ))}
+            </div>
+          </fieldset>
+        )}
+      </form.Field>
+      <form.Field name="reason">
+        {(field) => (
+          <TextareaField
+            id={`${id}-reason`}
+            label="Reason"
+            description={
+              reasonNeeded
+                ? `Needed for ${outcome}. The same reason goes on every case.`
+                : "Optional. The same reason goes on every case."
+            }
+            problem={undefined}
+            value={field.state.value}
+            disabled={disabled}
+            onChange={(event) => field.handleChange(event.target.value)}
+            rows={2}
+          />
+        )}
+      </form.Field>
     </>
   );
 }
@@ -409,7 +372,6 @@ function LeftOut({ id, left }: { id: string; left: { row: BulkRow; reason: strin
 
 /** Why Confirm waits, in a line beside it; empty once it may be pressed. */
 function whyWaiting(state: {
-  online: boolean;
   reading: boolean;
   outcome: string | undefined;
   outcomes: unknown[];
@@ -418,7 +380,6 @@ function whyWaiting(state: {
   rested: string;
   waiting: BulkRow[];
 }): string {
-  if (!state.online) return OFFLINE_REASON;
   if (state.reading) return "Reading the cases.";
   if (state.outcomes.length === 0)
     return "These cases share no outcome to decide on together. Decide on them one at a time.";

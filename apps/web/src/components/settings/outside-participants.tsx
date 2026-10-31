@@ -68,6 +68,9 @@ export function OutsideParticipants({
   );
 }
 
+/** A participant's row menu control, where focus returns from its Disable question. */
+const actionsId = (actorId: string) => `participant-${actorId}-actions`;
+
 function ParticipantRow({
   participant: p,
   project,
@@ -131,6 +134,7 @@ function ParticipantRow({
         </span>
         {actions.length > 0 && (
           <ActionsMenu
+            id={actionsId(p.actor_id)}
             label={`Actions for ${p.display_name}`}
             onRow
             className="max-md:absolute max-md:top-1 max-md:right-1 md:shrink-0"
@@ -166,6 +170,9 @@ function ParticipantRow({
             disable.reset();
             setDisabling(false);
           }}
+          // A right press on the row focuses nothing first, so focus goes back to the row's own
+          // menu control, as it does when that control opened it.
+          finalFocus={() => document.getElementById(actionsId(p.actor_id))}
         />
       )}
     </RowMenu>

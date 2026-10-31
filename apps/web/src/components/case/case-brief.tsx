@@ -1,15 +1,10 @@
 import type { ReferenceAttrs } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@ofrecord/ui/components/popover";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { TextSearchIcon } from "lucide-react";
 import { useState } from "react";
+import { AnchoredLayer } from "@/components/anchored-form";
 import { CitationLink } from "@/components/citation-link";
 import { textLink } from "@/components/tab-link";
 import { apiFetch } from "@/lib/api";
@@ -85,30 +80,33 @@ function Moment({
  * each quoted as it reads now. Quiet at rest; shown on hover and focus, and always on a phone.
  */
 function WhyHere({ at, line }: { at: OnCase; line: BriefLine }) {
+  const [open, setOpen] = useState(false);
   return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            touch
-            aria-label="Why is this here"
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 max-md:opacity-100"
-          >
-            <TextSearchIcon />
-          </Button>
-        }
-      />
-      <PopoverContent align="end" className="w-96 max-w-full">
-        <PopoverTitle>Why is this here</PopoverTitle>
-        <ul className="flex max-h-96 flex-col gap-3 overflow-y-auto">
-          {line.refs.map((r) => (
-            <CitedSource key={r.id} at={at} source={r} />
-          ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
+    <AnchoredLayer
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          touch
+          aria-label="Why is this here"
+          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 max-md:opacity-100"
+        >
+          <TextSearchIcon />
+        </Button>
+      }
+      title="Why is this here"
+      align="end"
+      wide
+      className="max-w-full"
+    >
+      <ul className="flex max-h-96 flex-col gap-3 overflow-y-auto">
+        {line.refs.map((r) => (
+          <CitedSource key={r.id} at={at} source={r} />
+        ))}
+      </ul>
+    </AnchoredLayer>
   );
 }
 

@@ -6,12 +6,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@ofrecord/ui/components/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { CaptionsIcon } from "lucide-react";
 import { useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
+import { SidePanel } from "@/components/layers";
 import { keys } from "@/lib/keys";
 import {
   emptyWords,
@@ -147,14 +147,18 @@ function Loaded({
       >
         {transcript}
       </aside>
-      <Sheet open={sheet} onOpenChange={setSheet}>
-        <SheetContent side="bottom" className="max-h-dvh overflow-y-auto px-4 pb-6">
-          <SheetHeader className="px-0">
-            <SheetTitle className="sr-only">Transcript</SheetTitle>
-          </SheetHeader>
-          {transcript}
-        </SheetContent>
-      </Sheet>
+      {/* Below 1280 px the transcript is a sheet from the foot, which Back closes. */}
+      <SidePanel
+        open={sheet}
+        onOpenChange={setSheet}
+        side="bottom"
+        title="Transcript"
+        titleHidden
+        className="max-h-dvh overflow-y-auto px-4 pb-6"
+        headerClassName="px-0"
+      >
+        {transcript}
+      </SidePanel>
       {native && <ConsentGate capture={capture} />}
     </div>
   );

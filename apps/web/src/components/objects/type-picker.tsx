@@ -63,6 +63,7 @@ export function TypePicker({
       >
         <ComboboxInput
           id={id}
+          label="Type"
           // The field opens the list on a press; a second, unnamed control beside it would not help.
           showTrigger={false}
           onKeyDown={passEscapeWhenClosed}

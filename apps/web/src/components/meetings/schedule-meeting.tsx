@@ -1,26 +1,17 @@
-import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useId } from "react";
-import { ErrorMessage } from "@/components/error-message";
 import {
   Check,
-  problemAt,
   Select,
   selectOptions,
   TextareaField,
   TextField,
+  useProblems,
 } from "@/components/fields";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { instantOfInput } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { durations, emailsIn, localInput, startsOf } from "@/lib/meeting-times";
@@ -36,7 +27,9 @@ interface OnCase {
 /**
  * Schedule a meeting about the case (ADR 0018, section 6, layer 1): its title, when, how long, and
  * who; each member invited is sent the invitation with the notice line, quoted here as they will
- * read it; people outside the organization are the reader's to tell, which the dialog says.
+ * read it; people outside the organization are the reader's to tell, which the dialog says. A
+ * `FormDialog`: Escape keeps what was typed, Cancel discards it, and once added it closes and the
+ * meeting opens (the layer's history entry gives way to the meeting's).
  */
 export function ScheduleMeetingDialog({
   at,
@@ -51,11 +44,14 @@ export function ScheduleMeetingDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        {open && <ScheduleForm at={at} invite={invite} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={invite ? "Schedule meeting" : "Add meeting"}
+      description="A meeting about this case. Its notes and transcript stay with it."
+    >
+      <ScheduleForm at={at} invite={invite} onDone={() => onOpenChange(false)} />
+    </FormDialog>
   );
 }
 
@@ -92,6 +88,7 @@ function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onD
           ...emailsIn(value.others).map((email) => ({ name: email.split("@")[0] ?? email, email })),
         ],
       });
+      form.reset();
       onDone();
       if (projectSlug)
         await navigate({
@@ -100,20 +97,19 @@ function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onD
         });
     },
   });
+  const { problems, unshown } = useProblems(create.error, [
+    ["title", `${id}-title`],
+    ["starts_at", `${id}-starts`],
+    ["attendees", `${id}-others`],
+  ]);
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
+    <DialogForm
+      form={form}
+      label={invite ? "Schedule meeting" : "Add meeting"}
+      act={invite ? "Schedule" : "Add"}
+      pending={create.isPending}
+      error={unshown}
     >
-      <DialogHeader>
-        <DialogTitle>{invite ? "Schedule meeting" : "Add meeting"}</DialogTitle>
-        <DialogDescription>
-          A meeting about this case. Its notes and transcript stay with it.
-        </DialogDescription>
-      </DialogHeader>
       <form.Field name="title">
         {(field) => (
           <TextField
@@ -123,7 +119,7 @@ function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onD
             maxLength={200}
             value={field.state.value}
             onChange={(e) => field.handleChange(e.target.value)}
-            problem={problemAt(create.error, "title")}
+            problem={problems.title}
           />
         )}
       </form.Field>
@@ -137,7 +133,7 @@ function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onD
               required
               value={field.state.value}
               onChange={(e) => field.handleChange(e.target.value)}
-              problem={problemAt(create.error, "starts_at")}
+              problem={problems.starts_at}
             />
           )}
         </form.Field>
@@ -191,7 +187,7 @@ function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onD
               value={field.state.value}
               onChange={(e) => field.handleChange(e.target.value)}
               description="OfRecord does not email them. Tell them yourself, with the notice below. Capture stays off while anyone outside the organization is invited."
-              problem={problemAt(create.error, "attendees")}
+              problem={problems.attendees}
             />
           )}
         </form.Field>
@@ -204,16 +200,6 @@ function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onD
           <blockquote className="border-l-2 pl-3 text-muted-foreground">{notice}</blockquote>
         </div>
       )}
-      {create.error && !problemAt(create.error, "title") && <ErrorMessage error={create.error} />}
-      <DialogFooter>
-        <form.Subscribe selector={(s) => s.isSubmitting}>
-          {(submitting) => (
-            <Button type="submit" touch disabled={submitting}>
-              {submitting ? "Adding…" : invite ? "Schedule" : "Add"}
-            </Button>
-          )}
-        </form.Subscribe>
-      </DialogFooter>
-    </form>
+    </DialogForm>
   );
 }

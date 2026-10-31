@@ -1,24 +1,15 @@
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
 import { useState } from "react";
-import { OFFLINE_REASON } from "@/components/command-button";
+import { DialogForm, FormDialog, LayerFooter } from "@/components/form-dialog";
 import { ApiError } from "@/lib/api";
 import { sendEach } from "@/lib/bulk";
 import { casePreviewOptions, type Preview } from "@/lib/case";
 import { commandInput } from "@/lib/command";
-import { useOnline } from "@/lib/online";
 
-/** One reminder to send: the case, its number and title, and the requirement whose people it reminds. */
+/** One reminder to send: the case, its number and title, and the step whose people it reminds. */
 export interface RemindItem {
   id: string;
   projectId: string;
@@ -50,9 +41,11 @@ const statusOf = (query: UseQueryResult<Preview> | undefined): Status => {
 /**
  * Remind, Ramp's, as OfRecord records it (wave 7, CL-3): one dialog that lists, per case, the
  * server's dry run of the `remind` it would send, which names whom it reminds, or why it will not,
- * asked three at a time, then sends one command per requirement, three at a time, each with its own key, each case saying where
- * it stands: sending, done, or refused with the server's sentence. Nothing is optimistic, and since
- * a notice once sent cannot be unsent there is no Undo; the dialog says so before it sends.
+ * asked three at a time while it is open, then sends one command per step, three at a time, each
+ * with its own key, each case saying where it stands: sending, done, or refused with the server's
+ * sentence. Nothing is optimistic, and since a notice once sent cannot be unsent there is no Undo;
+ * the dialog says so before it sends. It is a `FormDialog`, so its list stays while it closes and
+ * focus returns to what opened it; Escape keeps how the sends went, and Cancel or Done clears it.
  */
 export function RemindDialog({
   items,
@@ -63,12 +56,29 @@ export function RemindDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  // The callers clear the items as it closes: the last ones asked for stay shown while it does.
+  const [shown, setShown] = useState(items);
+  if (items.length > 0 && items !== shown) setShown(items);
+  const cases = new Set(shown.map((item) => item.caseId)).size;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-svh flex-col gap-4 sm:max-w-xl">
-        {open && <Panel items={items} onClose={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="lg"
+      title={
+        shown.length === 1
+          ? `Remind about ${shown[0]?.requirementName}`
+          : `Remind people on ${cases} ${cases === 1 ? "case" : "cases"}`
+      }
+      description="Each person is sent a notice now. A notice cannot be unsent, so there is no undo."
+    >
+      <Panel
+        key={shown.map((item) => item.id).join(" ")}
+        items={shown}
+        open={open}
+        onClose={() => onOpenChange(false)}
+      />
+    </FormDialog>
   );
 }
 
@@ -77,29 +87,37 @@ const bodyOf = (item: RemindItem) => ({ requirement_id: item.requirementId });
 /** How many dry runs are asked at once, each taking its case's lock, as the sends are. */
 const PREVIEWS_AT_ONCE = 3;
 
-function Panel({ items, onClose }: { items: RemindItem[]; onClose: () => void }) {
+function Panel({
+  items,
+  open,
+  onClose,
+}: {
+  items: RemindItem[];
+  open: boolean;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
-  const online = useOnline();
   const options = items.map((item) =>
     casePreviewOptions(
       "remind",
       commandInput<"remind">(bodyOf(item), { projectId: item.projectId, caseId: item.caseId }),
     ),
   );
-  // Each answer lets the next be asked, so never more than a few are on their way.
+  // Each answer lets the next be asked, so never more than a few are on their way; none while
+  // it is closed.
   const answered = options.filter((o) => {
     const status = queryClient.getQueryState(o.queryKey)?.status;
     return status === "success" || status === "error";
   }).length;
   const previews = useQueries({
-    queries: options.map((o, i) => ({ ...o, enabled: i < answered + PREVIEWS_AT_ONCE })),
+    queries: options.map((o, i) => ({ ...o, enabled: open && i < answered + PREVIEWS_AT_ONCE })),
   });
-  const cases = new Set(items.map((item) => item.caseId)).size;
   const [sent, setSent] = useState<Map<string, Status> | null>(null);
   const statuses = items.map((item, i) => sent?.get(item.id) ?? statusOf(previews[i]));
   const sendable = items.filter((_, i) => statuses[i]?.state === "shown");
-  const reason = whyWaiting(online, statuses, sendable.length);
+  const reason = whyWaiting(statuses, sendable.length);
   const send = async () => {
+    if (reason) return;
     const next = new Map(items.map((item, i) => [item.id, statuses[i] as Status]));
     for (const item of sendable) next.set(item.id, { state: "sending" });
     setSent(new Map(next));
@@ -118,21 +136,12 @@ function Panel({ items, onClose }: { items: RemindItem[]; onClose: () => void })
       );
     setSent(new Map(next));
   };
-  const done = sent !== null && statuses.every((s) => s.state !== "sending");
+  const sending = statuses.some((s) => s.state === "sending");
+  const done = sent !== null && !sending;
   const reminded = statuses.filter((s) => s.state === "done").length;
-  return (
+  const list = (
     <>
-      <DialogHeader>
-        <DialogTitle>
-          {items.length === 1
-            ? `Remind about ${items[0]?.requirementName}`
-            : `Remind people on ${cases} ${cases === 1 ? "case" : "cases"}`}
-        </DialogTitle>
-        <DialogDescription>
-          Each person is sent a notice now. A notice cannot be unsent, so there is no undo.
-        </DialogDescription>
-      </DialogHeader>
-      <ul className="flex min-h-0 flex-col gap-3 overflow-y-auto" aria-label="Reminders">
+      <ul className="flex min-h-0 flex-col gap-3" aria-label="Reminders">
         {items.map((item, i) => (
           <li key={item.id} className="flex flex-col gap-0.5 text-sm">
             <p>
@@ -146,70 +155,53 @@ function Panel({ items, onClose }: { items: RemindItem[]; onClose: () => void })
       </ul>
       {done && (
         <p role="status" className="text-sm">
-          Reminded about {reminded} of {items.length}{" "}
-          {items.length === 1 ? "requirement" : "requirements"}.
+          Reminded about {reminded} of {items.length} {items.length === 1 ? "step" : "steps"}.
         </p>
       )}
-      <Footer
-        done={done}
-        sending={sent !== null}
-        reason={reason}
-        onSend={() => void send()}
-        onClose={onClose}
-      />
     </>
   );
-}
-
-/** Why Remind waits: offline, a confirmation still asked for, or none of the cases may be reminded. */
-function whyWaiting(online: boolean, statuses: Status[], sendable: number): string | undefined {
-  if (!online) return OFFLINE_REASON;
-  if (statuses.some((s) => s.state === "asking")) return "Waiting for each case's confirmation.";
-  return sendable === 0 ? "None of these can be reminded now." : undefined;
-}
-
-/** Done once every reminder has answered; else Cancel and Remind, with why Remind waits. */
-function Footer({
-  done,
-  sending,
-  reason,
-  onSend,
-  onClose,
-}: {
-  done: boolean;
-  sending: boolean;
-  reason: string | undefined;
-  onSend: () => void;
-  onClose: () => void;
-}) {
   if (done)
     return (
-      <DialogFooter>
-        <Button onClick={onClose}>Done</Button>
-      </DialogFooter>
+      <div className="flex flex-col gap-4">
+        {list}
+        <LayerFooter>
+          <Button
+            touch
+            onClick={() => {
+              onClose();
+              setSent(null);
+            }}
+          >
+            Done
+          </Button>
+        </LayerFooter>
+      </div>
     );
   return (
-    <>
-      <DialogFooter>
-        <Button variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button
-          disabled={reason !== undefined || sending}
-          focusableWhenDisabled
-          aria-describedby={reason ? "remind-why" : undefined}
-          onClick={onSend}
-        >
-          {sending ? "Sending" : "Remind"}
-        </Button>
-      </DialogFooter>
+    <DialogForm
+      form={{ handleSubmit: send, reset: () => setSent(null) }}
+      label="Remind"
+      act="Remind"
+      pending={sending}
+      actProps={{
+        disabled: reason !== undefined,
+        "aria-describedby": reason ? "remind-why" : undefined,
+      }}
+    >
+      {list}
       {reason && (
         <p id="remind-why" className="text-sm text-muted-foreground">
           {reason}
         </p>
       )}
-    </>
+    </DialogForm>
   );
+}
+
+/** Why Remind waits: a confirmation still asked for, or none of the cases may be reminded. */
+function whyWaiting(statuses: Status[], sendable: number): string | undefined {
+  if (statuses.some((s) => s.state === "asking")) return "Waiting for each case's confirmation.";
+  return sendable === 0 ? "None of these can be reminded now." : undefined;
 }
 
 /** What one case's reminder says: its confirmation, why not, or how it went. */

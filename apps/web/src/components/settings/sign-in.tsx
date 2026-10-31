@@ -1,13 +1,13 @@
 import { joinableRole } from "@ofrecord/schemas/permission-text";
 import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
 import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
+import { AnchoredForm } from "@/components/anchored-form";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt, Select, selectOptions, TextField } from "@/components/fields";
+import { problemAt, Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import type { Output } from "@/lib/api";
 import { mayRun, useSession } from "@/lib/session";
 import { joinDomains, roleList, signInSettings } from "@/lib/tables";
@@ -45,7 +45,7 @@ function signInRows(s: SignIn): { id: string; label: string; line: string }[] {
       label: "Deciding",
       line: s.decisions_need_sign_in
         ? "Every decision needs a signed-in member. An emailed link opens OfRecord to sign in."
-        : "Whoever an emailed link was sent to may decide from it without signing in, where a process allows it. A process can require signing in for a requirement.",
+        : "Whoever an emailed link was sent to may decide from it without signing in, where a process allows it. A process can require signing in for a step.",
     },
     {
       id: "outside",
@@ -226,13 +226,17 @@ function JoinDomains({ join, roles }: { join: Join; roles: { id: string; name: s
 }
 
 /**
- * Add domain, in a popover at its button so the rows never move: the domain, the administrator's
- * own offered first, and, while the organization has none, the role people who join get.
+ * Add domain, in a popover at its button so the rows never move (a bottom sheet on a phone, which
+ * Back closes): the domain, the administrator's own offered first, and, while the organization has
+ * none, the role people who join get. Escape keeps what was typed; Cancel discards it.
  */
 function AddDomain({ join, roles }: { join: Join; roles: { id: string; name: string }[] }) {
   const [open, setOpen] = useState(false);
   const save = useWrite("add-join-domain", { invalidates: [joinDomains.queryKey] });
-  const offline = useOfflineReason();
+  const { problems, unshown } = useProblems(save.error, [
+    ["domain", "join-domain"],
+    ["role_id", "join-role"],
+  ]);
   const listed = new Set(join.domains.map((d) => d.domain));
   const own = join.own_domain;
   const form = useForm({
@@ -257,64 +261,55 @@ function AddDomain({ join, roles }: { join: Join; roles: { id: string; name: str
     },
   });
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="outline" touch />}>Add domain</PopoverTrigger>
-      <PopoverContent align="end" className="w-80" aria-label="Add domain">
-        <form
-          noValidate
-          aria-label="Add domain"
-          className="flex flex-col gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void form.handleSubmit();
-          }}
-        >
-          <form.Field name="domain">
-            {(field) => (
-              <TextField
-                id="join-domain"
-                label="Domain"
-                value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
-                problem={problemAt(save.error, "domain")}
-                description={
-                  own
-                    ? `Your address's domain, ${own}, is verified at once. Another needs a DNS record.`
-                    : "Your address is at a public mail service, so a domain needs a DNS record."
-                }
-              />
-            )}
-          </form.Field>
-          {!join.role_id && (
-            <form.Field name="role_id">
-              {(field) => (
-                <Select
-                  id="join-role"
-                  label="They join as"
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  problem={problemAt(save.error, "role_id")}
-                  description="People who join get this role across the organization."
-                >
-                  <NativeSelectOption value="">Choose a role</NativeSelectOption>
-                  {selectOptions(roles.map((r) => [r.id, r.name]))}
-                </Select>
-              )}
-            </form.Field>
+    <AnchoredForm
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <Button variant="outline" touch>
+          Add domain
+        </Button>
+      }
+      align="end"
+      title="Add domain"
+      form={form}
+      act="Add"
+      pending={save.isPending}
+      error={unshown}
+      initialFocus={() => document.getElementById("join-domain")}
+    >
+      <form.Field name="domain">
+        {(field) => (
+          <TextField
+            id="join-domain"
+            label="Domain"
+            value={field.state.value}
+            onChange={(event) => field.handleChange(event.target.value)}
+            problem={problems.domain}
+            description={
+              own
+                ? `Your address's domain, ${own}, is verified at once. Another needs a DNS record.`
+                : "Your address is at a public mail service, so a domain needs a DNS record."
+            }
+          />
+        )}
+      </form.Field>
+      {!join.role_id && (
+        <form.Field name="role_id">
+          {(field) => (
+            <Select
+              id="join-role"
+              label="They join as"
+              value={field.state.value}
+              onChange={field.handleChange}
+              problem={problems.role_id}
+              description="People who join get this role across the organization."
+            >
+              <NativeSelectOption value="">Choose a role</NativeSelectOption>
+              {selectOptions(roles.map((r) => [r.id, r.name]))}
+            </Select>
           )}
-          {save.error && !problemAt(save.error, "domain") && !problemAt(save.error, "role_id") && (
-            <ErrorMessage error={save.error} />
-          )}
-          <div className="flex gap-2">
-            <CommandButton type="submit" touch pending={save.isPending} aria-describedby={offline}>
-              Add
-            </CommandButton>
-            <Button variant="ghost" touch onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      </PopoverContent>
-    </Popover>
+        </form.Field>
+      )}
+    </AnchoredForm>
   );
 }

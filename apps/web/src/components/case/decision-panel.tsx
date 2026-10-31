@@ -528,7 +528,6 @@ export function DecisionPanel({
       variant={variantOf(o, o === primary && !fileLeads)}
       pending={chosen === o.name && command.isPending}
       checking={!ready(o.name) && online && !offWhile(o, command.isPending, missing)}
-      steady
       disabled={offWhile(o, command.isPending, missing)}
       aria-describedby={
         [o === primary && ids.confirm, !online && ids.offline].filter(Boolean).join(" ") ||

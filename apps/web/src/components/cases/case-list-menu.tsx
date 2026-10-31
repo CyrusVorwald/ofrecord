@@ -4,7 +4,6 @@ import { Input } from "@ofrecord/ui/components/input";
 import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useId, useRef, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
-import { afterLayerCloses } from "@/components/form-dialog";
 import { type LeadSection, ListMenu, type ListMenuItem } from "@/components/list-menu";
 import type { Input as OperationInput } from "@/lib/api";
 import { inputOfInstant, instantOfInput } from "@/lib/format";
@@ -202,15 +201,13 @@ function AsOfForm({
       description="The cases as they stood then: their states, steps and values."
       act="Show"
       pending={false}
-      // On a phone Back closes it; Show moves the address once its entry is gone (R2-N4).
-      backCloses
       form={{
         handleSubmit: () => {
           const value = field.current?.value;
           // Read in the zone the field shows (review R2-S5).
           const at = value ? instantOfInput(value)?.toISOString() : undefined;
           onOpenChange(false);
-          afterLayerCloses(() => onAsOf(at));
+          onAsOf(at);
         },
       }}
     >

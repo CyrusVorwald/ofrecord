@@ -8,20 +8,37 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@ofrecord/ui/components/input-group";
+import { useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
-import { useSheetEntry } from "@ofrecord/ui/hooks/use-sheet-entry";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
 import * as React from "react";
 
+/** The field input a phone's sheet holds, as its field drew it: its props, minus the field's own. */
+type FieldInput = Omit<ComboboxPrimitive.Input.Props, "id" | "className">;
+
+/** What the root tells its parts: whether its popup is a phone's sheet, and the field's input. */
+const SheetContext = React.createContext<{
+  phoneSheet: boolean;
+  sheeted: boolean;
+  field: React.RefObject<FieldInput | null>;
+}>({ phoneSheet: false, sheeted: false, field: { current: null } });
+
+/** Whether a part is drawn inside the popup, where an input is the sheet's own. */
+const InPopup = React.createContext(false);
+
 /**
- * A combobox, the primitive's root. With `phoneSheet`, below 768 px its popup is a bottom sheet
- * with a history entry of its own, as a menu's is (CT-7, `useSheetEntry`): Back, Escape and the
- * backdrop close it, and a value chosen is made once the entry is popped, so a choice that changes
- * the address pushes from the page's own entry.
+ * A combobox, the primitive's root. Below 768 px its popup is a bottom sheet with a history entry
+ * of its own, as a menu's is (CT-7, `useLayerEntry`): Back, Escape and the backdrop close it, and a
+ * value chosen is made once the entry is popped, so a choice that changes the address pushes from
+ * the page's own entry; one of several (`multiple`) is made at once and the sheet stays. A field
+ * whose input sits in the form (`ComboboxInput` outside the popup) shows, on a phone, a control of
+ * the field's size with the value chosen, and the sheet holds the input at its top, so the sheet
+ * never covers the field being typed in or sits under the keyboard. `phoneSheet={false}` keeps the
+ * popup anchored on a phone too.
  */
 function Combobox<Value, Multiple extends boolean | undefined = false, Item = Value>({
-  phoneSheet = false,
+  phoneSheet = true,
   open,
   onOpenChange,
   onValueChange,
@@ -29,6 +46,7 @@ function Combobox<Value, Multiple extends boolean | undefined = false, Item = Va
 }: ComboboxPrimitive.Root.Props<Value, Multiple, Item> & { phoneSheet?: boolean }) {
   const phone = useIsMobile();
   const sheeted = phoneSheet && phone;
+  const field = React.useRef<FieldInput | null>(null);
   // Open as the caller says, else as it last opened or closed, so Back can close it.
   const [shown, setShown] = React.useState(false);
   const isOpen = open ?? shown;
@@ -36,23 +54,27 @@ function Combobox<Value, Multiple extends boolean | undefined = false, Item = Va
     setShown(next);
     onOpenChange?.(next, details);
   };
-  const sheet = useSheetEntry(sheeted && isOpen, () =>
+  const sheet = useLayerEntry(sheeted && isOpen, () =>
     change(false, { reason: "none" } as unknown as ComboboxPrimitive.Root.ChangeEventDetails),
   );
+  // One of several is chosen in place, the sheet staying for the next.
+  const holds = sheeted && !props.multiple;
   return (
-    <ComboboxPrimitive.Root
-      open={isOpen}
-      onOpenChange={change}
-      {...(onValueChange
-        ? {
-            onValueChange: ((value, details) =>
-              sheeted
-                ? sheet.hold(() => onValueChange(value, details))
-                : onValueChange(value, details)) as typeof onValueChange,
-          }
-        : {})}
-      {...props}
-    />
+    <SheetContext.Provider value={{ phoneSheet, sheeted, field }}>
+      <ComboboxPrimitive.Root
+        open={isOpen}
+        onOpenChange={change}
+        {...(onValueChange
+          ? {
+              onValueChange: ((value, details) =>
+                holds
+                  ? sheet.hold(() => onValueChange(value, details))
+                  : onValueChange(value, details)) as typeof onValueChange,
+            }
+          : {})}
+        {...props}
+      />
+    </SheetContext.Provider>
   );
 }
 
@@ -92,11 +114,40 @@ function ComboboxInput({
   disabled = false,
   showTrigger = true,
   showClear = false,
+  label,
   ...props
 }: ComboboxPrimitive.Input.Props & {
   showTrigger?: boolean;
   showClear?: boolean;
+  /** Its name in a phone's sheet, where the field's own label is not beside it. */
+  label?: string | undefined;
 }) {
+  const sheet = React.useContext(SheetContext);
+  const inPopup = React.useContext(InPopup);
+  if (sheet.sheeted && !inPopup) {
+    const { id, autoFocus, placeholder, ...rest } = props;
+    // The sheet draws the input at its top with what the field gave it (`ComboboxContent`).
+    sheet.field.current = {
+      ...rest,
+      placeholder,
+      disabled,
+      "aria-label": label ?? props["aria-label"],
+      children,
+    };
+    return (
+      <FieldTrigger
+        id={id}
+        autoFocus={autoFocus}
+        disabled={disabled}
+        placeholder={placeholder}
+        className={className}
+        aria-label={props["aria-label"]}
+        aria-invalid={props["aria-invalid"]}
+        aria-describedby={props["aria-describedby"]}
+        aria-required={props["aria-required"]}
+      />
+    );
+  }
   return (
     <InputGroup className={cn("w-auto", className)}>
       <ComboboxPrimitive.Input render={<InputGroupInput disabled={disabled} />} {...props} />
@@ -118,6 +169,41 @@ function ComboboxInput({
   );
 }
 
+/**
+ * A field's control on a phone, in its input's place: the value chosen, or the placeholder while
+ * none is, 44 px tall; a press opens the sheet that holds the input.
+ */
+function FieldTrigger({
+  placeholder,
+  className,
+  ...props
+}: ComboboxPrimitive.Trigger.Props & { placeholder?: string | undefined }) {
+  return (
+    <ComboboxPrimitive.Trigger
+      data-slot="combobox-field-trigger"
+      className={cn(
+        "flex h-11 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-transparent px-2.5 text-left text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30",
+        className,
+      )}
+      {...props}
+    >
+      <span
+        data-placeholder={placeholder}
+        className="min-w-0 flex-1 truncate empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"
+      >
+        <ComboboxPrimitive.Value />
+      </span>
+      <ChevronDownIcon aria-hidden className="pointer-events-none size-4 text-muted-foreground" />
+    </ComboboxPrimitive.Trigger>
+  );
+}
+
+/** The input a phone's sheet holds for a field drawn in the form: at the sheet's top. */
+function SheetInput() {
+  const field = React.useContext(SheetContext).field.current;
+  return field && <ComboboxInput showTrigger={false} {...field} />;
+}
+
 function ComboboxContent({
   className,
   side = "bottom",
@@ -125,13 +211,16 @@ function ComboboxContent({
   align = "start",
   alignOffset = 0,
   anchor,
-  phoneSheet = false,
+  phoneSheet: asked,
+  children,
   ...props
 }: ComboboxPrimitive.Popup.Props &
   Pick<
     ComboboxPrimitive.Positioner.Props,
     "side" | "align" | "sideOffset" | "alignOffset" | "anchor"
   > & { phoneSheet?: boolean }) {
+  const sheet = React.useContext(SheetContext);
+  const phoneSheet = asked ?? sheet.phoneSheet;
   return (
     <ComboboxPrimitive.Portal>
       {phoneSheet && (
@@ -161,7 +250,12 @@ function ComboboxContent({
             className,
           )}
           {...props}
-        />
+        >
+          <InPopup.Provider value={true}>
+            {sheet.sheeted && <SheetInput />}
+            {children}
+          </InPopup.Provider>
+        </ComboboxPrimitive.Popup>
       </ComboboxPrimitive.Positioner>
     </ComboboxPrimitive.Portal>
   );
@@ -299,7 +393,43 @@ function ComboboxChip({
   );
 }
 
-function ComboboxChipsInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
+function ComboboxChipsInput({
+  className,
+  label,
+  ...props
+}: ComboboxPrimitive.Input.Props & {
+  /** Its name in a phone's sheet, where the field's own label is not beside it. */
+  label?: string | undefined;
+}) {
+  const sheet = React.useContext(SheetContext);
+  if (sheet.sheeted) {
+    // On a phone the chips stay in the field and a press here opens the sheet, which holds the
+    // input to find the next one by.
+    const { id, autoFocus, placeholder, disabled, ...rest } = props;
+    sheet.field.current = {
+      ...rest,
+      placeholder,
+      disabled,
+      "aria-label": label ?? props["aria-label"],
+    };
+    return (
+      <ComboboxPrimitive.Trigger
+        id={id}
+        autoFocus={autoFocus}
+        disabled={disabled}
+        data-slot="combobox-chip-trigger"
+        aria-label={props["aria-label"]}
+        aria-invalid={props["aria-invalid"]}
+        aria-describedby={props["aria-describedby"]}
+        className={cn(
+          "min-h-11 min-w-16 flex-1 text-left text-muted-foreground outline-none",
+          className,
+        )}
+      >
+        {placeholder ?? "Add"}
+      </ComboboxPrimitive.Trigger>
+    );
+  }
   return (
     <ComboboxPrimitive.Input
       data-slot="combobox-chip-input"

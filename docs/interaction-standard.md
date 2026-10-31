@@ -102,7 +102,7 @@ Each kind of work has one container. Choose it by what the work is, not by what 
 - A short confirmation or a menu is a bottom sheet as tall as its content.
 - A form's sheet is the whole visible screen, sized to the visual viewport, so the keyboard never hides the field or its submit, on iOS too, where the layout viewport does not shrink.
 - Opening it pushes a history entry on the same address: Back closes it and keeps what was typed, which stays until it is sent or Cancel discards it.
-- A menu's sheet has a history entry too, as Material's bottom sheets close on Android's Back (end of wave 7). Escape, the backdrop and Back pop it. An item pressed in it acts once the entry is popped: one that goes somewhere then goes from the page's own entry, so Back from there returns to the page as it was, and one that opens a dialog pushes the dialog's entry in its place. An item that must act inside the tap, as Copy link must for iOS's clipboard, acts at once, and the menu's close pops the entry. The sheet slides up from the screen's foot and leaves a strip of the backdrop above it; a submenu takes the sheet's place, with a Back row first. A row's long press keeps its context menu anchored, as iOS's are.
+- A menu's sheet has a history entry too, as Material's bottom sheets close on Android's Back (end of wave 7). Escape, the backdrop and Back pop it. An item pressed in it acts once the entry is popped: one that goes somewhere then goes from the page's own entry, so Back from there returns to the page as it was, and one that opens a dialog pushes the dialog's entry in its place. An item that must act inside the tap, as Copy link must for iOS's clipboard, acts at once, and the menu's close pops the entry. The sheet slides up from the screen's foot and leaves a strip of the backdrop above it; a submenu takes the sheet's place, with a Back row first. A row's long press opens the same sheet with its history entry, as Material's long press opens a bottom sheet of the row's actions (end of wave 7, owner's list: phone menus open as sheets; this replaces keeping it anchored as iOS does). A combobox's list is a sheet too, its search field at the sheet's top, so the sheet never covers what is typed. One module holds every layer's history entry (`packages/ui/src/lib/layer-history.ts`): a navigation from an open layer takes the layer's entry's place, and a navigation or another layer asked for as one closes waits for its step back, so no layer or caller handles it by hand.
 - *Evidence:*
   - Linear's fast-create dialog follows `visualViewport` for mobile keyboards;
   - DocuSign's "Ready to Finish?" bottom sheet.
@@ -478,7 +478,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - A model noun appears only where it is the visible object the person manages, such as a role on the Roles page.
 - *Evidence:* Linear says "Assign to me" and "Un-assign from me" and "Change status…".
 - *Decided:* the glossary says "take" and lists "assign to myself" under Not. The owner approved "Assign to me" on 22 October with the core-loop work, and the glossary row changes with the code, in that work; until then the glossary and the product say "take". "Waiting on" stays the word for whose turn it is (`docs/glossary.md`).
-- *Check:* review, plus the internal words added to the banned-words GritQL plugin (the labels-only words matched in `JsxText` and button `aria-label`s alone). *Enforced by:* review until that lint is built (a labels-only GritQL plugin).
+- *Check:* the glossary's Internal words table, which `tools/biome/internal-words.grit` refuses in copy ("take" as a label alone; "release" stays a legal hold's own act). *Enforced by:* lint, and the engine's `writing.test.ts`.
 
 **CP-2. One message per state** (FB-5). A screen has one sentence for "you are offline", one for "waiting on you", and one for "sending".
 - *Check:* review. *Enforced by:* review.
@@ -743,15 +743,16 @@ Each built lint has fixtures in `tools/biome-config.test.ts`, run with the repo'
 | `confirm`, `alert`, `prompt` called bare, when not a local name | Biome's `noRestrictedGlobals` in `apps/*/src` | FB-4 |
 | `tabIndex` greater than 0 | Already on: Biome's `a11y/noPositiveTabindex` is in the recommended preset | KB-4 |
 | `duration-*`, `ease-*` and arbitrary `[transition:…]` classes other than the motion tokens, in `apps/web` | To do, once the motion tokens are in `theme.css` | VS-7 |
-| `useSidebar` imported outside `components/shell/` | GritQL, `layer-imports.grit` | ST-6 |
+| `useSidebar` imported outside `components/shell/` | GritQL, `sidebar-import.grit` | ST-6 |
+| A raw `dialog`, `alert-dialog`, `sheet` or `popover` imported in `apps/web` outside the shared layers (`form-dialog.tsx`, `anchored-form.tsx`, `confirm-dialog.tsx`, `layers.tsx`), `components/shell` included | GritQL, `raw-layer-import.grit` | CT-7 |
 | `user-scalable` or `maximum-scale` in any string | GritQL, `viewport-zoom.grit` | PH-4 |
-| `@ofrecord/ui/components/toast` imported outside `lib/toasts.ts` and `components/toaster.tsx` | GritQL, `layer-imports.grit` (`say` has no error kind to lint) | FB-3 |
+| `@ofrecord/ui/components/toast` imported outside `lib/toasts.ts` and `components/toaster.tsx`, `components/shell` included | GritQL, `toast-import.grit` (`say` has no error kind to lint) | FB-3 |
 | "Confirm" as a control's text in `components/settings`, as text or `{"Confirm"}` | GritQL, `settings-confirm.grit`, scoped by an override's `includes` | EF-6 |
-| The internal words of CP-1 | To do, with the core-loop rename | CP-1 |
+| The internal words of CP-1, from `docs/glossary.md`'s Internal words table | GritQL, `internal-words.grit`, over the literals of apps, engine, service and schemas, the table held equal by `tools/biome-config.test.ts` | CP-1 |
 | A conditional `<form>` inside an element that also holds a `<table>` or list | To do, GritQL at `info` | CT-2, CT-3 |
-| `onMouseEnter`, `onPointerEnter` or `onFocus` whose handler calls a `set…` function | GritQL, `hover-sets-state.grit`, at `info` | ST-1 |
+| `onMouseEnter`, `onPointerEnter` or `onFocus` whose handler calls a `set…` function | GritQL, `hover-sets-state.grit`, an error (review S12; a read warmed on hover prefetches instead) | ST-1 |
 
-The heuristic lints have false positives (a prefetch handler that sets state, a form beside a list it does not push). They cannot be warnings: `pnpm check` runs with `--error-on-warnings`, so a warning fails the build, and a suppression comment is itself counted against the baseline by `pnpm quality`. At `info` they print without failing; the reviewer reads them, and `expectStill` is what actually holds ST-1.
+A heuristic lint with false positives (a form beside a list it does not push) cannot be a warning: `pnpm check` runs with `--error-on-warnings`, so a warning fails the build, and a suppression comment is itself counted against the baseline by `pnpm quality`. At `info` it prints without failing and the reviewer reads it. `hover-sets-state.grit` is an error since its one false positive, a prefetch that set state, became a prefetch (review S12); `expectStill` is what holds ST-1 in the browser.
 
 A GritQL regular expression must not capture: Biome 2.5 refuses a pattern with a capture group ("regex pattern matched 1 variables, but expected 0"), so write `(?:…)`.
 

@@ -1,6 +1,7 @@
 import type { Check, ProcessDefinition } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { setSingleKeys } from "@/lib/actions";
 import { inputKey } from "@/lib/check-draft";
 import { formList, formVersionList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -476,5 +477,39 @@ export const RailOpensFormAndDocumentChecks: Story = {
     await expect(fields.getByRole("spinbutton", { name: "Sample, share 0 to 1" })).toHaveValue(0.5);
     // One check card is open at a time across the page.
     await expect(canvas.queryByRole("group", { name: "Sentinel reason named" })).toBeNull();
+  },
+};
+
+/**
+ * On a phone the open card's screen hears J and K itself, outside a field, and only while
+ * single-letter keys are on: with them off, J moves nothing; on again, J opens the next part
+ * (KB-7, review S4).
+ */
+export const PanelKeysFollowSingleKeys: Story = {
+  name: "Panel keys follow single keys",
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Sentinel budget review/ }));
+    const title = await waitFor(() => {
+      const at = document.getElementById("card-panel-title");
+      expect(at).not.toBeNull();
+      return at as HTMLElement;
+    });
+    await expect(title).toHaveTextContent("Sentinel budget review");
+    setSingleKeys(false);
+    try {
+      title.focus();
+      await userEvent.keyboard("j");
+      await expect(title).toHaveTextContent("Sentinel budget review");
+    } finally {
+      setSingleKeys(true);
+    }
+    title.focus();
+    await userEvent.keyboard("j");
+    await waitFor(() =>
+      expect(document.getElementById("card-panel-title")).not.toHaveTextContent(
+        "Sentinel budget review",
+      ),
+    );
   },
 };

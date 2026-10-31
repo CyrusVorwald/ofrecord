@@ -454,7 +454,7 @@ test("the case page's acts open layers and nothing under them moves", async ({
   const context = `${casePage}?tab=context`;
   const acts = [
     { at: casePage, menu: "Case actions", item: "Close case" },
-    { at: casePage, menu: "Case actions", item: "Add requirement" },
+    { at: casePage, menu: "Case actions", item: "Add step" },
     { at: budget, menu: "Actions for Budget review", item: "Waive" },
     // A popover on the requirement's "..." control, a sheet on a phone.
     { at: budget, menu: "Actions for Budget review", item: "Reassign" },
@@ -663,8 +663,8 @@ test("adding a requirement meets its press budget", async ({ page, adminAtReview
   await expect(button("Case actions")(page)).toBeVisible();
   const counted = await countPresses(page, async () => {
     await button("Case actions")(page).click();
-    await page.getByRole("menuitem", { name: "Add requirement" }).click();
-    const dialog = page.getByRole("dialog", { name: "Add requirement" });
+    await page.getByRole("menuitem", { name: "Add step" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add step" });
     await dialog.getByRole("textbox", { name: "Name" }).fill(`Insurance check ${marker()}`);
     // A native select, as a person uses it: a press to open it, then one to choose, which
     // selectOption makes without a press, so it is added below.
@@ -677,7 +677,7 @@ test("adding a requirement meets its press budget", async ({ page, adminAtReview
       await select.selectOption(option);
     }
     await dialog.getByRole("textbox", { name: "Reason" }).fill("The insurer asks for it");
-    const act = dialog.getByRole("button", { name: "Add requirement" });
+    const act = dialog.getByRole("button", { name: "Add step" });
     await act.hover();
     await expect(act).toHaveAccessibleDescription(/^Adding /);
     await act.click();

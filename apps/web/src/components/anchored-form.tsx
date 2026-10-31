@@ -1,12 +1,5 @@
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@ofrecord/ui/components/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@ofrecord/ui/components/dialog";
 import {
   Popover,
   PopoverContent,
@@ -14,18 +7,20 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@ofrecord/ui/components/popover";
+import { useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
-import type { ComponentProps, ReactElement, ReactNode, RefObject } from "react";
-import { CommandButton } from "@/components/command-button";
 import {
-  type FinalFocus,
-  finalFocusOf,
-  LayerForm,
-  SUBMIT_KEY,
-  type Submittable,
-  useBackCloses,
-} from "@/components/form-dialog";
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useRef,
+} from "react";
+import { CommandButton } from "@/components/command-button";
+import { LayerForm, SUBMIT_KEY, type Submittable } from "@/components/form-dialog";
+import { DialogHeading } from "@/components/layers";
+import { type FinalFocus, useReturnFocus } from "@/lib/layer-focus";
 import { useStrayGuard } from "@/lib/stray-press";
 
 /**
@@ -54,6 +49,7 @@ export function AnchoredForm({
   error,
   children,
   side = "bottom",
+  align,
   checking = false,
   variant,
   actProps,
@@ -62,15 +58,9 @@ export function AnchoredForm({
   tall = false,
   anchor,
   finalFocus,
-  backCloses = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /**
-   * On a phone, Back closes it (`AnchoredLayer`'s `backCloses`): for a form whose act moves the
-   * address only once it has closed (`afterLayerCloses`).
-   */
-  backCloses?: boolean;
   /** The control it opens from: a button, which the layer's trigger renders as. */
   trigger?: ReactElement;
   /**
@@ -88,6 +78,8 @@ export function AnchoredForm({
   error?: Error | null | undefined;
   children: ReactNode;
   side?: "top" | "bottom";
+  /** Which of the control's edges it lines up with; its start by default. */
+  align?: "start" | "end" | undefined;
   /** The act waits for what it confirms: "Checking…", and a press does nothing. */
   checking?: boolean;
   variant?: ComponentProps<typeof CommandButton>["variant"];
@@ -134,7 +126,6 @@ export function AnchoredForm({
             touch
             pending={pending}
             checking={checking}
-            steady
             variant={variant}
             aria-keyshortcuts={SUBMIT_KEY.aria}
             {...actProps}
@@ -161,10 +152,10 @@ export function AnchoredForm({
       description={description}
       pending={pending}
       side={side}
+      {...(align ? { align } : {})}
       initialFocus={initialFocus}
       wide={wide}
       tall={tall}
-      backCloses={backCloses}
     >
       {body}
     </AnchoredLayer>
@@ -174,97 +165,146 @@ export function AnchoredForm({
 /**
  * The layer an anchored act opens in, with no form of its own: a popover beside its control from
  * 768 px, a bottom sheet below, titled, guarded against the lift of the press that opened it, held
- * open while `pending` (interaction standard CT-2, CT-7); on a phone, a picker's (`backCloses`)
- * pushes a history entry so Back closes it (`useBackCloses`, as a `FormDialog`'s). `AnchoredForm` is it around a
+ * open while `pending` (interaction standard CT-2, CT-7); on a phone it pushes a history entry so
+ * Back closes it (`useLayerEntry`, as a `FormDialog`'s), an act that moves the address taking that
+ * entry's place (`lib/layer-history.ts` in packages/ui). `AnchoredForm` is it around a
  * form; a picker that applies on choice, as a role chip's, is it around its choices (CT-1). Its
  * control is `trigger`, rendered as the layer's trigger; or, for a layer a menu item asks for,
- * none, and `anchor` names the control it opens beside and returns focus to.
+ * none, and `anchor` names the control it opens beside and returns focus to. A list that draws its
+ * own edges, as the When chooser's command list, is `bare`: no padding, and no close control on a
+ * phone, where Escape, Back and the backdrop close it.
  */
-export function AnchoredLayer({
-  open,
-  onOpenChange,
-  trigger,
-  anchor,
-  finalFocus,
-  title,
-  description,
-  pending = false,
-  children,
-  side = "bottom",
-  initialFocus,
-  wide = false,
-  tall = false,
-  backCloses = false,
-}: {
+export function AnchoredLayer(props: LayerProps) {
+  const { open, onOpenChange, anchor, finalFocus, initialFocus } = props;
+  const phone = useIsMobile();
+  const stray = useStrayGuard(open);
+  useLayerEntry(open && phone, () => onOpenChange(false));
+  const anchorOf = anchor && (() => (typeof anchor === "function" ? anchor() : anchor.current));
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const back = useReturnFocus(open, finalFocus ?? anchorOf, popupRef);
+  // The popup's element takes `back.popup`, so focus that moved into another layer stays there.
+  const popup = {
+    ...stray,
+    ref: popupRef,
+    finalFocus: back.finalFocus,
+    ...(initialFocus ? { initialFocus: focusOn(initialFocus) } : {}),
+  };
+  return phone ? (
+    <SheetLayer {...props} popup={popup} />
+  ) : (
+    <PopoverLayer {...props} popup={popup} anchorOf={anchorOf} />
+  );
+}
+
+interface LayerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /**
-   * On a phone, opening it pushes a history entry so Back closes it. Only for a layer whose acts
-   * never navigate, a picker's, since an act that writes the address while the layer is open leaves
-   * that entry behind, and the next Back would then stay on the page (review R2-B2).
-   */
-  backCloses?: boolean;
   /** The control it opens from: a button, which the layer's trigger renders as. */
   trigger?: ReactElement | undefined;
+  /** Wraps the trigger, as a key's tip names the control and its key (`KeyTip`). */
+  tip?: ((control: ReactElement) => ReactElement) | undefined;
   /** Without `trigger`, the control it opens beside and gives focus back to. */
-  anchor?: RefObject<HTMLElement | null> | undefined;
+  anchor?: RefObject<HTMLElement | null> | (() => HTMLElement | null) | undefined;
   /** Where focus goes as it closes, when not the control that opened it. */
   finalFocus?: FinalFocus | undefined;
   title: string;
+  /** Its title for assistive technology alone, where what it holds shows its own heading. */
+  titleHidden?: boolean;
   description?: ReactNode;
   pending?: boolean;
   children: ReactNode;
   side?: "top" | "bottom";
-  initialFocus?: (() => HTMLElement | null) | undefined;
+  align?: "start" | "end";
+  /** Where focus goes as it opens; `true` or nothing found, the first control. */
+  initialFocus?: (() => HTMLElement | boolean | null) | undefined;
   wide?: boolean;
   tall?: boolean;
-}) {
-  const phone = useIsMobile();
-  const stray = useStrayGuard(open);
-  useBackCloses(open && phone && backCloses, () => onOpenChange(false));
-  const back =
-    finalFocus !== undefined
-      ? { finalFocus: finalFocusOf(finalFocus) }
-      : anchor
-        ? { finalFocus: () => anchor.current ?? true }
-        : {};
-  if (phone)
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal={pending}>
-        {trigger && <DialogTrigger render={trigger} />}
-        <DialogContent
-          {...stray}
-          {...back}
-          {...(initialFocus ? { initialFocus: focusOn(initialFocus) } : {})}
-          fullOnPhone={tall}
-          className={cn(tall && "flex flex-col")}
-        >
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            {description && <DialogDescription>{description}</DialogDescription>}
-          </DialogHeader>
-          {children}
-        </DialogContent>
-      </Dialog>
-    );
+  /** What it holds draws its own edges: no padding or gap, and no close control on a phone. */
+  bare?: boolean;
+  /** The popover's own classes from 768 px, as a width; the phone's sheet is the screen's. */
+  className?: string | undefined;
+}
+
+/** What both forms of the layer give their popup: the stray guard and where focus goes. */
+type Popup = ReturnType<typeof useStrayGuard> & {
+  ref: RefObject<HTMLDivElement | null>;
+  finalFocus: () => HTMLElement | boolean;
+  initialFocus?: () => HTMLElement | boolean;
+};
+
+const wrapped = (tip: LayerProps["tip"], control: ReactElement) => (tip ? tip(control) : control);
+
+/** Below 768 px: a bottom sheet over the page, with the history entry its layer took. */
+function SheetLayer({
+  open,
+  onOpenChange,
+  trigger,
+  tip,
+  title,
+  titleHidden = false,
+  description,
+  pending = false,
+  tall = false,
+  bare = false,
+  children,
+  popup,
+}: LayerProps & { popup: Popup }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal={pending}>
+      {trigger && wrapped(tip, <DialogTrigger render={trigger} />)}
+      <DialogContent
+        {...popup}
+        fullOnPhone={tall}
+        showCloseButton={!bare}
+        className={cn(tall && "flex flex-col", bare && "gap-0 p-0")}
+      >
+        <DialogHeading title={title} description={description} hidden={titleHidden} />
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** From 768 px: a popover beside its control, or beside `anchorOf`'s element. */
+function PopoverLayer({
+  open,
+  onOpenChange,
+  trigger,
+  tip,
+  title,
+  titleHidden = false,
+  description,
+  side = "bottom",
+  align = "start",
+  wide = false,
+  bare = false,
+  className,
+  children,
+  popup,
+  anchorOf,
+}: LayerProps & { popup: Popup; anchorOf: (() => HTMLElement | null) | undefined }) {
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      {trigger && <PopoverTrigger render={trigger} />}
+      {trigger && wrapped(tip, <PopoverTrigger render={trigger} />)}
       <PopoverContent
-        align="start"
+        align={align}
         side={side}
         className={cn(
           wide ? "w-96" : "w-80",
           // Never past the room its side has, its middle scrolling, its act in view (core-loop S3).
           "max-h-(--available-height) overflow-hidden",
+          bare && "gap-0 p-0",
+          className,
         )}
-        {...stray}
-        {...(anchor ? { anchor } : {})}
-        {...back}
-        {...(initialFocus ? { initialFocus: focusOn(initialFocus) } : {})}
+        {...popup}
+        {...(anchorOf ? { anchor: anchorOf } : {})}
       >
-        <PopoverTitle>{title}</PopoverTitle>
-        {description && <PopoverDescription>{description}</PopoverDescription>}
+        <PopoverTitle className={cn(titleHidden && "sr-only")}>{title}</PopoverTitle>
+        {description && (
+          <PopoverDescription className={cn(titleHidden && "sr-only")}>
+            {description}
+          </PopoverDescription>
+        )}
         {children}
       </PopoverContent>
     </Popover>
@@ -272,4 +312,4 @@ export function AnchoredLayer({
 }
 
 /** Base UI's `initialFocus` for `element`, or its default where the element is not there. */
-const focusOn = (element: () => HTMLElement | null) => () => element() ?? true;
+const focusOn = (element: () => HTMLElement | boolean | null) => () => element() ?? true;

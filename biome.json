@@ -410,11 +410,55 @@
         "apps/web/src/**",
         "!**/*.test.ts",
         "!**/*.test.tsx",
-        "!apps/web/src/components/shell/**",
         "!apps/web/src/lib/toasts.ts",
         "!apps/web/src/components/toaster.tsx"
       ],
-      "plugins": ["./tools/biome/layer-imports.grit"]
+      "plugins": ["./tools/biome/toast-import.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!apps/web/src/components/shell/**"
+      ],
+      "plugins": ["./tools/biome/sidebar-import.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/*.stories.tsx",
+        "!apps/web/src/components/form-dialog.tsx",
+        "!apps/web/src/components/anchored-form.tsx",
+        "!apps/web/src/components/confirm-dialog.tsx",
+        "!apps/web/src/components/layers.tsx"
+      ],
+      "plugins": ["./tools/biome/raw-layer-import.grit"]
+    },
+    {
+      "includes": [
+        "apps/*/src/**",
+        "packages/engine/src/**",
+        "packages/service/src/**",
+        "packages/schemas/src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/*.stories.tsx",
+        "!**/*.gen.ts",
+        "!**/testing/**",
+        "!apps/api/src/demo.ts",
+        "!apps/api/src/demo-apps.ts",
+        "!apps/api/src/evaluation.ts",
+        "!packages/schemas/src/api-changes.ts",
+        "!packages/service/src/assistant/turn.ts",
+        "!packages/service/src/assistant/reads.ts",
+        "!packages/service/src/assistant/page-edits.ts",
+        "!packages/service/src/audit-package/csv.ts",
+        "!packages/service/src/jobs/worker.ts"
+      ],
+      "plugins": ["./tools/biome/internal-words.grit"]
     },
     {
       "includes": ["apps/web/src/components/settings/**", "!**/*.stories.tsx"],

@@ -1,0 +1,8 @@
+language js
+
+// Toasts go through `say` (lib/toasts.ts), which has no error kind, so a problem is never a toast
+// (interaction standard FB-3).
+JsImport() as $import where {
+  $import <: r"(?s).*@ofrecord/ui/components/toast[\"'].*",
+  register_diagnostic(span=$import, message="Toasts go through say in lib/toasts.ts, so a problem is never a toast (docs/interaction-standard.md, FB-3).", severity="error")
+}

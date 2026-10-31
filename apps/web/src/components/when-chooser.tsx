@@ -7,15 +7,6 @@ import {
   CommandItem,
   CommandList,
 } from "@ofrecord/ui/components/command";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@ofrecord/ui/components/dialog";
-import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
-import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { CalendarIcon, CheckIcon, ChevronLeftIcon, ClockIcon } from "lucide-react";
 import {
@@ -29,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AnchoredLayer } from "@/components/anchored-form";
 import { KeyTip } from "@/components/key-tip";
 import type { ActionKey } from "@/lib/actions";
 import { clockWords, instantOfWall, pinnedZone, wallOf } from "@/lib/format";
@@ -385,15 +377,6 @@ export function WhenChooser({
   /** The trigger's tip and the key that opens it too. */
   tip?: { label: string; bound: ActionKey } | undefined;
 }) {
-  const phone = useIsMobile();
-  const tipped = (control: ReactElement) =>
-    tip ? (
-      <KeyTip label={tip.label} bound={tip.bound}>
-        {control}
-      </KeyTip>
-    ) : (
-      control
-    );
   // What is typed outlives the layer: Escape keeps it for the next open, a choice clears it (CT-2).
   const [typed, setTyped] = useState("");
   const close = () => onOpenChange(false);
@@ -422,32 +405,28 @@ export function WhenChooser({
       }}
     />
   );
-  const back = anchor ? () => anchor() ?? document.getElementById("main") ?? true : true;
-  if (phone)
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        {trigger && tipped(<DialogTrigger render={trigger} />)}
-        <DialogContent finalFocus={back} className="gap-0 p-0" showCloseButton={false}>
-          <DialogTitle className="sr-only">{words[purpose].title}</DialogTitle>
-          <DialogDescription className="sr-only">
-            Type a time or choose one. {WHEN_HINT}.
-          </DialogDescription>
-          {list}
-        </DialogContent>
-      </Dialog>
-    );
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      {trigger && tipped(<PopoverTrigger render={trigger} />)}
-      <PopoverContent
-        align={align}
-        {...(anchor && !trigger ? { anchor: () => anchor() } : {})}
-        finalFocus={back}
-        aria-label={words[purpose].title}
-        className="w-80 gap-0 overflow-hidden p-0"
-      >
-        {list}
-      </PopoverContent>
-    </Popover>
+    <AnchoredLayer
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={trigger}
+      tip={
+        tip &&
+        ((control) => (
+          <KeyTip label={tip.label} bound={tip.bound}>
+            {control}
+          </KeyTip>
+        ))
+      }
+      // Without a trigger, beside the row or control the act is about, and focus goes back there.
+      anchor={trigger ? undefined : anchor}
+      title={words[purpose].title}
+      titleHidden
+      description={`Type a time or choose one. ${WHEN_HINT}.`}
+      align={align}
+      bare
+    >
+      {list}
+    </AnchoredLayer>
   );
 }

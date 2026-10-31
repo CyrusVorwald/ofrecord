@@ -34,7 +34,7 @@ type Story = StoryObj<typeof meta>;
 /** A confirm: what the rules found, and Capture or Don't capture. */
 export const Confirm: Story = {
   play: async ({ args, userEvent }) => {
-    const dialog = await settled(await within(document.body).findByRole("dialog"));
+    const dialog = await settled(await within(document.body).findByRole("alertdialog"));
     await expect(dialog.getByText("Confirm before capturing")).toBeVisible();
     await expect(
       dialog.getByText("2 people from outside your organization invited."),
@@ -48,7 +48,7 @@ export const Confirm: Story = {
 export const Override: Story = {
   args: { capture: asking("override") },
   play: async ({ args, userEvent }) => {
-    const dialog = within(await within(document.body).findByRole("dialog"));
+    const dialog = within(await within(document.body).findByRole("alertdialog"));
     await waitFor(() =>
       expect(
         dialog.getByText("Your organization's rules say not to capture this meeting"),

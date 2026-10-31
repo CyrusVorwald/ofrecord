@@ -9,9 +9,9 @@ import {
 import { conditionWords } from "@ofrecord/schemas/query-check";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup } from "@ofrecord/ui/components/button-group";
-import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
+import { AnchoredLayer } from "@/components/anchored-form";
 import { partsOf, treeOfParts } from "@/lib/filter-groups";
 import type { ListField } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
@@ -90,35 +90,32 @@ function ConditionChip({
   const words = conditionWords(condition, field, optionLabel, when);
   return (
     <ButtonGroup className="max-w-80 shrink-0">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          render={
-            <Button variant="outline" size="sm" className="min-w-0 font-normal">
-              <span className="truncate">
-                {words.field} <span className="text-muted-foreground">{words.op}</span>{" "}
-                {words.value}
-              </span>
-            </Button>
-          }
+      <AnchoredLayer
+        open={open}
+        onOpenChange={setOpen}
+        trigger={
+          <Button variant="outline" size="sm" className="min-w-0 font-normal">
+            <span className="truncate">
+              {words.field} <span className="text-muted-foreground">{words.op}</span> {words.value}
+            </span>
+          </Button>
+        }
+        title={`Filter by ${field.name}`}
+        titleHidden
+        initialFocus={valueFocus.initialFocus}
+        className="w-auto"
+      >
+        <ConditionEditor
+          formRef={valueFocus.form}
+          field={field}
+          initial={condition}
+          onApply={(next) => {
+            setOpen(false);
+            onChange(next);
+          }}
+          onCancel={() => setOpen(false)}
         />
-        <PopoverContent
-          initialFocus={valueFocus.initialFocus}
-          align="start"
-          aria-label={`Filter by ${field.name}`}
-          className="w-auto"
-        >
-          <ConditionEditor
-            formRef={valueFocus.form}
-            field={field}
-            initial={condition}
-            onApply={(next) => {
-              setOpen(false);
-              onChange(next);
-            }}
-            onCancel={() => setOpen(false)}
-          />
-        </PopoverContent>
-      </Popover>
+      </AnchoredLayer>
       <Button
         variant="outline"
         size="icon-sm"

@@ -317,8 +317,6 @@ function RoleChip({
         open={open}
         onOpenChange={close}
         pending={pending}
-        // Its acts write no address, so Back on a phone may close it (review S12, R2-B2).
-        backCloses
         title={project ? `Role in ${project.name}` : "Role across the organization"}
         description={member.display_name}
         // Focus on the role held, where the list is read from, as a select opens on its value.
@@ -547,7 +545,6 @@ function AddRole({
       open={open}
       onOpenChange={close}
       pending={grant.isPending}
-      backCloses
       title={
         place === undefined
           ? "Add a role where?"

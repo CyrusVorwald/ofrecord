@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterLayerSteps,
+  currentLayer,
+  enterLayer,
+  installLayerHistory,
+  leaveLayer,
+  onLayerPop,
+  resetLayerHistoryForTest,
+} from "./layer-history.ts";
+
+/** A navigation as the router writes one: its own state, never a layer's mark. */
+const navigate = (to: string) => window.history.pushState({ page: to }, "", to);
+
+/** Where the tab is: its path and query. */
+const at = () => `${window.location.pathname}${window.location.search}`;
+
+/** Resolves once the next Back this module hears has landed. */
+const landing = () =>
+  new Promise<void>((resolve) => {
+    const stop = onLayerPop(() => {
+      stop();
+      resolve();
+    });
+  });
+
+let start = "";
+
+beforeEach(() => {
+  installLayerHistory();
+  start = at();
+  navigate(`${start.split("?")[0]}?page=1`);
+});
+
+afterEach(() => {
+  resetLayerHistoryForTest();
+  window.history.replaceState(null, "", start);
+});
+
+describe("a layer's history entry", () => {
+  it("is pushed on the same address, and Back pops it and leaves the page as it was", async () => {
+    const page = at();
+    const before = window.history.length;
+    enterLayer("a");
+    expect([currentLayer(), at(), window.history.length]).toEqual(["a", page, before + 1]);
+    const back = landing();
+    window.history.back();
+    await back;
+    expect([currentLayer(), at()]).toEqual([undefined, page]);
+    // Closed by that Back, the layer leaves nothing more to step.
+    leaveLayer("a");
+    expect(currentLayer()).toBeUndefined();
+  });
+
+  it("is stepped back off when the layer closes another way", async () => {
+    const page = at();
+    enterLayer("a");
+    const back = landing();
+    leaveLayer("a");
+    await back;
+    expect([currentLayer(), at()]).toEqual([undefined, page]);
+  });
+
+  it("gives its place to a navigation from inside the layer, so Back from there returns to the page", async () => {
+    const page = at();
+    enterLayer("a");
+    navigate("?page=2");
+    expect([currentLayer(), at()]).toEqual([undefined, `${page.split("?")[0]}?page=2`]);
+    const back = landing();
+    window.history.back();
+    await back;
+    expect([currentLayer(), at()]).toEqual([undefined, page]);
+  });
+
+  it("holds a navigation asked for as the layer closes until its step back has landed", async () => {
+    const page = at();
+    const path = page.split("?")[0];
+    enterLayer("a");
+    const back = landing();
+    leaveLayer("a");
+    navigate("?page=3");
+    await back;
+    expect([currentLayer(), at()]).toEqual([undefined, `${path}?page=3`]);
+    const again = landing();
+    window.history.back();
+    await again;
+    expect(at()).toBe(page);
+  });
+
+  it("pushes the next layer's entry only once the closing one's step back has landed", async () => {
+    const page = at();
+    enterLayer("menu");
+    const back = landing();
+    leaveLayer("menu");
+    enterLayer("dialog");
+    await back;
+    expect(currentLayer()).toBe("dialog");
+    const again = landing();
+    window.history.back();
+    await again;
+    expect([currentLayer(), at()]).toEqual([undefined, page]);
+  });
+
+  it("drops a layer's entry still waiting to be pushed when it closes first", async () => {
+    const page = at();
+    enterLayer("menu");
+    const back = landing();
+    leaveLayer("menu");
+    enterLayer("dialog");
+    leaveLayer("dialog");
+    await back;
+    expect([currentLayer(), at()]).toEqual([undefined, page]);
+  });
+
+  it("keeps an address a replace wrote while it was open once Back closes it", async () => {
+    const path = at().split("?")[0];
+    enterLayer("filter");
+    window.history.replaceState({ page: "filtered" }, "", "?page=1&status=open");
+    expect(currentLayer()).toBe("filter");
+    const back = landing();
+    window.history.back();
+    await back;
+    expect([currentLayer(), at()]).toEqual([undefined, `${path}?page=1&status=open`]);
+  });
+
+  it("steps over the entry of a layer that closed beneath another", async () => {
+    const page = at();
+    enterLayer("popover");
+    enterLayer("question");
+    leaveLayer("popover");
+    expect(currentLayer()).toBe("question");
+    leaveLayer("question");
+    await expect.poll(() => [currentLayer(), at()]).toEqual([undefined, page]);
+  });
+
+  it("runs what waits for the steps back once they have landed, at once when none is out", async () => {
+    const ran: string[] = [];
+    afterLayerSteps(() => ran.push("now"));
+    expect(ran).toEqual(["now"]);
+    enterLayer("a");
+    const back = landing();
+    leaveLayer("a");
+    afterLayerSteps(() => ran.push("after"));
+    expect(ran).toEqual(["now"]);
+    await back;
+    expect(ran).toEqual(["now", "after"]);
+  });
+});

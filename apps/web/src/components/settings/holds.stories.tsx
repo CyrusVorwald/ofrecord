@@ -382,7 +382,7 @@ export const WholeOrganization: Story = {
       name: "Hold everything in the organization?",
     });
     await expect(asked).toHaveAccessibleDescription(
-      "This holds every case, meeting, transcript, page, and linked item, and every person's private notes and unsent words.",
+      "This holds every case, meeting, transcript, page, and linked item, and every person's private notes and what they have typed but not sent.",
     );
     await userEvent.click(within(asked).getByRole("button", { name: "Hold everything" }));
     await waitFor(() =>

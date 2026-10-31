@@ -12,11 +12,9 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from "@ofrecord/ui/components/combobox";
-import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
-import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { ListFilterIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { afterLayerCloses, useBackCloses } from "@/components/form-dialog";
+import { AnchoredLayer } from "@/components/anchored-form";
 import { partsOf, treeOfParts } from "@/lib/filter-groups";
 import type { ListField } from "@/lib/query-fields";
 import { ConditionEditor, Counted, countWords, useValueFocus } from "./condition-editor";
@@ -104,8 +102,6 @@ export function FieldMenu({
   const [editing, setEditing] = useState<ListField | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const valueFocus = useValueFocus();
-  // On a phone the value's editor takes a history entry, so Back closes it (CT-7, re-check R2-N4).
-  useBackCloses(useIsMobile() && editing !== null, () => setEditing(null));
   return (
     <>
       <Combobox
@@ -157,29 +153,31 @@ export function FieldMenu({
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
-      <Popover open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <PopoverContent
-          initialFocus={valueFocus.initialFocus}
-          anchor={button}
-          align="start"
-          aria-label="Filter"
-          className="w-auto"
-        >
-          {editing && (
-            <ConditionEditor
-              formRef={valueFocus.form}
-              field={editing}
-              onApply={(condition) => {
-                setEditing(null);
-                // The filter moves the address once the editor's entry is gone (R2-N4).
-                afterLayerCloses(() => onAdd(condition));
-              }}
-              onCancel={() => setEditing(null)}
-              counts={countOf && ((value: string) => countOf(editing.key, value))}
-            />
-          )}
-        </PopoverContent>
-      </Popover>
+      {/* The field's condition, beside Filter; on a phone a sheet that Back closes (CT-7). */}
+      <AnchoredLayer
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
+        anchor={button}
+        title={editing ? `Filter by ${editing.name}` : "Filter"}
+        titleHidden
+        initialFocus={valueFocus.initialFocus}
+        className="w-auto"
+      >
+        {editing && (
+          <ConditionEditor
+            formRef={valueFocus.form}
+            field={editing}
+            onApply={(condition) => {
+              // Closed and applied at once: the layer's history waits the filter's address out
+              // until the editor's entry is gone (R2-N4).
+              setEditing(null);
+              onAdd(condition);
+            }}
+            onCancel={() => setEditing(null)}
+            counts={countOf && ((value: string) => countOf(editing.key, value))}
+          />
+        )}
+      </AnchoredLayer>
     </>
   );
 }

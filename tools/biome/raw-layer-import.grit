@@ -1,0 +1,9 @@
+language js
+
+// A layer opens through the shared layers, each with its history entry, its phone sheet, its focus
+// return and its kept typing (interaction standard CT-7, review S1): FormDialog, AnchoredForm and
+// AnchoredLayer, ConfirmDialog, SidePanel and ReadDialog. Only they import the primitives.
+JsImport() as $import where {
+  $import <: r"(?s).*@ofrecord/ui/components/(?:dialog|alert-dialog|sheet|popover)[\"'].*",
+  register_diagnostic(span=$import, message="Open a layer through FormDialog, AnchoredForm, AnchoredLayer, ConfirmDialog, SidePanel or ReadDialog, which take a history entry on a phone (docs/interaction-standard.md, CT-7).", severity="error")
+}

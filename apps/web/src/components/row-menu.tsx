@@ -31,9 +31,12 @@ export function openMenu(row: HTMLElement | null) {
   );
 }
 
+/** Copy link's id: an item that acts inside the tap on a phone's sheet. */
+const COPY_LINK = "copy-link";
+
 /** "Copy link", which takes no width in the row; its toast names `what` it links to. */
 export const copyLinkAction = (href: string, what?: string): Action => ({
-  id: "copy-link",
+  id: COPY_LINK,
   label: "Copy link",
   scope: "row",
   kind: "soft",
@@ -46,7 +49,9 @@ export const copyLinkAction = (href: string, what?: string): Action => ({
  * the list's current row, the palette lists them first, under `label`. Shift with F10 or
  * the menu key opens it on the list's current row, and the row's keyed actions act while it is
  * current. An item that goes somewhere or puts focus on a control keeps the focus it sets; any
- * other returns focus to the row's link.
+ * other returns focus to the row's link. On a phone a long press opens it as a bottom sheet with
+ * its own history entry, as a menu's is (CT-7): an item acts once the entry is popped, but Copy
+ * link, which iOS lets write the clipboard only inside the tap.
  */
 export function RowMenu({
   label,
@@ -140,6 +145,7 @@ function MenuItem({
         disabled={disabled}
         variant={action.destructive ? "destructive" : "default"}
         onClick={onChoose}
+        {...(action.id === COPY_LINK ? { "data-in-gesture": "" } : {})}
         className={cn(disabled && "data-disabled:opacity-100")}
       >
         <span className={cn("flex min-w-0 flex-col", disabled && "text-muted-foreground")}>

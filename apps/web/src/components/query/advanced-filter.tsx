@@ -7,14 +7,6 @@ import {
 import { filterRefusal } from "@ofrecord/schemas/query-check";
 import { Button } from "@ofrecord/ui/components/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@ofrecord/ui/components/dialog";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -23,7 +15,8 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { GripVerticalIcon } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { bind } from "@/lib/actions";
 import {
   edits,
@@ -52,8 +45,10 @@ const ROW_KEYS = {
  * nest AND and OR: the list's whole filter as a group of rows, each a condition or a group of its
  * own, every group matching all, any, or none of its rows, said beside each row after the first
  * ("Where", then "and" or "or"). Keys on a row's handle: Delete removes it, Alt with an arrow moves
- * it, Mod D duplicates it, Mod G puts it in a group; Mod Enter applies, Escape cancels. The tree is
- * refused before it is sent, in the server's own sentence.
+ * it, Mod D duplicates it, Mod G puts it in a group; Mod Enter applies (the layer's form's own
+ * key). The tree is refused before it is sent, in the server's own sentence. A `FormDialog`: Escape,
+ * a press outside, or Back keep the rows as edited; Cancel discards them, and the list's filter
+ * changing (an Apply, or a chip's edit) starts the editor afresh from it.
  */
 export function AdvancedFilter({
   open,
@@ -68,22 +63,27 @@ export function AdvancedFilter({
   onApply: (tree: QueryFilter | undefined) => void;
   onOpenChange: (open: boolean) => void;
 }) {
+  // Cancel starts the editor afresh, as the list's filter changing does.
+  const [round, setRound] = useState(0);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-svh flex-col gap-4 sm:max-w-3xl">
-        {open && (
-          <Editor
-            tree={tree}
-            fields={fields}
-            onApply={(next) => {
-              onOpenChange(false);
-              onApply(next);
-            }}
-            onCancel={() => onOpenChange(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="lg"
+      title="Advanced filter"
+      description="Group conditions to show cases that match all, any, or none of them."
+    >
+      <Editor
+        key={`${round} ${JSON.stringify(tree ?? null)}`}
+        tree={tree}
+        fields={fields}
+        onApply={(next) => {
+          onOpenChange(false);
+          onApply(next);
+        }}
+        onCancel={() => setRound((r) => r + 1)}
+      />
+    </FormDialog>
   );
 }
 
@@ -118,20 +118,20 @@ function Editor({
 }) {
   const [root, setRoot] = useState<GroupNode>(() => groupOf(tree));
   const [problem, setProblem] = useState<string>();
-  const form = useRef<HTMLFormElement>(null);
+  const rows = useRef<HTMLDivElement>(null);
   const focusing = useRef<string | null>(null);
+  // After each draw: an edit that moved or left a row has asked for its handle's focus.
   useEffect(() => {
     const id = focusing.current;
     if (id === null) return;
     focusing.current = null;
-    handleIn(form.current, (row) => row === id)?.focus();
-  }, [root]);
+    handleIn(rows.current, (row) => row === id)?.focus();
+  });
   const change = (next: (root: GroupNode) => GroupNode) => {
     setRoot(next);
     setProblem(undefined);
   };
-  const apply = (event?: FormEvent) => {
-    event?.preventDefault();
+  const apply = () => {
     const out = treeOfGroup(root);
     const refusal =
       out &&
@@ -143,18 +143,14 @@ function Editor({
     if (refusal) setProblem(refusal.message);
     else onApply(out);
   };
-  const keys = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) apply(event);
-  };
   return (
-    <form ref={form} onSubmit={apply} onKeyDown={keys} className="flex min-h-0 flex-col gap-4">
-      <DialogHeader>
-        <DialogTitle>Advanced filter</DialogTitle>
-        <DialogDescription>
-          Group conditions to show cases that match all, any, or none of them.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="min-h-0 overflow-y-auto">
+    <DialogForm
+      form={{ handleSubmit: apply, reset: onCancel }}
+      label="Advanced filter"
+      act="Apply"
+      pending={false}
+    >
+      <div ref={rows} className="min-w-0">
         <Group
           node={root}
           depth={1}
@@ -166,15 +162,7 @@ function Editor({
           {problem}
         </p>
       )}
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onCancel} touch>
-          Cancel
-        </Button>
-        <Button type="submit" touch>
-          Apply
-        </Button>
-      </DialogFooter>
-    </form>
+    </DialogForm>
   );
 }
 

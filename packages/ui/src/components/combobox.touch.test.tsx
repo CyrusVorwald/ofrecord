@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "../testing/render.tsx";
@@ -168,5 +169,89 @@ describe("a combobox sheet on a phone (records-lists RL-17, review S7)", () => {
     await expect.poll(() => picked).toEqual(["Overdue"]);
     // Made after the sheet's entry was popped: the entry under it is the page's.
     expect(window.history.state?.ofrecordLayer).toBeUndefined();
+  });
+});
+
+/** A form's field picker, as a time zone's or a record's: its input in the field, no phoneSheet. */
+const Picker = ({ onPick }: { onPick: (item: string) => void }) => {
+  const [value, setValue] = useState<string | null>(null);
+  return (
+    <form style={{ padding: 16 }}>
+      <label htmlFor="zone">Time zone</label>
+      <Combobox
+        items={["Europe/London", "America/New_York"]}
+        value={value}
+        onValueChange={(next: string | null) => {
+          setValue(next);
+          if (next) onPick(next);
+        }}
+      >
+        <ComboboxInput id="zone" showTrigger={false} label="Time zone" placeholder="Choose one" />
+        <ComboboxContent>
+          <ComboboxList aria-label="Time zones">
+            {(item: string) => (
+              <ComboboxItem key={item} value={item}>
+                {item}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </form>
+  );
+};
+
+describe("a form's combobox on a phone", () => {
+  it("is a sheet by default: the field shows the value at 44 px, and the sheet holds the input at its top", async () => {
+    const picked: string[] = [];
+    await render(<Picker onPick={(v) => picked.push(v)} />);
+    // The field is a control, not an input under the sheet and the keyboard.
+    expect(document.querySelector("form input:not([aria-hidden])")).toBeNull();
+    const field = document.getElementById("zone") as HTMLElement;
+    expect(field.getAttribute("data-slot")).toBe("combobox-field-trigger");
+    expect(field.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    expect(field.textContent).toBe("");
+    field.click();
+    const popup = await sheet();
+    await expect
+      .poll(() => {
+        const box = popup.getBoundingClientRect();
+        return [Math.round(box.left), Math.round(box.width), Math.round(box.bottom)];
+      })
+      .toEqual([0, window.innerWidth, window.innerHeight]);
+    await expect.poll(() => window.history.state?.ofrecordLayer).toBeTruthy();
+    const input = popup.querySelector("input") as HTMLInputElement;
+    expect(input.getAttribute("aria-label")).toBe("Time zone");
+    // At the sheet's top, above its options.
+    const first = popup.querySelector("[role=option]") as HTMLElement;
+    expect(input.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      first.getBoundingClientRect().top,
+    );
+    input.focus();
+    await userEvent.keyboard("New");
+    await expect.poll(() => popup.querySelectorAll("[role=option]").length).toBe(1);
+    (popup.querySelector("[role=option]") as HTMLElement).click();
+    await expect.poll(() => picked).toEqual(["America/New_York"]);
+    await gone();
+    expect(window.history.state?.ofrecordLayer).toBeUndefined();
+    await expect.poll(() => field.textContent).toBe("America/New_York");
+  });
+
+  it("keeps a combobox anchored with phoneSheet off", async () => {
+    await render(
+      <Combobox phoneSheet={false} items={["Active"]}>
+        <ComboboxInput aria-label="State" showTrigger={false} />
+        <ComboboxContent>
+          <ComboboxList>
+            {(item: string) => (
+              <ComboboxItem key={item} value={item}>
+                {item}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>,
+    );
+    expect(document.querySelector("input[aria-label=State]")).toBeTruthy();
   });
 });
