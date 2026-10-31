@@ -14,6 +14,7 @@ import {
   roleList,
 } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { rowStandardStories } from "@/testing/rows";
 import { settled } from "@/testing/stability";
 import {
   administrator,
@@ -1134,4 +1135,24 @@ export const OutsideParticipantsSearched: Story = {
     await expect(group.getAllByRole("listitem")).toHaveLength(1);
     await expect(group.getByText("Owen Pruitt")).toBeVisible();
   },
+};
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Active members", { lines: "two", controls: true });
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;
+
+/** The people outside keep the row standard too (VS-1a). */
+const outsideRows = rowStandardStories("Outside participants", { lines: "two" });
+export const OutsideRowStandardWide: Story = {
+  ...outsideRows.wide,
+  name: "Outside participants, row standard, wide",
+  parameters: OutsideParticipants.parameters,
+  beforeEach: OutsideParticipants.beforeEach,
+};
+export const OutsideRowStandardPhone: Story = {
+  ...outsideRows.phone,
+  name: "Outside participants, row standard, phone",
+  parameters: OutsideParticipants.parameters,
+  beforeEach: OutsideParticipants.beforeEach,
 };

@@ -17,10 +17,18 @@ export interface RowShape {
   lines?: "one" | "two";
   /** Whether the title stands at 500; an ended case's is quieter, at 400. */
   titleWeight?: number;
+  /**
+   * Controls of 24 px in the row (a member's role chips, VS-1b): past its lines, the row adds a
+   * row of them at a time, so it is held to its base height at the least.
+   */
+  controls?: boolean;
 }
 
 /** What a row breaks of the standard at the width shown, as sentences, none when it holds. */
-export function rowProblems(row: HTMLElement, { lines = "one", titleWeight = 500 }: RowShape = {}) {
+export function rowProblems(
+  row: HTMLElement,
+  { lines = "one", titleWeight = 500, controls = false }: RowShape = {},
+) {
   const name = (row.textContent ?? "").trim().slice(0, 40);
   const title = row.querySelector<HTMLElement>("[data-row-title]");
   if (!title) return [`${name}: no [data-row-title]`];
@@ -33,7 +41,9 @@ export function rowProblems(row: HTMLElement, { lines = "one", titleWeight = 500
   const wide = window.innerWidth >= 768;
   const checks: [boolean, string][] = wide
     ? [
-        [wholeLines(height, base), `${height} px, not ${base} and whole 16 px lines`],
+        controls
+          ? [height >= base - 0.5, `${height} px, under ${base}`]
+          : [wholeLines(height, base), `${height} px, not ${base} and whole 16 px lines`],
         [size === 13, `title ${style.fontSize}, not 13px`],
         [weight === titleWeight, `title weight ${weight}, not ${titleWeight}`],
       ]
