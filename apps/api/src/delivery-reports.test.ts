@@ -212,6 +212,7 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
           headers: {
             "content-type": "application/json",
             "x-ofrecord-signature": signature ?? "",
+            "x-ofrecord-timestamp": report.headers.get("x-ofrecord-timestamp") ?? "",
           },
           body,
         });

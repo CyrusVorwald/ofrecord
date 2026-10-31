@@ -9,14 +9,18 @@ const url = requireService("MAILPIT_URL");
 const SECRET = "test-mail-report-signing";
 const HOOK = "http://api.test/hooks/email";
 const reports = { to: HOOK, secret: SECRET };
+const clock = { now: () => new Date() };
 
-/** A report as the adapter posts it to the API's hook, signed with `secret`. */
-const reportRequest = (body: string, secret = SECRET) =>
+/** A report as the adapter posts it to the hook, signed with `secret` at `at` (unix seconds). */
+const reportRequest = (body: string, secret = SECRET, at = Math.floor(Date.now() / 1000)) =>
   new Request(HOOK, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-ofrecord-signature": `v1=${createHmac("sha256", secret).update(body).digest("hex")}`,
+      "x-ofrecord-signature": `v1=${createHmac("sha256", secret)
+        .update(`v1:${at}:${body}`)
+        .digest("hex")}`,
+      "x-ofrecord-timestamp": String(at),
     },
     body,
   });
@@ -42,6 +46,7 @@ emailContract(
         url: "http://mail.test",
         from: { address: "no-reply@ofrecord.local" },
         fetch: fake,
+        clock,
         reports,
       }),
       refused: {
@@ -79,6 +84,7 @@ describe("mailpit email", () => {
       url: "http://mail.test/",
       from: { address: "no-reply@ofrecord.local", name: "OfRecord" },
       fetch: fake,
+      clock,
       reports,
     });
     const result = await email.send({
@@ -111,6 +117,7 @@ describe("mailpit email", () => {
       url: "http://mail.test",
       from: { address: "no-reply@ofrecord.local", name: "OfRecord" },
       fetch: fake,
+      clock,
       reports,
     }).send({
       to: [{ address: "dana@ferncliff.example" }],
@@ -139,6 +146,7 @@ describe("mailpit email", () => {
       url: "http://mail.test",
       from: { address: "no-reply@ofrecord.local" },
       fetch: fake,
+      clock,
       reports: { ...reports, delayMs: 0 },
     });
     const message = { subject: "s", text: "t", html: "<p>h</p>", reference: "o:n" };
@@ -179,6 +187,13 @@ describe("mailpit email", () => {
         reportRequest(reportBody({ providerMessageId: "m", reference: "o:n" }), "other"),
       ),
     ).rejects.toSatisfy((e) => isPortError(e, "unauthorized"));
+    // Nor is one signed more than five minutes ago, which is a replay.
+    const old = Math.floor(Date.now() / 1000) - 6 * 60;
+    await expect(
+      email.deliveryReports?.read(
+        reportRequest(reportBody({ providerMessageId: "m", reference: "o:n" }), SECRET, old),
+      ),
+    ).rejects.toSatisfy((e) => isPortError(e, "unauthorized"));
   });
 
   it("refuses a failed send, an unreachable service, and an empty recipient list", async () => {
@@ -188,6 +203,7 @@ describe("mailpit email", () => {
       url: "http://mail.test",
       from: { address: "a@b" },
       fetch: failing,
+      clock,
       reports,
     });
     const message = { to: [{ address: "x@y" }], subject: "s", text: "t", html: "h" };
@@ -200,6 +216,7 @@ describe("mailpit email", () => {
         url: "http://mail.test",
         from: { address: "a@b" },
         fetch: down,
+        clock,
         reports,
       }).send(message),
     ).rejects.toSatisfy((e) => isPortError(e, "provider_error"));
@@ -217,6 +234,7 @@ describe.skipIf(!url)("mailpit end to end", () => {
     const email = mailpitEmail({
       url: base,
       from: { address: "no-reply@ofrecord.local", name: "OfRecord" },
+      clock,
       reports,
     });
     const messageId = `case-12.${randomBytes(6).toString("hex")}@ofrecord.local`;
