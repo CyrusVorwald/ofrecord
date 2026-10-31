@@ -1,6 +1,6 @@
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
-import { type ComponentProps, lazy, Suspense } from "react";
+import { type ComponentProps, lazy, type ReactNode, Suspense } from "react";
 import { useStoredRows } from "@/lib/replica";
 import { scopeOf } from "@/lib/store";
 import { type Comment, commentList } from "@/lib/tables";
@@ -14,13 +14,16 @@ const CommentFeed = lazy(() => import("./comment-feed").then((m) => ({ default: 
 
 /**
  * A subject's comments in the feed, a case's or a record's, as of an instant when given; with no
- * history, once read.
+ * history, once read. `foot` is drawn under the feed once its comments have read too, so nothing
+ * the feed adds above it moves it under the reader.
  */
 export function Comments({
   asOf,
+  foot,
   ...feed
 }: Omit<ComponentProps<typeof Feed>, "comments" | "commentsError" | "readThrough"> & {
   asOf?: string | undefined;
+  foot?: ReactNode;
 }) {
   const comments = useQuery(commentList(feed.place.subject, asOf));
   // The comments now are the store's, so one posted or changed elsewhere shows at once.
@@ -38,6 +41,7 @@ export function Comments({
         readThrough={comments.data?.read_through}
         commentsError={comments.error}
       />
+      {(comments.data || comments.error) && foot}
     </Suspense>
   );
 }
