@@ -98,12 +98,12 @@ export const refusals = {
       "requirement-removed",
       `${requirement} was removed from this case on ${formatDate(at, timeZone)}.`,
     ),
-  notOpen: (requirement: string, verb: string, status: string) =>
-    refusal("not-open", `${requirement} cannot be ${verb} because it ${status}.`),
-  evidenceTargetClosed: (requirement: string, status: string) =>
+  notOpen: (requirement: string, verb: string, status: RequirementStatus) =>
+    refusal("not-open", `${requirement} cannot be ${verb} because it ${statusPhrase[status]}.`),
+  evidenceTargetClosed: (requirement: string, status: RequirementStatus) =>
     refusal(
       "evidence-target-closed",
-      `Evidence cannot be added toward ${requirement} because it ${status}.`,
+      `Evidence cannot be added toward ${requirement} because it ${statusPhrase[status]}.`,
     ),
   blocked: (requirement: string, verb: string, waitsFor: string[]) =>
     refusal(

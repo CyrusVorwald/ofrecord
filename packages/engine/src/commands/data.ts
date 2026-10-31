@@ -6,7 +6,7 @@ import { addEvidenceRefusal, commandAuthority } from "../evaluate/actions.ts";
 import { evidenceLabel, supersedes, the } from "../evaluate/evidence.ts";
 import { actorName } from "../evaluate/names.ts";
 import { analyze } from "../evaluate/requirements.ts";
-import { refusals, statusPhrase } from "../refusals.ts";
+import { refusals } from "../refusals.ts";
 import type { CaseState, EvidenceItem } from "../state.ts";
 import {
   type Context,
@@ -45,7 +45,7 @@ export function addEvidenceDenied(
       : null;
   const a = requirementOf(ctx, requirementId);
   if (isRefusal(a)) return a;
-  if (!a.applies) return refusals.evidenceTargetClosed(a.spec.name, statusPhrase[a.status]);
+  if (!a.applies) return refusals.evidenceTargetClosed(a.spec.name, a.status);
   return addEvidenceRefusal(a, ctx.actor, ctx.state);
 }
 

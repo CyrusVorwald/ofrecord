@@ -36,7 +36,7 @@ import {
 import { largeOrNew, vendorRisk, withTable } from "../fixtures/tables.ts";
 import { addFileRefusal } from "../index.ts";
 import { closedReason, reassignedRequirements } from "../projections.ts";
-import { refusals, statusPhrase } from "../refusals.ts";
+import { refusals } from "../refusals.ts";
 import type { Actor, CaseState, Delegation } from "../state.ts";
 import type { Command } from "./context.ts";
 import { tightened } from "./lifecycle.ts";
@@ -759,7 +759,7 @@ describe("reconfirm", () => {
       actors.kim,
     );
     expect(refused(waived.state, reconfirm, actors.sam)).toEqual(
-      refusals.notOpen("Budget review", "reconfirmed", statusPhrase.waived),
+      refusals.notOpen("Budget review", "reconfirmed", "waived"),
     );
     for (const s of [noPolicy, waived.state]) {
       expect(evaluate(s, now, actors.sam).actions.map((a) => a.command)).not.toContain("reconfirm");
@@ -1342,7 +1342,7 @@ describe("requirement changes", () => {
         actors.kim,
         at(11),
       ),
-    ).toEqual(refusals.notOpen("Legal review", "waived", statusPhrase.waived));
+    ).toEqual(refusals.notOpen("Legal review", "waived", "waived"));
     expect(
       refused(
         w.state,
@@ -1350,7 +1350,7 @@ describe("requirement changes", () => {
         actors.kim,
         at(11),
       ),
-    ).toEqual(refusals.notOpen("Budget review", "reopened", statusPhrase.open));
+    ).toEqual(refusals.notOpen("Budget review", "reopened", "open"));
     expect(
       refused(
         w.state,
@@ -2332,7 +2332,7 @@ describe("evidence, facts, and decisions", () => {
     const { legal: _legal, ...openedAt } = caseWith().openedAt;
     const low = caseWith({ facts: { amount: 100 }, openedAt });
     expect(refused(low, file("legal"), actors.lee)).toEqual(
-      refusals.evidenceTargetClosed("Legal review", statusPhrase.not_applicable),
+      refusals.evidenceTargetClosed("Legal review", "not_applicable"),
     );
     expect(
       refused(s, decideOn("budget", "Approve", { evidenceIds: ["nope"] }), actors.sam),
@@ -2343,7 +2343,7 @@ describe("evidence, facts, and decisions", () => {
         { command: "reassign", requirementId: "documents", actorIds: ["ana"] },
         actors.kim,
       ),
-    ).toEqual(refusals.notOpen("Quote", "reassigned", statusPhrase.satisfied));
+    ).toEqual(refusals.notOpen("Quote", "reassigned", "satisfied"));
     // A new version replaces the current one, toward the same requirement.
     const v2 = document(3, "documents", "doc-quote", "v2");
     const added = ok(caseWith({ evidence: [quote, v2] }), file("documents"), actors.ana);
@@ -2937,7 +2937,7 @@ describe("vetoes and their override", () => {
       "blocks Legal review until the veto is overridden or the step reopened. The Reviewed milestone would no longer be reached.",
     );
     expect(refused(vetoed.state, decideOn("legal", "Approve"), actors.ana, at(12))).toEqual(
-      refusals.notOpen("Legal review", "decided", statusPhrase.vetoed),
+      refusals.notOpen("Legal review", "decided", "vetoed"),
     );
     // The vetoer's assignment closes completed, as any decider's does.
     expect(closedReason(vetoed.after, { requirementId: "legal", assigneeActorId: "lee" })).toBe(
@@ -3317,7 +3317,7 @@ describe("claim", () => {
       lastSequence: 5,
     });
     expect(refused(decided, take, actors.sam)).toEqual(
-      refusals.notOpen("Budget review", "assigned", statusPhrase.satisfied),
+      refusals.notOpen("Budget review", "assigned", "satisfied"),
     );
     const unasked = caseWith({ ...pooled(), eligibility: { documents: ["ana"] } });
     expect(refused(unasked, take, actors.sam).code).toBe("not-eligible");
@@ -3394,7 +3394,7 @@ describe("claim", () => {
     expect(claims(routed.state, actors.sam)).toEqual([]);
     const decided = ok(taken.state, decideOn("budget", "Approve"), actors.sam, at(11));
     expect(refused(decided.state, release, actors.sam, at(12))).toEqual(
-      refusals.notOpen("Budget review", "unassigned", statusPhrase.satisfied),
+      refusals.notOpen("Budget review", "unassigned", "satisfied"),
     );
   });
 
