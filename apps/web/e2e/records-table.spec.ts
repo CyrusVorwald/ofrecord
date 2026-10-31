@@ -142,16 +142,33 @@ test("the palette finds a record by name, and a record's side column is held at 
     const widths = phone(page) ? [390] : [1440, 1920];
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
-      // Nothing in the row is cut: whom the case waits on wraps in the column.
+      // Nothing in the row is cut: whom the case waits on wraps in the column, and no part of
+      // the row, the waiting-on words included, is cut short inside it (OR-1).
       expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const cut = await row.evaluate((el) =>
+        [el, ...el.querySelectorAll<HTMLElement>("span")]
+          // A screen reader's words, clipped to a pixel by design, are no part a reader sees.
+          .filter((part) => part.checkVisibility() && !part.classList.contains("sr-only"))
+          .filter((part) => part.scrollWidth > part.clientWidth + 1)
+          .map((part) => part.textContent),
+      );
+      expect(cut).toEqual([]);
       if (width >= 1280) {
-        const side = await cases.evaluate(
-          (el) => (el.parentElement as HTMLElement).getBoundingClientRect().right,
+        const side = await cases.evaluate((el) =>
+          (el.parentElement as HTMLElement).getBoundingClientRect(),
         );
         const main = await page
           .getByRole("main")
           .evaluate((el) => el.getBoundingClientRect().right);
-        expect(Math.abs(main - side)).toBeLessThanOrEqual(1);
+        expect(Math.abs(main - side.right)).toBeLessThanOrEqual(1);
+        // The main column takes the width the side column leaves: it reaches the side column.
+        const column = await page.getByRole("heading", { level: 1 }).evaluate((el) => {
+          let at = el.parentElement as HTMLElement;
+          while (at.parentElement && getComputedStyle(at).overflowY !== "auto")
+            at = at.parentElement;
+          return at.getBoundingClientRect().right;
+        });
+        expect(Math.abs(column - side.left)).toBeLessThanOrEqual(1);
       }
     }
     expect(await axe(page)).toEqual([]);

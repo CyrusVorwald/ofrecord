@@ -264,3 +264,21 @@ test("in forced colours the palette's highlighted item and the current place sta
     );
   }
 });
+
+test("in forced colours a list's current row stands out from the rows beside it (SHE-X3)", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "A phone moves through a list by touch, with no current row.");
+  await signedIn("admin");
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/settings/members");
+  const rows = page.getByRole("list", { name: "Active members" }).locator('[data-slot="item"]');
+  await expect(rows.nth(1)).toBeVisible();
+  await page.locator("#main").focus();
+  await page.keyboard.press("j");
+  await expect(rows.first()).toHaveAttribute("data-active", "");
+  const background = (index: number) =>
+    rows.nth(index).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await background(0)).not.toBe(await background(1));
+});

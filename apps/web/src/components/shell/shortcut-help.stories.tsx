@@ -101,6 +101,8 @@ export const ShortcutHelp: Story = {
     await expect(line("Go to Inbox")).toHaveTextContent(/Gthen I.*orGthen H/);
     await expect(dialog.queryByText("Go home", { exact: true })).toBeNull();
     await expect(line("Collapse sidebar")).toHaveTextContent("[");
+    // Settings by its go-to key (SC-5).
+    await expect(line("Go to Settings")).toHaveTextContent("Gthen S");
 
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(help()).toBeNull());
