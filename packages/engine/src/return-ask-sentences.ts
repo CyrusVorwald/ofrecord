@@ -25,7 +25,7 @@ export function askText(subject: AskSubject): string {
   if ("field" in subject) return fieldAsk(subject.field, subject.filled);
   if ("document" in subject)
     return `${subject.bound ? "Replace" : "Add"} the ${lower(subject.document)}.`;
-  return subject.advice || `Fix: ${subject.check}.`;
+  return subject.advice || stop(`Fix: ${subject.check}`);
 }
 
 /** An intake field's ask, by whether its label is a question and whether it holds a value. */
