@@ -7,7 +7,7 @@ import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { Check } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
-import { ListGroup, ListRow } from "@/components/list-rows";
+import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { exportCounts, exportStanding, exportTitle } from "@/lib/exports";
 import { formatDate } from "@/lib/format";
@@ -107,10 +107,16 @@ function ExportItem({
   const counts = exportCounts(row);
   return (
     <li className="flex flex-col">
-      <ListRow layout="plain" id={rowId(row.id)} {...item} className="flex-col items-start gap-1">
-        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
+      <ListRow
+        layout="plain"
+        id={rowId(row.id)}
+        {...item}
+        className={`flex-col items-start ${rowStandard.two}`}
+      >
+        <div className="flex w-full flex-wrap items-center gap-x-3">
           <span
-            className={`min-w-0 flex-1 font-medium ${done && row.status === "expired" ? "text-muted-foreground" : ""}`}
+            data-row-title
+            className={`min-w-0 flex-1 ${rowStandard.title} ${done && row.status === "expired" ? "text-muted-foreground" : ""}`}
           >
             {exportTitle(row, nameOf)}
           </span>
@@ -120,6 +126,8 @@ function ExportItem({
               variant="ghost"
               size="xs"
               touch
+              // Within the title's 16 px line, so Download makes no row taller (VS-1).
+              className="md:-my-1"
               pending={download.isPending}
               aria-describedby={offline}
               onClick={() =>
@@ -137,14 +145,14 @@ function ExportItem({
             </CommandButton>
           )}
         </div>
-        <p className="text-sm text-muted-foreground">
+        <p className={rowStandard.meta}>
           {`Asked for by ${nameOf(row.requested_by_actor_id) ?? "someone"} on ${formatDate(row.created_at)}. `}
           <span className={row.status === "failed" ? "text-destructive" : ""}>
             {exportStanding(row)}
           </span>
         </p>
         {done && (
-          <p className="text-xs text-muted-foreground">
+          <p className={rowStandard.meta}>
             {counts && `${counts}. `}
             <span className="font-mono break-all" title={row.sha256 ?? undefined}>
               SHA-256 {row.sha256?.slice(0, 12)}

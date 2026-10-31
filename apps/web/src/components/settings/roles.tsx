@@ -9,7 +9,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { Check } from "@/components/fields";
-import { ListGroup, ListRow } from "@/components/list-rows";
+import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
@@ -84,7 +84,7 @@ export function RolesPage() {
                   <ListRow
                     layout="plain"
                     {...itemProps(role.id)}
-                    className="cursor-default flex-col items-start gap-0.5"
+                    className={`cursor-default flex-col items-start ${rowStandard.two}`}
                   />
                 }
               >
@@ -93,12 +93,14 @@ export function RolesPage() {
                     aria-hidden
                     className={`size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${shown ? "rotate-90" : ""}`}
                   />
-                  <span className="font-medium">{role.name}</span>
-                  <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                  <span data-row-title className={rowStandard.title}>
+                    {role.name}
+                  </span>
+                  <span className={`ml-auto tabular-nums ${rowStandard.meta}`}>
                     {holders.length === 1 ? "1 holder" : `${holders.length} holders`}
                   </span>
                 </span>
-                <span className="pl-6 text-sm text-pretty text-muted-foreground">
+                <span className={`pl-6 text-pretty ${rowStandard.meta}`}>
                   {roleSummary(role.permissions)}
                   {organizationOnly(role.permissions) && " Granted across the organization only."}
                 </span>
