@@ -1,64 +1,13 @@
 import { type AuditBundle, type AuditCase, checkOverrideReasonLabels } from "@ofrecord/schemas";
+import { type CsvColumn, type CsvValue, csvFile } from "@ofrecord/schemas/csv";
 import { identificationDetail } from "@ofrecord/schemas/identification";
 import { citationsIn, citationText, withoutCiteLinks } from "@ofrecord/schemas/page-text";
 import type { BundleIndex } from "./lookup.ts";
 
 /**
- * CSV for the Audit package (docs/audit-package.md, CSV): RFC 4180 with CRLF line ends, a UTF-8 byte
- * order mark so spreadsheet programs read the encoding, and a header row. Text a spreadsheet would
- * run as a formula is prefixed with an apostrophe (OWASP, CSV injection); numbers are written as they
- * are. Arrays are joined with semicolons, null is an empty cell, booleans are `true` and `false`.
+ * CSV for the Audit package (docs/audit-package.md, CSV), written by the one CSV writer
+ * (`@ofrecord/schemas/csv`), which every file OfRecord writes shares (eow-c C11, I5).
  */
-export type CsvValue = string | number | boolean | null | undefined | readonly string[];
-
-export const CSV_BOM = String.fromCharCode(0xfeff);
-
-/**
- * Text a spreadsheet would run: a first character that starts a formula, with its full-width forms,
- * or the same after apostrophes, so that a value already led by one keeps it and stripping one
- * apostrophe (`unguarded`, the import's) gives back exactly the value written (review S3).
- */
-const formulaStart = /^'*[=+\-@\t\r＝＋－＠]/;
-
-/** A guarded cell as read back: less the one apostrophe `csvCell` put before it. */
-export const unguarded = (cell: string) =>
-  cell.startsWith("'") && formulaStart.test(cell.slice(1)) ? cell.slice(1) : cell;
-const needsQuotes = /[",\r\n]/;
-
-function text(value: string): string {
-  const safe = formulaStart.test(value) ? `'${value}` : value;
-  return needsQuotes.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-}
-
-export function csvCell(value: CsvValue): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "boolean") return value ? "true" : "false";
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new TypeError(`A CSV cell cannot hold ${value}.`);
-    return String(value);
-  }
-  if (typeof value === "string") return text(value);
-  return text(value.join(";"));
-}
-
-/** One column of a CSV file: its header and how a row's cell is read. */
-export interface CsvColumn<T> {
-  name: string;
-  value: (row: T) => CsvValue;
-}
-
-/** A file's start: the BOM and the header row, CRLF-terminated. */
-export const csvHead = <T>(columns: readonly CsvColumn<T>[]) =>
-  `${CSV_BOM}${columns.map((c) => text(c.name)).join(",")}\r\n`;
-
-/** Rows of a file after its head, each CRLF-terminated, in column order. */
-export const csvLines = <T>(columns: readonly CsvColumn<T>[], rows: readonly T[]) =>
-  rows.map((row) => `${columns.map((c) => csvCell(c.value(row))).join(",")}\r\n`).join("");
-
-/** A whole file: the BOM, the header row, then one CRLF-terminated row per record, in column order. */
-export function csvFile<T>(columns: readonly CsvColumn<T>[], rows: readonly T[]): string {
-  return csvHead(columns) + csvLines(columns, rows);
-}
 
 /** A row of a per-Case file: the Case and one of its items. */
 type OnCase<T> = { c: AuditCase; item: T };

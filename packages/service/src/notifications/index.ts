@@ -21,6 +21,7 @@ import {
   inboxNoticeKinds,
 } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
@@ -1030,14 +1031,12 @@ const managerDrop = async (ctx: OperationContext, notice: NoticeRow) =>
     ? undefined
     : { drop: "not_eligible" as const };
 
-/** How long the news that a delegation ended waits, the Undo window of I'm back and End and more. */
-export const DELEGATION_ENDED_HOLD_MS = 30_000;
-
 /**
  * Withdraws the news, not yet sent, that `from`'s delegation to `to` ended, as an Undo that
  * delegates again within its window does (wave 7, daily-work review B1): the delegate is never told
  * of an end that did not stand, in their Inbox or by email. Answers the delegations whose end was
- * withdrawn, so an Undo's own delegation, the same again, tells them nothing either.
+ * withdrawn, now or by an earlier request inside the window, so an Undo's own delegation, the same
+ * again, tells them nothing either.
  */
 export async function withdrawDelegationEnded(
   tx: Tx,
@@ -1070,7 +1069,19 @@ export async function withdrawDelegationEnded(
     if (scope.emit) scope.emit(events);
     else await writeEvents(tx, scope, events, eventFollowers);
   }
-  return withdrawn.map((w) => w.delegation_id);
+  // And those an earlier request withdrew inside the window (eow-c C20): an Undo of I'm back sends
+  // one delegation at a time, and the first withdraws the news of every end to the same delegate,
+  // so each later one still finds the end it undoes and tells them nothing new.
+  const earlier = await asSystem(tx, scope, (inner) =>
+    rows<{ delegation_id: string }>(
+      inner,
+      sql`SELECT detail->>'delegation_id' AS delegation_id FROM notifications
+           WHERE kind = 'delegation_ended' AND actor_id = ${pair.to}
+             AND detail->>'by_actor_id' = ${pair.from} AND drop_reason = 'withdrawn'
+             AND dropped_at > ${new Date(scope.now.getTime() - UNDO_HOLD_MS)}`,
+    ),
+  );
+  return [...new Set([...withdrawn, ...earlier].map((w) => w.delegation_id))];
 }
 
 /**

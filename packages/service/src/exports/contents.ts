@@ -1,8 +1,8 @@
 import { canonical, SOMEONE } from "@ofrecord/engine";
+import { csvFile } from "@ofrecord/schemas/csv";
 import { permissionText } from "@ofrecord/schemas/permission-text";
 import { type SQL, sql } from "drizzle-orm";
 import { auditColumns, auditFrom, type ReadEvent, textOf } from "../audit/read.ts";
-import { csvFile } from "../audit-package/csv.ts";
 import type { ZipEntry } from "../audit-package/zip.ts";
 import { exportedMembers } from "../organization/members-export.ts";
 import type { EffectivePermissions } from "../permissions.ts";

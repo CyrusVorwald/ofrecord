@@ -1,6 +1,7 @@
 import { canonical } from "@ofrecord/engine";
 import type { Issue } from "@ofrecord/schemas";
 import { RECORD_ID_KEY } from "@ofrecord/schemas/contracts/imports";
+import { MULTI_VALUE_SEPARATOR } from "@ofrecord/schemas/csv";
 import { type SQL, sql } from "drizzle-orm";
 import { asSystem } from "../permissions.ts";
 import { displayNameOf } from "../records/display-name.ts";
@@ -49,7 +50,7 @@ function matchAttribute(mapped: readonly AttributeDef[]): AttributeDef | null {
   return unique.find((a) => a.slug === "external_id") ?? unique[0] ?? null;
 }
 
-/** The names in reference columns and the emails in person columns, read in one query each. */
+/** The names in reference columns and the emails or names in person columns, read in one query each. */
 async function lookups(
   tx: Tx,
   mapped: readonly (AttributeDef | null)[],
@@ -60,7 +61,7 @@ async function lookups(
       a?.type === type
         ? cells.flatMap((row) =>
             (row[n] ?? "")
-              .split(a.is_multi_value ? ";" : "\u0000")
+              .split(a.is_multi_value ? MULTI_VALUE_SEPARATOR : "\u0000")
               .map((v) => v.trim().toLowerCase())
               .filter(Boolean),
           )
@@ -82,18 +83,25 @@ async function lookups(
                  AND lower(t.title) = ANY(${textArray(names)})`,
         )
       : [];
-  const emails = [...new Set(valuesOf("actor_reference"))];
-  const members = emails.length
-    ? await rows<{ actor_id: string; email: string }>(
+  const said = [...new Set(valuesOf("actor_reference"))];
+  const members = said.length
+    ? await rows<{ actor_id: string; email: string; name: string }>(
         tx,
-        sql`SELECT actor_id, lower(email) AS email FROM members
-             WHERE lower(email) = ANY(${textArray(emails)}) AND status <> 'removed'`,
+        sql`SELECT m.actor_id, lower(m.email) AS email, lower(a.display_name) AS name
+              FROM members m JOIN actors a ON a.id = m.actor_id
+             WHERE (lower(m.email) = ANY(${textArray(said)}) OR lower(a.display_name) = ANY(${textArray(said)}))
+               AND m.status <> 'removed'`,
       )
     : [];
   return {
     records: (objectId, name) =>
       found.filter((r) => r.object_id === objectId && r.name === name).map((r) => r.id),
-    actor: (email) => members.find((m) => m.email === email)?.actor_id,
+    // An email first; else a name, which only one Member must have (C9).
+    actors: (text) => {
+      const byEmail = members.filter((m) => m.email === text);
+      const matched = byEmail.length ? byEmail : members.filter((m) => m.name === text);
+      return [...new Set(matched.map((m) => m.actor_id))];
+    },
   };
 }
 

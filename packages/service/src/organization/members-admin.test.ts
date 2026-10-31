@@ -1,8 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
-import { insertMember, REVOKE_HOLD_MS } from "../organization/writes.ts";
+import { insertMember } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -248,7 +249,7 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
       ),
     );
     expect(held.length).toBe(1);
-    expect(held[0]?.run_at.getTime()).toBe(h.clock.now().getTime() + REVOKE_HOLD_MS);
+    expect(held[0]?.run_at.getTime()).toBe(h.clock.now().getTime() + UNDO_HOLD_MS);
     // The same role answers the grant as it is and records nothing.
     expect(
       await h.run<Grant>("change-role", "admin", {
@@ -262,7 +263,7 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
       role_id: roles.Viewer,
     });
     expect(back).toMatchObject({ role_id: roles.Viewer, added: true });
-    h.clock.advance(REVOKE_HOLD_MS);
+    h.clock.advance(UNDO_HOLD_MS);
     await h.drain();
     await h.run("revoke-role", "admin", { role_grant_id: back.id });
   });
@@ -581,7 +582,7 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
     h.clock.advance(3_000);
     await h.drain();
     await h.run("change-role", "admin", { role_grant_id: changed.id, role_id: roles.Approver });
-    h.clock.advance(REVOKE_HOLD_MS);
+    h.clock.advance(UNDO_HOLD_MS);
     await h.drain();
     expect(await state()).toEqual(before);
   });

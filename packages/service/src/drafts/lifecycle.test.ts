@@ -1,3 +1,4 @@
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -170,6 +171,55 @@ describe.skipIf(!hasDatabase())("a Draft's life", () => {
       h.sql("approver", (tx) =>
         tx.execute(
           sql`UPDATE drafts SET status = 'open', resolved_at = NULL WHERE id = ${draft.id}`,
+        ),
+      ),
+    ).rejects.toThrow();
+  });
+
+  // Wave 7, eow-c C8: a discard is held for its Undo window on the server, so Undo, and ⌘Z or
+  // Restore once the toast closed, put the Draft back; only after it is its outcome counted.
+  it("restores a discarded Draft while its discard is held, and counts the discard only once it stands", async () => {
+    const outcomes = (id: string) =>
+      h.sql("approver", (tx) =>
+        rows<{ outcome: string }>(
+          tx,
+          sql`SELECT outcome FROM draft_outcomes WHERE draft_id = ${id}`,
+        ),
+      );
+    const c = await h.purchaseToApproval();
+    const draft = await decideDraft(c.case.id, "Approve");
+    await h.run("discard-draft", "approver", { draft_id: draft.id, reason: "Wrong vendor." }, web);
+    h.clock.advance(UNDO_HOLD_MS - 5_000);
+    const restored = await h.run<{ status: string }>(
+      "restore-draft",
+      "approver",
+      { draft_id: draft.id },
+      web,
+    );
+    expect(restored.status).toBe("open");
+    const read = await h.run<Detail & { discard_reason: string | null }>(
+      "get-draft",
+      "approver",
+      { draft_id: draft.id },
+      web,
+    );
+    expect(read).toMatchObject({ status: "open", discard_reason: null });
+    // Its hold's job finds it open and counts nothing.
+    h.clock.advance(UNDO_HOLD_MS);
+    await h.drain();
+    expect(await outcomes(draft.id)).toEqual([]);
+    expect((await h.auditDetails("draft.restored", draft.id)).length).toBe(1);
+    // Discarded again and left past its window: counted, and kept discarded.
+    await h.run("discard-draft", "approver", { draft_id: draft.id }, web);
+    h.clock.advance(UNDO_HOLD_MS);
+    await h.drain();
+    expect(await outcomes(draft.id)).toEqual([{ outcome: "discarded" }]);
+    const late = await failure(h.run("restore-draft", "approver", { draft_id: draft.id }, web));
+    expect(late).toMatchObject({ details: { refusal: { code: "draft-not-restorable" } } });
+    await expect(
+      h.sql("approver", (tx) =>
+        tx.execute(
+          sql`UPDATE drafts SET status = 'open', resolved_at = NULL, resolved_by_actor_id = NULL, discard_reason = NULL WHERE id = ${draft.id}`,
         ),
       ),
     ).rejects.toThrow();

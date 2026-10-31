@@ -1,9 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { CSV_BOM } from "@ofrecord/schemas/csv";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { one, rows } from "../session/index.ts";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
-import { csvField } from "./members-export.ts";
 import { nameFromEmail } from "./writes.ts";
 
 interface Member {
@@ -20,12 +20,10 @@ interface Member {
 }
 type Page<T> = { items: T[] };
 
-describe("a name from an address and a CSV field", () => {
-  it("names a person from their address, and quotes what a CSV must", () => {
+describe("a name from an address", () => {
+  it("names a person from their address", () => {
     expect(nameFromEmail("jane.doe@example.com")).toBe("Jane Doe");
     expect(nameFromEmail("lee_park-2+ops@example.com")).toBe("Lee Park 2 Ops");
-    expect(csvField("plain")).toBe("plain");
-    expect(csvField('Approver, "lead"')).toBe('"Approver, ""lead"""');
   });
 });
 
@@ -130,7 +128,9 @@ describe.skipIf(!hasDatabase())("the members table", () => {
       {},
     );
     expect(all.count).toBe((await members()).length);
-    const [header, ...lines] = all.csv.trim().split("\r\n");
+    // The one CSV writer's file (eow-c C11): its byte-order mark first.
+    expect(all.csv.startsWith(CSV_BOM)).toBe(true);
+    const [header, ...lines] = all.csv.slice(CSV_BOM.length).trim().split("\r\n");
     expect(header).toBe("Name,Email,Status,Roles,Joined,Last seen");
     expect(lines).toHaveLength(all.count);
     expect(all.filename).toMatch(/^members-\d{4}-\d{2}-\d{2}\.csv$/);

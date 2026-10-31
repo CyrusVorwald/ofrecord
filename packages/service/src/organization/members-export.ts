@@ -1,4 +1,5 @@
 import * as contracts from "@ofrecord/schemas/contracts/organization";
+import { csvFile } from "@ofrecord/schemas/csv";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { notFound } from "../errors.ts";
@@ -7,13 +8,6 @@ import { RUN_AGAIN } from "../registry/idempotency.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { memberColumns, record } from "./admin.ts";
-
-/** A CSV field: quoted when it holds a comma, a quote, or a line break, its quotes doubled. */
-export const csvField = (value: string): string =>
-  /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
-
-/** A field a spreadsheet would read as a formula starts with a quote, so it reads as text. */
-const safe = (value: string) => (/^[=+\-@\t\r]/.test(value) ? `'${value}` : value);
 
 const day = (at: Date | null) => at?.toISOString().slice(0, 10) ?? "";
 
@@ -48,20 +42,19 @@ export async function exportedMembers(
            AND (${input.createdBy ?? null}::timestamptz IS NULL OR x.created_at <= ${input.createdBy ?? null}::timestamptz)
          ORDER BY lower(x.display_name), x.id`,
   );
-  const header = ["Name", "Email", "Status", "Roles", "Joined", "Last seen"];
-  const lines = found.map((m) =>
+  // The one CSV writer (eow-c C11): its formula guard, full-width forms too, and its byte-order mark.
+  const csv = csvFile<Exported>(
     [
-      m.display_name,
-      m.email,
-      m.status,
-      (m.roles ?? []).join("; "),
-      day(m.joined_at),
-      day(m.last_seen_at),
-    ]
-      .map((v) => csvField(safe(v)))
-      .join(","),
+      { name: "Name", value: (m) => m.display_name },
+      { name: "Email", value: (m) => m.email },
+      { name: "Status", value: (m) => m.status },
+      { name: "Roles", value: (m) => m.roles ?? [] },
+      { name: "Joined", value: (m) => day(m.joined_at) },
+      { name: "Last seen", value: (m) => day(m.last_seen_at) },
+    ],
+    found,
   );
-  return { csv: `${[header.join(","), ...lines].join("\r\n")}\r\n`, count: found.length };
+  return { csv, count: found.length };
 }
 
 /**

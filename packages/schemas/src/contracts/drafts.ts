@@ -226,7 +226,30 @@ export const discardDraft = contract({
   archived: "allowed",
   idempotent: true,
   description:
-    "Discards one of the caller's open Drafts, with an optional reason the drafter is told. The Draft is kept, marked discarded, with who and when.",
+    "Discards one of the caller's open Drafts, with an optional reason the drafter is told. The Draft is kept, marked discarded, with who and when. For `UNDO_HOLD_MS` (30 seconds) after, its person may restore it (restore-draft); only then is its outcome counted (since 2026-10-21).",
+});
+
+/**
+ * Undoes a discard (wave 7, eow-c C8): the person's own Draft back to open while the discard is
+ * held, as Gmail's Undo puts back a discarded draft, so the toast's Undo and ⌘Z after it are real.
+ */
+export const restoreDraft = contract({
+  name: "restore-draft",
+  group: "drafts",
+  kind: "write",
+  tier: 1,
+  since: "2026-10-21",
+  ownPagesOnly: true,
+  method: "POST",
+  path: "/drafts/{draft_id}/restore",
+  input: z.strictObject({ draft_id: rowId }),
+  output: DraftSummary,
+  permissions: [],
+  archived: "allowed",
+  idempotent: true,
+  errors: ["draft-not-restorable"],
+  description:
+    "Puts one of the caller's discarded Drafts back to open, as it was before the discard, within `UNDO_HOLD_MS` (30 seconds) of it, before its outcome is counted; an open Draft is answered as it is. Refused `draft-not-restorable` once that window has passed, or for a Draft that was sent.",
 });
 
 export const auditDraft = contract({
@@ -262,5 +285,6 @@ export const draftContracts = [
   updateDraft,
   sendDraft,
   discardDraft,
+  restoreDraft,
   auditDraft,
 ] as const;

@@ -1,8 +1,14 @@
 import type * as contracts from "@ofrecord/schemas/contracts/index";
+import {
+  type CsvColumn,
+  type CsvValue,
+  csvHead,
+  csvLines,
+  MULTI_VALUE_SEPARATOR,
+} from "@ofrecord/schemas/csv";
 import { slugOf } from "@ofrecord/schemas/slug";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { type CsvColumn, type CsvValue, csvHead, csvLines } from "../audit-package/csv.ts";
 import { heldValues } from "../cases/list-columns.ts";
 import { caseListWhere, readCaseList, stateNames } from "../cases/reads.ts";
 import { readAllCases } from "../permissions.ts";
@@ -88,18 +94,28 @@ function cellsOf(a: Column, text: (value: unknown) => string) {
     return {
       headers: [a.name],
       cells: (v: unknown[]): CsvValue[] => [
-        v.map((d) => String(d).slice(0, 10)).join("; ") || null,
+        v.map((d) => String(d).slice(0, 10)).join(`${MULTI_VALUE_SEPARATOR} `) || null,
       ],
     };
   if (a.type === "timestamp")
     return {
       headers: [a.name],
-      cells: (v: unknown[]): CsvValue[] => [v.map((d) => iso(String(d))).join("; ") || null],
+      cells: (v: unknown[]): CsvValue[] => [
+        v.map((d) => iso(String(d))).join(`${MULTI_VALUE_SEPARATOR} `) || null,
+      ],
     };
+  // Several values joined by the mark an import splits them at, so the file imports back (C9).
   return {
     headers: [a.name],
     cells: (v: unknown[]): CsvValue[] => [
-      v.length === 0 ? null : text(a.is_multi_value || a.type === "multi_select" ? v : v[0]),
+      v.length === 0
+        ? null
+        : a.is_multi_value || a.type === "multi_select"
+          ? v
+              .map((e) => text(e))
+              .filter(Boolean)
+              .join(`${MULTI_VALUE_SEPARATOR} `)
+          : text(v[0]),
     ],
   };
 }

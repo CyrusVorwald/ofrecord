@@ -1,6 +1,7 @@
 import { refusals, removeConfirmation } from "@ofrecord/engine";
 import type { Issue, MemberRow, ProjectRow, RoleGrantRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type AuditEntry, type AuditKind, audit } from "../audit/log.ts";
@@ -37,7 +38,6 @@ import {
   insertProject,
   nameFromEmail,
   placeholder,
-  REVOKE_HOLD_MS,
   reprojectForGrants,
 } from "./writes.ts";
 
@@ -705,7 +705,7 @@ const revokeRole = implement(contracts.revokeRole, {
     // Held for the Undo window: an Undo's re-grant within it leaves nothing to re-route.
     if (member_status === "active")
       await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: grant.project_id }], {
-        runAt: new Date(ctx.now.getTime() + REVOKE_HOLD_MS),
+        runAt: new Date(ctx.now.getTime() + UNDO_HOLD_MS),
       });
     await record(
       ctx,
@@ -760,7 +760,7 @@ const changeRole = implement(contracts.changeRole, {
     );
     await lockAdministrators(ctx, [{ projectId: grant.project_id }]);
     // Re-routed once the Undo could no longer come, for the grant and the revoke alike.
-    const hold = { runAt: new Date(ctx.now.getTime() + REVOKE_HOLD_MS) };
+    const hold = { runAt: new Date(ctx.now.getTime() + UNDO_HOLD_MS) };
     // Granted before the old grant is revoked, so an administrator changing their own grant still
     // holds the right to grant when the database checks it (review N11); one instant for both.
     const [made] = (await grantedOrRefused(

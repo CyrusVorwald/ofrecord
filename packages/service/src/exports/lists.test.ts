@@ -516,6 +516,61 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     ]);
   });
 
+  // Final review C9: a person is written by name and several values by the one separator, and the
+  // import reads both back, so re-importing the file changes nothing (owner, 28 October).
+  it("writes a person and several values so the import reads them back unchanged", async () => {
+    const grant = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Grant",
+      plural_name: "Grants",
+      slug: "grant-round-trip",
+    });
+    const attribute = (input: Record<string, unknown>) =>
+      h.run<{ id: string }>("create-attribute", "admin", { object_id: grant.id, ...input });
+    const name = await attribute({ name: "Name", slug: "name", type: "text" });
+    await h.run("update-object", "admin", { object_id: grant.id, title_attribute_id: name.id });
+    const owner = await attribute({ name: "Owner", slug: "owner", type: "actor_reference" });
+    const areas = await attribute({
+      name: "Areas",
+      slug: "areas",
+      type: "multi_select",
+      config: {
+        options: [
+          { id: "roads", label: "Roads" },
+          { id: "parks", label: "Parks" },
+        ],
+      },
+    });
+    await h.run("create-record", "admin", {
+      object_id: grant.id,
+      values: {
+        name: "Ring road",
+        owner: { actor_id: h.people.reviewer.id },
+        areas: [{ option_id: "roads" }, { option_id: "parks" }],
+      },
+    });
+    const made = fileFrom(
+      await h.run<Answer>("export-records", "admin", {
+        object_id: grant.id,
+        columns: [`attribute:${owner.id}`, `attribute:${areas.id}`],
+      }),
+    );
+    expect(cells(made.csv)[1]?.slice(2, 4)).toEqual([
+      h.people.reviewer.displayName,
+      "Roads; Parks",
+    ]);
+    const job = await h.run<{
+      counts: Record<string, number>;
+      rows: { problems: unknown[] }[];
+    }>("create-import", "admin", {
+      object_id: grant.id,
+      file_name: made.filename,
+      text: made.csv,
+    });
+    expect(job.counts).toEqual({ create: 0, update: 1, skip: 0 });
+    expect(job.rows[0]?.problems).toEqual([]);
+  });
+
   it("builds a longer list in the background as its requester, one at a time, and lets only them download it", async () => {
     const big = await seats(LIST_EXPORT_SYNC_ROWS + 1);
     const asked = await h.run<Answer>("export-records", "admin", {

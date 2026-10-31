@@ -1,3 +1,4 @@
+import { CSV_BOM } from "@ofrecord/schemas/csv";
 import { builtInField } from "@ofrecord/schemas/query";
 import { describe, expect, it } from "vitest";
 import { listDefaults, listInput, validateCasesSearch } from "./case-list";
@@ -279,11 +280,11 @@ describe("insights in the browser", () => {
     expect(
       csvOf(
         insight({
-          groups: [{ ...(insight().groups[0] as Insight["groups"][number]), name: "=cmd" }],
+          groups: [{ ...(insight().groups[0] as Insight["groups"][number]), name: "＝cmd" }],
         }),
       ),
     ).toBe(
-      "Process,Count,Active,Approved\r\n'=cmd,3,2,1\r\nCounted over 3 cases you can read now.\r\n",
+      `${CSV_BOM}Process,Count,Active,Approved\r\n'＝cmd,3,2,1\r\nCounted over 3 cases you can read now.\r\n`,
     );
   });
 

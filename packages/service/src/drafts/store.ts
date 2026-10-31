@@ -400,7 +400,7 @@ async function writeDraft(
 export async function recordEvent(
   ctx: Pick<OperationContext, "tx" | "actor" | "channel" | "session" | "now" | "emit">,
   draft: Pick<DraftRow, "id" | "project_id" | "case_id">,
-  kind: "made" | "edited" | "reviewed_again" | "sent" | "discarded" | "superseded",
+  kind: "made" | "edited" | "reviewed_again" | "sent" | "discarded" | "restored" | "superseded",
   extra: { reason?: string | null; detail?: Record<string, unknown> } = {},
 ): Promise<void> {
   await ctx.tx.execute(
@@ -429,8 +429,15 @@ export async function recordOutcome(tx: Tx, draftId: string, actorId: string): P
     sql`INSERT INTO draft_outcomes (id, organization_id, project_id, case_id, draft_id, outcome, drafted_via, drafted_at, resolved_at, created_by_actor_id)
         SELECT ${uuidv7()}, organization_id, project_id, case_id, id,
                CASE WHEN status = 'discarded' THEN 'discarded' WHEN amended_input IS NULL THEN 'sent_as_is' ELSE 'sent_edited' END,
-               drafted_via, created_at, transaction_timestamp(), ${actorId}
-          FROM drafts WHERE id = ${draftId} AND case_id IS NOT NULL AND status IN ('sent', 'discarded')`,
+               drafted_via, created_at,
+               -- A discard is counted once its Undo window passed (eow-c C8), at the instant its
+               -- event recorded, by the same clock; a send, now.
+               CASE WHEN status = 'discarded'
+                    THEN COALESCE((SELECT max(e.created_at) FROM draft_events e WHERE e.draft_id = drafts.id AND e.kind = 'discarded'), transaction_timestamp())
+                    ELSE transaction_timestamp() END,
+               ${actorId}
+          FROM drafts WHERE id = ${draftId} AND case_id IS NOT NULL AND status IN ('sent', 'discarded')
+           AND NOT EXISTS (SELECT 1 FROM draft_outcomes o WHERE o.draft_id = drafts.id)`,
   );
 }
 

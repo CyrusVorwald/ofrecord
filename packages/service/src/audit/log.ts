@@ -99,6 +99,8 @@ export const auditKinds = [
   "draft.made",
   "draft.sent",
   "draft.discarded",
+  /** A discard undone while it was held (wave 7, eow-c C8). */
+  "draft.restored",
   "draft.audit_opened",
   "permission_rule.saved",
   "permission_rule.removed",

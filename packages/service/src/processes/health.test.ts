@@ -1,6 +1,7 @@
 import { canonical } from "@ofrecord/engine";
 import type { CaseDetail, ProcessDefinition } from "@ofrecord/schemas";
 import type { getProcessHealth } from "@ofrecord/schemas/contracts/processes";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
@@ -301,6 +302,9 @@ describe.skipIf(!hasDatabase())("process health", () => {
     await send(edited.id, amended);
     const discarded = await drafted();
     await h.run("discard-draft", "approver", { draft_id: discarded.id }, web);
+    // A discard is counted once its Undo window passed (eow-c C8).
+    h.clock.advance(UNDO_HOLD_MS);
+    await h.drain();
     await h.runFull("create-comment", "approver", { case_id: asIs.at.case_id, body: "Open." }, mcp);
     wait(1);
     const now = h.clock.now();

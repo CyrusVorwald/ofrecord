@@ -5,6 +5,7 @@ import type {
   HistoryEntryPublic,
   ProcessDefinition,
 } from "@ofrecord/schemas";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadCase } from "./cases/load-state.ts";
@@ -588,7 +589,7 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
     const endedBefore = await ids("delegation_ended");
     await h.run("revoke-delegation", "approver", { project_id: first, delegation_id: made[0]?.id });
     const [held] = (await news("delegation_ended")).filter((n) => !endedBefore.has(n.id));
-    expect(held?.send_after.getTime()).toBe(h.clock.now().getTime() + 30_000);
+    expect(held?.send_after.getTime()).toBe(h.clock.now().getTime() + UNDO_HOLD_MS);
     // Through the window the delegate's Inbox says nothing of it, and no event announced it
     // (review R2-S1).
     const inboxIds = async () =>
@@ -642,6 +643,43 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
     expect(
       (await news("delegation_ended")).find((n) => n.id === withdrawn?.id)?.sent_at,
     ).toBeNull();
+  });
+
+  // Final review C20: I'm back ends two delegations to one delegate made apart, and its Undo makes
+  // them again one at a time. The first withdraws the news of both ends; the second still finds
+  // its own, so the delegate is told nothing, not "delegated to you" a second time.
+  it("tells the delegate nothing when an Undo makes two delegations to them again, one at a time", async () => {
+    type Sent = { id: string; drop_reason: string | null };
+    const news = (kind: string) =>
+      h.sql("reviewer", (tx) =>
+        rows<Sent>(
+          tx,
+          sql`SELECT id, drop_reason FROM notifications
+               WHERE kind = ${kind} AND actor_id = ${h.people.reviewer.id} ORDER BY created_at`,
+        ),
+      );
+    const one = (projectId: string) =>
+      h.run<DelegationRow>("delegate", "approver", {
+        project_id: projectId,
+        to_actor_id: h.people.reviewer.id,
+        requirement_kinds: ["approval"],
+        ends_at: inDays(5),
+      });
+    const made = [await one(first), await one(second)];
+    await h.drain();
+    const quiet = new Set((await news("delegated")).map((n) => n.id));
+    const endedBefore = new Set((await news("delegation_ended")).map((n) => n.id));
+    for (const d of made)
+      await h.run("revoke-delegation", "approver", {
+        project_id: d.project_id,
+        delegation_id: d.id,
+      });
+    await one(first);
+    await one(second);
+    await h.drain();
+    const ended = (await news("delegation_ended")).filter((n) => !endedBefore.has(n.id));
+    expect(ended.map((n) => n.drop_reason)).toEqual(["withdrawn", "withdrawn"]);
+    expect((await news("delegated")).filter((n) => !quiet.has(n.id))).toEqual([]);
   });
 
   it("withdraws the news on an Undo past the window while it is still unsent, so neither email goes (review R2-S2)", async () => {
@@ -722,6 +760,39 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
       [second, "revoked"],
     ]);
     await h.run("revoke-delegation", "approver", { project_id: first, delegation_id: made[0]?.id });
+  });
+
+  // Final review C23: an Undo of ending someone's leave across projects sends it again for them,
+  // which needs who manages assignments in each project, not that they decide there too.
+  it("lets a manager of each project make a group for another, though they decide in none", async () => {
+    const scope = { organizationId: h.organization.organizationId, actorId: h.people.admin.id };
+    const managerRole = await h.sql("admin", (tx) =>
+      ensureRole(tx, scope, "Assignments manager", ["project.read", "project.assignments.manage"]),
+    );
+    // Granted in each project, though an earlier test granted it in the second already.
+    for (const project_id of [first, second])
+      await h
+        .run("grant-role", "admin", {
+          member_id: h.people.requester.memberId,
+          role_id: managerRole,
+          project_id,
+        })
+        .catch(() => undefined);
+    const made = await h.run<{ items: DelegationRow[] }>("delegate-across-projects", "requester", {
+      project_ids: [first, second],
+      from_actor_id: h.people.approver.id,
+      to_actor_id: h.people.reviewer.id,
+      requirement_kinds: ["approval"],
+      ends_at: inDays(4),
+    });
+    expect(made.items.map((d) => d.from_actor_id)).toEqual([
+      h.people.approver.id,
+      h.people.approver.id,
+    ]);
+    await h.run("revoke-delegation", "approver", {
+      project_id: first,
+      delegation_id: made.items[0]?.id,
+    });
   });
 
   it("names its days in the zone they were named in (a New York evening)", async () => {
