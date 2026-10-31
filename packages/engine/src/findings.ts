@@ -400,7 +400,7 @@ export const findings = {
   ruleGap: (table: string, combination: string) =>
     warning("rule-gap", `In ${table}, no rule applies when ${combination}.`),
   /** A day counted from a fact, a deadline's or an opening day's (2), that is not one date. */
-  factType: (of: Counted, requirement: string, attribute: string, id: string, list?: true) =>
+  factType: (of: Counted, requirement: string, attribute: string, id: string, list = false) =>
     blocking(
       `${of}-fact-type`,
       `${requirement} counts its ${of === "opens" ? "opening day" : "deadline"} from ${attribute}, which ${list ? "holds several dates" : "is not a date"}.`,
