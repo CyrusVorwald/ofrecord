@@ -23,9 +23,10 @@ const replaced = (ctx: Context<Input<"add-evidence">>) =>
     (e) => !ctx.analysis.evidence.superseded.has(e.id) && supersedes(ctx.input, e),
   );
 
-/** How many Evidence items on the Case no other has replaced. */
-const currentEvidence = (ctx: Context<Input<"add-evidence">>) =>
-  ctx.state.evidence.filter((e) => !ctx.analysis.evidence.superseded.has(e.id)).length;
+/** Whether the Case holds as many current Evidence items, none replaced, as it may (runtime R5-1). */
+export const evidenceFull = (ctx: Pick<Context, "state" | "analysis">) =>
+  ctx.state.evidence.filter((e) => !ctx.analysis.evidence.superseded.has(e.id)).length >=
+  EVIDENCE_PER_CASE_MAX;
 
 /**
  * Why the Actor may not add evidence toward the Requirement, or toward the Case when none is named,
@@ -56,8 +57,7 @@ export const addEvidence: Handler<Input<"add-evidence">> = {
     // The Version bound in its place already is no newer Version (docs/documents.md).
     const current = replaced(ctx);
     // A new item past the most a Case holds is refused; one replacing another adds none (runtime R5-1).
-    if (!current && currentEvidence(ctx) >= EVIDENCE_PER_CASE_MAX)
-      return refusals.evidenceFull(EVIDENCE_PER_CASE_MAX);
+    if (!current && evidenceFull(ctx)) return refusals.evidenceFull(EVIDENCE_PER_CASE_MAX);
     if (!current?.documentVersionId || current.documentVersionId !== ctx.input.documentVersionId)
       return null;
     const toward = ctx.input.requirementId;

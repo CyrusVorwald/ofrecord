@@ -26,8 +26,8 @@ export const VERSION_DRAFT_MAX = 200_000;
  * Every list and map a request carries has a maximum (runtime R5-1), so an oversized one is refused
  * at once with one problem rather than read item by item. Each is set at least ten times above the
  * largest of its kind in the templates, the demo and the fixtures (measured 2026-10-28, in
- * brackets). A stored definition is read through the same schema, so a limit below real use would
- * also refuse a read.
+ * brackets). The maxima bound requests and the responses checked against the same schemas; a
+ * stored definition or View is read with none (`StoredProcessDefinition`).
  */
 /** A definition's parts (requirements, stages, milestones, tables) and their lists [21]. */
 export const DEFINITION_LIST_MAX = 300;
@@ -67,15 +67,18 @@ export const NESTING_MAX = 64;
  * the 6,000 or so levels where `JSON.stringify` and the idempotency hash overflow.
  */
 export const BODY_NESTING_MAX = 256;
+/** What a body nested deeper than that is told. */
+export const BODY_TOO_DEEP = `This nests too deeply: at most ${BODY_NESTING_MAX} levels.`;
 
 /**
  * Request bodies, per surface (docs/api-surface.md, REST conventions): `/api`, where files never
  * pass since they go to storage by signed URL; a form, on `/auth`, the web app, and the emailed
- * resend and access-code forms; an emailed form that carries one long text, the comment, "I can't
- * do this", and a decision without a file, whose every character of that text may take twelve
- * bytes once UTF-8 and form-encoded (a decision's reason is as long as a comment, quality api D-3;
- * a form with every ask ticked at full length besides a full reason may still pass it, which no
- * page sends); and a file added from the emailed page, with the form around it.
+ * resend and access-code forms; an emailed form that carries one long text, the comment and "I
+ * can't do this", whose every character of that text may take twelve bytes once UTF-8 and
+ * form-encoded; a decision without a file, which takes that and every evidence item it cites
+ * (`EMAIL_DECISION_LIMIT`; a decision's reason is as long as a comment, quality api D-3; a form
+ * with every ask ticked at full length besides a full reason may still pass it, which no page
+ * sends); and a file added from the emailed page, with the form around it.
  */
 export const API_BODY_LIMIT = 4 * 1024 * 1024;
 export const FORM_BODY_LIMIT = 64 * 1024;

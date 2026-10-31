@@ -238,6 +238,8 @@ type UploadBody = {
   case_id: string;
   requirement_id: string;
   file_id?: string | undefined;
+  document_type_slug?: string | undefined;
+  as_new?: boolean | undefined;
 };
 
 /**
@@ -259,7 +261,9 @@ async function readUpload(
     const loaded = await loadCase(ctx, { caseId: input.case_id, projectId: input.project_id });
     ctx.require("project.write", input.project_id);
     const actor = actorFor(ctx, input.project_id);
-    const denied = addFileRefusal(loaded.state, input.requirement_id, actor, ctx.clock.now());
+    const type = input.document_type_slug;
+    const file = type ? { type, asNew: input.as_new === true } : undefined;
+    const denied = addFileRefusal(loaded.state, input.requirement_id, actor, ctx.clock.now(), file);
     if (denied)
       throw refusedWithAudit(ctx, { kind: "case", id: loaded.row.id }, "add-evidence", denied);
     const upload = await one<PendingRead>(

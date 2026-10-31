@@ -936,6 +936,12 @@ describe("add-evidence and facts", () => {
     expect(ok(full, quote, actors.ana).supersedesEvidenceId).toBeDefined();
     // One under the most, it is taken.
     ok({ ...full, evidence: full.evidence.slice(0, -1) }, loose, actors.ana);
+    // The service refuses before it reads a file that would be a new item, and takes one that
+    // would replace another.
+    expect(addFileRefusal(full, "documents", actors.ana, now, { type: "quote" })).toBeNull();
+    expect(
+      addFileRefusal(full, "documents", actors.ana, now, { type: "quote", asNew: true }),
+    ).toEqual(refusals.evidenceFull(EVIDENCE_PER_CASE_MAX));
   });
 
   it("adds evidence toward a requirement for those it is asked of and those who manage the route", () => {
