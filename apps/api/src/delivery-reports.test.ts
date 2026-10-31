@@ -111,6 +111,51 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
     expect(failures).toEqual([{ failure: "bounced" }]);
   });
 
+  it("answers 503 for a report on a notice still being sent, so the provider sends it again", async () => {
+    const h = t.harness;
+    const email = h.ports.email;
+    const original = email.send.bind(email);
+    let reached: (reference: string) => void = () => {};
+    const sending = new Promise<string>((done) => {
+      reached = done;
+    });
+    let answer: () => void = () => {};
+    const gate = new Promise<void>((done) => {
+      answer = done;
+    });
+    email.send = async (message) => {
+      if (message.to[0]?.address !== h.people.approver.email) return original(message);
+      reached(message.reference as string);
+      await gate;
+      return { providerMessageId: "m-early" };
+    };
+    try {
+      await h.purchaseToApproval({ vendor: "Early" });
+      const draining = h.drain();
+      const report = JSON.stringify([
+        {
+          reference: await sending,
+          providerMessageId: "m-early",
+          failure: "bounced",
+          said: "HardBounce",
+          at: h.clock.now().toISOString(),
+        },
+      ]);
+      lines.length = 0;
+      expect((await post(report)).status).toBe(503);
+      expect(lines.map((l) => JSON.parse(l) as { note?: string })).toMatchObject([
+        { note: "email.report_deferred: A report named a notice still being sent." },
+      ]);
+      answer();
+      await draining;
+      const again = await post(report);
+      expect([again.status, await again.json()]).toEqual([200, { taken: 1 }]);
+    } finally {
+      answer();
+      email.send = original;
+    }
+  });
+
   it("stamps the first time an emailed link's page opens", async () => {
     const h = t.harness;
     await h.purchaseToApproval({ vendor: "Opened" });
