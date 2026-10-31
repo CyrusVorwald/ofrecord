@@ -4,7 +4,7 @@ import { connectOwner, databaseUrl } from "./testing/connect.ts";
 
 /**
  * A new document type is not offered to an outside participant until marked so (final review
- * ET-10, migration 0152): the column's default, as the migrations leave it, is false.
+ * ET-10, migration 0153): the column's default, as the migrations leave it, is false.
  */
 describe.skipIf(!databaseUrl())("document types, as migrated", () => {
   let client: Client;
