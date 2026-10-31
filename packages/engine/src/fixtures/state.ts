@@ -2,6 +2,7 @@ import type { ProcessDefinition, Refusal } from "@ofrecord/schemas";
 import type { WorkingCalendar } from "../calendar.ts";
 import { type CommandInput, run } from "../commands/run.ts";
 import { HOUR_MS } from "../dates.ts";
+import type { HistorySentenceEntry } from "../history-sentence.ts";
 import type {
   Actor,
   CaseState,
@@ -190,6 +191,32 @@ export const okAt =
     if (!r.ok) throw new Error(`refused: ${r.refusal.message}`);
     return r;
   };
+
+/**
+ * A run's history entry as `get-case-history` reads it, by `actorId`, in version `pv1` from the
+ * web, for its sentence.
+ */
+export const historyEntryOf = (
+  r: ReturnType<ReturnType<typeof okAt>>,
+  actorId = "system",
+): HistorySentenceEntry => ({
+  command: r.entry.command,
+  process_version_id: "pv1",
+  requirement_id: r.entry.requirementId ?? null,
+  decision_id: null,
+  attribute_value_id: null,
+  actor_id: actorId,
+  authority: r.entry.authority,
+  on_behalf_of_actor_id: null,
+  channel: "web",
+  reason: r.entry.reason ?? null,
+  milestones_before: r.entry.milestonesBefore,
+  milestones_after: r.entry.milestonesAfter,
+  open_requirements_after: [],
+  milestone_names_after: [],
+  evidence_ids: [],
+  detail: r.entry.detail,
+});
 
 /** A decision, with an id of its own. */
 export const decide = (

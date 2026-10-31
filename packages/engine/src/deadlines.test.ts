@@ -13,8 +13,17 @@ import {
   references,
   withRequirement,
 } from "./fixtures/purchase-request.ts";
-import { actors, at, caseWith, decision, document, newYork, okAt } from "./fixtures/state.ts";
-import { type HistorySentenceEntry, historySentence } from "./history-sentence.ts";
+import {
+  actors,
+  at,
+  caseWith,
+  decision,
+  document,
+  historyEntryOf,
+  newYork,
+  okAt,
+} from "./fixtures/state.ts";
+import { historySentence } from "./history-sentence.ts";
 import { desiredAssignments } from "./index.ts";
 import type { Actor, CaseState, References } from "./state.ts";
 import { verify } from "./verify.ts";
@@ -59,26 +68,8 @@ const recheck = (state: CaseState, accepted: string | null, when = at(10)) =>
     when,
   );
 /** The sentence of a result's history entry, as `get-case-history` would render it. */
-const sentenceOf = (r: ReturnType<typeof ok>, actorId = "system", timeFormat?: "12h") => {
-  const entry: HistorySentenceEntry = {
-    command: r.entry.command,
-    process_version_id: "pv1",
-    requirement_id: r.entry.requirementId ?? null,
-    decision_id: null,
-    attribute_value_id: null,
-    actor_id: actorId,
-    authority: r.entry.authority,
-    on_behalf_of_actor_id: null,
-    channel: "web",
-    reason: r.entry.reason ?? null,
-    milestones_before: r.entry.milestonesBefore,
-    milestones_after: r.entry.milestonesAfter,
-    open_requirements_after: [],
-    milestone_names_after: [],
-    evidence_ids: [],
-    detail: r.entry.detail,
-  };
-  return historySentence(entry, {
+const sentenceOf = (r: ReturnType<typeof ok>, actorId = "system", timeFormat?: "12h") =>
+  historySentence(historyEntryOf(r, actorId), {
     actors: names.actors,
     requirements: { budget: "Budget review" },
     milestones: {},
@@ -89,7 +80,6 @@ const sentenceOf = (r: ReturnType<typeof ok>, actorId = "system", timeFormat?: "
     processVersions: {},
     ...(timeFormat ? { timeFormat } : {}),
   });
-};
 
 describe("deadlines from a fact", () => {
   it("counts a deadline in calendar months from a date fact, clamping to the month's last day", () => {
