@@ -6,6 +6,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { recordContext } from "../context/store.ts";
 import { sha256Hex } from "../hash.ts";
+import { createWorker } from "../jobs/worker.ts";
 import { rows, withSession } from "../session/index.ts";
 import { packageFiles } from "../testing/audit-scenario.ts";
 import {
@@ -17,6 +18,7 @@ import {
   type Person,
   refusedWith,
 } from "../testing/harness.ts";
+import { disposeMaterial } from "./disposal.ts";
 
 /**
  * Legal holds and the disposal job through the service (wave 6, slice F; ADR 0018, section 8):
@@ -454,13 +456,20 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
   });
 
   describe("the disposal job", () => {
+    // Only the disposal job: a month on, the hourly summary chain is 744 slots behind, none its subject.
+    const disposer = () =>
+      createWorker({
+        ...h.deps,
+        id: "disposer",
+        kinds: { [disposeMaterial.name]: disposeMaterial },
+      });
     it("removes an unadded transcript 30 days after its meeting, recording ids and hashes, and nothing held", async () => {
       const free = await meeting("Kickoff");
       const held = await meeting("Site visit");
       const hold = await place({ meeting_ids: [held.id] });
       h.clock.advance(31 * DAY);
       await h.worker.maintenance();
-      await h.drain();
+      await h.drain(disposer());
       expect(await segmentsOf(free)).toBe(0);
       expect(await segmentsOf(held)).toBe(1);
       const [disposed] = await h.auditDetails<{
@@ -476,7 +485,7 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
       expect(await h.auditDetails("retention.disposed", held.id)).toEqual([]);
       // Once a day: maintenance later the same day queues nothing more.
       await h.worker.maintenance();
-      await h.drain();
+      await h.drain(disposer());
       expect(await h.auditDetails("retention.disposed", free.id)).toHaveLength(1);
       await release(hold.id);
     });
@@ -504,7 +513,7 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
           stuck.id,
         ]);
         await h.worker.maintenance();
-        await h.drain();
+        await h.drain(disposer());
         expect(await segmentsOf(first)).toBe(0);
         expect(await segmentsOf(stuck)).toBe(1);
       } finally {
