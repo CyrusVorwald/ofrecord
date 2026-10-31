@@ -73,7 +73,6 @@ export const startCase = contract({
     "upload-missing",
     "upload-confirmed",
     "submit-not-asked",
-    "not-eligible",
   ],
   description:
     "Starts a case from a record and an intake form response, or from inline values that create both. With files, binds each uploaded file where it belongs; with submit, also submits what the starter is asked, all in one transaction: nothing is made if any part is refused.",
