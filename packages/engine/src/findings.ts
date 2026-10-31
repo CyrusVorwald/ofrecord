@@ -88,8 +88,8 @@ export const CHECKS_UNAVAILABLE = `${CHECKS_OFF}.`;
 
 /**
  * One factory per sentence (docs/process-definition.md, Verification); a code may be shared. Only
- * `message` is shown. A shipped code is never removed from `findingCodes`, since stored reports are
- * read with it.
+ * `message` is shown. From the first release, a code is never removed from `findingCodes`, since
+ * stored reports are read with it.
  */
 export const findings = {
   dependencyCycle: (a: string, b: string, ids: string[]) =>

@@ -19,9 +19,11 @@ type Sentences<M> = {
 /**
  * A sample of every finding and refusal the engine writes, by its factory, each factory's every
  * form, and of every sentence function notices.ts, check-sentences.ts, and definition-changes.ts
- * export: the compiler refuses a factory or a function with no sample. writing.test.ts checks each
- * by the writing rules; each module's own test pins what it says. A label, which has no full stop,
- * is sampled inside a sentence, as a name is read.
+ * export: the compiler refuses a factory or a function with no sample, and samples.test.ts an empty
+ * list. writing.test.ts checks each by the writing rules. findings.test.ts and refusals.test.ts pin
+ * each factory's code, level and ids; each sentence module's own test pins what it says. A label,
+ * which has no full stop, is sampled inside a sentence, as a name is read. An object's members are
+ * not seen by the compiler, so the ones no module test checks are sampled by hand below.
  */
 const r = { id: "r", name: name.requirement };
 const o = { id: "o", name: name.other };
@@ -322,7 +324,96 @@ export const refusalSamples = {
 
 const n = 12;
 
+/**
+ * The members of notices.ts's objects that no module test checks by the rules, sampled by hand:
+ * the compiler sees no object member, so one added later is sampled here or in its module's test.
+ * Labels (a button, a title, a field's label) and lines that end in a URL, such as
+ * noticeFooter.settings, are left out on purpose, since neither is a sentence with a full stop; a
+ * label is sampled here only where a sentence names it.
+ */
+const memberSamples = {
+  deliveryFailure: [notices.deliveryFailure.acknowledge],
+  linkPreview: [
+    notices.linkPreview.stages(["Review"]),
+    notices.linkPreview.stages(["Review", "Decision"]),
+    notices.linkPreview.ended("approved"),
+    notices.linkPreview.summary(name.project, n, ["In Review.", null]),
+    notices.linkPreview.connect("slack"),
+    notices.linkPreview.asOf(at(1)),
+    notices.linkPreview.offer(n),
+    `${notices.linkPreview.show} and ${notices.linkPreview.notNow} are offered.`,
+    notices.linkPreview.shown(n),
+    notices.linkPreview.notShown(n),
+    notices.linkPreview.unavailable,
+  ],
+  approvalCard: [
+    notices.approvalCard.failed,
+    notices.approvalCard.elsewhere([name.outcome, "Reject"]),
+    notices.approvalCard.signIn,
+    notices.approvalCard.needsFile,
+    notices.approvalCard.held,
+    notices.approvalCard.openToDecide,
+    notices.approvalCard.moreConditions(1),
+    notices.approvalCard.moreConditions(3),
+    notices.approvalCard.changed,
+    notices.approvalCard.noLongerNeeded,
+    notices.approvalCard.connect,
+    notices.approvalCard.connectLink,
+    notices.approvalCard.notConnected("teams"),
+    notices.approvalCard.connected("slack", name.actor),
+    notices.approvalCard.notRecorded(name.outcome, `${name.actor} chose Reject.`),
+    notices.approvalCard.disconnected("teams"),
+    `${notices.approvalCard.connectTitle("slack")} is offered.`,
+  ],
+  cantDo: [
+    notices.cantDo.offer([name.actor]),
+    notices.cantDo.told([name.actor]),
+    notices.cantDo.told([name.actor, name.other]),
+    notices.cantDo.reasonMissing,
+    notices.cantDo.tooMany,
+    notices.cantDo.acknowledge,
+  ],
+  stepAside: [
+    notices.stepAside.offer([name.actor], "approval"),
+    notices.stepAside.done([name.actor]),
+    notices.stepAside.done([name.actor, name.other]),
+    notices.stepAside.lead(name.actor, name.requirement),
+    `${notices.stepAside.button} is offered.`,
+  ],
+  noticeFooter: [
+    ...["assigned", "mentioned", "commented", "view_matched", "digest", "no_one_able"].map(
+      (kind) =>
+        notices.noticeFooter.why(kind, { requirement: name.requirement, caseNumber: n }) ?? null,
+    ),
+    notices.noticeFooter.noReply,
+    notices.noticeFooter.stopped,
+    `${notices.noticeFooter.stop} is offered.`,
+  ],
+  accessCode: [
+    notices.accessCode.notice(name.project, name.actor),
+    notices.accessCode.notice(name.project, null),
+    notices.accessCode.ask(name.project, true),
+    notices.accessCode.ask(name.project, false),
+    notices.accessCode.unset(name.project),
+    notices.accessCode.wrong(1),
+    notices.accessCode.wrong(3),
+    notices.accessCode.wait,
+    notices.accessCode.locked(name.project),
+    notices.accessCode.share(name.actor),
+    notices.accessCode.lockedSentence(name.actor),
+    `${notices.accessCode.neededTitle(name.actor)} was added.`,
+    `${notices.accessCode.lockedTitle(name.actor)} was added.`,
+    notices.accessCode.held(name.actor),
+    notices.accessCode.heldAgain(name.actor),
+    notices.accessCode.needed(name.actor),
+    notices.accessCode.neededSentence(name.actor),
+    notices.accessCode.setSentence,
+    notices.accessCode.waiting(name.actor),
+  ],
+};
+
 export const noticeSamples = {
+  ...memberSamples,
   caseLabel: [`${notices.caseLabel(n)} was added.`],
   caseLine: [`${notices.caseLine(name.project, n)} was added.`],
   caseSubject: [`${notices.caseSubject(name.project, n)} was added.`],
@@ -364,7 +455,7 @@ export const noticeSamples = {
     `${notices.caseStateChange({ kind: "ended", state: "approved" })} in ${name.project}.`,
   ],
   conditionsMet: [notices.conditionsMet(2, true), notices.conditionsMet(3, false)],
-} satisfies Sentences<typeof notices>;
+} satisfies Sentences<typeof notices> & typeof memberSamples;
 
 const stored = (patch: Partial<StoredRun> = {}): StoredRun => ({
   name: name.check,
