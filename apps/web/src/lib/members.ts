@@ -67,14 +67,6 @@ export function standingOf(member: Member, now = new Date()): string | undefined
   return undefined;
 }
 
-/** A month and year, as Linear's Joined column says it: "Oct 2026". */
-const month = new Intl.DateTimeFormat("en-GB", {
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-export const formatMonth = (instant: string): string => month.format(new Date(instant));
-
 /** When a member was last seen, in words: "Just now", "2 hours ago", "Never" before their first sign-in. */
 export function lastSeenText(member: Member, now = new Date()): string {
   if (!member.last_seen_at) return "Never";

@@ -1,7 +1,7 @@
 import type { DelegationRow } from "@ofrecord/schemas";
 import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { localTime } from "@ofrecord/schemas/wall-time";
-import { formatDate, formatShortDate, lastDayOf, nextDay } from "@/lib/format";
+import { formatDate, formatShortDate, lastDayOf, nextDay, readerZone } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { Undo } from "@/lib/writes";
 
@@ -155,8 +155,9 @@ export function awayOf(
   if (mine.length === 0) return undefined;
   const last = mine.reduce((a, b) => (a.ends_at > b.ends_at ? a : b));
   const lastDay = lastDayOf(last.ends_at);
-  // Its last day as it was named, in the zone it was named in.
-  const zone = last.time_zone ?? "UTC";
+  // Its last day as it was named, in the zone it was named in; one that names none, the reader's,
+  // as a member's standing says it (CMP-3; final review I7).
+  const zone = last.time_zone ?? readerZone();
   const delegates = [...new Set(mine.map((d) => nameOf(d.to_actor_id) ?? "Someone"))];
   const who =
     delegates.length === 1
