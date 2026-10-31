@@ -15,11 +15,15 @@ describe("how a return's asks read", () => {
     expect(askText({ field: "Is the vendor new?", filled: false })).toBe(
       "Answer: Is the vendor new?",
     );
+    expect(askText({ field: "Vendor name." })).toBe("Change Vendor name.");
+    expect(askText({ field: "Tax ID.", filled: false })).toBe("Fill in Tax ID.");
     expect(askText({ check: "Vendor on quote", advice: "Name the vendor on the quote." })).toBe(
       "Name the vendor on the quote.",
     );
     expect(askText({ check: "Vendor on quote" })).toBe("Fix: Vendor on quote.");
     expect(askText({ check: "Vendor on quote", advice: "" })).toBe("Fix: Vendor on quote.");
+    // A Check named as a question takes no stop after it (final review EMA-X2).
+    expect(askText({ check: "Is the quote signed?" })).toBe("Fix: Is the quote signed?");
   });
 
   it("leads with who sent it back and how many things they asked for", () => {

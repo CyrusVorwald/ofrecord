@@ -1,4 +1,4 @@
-import { noOneInvitedSentence, noticeLead, refusals } from "@ofrecord/engine";
+import { askText, noOneInvitedSentence, noticeLead, refusals } from "@ofrecord/engine";
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -340,6 +340,34 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     expect((await read(c.id)).evaluation.headline).toBe(
       noOneInvitedSentence("Marrow Hill Senior Services"),
     );
+  });
+
+  it("the emailed agreement approval offers a Return the intake fields alone, a question answered with no stop after it (final review EMA-X2)", async () => {
+    const { case: c } = await subaward({ research_and_development: choice("no") });
+    await h.decide("reviewer", c.id, "determination", "Subaward");
+    await bind(c.id, "exclusion", "sam-exclusion-record");
+    await h.decide("reviewer", c.id, "exclusion", "Not excluded");
+    await bind(c.id, "risk", "risk-assessment-memo");
+    await h.decide("reviewer", c.id, "risk", "Accept");
+    await bind(c.id, "agreement", "subaward-agreement");
+    await h.decide("reviewer", c.id, "agreement", "Submit");
+    await h.drain();
+    const { link, secret } = await h.linkFor("approver", "agreement-approval");
+    const candidates = (await h.service.emailLanding(link, secret))?.asks?.candidates ?? [];
+    const asked = subawardMonitoringTemplate.form.schema.fields;
+    // Every field the requester answered at intake, and none only a reviewer sets.
+    const fields = candidates.flatMap((x) => ("field" in x.about ? [x.about.field] : []));
+    expect(fields).toEqual(asked.filter((f) => f.attribute).map((f) => f.slug));
+    // The Attributes the intake Form does not ask, a reviewer's to set.
+    const reviewers = subawardMonitoringTemplate.object.attributes
+      .map((a) => a.slug)
+      .filter((slug) => !asked.some((f) => f.attribute === slug));
+    expect(reviewers).toEqual(expect.arrayContaining(["level_set", "level_reason"]));
+    expect(fields.filter((slug) => reviewers.includes(slug))).toEqual([]);
+    const question = asked.find((f) => f.slug === "research_and_development")?.label ?? "";
+    expect(question).toMatch(/\?$/);
+    expect(candidates.map((x) => x.text)).toContain(askText({ field: question }));
+    expect(candidates.filter((x) => /[.?]\.$/.test(x.text))).toEqual([]);
   });
 
   it("the subrecipient's person sends Quarter 1 reports from her link, and the review then asks the grants manager", async () => {
