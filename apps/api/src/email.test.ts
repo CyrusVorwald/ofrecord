@@ -495,17 +495,14 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(await decisions(other.case.id)).toEqual([]);
   });
 
-  it("records a decision citing the most evidence a case holds, with a long reason, past 64 KB (runtime R5-1)", async () => {
-    const other = await t.harness.purchaseToApproval({ vendor: "Full Vendor" });
-    await t.harness.drain();
-    const full = await lastTo((m) => m.text.includes("Full Vendor"));
-    // Copies of the Case's quote, each its own Document, until the Case holds the most it may.
-    await t.harness.sql("system", async (tx) => {
+  /** Copies of the Case's quote, each its own Document, until the Case holds the most it may. */
+  const fillToMost = (caseId: string) =>
+    t.harness.sql("system", async (tx) => {
       await tx.execute(sql`CREATE TEMP TABLE copies ON COMMIT DROP AS
         SELECT n, gen_random_uuid() AS doc, gen_random_uuid() AS ver, e.id AS evidence_id,
                e.document_id AS doc_id, e.document_version_id AS ver_id
-          FROM generate_series(1, ${EVIDENCE_PER_CASE_MAX} - (SELECT count(*)::int FROM evidence WHERE case_id = ${other.case.id})) n,
-               (SELECT * FROM evidence WHERE case_id = ${other.case.id} AND kind = 'document' LIMIT 1) e`);
+          FROM generate_series(1, ${EVIDENCE_PER_CASE_MAX} - (SELECT count(*)::int FROM evidence WHERE case_id = ${caseId})) n,
+               (SELECT * FROM evidence WHERE case_id = ${caseId} AND kind = 'document' LIMIT 1) e`);
       await tx.execute(sql`INSERT INTO documents SELECT (jsonb_populate_record(NULL::documents, to_jsonb(d)
           || jsonb_build_object('id', c.doc, 'name', d.name || ' ' || c.n, 'current_version_id', NULL))).*
         FROM documents d JOIN copies c ON d.id = c.doc_id`);
@@ -519,6 +516,12 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
           || jsonb_build_object('id', gen_random_uuid(), 'document_id', c.doc, 'document_version_id', c.ver))).*
         FROM evidence e JOIN copies c ON e.id = c.evidence_id`);
     });
+
+  it("records a decision citing the most evidence a case holds, with a long reason, past 64 KB (runtime R5-1)", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Full Vendor" });
+    await t.harness.drain();
+    const full = await lastTo((m) => m.text.includes("Full Vendor"));
+    await fillToMost(other.case.id);
     const page = await (await t.app.request(`/email/${full}`)).text();
     const cited = [...page.matchAll(/name="evidence_id" value="([^"]+)"/g)].map((m) => m[1]);
     expect(cited).toHaveLength(EVIDENCE_PER_CASE_MAX);
@@ -531,6 +534,38 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(posted.length).toBeGreaterThan(FORM_BODY_LIMIT);
     const response = await press(page, "Approve", reason);
     expect(response.status).toBe(200);
+    const [decided] = await query<{ n: number }>(
+      t,
+      sql`SELECT cardinality(d.evidence_ids) AS n FROM decisions d
+            JOIN case_requirements cr ON cr.id = d.case_requirement_id
+           WHERE d.case_id = ${other.case.id} AND cr.requirement_id = 'approval'`,
+    );
+    expect(decided?.n).toBe(EVIDENCE_PER_CASE_MAX);
+  });
+
+  it("records a multipart decision citing the most evidence a case holds, as a page that takes a file posts it with none chosen", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Full Multipart Vendor" });
+    await t.harness.drain();
+    const full = await lastTo((m) => m.text.includes("Full Multipart Vendor"));
+    await fillToMost(other.case.id);
+    const page = await (await t.app.request(`/email/${full}`)).text();
+    // A page that takes a file posts its form multipart, the empty file part a browser sends for a
+    // field with no file chosen among its parts.
+    const sent = pressed(page, "Approve", {
+      fill: [[/^Reason$/, "Checked every item."]],
+      edit: (entries) => [
+        ...entries,
+        ["file", new File([], "", { type: "application/octet-stream" })],
+      ],
+    });
+    expect(sent.body).toBeInstanceOf(FormData);
+    expect([...(sent.body as FormData).getAll("evidence_id")]).toHaveLength(EVIDENCE_PER_CASE_MAX);
+    const response = await t.app.request(sent.action, {
+      method: "POST",
+      headers: { origin: new URL(t.profile.publicUrl).origin, ...sent.headers },
+      body: sent.body,
+    });
+    expect(response.status).toBe(303);
     const [decided] = await query<{ n: number }>(
       t,
       sql`SELECT cardinality(d.evidence_ids) AS n FROM decisions d

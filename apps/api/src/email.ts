@@ -354,6 +354,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     route: {
       takes: (field: string) => boolean;
       keepsTooLarge: boolean;
+      textLimit: number;
       done: string;
       refused: (fields: DecisionFields, error: ServiceError) => Promise<Response> | Response;
     },
@@ -714,6 +715,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         {
           takes: (f) => f === "file" || FILE_ROW.test(f),
           keepsTooLarge: true,
+          textLimit: EMAIL_DECISION_LIMIT,
           done: "recorded",
           refused: (fields, error) => decideRefused(c, o, fields, error),
         },
@@ -882,6 +884,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
           {
             takes: (f) => f === "file",
             keepsTooLarge: false,
+            textLimit: EMAIL_COMMENT_LIMIT,
             done: "added",
             refused: (fields, error) => addRefused(c, o, fields, error),
           },

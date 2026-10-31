@@ -1,5 +1,5 @@
 import type { OutboundEmail, StoragePort } from "@ofrecord/ports";
-import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
+import { EMAIL_UPLOAD_MAX_BYTES, EVIDENCE_PER_CASE_MAX } from "@ofrecord/schemas/limits";
 import { type Person, sql } from "@ofrecord/service/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { UPLOADS_AT_ONCE } from "./at-most.ts";
@@ -295,7 +295,11 @@ describe.skipIf(!hasDatabase())("reading an emailed upload as it arrives", () =>
       multipartBody({
         fields: [
           ["document_type_slug", "quote"],
-          ...Array.from({ length: 1001 }, (_, i): [string, string] => ["evidence_id", `${i}`]),
+          // One past the most: an id per item a Case may hold, and 200 more.
+          ...Array.from({ length: EVIDENCE_PER_CASE_MAX + 201 }, (_, i): [string, string] => [
+            "evidence_id",
+            `${i}`,
+          ]),
         ],
         file,
       }),

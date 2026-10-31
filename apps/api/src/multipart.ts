@@ -2,9 +2,9 @@ import { once } from "node:events";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
-  EMAIL_COMMENT_LIMIT,
   EMAIL_UPLOAD_LIMIT,
   EMAIL_UPLOAD_MAX_BYTES,
+  EVIDENCE_PER_CASE_MAX,
 } from "@ofrecord/schemas/limits";
 import {
   fileTooLarge,
@@ -49,12 +49,20 @@ export interface UploadRoute {
    * refuses the post (a file added, which always takes it).
    */
   keepsTooLarge: boolean;
+  /**
+   * The most its text fields may hold together, names and values: a decision's reason with an id
+   * per item it cites (`EMAIL_DECISION_LIMIT`), or a file added's one text (`EMAIL_COMMENT_LIMIT`).
+   */
+  textLimit: number;
   stage: (part: UploadPart) => Promise<StagedFile>;
   discard: (files: readonly (StagedFile | TooLargeFile)[]) => Promise<void>;
 }
 
-/** Field and part counts far past any page's: one `evidence_id` per item shown, the asks, and the reasons. */
-const MOST_FIELDS = 1000;
+/**
+ * Field and part counts past any page's: one `evidence_id` per item a decision may cite, up to the
+ * most a Case holds, and room for the reason, the asks, a Check's reasons, and the file rows.
+ */
+const MOST_FIELDS = EVIDENCE_PER_CASE_MAX + 200;
 const MOST_FILES = 20;
 
 /** The whole body past `EMAIL_UPLOAD_LIMIT`: the post is answered at once, nothing more read. */
@@ -84,7 +92,7 @@ export async function readUpload(
       limits: {
         // One byte past the most a file may be, so a file at the limit is not cut and stored as whole.
         fileSize: EMAIL_UPLOAD_MAX_BYTES + 1,
-        fieldSize: EMAIL_COMMENT_LIMIT,
+        fieldSize: route.textLimit,
         fields: MOST_FIELDS,
         files: MOST_FILES,
         parts: MOST_FIELDS + MOST_FILES,
@@ -106,7 +114,7 @@ export async function readUpload(
   };
   parser.on("field", (name, value, info) => {
     fieldBytes += Buffer.byteLength(name) + Buffer.byteLength(value);
-    if (info.valueTruncated || fieldBytes > EMAIL_COMMENT_LIMIT) refuse("form too large");
+    if (info.valueTruncated || fieldBytes > route.textLimit) refuse("form too large");
     else if (!refused) fields.append(name, value);
   });
   for (const limit of ["fieldsLimit", "filesLimit", "partsLimit"] as const)
