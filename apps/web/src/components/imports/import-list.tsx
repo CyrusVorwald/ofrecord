@@ -12,7 +12,7 @@ import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage, Pending } from "@/components/error-message";
-import { RelativeTime } from "@/components/list-rows";
+import { RelativeTime, rowStandard } from "@/components/list-rows";
 import { ShowMore } from "@/components/show-more";
 import { useNow } from "@/hooks/use-now";
 import { followImport } from "@/lib/import-toast";
@@ -200,8 +200,12 @@ export function ImportList({
         </p>
       ) : (
         <>
-          {/* Under the tabs, whose own rule heads it, the list draws no second one. */}
-          <ul className={cn("flex flex-col divide-y border-b", heading === "shown" && "border-t")}>
+          {/* Under the tabs, whose own rule heads it, the list draws no second one; no rule
+           * between rows, which would make each a pixel over the row standard (VS-1a). */}
+          <ul
+            aria-label="Imports"
+            className={cn("flex flex-col border-b", heading === "shown" && "border-t")}
+          >
             {items.map((item) => (
               <ImportListRow
                 key={item.id}
@@ -243,17 +247,18 @@ function ImportListRow({
   const by = item.undone_by_actor_id ?? item.applied_by_actor_id ?? item.created_by_actor_id;
   const at = item.undone_at ?? item.applied_at ?? item.created_at;
   return (
-    <li className="flex min-h-11 flex-col gap-x-4 gap-y-1 py-2 md:flex-row md:items-center">
+    <li className={`flex flex-col gap-x-4 md:flex-row md:items-center ${rowStandard.two}`}>
       <div className="min-w-0 md:flex-1">
         <Link
           id={linkId(item.id)}
           to="/projects/$projectSlug/objects/$objectSlug/imports/$importId"
           params={{ ...params, importId: item.id }}
-          className="block truncate font-medium underline-offset-4 hover:underline"
+          data-row-title
+          className={`block truncate underline-offset-4 hover:underline ${rowStandard.title}`}
         >
           {item.file_name}
         </Link>
-        <p className="text-sm text-muted-foreground">
+        <p className={rowStandard.meta}>
           {importSummary(item)} · <ActorName id={by} /> <RelativeTime at={at} />
         </p>
       </div>
