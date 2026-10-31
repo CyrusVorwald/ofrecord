@@ -48,6 +48,8 @@ describe("job kinds", () => {
     defineJobKind(spec);
     // @ts-expect-error Nor one whose failure is only audited without saying why.
     defineJobKind({ ...spec, failure: null });
+    // @ts-expect-error Nor is a kind registered that was not declared through defineJobKind.
+    kindsByName([{ name: "a-kind", maxAttempts: 1, leaseSeconds: 1, handler: async () => {} }]);
     // Said, it raises nothing: the worker only audits it.
     expect(defineJobKind({ ...spec, failure: null, quiet: "A test's kind." }).failure).toBe(
       undefined,
