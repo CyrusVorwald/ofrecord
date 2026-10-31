@@ -17,10 +17,10 @@ import { SearchField } from "@/components/search-field";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
 import { apiFetch, type Output } from "@/lib/api";
+import { formatMonth } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { FinalFocus } from "@/lib/layer-focus";
 import {
-  formatMonth,
   lastSeenText,
   type MembersSearch,
   memberGroups,

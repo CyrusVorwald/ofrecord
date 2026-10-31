@@ -70,6 +70,18 @@ describe("delegations as the settings show them (SA-6)", () => {
     expect(awayOf([delegation(1, { from_actor_id: "sam" })], "me", names)).toBeUndefined();
   });
 
+  it("names a delegation's last day in the reader's zone where it names none, as a member's standing does (CMP-3)", () => {
+    const pinned = document.documentElement.dataset.timeZone;
+    document.documentElement.dataset.timeZone = "America/New_York";
+    try {
+      // Its last instant is 01:59 on 25 October in UTC, 21:59 on 24 October in New York.
+      const late = delegation(1, { ends_at: "2026-10-25T02:00:00.000Z", time_zone: null });
+      expect(awayOf([late], "me", () => "Lee Park")?.short).toBe("Away until 24 Oct");
+    } finally {
+      document.documentElement.dataset.timeZone = pinned;
+    }
+  });
+
   it("undoes a revoke by delegating again only what it ended, together for a group", async () => {
     const sent: [string, unknown][] = [];
     const send = async (operation: string, input: unknown) => {

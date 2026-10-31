@@ -175,6 +175,12 @@ export const formatShortDate = (value: string, timeZone = readerZone()): string 
   formatter("short", isDay(value) ? "UTC" : timeZone, { day: "numeric", month: "short" }).format(
     new Date(value),
   );
+/**
+ * A month and year, as Linear's Joined column says it, "Oct 2026": an instant's in the reader's
+ * zone, so a member who joined late on 31 October in New York never reads as November (CMP-3).
+ */
+export const formatMonth = (value: string, timeZone = readerZone()): string =>
+  formatter("month", timeZone, { month: "short", year: "numeric" }).format(new Date(value));
 /** An instant with its offset, as the API reads one: its date part, then the rest. */
 const instant = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 /** `value` when it is an instant the API would read, a day the calendar has among what it asks. */

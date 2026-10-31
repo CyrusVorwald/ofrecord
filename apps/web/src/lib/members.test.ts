@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Member } from "@/lib/tables";
 import {
   emailsOf,
-  formatMonth,
   lastSeenText,
   memberGroups,
   membersShown,
@@ -81,7 +80,6 @@ describe("the members table", () => {
       ),
     ).toBe("Away until 24 October 2026");
     expect(standingOf(member("Ada", "active"), now)).toBeUndefined();
-    expect(formatMonth(at)).toBe("Oct 2026");
     expect(lastSeenText(member("Ada", "active"), now)).toBe("Never");
     expect(lastSeenText(member("Ada", "active", { last_seen_at: now.toISOString() }), now)).toBe(
       "Just now",

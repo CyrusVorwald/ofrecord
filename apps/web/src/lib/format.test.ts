@@ -10,6 +10,7 @@ import {
   formatDateTime,
   formatHours,
   formatInstant,
+  formatMonth,
   formatShare,
   formatShortDate,
   formatTime,
@@ -98,6 +99,16 @@ describe("what the client words itself", () => {
         ago,
       ),
     ).toEqual(["59m", "1h", "23h", "1d", "29d", "1mo", "12mo", "1y"]);
+  });
+});
+
+describe("a month and year (CMP-3)", () => {
+  it("is the instant's month in the reader's zone, never UTC's", () => {
+    // 21:00 in New York on 31 October is 1 November in UTC.
+    const late = "2026-11-01T01:00:00.000Z";
+    expect(formatMonth(late, "America/New_York")).toBe("Oct 2026");
+    expect(formatMonth(late, "UTC")).toBe("Nov 2026");
+    expect(formatMonth("2026-10-15T12:00:00.000Z")).toBe("Oct 2026");
   });
 });
 
