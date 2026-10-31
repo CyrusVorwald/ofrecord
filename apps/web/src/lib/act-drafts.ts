@@ -1,7 +1,7 @@
 import type { CaseCommandName } from "@ofrecord/schemas";
-import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/limits";
 import { draftReasonSentences } from "@ofrecord/schemas/lists";
 import { respan } from "@ofrecord/schemas/provenance";
+import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiFetch, type Output } from "./api";
 import { keys } from "./keys";

@@ -519,31 +519,73 @@ const toasts = () => within(document.body).getByRole("region", { name: "Notifica
  * write waits under a toast with Undo, so the drafter is told only once the toast closes; closed,
  * the discard is sent, with no reason asked.
  */
+/**
+ * The Draft's discard and restore on a server that remembers which it holds (eow-c C8): GET
+ * answers the Draft as the last POST left it.
+ */
+const lifecycle = () => () => {
+  sent = [];
+  let now = draft();
+  mockApi([
+    [
+      /POST \/api\/v1\/drafts\/[^/]+\/(discard|restore)/,
+      (request, body) => {
+        const path = new URL(request.url).pathname;
+        sent.push({ line: `POST ${path}`, body });
+        now = path.endsWith("/discard")
+          ? draft({ status: "discarded", resolved_at: new Date().toISOString() })
+          : draft();
+        return json(200, now);
+      },
+    ],
+    [/GET \/api\/v1\/drafts\//, () => json(200, now)],
+  ]);
+};
+
+/**
+ * Discard is sent at once and the page reads discarded, its Undo in a toast (FB-1): the server
+ * holds the discard for its window, so nothing is lost should the tab close (eow-c C8).
+ */
 export const Discard: Story = {
   decorators: [withToaster],
-  beforeEach: api(draft({ status: "discarded" })),
+  beforeEach: lifecycle(),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Discard" }));
     await expect(screen.queryByRole("alertdialog")).toBeNull();
     await expect(canvas.getByRole("status")).toHaveTextContent("You discarded this draft.");
     await expect(document.getElementById("draft-heading")).toHaveFocus();
-    const toast = await within(toasts()).findByRole("dialog", { name: "Discarded the draft" });
-    await expect(sent).toEqual([]);
-    await userEvent.click(toast.querySelector("[data-slot=toast-close]") as HTMLElement);
-    await waitFor(() => expect(sent.at(-1)?.line).toBe(`POST /api/v1/drafts/${DRAFT_ID}/discard`));
+    await within(toasts()).findByRole("dialog", { name: "Discarded the draft" });
+    await waitFor(() =>
+      expect(sent.map((s) => s.line)).toEqual([`POST /api/v1/drafts/${DRAFT_ID}/discard`]),
+    );
   },
 };
 
-/** Undo puts the draft back as it was and sends nothing, so the drafter is never told. */
+/** Undo restores the draft on the server, as it was, and the page shows it open again. */
 export const DiscardUndone: Story = {
   decorators: [withToaster],
-  beforeEach: api(),
+  beforeEach: lifecycle(),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Discard" }));
     const toast = await within(toasts()).findByRole("dialog", { name: "Discarded the draft" });
     await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
     await expect(await canvas.findByRole("button", { name: "Discard" })).toBeVisible();
-    await expect(sent).toEqual([]);
+    await expect(sent.map((s) => s.line)).toEqual([
+      `POST /api/v1/drafts/${DRAFT_ID}/discard`,
+      `POST /api/v1/drafts/${DRAFT_ID}/restore`,
+    ]);
+  },
+};
+
+/** Restore, the opposite act, while the server holds the discard, should the toast be gone. */
+export const DiscardRestored: Story = {
+  decorators: [withToaster],
+  beforeEach: lifecycle(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Discard" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Restore" }));
+    await expect(await canvas.findByRole("button", { name: "Discard" })).toBeVisible();
+    await expect(sent.map((s) => s.line).at(-1)).toBe(`POST /api/v1/drafts/${DRAFT_ID}/restore`);
   },
 };
 

@@ -1,5 +1,5 @@
-import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/limits";
 import { organizationOnly, roleSummary } from "@ofrecord/schemas/permission-text";
+import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { CheckIcon, ChevronLeftIcon, PlusIcon } from "lucide-react";

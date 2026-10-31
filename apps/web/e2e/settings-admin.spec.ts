@@ -28,15 +28,17 @@ test("the audit log finds an act on one's own item, and exports it", async ({
   await row.click();
   await expect(page.getByText("role.granted").first()).toBeVisible();
 
-  // One press (admin walkthrough 9.3): no question, and the file downloads here once built.
-  const downloaded = page.waitForEvent("download", { timeout: 60_000 });
+  // One press (admin walkthrough 9.3): no question; the export is followed in a toast, as every
+  // export the app waits on is, and downloads from its Download once built (final review I6).
   await page.getByRole("button", { name: "Export CSV" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(
     page.getByText(
-      /^Building the audit log export of \d+ events?, a ZIP with the CSV\. It downloads here when ready, and you are emailed a link\.$/,
+      /^Building the audit log export of \d+ events?, a ZIP with the CSV\. You are emailed a link too\.$/,
     ),
   ).toBeVisible();
+  const downloaded = page.waitForEvent("download", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Download" }).click({ timeout: 60_000 });
   expect((await downloaded).suggestedFilename()).toMatch(/audit-log-.*\.zip$/);
   await page.goto("/settings/exports");
   const exported = page.getByRole("list", { name: "Exports" }).getByRole("listitem").first();

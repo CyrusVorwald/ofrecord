@@ -13,7 +13,7 @@ import type {
 } from "@ofrecord/ports";
 import { type FakeClock, fakeClock, memoryTenantConsent } from "@ofrecord/ports/testing";
 import type { CommandResult, Refusal, RefusalCode } from "@ofrecord/schemas";
-import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { type SQL, sql } from "drizzle-orm";
 import { expect, vi } from "vitest";
 import type { z } from "zod";

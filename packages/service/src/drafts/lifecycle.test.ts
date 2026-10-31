@@ -1,4 +1,4 @@
-import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";

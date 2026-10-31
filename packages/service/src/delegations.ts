@@ -8,7 +8,7 @@ import {
 } from "@ofrecord/engine";
 import { type DelegationRow, delegableKinds } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/assignments";
-import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "./audit/log.ts";

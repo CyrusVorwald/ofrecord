@@ -1,5 +1,5 @@
 import type { CaseCommandName, PageDoc } from "@ofrecord/schemas";
-import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Textarea } from "@ofrecord/ui/components/textarea";
@@ -159,13 +159,16 @@ function Resolved({ draft }: { draft: DraftDetail }) {
  * leaves once the window has passed, when the discard stands.
  */
 function RestoreDiscarded({ draft }: { draft: DraftDetail }) {
-  const left = draft.resolved_at ? Date.parse(draft.resolved_at) + UNDO_HOLD_MS - Date.now() : 0;
-  const [open, setOpen] = useState(left > 0);
+  // Until when the server holds the discard, once its answer says when it was made.
+  const until = draft.resolved_at ? Date.parse(draft.resolved_at) + UNDO_HOLD_MS : 0;
+  const [, passed] = useState(0);
   useEffect(() => {
+    const left = until - Date.now();
     if (left <= 0) return;
-    const timer = setTimeout(() => setOpen(false), left);
+    const timer = setTimeout(() => passed((n) => n + 1), left);
     return () => clearTimeout(timer);
-  }, [left]);
+  }, [until]);
+  const open = until > Date.now();
   const restore = useWrite("restore-draft", {
     invalidates: [keys.lists("drafts"), keys.draft(draft.id)],
   });
