@@ -143,6 +143,9 @@ test("roles, integrations, and sign-in read for an administrator", async ({ page
   await page.goto("/settings/sign-in");
   await expect(page.getByText(/Members sign in through your identity provider at/)).toBeVisible();
   await expect(page.getByText(/A session lasts 12 hours/)).toBeVisible();
+  // Scanned once Who can join has read its domains: until then the page's column, long enough to
+  // scroll, holds nothing that takes focus, which axe refuses (scrollable-region-focusable).
+  await expect(page.getByRole("button", { name: "Add domain" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
 
