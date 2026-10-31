@@ -35,7 +35,9 @@ const older = processVersion(1, {
   definition: purchaseDefinition,
   sentences: purchaseSentences,
   verification_report: {
-    findings: [{ code: "x", level: "warning", message: "Sentinel a finding as it was saved." }],
+    findings: [
+      { code: "rule-gap", level: "warning", message: "Sentinel a finding as it was saved." },
+    ],
     blocking: false,
   },
   open_cases: 4,

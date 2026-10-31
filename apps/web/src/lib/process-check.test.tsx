@@ -160,7 +160,7 @@ describe("checking a process draft", () => {
       forms: [{ form: "purchase-request", checks: [{ id: "vendor-named" }] }],
       documentTypes: [{ type: "quote", checks: [{ id: "vendor-on-quote" }] }],
     } as unknown as ProcessDefinition;
-    const finding = { code: "check-reads", level: "ok" as const, message: "M." };
+    const finding = { code: "check-reads" as const, level: "ok" as const, message: "M." };
     expect(
       findingTarget({ ...finding, checkIds: ["amount"], requirementIds: ["documents"] }, def),
     ).toEqual({ section: "requirements", id: "budget", check: "amount" });
@@ -184,7 +184,11 @@ describe("checking a process draft", () => {
       requirements: [{ id: "legal" }],
       milestones: [{ id: "approved" }],
     } as ProcessDefinition;
-    const finding = { code: "mandatory-bypass", level: "blocking" as const, message: "M." };
+    const finding = {
+      code: "mandatory-bypass" as const,
+      level: "blocking" as const,
+      message: "M.",
+    };
     expect(
       findingTarget(
         { ...finding, requirementIds: ["gone", "legal"], milestoneIds: ["approved"] },

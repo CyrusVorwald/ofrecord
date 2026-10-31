@@ -2,8 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { Findings as FindingList, ProcessReport } from "./report";
 
-const findings = ["Sentinel first.", "Sentinel second.", "Sentinel third."].map((message, n) => ({
-  code: `finding-${n}`,
+const findings = (
+  [
+    ["unknown-reference", "Sentinel first."],
+    ["rule-gap", "Sentinel second."],
+    ["mandatory-holds", "Sentinel third."],
+  ] as const
+).map(([code, message], n) => ({
+  code,
   level: n === 0 ? ("blocking" as const) : ("ok" as const),
   message,
 }));
@@ -25,7 +31,7 @@ export const Findings: Story = {
     await expect(canvas.getAllByRole("listitem").map((item) => item.textContent)).toEqual(
       findings.map((f) => f.message),
     );
-    await expect(canvas.queryByText(/blocking|finding-/)).toBeNull();
+    await expect(canvas.queryByText(/blocking|unknown-reference/)).toBeNull();
   },
 };
 
