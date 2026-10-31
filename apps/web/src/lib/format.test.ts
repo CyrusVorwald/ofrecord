@@ -139,12 +139,12 @@ describe("a list grouped by day", () => {
 describe("how long ago, inside a line", () => {
   const now = new Date("2026-10-20T12:00:00.000Z");
   const ago = (ms: number) => formatAgo(new Date(now.getTime() - ms).toISOString(), now);
-  it("says the list's short age with ago, as Linear's activity does (final review I9)", () => {
+  it("says the list's short age with ago, as Linear's activity does, then the date from a week back (final review I9)", () => {
     expect(ago(10_000)).toBe("just now");
     expect(ago(60_000)).toBe("1m ago");
     expect(ago(2 * 3_600_000)).toBe("2h ago");
-    expect(ago(8 * 86_400_000)).toBe("8d ago");
-    expect(ago(400 * 86_400_000)).toBe("1y ago");
+    expect(ago(3 * 86_400_000)).toBe("3d ago");
+    expect(ago(8 * 86_400_000)).toBe("12 October 2026");
   });
 });
 
