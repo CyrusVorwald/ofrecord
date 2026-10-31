@@ -131,6 +131,12 @@ export const addRequirement: Handler<Input<"add-requirement">> = {
   },
   apply(ctx) {
     const id = (ctx.input.requirement?.id ?? ctx.input.requirementId) as string;
+    // What verification warns of shows in the preview and the recorded difference (case-model.md).
+    const notes = ctx.input.requirement
+      ? verifyRequirement(ctx.input.requirement, ctx.state.definition, ctx.input.references)
+          .findings.filter((f) => f.level === "warning")
+          .map((f) => f.message)
+      : [];
     const change: Change = {
       kind: "added",
       requirementId: id,
@@ -144,6 +150,7 @@ export const addRequirement: Handler<Input<"add-requirement">> = {
       requirementId: id,
       changes: [change],
       reason: ctx.input.reason,
+      ...(notes.length > 0 ? { notes } : {}),
     };
   },
 };

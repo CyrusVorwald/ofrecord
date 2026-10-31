@@ -1010,6 +1010,38 @@ describe("verify", () => {
       ).findings,
     ).toEqual([]);
   });
+
+  it("verifies one Requirement added inline as a saved definition, its own findings kept", () => {
+    const security: Requirement = {
+      id: "security",
+      name: "Security review",
+      kind: "review",
+      satisfiedBy: { any: true },
+      assignment: { role: "Finance" },
+      appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">=", value: 1000 }] }] },
+      distinctFromSubmitter: true,
+      distinctFrom: ["budget"],
+      fallback: { role: "Approver" },
+      deadlineBusinessDays: 1,
+    };
+    const reminded = {
+      ...purchaseRequest,
+      reminders: { firstAfterDays: 2, everyDays: 1, warnBeforeDays: 0 },
+    };
+    expect(
+      verifyRequirement(security, reminded, references).findings.map((f) => [f.level, f.code]),
+    ).toEqual([
+      ["warning", "reminder-after-deadline"],
+      ["warning", "sod-unordered"],
+      ["ok", "applicability-explained"],
+    ]);
+    // Every final milestone waits for it, as the case holds it, so a mandatory one is not bypassed.
+    const { appliesWhen: _, ...always } = security;
+    const mandatory: Requirement = { ...always, enforcement: "mandatory" };
+    expect(
+      verifyRequirement(mandatory, purchaseRequest, references).findings.map((f) => f.code),
+    ).not.toContain("mandatory-bypass");
+  });
 });
 
 describe("attributeUses", () => {
