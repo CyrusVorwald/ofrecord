@@ -83,6 +83,45 @@ export const Rows: Story = {
   },
 };
 
+/** Rows of three processes, each fact on the second line its own process's (final review INB-X2). */
+const byProcess = (
+  [
+    ["Purchasing", "Amount", "4,200.00 USD"],
+    ["Subaward monitoring", "Amount obligated", "120,000.00 USD"],
+    ["Single audit follow-up", "Fiscal year end", "30 Jun 2026"],
+  ] as const
+).map(([process, label, text], i) =>
+  assignmentRow(40 + i, {
+    process_id: `0190a000-0000-7000-8000-0000000d00${40 + i}`,
+    process_name: process,
+    facts: [{ label, text }],
+  }),
+);
+
+/** Each row's second line shows its own process's fact, never another process's. */
+export const FactPerProcess: Story = {
+  name: "Fact per process",
+  globals: wide,
+  args: { rows: byProcess },
+  play: async ({ canvas }) => {
+    const links = within(canvas.getByRole("region", { name: "Waiting on you" })).getAllByRole(
+      "link",
+    );
+    await expect(links).toHaveLength(byProcess.length);
+    for (const [i, row] of byProcess.entries()) {
+      const link = links[i] as HTMLElement;
+      await expect(link).toHaveTextContent(row.case_title);
+      for (const [j, other] of byProcess.entries()) {
+        const fact = other.facts[0] as { label: string; text: string };
+        if (i === j) {
+          await expect(within(link).getByText(fact.text)).toBeVisible();
+          await expect(link).toHaveTextContent(`${fact.label}: ${fact.text}`);
+        } else await expect(link).not.toHaveTextContent(fact.text);
+      }
+    }
+  },
+};
+
 /**
  * At 1280 px a row is two lines, about 54 px, as Linear's Inbox rows are: the number and title on
  * the first, at one place down the list, the ask on the second under them; no dividers between.
