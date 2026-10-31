@@ -1,4 +1,4 @@
-import { type AnswerBody, type ModelDescription, ProviderRefusal } from "@ofrecord/ports";
+import { type AnswerBody, type ModelDescription, PortError } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { Check } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
@@ -68,7 +68,7 @@ function yes(p: number, confidence: number | null = Math.max(p, 1 - p)): AnswerB
 
 describe("a run the model did not answer", () => {
   it("answers the port's refusal beside the run, so a job reads the wait it named", async () => {
-    const said = new ProviderRefusal("rate_limited", "The model answered 429.", {
+    const said = new PortError("rate_limited", "The model answered 429.", {
       status: 429,
       retryAfterMs: 60_000,
     });

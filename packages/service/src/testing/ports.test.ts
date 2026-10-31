@@ -1,4 +1,4 @@
-import { PortError, ProviderRefusal } from "@ofrecord/ports";
+import { PortError } from "@ofrecord/ports";
 import {
   chatSendContract,
   documentProcessingContract,
@@ -110,8 +110,7 @@ chatSendContract("recording", () => {
       gone: refuse(() => new PortError("gone", "The conversation is gone.")),
       access_revoked: refuse(() => new PortError("access_revoked", "The token was revoked.")),
       rate_limited: refuse(
-        () =>
-          new ProviderRefusal("rate_limited", "Slow down.", { status: 429, retryAfterMs: 1000 }),
+        () => new PortError("rate_limited", "Slow down.", { status: 429, retryAfterMs: 1000 }),
       ),
       provider_error: refuse(() => new PortError("provider_error", "The platform failed.")),
     },

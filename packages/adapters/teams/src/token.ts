@@ -4,7 +4,7 @@ import {
   type HeldToken,
   heldToken,
   isJsonObject,
-  ProviderRefusal,
+  PortError,
   vendorClient,
 } from "@ofrecord/ports";
 import type { TeamsCloud } from "./cloud.ts";
@@ -136,8 +136,7 @@ export async function withToken<T>(
   try {
     return await send(bearer, false);
   } catch (error) {
-    if (!(error instanceof ProviderRefusal && error.status === 401) || error.triedAgain)
-      throw error;
+    if (!(error instanceof PortError && error.status === 401) || error.triedAgain) throw error;
     token.drop();
     return send(await token.get(), true);
   }
