@@ -1535,8 +1535,7 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
   });
 
   it("a table's walk stops at its limit and refuses nothing past it", () => {
-    // Walking a table to the real limit of 100,000 values takes a fifth of a second alone and over
-    // thirty seconds under mutation testing's instrumentation on a shared runner, so the stop is
+    // Walking a table to the real limit of 100,000 values takes a fifth of a second, so the stop is
     // proved at smaller limits passed in, on tables each walk of which takes milliseconds.
     const slugs = ["x0", "x1", "x2", "x3", "x4", "x5"];
     const wide = {
