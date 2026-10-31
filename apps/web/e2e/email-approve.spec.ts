@@ -323,20 +323,22 @@ test("an approver approves from the emailed link at phone width with JavaScript 
     await test.step("a used link decides nothing more", async () => {
       const used = await page.goto(link);
       expect(used?.status()).toBe(410);
-      await expect(page.getByText(/already used/).first()).toBeVisible();
+      // A used link that recorded the person's decision leads with it (quality api D-1).
+      await expect(page.getByRole("status").getByText("Your decision was recorded")).toBeVisible();
       await expect(page.getByText(/You chose Approve on/).first()).toBeVisible();
       for (const outcome of outcomes) {
         await expect(page.getByRole("button", { name: outcome, exact: true })).toHaveCount(0);
       }
 
-      // A replayed form post from the same site, as a second tap or a resubmitted page would send.
+      // A replayed form post from the same site, as a second tap or a resubmitted page would send,
+      // is refused and reads as the used link does.
       const replay = await page.request.post(`${link}/decide`, {
         form: { outcome: "Reject" },
         headers: { origin },
         maxRedirects: 0,
       });
       expect(replay.status()).toBe(409);
-      expect(await replay.text()).toContain("already used");
+      expect(await replay.text()).toContain("Your decision was recorded");
       expect(await approvalDecides()).toHaveLength(1);
     });
   } finally {
