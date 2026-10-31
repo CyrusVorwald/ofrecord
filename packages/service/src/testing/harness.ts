@@ -105,8 +105,8 @@ export interface Harness {
   worker: Worker;
   /**
    * Runs a worker's due jobs (the harness's by default) until none is left; returns how many ran.
-   * Throws when jobs are still due after twenty passes, so a job that queues itself without end, or
-   * a fan-out deeper than twenty, fails the test instead of leaving work undone behind its asserts.
+   * Throws, naming the kinds still due, when jobs are due after `DRAIN_PASSES` passes, so a job that
+   * queues itself without end fails the test instead of leaving work undone behind its asserts.
    */
   drain(other?: Worker): Promise<number>;
   /** The messages sent to a person for this Organization's notices, oldest first. */
@@ -369,6 +369,14 @@ const linkPattern = /\/email\/([A-Za-z0-9_-]{43})/;
 /** The notice a sent message carries, from its `Message-ID` of `<notice>@host`. */
 export const noticeIdOf = (message: OutboundEmail): string | undefined =>
   /^<([^.@]+)@/.exec(message.headers?.["Message-ID"] ?? "")?.[1];
+
+/**
+ * The passes a drain runs before it asks what is still due. Twenty were too few for work that is
+ * deep by design: the hourly summary chain catches up one slot a pass (notifications/digest.ts), so
+ * a test that moves the clock on leaves it a pass per hour behind, and a webhook wait far behind
+ * sends a batch a pass. A test that moves the clock a month on drains only its own kinds.
+ */
+export const DRAIN_PASSES = 1000;
 
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
   const url = databaseUrl();
@@ -801,18 +809,38 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     clock.advance(UNDO_HOLD_MS);
     await drain();
   };
+  /** The kinds of the jobs still due now, with how many of each, to say what a drain left. */
+  const dueKinds = async () => {
+    const due = await withSession(db, { worker: true }, (tx) =>
+      rows<{ kind: string; n: number }>(
+        tx,
+        sql`SELECT kind, count(*)::int AS n FROM jobs
+             WHERE completed_at IS NULL AND run_at <= ${clock.now()} GROUP BY kind ORDER BY kind`,
+      ),
+    );
+    return due.map((d) => `${d.kind} (${d.n})`).join(", ") || "none";
+  };
+  /** Runs `other`'s passes until one runs nothing; answers how many jobs ran. */
+  const passes = async (other: Worker) => {
+    let ran = 0;
+    for (let i = 0; ; i++) {
+      const n = await other.runOnce();
+      ran += n;
+      if (n === 0) return ran;
+      // Every pass so far ran a job: what is still due decides, so a fan-out exactly as deep as the
+      // limit ends clean and one that never ends fails here, not in the asserts after it (G-24).
+      if (i === DRAIN_PASSES) {
+        const left = await dueKinds();
+        if (left === "none") return ran;
+        throw new Error(`Jobs were still due after ${DRAIN_PASSES} passes of the worker: ${left}.`);
+      }
+    }
+  };
   const drain: Harness["drain"] = async (other = worker) => {
     let ran = 0;
     const rounds = 4;
     for (let round = 0; round < rounds; round++) {
-      for (let i = 0; ; i++) {
-        const n = await other.runOnce();
-        ran += n;
-        if (n === 0) break;
-        // Twenty passes ran a job each: one more decides, so a fan-out exactly twenty deep ends clean
-        // and one that never ends fails here, not in the asserts after it (service G-24).
-        if (i === 20) throw new Error("Jobs were still due after twenty rounds of the worker.");
-      }
+      ran += await passes(other);
       // An attempt the loaded database turned away is retried after a backoff the frozen clock never
       // reaches, so the test would see no runs or no email and not why: make it due again at once.
       // A job that failed for its own reason keeps its backoff, which some tests read. A Drizzle-wrapped
