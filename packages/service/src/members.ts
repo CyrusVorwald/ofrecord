@@ -1,6 +1,6 @@
 import { participantLabel } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
-import { recordDisplayNames } from "./records/display-name.ts";
+import { recordNames } from "./records/display-name.ts";
 import { PARTY } from "./records/party.ts";
 import { one, rows, type Tx } from "./session/index.ts";
 import { textArray, uuidArray } from "./sql.ts";
@@ -129,9 +129,9 @@ export async function participantParties(
           FROM external_participants ep JOIN actors a ON a.id = ep.actor_id
          WHERE ep.actor_id = ANY(${uuidArray(actorIds)})`,
   );
-  const names = await recordDisplayNames(
+  const names = await recordNames(
     tx,
-    found.map((f) => ({ record_id: f.party_record_id, number: 0 })),
+    found.map((f) => f.party_record_id),
     asOf,
   );
   return new Map(

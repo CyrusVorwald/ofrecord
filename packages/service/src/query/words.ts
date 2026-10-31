@@ -21,7 +21,7 @@ import { conditionWords, type QueryWhen } from "@ofrecord/schemas/query-check";
 import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import { actorNames } from "../members.ts";
-import { recordDisplayNames } from "../records/display-name.ts";
+import { recordNames } from "../records/display-name.ts";
 import { optionsOf } from "../records/values.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
@@ -104,11 +104,7 @@ async function namesFor(
   for (const [id, name] of Object.entries(await actorNames(ctx.tx, [...ids.person])))
     names.set(id, name);
   if (ids.record.size > 0) {
-    const records = await recordDisplayNames(
-      ctx.tx,
-      [...ids.record].map((record_id) => ({ record_id, number: 0 })),
-      null,
-    );
+    const records = await recordNames(ctx.tx, [...ids.record], null);
     for (const id of ids.record) names.set(id, records.text(id) ?? "A record");
   }
   // A Record has no parts; a Project's are named by its own Processes alone.

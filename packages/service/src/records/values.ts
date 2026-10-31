@@ -31,7 +31,7 @@ import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
 import { valueCheckOptions } from "../value-era.ts";
-import { recordDisplayNames } from "./display-name.ts";
+import { recordNames } from "./display-name.ts";
 
 /**
  * Attribute values (docs/data-model.md, Attribute values rules 1 to 8): a new value closes the
@@ -638,11 +638,7 @@ export async function valueTexter(
       .flatMap((v) => (typeof v?.[key] === "string" ? [v[key] as string] : []));
   const actorIds = named("actor_reference", "actor_id");
   const names = await actorNames(tx, actorIds);
-  const records = await recordDisplayNames(
-    tx,
-    named("record_reference", "record_id").map((record_id) => ({ record_id, number: 0 })),
-    asOf,
-  );
+  const records = await recordNames(tx, named("record_reference", "record_id"), asOf);
   return (a, value) =>
     valueText(a.type, value, {
       options: optionsOf(a.config),

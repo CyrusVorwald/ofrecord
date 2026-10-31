@@ -1,37 +1,36 @@
-import { describe, expect, it } from "vitest";
-import { recordDisplayName } from "./display-name.ts";
+import type { CaseDetail } from "@ofrecord/schemas";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
-describe("a record's display name", () => {
-  it("is its first text value on one line, so a line break cannot forge a line where it is shown", () => {
-    const values = [{ attribute_id: "a", value: "  Northwind\r\nTraders\t Ltd " }];
-    expect(recordDisplayName(values, 12)).toBe("Northwind Traders Ltd");
+/**
+ * A Record's display name is one rule, in SQL (quality B-6): the case title, the name `list-records`
+ * answers, and its search fold white space alike, a no-break space included, on any database.
+ */
+describe.skipIf(!hasDatabase())("a record's display name", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+  });
+  afterAll(async () => {
+    await h?.close();
   });
 
-  it("is the case's own label when the record holds no text", () => {
-    expect(recordDisplayName([{ attribute_id: "a", value: " \n " }], 12)).toBe("Case 12");
-  });
-
-  it("is the value of the attribute created first that holds text", () => {
-    const later = { attribute_id: "b", value: "Later" };
-    expect(recordDisplayName([later, { attribute_id: "a", value: "Earlier" }], 12)).toBe("Earlier");
-    expect(
-      recordDisplayName(
-        [
-          { attribute_id: "b", value: "Next" },
-          { attribute_id: "a", value: "  " },
-        ],
-        12,
-      ),
-    ).toBe("Next");
-  });
-
-  it("reads a reference as the name of the record it names, and a name that is a reference as the case's label", () => {
-    const values = [
-      { attribute_id: "b", value: "DEMO0000FH01" },
-      { attribute_id: "a", value: { record_id: "party" } },
-    ];
-    const named = (id: string) => (id === "party" ? "Ferncliff Housing Alliance" : null);
-    expect(recordDisplayName(values, 12, named)).toBe("Ferncliff Housing Alliance");
-    expect(recordDisplayName(values, 12)).toBe("Case 12");
+  it("folds a no-break space as the case title, list-records and its search all read it", async () => {
+    const { objectId, projectId } = await h.installPurchaseRequest();
+    const { case: c } = await h.startPurchase({ amount: "100", item: "Northwind  Traders " });
+    const read = await h.run<CaseDetail>("get-case", "requester", {
+      project_id: projectId,
+      case_id: c.id,
+    });
+    expect(read.title).toBe("Northwind Traders");
+    const listed = (q?: string) =>
+      h.run<{ items: { id: string; title: string | null }[] }>("list-records", "requester", {
+        object_id: objectId,
+        ...(q ? { q } : {}),
+      });
+    expect((await listed()).items.find((r) => r.id === c.record_id)?.title).toBe(
+      "Northwind Traders",
+    );
+    expect((await listed("northwind traders")).items.map((r) => r.id)).toEqual([c.record_id]);
   });
 });

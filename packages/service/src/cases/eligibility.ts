@@ -2,7 +2,7 @@ import { type CaseState, memberKey } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { grantsInForce, readAllCases } from "../permissions.ts";
-import { recordDisplayNames } from "../records/display-name.ts";
+import { recordNames } from "../records/display-name.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
 import { starterOf } from "./starter.ts";
@@ -281,11 +281,7 @@ async function partyPeople(
              WHERE a.disabled_at IS NULL AND ep.party_record_id = ANY(${uuidArray(ids)})`,
         )
       : [];
-  const names = await recordDisplayNames(
-    tx,
-    ids.map((id) => ({ record_id: id, number: 0 })),
-    null,
-  );
+  const names = await recordNames(tx, ids, null);
   return {
     invitedFor: (slug: string) =>
       invited

@@ -1,4 +1,5 @@
 import {
+  caseLabel,
   decisionEvidenceIds,
   decisionSentence,
   evaluate,
@@ -15,7 +16,7 @@ import { actorNames } from "../members.ts";
 import { deliveryNotes } from "../notifications/delivery-notes.ts";
 import { following } from "../notifications/follow.ts";
 import { citedVersions, citedVersionText } from "../policies/cited.ts";
-import { recordDisplayNames } from "../records/display-name.ts";
+import { recordNames } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { accessCodeStates } from "./access-codes.ts";
@@ -152,7 +153,8 @@ export async function caseDetail(
   const caseId = loaded.row.id;
   // Now, the title stored on the Case, as the list shows it; as of an instant, the name it had then.
   const caseTitle = asOf
-    ? (await recordDisplayNames(ctx.tx, [loaded.row], asOf))(loaded.row)
+    ? ((await recordNames(ctx.tx, [loaded.row.record_id], asOf)).text(loaded.row.record_id) ??
+      caseLabel(loaded.row.number))
     : loaded.title;
   const catalog = RequirementCatalog.of(loaded.definition, state.changes);
   // As of an instant, Assignments and supersessions read back to what they were then.

@@ -37,7 +37,7 @@ import { notFound } from "../errors.ts";
 import { participantParties } from "../members.ts";
 import { grantsInForce } from "../permissions.ts";
 import { citedVersions } from "../policies/cited.ts";
-import { recordDisplayNames } from "../records/display-name.ts";
+import { recordNames } from "../records/display-name.ts";
 import { recordValueHistory } from "../records/index.ts";
 import { type AttributeDef, valueTexter } from "../records/values.ts";
 import type { ServiceDefaults } from "../registry/definition.ts";
@@ -930,7 +930,8 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   const attributeHistory = namedValues(valueRows, attributeById, textOf);
 
   // The Record's name at the instant, by the rule every read as of an instant names it by.
-  const recordName = (await recordDisplayNames(tx, [row], asOf))(row);
+  const recordName =
+    (await recordNames(tx, [row.record_id], asOf)).text(row.record_id) ?? caseLabel(row.number);
   const reopenings = bundleReopenings(details);
   const caseItem = {
     id: row.id,

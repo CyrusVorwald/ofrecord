@@ -10,7 +10,7 @@ import { rebuildCasesReferencing } from "./jobs/kinds/rebuild-projections.ts";
 import { participantParties } from "./members.ts";
 import { idPage } from "./pagination.ts";
 import { asSystem } from "./permissions.ts";
-import { displayNameOf, recordDisplayNames } from "./records/display-name.ts";
+import { displayNameOf, recordNames } from "./records/display-name.ts";
 import { PARTY } from "./records/party.ts";
 import { implement, type OperationContext } from "./registry/definition.ts";
 import { scopeOf } from "./scope.ts";
@@ -60,7 +60,7 @@ async function partyRecord(tx: Tx, recordId: string): Promise<void> {
   );
   if (!found) throw notFound("That party was not found.");
   if (!found.archived) return;
-  const names = await recordDisplayNames(tx, [{ record_id: recordId, number: 0 }], null);
+  const names = await recordNames(tx, [recordId], null);
   throw invalid(`${names.text(recordId) ?? "That party"} is archived.`);
 }
 

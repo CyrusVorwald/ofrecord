@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
   canonical,
+  caseLabel,
   confirmationText,
   consequence,
   startCase as engineStart,
@@ -36,7 +37,7 @@ import {
   loadFormVersion,
 } from "../forms/index.ts";
 import { calendarJson, calendarOf } from "../organization/calendar.ts";
-import { recordDisplayNames } from "../records/display-name.ts";
+import { recordNames } from "../records/display-name.ts";
 import {
   type AttributeDef,
   attributesOfObject,
@@ -307,8 +308,9 @@ async function insertCase(
   );
   if (!numbered) throw notFound("That project was not found.");
   const caseId = uuidv7();
-  const row = { record_id: input.recordId, number: numbered.number };
-  const title = (await recordDisplayNames(ctx.tx, [row], null))(row);
+  const title =
+    (await recordNames(ctx.tx, [input.recordId], null)).text(input.recordId) ??
+    caseLabel(numbered.number);
   return exactlyOne<CaseRow>(
     ctx.tx,
     // The Organization's calendar as it stands, kept with the case (docs/process-definition.md, Deadlines).
