@@ -235,6 +235,73 @@ describe.skipIf(!hasDatabase())("meetings and capture consent", () => {
     await expect(start("requester", m)).rejects.toSatisfy(refusedWith("capture-not-running"));
   });
 
+  it("refuses pausing, stopping, or resuming to anyone who does not attend", async () => {
+    const m = await create();
+    await start("requester", m);
+    for (const op of ["pause-capture", "stop-capture", "resume-capture"])
+      await expect(h.run(op, "admin", on(m)), op).rejects.toSatisfy(refusedWith("not-attendee"));
+    await h.run("stop-capture", "requester", on(m));
+  });
+
+  it("refuses stopping, resuming, or consenting to a meeting not being captured", async () => {
+    const scheduled = await create();
+    for (const op of ["stop-capture", "resume-capture"])
+      await expect(h.run(op, "requester", on(scheduled)), op).rejects.toSatisfy(
+        refusedWith("capture-not-running"),
+      );
+    const paused = await create();
+    await start("requester", paused);
+    await consent("requester", paused, { kind: "notice_spoken" });
+    await h.run("pause-capture", "requester", on(paused));
+    await expect(consent("requester", paused, { kind: "notice_spoken" })).rejects.toSatisfy(
+      refusedWith("capture-not-running"),
+    );
+    await h.run("stop-capture", "requester", on(paused));
+  });
+
+  it("asks the gate again on resume: capture turned off, unavailable, or blocked since the pause", async () => {
+    const pausedMeeting = async (title?: string) => {
+      const m = await create([], title);
+      await start("requester", m);
+      await consent("requester", m, { kind: "notice_spoken" });
+      await h.run("pause-capture", "requester", on(m));
+      return m;
+    };
+    const resumed = (m: Meeting) => h.run("resume-capture", "requester", on(m));
+    const off = await pausedMeeting();
+    await setMeetings({ capture: "notes" });
+    try {
+      await expect(resumed(off)).rejects.toSatisfy(refusedWith("capture-off"));
+    } finally {
+      await setMeetings({ capture: null });
+    }
+    // The service reads the profile's defaults by reference.
+    const away = await pausedMeeting();
+    h.deps.defaults.native_meetings = false;
+    try {
+      await expect(resumed(away)).rejects.toSatisfy(refusedWith("capture-unavailable"));
+    } finally {
+      h.deps.defaults.native_meetings = true;
+    }
+    const blocked = await pausedMeeting("Budget overrun");
+    await setMeetings({
+      capture_rules: [
+        {
+          id: "no-budget",
+          version: 1,
+          name: "Budget",
+          when: { title_contains: "budget" },
+          action: "block",
+        },
+      ],
+    });
+    try {
+      await expect(resumed(blocked)).rejects.toSatisfy(refusedWith("capture-blocked"));
+    } finally {
+      await setMeetings({ capture_rules: null });
+    }
+  });
+
   it("holds capture at starting until every member attending acknowledges, where the organization asks all to (Teams' explicit consent)", async () => {
     await setMeetings({ acknowledgement: "all_explicit" });
     const m = await create([{ actor_id: h.people.reviewer.id }]);
