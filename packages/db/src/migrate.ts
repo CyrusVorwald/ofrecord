@@ -61,13 +61,7 @@ export async function migrate(
   connectionString: string,
   { lockWaitMs = 10_000 }: { lockWaitMs?: number } = {},
 ): Promise<void> {
-  // A migration may wait for locks and run long; the server's limits do not apply.
-  const { pool } = createDb(connectionString, {
-    max: 1,
-    lockTimeoutMs: 0,
-    statementTimeoutMs: 0,
-    idleInTransactionMs: 0,
-  });
+  const pool = migratorPool(connectionString);
   try {
     const client = await pool.connect();
     try {
@@ -101,6 +95,17 @@ export async function migrate(
     await pool.end();
   }
 }
+
+/**
+ * The migrator's one connection. A migration may wait for locks and run long: no limit applies, sent
+ * at connect so neither the server's nor the login role's own can cut it short (runtime R3-4).
+ */
+export const migratorPool = (connectionString: string) =>
+  createDb(
+    connectionString,
+    { max: 1, lockTimeoutMs: 0, statementTimeoutMs: 0, idleInTransactionMs: 0 },
+    { atConnect: true },
+  ).pool;
 
 /** Takes the migration lock on `client` for its session, waiting at most `waitMs`. */
 async function lock(client: PoolClient, waitMs: number): Promise<void> {

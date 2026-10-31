@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { sql } from "drizzle-orm";
 import type { Pool } from "pg";
 import { describe, expect, it, vi } from "vitest";
-import { CommitOutcomeUnknown, createDb, serverPoolLimits, withSession } from "./index.ts";
+import { CommitOutcomeUnknown, createDb, serverPoolLimits, type Tx, withSession } from "./index.ts";
 import { databaseUrl } from "./testing/connect.ts";
 
 /**
@@ -11,16 +11,41 @@ import { databaseUrl } from "./testing/connect.ts";
  * wait limit for a client), so requests queued behind one lock held every client.
  */
 describe.skipIf(!databaseUrl())("the server's database pool", () => {
-  it("bounds how long a statement waits for a lock, runs, and idles, and how long a request waits for a client", async () => {
-    const { pool } = createDb(databaseUrl() as string);
+  /** The SQLSTATE on an error or its cause, as drizzle wraps the driver's. */
+  const codeOf = (error: unknown) =>
+    (error as { code?: string }).code ?? (error as { cause?: { code?: string } }).cause?.code;
+
+  /**
+   * Runtime R3-4: the limits were sent when a client connected, which a transaction-mode pooler
+   * refuses or drops, so they are set at the start of each transaction instead.
+   */
+  it("gives a pooled transaction a 5 s lock_timeout though its connection set none", async () => {
+    const { db, pool } = createDb(databaseUrl() as string);
+    const limits = ["lock_timeout", "statement_timeout", "idle_in_transaction_session_timeout"];
+    const show = async (tx: Tx) => {
+      const { rows } = await tx.execute<{ v: string }>(
+        sql`SELECT current_setting(n) AS v FROM unnest(ARRAY[${sql.join(
+          limits.map((n) => sql`${n}`),
+          sql`, `,
+        )}]::text[]) WITH ORDINALITY AS s(n, i) ORDER BY i`,
+      );
+      return rows.map((r) => r.v);
+    };
     try {
+      expect(await withSession(db, {}, show)).toEqual(["5s", "30s", "5min"]);
+      // A snapshot transaction's BEGIN carries its isolation level; the bind still follows it.
+      expect(await withSession(db, {}, show, { snapshot: true })).toEqual(["5s", "30s", "5min"]);
+      // Outside a transaction a client has the server's own values, whatever they are.
       const client = await pool.connect();
       try {
-        const show = async (name: string) =>
-          (await client.query(`SHOW ${name}`)).rows[0][name] as string;
-        expect(await show("lock_timeout")).toBe("5s");
-        expect(await show("statement_timeout")).toBe("30s");
-        expect(await show("idle_in_transaction_session_timeout")).toBe("5min");
+        // pg_settings gives both in the setting's own unit, milliseconds here.
+        const { rows } = await client.query<{ setting: string; reset: string }>(
+          "SELECT setting, reset_val AS reset FROM pg_settings WHERE name = ANY($1) ORDER BY name",
+          [limits],
+        );
+        expect(rows).toHaveLength(3);
+        for (const row of rows) expect(row.setting).toBe(row.reset);
+        expect(rows.map((r) => r.setting)).not.toEqual(["300000", "5000", "30000"]);
       } finally {
         client.release();
       }
@@ -31,14 +56,13 @@ describe.skipIf(!databaseUrl())("the server's database pool", () => {
   });
 
   it("refuses a statement that waits past the lock limit, with lock_not_available", async () => {
-    const { pool } = createDb(databaseUrl() as string, { lockTimeoutMs: 200 });
+    const { db, pool } = createDb(databaseUrl() as string, { lockTimeoutMs: 200 });
     const holder = await pool.connect();
     try {
       // Any lock wait counts, a row's or an advisory one's.
       await holder.query("SELECT pg_advisory_lock(5003)");
-      await expect(pool.query("SELECT pg_advisory_lock(5003)")).rejects.toMatchObject({
-        code: "55P03",
-      });
+      const waited = withSession(db, {}, (tx) => tx.execute(sql`SELECT pg_advisory_lock(5003)`));
+      await expect(waited.catch(codeOf)).resolves.toBe("55P03");
     } finally {
       await holder.query("SELECT pg_advisory_unlock(5003)");
       holder.release();
@@ -103,10 +127,6 @@ describe.skipIf(!databaseUrl())("the server's database pool", () => {
       await pool.end();
     }
   });
-
-  /** The SQLSTATE on an error or its cause, as drizzle wraps the driver's. */
-  const codeOf = (error: unknown) =>
-    (error as { code?: string }).code ?? (error as { cause?: { code?: string } }).cause?.code;
 
   /** Ends the session `pid` from another of the pool's clients, after `ms`. This file's clone only. */
   const terminateAfter = (pool: Pool, pid: number | undefined, ms: number) =>

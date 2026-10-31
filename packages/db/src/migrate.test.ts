@@ -1,7 +1,7 @@
-import type { Pool } from "pg";
+import { escapeIdentifier, type Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { createDb } from "./index.ts";
-import { journalMismatch, MIGRATE_LOCK, migrate } from "./migrate.ts";
+import { journalMismatch, MIGRATE_LOCK, migrate, migratorPool } from "./migrate.ts";
 import { databaseUrl } from "./testing/connect.ts";
 
 /**
@@ -20,6 +20,28 @@ describe.skipIf(!databaseUrl())("migrate", () => {
       await pool.end();
     }
   }
+
+  /**
+   * Runtime R3-4: the server's pool sets its limits per transaction, so the migrator, which runs
+   * outside one, sends its own at connect: a limit an agency set on the database or the login role
+   * must not cut a migration short.
+   */
+  it("runs a migration with no time limit though the database sets one", () =>
+    withPool(async (pool) => {
+      const { rows } = await pool.query<{ name: string }>("SELECT current_database() AS name");
+      const name = escapeIdentifier(rows[0]?.name as string);
+      await pool.query(`ALTER DATABASE ${name} SET statement_timeout = '1s'`);
+      const migrator = migratorPool(url());
+      try {
+        const shown = await migrator.query<{ statement_timeout: string }>("SHOW statement_timeout");
+        expect(shown.rows[0]?.statement_timeout).toBe("0");
+        const lock = await migrator.query<{ lock_timeout: string }>("SHOW lock_timeout");
+        expect(lock.rows[0]?.lock_timeout).toBe("0");
+      } finally {
+        await migrator.end();
+        await pool.query(`ALTER DATABASE ${name} RESET statement_timeout`);
+      }
+    }));
 
   it("refuses a database that applied a migration this checkout does not hold", () =>
     withPool(async (pool) => {
