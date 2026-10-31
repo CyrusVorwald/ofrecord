@@ -1,3 +1,4 @@
+import { mkdtempSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +29,22 @@ export interface TestApp extends App {
 }
 
 export const hasDatabase = () => databaseUrl() !== undefined;
+
+let scratch: string | undefined;
+
+/**
+ * The dev profile with its data folder outside the repository, one per test process, removed when
+ * the process exits (quality api C-16): a profile loaded with no `OFRECORD_DATA_DIR` reads and
+ * writes the repository's own `.data`, the dev server's key among it.
+ */
+export function loadDevProfile() {
+  if (!scratch) {
+    const dir = mkdtempSync(join(tmpdir(), "ofrecord-api-data-"));
+    process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+    scratch = dir;
+  }
+  return loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: scratch } });
+}
 
 /**
  * A request's body as a browser sends it over HTTP: a form or a text with its length said

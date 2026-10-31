@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
 import { describe, expect, it } from "vitest";
-import { envSchema, parseEnv as parseSettings, repoRoot } from "./env.ts";
+import { envSchema, parseEmailAddress, parseEnv as parseSettings, repoRoot } from "./env.ts";
 
 /**
  * `.env.example` holds every variable the environment schema reads, so the two cannot drift.
@@ -69,5 +69,32 @@ describe("DATABASE_POOL_MAX", () => {
     );
     expect(parseSettings({ DATABASE_POOL_MAX: "8" }, { dev: true }).DATABASE_POOL_MAX).toBe(8);
     expect(parseSettings({}, { dev: true }).DATABASE_POOL_MAX).toBe(10);
+  });
+});
+
+describe("the settings every profile reads (C-21)", () => {
+  it("gives defaults to the dev profile only and resolves directories from the repository root", () => {
+    const dev = parseSettings({ OFRECORD_DATA_DIR: "tmp/data" }, { dev: true });
+    expect(dev.OFRECORD_DATA_DIR).toBe(join(repoRoot, "tmp/data"));
+    expect(dev.OFRECORD_DOCUMENTS_DIR).toBe(join(repoRoot, "dev/documents"));
+    expect(() => parseSettings({}, { dev: false })).toThrow(/OIDC_ISSUER/);
+    expect(() => parseSettings({}, { dev: false })).toThrow(/MAILPIT_URL/);
+  });
+
+  it("takes an empty public address as unset", () => {
+    expect(parseSettings({ OFRECORD_PUBLIC_URL: "" }, { dev: true }).OFRECORD_PUBLIC_URL).toBe(
+      "http://localhost:3000",
+    );
+  });
+
+  it("parses the sender address", () => {
+    expect(parseEmailAddress("OfRecord <no-reply@ofrecord.local>")).toEqual({
+      address: "no-reply@ofrecord.local",
+      name: "OfRecord",
+    });
+    expect(parseEmailAddress("no-reply@ofrecord.local")).toEqual({
+      address: "no-reply@ofrecord.local",
+    });
+    expect(parseEmailAddress("<a@b>")).toEqual({ address: "a@b" });
   });
 });

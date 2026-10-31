@@ -4,11 +4,11 @@ import { Hono } from "hono";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import { servedDocument } from "./openapi-served.ts";
-import { loadProfile } from "./profile.ts";
+import { loadDevProfile } from "./testing/app.ts";
 
 /** Quality api A-1: the document was rebuilt, 2.4 MB of it, on every anonymous GET. */
 describe("the served OpenAPI document", async () => {
-  const profile = await loadProfile({ name: "dev", env: {} });
+  const profile = await loadDevProfile();
   // The file's own database, though nothing here queries, so the pool never connects.
   const { db, pool } = createDb(databaseUrl() ?? profile.databaseUrl, testPoolLimits);
   afterAll(() => pool.end());

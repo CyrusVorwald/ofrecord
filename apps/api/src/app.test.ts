@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createApp, PERMISSIONS_POLICY } from "./app.ts";
 import { contractsDocument } from "./openapi-write.ts";
 import { pagePolicy } from "./pages.ts";
-import { loadProfile } from "./profile.ts";
+import { loadDevProfile } from "./testing/app.ts";
 import { mountWebApp } from "./web-app.ts";
 
 /** What a current browser sends. */
@@ -24,7 +24,7 @@ const decoded = async (response: Response) => {
 };
 
 describe("api", async () => {
-  const profile = await loadProfile({ name: "dev", env: {} });
+  const profile = await loadDevProfile();
   // The file's own database, though nothing here queries, so the pool never connects.
   const { db, pool } = createDb(databaseUrl() ?? profile.databaseUrl, testPoolLimits);
   afterAll(() => pool.end());
