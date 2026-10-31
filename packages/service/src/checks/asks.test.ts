@@ -352,6 +352,109 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     ]);
   });
 
+  it("refuses in the engine's words what the decision it would return could not be", async () => {
+    model();
+    const c = (await h.purchaseToApproval()).case;
+    const ask = (
+      extra: Record<string, unknown>,
+      person: Parameters<Harness["run"]>[1] = "approver",
+    ) =>
+      failure(
+        h.run("suggest-return-asks", person, {
+          project_id: projectId,
+          case_id: c.id,
+          requirement_id: "approval",
+          outcome: "Return",
+          rationale: "Not signed.",
+          ...extra,
+        }),
+      );
+    const refusedAs = async (
+      extra: Record<string, unknown>,
+      person?: Parameters<Harness["run"]>[1],
+    ) => ((await ask(extra, person)).details.refusal as { code: string }).code;
+    expect(await refusedAs({ requirement_id: "nowhere" })).toBe("unknown-requirement");
+    expect(await refusedAs({ outcome: "Nope" })).toBe("unknown-outcome");
+    const system = h.caller("admin", {
+      actor: { id: h.organization.systemActorId, kind: "system", displayName: "System" },
+      session: {
+        organizationId: h.organization.organizationId,
+        actorId: h.organization.systemActorId,
+      },
+    });
+    expect(await refusedAs({}, system)).toBe("not-a-person");
+    // A case whose Approval cites a policy with no version in force yet.
+    const policy = await h.run<{ id: string }>("create-policy", "admin", {
+      name: "Future rule",
+      slug: "future-rule",
+    });
+    await h.run("save-policy-version", "admin", {
+      policy_id: policy.id,
+      text: "Applies from 2030.",
+      effective_from: "2030-01-01",
+    });
+    const citing = (cites: (have: string[]) => string[]) =>
+      h.reviseProcess((d) => ({
+        ...d,
+        requirements: d.requirements.map((r) =>
+          r.id === "approval" ? { ...r, cites: cites(r.cites ?? []) } : r,
+        ),
+      }));
+    await citing((have) => [...have, "future-rule"]);
+    try {
+      const future = (await h.purchaseToApproval({ vendor: "Future vendor" })).case;
+      const early = await failure(
+        h.run("suggest-return-asks", "approver", {
+          project_id: projectId,
+          case_id: future.id,
+          requirement_id: "approval",
+          outcome: "Return",
+          rationale: "Not signed.",
+        }),
+      );
+      expect(early.details.refusal).toMatchObject({ code: "no-policy-version" });
+    } finally {
+      await citing((have) => have.filter((slug) => slug !== "future-rule"));
+    }
+    await h.run("remove-requirement", "admin", {
+      project_id: projectId,
+      case_id: c.id,
+      requirement_id: "budget",
+      reason: "Paid from petty cash.",
+    });
+    expect(await refusedAs({ requirement_id: "budget" }, "reviewer")).toBe("requirement-removed");
+    await h.run("close-case", "admin", {
+      project_id: projectId,
+      case_id: c.id,
+      reason: "Bought elsewhere.",
+    });
+    expect(await refusedAs({})).toBe("case-ended");
+    // Before its documents are in, Approval waits on them.
+    const fresh = (await h.startPurchase({ amount: "30000", vendor: "Early vendor" })).case;
+    const early = await failure(
+      h.run("suggest-return-asks", "approver", {
+        project_id: projectId,
+        case_id: fresh.id,
+        requirement_id: "approval",
+        outcome: "Return",
+        rationale: "Too soon.",
+      }),
+    );
+    expect(early.details.refusal).toMatchObject({ code: "blocked" });
+    // Under its threshold, Legal review does not apply, so it takes no decision.
+    const small = (await h.startPurchase({ amount: "700", vendor: "Small vendor" })).case;
+    const inapplicable = await failure(
+      h.run("suggest-return-asks", "reviewer", {
+        project_id: projectId,
+        case_id: small.id,
+        requirement_id: "legal",
+        outcome: "Return",
+        rationale: "Not ours.",
+      }),
+    );
+    expect(inapplicable.details.refusal).toMatchObject({ code: "not-open" });
+  });
+
   it("stores the asks kept on the decision, numbered and worded by the server", async () => {
     const caseId = await returned();
     const [asks] = await storedAsks(caseId);

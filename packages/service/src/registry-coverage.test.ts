@@ -208,21 +208,11 @@ const refusalsNotYetTested: Record<string, string> = {
   "resume-capture:capture-unavailable": noTestYet("meetings"),
   "resume-capture:not-attendee": noTestYet("meetings"),
   "review-import:import-done": noTestYet("data"),
-  "run-checks:upload-missing": noTestYet("checks"),
-  "run-checks:version-not-ready": noTestYet("checks"),
   "save-page-revision:page-merge-conflict": noTestYet("pages"),
   "start-case:not-eligible": noTestYet("cases"),
   "stop-capture:capture-not-running": noTestYet("meetings"),
   "stop-capture:not-attendee": noTestYet("meetings"),
-  "suggest-return-asks:blocked": noTestYet("checks"),
-  "suggest-return-asks:case-ended": noTestYet("checks"),
-  "suggest-return-asks:no-policy-version": noTestYet("checks"),
-  "suggest-return-asks:not-a-person": noTestYet("checks"),
-  "suggest-return-asks:not-open": noTestYet("checks"),
   "suggest-return-asks:not-permitted": noTestYet("checks"),
-  "suggest-return-asks:requirement-removed": noTestYet("checks"),
-  "suggest-return-asks:unknown-outcome": noTestYet("checks"),
-  "suggest-return-asks:unknown-requirement": noTestYet("checks"),
 };
 
 /**

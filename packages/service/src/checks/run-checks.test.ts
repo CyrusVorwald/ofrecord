@@ -1,3 +1,4 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import {
   CHECK_ADVICE,
   requesterSentence,
@@ -376,6 +377,48 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     expect(again.items[0]?.id).toBe(first.items[0]?.id);
     expect(again.items[1]).toMatchObject({ result: "concern", unavailable_reason: null });
     expect(again.items[1]?.id).not.toBe(first.items[1]?.id);
+  });
+
+  it("refuses a file not uploaded, and a version whose text is not read yet", async () => {
+    await fails(
+      h.run("run-checks", "requester", {
+        project_id: projectId,
+        process_id: processId,
+        form: "purchase-request",
+        values: {},
+        files: [{ file_id: uuidv7(), original_name: "missing.txt" }],
+      }),
+      "upload-missing",
+    );
+    const seeded = await h.seedDocument({ name: "Unread", typeSlug: "quote", projectId });
+    const bytes = new TextEncoder().encode("Acme quote, second page.");
+    const made = await h.run<{ file_id: string }>("create-document-version", "requester", {
+      document_id: seeded.documentId,
+      content_type: "text/plain",
+      size_bytes: bytes.byteLength,
+    });
+    await h.ports.storage.put(
+      `${h.organization.organizationId}/${made.file_id}`,
+      bytes,
+      "text/plain",
+    );
+    // Its text not yet read, as when extraction fails at first and its job reads it later.
+    h.ports.documentProcessing.failing = true;
+    let version: { id: string };
+    try {
+      version = await h.run<{ id: string }>("confirm-document-version", "requester", {
+        document_id: seeded.documentId,
+        file_id: made.file_id,
+        original_name: "quote.txt",
+      });
+    } finally {
+      h.ports.documentProcessing.failing = false;
+    }
+    await fails(
+      h.run("run-checks", "requester", { project_id: projectId, document_version_id: version.id }),
+      "version-not-ready",
+    );
+    await h.drain();
   });
 
   it("runs a file's checks on upload, on the one case it is added to or the case named", async () => {
