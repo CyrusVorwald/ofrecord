@@ -506,19 +506,38 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     channel: "api",
     ...extra,
   });
-  const runFull: Harness["runFull"] = async (operation, person, input, extra) => {
+  /**
+   * Runs an operation; `recorded` says whether the coverage gate counts it. A test's own call
+   * counts; a call this harness makes as setup, such as granting a Role or adding a file, does not,
+   * so "every registry operation runs to a success" is met by a call a test makes (service T1-d1).
+   */
+  const execute = async <T>(
+    recorded: boolean,
+    operation: string,
+    person: Person | CallerContext,
+    input: unknown,
+    extra?: Partial<CallerContext>,
+  ): Promise<{ status: number; body: T; replayed: boolean; syncId: number }> => {
     const context = typeof person === "string" ? caller(person, extra) : { ...person, ...extra };
+    const record = (line: string) => {
+      if (recorded) recordCovered(`${operation}:${line}`);
+    };
     try {
       const result = await service.execute(operation, context, input);
-      recordCovered(`${operation}:${result.status}`);
+      record(String(result.status));
       return result as never;
     } catch (error) {
       const code = isServiceError(error) ? error.code : "error";
       const refusal = isServiceError(error, "refused") && (error.details.refusal as Refusal).code;
-      recordCovered(`${operation}:${refusal ? `refused:${refusal}` : code}`);
+      record(refusal ? `refused:${refusal}` : code);
       throw error;
     }
   };
+  const runFull: Harness["runFull"] = (operation, person, input, extra) =>
+    execute(true, operation, person, input, extra);
+  /** As `runFull`, for the harness's own setup, which the coverage gate does not count. */
+  const setup = <T = unknown>(operation: string, person: Person, input: unknown) =>
+    execute<T>(false, operation, person, input);
   const runAll: Harness["runAll"] = async <P extends { next_cursor: string | null }>(
     operation: string,
     person: Person | CallerContext,
@@ -559,7 +578,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   ) => {
     // An identical grant is not added twice, and the open Cases the grant reaches are re-projected
     // once the repair jobs run.
-    await runFull("grant-role", "admin", {
+    await setup("grant-role", "admin", {
       member_id: people[person].memberId,
       role_id: await roleIdNamed(role),
       project_id: projectId,
@@ -579,7 +598,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       existing ??
       (
         (
-          await runFull("create-document", by, {
+          await setup("create-document", by, {
             project_id: projectId,
             document_type_slug: typeSlug,
             name,
@@ -589,14 +608,14 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     const versionIds: string[] = [];
     for (let n = 1; n <= versions; n++) {
       const bytes = new TextEncoder().encode(text ?? `${name} version ${n}`);
-      const started = await runFull("create-document-version", by, {
+      const started = await setup("create-document-version", by, {
         document_id: documentId,
         content_type: "text/plain",
         size_bytes: bytes.byteLength,
       });
       const fileId = (started.body as { file_id: string }).file_id;
       await ports.storage.put(`${organization.organizationId}/${fileId}`, bytes, "text/plain");
-      const confirmed = await runFull("confirm-document-version", by, {
+      const confirmed = await setup("confirm-document-version", by, {
         document_id: documentId,
         file_id: fileId,
         original_name: `${name}-${n}.txt`,
@@ -615,7 +634,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   });
   let purchase: PurchaseRequest | undefined;
   const enable: Harness["enable"] = async (template, projectId = organization.projectId) =>
-    (await runFull("enable-template", "admin", { project_id: projectId, template })).body as never;
+    (await setup("enable-template", "admin", { project_id: projectId, template })).body as never;
   const installPurchaseRequest: Harness["installPurchaseRequest"] = async () => {
     const projectId = organization.projectId;
     const body = await enable("purchase-request");
@@ -703,7 +722,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     if (signOff) return signOff;
     const projectId = organization.projectId;
     const created = (
-      await runFull("create-process", "admin", {
+      await setup("create-process", "admin", {
         project_id: projectId,
         name: "Sign-off",
         slug: "sign-off",
@@ -711,7 +730,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     ).body as { id: string; intake_form_slug: string | null };
     // The template's Roles, the approver's Approver among them.
     if (!purchase) await installPurchaseRequest();
-    await runFull("save-process-version", "admin", {
+    await setup("save-process-version", "admin", {
       project_id: projectId,
       process_id: created.id,
       definition: {
@@ -741,7 +760,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   };
   const emailedApproval: Harness["emailedApproval"] = async (title) => {
     const started = (
-      await runFull("start-case", "requester", {
+      await setup("start-case", "requester", {
         project_id: organization.projectId,
         process_id: await signOffProcess(),
         intake_values: { name: title },
@@ -758,7 +777,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   type Grants = { items: { id: string; role_id: string; project_id: string | null }[] };
   const grantsOf = async (person: Person) =>
     (
-      await runFull("list-role-grants", "admin", {
+      await setup("list-role-grants", "admin", {
         member_id: people[person].memberId,
         limit: 100,
       })
@@ -766,10 +785,10 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const removeMember: Harness["removeMember"] = async (person) => {
     const { memberId, email, displayName } = people[person];
     const held = await grantsOf(person);
-    await runFull("remove-member", "admin", { member_id: memberId });
+    await setup("remove-member", "admin", { member_id: memberId });
     await drain();
     return async () => {
-      await runFull("invite-member", "admin", {
+      await setup("invite-member", "admin", {
         email,
         display_name: displayName,
         grants: held.items.map((g) => ({ role_id: g.role_id, project_id: g.project_id })),
@@ -786,7 +805,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     for (const g of (await grantsOf(person)).items) {
       if (filter.role && g.role_id !== roleId) continue;
       if (filter.projectId === null && g.project_id !== null) continue;
-      await runFull("revoke-role", "admin", { role_grant_id: g.id });
+      await setup("revoke-role", "admin", { role_grant_id: g.id });
     }
     // A revoke's re-routing waits out the Undo window (wave 7, SA-1): past it, the repair runs.
     clock.advance(UNDO_HOLD_MS);
@@ -955,7 +974,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     noticesAtOnce: async (...persons) => {
       const all = ["admin", "requester", "reviewer", "approver"] as const;
       for (const person of persons.length ? persons : all)
-        await runFull("update-notification-preferences", person, {
+        await setup("update-notification-preferences", person, {
           mentioned: "immediate",
           replied: "immediate",
           checks_ceiling_raised: "immediate",
