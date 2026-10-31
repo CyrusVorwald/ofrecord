@@ -1,5 +1,5 @@
 import { UPDATE_RECORDS_MAX } from "@ofrecord/schemas/limits";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { pickedExportDetail, pickedExportRefused } from "@/components/cases/case-list-menu";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { SelectedRows } from "@/components/selection/selected-rows";
@@ -51,6 +51,13 @@ export function RecordSelection({
   const [busy, setBusy] = useState(false);
   const picked = rows.filter((row) => selection.ids.has(row.id));
   const n = picked.length;
+  // A record a change took out of the list, under its filter, leaves the selection too, so the
+  // bar never counts what it cannot show (review N1).
+  const pickedKey = picked.map((r) => r.id).join();
+  useEffect(() => {
+    if (selection.ids.size > (pickedKey ? pickedKey.split(",").length : 0))
+      selection.only(pickedKey ? pickedKey.split(",") : []);
+  }, [pickedKey, selection]);
   const what = counted(n, names);
   // A unique attribute is set on one record at a time, as the server keeps it.
   const fields = attributes
@@ -78,19 +85,20 @@ export function RecordSelection({
       : []),
   ];
   // "Set Urgent…" for each attribute, in the palette on the rows selected, as Linear's plural acts.
-  const more: BarAction[] =
-    mayEdit && !refusal
-      ? fields.map((f) =>
-          barAction({
-            id: `bulk-set:${f.slug}`,
-            label: `Set ${f.label}…`,
-            keywords: ["edit", "set", "change", f.label.toLowerCase()],
-            kind: "focus",
-            opens: true,
-            run: edit(f.slug),
-          }),
-        )
-      : [];
+  // Listed while Edit is refused too, disabled with the same reason (review N3).
+  const more: BarAction[] = mayEdit
+    ? fields.map((f) =>
+        barAction({
+          id: `bulk-set:${f.slug}`,
+          label: `Set ${f.label}…`,
+          keywords: ["edit", "set", "change", f.label.toLowerCase()],
+          kind: "focus",
+          opens: true,
+          ...(refusal ? { enabled: false, disabledReason: refusal } : {}),
+          run: edit(f.slug),
+        }),
+      )
+    : [];
   return (
     <>
       <SelectedRows

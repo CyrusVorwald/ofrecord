@@ -5,7 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useRef } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
 import { ValueControl } from "@/components/value-control";
+import { useRested } from "@/hooks/use-rested";
 import { ApiError, apiFetch, type Input, type Output } from "@/lib/api";
+import { SEARCH_MS } from "@/lib/case-list";
 import { formValues, type ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
@@ -29,19 +31,37 @@ export function previewLine(
   names: Names,
 ): string | undefined {
   if (!preview) return undefined;
-  const changed = n - preview.refused.length;
+  // Those already holding the value are not changed, and are not counted as changing (N2).
+  const changed = preview.items.filter((r) => r.changed.length > 0).length;
   const first = preview.refused[0];
   const left = first
     ? ` ${preview.refused.length} of ${n} can't change: ${first.issues[0]?.message ?? first.message}`
     : "";
-  if (changed === 0) return left.trim();
+  const holding = n - preview.refused.length - changed;
+  const same = holding > 0 ? ` ${holding} already ${holding === 1 ? "holds" : "hold"} it.` : "";
+  if (changed === 0) return `Nothing to change.${same}${left}`;
   const { count, any } = preview.rechecks;
   const rechecks = !any
     ? "No open case uses them."
     : count === null
       ? "It re-checks the open cases that use them."
       : `It re-checks ${count === 1 ? "1 open case" : `${count} open cases`}.`;
-  return `Changing ${counted(changed, names)}. ${rechecks}${left}`;
+  return `Changing ${counted(changed, names)}. ${rechecks}${same}${left}`;
+}
+
+/**
+ * What an Undo of a bulk edit says when it could not put every record back (review S3): how
+ * many it did, and each record it left with the server's sentence, by the record's name.
+ */
+export function undoneLine(
+  answer: Output<"update-records">,
+  asked: number,
+  nameOf: (recordId: string) => string,
+): string | undefined {
+  if (!answer.refused.length) return undefined;
+  const back = answer.items.length;
+  const why = answer.refused.map((r) => `${nameOf(r.record_id)}: ${r.message}`).join(" ");
+  return `${back} of ${asked} put back. ${why}`;
 }
 
 /** The change sent to each record: the one value, and nothing else. */
@@ -97,39 +117,52 @@ export function RecordBulkEdit({
   const value = useStore(form.store, (s) => s.values.value);
   const field = settable.find((f) => f.slug === slug);
   const label = field?.label ?? "";
-  // The values each record held as the change was sent, for its Undo.
-  const was = useRef(new Map<string, unknown>());
+  const nameOf = (recordId: string) => records.find((r) => r.id === recordId)?.title ?? names.one;
   const write = useUndoableWrite("update-records", {
     invalidates: [keys.lists("records"), keys.lists("record-history"), keys.lists("cases")],
-    undo: (input, output) => {
-      const attribute = Object.keys(input.records[0]?.values ?? {})[0] ?? "";
-      const n = output.items.length;
+    undo: (_input, output) => {
+      const moved = output.items.filter((r) => r.changed.length > 0);
       if (output.refused.length)
         say(
-          `${counted(output.refused.length, names)} not changed: ${output.refused[0]?.message ?? ""}`,
+          `${counted(output.refused.length, names)} not changed: ${output.refused
+            .map((r) => `${nameOf(r.record_id)}: ${r.message}`)
+            .join(" ")}`,
         );
-      if (!n) return undefined;
+      if (!moved.length) return undefined;
       return {
-        title: `Changed ${label} of ${counted(n, names)}`,
-        revert: (send) =>
-          send("update-records", {
-            records: output.items.map((r) => ({
+        title: `Changed ${label} of ${counted(moved.length, names)}`,
+        // Each record's value as the server read it before the change, never the list's copy,
+        // refused for a record someone changed since; the ones it leaves are said by name (S3).
+        revert: async (send) => {
+          const answer = await send("update-records", {
+            records: moved.map((r) => ({
               record_id: r.id,
-              values: { [attribute]: was.current.get(r.id) ?? null },
-              expected: { [attribute]: r.values[attribute] ?? null },
+              values: Object.fromEntries(r.changed.map((k) => [k, r.previous[k] ?? null])),
+              expected: Object.fromEntries(r.changed.map((k) => [k, r.values[k] ?? null])),
             })),
-          }),
+          });
+          const left = undoneLine(answer, moved.length, nameOf);
+          if (left) say(left);
+        },
       };
     },
   });
   const input: Input<"update-records"> | null = field
     ? { records: changeOf(records, field.slug, value) }
     : null;
+  // The dry run waits for typing to rest, as a search does, so a word typed is one dry run, never
+  // one a key (review S2); while it waits the line says it is checking.
+  const asked = input && value !== undefined ? JSON.stringify(input) : "";
+  const rested = useRested(asked, SEARCH_MS);
+  const settled = rested === asked && asked !== "";
   const preview = useQuery({
-    queryKey: keys.recordsPreview(input ?? {}),
+    queryKey: keys.recordsPreview(settled ? (JSON.parse(rested) as Input<"update-records">) : {}),
     queryFn: ({ signal }) =>
-      apiFetch("update-records", input as Input<"update-records">, { dryRun: true, signal }),
-    enabled: open && online && input !== null && value !== undefined,
+      apiFetch("update-records", JSON.parse(rested) as Input<"update-records">, {
+        dryRun: true,
+        signal,
+      }),
+    enabled: open && online && settled,
     retry: false,
   });
   /** What the value's control holds, read from the form; nothing before it is drawn. */
@@ -166,10 +199,7 @@ export function RecordBulkEdit({
       pending={write.isPending}
       error={write.error}
       form={{
-        handleSubmit: () => {
-          for (const r of records) was.current.set(r.id, r.values[slug] ?? null);
-          return form.handleSubmit();
-        },
+        handleSubmit: () => form.handleSubmit(),
       }}
       initialFocus={() => document.getElementById(chosen ? `${id}-value` : `${id}-attribute`)}
     >
@@ -205,7 +235,7 @@ export function RecordBulkEdit({
           />
         )}
         <p aria-live="polite" className="min-h-5 text-sm text-muted-foreground">
-          {preview.isFetching ? "Checking what this changes" : line}
+          {preview.isFetching || (asked !== "" && !settled) ? "Checking what this changes" : line}
         </p>
       </div>
     </AnchoredForm>

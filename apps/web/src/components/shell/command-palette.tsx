@@ -646,7 +646,7 @@ function PaletteList({
   const typed = query.trim();
   const keyed = useMemo(() => projectKeys(projects), [projects]);
   const found = useFound(projects, keyed, typed);
-  const records = useFoundRecords(project, typed);
+  const records = useFoundRecords(project, projects, typed);
   const place = usePlace();
   const session = useSession();
   const online = useOnline();
@@ -695,7 +695,7 @@ function PaletteList({
       .filter((g) => g.items.length > 0),
     ...(!scoped && found.group ? [found.group] : []),
     // Records found by name beside the cases (wave 7), then the way to every case found.
-    ...(!scoped && records ? [records] : []),
+    ...(!scoped && records.group ? [records.group] : []),
     ...(typed && !scoped ? [searchAll(typed, go, found, records)] : []),
   ];
   const choose = (group: PaletteGroup, chosen: PaletteItem) => {
@@ -849,7 +849,7 @@ const matches = (total: number) =>
 
 /** What the status says the search found: the cases, then the records the Project holds. */
 const statusOf = (cases: string, records: FoundRecords) => {
-  const n = records?.status ? undefined : records?.total;
+  const n = records.everywhere;
   return n ? `${cases}. ${n === 1 ? "1 record matches" : `${n} records match`}` : cases;
 };
 
@@ -870,10 +870,12 @@ const searchAll = (
   cases: { answered: boolean; none: boolean },
   records: FoundRecords,
 ): PaletteGroup => {
-  const anyRecords = !!records?.total && !records.status;
+  // Said by the count the search page would give, across every Project (review S4); unknown
+  // while it is read, which says nothing.
+  const anyRecords = !!records.everywhere;
   const noCases = cases.answered && cases.none;
   const onlyRecords = noCases && anyRecords;
-  const nothing = noCases && !anyRecords;
+  const nothing = noCases && records.everywhere === 0;
   return {
     value: "Search",
     icon: SearchIcon,
