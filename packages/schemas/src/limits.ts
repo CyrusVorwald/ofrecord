@@ -1,3 +1,8 @@
+/**
+ * A cap is never lowered below data already stored: lowering one first checks stored definitions
+ * and Views against it (a query or a data migration), because API responses are checked against
+ * the capped schemas (DECISIONS.md, the request-maxima entry; runtime R5-1).
+ */
 /** Limits a browser reads as plain data, with no zod, and the server enforces. */
 
 /** The longest comment, in characters: a comment is a remark, and a longer text is a document. */
