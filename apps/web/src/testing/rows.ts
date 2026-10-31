@@ -93,10 +93,15 @@ export async function expectRows(rows: readonly HTMLElement[], shape: RowShape =
  * The two stories each list's file adds (VS-1, VS-2): its rows, the `Item`s in the list named
  * `list`, held to the standard at 1440 and at 390.
  */
-export function rowStandardStories(list: string, shape: RowShape = {}) {
+export function rowStandardStories(
+  list: string,
+  shape: RowShape = {},
+  /** What a row is in the list, where it is no `Item`: its `li`. */
+  rows = '[data-slot="item"]',
+) {
   const play = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     const named = await within(canvasElement).findByRole("list", { name: list });
-    await expectRows([...named.querySelectorAll<HTMLElement>('[data-slot="item"]')], shape);
+    await expectRows([...named.querySelectorAll<HTMLElement>(rows)], shape);
   };
   return {
     wide: { name: "Row standard, wide", globals: { viewport: { value: "wide" } }, play },

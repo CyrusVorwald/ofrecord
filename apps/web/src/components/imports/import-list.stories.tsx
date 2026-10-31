@@ -13,6 +13,7 @@ import {
   withToaster,
 } from "@/testing/stories";
 import { ImportList } from "./import-list";
+import { rowStandardStories } from "@/testing/rows";
 
 const object = objectRow({ name: "Party", plural_name: "Parties", slug: "party" });
 const params = { projectSlug: "purchasing", objectSlug: "party" };
@@ -233,3 +234,8 @@ export const Discard: Story = {
     await expect(await canvas.findByRole("link", { name: "draft.csv" })).toBeVisible();
   },
 };
+
+/** Each row keeps the row standard at 1440 and 390 (VS-1, VS-2). */
+const rowStandard = rowStandardStories("Imports", { lines: "two" }, "li");
+export const RowStandardWide: Story = rowStandard.wide;
+export const RowStandardPhone: Story = rowStandard.phone;
