@@ -8,20 +8,12 @@ import {
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
-import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, UsersIcon } from "lucide-react";
-import {
-  type FocusEvent,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useId, useState } from "react";
 import { OFFLINE_REASON, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { SaveAsNewView } from "@/components/save-as-new-view";
@@ -86,10 +78,8 @@ export function ViewsBar({
   const online = useOnline();
   const offlineId = useId();
   const [mode, setMode] = useState<"idle" | "naming">("idle");
-  const { tabs, tabsClass } = useTabsOverflow();
   const phone = useIsMobile();
   const { current, changed, unknown } = acts;
-  useCurrentTabInView(tabs, unknown ? undefined : current.id);
   const builtIn = useShownBuiltInViews(builtInViews, projectId, current.id);
   const kept = new Set(useQuery(favouriteViews).data?.items.map((f) => f.view_id) ?? []);
   const { inline, overflow } = tabsOf(builtIn, acts, session.actor.id, kept);
@@ -177,11 +167,12 @@ export function ViewsBar({
       <div className="contents md:flex md:items-center md:gap-4">
         <nav aria-label="Views" className="flex min-w-0 items-center gap-4 max-md:hidden">
           {/*
-           * The tabs scroll sideways inside the room the row leaves them, their end fading, so a
-           * changed View's Reset and Save as new view never lie over them (review R3-7). Each
-           * saved tab keeps its menu's place, which only the current one fills (review B2).
+           * The tabs scroll sideways inside the room the row leaves them, on the app's one strip
+           * (final review I17), its edges fading, so a changed View's Reset and Save as new view
+           * never lie over them (review R3-7); a press never scrolls it under the pointer (B2).
+           * Each saved tab keeps its menu's place, which only the current one fills.
            */}
-          <div ref={tabs} className={tabsClass}>
+          <ScrollStrip className="items-center gap-4 no-scrollbar">
             {inline.map((view) => (
               <ViewTab
                 key={view.id}
@@ -189,12 +180,6 @@ export function ViewsBar({
                 current={!unknown && view.id === current.id}
                 changed={changed}
                 onClick={acts.clear}
-                onFocus={(event) => {
-                  // Reached by the keyboard, a tab is brought into view; a pointer's press never
-                  // scrolls the strip under it (B2).
-                  if (event.currentTarget.matches(":focus-visible"))
-                    reveal(event.currentTarget, tabs.current);
-                }}
                 menu={
                   view.row &&
                   (!phone && view.id === current.id ? (
@@ -205,7 +190,7 @@ export function ViewsBar({
                 }
               />
             ))}
-          </div>
+          </ScrollStrip>
           {overflow.length > 0 && (
             <MoreViews views={overflow} reader={session.actor.id} open={open} />
           )}
@@ -309,14 +294,12 @@ function ViewTab({
   current,
   changed,
   onClick,
-  onFocus,
   menu,
 }: {
   view: View;
   current: boolean;
   changed: boolean;
   onClick: () => void;
-  onFocus: (event: FocusEvent<HTMLAnchorElement>) => void;
   menu: ReactNode;
 }) {
   return (
@@ -326,7 +309,6 @@ function ViewTab({
         to="."
         search={() => openView(view.id, view.search)}
         onClick={onClick}
-        onFocus={onFocus}
         // The router would mark All's tab under every View; the tab is the View the list came from.
         activeOptions={{ exact: true }}
         aria-current={current ? "page" : undefined}
@@ -408,49 +390,4 @@ function MoreViews({
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-/** Scrolls `tab` into `strip`'s view, nearest edge first, when it is not wholly in view there. */
-function reveal(tab: HTMLElement | null, strip: HTMLElement | null) {
-  if (!tab || !strip) return;
-  const at = tab.getBoundingClientRect();
-  const room = strip.getBoundingClientRect();
-  if (at.left >= room.left - 0.5 && at.right <= room.right + 0.5) return;
-  tab.scrollIntoView({ inline: "nearest", block: "nearest" });
-}
-
-/**
- * Brings the current View's tab into the strip's view when the current View changes, as one
- * opened from More views is placed last (review R2-S3); a tab already wholly in view, as one a
- * pointer just pressed, is left where it is, so nothing moves under the pointer (B2).
- */
-function useCurrentTabInView(strip: RefObject<HTMLDivElement | null>, viewId: string | undefined) {
-  useEffect(() => {
-    if (viewId) reveal(document.getElementById(tabId(viewId)), strip.current);
-  }, [viewId, strip]);
-}
-
-/** The View tabs' row, its end fading while they run past the room it has, measured as it resizes. */
-function useTabsOverflow() {
-  const tabs = useRef<HTMLDivElement>(null);
-  const [tabsOverflow, setOverflow] = useState(false);
-  useEffect(() => {
-    const row = tabs.current;
-    if (!row) return;
-    const measure = () => setOverflow(row.scrollWidth > row.clientWidth + 1);
-    const watch = new ResizeObserver(measure);
-    watch.observe(row);
-    const changes = new MutationObserver(measure);
-    changes.observe(row, { childList: true, subtree: true, characterData: true });
-    measure();
-    return () => {
-      watch.disconnect();
-      changes.disconnect();
-    };
-  }, []);
-  const tabsClass = cn(
-    "flex min-w-0 items-center gap-4 no-scrollbar overflow-x-auto",
-    tabsOverflow && "mask-r-from-85%",
-  );
-  return { tabs, tabsClass };
 }
