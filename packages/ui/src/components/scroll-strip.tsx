@@ -17,10 +17,10 @@ import { useEffect, useRef, useState } from "react";
  * and whenever another is chosen, and an item reached by the keys shows whole, clear of the fade
  * (the `edge-fade-start` and `edge-fade-end` utilities, which know a right-to-left layout).
  * The strip scrolls, never the page; it keeps its own edges, with no negative margin. A pointer's
- * press never scrolls it under the pointer (interaction standard ST-1): an item chosen by a press
- * while the pointer is still over the strip stays where it was pressed if it shows whole, and one
- * half hidden is brought just into view, as GitHub's tabs are; the address choosing it, or the
- * keys reaching it, bring it clear of the fade.
+ * press never scrolls it under the pointer (interaction standard ST-1): the item a press chose
+ * stays where it was pressed if it shows whole, and one half hidden is brought just into view, as
+ * GitHub's tabs are; the address choosing it, or the keys reaching it, bring it clear of the fade.
+ * A press's hold ends as its choice settles or another press lands elsewhere.
  */
 function ScrollStrip({ render, className, ...props }: useRender.ComponentProps<"div">) {
   const ref = useRef<HTMLElement>(null);
@@ -41,10 +41,18 @@ function ScrollStrip({ render, className, ...props }: useRender.ComponentProps<"
       const byPress =
         press !== null && chosen !== null && (chosen.contains(press) || press.contains(chosen));
       if (chosen && (!byPress || !wholeIn(strip, chosen))) itemInView(strip, chosen, byPress);
+      // The press's choice has settled: the next change is the address's.
+      if (byPress) pressed.current = null;
       measure();
     };
     chosenInView();
     strip.addEventListener("scroll", measure, { passive: true });
+    // A press elsewhere ends the strip's: on touch, the pointer leaves before the tap's click,
+    // so leaving the strip cannot be what ends it (re-check minor 4).
+    const elsewhere = (event: PointerEvent) => {
+      if (!(event.target instanceof Node && strip.contains(event.target))) pressed.current = null;
+    };
+    document.addEventListener("pointerdown", elsewhere, true);
     const resized = new ResizeObserver(measure);
     resized.observe(strip);
     // Another item chosen, by a press or by the address, comes into view; items that arrive after
@@ -57,6 +65,7 @@ function ScrollStrip({ render, className, ...props }: useRender.ComponentProps<"
       attributeFilter: ["aria-selected", "aria-current"],
     });
     return () => {
+      document.removeEventListener("pointerdown", elsewhere, true);
       strip.removeEventListener("scroll", measure);
       resized.disconnect();
       chosen.disconnect();
@@ -74,9 +83,6 @@ function ScrollStrip({ render, className, ...props }: useRender.ComponentProps<"
         ),
         onPointerDown: (event) => {
           pressed.current = event.target instanceof Element ? event.target : null;
-        },
-        onPointerLeave: () => {
-          pressed.current = null;
         },
         onFocus: (event) => {
           // Reached by the keyboard, an item comes into view; a pointer's focus leaves it be.

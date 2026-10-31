@@ -58,3 +58,32 @@ export const OnAPhone: Story = {
     await waitFor(() => expect(strip).toHaveAttribute("data-more-after", "true"));
   },
 };
+
+/**
+ * A tap holds still (re-check minor 4): on touch the pointer leaves the strip before the tap's
+ * click, so the press is held until its choice settles; a tab shown whole under the faded end is
+ * chosen where it stands.
+ */
+export const TapHoldsStill: Story = {
+  name: "A tap holds still",
+  play: async ({ canvas }) => {
+    const strip = canvas.getByRole("navigation", { name: "Views" });
+    await waitFor(() => expect(strip).toHaveAttribute("data-more-before", "true"));
+    const tab = canvas.getByRole("button", { name: "History" });
+    const frame = strip.getBoundingClientRect();
+    // History whole, 24 px inside the faded end, where the address's choice would move it clear.
+    strip.scrollTo({
+      left: strip.scrollLeft + tab.getBoundingClientRect().right - (frame.right - 24),
+      behavior: "instant",
+    });
+    const was = strip.scrollLeft;
+    const touch = { bubbles: true, pointerType: "touch" } as const;
+    tab.dispatchEvent(new PointerEvent("pointerdown", touch));
+    // The pointer leaves the strip (React hears a leave from `pointerout` to outside it).
+    tab.dispatchEvent(new PointerEvent("pointerout", { ...touch, relatedTarget: document.body }));
+    tab.click();
+    await waitFor(() => expect(tab).toHaveAttribute("aria-current", "page"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect(strip.scrollLeft).toBe(was);
+  },
+};
