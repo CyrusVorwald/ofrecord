@@ -1,7 +1,7 @@
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import type { QueryKey } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { useProblems } from "@/components/fields";
 import { ValueEdit } from "@/components/value-edit";
@@ -141,6 +141,20 @@ export function useValueEdits({
     returning.current = null;
     focusShown(document.getElementById(focusIdOf(slug)));
   }, [open, focusIdOf]);
+  // A value changed from elsewhere while its field is open here (a returned ask's Change, another
+  // tab) closes the field, so no draft stands over a value it was not opened on (re-check nit).
+  const valuesNow = JSON.stringify(record.values);
+  const closeMoved = useEffectEvent((values: string) => {
+    if (write.pending) return;
+    const now = JSON.parse(values) as Record<string, unknown>;
+    const moved = [...open].filter(
+      (slug) =>
+        slug in opened.current &&
+        JSON.stringify(now[slug] ?? null) !== JSON.stringify(opened.current[slug]),
+    );
+    if (moved.length) close(moved);
+  });
+  useEffect(() => closeMoved(valuesNow), [valuesNow]);
   const changed = Object.keys(drafts);
   const send = (values: Record<string, unknown>, slugs: readonly string[]) =>
     write.send(values, () => close(slugs), opened.current);
