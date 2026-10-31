@@ -6,7 +6,6 @@ import {
   type Assignment as DesiredAssignment,
   assignments as desiredAssignments,
   evaluate,
-  storedStatus,
 } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -29,6 +28,14 @@ import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { repairInstant } from "./instant.ts";
 import { type LoadedCase, loadCase } from "./load-state.ts";
+import {
+  differingColumns,
+  type RequirementRow,
+  requirementDiffers,
+  requirementRecordset,
+  requirementRows,
+  updateRequirementRows,
+} from "./requirement-rows.ts";
 import { writeUnattended } from "./unattended.ts";
 
 /**
@@ -39,14 +46,18 @@ import { writeUnattended } from "./unattended.ts";
  * the desired set by one reconcile, which the command and the repair both run.
  */
 export interface ProjectionReport {
-  /** Rows whose stored status, or whether they await reconfirmation, differs from the evaluation. */
+  /**
+   * Rows that differ from the evaluation in a column it decides (requirement-rows.ts), or are
+   * missing (`row_id` null): the stored and expected status, the columns that differ, and the row
+   * the repair writes.
+   */
   requirement_statuses: {
     requirement_id: string;
     row_id: string | null;
     stored: string | null;
     expected: string;
-    stored_awaiting: boolean | null;
-    expected_awaiting: boolean;
+    columns: string[];
+    row: RequirementRow;
   }[];
   /** What reconciling the open Assignment rows would do. */
   assignments: Reconciled;
@@ -297,35 +308,29 @@ async function reportFor(
   now: Date,
 ): Promise<{ report: ProjectionReport; reconcile: ReconcileInput; evaluation: Evaluation }> {
   const evaluation = evaluate(loaded.state, now);
-  const stored = new Map(
-    (
-      await rows<{
-        requirement_id: string;
-        status: string;
-        awaiting_reconfirmation: boolean;
-        id: string;
-      }>(
-        tx,
-        sql`SELECT id, requirement_id, status, awaiting_reconfirmation FROM case_requirements WHERE case_id = ${loaded.row.id}`,
-      )
-    ).map((r) => [r.requirement_id, r]),
+  const wanted = requirementRows(
+    loaded.state,
+    evaluation,
+    (id) => loaded.requirementRowIds.get(id) ?? null,
   );
-  const requirementStatuses: ProjectionReport["requirement_statuses"] = [];
-  for (const r of evaluation.requirements) {
-    const expected = storedStatus(r.status);
-    const awaiting = r.status === "needs_reconfirmation";
-    const row = stored.get(r.id);
-    if (row?.status !== expected || row.awaiting_reconfirmation !== awaiting) {
-      requirementStatuses.push({
-        requirement_id: r.id,
-        row_id: row?.id ?? null,
-        stored: row?.status ?? null,
-        expected,
-        stored_awaiting: row?.awaiting_reconfirmation ?? null,
-        expected_awaiting: awaiting,
-      });
-    }
-  }
+  const found = await rows<{
+    requirement_id: string;
+    row_id: string | null;
+    stored: string | null;
+    columns: string[];
+  }>(
+    tx,
+    sql`SELECT u.requirement_id, cr.id AS row_id, cr.status AS stored,
+               CASE WHEN cr.id IS NULL THEN '{}'::text[] ELSE ${differingColumns} END AS columns
+          FROM ${requirementRecordset(wanted)} LEFT JOIN case_requirements cr ON cr.id = u.id
+         WHERE cr.id IS NULL OR ${requirementDiffers}
+         ORDER BY u.requirement_id`,
+  );
+  const byId = new Map(wanted.map((r) => [r.requirement_id, r]));
+  const requirementStatuses = found.map((f) => {
+    const row = byId.get(f.requirement_id) as RequirementRow;
+    return { ...f, expected: row.status, row };
+  });
   const reconcile: ReconcileInput = {
     caseId: loaded.row.id,
     projectId: loaded.row.project_id,
@@ -384,14 +389,12 @@ export async function repairProjections(
   const retitled = await retitleCases(tx, loaded.row.record_id, sql`id = ${caseId}`);
   const rowsAt = { ...scope, now: await repairInstant(tx, caseId, ctx.clock.now()) };
   const { report, reconcile, evaluation } = await reportFor(tx, loaded, rowsAt.now);
-  const statuses = report.requirement_statuses.filter((r) => r.row_id);
-  if (statuses.length) {
-    await tx.execute(
-      sql`UPDATE case_requirements cr SET status = r.expected, awaiting_reconfirmation = r.expected_awaiting
-            FROM jsonb_to_recordset(${jsonb(statuses)}) AS r(row_id uuid, expected text, expected_awaiting boolean)
-           WHERE cr.id = r.row_id`,
-    );
-  }
+  // Only rows that exist: a row is inserted by a command's entry, which a repair has none of.
+  await updateRequirementRows(
+    tx,
+    report.requirement_statuses.filter((r) => r.row_id).map((r) => r.row),
+    null,
+  );
   await applyAssignments(tx, rowsAt, reconcile, report.assignments);
   // Whether no one can act on each requirement now: a grant or a member changed may have moved it.
   await writeUnattended(ctx, scope, {
@@ -418,7 +421,7 @@ export async function repairProjections(
   // What the repair changed on the case's own row, so a client reads it again (ADR 0011).
   const changed = [
     ...(retitled.length ? (["title"] as const) : []),
-    ...(statuses.length ? (["requirements"] as const) : []),
+    ...(report.requirement_statuses.some((r) => r.row_id) ? (["requirements"] as const) : []),
     ...(report.case.final_state ? (["final_state"] as const) : []),
   ];
   if (changed.length) {

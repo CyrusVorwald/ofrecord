@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type HistoryEntry, isPending, type Result, storedStatus } from "@ofrecord/engine";
+import { type HistoryEntry, isPending, type Result } from "@ofrecord/engine";
 import type {
   ActorKind,
   Channel,
@@ -28,7 +28,6 @@ import { type Scope, scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { exactlyOne, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
-import { RequirementCatalog } from "./catalog.ts";
 import { withHistorySentences } from "./history-names.ts";
 import { identificationOf, restsOnSignIn } from "./identification.ts";
 import type { LoadedCase } from "./load-state.ts";
@@ -38,6 +37,11 @@ import {
   type ReconcileInput,
   reconcileAssignments,
 } from "./projections.ts";
+import {
+  requirementRecordset,
+  requirementRows,
+  updateRequirementRows,
+} from "./requirement-rows.ts";
 import { historyColumns } from "./rows.ts";
 import { writeUnattended } from "./unattended.ts";
 
@@ -125,13 +129,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
            WHERE id = ANY(${uuidArray(input.checks.counted)}) AND case_id IS NULL AND created_by_actor_id = ${w.scope.actorId}`,
     );
   const deciding = await decidingRequirementIds(ctx, result.state.definition);
-  await upsertCaseRequirements(
-    w,
-    result,
-    result.after,
-    loaded.requirementRowIds,
-    requirementRowIds,
-  );
+  await upsertCaseRequirements(w, result, loaded.requirementRowIds, requirementRowIds);
   if (result.decision)
     await insertDecision(w, result, ctx, {
       checkRunIds: result.decision.authority === "check" ? (input.checks?.runIds ?? []) : [],
@@ -454,55 +452,34 @@ async function insertHistory(
 }
 
 /**
- * One `case_requirements` row per Requirement the evaluation knows, with the stored status: new
- * rows inserted in one statement, the rest updated in another where they differ. A row is closed by this
- * entry when it leaves `open` or `not_applicable`, and keeps the entry that closed it otherwise.
+ * One `case_requirements` row per Requirement the evaluation knows (requirement-rows.ts): new rows
+ * inserted in one statement, the rest updated in another where they differ. A new row is closed by
+ * this entry unless it is `open` or `not_applicable`.
  */
 async function upsertCaseRequirements(
   w: Writer,
   result: Result,
-  after: Evaluation,
   existing: ReadonlyMap<string, string>,
   requirementRowIds: Map<string, string>,
 ): Promise<void> {
-  const catalog = RequirementCatalog.of(result.state.definition, result.state.changes);
-  const wanted = after.requirements.map((r) => ({
-    id: requirementRowIds.get(r.id) as string,
-    requirement_id: r.id,
-    kind: r.kind,
-    enforcement: r.enforcement,
-    status: storedStatus(r.status),
-    awaiting: r.status === "needs_reconfirmation",
-    origin: r.origin,
-    spec: r.origin === "definition" ? null : (catalog.changedSpec(r.id) ?? null),
-    opened_at: result.state.openedAt[r.id] ?? null,
-    due_at: r.dueAt ?? null,
-    name: r.name,
-    paused_at: r.pausedSince ?? null,
-  }));
+  const wanted = requirementRows(
+    result.state,
+    result.after,
+    (id) => requirementRowIds.get(id) ?? null,
+  );
   const inserts = wanted.filter((r) => !existing.has(r.requirement_id));
   if (inserts.length) {
     await w.tx.execute(
       sql`INSERT INTO case_requirements (id, organization_id, project_id, case_id, requirement_id, kind, enforcement, status, awaiting_reconfirmation, origin, spec, opened_at, due_at, name, paused_at, created_by_history_id, closed_by_history_id, created_by_actor_id)
-          SELECT n.id, ${w.scope.organizationId}::uuid, ${w.projectId}::uuid, ${w.caseId}::uuid, n.requirement_id, n.kind, n.enforcement, n.status, n.awaiting, n.origin, n.spec, n.opened_at, n.due_at, n.name, n.paused_at, ${w.historyId}::uuid,
-                 CASE WHEN n.status IN ('open', 'not_applicable') THEN NULL ELSE ${w.historyId}::uuid END, ${w.scope.actorId}::uuid
-            FROM jsonb_to_recordset(${jsonb(inserts)}) AS n(id uuid, requirement_id text, kind text, enforcement text, status text, awaiting boolean, origin text, spec jsonb, opened_at timestamptz, due_at timestamptz, name text, paused_at timestamptz)`,
+          SELECT u.id, ${w.scope.organizationId}::uuid, ${w.projectId}::uuid, ${w.caseId}::uuid, u.requirement_id, u.kind, u.enforcement, u.status, u.awaiting, u.origin, u.spec, u.opened_at, u.due_at, u.name, u.paused_at, ${w.historyId}::uuid,
+                 CASE WHEN u.status IN ('open', 'not_applicable') THEN NULL ELSE ${w.historyId}::uuid END, ${w.scope.actorId}::uuid
+            FROM ${requirementRecordset(inserts)}`,
     );
   }
-  const updates = wanted.filter((r) => existing.has(r.requirement_id));
-  if (updates.length === 0) return;
-  await w.tx.execute(
-    sql`UPDATE case_requirements cr
-           SET status = u.status, awaiting_reconfirmation = u.awaiting, enforcement = u.enforcement, kind = u.kind, origin = u.origin,
-               spec = COALESCE(u.spec, cr.spec), opened_at = u.opened_at, due_at = u.due_at, name = u.name, paused_at = u.paused_at,
-               closed_by_history_id = CASE WHEN u.status IN ('open', 'not_applicable') THEN NULL
-                 WHEN cr.status IN ('open', 'not_applicable') OR cr.closed_by_history_id IS NULL THEN ${w.historyId}::uuid
-                 ELSE cr.closed_by_history_id END
-          FROM jsonb_to_recordset(${jsonb(updates)}) AS u(id uuid, status text, awaiting boolean, enforcement text, kind text, origin text, spec jsonb, opened_at timestamptz, due_at timestamptz, name text, paused_at timestamptz)
-         WHERE cr.id = u.id
-           AND ((cr.status, cr.awaiting_reconfirmation, cr.enforcement, cr.kind, cr.origin, cr.opened_at, cr.due_at, cr.name, cr.paused_at, cr.closed_by_history_id IS NULL)
-                  IS DISTINCT FROM (u.status, u.awaiting, u.enforcement, u.kind, u.origin, u.opened_at, u.due_at, u.name, u.paused_at, u.status IN ('open', 'not_applicable'))
-                OR (u.spec IS NOT NULL AND cr.spec IS DISTINCT FROM u.spec))`,
+  await updateRequirementRows(
+    w.tx,
+    wanted.filter((r) => existing.has(r.requirement_id)),
+    w.historyId,
   );
 }
 
