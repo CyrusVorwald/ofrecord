@@ -129,3 +129,40 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("an app's row menu uninstalls it from the list, asked first, sent once confirmed (SET-X1)", async ({
+  page,
+  signedIn,
+}) => {
+  const run = marker();
+  const name = `Row app ${run}`;
+  const admin = await signedIn("admin");
+  const projects = await api(admin.ctx).get<{ items: { id: string; slug: string }[] }>(
+    "/api/v1/projects",
+  );
+  await api(admin.ctx).post("/api/v1/installations", {
+    manifest: {
+      slug: `row-app-${run.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      name,
+      api_version: "2026-10-21",
+      scopes: [{ operation: "list-cases", purpose: "Read cases." }],
+    },
+    project_ids: [projects.items.find((p) => p.slug === "purchasing")?.id],
+  });
+  await page.goto("/settings/apps");
+  const row = page.getByRole("list", { name: "Installed apps" }).getByRole("link", { name });
+  await row.focus();
+  await page.keyboard.press("Shift+F10");
+  const uninstalled = page.waitForRequest(
+    (r) => r.method() === "POST" && /\/uninstall$/.test(r.url()),
+  );
+  await page.getByRole("menuitem", { name: "Uninstall…" }).click();
+  const confirm = page.getByRole("alertdialog", { name: `Uninstall ${name}?` });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Uninstall" }).click();
+  await uninstalled;
+  const gone = page.getByRole("list", { name: "Uninstalled apps" }).getByRole("link", { name });
+  await expect(gone).toBeVisible();
+  await expect(gone).toBeFocused();
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+});
