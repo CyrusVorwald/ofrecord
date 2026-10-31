@@ -149,6 +149,15 @@ describe("what an App Actor is granted", () => {
     expect(impliedPermissions(["list-cases"])).not.toContain("project.write");
   });
 
+  // Final review C5: a package of several cases needs project.export, so an App asking for the
+  // package operations holds it with them, and asking for neither holds none.
+  it("holds what an operation's bulk form needs with the operation", () => {
+    expect(impliedPermissions(["generate-cases-audit-package"])).toContain("project.export");
+    expect(impliedPermissions(["get-audit-package"])).toContain("project.export");
+    expect(impliedPermissions(["generate-audit-package"])).not.toContain("project.export");
+    expect(impliedPermissions(["list-cases"])).not.toContain("project.export");
+  });
+
   it("never carries an Organization permission an operation declares", () => {
     const organizational = (contracts as readonly OperationDefinition[]).filter((c) =>
       c.permissions.some((p) => !p.startsWith("project.")),
