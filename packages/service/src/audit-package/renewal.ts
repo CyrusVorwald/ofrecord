@@ -5,6 +5,7 @@ import { jobFailure } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { putReserved, storeReserved } from "../documents/stored.ts";
 import { enqueueOncePerDay } from "../jobs/daily.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
@@ -13,10 +14,9 @@ import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, withSession } from "../session/index.ts";
 import { textArray } from "../sql.ts";
+import { leadingEntry } from "../zip.ts";
 import { readAll } from "./files.ts";
 import { type ArchiveStamp, renewArchive } from "./seal.ts";
-import { putReserved, storeReserved } from "./stored.ts";
-import { leadingEntry } from "./zip.ts";
 
 /**
  * Archive timestamps, renewed (PAdES B-LTA; docs/audit-package.md, The seal): a package is kept for

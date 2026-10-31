@@ -1,7 +1,7 @@
 import type { StoragePort } from "@ofrecord/ports";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { byCodeUnit } from "@ofrecord/schemas/order";
-import { deflateSaves, measure, storedUntried, TRIAL_BYTES, type ZipWriter } from "./zip.ts";
+import { deflateSaves, measure, storedUntried, TRIAL_BYTES, type ZipWriter } from "../zip.ts";
 
 /**
  * The bytes of the Document Versions cited as Evidence, in the package under `files/`

@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readZip } from "../testing/audit-scenario.ts";
-import { readZipEntry, zipEntries } from "../testing/zip-entries.ts";
+import { readZip } from "./testing/audit-scenario.ts";
+import { readZipEntry, zipEntries } from "./testing/zip-entries.ts";
 import {
   dosDateTime,
   FILE_ATTRIBUTES,

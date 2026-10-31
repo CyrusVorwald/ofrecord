@@ -3,10 +3,10 @@ import { csvFile } from "@ofrecord/schemas/csv";
 import { permissionText } from "@ofrecord/schemas/permission-text";
 import { type SQL, sql } from "drizzle-orm";
 import { auditColumns, auditFrom, type ReadEvent, textOf } from "../audit/read.ts";
-import type { ZipEntry } from "../audit-package/zip.ts";
 import { exportedMembers } from "../organization/members-export.ts";
 import type { EffectivePermissions } from "../permissions.ts";
 import { rows, type Tx } from "../session/index.ts";
+import type { ZipEntry } from "../zip.ts";
 
 /** What an export left out, and why. */
 export interface LeftOut {
