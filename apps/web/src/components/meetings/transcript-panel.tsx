@@ -243,7 +243,6 @@ function TranscriptLine({
         )}
         {onRemove && (
           <Button
-            id={eraserId(line.key)}
             variant="ghost"
             size="icon-xs"
             aria-label="Remove these words"
@@ -273,7 +272,7 @@ function TranscriptLine({
 /**
  * The one question the transcript asks before removing a line's words for everyone (review nit:
  * one dialog for the panel, not one per line); a legal hold's refusal is said in it. Focus returns
- * to the eraser that asked.
+ * to the eraser that asked, the control that had it as the question opened.
  */
 function RemoveWords({
   at,
@@ -298,7 +297,6 @@ function RemoveWords({
       action="Remove"
       pending={redact.isPending}
       error={redact.error}
-      finalFocus={() => document.getElementById(eraserId(asked.current ?? ""))}
       onConfirm={() =>
         redact.mutate({ ...at, segment_id: asked.current ?? "" }, { onSuccess: onClose })
       }
@@ -309,6 +307,3 @@ function RemoveWords({
     />
   );
 }
-
-/** A line's eraser, by its segment, which the question gives focus back to. */
-const eraserId = (segmentId: string) => `erase-${segmentId}`;

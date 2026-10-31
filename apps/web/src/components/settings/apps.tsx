@@ -90,8 +90,11 @@ export function AppsPage() {
             {...itemProps(a.id)}
             className="flex-col items-start gap-0.5 max-md:min-h-11"
           >
-            <span className="min-w-0 truncate font-medium">{a.name}</span>
-            <span className="min-w-0 truncate text-xs text-muted-foreground">{standing(a)}</span>
+            {/* Cut short within the row, which lays its lines out at their own width (items-start). */}
+            <span className="max-w-full min-w-0 truncate font-medium">{a.name}</span>
+            <span className="max-w-full min-w-0 truncate text-xs text-muted-foreground">
+              {standing(a)}
+            </span>
           </ListRow>
         </LinkRowMenu>
       ))}
