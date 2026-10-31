@@ -1,6 +1,8 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { refusals } from "@ofrecord/engine";
 import { PortError } from "@ofrecord/ports";
 import type { RequirementEvaluation } from "@ofrecord/schemas";
+import { documentName } from "@ofrecord/schemas/inputs";
 import { MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -215,12 +217,13 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     const fileId = await upload("Why we need it.");
     await expect(add(caseId, fileId, "budget")).rejects.toSatisfy(
       (e) =>
-        refusedWith("type-not-needed")(e) && (e as Error).message === "Quote asks for no budget.",
+        refusedWith("type-not-needed")(e) &&
+        (e as Error).message === refusals.typeNotNeeded("Quote", "Budget").message,
     );
     await expect(add(caseId, fileId, "quote", { requirement_id: "nowhere" })).rejects.toSatisfy(
       (e) =>
         refusedWith("unknown-requirement")(e) &&
-        (e as Error).message === "That requirement is not on this case.",
+        (e as Error).message === refusals.unknownRequirement().message,
     );
     expect(await confirmedAt(fileId)).toBeNull();
     await add(caseId, fileId, "justification");
@@ -239,7 +242,7 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
       (e) =>
         refusedWith("not-eligible")(e) &&
         (e as Error).message ===
-          "Rowan Reviewer may not add evidence toward Quote because they are not among the people asked.",
+          refusals.notEligible("Rowan Reviewer", "add evidence toward Quote").message,
     );
     expect(read).not.toHaveBeenCalled();
     read.mockRestore();
@@ -273,7 +276,8 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
         replaces: {
           id: desk?.document_id,
           name: "Desk quote",
-          sentence: "Any quote added becomes a new version of Desk quote.",
+          // The engine words it, and its own test pins it: here, that it names the document.
+          sentence: expect.stringContaining("Desk quote"),
         },
       },
       {
@@ -347,15 +351,15 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     const fileId = await upload("Quote of the wrong shape.");
     const read = vi.spyOn(h.ports.storage, "read");
     try {
-      // Each issue names its own field, in its own words.
-      for (const [field, extra, said] of [
-        ["document_type_slug", { document_type_slug: undefined }, "Choose a document type."],
-        ["original_name", { original_name: undefined }, "Enter the file's name."],
-        ["requirement_id", { requirement_id: undefined }, "Choose a requirement."],
-        ["role", { role: "quote" }, "An uploaded file takes no role."],
+      // Each issue names its own field; the shared schema words it, and its own test pins that.
+      for (const [field, extra] of [
+        ["document_type_slug", { document_type_slug: undefined }],
+        ["original_name", { original_name: undefined }],
+        ["requirement_id", { requirement_id: undefined }],
+        ["role", { role: "quote" }],
       ] as const) {
         await expect(add(started.case.id, fileId, "quote", extra), field).rejects.toSatisfy(
-          (e) => isServiceError(e, "invalid") && JSON.stringify(e.details).includes(said),
+          invalidAt(field),
         );
       }
       expect(read).not.toHaveBeenCalled();
@@ -368,10 +372,12 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     const started = await h.startPurchase({ amount: "700", vendor: "Names vendor" });
     const caseId = started.case.id;
     const fileId = await upload("Quote named.");
+    // The schema's own words for a blank or long name, and the service's for a null character.
+    const said = (name: string) => documentName.safeParse(name).error?.issues[0]?.message;
     for (const [name, message] of [
-      ["   ", "Enter a name."],
+      ["   ", said("   ")],
       ["Quote\u0000", "Text cannot hold a null character."],
-      ["q".repeat(256), "A name is at most 255 characters."],
+      ["q".repeat(256), said("q".repeat(256))],
     ]) {
       await expect(add(caseId, fileId, "quote", { name })).rejects.toSatisfy(
         (e) =>
