@@ -102,35 +102,29 @@ export type PortErrorCode =
   | ContextSourceErrorCode
   | MeetingPlatformErrorCode;
 
+/**
+ * A port's refusal. One the vendor client raises for a provider's answer with a status other than
+ * 2xx also carries the status, and how long the provider asked the caller to wait before trying
+ * again (`Retry-After`) when it named a wait, so a 401 and a 429 are told apart without reading the
+ * message, and the job can wait as long as asked (ADR 0006, section 1, Retries).
+ */
 export class PortError<C extends PortErrorCode = PortErrorCode> extends Error {
   readonly code: C;
-  constructor(code: C, message: string, options?: { cause?: unknown }) {
-    super(message, options);
-    this.name = "PortError";
-    this.code = code;
-  }
-}
-
-/**
- * A provider's answer with a status other than 2xx, as the vendor client refuses one: the port's
- * code, the status, and how long the provider asked the caller to wait before trying again
- * (`Retry-After`), when it named a wait, so a 401 and a 429 are told apart without reading the
- * message, and the job can wait as long as asked.
- */
-export class ProviderRefusal<C extends PortErrorCode = PortErrorCode> extends PortError<C> {
-  readonly status: number;
+  readonly status?: number;
   readonly retryAfterMs?: number;
   /** The call already tried once more in place (`waitOnce`), so its caller tries no more. */
   readonly triedAgain?: true;
   constructor(
     code: C,
     message: string,
-    said: { status: number; retryAfterMs?: number; triedAgain?: true },
+    options?: { cause?: unknown; status?: number; retryAfterMs?: number; triedAgain?: true },
   ) {
-    super(code, message);
-    this.status = said.status;
-    if (said.retryAfterMs !== undefined) this.retryAfterMs = said.retryAfterMs;
-    if (said.triedAgain) this.triedAgain = true;
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
+    this.name = "PortError";
+    this.code = code;
+    if (options?.status !== undefined) this.status = options.status;
+    if (options?.retryAfterMs !== undefined) this.retryAfterMs = options.retryAfterMs;
+    if (options?.triedAgain) this.triedAgain = true;
   }
 }
 

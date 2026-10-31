@@ -8,7 +8,7 @@ import {
   modelInUse,
   requesterSummary,
 } from "@ofrecord/engine";
-import { isFinal, type PortError, ProviderRefusal } from "@ofrecord/ports";
+import { isFinal, type PortError } from "@ofrecord/ports";
 import type { Check, CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
@@ -277,10 +277,10 @@ type Transact = <T>(fn: (ctx: OperationContext) => Promise<T>) => Promise<T>;
 const unanswered = (a: Asked) =>
   "run" in a && askAgain(a.run.unavailable_reason) && !isFinal(a.refusal);
 
-/** The refusal of an unanswered run that named the longest wait, if any named one. */
+/** The provider's refusal (one with a status) of an unanswered run, the longest wait named first. */
 const longestWait = (asked: Asked[]) =>
   asked
-    .flatMap((a) => ("refusal" in a && a.refusal instanceof ProviderRefusal ? [a.refusal] : []))
+    .flatMap((a) => ("refusal" in a && a.refusal?.status !== undefined ? [a.refusal] : []))
     .sort((a, b) => (b.retryAfterMs ?? 0) - (a.retryAfterMs ?? 0))[0];
 
 /**

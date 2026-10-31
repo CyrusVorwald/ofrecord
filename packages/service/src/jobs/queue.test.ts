@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { PortError, ProviderRefusal } from "@ofrecord/ports";
+import { PortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { notFound, ServiceError } from "../errors.ts";
@@ -631,14 +631,14 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       "access-revoked": () => new PortError("access_revoked", "The key no longer works."),
       "not-consented": () => new PortError("not_consented", "The tenant has not consented."),
       "invalid-request": () =>
-        new ProviderRefusal("invalid_request", "The API answered 400.", { status: 400 }),
+        new PortError("invalid_request", "The API answered 400.", { status: 400 }),
       gone: () => new PortError("gone", "The conversation is gone."),
       "not-found": () => notFound(),
       "plain-error": () => new Error("The network dropped."),
       "retired-key": () => new PortError("retired_key", "The key was retired mid-package."),
       conflict: () => new ServiceError("conflict", "Another write won."),
       "rate-limited": () =>
-        new ProviderRefusal("rate_limited", "The API answered 429.", {
+        new PortError("rate_limited", "The API answered 429.", {
           status: 429,
           retryAfterMs: 20 * 60_000,
         }),
@@ -656,7 +656,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         }),
       "checks-wait": () =>
         new Error("The model did not answer. The job tries again.", {
-          cause: new ProviderRefusal("rate_limited", "The API answered 429.", {
+          cause: new PortError("rate_limited", "The API answered 429.", {
             status: 429,
             retryAfterMs: 2 * 3_600_000,
           }),

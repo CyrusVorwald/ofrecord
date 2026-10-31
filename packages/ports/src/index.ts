@@ -87,7 +87,6 @@ export {
   ModelRefusal,
   PortError,
   type PortErrorCode,
-  ProviderRefusal,
   refuseInput,
 } from "./errors.ts";
 export {

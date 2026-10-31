@@ -1,4 +1,4 @@
-import { PortError, type PortErrorCode, ProviderRefusal } from "./errors.ts";
+import { PortError, type PortErrorCode } from "./errors.ts";
 import { isJsonObject, type JsonObject } from "./json.ts";
 
 /** The most a body an adapter reads may hold, unless its client or the call says otherwise. */
@@ -250,7 +250,7 @@ export function vendorClient(options: VendorClientOptions) {
     return statusRefusal(code, said, answered, more);
   };
   /** Whether a refusal is one to wait out here: certainly not processed, and a short wait named. */
-  const waitable = (error: ProviderRefusal) =>
+  const waitable = (error: PortError) =>
     options.waitOnce !== undefined &&
     (error.code === "rate_limited" || error.status === 503) &&
     error.retryAfterMs !== undefined &&
@@ -302,9 +302,9 @@ export function statusRefusal(
   message: string,
   { status, headers }: Pick<Answered, "status" | "headers">,
   more: { triedAgain?: true } = {},
-): ProviderRefusal {
+): PortError {
   const wait = retryAfterMs(headers.get("retry-after"));
-  return new ProviderRefusal(code, message, {
+  return new PortError(code, message, {
     status,
     ...(wait === undefined ? {} : { retryAfterMs: wait }),
     ...more,

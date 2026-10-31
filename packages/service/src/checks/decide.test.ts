@@ -1,5 +1,5 @@
 import { checkDecidedSentence, checkDecideNote, requesterSummary } from "@ofrecord/engine";
-import { ProviderRefusal } from "@ofrecord/ports";
+import { PortError } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type {
   CaseDetail,
@@ -194,7 +194,7 @@ describe.skipIf(!hasDatabase())("a check that decides", () => {
 
   it("tries again no sooner than the longest wait a model that slowed it down named", async () => {
     const slowed = (minutes: number) => () => {
-      throw new ProviderRefusal("rate_limited", "The model answered 429.", {
+      throw new PortError("rate_limited", "The model answered 429.", {
         status: 429,
         retryAfterMs: minutes * 60_000,
       });

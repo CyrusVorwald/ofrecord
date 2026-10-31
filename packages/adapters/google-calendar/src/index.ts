@@ -12,7 +12,6 @@ import {
   isJsonObject,
   jsonAt,
   PortError,
-  ProviderRefusal,
   type RefreshGrant,
   textOf,
   tokenGrant,
@@ -152,7 +151,7 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
     try {
       return await read();
     } catch (error) {
-      if (!(error instanceof ProviderRefusal && error.status === 401)) throw error;
+      if (!(error instanceof PortError && error.status === 401)) throw error;
       token.drop();
       return read();
     }
