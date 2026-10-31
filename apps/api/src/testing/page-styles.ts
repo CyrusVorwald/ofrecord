@@ -42,6 +42,9 @@ function alert(variant?: "destructive" | "success") {
 /** The native select: its wrapper, the select, and its arrow, as the component draws them. */
 const [selectWrapper, select, selectIcon] = classesOf(h(NativeSelect)) as [string, string, string];
 
+/** The default alert, whose box, title, and description the pages take apart. */
+const plain = alert();
+
 /** The server pages' own surface, which no component draws. */
 const card =
   "flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)]";
@@ -65,11 +68,11 @@ const recipes: Record<string, string | Record<string, string>> = {
   select,
   card,
   cardContent: "px-(--card-spacing)",
-  alert: alert().box,
+  alert: plain.box,
   alertDestructive: alert("destructive").box,
   alertSuccess: alert("success").box,
-  alertTitle: alert().title,
-  alertDescription: alert().description,
+  alertTitle: plain.title,
+  alertDescription: plain.description,
   comment: commentClasses,
 };
 
