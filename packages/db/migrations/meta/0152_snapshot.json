@@ -1,5 +1,5 @@
 {
-  "id": "dfa19a7e-124b-4809-b410-7bc1ff32bff8",
+  "id": "b9292b3e-ba8e-4ec2-b348-8180cfd2e163",
   "prevId": "004c745c-043b-4e49-955d-23641be0a458",
   "version": "7",
   "dialect": "postgresql",
@@ -2035,6 +2035,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attribute_archive_periods_attribute_id_unique": {
+          "name": "attribute_archive_periods_attribute_id_unique",
+          "columns": [
+            {
+              "expression": "attribute_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"attribute_archive_periods\".\"archived_until\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

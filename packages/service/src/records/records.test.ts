@@ -1350,6 +1350,16 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     // While archived, the rule named the record by Code; restored, by Label again.
     expect(await titleAt(inside)).toBe("T-1");
     expect(await titleAt()).toBe("Blue");
+    // Its facts as of the instant leave the archived value out, as they read it then.
+    const factsAt = async (asOf?: Date) =>
+      (
+        await h.run<{ items: { facts: { slug: string }[] }[] }>("get-records-by-ids", "admin", {
+          ids: [record.id],
+          ...(asOf ? { as_of: asOf.toISOString() } : {}),
+        })
+      ).items[0]?.facts.map((f) => f.slug);
+    expect(await factsAt(inside)).toEqual(["code"]);
+    expect(await factsAt()).toEqual(["label", "code"]);
   });
 
   it("refuses a restore to whoever may not define the object", async () => {

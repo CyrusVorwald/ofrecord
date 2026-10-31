@@ -195,6 +195,23 @@ describe.skipIf(!hasDatabase())("a party's cases", () => {
     expect(await listed()).toContain(supplied.case.id);
     await h.run("archive-attribute", "admin", { attribute_id: supplierId });
     expect(await listed()).not.toContain(supplied.case.id);
+    // Restored, the value names it again now, and an instant inside the archive still reads it
+    // archived, by its archive period (re-check minor 1).
+    h.clock.advance(60_000);
+    const inside = h.clock.now();
+    h.clock.advance(60_000);
+    await h.run("restore-attribute", "admin", { attribute_id: supplierId });
+    h.clock.advance(60_000);
+    const byPartyAt = async (asOf?: Date) =>
+      (
+        await h.run<Listed>("list-cases", "admin", {
+          project_id: projectId,
+          filter: { field: "party", op: "any_of", value: [acme] },
+          ...(asOf ? { as_of: asOf.toISOString() } : {}),
+        })
+      ).items.map((c) => c.id);
+    expect(await byPartyAt(inside)).not.toContain(supplied.case.id);
+    expect(await byPartyAt()).toContain(supplied.case.id);
   });
 
   it("answers not found for a record the reader cannot see", async () => {

@@ -13,6 +13,7 @@ import { assignmentOpenAt as openAt } from "../cases/rows.ts";
 import { starterOf } from "../cases/starter.ts";
 import { unattendedAt } from "../cases/unattended-at.ts";
 import { followedCases } from "../notifications/follow.ts";
+import { archivedAt } from "../records/display-name.ts";
 import { textArray } from "../sql.ts";
 import { inForce } from "./attributes.ts";
 import type { QueryEnv, QueryTime, SqlField } from "./compile.ts";
@@ -117,7 +118,11 @@ function perValue(
 
 /** The Cases that name a Record in a value of an Attribute not archived, in force at the instant. */
 const naming = (recordId: string, env: QueryEnv) => {
-  const values = sql`FROM attribute_values v JOIN attributes ad ON ad.id = v.attribute_id AND ad.archived_at IS NULL WHERE ${inForce(env)} AND v.reference_record_id = ${uuid(recordId)}`;
+  // Not archived at the query's instant, by its archive periods (re-check minor 1), or now.
+  const live = env.asOf
+    ? sql`${archivedAt(sql`ad`, at(env))} IS NULL`
+    : sql`ad.archived_at IS NULL`;
+  const values = sql`FROM attribute_values v JOIN attributes ad ON ad.id = v.attribute_id AND ${live} WHERE ${inForce(env)} AND v.reference_record_id = ${uuid(recordId)}`;
   return sql`(c.record_id = ${uuid(recordId)} OR c.id IN (SELECT v.case_id ${values}) OR c.record_id IN (SELECT v.record_id ${values}))`;
 };
 

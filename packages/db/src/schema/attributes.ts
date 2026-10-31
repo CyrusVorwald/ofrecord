@@ -126,6 +126,8 @@ export const attributeArchivePeriods = pgTable(
         sql`${t.archivedUntil} is null or ${t.archivedUntil} >= ${t.archivedFrom}`,
       ),
       c.index(t.attributeId, t.archivedFrom),
+      // One open period an Attribute at most: a backstop under archive's own guard (re-check).
+      c.uniqueIndex(t.attributeId).where(sql`${t.archivedUntil} is null`),
     ];
   },
 );
