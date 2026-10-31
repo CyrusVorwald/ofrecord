@@ -345,9 +345,9 @@ const typeSelect = (
 <p id="upload-type" aria-labelledby="upload-type-label">${types[0].name}</p><input type="hidden" name="document_type_slug" value="${types[0].slug}"${owned(owner)}>${below}</div>`
     : html`<div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
 <div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug"${owned(owner)}${required ? html` required` : ""} data-size="touch" class="${ui.select}">${required && !chosen ? html`<option value="" selected disabled>Choose one</option>` : ""}${types.map(
-    (t) =>
-      html`<option value="${t.slug}"${t.slug === chosen ? html` selected` : ""}>${t.name}</option>`,
-  )}</select>${raw(ui.selectIcon)}</div>${below}</div>`;
+        (t) =>
+          html`<option value="${t.slug}"${t.slug === chosen ? html` selected` : ""}>${t.name}</option>`,
+      )}</select>${raw(ui.selectIcon)}</div>${below}</div>`;
 
 /** The file to add, labelled with what it is and its limit, a refusal said at it. */
 const fileField = (label: string, maxBytes: number, problem: string | undefined, owner: Owner) =>
