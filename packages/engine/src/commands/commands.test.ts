@@ -1053,6 +1053,17 @@ describe("add-evidence and facts", () => {
     expect(addFileRefusal(caseWith(), "documents", readOnly, now)?.code).toBe("not-permitted");
   });
 
+  it("refuses a file on an ended case first, as the command would, before the file is read", () => {
+    const closed = ok(
+      caseWith(),
+      { command: "close-case", reason: "No longer needed." },
+      actors.kim,
+    );
+    expect(
+      addFileRefusal(closed.state, "documents", actors.ana, at(11), { type: "quote" }),
+    ).toEqual(refusals.ended("closed", now));
+  });
+
   it("names the Attribute a cleared fact leaves no row for, and only a cleared one", () => {
     const set = (value: Extract<CommandInput, { command: "set-fact" }>["value"]) =>
       ok(caseWith(), { command: "set-fact", attribute: "amount", value }, actors.kim).entry.detail

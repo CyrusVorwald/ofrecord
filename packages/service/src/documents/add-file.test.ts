@@ -353,6 +353,28 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     }
   });
 
+  it("refuses a file on an ended case before reading or extracting it", async () => {
+    const started = await h.startPurchase({ amount: "700", vendor: "Ended case vendor" });
+    const caseId = started.case.id;
+    await h.run("close-case", "admin", {
+      project_id: project(),
+      case_id: caseId,
+      reason: "Bought elsewhere.",
+    });
+    const fileId = await upload("Quote: too late.");
+    const read = vi.spyOn(h.ports.storage, "read");
+    const extract = vi.spyOn(h.ports.documentProcessing, "extractText");
+    try {
+      await expect(add(caseId, fileId, "quote")).rejects.toSatisfy(refusedWith("case-ended"));
+      expect(read).not.toHaveBeenCalled();
+      expect(extract).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+      extract.mockRestore();
+    }
+    expect(await confirmedAt(fileId)).toBeNull();
+  });
+
   it("refuses an upload another add confirmed while its file was being read", async () => {
     const started = await h.startPurchase({ amount: "700", vendor: "Raced upload vendor" });
     const fileId = await upload("Quote: read twice.");
