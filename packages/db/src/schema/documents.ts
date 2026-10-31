@@ -49,11 +49,12 @@ export const documentTypes = pgTable(
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     /**
-     * Whether an outside participant may send a file of this type, so their page lists it: by
-     * default yes; a type only the Organization holds (a desk review checklist, a site visit report)
-     * is marked no by its template or in settings (wave 7, ET-10; review B2).
+     * Whether an outside participant may send a file of this type unasked, so their page lists it
+     * beside what they are asked for: by default no, as least is offered to someone outside; a type
+     * an outside party sends (a performance report) is marked yes by its template or in settings
+     * (wave 7, ET-10; final review). A type a step asks them for is theirs to send either way.
      */
-    outside: boolean("outside").notNull().default(true),
+    outside: boolean("outside").notNull().default(false),
     archivedAt: archivedAt(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),

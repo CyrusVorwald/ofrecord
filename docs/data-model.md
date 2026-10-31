@@ -115,7 +115,7 @@ An Attribute's `type` and `is_multi_value` are fixed when it is made, and it kee
 
 | Table | Key fields | Phase |
 |---|---|---|
-| `document_types` | `slug`, `name`, `content_types[]` (2), `outside` (wave 7: an outside participant may send files of it, so their page lists it), `archived_at` | 1 |
+| `document_types` | `slug`, `name`, `content_types[]` (2), `outside` (wave 7: an outside participant may send files of it unasked, so their page lists it; false by default, final review ET-10), `archived_at` | 1 |
 | `documents` | `project_id` (null = Organization-level), `document_type_slug`, `name`, `current_version_id` (moves only when a Version is `ready`), `archived_at` | 1 |
 | `document_versions` | `document_id`, `version_number`, `file_id`, `status` (`received` \| `processed` \| `ready` \| `failed`; forward-only), `failure_reason`, `source` (`upload` or a provider), `source_item_id`, `source_version`, `source_account`, `source_changed_at` (set once when the source reports a change after this Version; never on an upload), `ready_at` (set once, in the update that moves `status` to `ready`; the current Version at an instant is the highest `version_number` whose `ready_at` is at or before it), `channel`, `note` (at most 1,000 characters) | 1 |
 | `renditions` | `document_version_id`, `kind` (`text`; `pdf`, `thumbnail`, `accessible`, `embedding`, `summary` are 3), `file_id` or `content`, `run_id` (3) | 1 |

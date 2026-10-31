@@ -51,6 +51,17 @@ describe("the automatic reminders' group (2026-10-21)", () => {
   });
 });
 
+describe("a new document type offered outside only when marked (2026-10-21)", () => {
+  it("creates a type outside parties are offered for a caller pinned to 2026-10-11, as before", () => {
+    const type = { slug: "report", name: "Report" };
+    expect(requestAt("create-document-type", type, "2026-10-11")).toEqual({
+      ...type,
+      outside: true,
+    });
+    expect(requestAt("create-document-type", type, "2026-10-21")).toBe(type);
+  });
+});
+
 describe("a webhook's chosen events (2026-10-21)", () => {
   it("serves a caller pinned to 2026-10-11 an empty list as before: every event", () => {
     expect(requestAt("create-webhook", { url: "u", events: [] }, "2026-10-11")).toEqual({
