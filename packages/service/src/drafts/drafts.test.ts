@@ -830,7 +830,10 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
         channel_kind: "mcp",
         modes: ["default"],
       }),
-    ).rejects.toThrow("The organization does not offer the default.");
+    ).rejects.toMatchObject({
+      message:
+        "The organization does not offer the default. Choose draft every write or read only.",
+    });
     const c = await h.purchaseToApproval();
     const claim = {
       project_id: h.organization.projectId,
