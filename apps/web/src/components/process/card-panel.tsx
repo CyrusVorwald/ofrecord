@@ -19,6 +19,7 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -124,11 +125,28 @@ export function CardPanel({
   const phone = useIsMobile();
   useBackCloses(open && !wide, onClose);
   // A toast said by a press that closes the sheet (Remove) waits until it has gone (NT-1).
+  // Counted once, and given back when the close completes or the panel goes first, so no toast
+  // waits on a close that never ends (re-check R2-N3).
   const was = useRef(open);
+  const counted = useRef(false);
+  const closed = () => {
+    if (!counted.current) return;
+    counted.current = false;
+    layerClosed();
+  };
   useLayoutEffect(() => {
-    if (was.current && !open && !wide) layerClosing();
+    if (was.current && !open && !wide && !counted.current) {
+      counted.current = true;
+      layerClosing();
+    }
     was.current = open;
   }, [open, wide]);
+  useEffect(
+    () => () => {
+      if (counted.current) layerClosed();
+    },
+    [],
+  );
   const previous = useMemo(() => keepingFocus(steps.previous), [steps.previous]);
   const next = useMemo(() => keepingFocus(steps.next), [steps.next]);
   const stepped = { ...steps, previous, next };
@@ -249,7 +267,7 @@ export function CardPanel({
       open={open}
       onOpenChange={change}
       onOpenChangeComplete={(opened) => {
-        if (!opened) layerClosed();
+        if (!opened) closed();
       }}
     >
       <SheetContent

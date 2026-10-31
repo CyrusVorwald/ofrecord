@@ -18,6 +18,11 @@ export interface MenuAction {
   label: string;
   run: () => void;
   opens?: boolean;
+  /**
+   * Acts inside the press that chose it, as the clipboard asks on iOS: on a phone's menu sheet it
+   * is not held until the sheet's history entry is popped (`useSheetEntry`, re-check R2-5).
+   */
+  inGesture?: boolean;
   destructive?: boolean;
   /** Why it cannot be chosen now, said under its label; absent, it can. */
   disabledReason?: string | undefined;
@@ -88,6 +93,7 @@ export function ActionsMenu({
             <DropdownMenuItem
               variant={action.destructive ? "destructive" : "default"}
               disabled={action.disabledReason !== undefined}
+              {...(action.inGesture ? { "data-in-gesture": "" } : {})}
               onClick={() => {
                 opening.current = action.opens === true;
                 action.run();

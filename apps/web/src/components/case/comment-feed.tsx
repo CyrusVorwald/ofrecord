@@ -445,7 +445,7 @@ function CommentRow({
               ...(onReply ? [{ label: "Reply", run: onReply, opens: true }] : []),
               ...(editable ? [{ label: "Edit", run: onEdit, opens: true }] : []),
               ...resolveActions(comment, onResolve),
-              { label: "Copy link", run: copy },
+              { label: "Copy link", run: copy, inGesture: true },
               ...(deletable
                 ? [
                     {
