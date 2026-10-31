@@ -6,7 +6,7 @@
     "close a case, by pointer": 3,
     "open a step to edit, by pointer": 1,
     "close a case, by keys": 3,
-    "add a requirement, by pointer": 7,
+    "add a requirement, by pointer": 6,
     "waive a requirement, by pointer": 3
   },
   "cls": {
