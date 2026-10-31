@@ -3,7 +3,7 @@ import { isPerson } from "@ofrecord/engine";
 import { personOnly, personOnlyMessage } from "@ofrecord/schemas";
 import { nestedPast } from "@ofrecord/schemas/bounded";
 import { rowId } from "@ofrecord/schemas/inputs";
-import { BODY_NESTING_MAX } from "@ofrecord/schemas/limits";
+import { BODY_NESTING_MAX, BODY_TOO_DEEP } from "@ofrecord/schemas/limits";
 import {
   inFlight,
   invalid,
@@ -126,7 +126,8 @@ async function answerDrafted(
 function parsed(op: Operation, asked: CallerContext, rawInput: unknown): Record<string, unknown> {
   refuseDryRun(op, asked);
   // Counted once, without recursion, before any walk, hash or contract reads the body (runtime R5-1).
-  if (nestedPast(rawInput, BODY_NESTING_MAX)) throw invalidFields([{ path: [], message: tooDeep }]);
+  if (nestedPast(rawInput, BODY_NESTING_MAX))
+    throw invalidFields([{ path: [], message: BODY_TOO_DEEP }]);
   const nul = nulAt(rawInput);
   if (nul) throw invalidFields([{ path: nul, message: "Text cannot hold a null character." }]);
   const result = op.input.safeParse(rawInput ?? {}, plainParse);
@@ -446,8 +447,6 @@ async function archivedGuard(
   }
   refuseIfArchived(project);
 }
-
-const tooDeep = `This nests too deeply: at most ${BODY_NESTING_MAX} levels.`;
 
 /** A field reached in the body, and the one that holds it. */
 type NulAt = { key: string | number; parent: NulAt | undefined } | undefined;

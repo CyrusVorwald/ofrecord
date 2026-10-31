@@ -481,6 +481,20 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     );
     expect(deep).toMatchObject({ status: 400, code: "invalid" });
     expect(deep.issues).toEqual([expect.objectContaining({ path: [] })]);
+    // A caller pinned to 2026-10-11 has its body walked by that version's change module first,
+    // which recursed: a 500 before the registry's count. The router counts before it.
+    const pinned = await t.app.request(
+      `/api/v1/projects/${projectId}/processes/${processId}/versions`,
+      {
+        method: "POST",
+        headers: await t.headersFor("admin", { "ofrecord-api-version": "2026-10-11" }),
+        body: `{"base_version_id":null,"definition":{"requirements":[{"id":"deep","appliesWhen":${nest('{"table":"t","is":"-"}', 20_000)}}]}}`,
+      },
+    );
+    expect(pinned.status).toBe(400);
+    expect(((await pinned.json()) as Issued).issues).toEqual([
+      expect.objectContaining({ path: [] }),
+    ]);
     // 200,000 levels of arrays with a NUL at the bottom, 400 KB: the NUL walk built each path by
     // `unshift`, which held the server for 9 seconds here and 7 minutes at the 4 MB limit.
     const started = performance.now();

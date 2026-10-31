@@ -1,7 +1,8 @@
 /** Pure engine. No I/O. See docs/case-model.md and docs/process-definition.md. */
 
 import type { Refusal } from "@ofrecord/schemas";
-import { addEvidenceDenied } from "./commands/data.ts";
+import { EVIDENCE_PER_CASE_MAX } from "@ofrecord/schemas/limits";
+import { addEvidenceDenied, evidenceFull } from "./commands/data.ts";
 
 export { conditionRequirementsOf } from "./commands/decide.ts";
 
@@ -199,15 +200,24 @@ export function fileTarget(
 
 /**
  * Why the Actor may not add a file toward a Requirement, by `add-evidence`'s own check, so the
- * service refuses before it reads the file; null when they may.
+ * service refuses before it reads the file; null when they may. Given the file's type, a new item
+ * on a Case already holding the most it may is refused too; one replacing another is taken.
  */
-export const addFileRefusal = (
+export function addFileRefusal(
   state: CaseState,
   requirementId: string,
   actor: Actor,
   now: Date,
-): Refusal | null =>
-  addEvidenceDenied({ state, analysis: analyze(state, now), actor }, requirementId);
+  file?: { type: string; asNew?: boolean },
+): Refusal | null {
+  const analysis = analyze(state, now);
+  const denied = addEvidenceDenied({ state, analysis, actor }, requirementId);
+  if (denied || !file || !evidenceFull({ state, analysis })) return denied;
+  const target = fileTarget(state, requirementId, file.type, actor, file.asNew);
+  // A target refused is the command's to say, with its own reason.
+  if ("code" in target || target.replaces) return null;
+  return refusals.evidenceFull(EVIDENCE_PER_CASE_MAX);
+}
 
 /** Where one Evidence item stands: why it is stale, if it is, and the item that superseded it. */
 interface EvidenceStanding {

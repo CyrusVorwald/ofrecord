@@ -7,6 +7,8 @@ import {
 } from "@ofrecord/schemas";
 import { answerAt, requestAt } from "@ofrecord/schemas/api-changes";
 import type { ApiVersion } from "@ofrecord/schemas/api-versions";
+import { nestedPast } from "@ofrecord/schemas/bounded";
+import { BODY_NESTING_MAX, BODY_TOO_DEEP } from "@ofrecord/schemas/limits";
 import { type Service, UNKNOWN_FIELD, unknownSummary } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { z } from "zod";
@@ -60,6 +62,10 @@ export async function bodyInput(c: Context): Promise<Record<string, unknown>> {
     parsed = undefined;
   }
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    // Counted before an older version's change module walks it, which may recurse (runtime R5-1);
+    // the registry counts again for the channels that do not come through here.
+    if (nestedPast(parsed, BODY_NESTING_MAX))
+      throw invalidRequest(BODY_TOO_DEEP, [{ path: [], message: BODY_TOO_DEEP }]);
     return parsed as Record<string, unknown>;
   }
   throw invalidRequest("Send the request body as a JSON object.");
