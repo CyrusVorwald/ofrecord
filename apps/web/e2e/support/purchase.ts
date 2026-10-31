@@ -33,6 +33,8 @@ export async function startPurchase(options: {
   item?: string;
   /** The amount in USD, 30000.00 unless named. */
   amount?: string;
+  /** The Category's option, none unless named. */
+  category?: "equipment" | "services" | "software";
 }): Promise<DrivenCase> {
   const { marker, projectSlug = "purchasing" } = options;
   const requester = api(options.requester);
@@ -52,6 +54,7 @@ export async function startPurchase(options: {
       // What is bought titles the case (OWN-4): the vendor's text, so a test finds it by that.
       item: options.item ?? options.vendor ?? `Northwind ${marker}`,
       vendor: options.vendor ?? `Northwind ${marker}`,
+      ...(options.category ? { category: { option_id: options.category } } : {}),
       reason: `E2E ${marker}`,
     },
   });
