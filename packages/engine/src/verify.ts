@@ -30,7 +30,7 @@ import {
 } from "./definition.ts";
 import { literalsOf } from "./evaluate/applicability.ts";
 import { isConditionPart } from "./evaluate/conditions.ts";
-import { findings } from "./findings.ts";
+import { conditionSubject, findings } from "./findings.ts";
 import { separated, sodPartners, staffing, staffingFindings } from "./staffing.ts";
 import type { References } from "./state.ts";
 import {
@@ -534,8 +534,7 @@ function fallbackFindings(
       (isJudgement(r.kind) && separated(r, n) ? [findings.fallbackMissing(r.name, r.id)] : [])
     );
   const out: Finding[] = [];
-  if (!separated(r, n))
-    out.push(findings.fallbackWithoutSeparation(r.name, r.id));
+  if (!separated(r, n)) out.push(findings.fallbackWithoutSeparation(r.name, r.id));
   if ("all" in r.satisfiedBy) out.push(findings.fallbackUnderAll(r.name, r.id));
   if (policyKey(to) === policyKey(r.assignment)) out.push(findings.fallbackToSame(r.name, r.id));
   return [...out, ...addedPolicyFindings(r, to, references, "fallback")];
@@ -582,7 +581,7 @@ const conditionOwner = (
   c: NonNullable<NormalizedOutcome["condition"]>,
 ) => ({
   id: r.id,
-  name: `The condition of ${o.name} on ${r.name}`,
+  name: conditionSubject(o.name, r.name),
   satisfiedBy: { any: true as const },
   assignment: c.owner,
   ...(c.deadlineDays ? { deadlineHours: c.deadlineDays * 24 } : {}),
@@ -820,7 +819,7 @@ function outlineFindings(d: ProcessDefinition, references: References): Finding[
       ...(o.sections.length === 0 ? [findings.outlineEmpty(o.name)] : []),
       ...repeated.map((s) => findings.outlineDuplicateHeading(o.name, s.heading)),
       ...(o.requirement && !ids.has(o.requirement)
-        ? [findings.unknownReference(`The outline ${o.name}`, o.requirement)]
+        ? [findings.outlineUnknownRequirement(o.name, o.requirement)]
         : []),
       ...(o.facts ?? [])
         .filter((slug) => !attributeOf(references, slug))
