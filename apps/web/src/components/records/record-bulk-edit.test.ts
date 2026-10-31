@@ -76,5 +76,17 @@ describe("what an Undo says of the records it could not put back (review S3)", (
       "2 of 3 put back. Survey drone: Sam Lee changed Urgent since. This would replace their change.",
     );
     expect(undoneLine(answer(3, 0, [], { any: false, count: 0 }), 3, (id) => id)).toBeUndefined();
+    const none = answer(
+      0,
+      0,
+      [
+        { record_id: "a", message: "Sam Lee changed Urgent since.", issues: [] },
+        { record_id: "b", message: "Avery Admin changed Urgent since.", issues: [] },
+      ],
+      { any: false, count: 0 },
+    );
+    expect(undoneLine(none, 2, (id) => (id === "a" ? "Survey drone" : "Desk"))).toBe(
+      "None of 2 put back. Survey drone: Sam Lee changed Urgent since. Desk: Avery Admin changed Urgent since.",
+    );
   });
 });

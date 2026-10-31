@@ -482,7 +482,10 @@ export const BulkEdit: Story = {
 };
 
 /** The bulk edit's mocks: its dry runs and changes kept, the Undo's answer as `undone` gives it. */
-const bulkApi = (undone?: (body: { records: { record_id: string }[] }) => unknown) => {
+const bulkApi = (
+  undone?: (body: { records: { record_id: string }[] }) => unknown,
+  undoneStatus = 200,
+) => {
   bulk.dry.length = 0;
   bulk.sent.length = 0;
   const changed = {
@@ -503,7 +506,7 @@ const bulkApi = (undone?: (body: { records: { record_id: string }[] }) => unknow
       (_request, body) => {
         bulk.sent.push(body);
         const undo = bulk.sent.length > 1 && undone;
-        return json(200, undo ? undone(body as never) : changed);
+        return undo ? json(undoneStatus, undone(body as never)) : json(200, changed);
       },
     ],
   ]);
@@ -592,6 +595,55 @@ export const BulkEditUndoLeft: Story = {
     await expect(
       await body.findByText(
         "1 of 2 put back. Sentinel vendor 2: Sam Lee changed Sentinel category since. This would replace their change.",
+      ),
+    ).toBeVisible();
+  },
+};
+
+/**
+ * An Undo none of whose records can go back says so, and names each with why, not one sentence
+ * for all (re-check R2-S2).
+ */
+export const BulkEditUndoLeavesAll: Story = {
+  name: "Bulk edit, Undo leaves all",
+  globals: wide,
+  args: { mayEdit: true },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
+  beforeEach: () =>
+    bulkApi(
+      () =>
+        failure(
+          "conflict",
+          "Sam Lee changed Sentinel category since. This would replace their change.",
+          {
+            records: [1, 2].map((n) => ({
+              record_id: recordRow(n).id,
+              message: `${n === 1 ? "Sam Lee" : "Ada Approver"} changed Sentinel category since. This would replace their change.`,
+              issues: [],
+            })),
+          },
+        ),
+      409,
+    ),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const layer = await editTwo(canvas, userEvent, "Sentinel category");
+    await userEvent.selectOptions(
+      await layer.findByRole("combobox", { name: /Sentinel category/ }),
+      "Sentinel services",
+    );
+    await userEvent.click(await layer.findByRole("button", { name: "Change 2 purchase requests" }));
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("button", { name: "Undo" }));
+    await expect(
+      await body.findByText(
+        "None of 2 put back. Sentinel vendor 1: Sam Lee changed Sentinel category since. This would replace their change. Sentinel vendor 2: Ada Approver changed Sentinel category since. This would replace their change.",
       ),
     ).toBeVisible();
   },
