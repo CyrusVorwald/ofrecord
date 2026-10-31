@@ -373,7 +373,11 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       extra: Record<string, unknown>,
       person?: Parameters<Harness["run"]>[1],
     ) => ((await ask(extra, person)).details.refusal as { code: string }).code;
-    expect(await refusedAs({ requirement_id: "nowhere" })).toBe("unknown-requirement");
+    const refusalOf = async (
+      extra: Record<string, unknown>,
+      person?: Parameters<Harness["run"]>[1],
+    ) => (await ask(extra, person)).details.refusal;
+    expect(await refusalOf({ requirement_id: "nowhere" })).toEqual(refusals.unknownRequirement());
     expect(await refusedAs({ outcome: "Nope" })).toBe("unknown-outcome");
     const system = h.caller("admin", {
       actor: { id: h.organization.systemActorId, kind: "system", displayName: "System" },
@@ -422,13 +426,15 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       requirement_id: "budget",
       reason: "Paid from petty cash.",
     });
-    expect(await refusedAs({ requirement_id: "budget" }, "reviewer")).toBe("requirement-removed");
+    expect(await refusalOf({ requirement_id: "budget" }, "reviewer")).toEqual(
+      refusals.removedRequirement("Budget review", h.clock.now()),
+    );
     await h.run("close-case", "admin", {
       project_id: projectId,
       case_id: c.id,
       reason: "Bought elsewhere.",
     });
-    expect(await refusedAs({})).toBe("case-ended");
+    expect(await refusalOf({})).toEqual(refusals.ended("closed", h.clock.now()));
     // Before its documents are in, Approval waits on them.
     const fresh = (await h.startPurchase({ amount: "30000", vendor: "Early vendor" })).case;
     const early = await failure(
