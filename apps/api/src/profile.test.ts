@@ -22,6 +22,27 @@ import {
 
 const env = { OFRECORD_DATA_DIR: "" };
 
+/**
+ * The rows of a per-shape table in docs/deployment-profiles.md, under the heading `title`: each the
+ * shape's key and its cells after the first.
+ */
+async function shapeTable(title: string): Promise<[string, ...string[]][]> {
+  const doc = await readFile(join(repoRoot, "docs/deployment-profiles.md"), "utf8");
+  const section = doc.split(`### ${title}\n`)[1]?.split(/\n##+ /)[0] ?? "";
+  const names: Record<string, string> = {
+    Dev: "dev",
+    SaaS: "saas",
+    "State and local": "state-local",
+    "Federal civilian": "federal-civilian",
+    IL5: "il5",
+  };
+  return section
+    .split("\n")
+    .filter((line) => /^\| [A-Z]/.test(line) && !line.startsWith("| Shape"))
+    .map((line) => line.replace(/^\| | \|$/g, "").split(" | "))
+    .map(([shape = "", ...cells]) => [names[shape] ?? shape, ...cells]);
+}
+
 /** A directory removed when the test ends. */
 async function tempDir(prefix: string) {
   const dir = await mkdtemp(join(tmpdir(), prefix));
@@ -1325,9 +1346,13 @@ describe("typed decisions per shape (A)", () => {
         organization_default: ticked(organization)[0] ?? "profile",
       },
     ]);
-    const checks = Object.entries(shapes).map(([shape, { mcp: _, model_text: _text, ...rest }]) => [
+    const checks = Object.entries(shapes).map(([shape, rule]) => [
       shape,
-      rest,
+      {
+        model_decisions: rule.model_decisions,
+        checks_ceiling: rule.checks_ceiling,
+        organization_default: rule.organization_default,
+      },
     ]);
     expect(Object.fromEntries(printed)).toEqual(Object.fromEntries(checks));
   });
@@ -1356,22 +1381,40 @@ describe("typed decisions per shape (A)", () => {
   });
 
   it("serves MCP by the table docs/deployment-profiles.md prints, off in every boundary shape", async () => {
-    const doc = await readFile(join(repoRoot, "docs/deployment-profiles.md"), "utf8");
-    const section = /### MCP per shape \(wave 5\)([\s\S]*?)\n##+ /.exec(doc)?.[1] ?? "";
-    const names: Record<string, string> = {
-      Dev: "dev",
-      SaaS: "saas",
-      "State and local": "state-local",
-      "Federal civilian": "federal-civilian",
-      IL5: "il5",
-    };
-    const printed = section
-      .split("\n")
-      .filter((line) => /^\| [A-Z]/.test(line) && !line.startsWith("| Shape"))
-      .map((line) => line.split(" | "))
-      .map(([shape = "", on]) => [names[shape.slice(2)], on === "on"]);
+    const printed = (await shapeTable("MCP per shape (wave 5)")).map(([shape, on]) => [
+      shape,
+      on === "on",
+    ]);
     const served = Object.entries(shapes).map(([shape, { mcp }]) => [shape, mcp]);
     expect(Object.fromEntries(printed)).toEqual(Object.fromEntries(served));
+  });
+
+  it("offers sign-up by the table docs/deployment-profiles.md prints (C-2)", async () => {
+    const printed = (await shapeTable("Self-serve sign-up per shape (wave 7)")).map(
+      ([shape, offered = ""]) => [shape, offered.startsWith("offered")],
+    );
+    const offered = Object.entries(shapes).map(([shape, rule]) => [shape, rule.sign_up]);
+    expect(Object.fromEntries(printed)).toEqual(Object.fromEntries(offered));
+  });
+
+  it("sends webhooks by the table docs/deployment-profiles.md prints (C-2)", async () => {
+    const printed = (await shapeTable("Webhooks per shape (wave 5)")).map(
+      ([shape, destinations = "", scheme = "", addresses = ""]) => [
+        shape,
+        {
+          listed: destinations.includes("allowed_services.webhooks"),
+          http: scheme.startsWith("http or"),
+          private_addresses: addresses.startsWith("allowed"),
+        },
+      ],
+    );
+    const kinds = {
+      local: { listed: false, http: true, private_addresses: true },
+      public: { listed: false, http: false, private_addresses: false },
+      listed: { listed: true, http: false, private_addresses: true },
+    };
+    const sent = Object.entries(shapes).map(([shape, rule]) => [shape, kinds[rule.webhooks]]);
+    expect(Object.fromEntries(printed)).toEqual(Object.fromEntries(sent));
   });
   it("selects transcription by shape, and only at the host it lists (wave 6, ADR 0009, section 4)", async () => {
     const google = {
