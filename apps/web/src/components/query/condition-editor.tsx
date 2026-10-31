@@ -12,6 +12,7 @@ import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import {
   type FormEvent,
@@ -80,10 +81,29 @@ export function ConditionEditor({
   autoFocus?: boolean;
 }) {
   const ops = operatorsOf(field);
-  const [op, setOp] = useState<QueryOperator>(initial?.op ?? (ops[0] as QueryOperator));
-  const [value, setValue] = useState<unknown>(
-    initial?.value ?? (field.kind === "yes_no" ? true : undefined),
-  );
+  // The operator and the value, held by TanStack Form as every form of more than one field is
+  // (final review I15); the shape is checked on Apply, in the server's sentence.
+  const editor = useForm({
+    defaultValues: {
+      op: initial?.op ?? (ops[0] as QueryOperator),
+      value: (initial?.value ?? (field.kind === "yes_no" ? true : undefined)) as unknown,
+    },
+    onSubmit: ({ value: { op, value } }) => {
+      const condition: QueryCondition = {
+        field: field.key,
+        op,
+        ...(valuelessOperators.includes(op) ? {} : { value: value as QueryCondition["value"] }),
+      };
+      const refusal = filterRefusal(condition, {
+        subject: "cases",
+        fieldOf: () => field,
+        asOf: false,
+      });
+      if (refusal) setProblem(refusal.message);
+      else onApply(condition);
+    },
+  });
+  const { op, value } = useStore(editor.store, (state) => state.values);
   const [problem, setProblem] = useState<string>();
   const id = useId();
   const own = useRef<HTMLFormElement>(null);
@@ -94,18 +114,7 @@ export function ConditionEditor({
   useEffect(() => focusOnMount(), []);
   const apply = (event: FormEvent) => {
     event.preventDefault();
-    const condition: QueryCondition = {
-      field: field.key,
-      op,
-      ...(valuelessOperators.includes(op) ? {} : { value: value as QueryCondition["value"] }),
-    };
-    const refusal = filterRefusal(condition, {
-      subject: "cases",
-      fieldOf: () => field,
-      asOf: false,
-    });
-    if (refusal) setProblem(refusal.message);
-    else onApply(condition);
+    void editor.handleSubmit();
   };
   return (
     <form
@@ -119,7 +128,7 @@ export function ConditionEditor({
         field={field}
         op={op}
         onChange={(next) => {
-          setOp(next);
+          editor.setFieldValue("op", next);
           setProblem(undefined);
         }}
       />
@@ -129,7 +138,7 @@ export function ConditionEditor({
           field={field}
           op={op}
           value={value}
-          onChange={setValue}
+          onChange={(next) => editor.setFieldValue("value", next)}
           counts={counts}
         />
       )}
