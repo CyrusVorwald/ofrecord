@@ -353,9 +353,11 @@ describe.skipIf(!hasDatabase())("context items", () => {
     expect(evidence?.cite?.target_kind).toBe("evidence");
     // The purchase's uploaded quote is Evidence too, but not connected from an app.
     expect(items.filter((i) => i.origin === "evidence")).toHaveLength(1);
-    await expect(
-      h.run("unlink-context", "requester", { ...at(), context_item_id: meeting.id }),
-    ).rejects.toSatisfy(refusedWith("context-not-linked-here"));
+    // A meeting is not context linked to the case, so it is neither unlinked nor confirmed.
+    for (const op of ["unlink-context", "confirm-context"])
+      await expect(
+        h.run(op, "requester", { ...at(), context_item_id: meeting.id }),
+      ).rejects.toSatisfy(refusedWith("context-not-linked-here"));
   });
 
   it("finds cases by what is connected, and by the party it came from", async () => {
