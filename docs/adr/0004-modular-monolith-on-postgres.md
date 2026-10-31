@@ -12,7 +12,7 @@ OfRecord is a modular monolith: one application whose modules are separated by p
 
 ### 2. One API image, and a worker image for PDF rendering
 
-The product ships as one API image. Its one process serves the API, the event stream, the emailed pages, and the built web app, and runs the jobs worker ([client architecture](../client-architecture.md), Server). PDF rendering is packaged in a separate worker image; until that packaging (Phase 4), the jobs worker in the API process renders it.
+The product ships as one API image, which runs one kind of process. That process serves the API, the event stream, the emailed pages, and the built web app, and runs the jobs worker ([client architecture](../client-architecture.md), Server). PDF rendering is packaged in a separate worker image; until that packaging (Phase 4), the jobs worker in the API process renders it.
 
 The API image is FIPS-capable and distroless. The PDF worker image is the exception: it is not distroless. [Deployment profiles](../deployment-profiles.md), Ports and adapters, gives its base and why the FIPS posture rests on the API image and the database driver, not on it. FIPS-validated cryptography as part of the High baseline is [ADR 0005](0005-agency-boundary-delivery.md)'s.
 
@@ -43,11 +43,24 @@ One registry serves every surface: the web app, REST and MCP clients, and every 
 
 When a non-person makes a write a person could make, it goes through the same operation a person uses, with no private write path. [ADR 0010](0010-public-registries.md), section 3, applies this to the System's registry job, and [ADR 0013](0013-assistant-and-outside-clients-draft-what-is-sensitive.md), section 2, says as whom each caller is recorded and what it may do by itself. The rule does not put every System write in the registry: the emailed pages' resend and the send job are System writes outside it ([DECISIONS.md](../../DECISIONS.md), the entry on them), and so are notices, re-evaluations, and projection repairs.
 
+### 7. Several processes
+
+A deployment runs that process more than once: Cloud Run and a GKE rolling update start the new revision beside the old on every deploy, and an agency boundary expects more than one replica for redundancy. So state a process keeps in memory must stay correct with several (runtime audit R1-8). Each mechanism is made safe on its own, with its state in Postgres, not by electing one process to hold it:
+
+- a rate limit counts in a table, one upsert per key and window, purged by maintenance, as sign-up already counts;
+- a capture token is a hashed row used once before it expires, each Meeting's socket is routed to one process, and a socket that lands elsewhere resumes from the stored watermark;
+- the assistant's Stop is written to the database and announced with NOTIFY, which the process running the turn hears; a reattach on another process falls back to the stored conversation, and each person's running turns are counted from stored ones;
+- the jobs worker needs no leader: a claim skips locked rows and holds a lease, and maintenance takes a try-lock.
+
+Until those land, a deployment runs one API process, and the overlap during a deploy is a known gap; [deployment profiles](../deployment-profiles.md), Processes, names every mechanism it affects. No start-up lock makes a second process wait: it would fail every new revision's health check.
+
 ## Alternatives considered
 
 - **Microservices**, rejected: N services times M boundaries multiplies the authorization and operations surface, for scale that does not need independent scaling.
 - **Dedicated infrastructure per concern (Redis, Elasticsearch, a vector database)**, rejected: each is another line on the allowed-service list and another credential an agency team must operate.
 - **Go or Rust**, rejected: either breaks the single-schema pipeline, for performance the scale does not require.
+- **One process enforced by a start-up lock**, rejected: a deploy always overlaps old and new, so a waiting process fails its health check, and the overlap is still not removed.
+- **One elected leader holding the in-memory state**, rejected: a request lands on any process, so the others would still need to reach the leader's state, which is what a table already gives.
 - **Serverless functions**, rejected: cold starts and connection pooling against Postgres, and a worse story for self-contained boundary installs. Cloud Run is allowed compute: it runs the long-lived API image, not functions ([deployment profiles](../deployment-profiles.md), Allowed services).
 
 ## Consequences
