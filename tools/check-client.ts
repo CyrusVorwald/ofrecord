@@ -106,7 +106,7 @@ const KiB = 1024;
  * 2026-10-30, records-lists part 5 (the object routes written as literals the splitter splits, G-2,
  * against the records list's selection and bulk edit, update-records and search-records in the
  * operations table, and the combobox's phone sheet): about -8 KiB, the branch rebased on main
- * cb1d645a5 measured 675 KiB rounded up, so 675.
+ * cb1d645a5, and again after the rebase onto 528eceaea, measured 675 KiB rounded up, so 675.
  */
 export const budget = {
   goal: 365 * KiB,
