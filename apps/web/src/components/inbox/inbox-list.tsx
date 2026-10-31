@@ -252,6 +252,7 @@ function InboxRowLines({
         <RowTitle>
           <UnreadDot unread={row.unread} label="Unread" read="Read" />
           <span
+            data-row-title
             className={cn(
               "flex min-w-0 flex-1 items-baseline gap-1.5 font-medium transition-colors duration-150 motion-reduce:transition-none",
               read && "text-muted-foreground",

@@ -7,6 +7,7 @@ import { keys } from "@/lib/keys";
 import { commentList, exportRow } from "@/lib/tables";
 import { workCount } from "@/lib/work-count";
 import { json } from "@/testing/fixtures";
+import { expectRows } from "@/testing/rows";
 import {
   assignmentRow,
   CASE_ID,
@@ -179,6 +180,26 @@ export const Loaded: Story = {
       "href",
       "/work",
     );
+  },
+};
+
+/**
+ * The row standard for a two-line row (VS-1a): 56 px from 768 px, a snoozed one a line more, the
+ * title 13 px at 500, read or unread, as Linear's Inbox rows are two lines; on a phone 16 px.
+ */
+export const RowStandardWide: Story = {
+  name: "Row standard, wide",
+  play: async ({ canvas }) => {
+    await expectRows(links(canvas), { lines: "two" });
+  },
+};
+
+/** On a phone each row is at least 44 px and its title 16 px (VS-2). */
+export const RowStandardPhone: Story = {
+  name: "Row standard, phone",
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    await expectRows(links(canvas), { lines: "two" });
   },
 };
 

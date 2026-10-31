@@ -24,8 +24,8 @@ export const rowLink =
 /**
  * A row as `ListRow` draws it, over shadcn's `Item`, whose border and hover it replaces here rather
  * than in `item.tsx`, as `layout` lays it out. `inset`, as Linear's Inbox and My issues rows: two
- * lines, 10 px above and below, the title's line at 13 px and the line that says why at 12 px, 56 px
- * in all, so 44 px and more on a phone too, tinted with an 8 px radius under the pointer and on the
+ * lines, 12 px above and below, the title's line at 13 px (16 px on a phone) and the line that says why
+ * at 12 px, touching, 56 px in all (VS-1a), so 44 px and more on a phone too, tinted with an 8 px radius under the pointer and on the
  * keys' row (`data-active`), and no control at rest or under the pointer. `plain`, the settings'
  * and the other short lists: Item's own padding, tinted muted the same way. `run`: where a selected
  * row stands in its run, so the run reads as one block, rounded only at its ends.
@@ -36,7 +36,9 @@ const listRowVariants = cva(
     variants: {
       layout: {
         inset: cn(
-          "flex-nowrap gap-2 px-3 py-2.5 select-none",
+          // 12 px above and below two 16 px lines that touch, 56 px, and a third line 16 px more,
+          // as the row standard's whole lines (VS-1a).
+          "flex-nowrap gap-2 px-3 py-3 select-none",
           // The pointer's row half the tint of the keys' row, as Linear's, so the row Enter opens
           // never looks like the one under the pointer.
           "rounded-lg [a]:hover:bg-accent/50 data-active:bg-accent data-active:hover:bg-accent",
@@ -92,7 +94,8 @@ export function ListRow({
 export function RowTitle({ className, ...props }: ComponentProps<typeof ItemTitle>) {
   return (
     <ItemTitle
-      className={cn("w-full min-w-0 leading-4 font-normal *:text-row", className)}
+      // 16 px on a phone, as every row there is (VS-2), 13 px from 768 px.
+      className={cn("w-full min-w-0 leading-4 font-normal *:text-base md:*:text-row", className)}
       {...props}
     />
   );
@@ -105,14 +108,14 @@ export function RowReason({ className, ...props }: ComponentProps<typeof ItemDes
 
 /** A row's lines, the room left beside its media and its actions. */
 export function RowContent({ className, ...props }: ComponentProps<typeof ItemContent>) {
-  return <ItemContent className={cn("min-w-0", className)} {...props} />;
+  return <ItemContent className={cn("min-w-0 gap-0", className)} {...props} />;
 }
 
 /** What ends each of a two-line row's lines, one over the other: a mark, an age, a deadline. */
 export function RowEnds({ className, ...props }: ComponentProps<typeof ItemActions>) {
   return (
     <ItemActions
-      className={cn("shrink-0 flex-col items-end gap-1 self-stretch text-xs", className)}
+      className={cn("shrink-0 flex-col items-end gap-0 self-stretch text-xs", className)}
       {...props}
     />
   );
