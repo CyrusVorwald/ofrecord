@@ -55,15 +55,7 @@ export function TypePicker({
         items={options}
         value={chosen}
         autoHighlight
-        onValueChange={(
-          next: TypeOption | null,
-          details: { reason: string; allowPropagation: () => void },
-        ) => {
-          // A type is always chosen: Escape on the closed field clears nothing and closes the
-          // layer around it, as on every other field, never left with the dialog still open.
-          if (details.reason === "escape-key") details.allowPropagation();
-          if (next) onChange(next.value);
-        }}
+        onValueChange={(next: TypeOption | null) => next && onChange(next.value)}
         itemToStringLabel={(o: TypeOption) => o.label}
         isItemEqualToValue={(a: TypeOption, b: TypeOption) => a.value === b.value}
         filter={(o: TypeOption, query: string) => query === chosen?.label || matches(o, query)}
@@ -72,6 +64,15 @@ export function TypePicker({
           id={id}
           // The field opens the list on a press; a second, unnamed control beside it would not help.
           showTrigger={false}
+          // Base UI clears the field on Escape while its list is closed, and keeps the key; a type
+          // is always chosen, so here Escape only closes, and the dialog around it hears it.
+          onKeyDown={(event) => {
+            if (
+              event.key === "Escape" &&
+              event.currentTarget.getAttribute("aria-expanded") !== "true"
+            )
+              event.preventBaseUIHandler();
+          }}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${id}-error` : undefined}
           className="w-full max-md:h-11"
