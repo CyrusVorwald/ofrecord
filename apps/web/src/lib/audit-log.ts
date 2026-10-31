@@ -106,9 +106,7 @@ export function auditFilter(s: AuditSearch, now = new Date()) {
   };
 }
 
-/** Who acted, as a row says it: a person or App by name, the System as OfRecord. */
-export const whoActed = (actorId: string | null, nameOf: (id: string) => string | null) =>
-  actorId === null ? "OfRecord" : (nameOf(actorId) ?? "Someone");
+export { whoActed } from "./tables";
 
 /** How an act reached OfRecord, in words: the channel as the glossary says it. */
 export function channelText(channel: string): string {

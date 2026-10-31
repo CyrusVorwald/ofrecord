@@ -217,7 +217,21 @@ export const threadResolutionList = (subject: CommentSubject, standing: string, 
   const params = { ...subject, ...(asOf ? { as_of: asOf } : {}), limit: 200 } as const;
   return queryOptions({
     queryKey: keys.list("comment-resolutions", { ...params, standing }, "all"),
-    queryFn: ({ signal }) => apiFetch("list-thread-resolutions", params, { signal }),
+    // Every page, oldest first, so the History never loses the newest past the first 200.
+    queryFn: async ({ signal }) => {
+      const items: Output<"list-thread-resolutions">["items"] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await apiFetch(
+          "list-thread-resolutions",
+          { ...params, ...(cursor ? { cursor } : {}) },
+          { signal },
+        );
+        items.push(...page.items);
+        cursor = page.next_cursor ?? undefined;
+      } while (cursor);
+      return { items, next_cursor: null };
+    },
   });
 };
 /** Who can read a case, by name, whom a comment on it may mention; under the case. */
@@ -336,6 +350,10 @@ export function useActorNames(): (id: string) => string | null {
   const { data } = useSuspenseQuery({ ...actorDirectory, select: namesById });
   return (id) => data.get(id) ?? null;
 }
+
+/** Who acted, as a row says it: a person or App by name, the System as OfRecord. */
+export const whoActed = (actorId: string | null, nameOf: (id: string) => string | null) =>
+  actorId === null ? "OfRecord" : (nameOf(actorId) ?? "Someone");
 
 /** As `useActorNames`, without waiting: null for every id until the directory is read, as the shell needs. */
 export function useActorNamesLater(enabled = true): (id: string) => string | null {
