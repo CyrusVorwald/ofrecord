@@ -456,13 +456,17 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
   });
 
   describe("the disposal job", () => {
-    // Only the disposal job: a month on, the hourly summary chain is 744 slots behind, none its subject.
+    // Only this Organization's disposal job: a month on, the hourly summary chain is 744 slots
+    // behind, none of it these tests' subject. Each test here leaves that chain further behind, so a
+    // later test in this file that calls `h.drain()` first sets the clock back or drains its own kinds.
     const disposer = () =>
       createWorker({
         ...h.deps,
         id: "disposer",
         kinds: { [disposeMaterial.name]: disposeMaterial },
+        organizations: [h.organization.organizationId],
       });
+
     it("removes an unadded transcript 30 days after its meeting, recording ids and hashes, and nothing held", async () => {
       const free = await meeting("Kickoff");
       const held = await meeting("Site visit");
