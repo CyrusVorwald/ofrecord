@@ -2,20 +2,15 @@ import {
   asks,
   byCodeUnit,
   checkedFor,
-  codeHoldWords,
   dueShort,
   dueText,
   evaluate,
   evidenceStanding,
   explanationWithDue,
   type HistoryNameFields,
-  joinNames,
   participantLabel,
-  pendingOf,
   permissions,
   refusals,
-  waitingOnPhrase,
-  waitingOnShort,
 } from "@ofrecord/engine";
 import {
   type assignmentDueGroups,
@@ -90,7 +85,7 @@ import { withHistorySentences } from "./history-names.ts";
 import { columnValues } from "./list-columns.ts";
 import { caseListDisplay } from "./list-display.ts";
 import { loadCase, loadCases, readWithoutCode } from "./load-state.ts";
-import { causeActorIds, causeSentence, type StoredCause } from "./no-one.ts";
+import { causeActorIds, type StoredCause } from "./no-one.ts";
 import {
   assignmentColumns,
   assignmentOpenedAt,
