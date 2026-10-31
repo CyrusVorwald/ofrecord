@@ -315,6 +315,6 @@ export function DeadlinesLine({
       </div>
     );
   };
-  // Two lines' room on a phone, where the sentence and Move them wrap; one from 768 px.
-  return <div className="min-h-9 text-sm max-md:min-h-20">{line()}</div>;
+  // On a phone the sentence's two lines and Move them under them; one line from 768 px.
+  return <div className="min-h-9 text-sm max-md:min-h-24">{line()}</div>;
 }
