@@ -1,6 +1,6 @@
+import { confirmationText } from "@ofrecord/engine";
 import { assistantOf, type DraftReason } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { confirmationText } from "../cases/confirmation.ts";
 import type { Operation } from "../registry/definition.ts";
 import { one, type Tx } from "../session/index.ts";
 

@@ -9,6 +9,7 @@ import {
   caseLabel,
   commandAuthority,
   conditionRequirementsOf,
+  confirmationText,
   consequence,
   decisionEvidenceIds,
   difference,
@@ -97,7 +98,6 @@ import { serialize } from "../serialize.ts";
 import { one, rows } from "../session/index.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
-import { confirmationText } from "./confirmation.ts";
 import { caseDetail } from "./detail.ts";
 import { resolveEligibility } from "./eligibility.ts";
 import { changesSince } from "./history-names.ts";

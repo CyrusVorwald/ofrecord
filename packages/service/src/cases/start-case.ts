@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
   canonical,
+  confirmationText,
   consequence,
   startCase as engineStart,
   historyCommand,
@@ -58,7 +59,6 @@ import { checkCallback, createCallback } from "../webhooks/callbacks.ts";
 import { actorFor } from "./actor.ts";
 import { bindThenDecide } from "./bind-files.ts";
 import { refusedWithAudit } from "./command.ts";
-import { confirmationText } from "./confirmation.ts";
 import { caseDetail } from "./detail.ts";
 import { engineContext, loadCase } from "./load-state.ts";
 import { persistResult } from "./persist.ts";
