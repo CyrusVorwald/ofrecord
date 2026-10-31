@@ -262,6 +262,7 @@ function useMenu({
   const actions: MenuAction[] = [
     {
       label: "Copy link",
+      inGesture: true,
       run: async () => {
         await keepThen("copied");
         const url = new URL(window.location.href);

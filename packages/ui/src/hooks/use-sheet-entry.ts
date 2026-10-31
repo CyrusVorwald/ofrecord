@@ -35,16 +35,30 @@ export function useSheetEntry(on: boolean, close: () => void) {
     };
     window.addEventListener("popstate", onPop);
     return () => {
+      held.current = null;
       window.removeEventListener("popstate", onPop);
       if (window.history.state?.[LAYER] === id && window.location.href === pushedOn)
         window.history.back();
     };
   }, [on, id]);
-  /** On the sheet: holds an item's press until the sheet's entry is popped. */
+  /**
+   * On the sheet: holds an item's press until the sheet's entry is popped. A second press while
+   * one is held is dropped, so the entry is stepped back once (re-check R2-4). An item marked
+   * `data-in-gesture` (Copy link: iOS lets the clipboard be written only inside the tap) acts at
+   * once, and the menu's close pops the entry as Escape does (R2-5); every other item is held,
+   * since one that goes somewhere by its handler cannot be told from one that writes, and holding
+   * a write costs only the pop.
+   */
   const onClickCapture = (event: React.MouseEvent<HTMLElement>) => {
-    if (!on || replaying.current || window.history.state?.[LAYER] !== id) return;
+    if (!on || replaying.current) return;
     const item = (event.target as HTMLElement).closest<HTMLElement>("[role=menuitem]");
     if (!item || item.hasAttribute("aria-haspopup") || item.hasAttribute("data-disabled")) return;
+    if (held.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (item.hasAttribute("data-in-gesture") || window.history.state?.[LAYER] !== id) return;
     event.preventDefault();
     event.stopPropagation();
     held.current = item;

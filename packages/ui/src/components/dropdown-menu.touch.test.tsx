@@ -119,4 +119,40 @@ describe("a menu on a phone", () => {
     await expect.poll(() => document.querySelectorAll("[role=menu]").length).toBe(1);
     await expect.poll(() => getComputedStyle(menu).visibility).toBe("visible");
   });
+
+  it("steps back once for two presses in one tick, and acts at once on an item marked to act in the press", async () => {
+    const acted: string[] = [];
+    let inPress = false;
+    await render(
+      <DropdownMenu>
+        <DropdownMenuTrigger>More</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onClick={() => acted.push("Open")}>Open</DropdownMenuItem>
+          <DropdownMenuItem data-in-gesture="" onClick={() => acted.push(`Copy ${inPress}`)}>
+            Copy link
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    const trigger = document.querySelector("button") as HTMLButtonElement;
+    window.history.pushState({ page: "before" }, "");
+    window.history.pushState({ page: "here" }, "");
+    trigger.click();
+    let menu = await opened();
+    await expect.poll(() => window.history.state?.ofrecordLayer).toBeTruthy();
+    const open = menu.querySelectorAll<HTMLElement>("[role=menuitem]")[0] as HTMLElement;
+    open.click();
+    open.click();
+    await expect.poll(() => acted).toEqual(["Open"]);
+    // One step back: the page's own entry, not the one before it.
+    await expect.poll(() => window.history.state?.page).toBe("here");
+    trigger.click();
+    menu = await opened();
+    inPress = true;
+    (menu.querySelectorAll<HTMLElement>("[role=menuitem]")[1] as HTMLElement).click();
+    inPress = false;
+    expect(acted).toEqual(["Open", "Copy true"]);
+    await expect.poll(() => document.querySelector("[role=menu]")).toBeNull();
+    await expect.poll(() => window.history.state?.page).toBe("here");
+  });
 });
