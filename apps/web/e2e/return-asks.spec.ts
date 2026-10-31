@@ -129,11 +129,14 @@ test("the requester answers a field's ask by changing the record's value in plac
   test.setTimeout(90_000);
   await returnedAsking(atApproval, "vendor");
   const { requester, requesting, mine } = await asRequester(browser, person, atApproval.caseId);
-  const ask = mine.getByText("Still to do: Change Vendor.");
+  // Found while a phone's sheet makes the page behind inert.
+  const ask = mine
+    .getByRole("listitem", { includeHidden: true })
+    .filter({ hasText: "Still to do: Change Vendor." });
   await expect(ask).toBeVisible();
   // The field opens in a popover on its button, needing the value drawn nowhere else, so the ask
   // and the button stay where they were (final review S9, B1).
-  const change = mine.getByRole("button", { name: "Change Vendor" });
+  const change = mine.getByRole("button", { name: "Change Vendor", includeHidden: true });
   const [askWas, changeWas] = [await boxOf(ask), await boxOf(change)];
   await change.click();
   const layer = mine.getByRole("dialog", { name: "Still to do: Change Vendor." });
