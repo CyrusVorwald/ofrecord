@@ -34,9 +34,15 @@ describe("a required field left empty", () => {
       },
     ],
   };
+  // The shared value checks word each issue, and their own tests pin the words: here, where each
+  // lands.
   const issues = (values: Record<string, unknown>) =>
-    checkFormValues(schema, values, "values").issues.map((i) => i.message);
-  const required = ["Amount is required.", "Vendor is required.", "Areas is required."];
+    checkFormValues(schema, values, "values").issues.map((i) => i.path);
+  const required = [
+    ["values", "amount"],
+    ["values", "vendor"],
+    ["values", "areas"],
+  ];
 
   it("is required, whether missing, blank, or an amount without one", () => {
     expect(issues({})).toEqual(required);
@@ -46,22 +52,21 @@ describe("a required field left empty", () => {
       ).toEqual(required);
       expect(
         issues({ amount: { amount: blank }, vendor: "V", areas: [{ option_id: "a" }] }),
-      ).toEqual(["Amount is required."]);
+      ).toEqual([["values", "amount"]]);
     }
     expect(
       issues({ amount: { currency: "USD" }, vendor: "V", areas: [{ option_id: "a" }] }),
-    ).toEqual(["Amount is required."]);
+    ).toEqual([["values", "amount"]]);
   });
 
   it("names a field the form lacks, and a list field given one value", () => {
     const filled = { amount: { amount: "1", currency: "USD" }, vendor: "V" };
-    expect(
-      checkFormValues(schema, { ...filled, areas: [{ option_id: "a" }], extra: 1 }, "values")
-        .issues,
-    ).toEqual([{ path: ["values", "extra"], message: "The form has no field named extra." }]);
-    expect(checkFormValues(schema, { ...filled, areas: "a" }, "values").issues).toEqual([
-      { path: ["values", "areas"], message: "Areas takes a list of options." },
+    const paths = (values: Record<string, unknown>) =>
+      checkFormValues(schema, values, "values").issues.map((i) => i.path);
+    expect(paths({ ...filled, areas: [{ option_id: "a" }], extra: 1 })).toEqual([
+      ["values", "extra"],
     ]);
+    expect(paths({ ...filled, areas: "a" })).toEqual([["values", "areas"]]);
   });
 });
 
@@ -145,16 +150,25 @@ describe.skipIf(!hasDatabase())("form operations", () => {
       form_version_id: got.form.current_version_id,
     });
 
+    const unfilledValues = { when: "tomorrow", amount: { amount: "1", currency: "USD" } };
     const unfilled = h.run("submit-form", "requester", {
       form_id: created.form.id,
       project_id: h.organization.projectId,
-      values: { when: "tomorrow", amount: { amount: "1", currency: "USD" } },
+      values: unfilledValues,
     });
     await expect(unfilled).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
-    await expect(unfilled).rejects.toHaveProperty("details.issues", [
-      { path: ["values", "reason"], message: "Reason is required." },
-      { path: ["values", "when"], message: "When must be a date." },
-    ]);
+    await expect(unfilled).rejects.toMatchObject({
+      details: { issues: [{ path: ["values", "reason"] }, { path: ["values", "when"] }] },
+    });
+    // In the shared value checks' own words, which their own tests pin.
+    const current = FormSchema.parse({
+      ...schema,
+      fields: [...schema.fields, { slug: "notes", label: "Notes", type: "text" }],
+    });
+    await expect(unfilled).rejects.toHaveProperty(
+      "details.issues",
+      checkFormValues(current, unfilledValues, "values").issues,
+    );
     await expect(
       h.run("create-form", "requester", { name: "Org form", slug: "org-form" }),
     ).rejects.toSatisfy(isNotPermitted);

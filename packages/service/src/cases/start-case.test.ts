@@ -1,6 +1,10 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { FormSchema } from "@ofrecord/schemas";
-import { checkFormValues } from "@ofrecord/schemas/value-checks";
+import {
+  attributeProblem,
+  type CheckedAttribute,
+  checkFormValues,
+} from "@ofrecord/schemas/value-checks";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { one } from "../session/index.ts";
@@ -41,6 +45,24 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
   const owner = (values: Record<string, unknown>) =>
     checkFormValues({ fields: intakeFields }, values, "intake_values").issues;
   const ownerSays = (values: Record<string, unknown>) => owner(values)[0]?.message;
+  /** What the shared value checks say of one record value, for a literal attribute. */
+  const attributeSays = (
+    slug: string,
+    value: unknown,
+    attribute?: Partial<CheckedAttribute> & Pick<CheckedAttribute, "name" | "type">,
+  ) =>
+    attributeProblem(
+      attribute && {
+        slug,
+        config: {},
+        is_required: false,
+        is_multi_value: false,
+        archived_at: null,
+        ...attribute,
+      },
+      slug,
+      value,
+    );
 
   const start = (intake_values: Record<string, unknown>) =>
     h.run<Started>("start-case", "requester", {
@@ -155,8 +177,13 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
       const fed = await failure(
         start({ item: "V", amount: { amount: "10", currency: "USD" }, reason: "R" }),
       );
+      const vendorRequired = attributeSays("vendor", undefined, {
+        name: "Vendor",
+        type: "text",
+        is_required: true,
+      });
       expect(fed.details.issues).toEqual([
-        { path: ["intake_values", "vendor"], message: "Vendor is required." },
+        { path: ["intake_values", "vendor"], message: vendorRequired },
       ]);
       // No field feeds Vendor: the problem is at the record's value.
       await save({ schemaVersion: 1, fields: fields.filter((f) => f.slug !== "vendor") });
@@ -164,7 +191,7 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
         start({ item: "V", amount: { amount: "10", currency: "USD" }, reason: "R" }),
       );
       expect(unfed.details.issues).toEqual([
-        { path: ["values", "vendor"], message: "Vendor is required." },
+        { path: ["values", "vendor"], message: vendorRequired },
       ]);
     } finally {
       await save({ schemaVersion: 1, fields });
@@ -207,7 +234,14 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
       }),
     );
     expect(error.details.issues).toEqual([
-      { path: ["values", "finish"], message: "Finish is archived." },
+      {
+        path: ["values", "finish"],
+        message: attributeSays("finish", "matte", {
+          name: "Finish",
+          type: "text",
+          archived_at: "2026-01-01T00:00:00Z",
+        }),
+      },
     ]);
   });
 
@@ -226,8 +260,15 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
       });
     const bad = await failure(run({ amount: { amount: "-1", currency: "USD" }, colour: "red" }));
     expect(bad.details.issues).toEqual([
-      { path: ["values", "amount"], message: "Amount cannot be negative." },
-      { path: ["values", "colour"], message: "There is no attribute named colour." },
+      {
+        path: ["values", "amount"],
+        message: attributeSays(
+          "amount",
+          { amount: "-1", currency: "USD" },
+          { name: "Amount", type: "currency" },
+        ),
+      },
+      { path: ["values", "colour"], message: attributeSays("colour", "red") },
     ]);
     const started = await run({ vendor: null });
     const record = await h.run<{ items: { values: Record<string, unknown> }[] }>(
