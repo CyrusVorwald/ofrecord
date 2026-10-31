@@ -3,6 +3,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { type LinkOptions, useNavigate } from "@tanstack/react-router";
 import { useId } from "react";
 import { TextField } from "@/components/fields";
+import { rowStandard } from "@/components/list-rows";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import {
@@ -25,7 +26,9 @@ import {
 /** A definition's name, then what the authoring index says of it (AU-5). */
 const named = (d: { name: string }, summary?: DefinitionSummary) => (
   <>
-    <span className="min-w-0 font-medium break-words">{d.name}</span>
+    <span data-row-title className={`min-w-0 break-words ${rowStandard.title}`}>
+      {d.name}
+    </span>
     <SummaryLine summary={summary} />
   </>
 );
