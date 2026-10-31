@@ -450,15 +450,8 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
     const other = await h.run<{ id: string }>("create-project", "admin", { name: "Archived" });
     const enabled = await h.enable("single-audit-follow-up", other.id);
     await h.enable("subaward-monitoring", other.id);
-    const process = await h.run<{
-      current_version: { id: string; definition: ProcessDefinition };
-    }>("get-process", "admin", { project_id: other.id, process_id: enabled.process.id });
-    const { definition } = process.current_version;
-    await h.run("save-process-version", "admin", {
-      project_id: other.id,
-      process_id: enabled.process.id,
-      base_version_id: process.current_version.id,
-      definition: {
+    await h.reviseProcess(
+      (definition) => ({
         ...definition,
         forms: [
           {
@@ -475,8 +468,9 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
             ],
           },
         ],
-      },
-    });
+      }),
+      { projectId: other.id, processId: enabled.process.id },
+    );
     await fails(
       watch({ process_id: enabled.process.id, starts_cases: true }, other.id),
       "intake-check-required",
@@ -846,24 +840,18 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
       const id = await subrecipient("Ferncliff Housing Alliance", "DEMO0000FH03");
       await subaward(id, "2026-01-01", "2027-12-31", "93.568");
       answers.DEMO0000FH03 = [filing("2026-06-30")];
-      const process = await h.run<{
-        current_version: { id: string; definition: ProcessDefinition };
-      }>("get-process", "admin", { project_id: yearsAt, process_id: yearProcess });
-      const { definition } = process.current_version;
       const check = {
         id: "year-named",
         name: "Year named",
         question: "Does the answer name a fiscal year?",
-        answer: { type: "yes_no" },
+        answer: { type: "yes_no" as const },
         reads: [{ field: "fiscal_year_end" }],
-        setting: "require",
+        setting: "require" as const,
       };
-      await h.run("save-process-version", "admin", {
-        project_id: yearsAt,
-        process_id: yearProcess,
-        base_version_id: process.current_version.id,
-        definition: { ...definition, forms: [{ form: definition.intake, checks: [check] }] },
-      });
+      await h.reviseProcess(
+        (definition) => ({ ...definition, forms: [{ form: definition.intake, checks: [check] }] }),
+        { projectId: yearsAt, processId: yearProcess },
+      );
       await nextSweep();
       await nextSweep();
       const [year, ...more] = await yearsOf(id);
