@@ -25,7 +25,7 @@ import { endWaits, forgetIfDone } from "./waits.ts";
  * nothing is silently undeliverable. A receiver that answers 410 Gone says it wants no more: a
  * callback's wait ends there, and a webhook is turned off and its owner told (Standard Webhooks).
  */
-export const DELIVER_JOB = "webhook-deliver";
+const DELIVER_JOB = "webhook-deliver";
 
 /** Minutes after each failed try before the next: 12 tries over about three days. */
 export const RETRY_MINUTES = [1, 5, 30, 120, 300, 600, 600, 600, 600, 720, 720] as const;
