@@ -5,7 +5,7 @@ import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
-import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
+import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { archiveParties, partyObjectId } from "./support/records.ts";
 import { boxOf, expectInPlace, expectStill, expectStillOnEach } from "./support/stability.ts";
 
@@ -110,7 +110,11 @@ const budgets = JSON.parse(readFileSync(new URL("./budgets.json", import.meta.ur
 const actions: PageAction[] = [
   {
     name: "Projects, New project",
-    at: "/settings/projects",
+    at: async (page) => {
+      await fixedProjects(page);
+      await page.goto("/settings/projects");
+      return undefined;
+    },
     control: button("New project"),
     layer: "dialog",
   },
@@ -239,6 +243,7 @@ for (const action of actions)
  */
 test("New project moves nothing under the pointer or the focus", async ({ page, signedIn }) => {
   await signedIn("admin");
+  await fixedProjects(page);
   await page.goto("/settings/projects");
   const control = button("New project")(page);
   for (const act of ["hover", "focus", "press"] as const) {
@@ -288,18 +293,25 @@ test("creating a project meets its press budget on both paths", async ({ page, s
 const STEP = 0.005;
 /**
  * A project another worker makes mid-measure, as this file's own creates do, is a row that moves
- * the list. The projects page is measured on one fixed set: the first read of the list is answered
- * again to every read after it, the reads a project's event asks for included.
+ * the list. The projects page is measured on one fixed set: each read of the list, by its address,
+ * is answered again as it was first answered, the reads a project's event asks for included.
  */
 async function fixedProjects(page: Page) {
-  let first: { status: number; headers: Record<string, string>; body: string } | undefined;
+  const first = new Map<
+    string,
+    { status: number; headers: Record<string, string>; body: string }
+  >();
   await page.route(/\/api\/v1\/projects(\?|$)/, async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    if (!first) {
+    const request = route.request();
+    if (request.method() !== "GET") return route.continue();
+    const url = request.url();
+    let answered = first.get(url);
+    if (!answered) {
       const answer = await route.fetch();
-      first = { status: answer.status(), headers: answer.headers(), body: await answer.text() };
+      answered = { status: answer.status(), headers: answer.headers(), body: await answer.text() };
+      first.set(url, answered);
     }
-    await route.fulfill(first);
+    await route.fulfill(answered);
   });
 }
 
@@ -823,13 +835,19 @@ test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the 
 
 test("a View opened from More views is brought into the tabs' view, and More views stays (records-lists part 3, R2-S3)", async ({
   page,
+  person,
   signedIn,
 }) => {
   test.skip(phone(page), "The desktop's tabs; a phone chooses its View from a select.");
   await page.setViewportSize({ width: 1280, height: 800 });
   const run = marker();
+  // A project of the test's own: the reader's own Views take their first tabs by name, so another
+  // worker's Views of the same reader in Purchasing would take these tabs' places as they come and go.
+  const admin = await person("admin");
+  const own = await projectWithTemplate(admin.ctx, `Tab strip ${run}`);
+  await grantRole(admin.ctx, "reviewer@example.com", "Finance", own.id);
   const { ctx } = await signedIn("reviewer");
-  const project = (await projectId(ctx, "purchasing")) as string;
+  const project = own.id;
   const made: string[] = [];
   try {
     // Four of the reader's own Views, named to sort first: three are tabs, the fourth is listed.
@@ -845,7 +863,7 @@ test("a View opened from More views is brought into the tabs' view, and More vie
       });
       made.push(view.id);
     }
-    await page.goto("/projects/purchasing/cases?view=active&final_state=active");
+    await page.goto(`/projects/${own.slug}/cases?view=active&final_state=active`);
     const more = page.getByRole("button", { name: "More views" });
     await more.click();
     await page.getByRole("menuitem", { name: new RegExp(`^04 View .*${run}`) }).click();
@@ -866,5 +884,6 @@ test("a View opened from More views is brought into the tabs' view, and More vie
       await ctx.delete(`/api/v1/projects/${project}/views/${id}`, {
         headers: { "content-type": "application/json" },
       });
+    await cleanUp(admin.ctx, undefined, own.slug);
   }
 });
