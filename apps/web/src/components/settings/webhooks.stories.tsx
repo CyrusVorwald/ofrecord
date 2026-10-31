@@ -142,7 +142,7 @@ export const FailingOnTheList: Story = {
   play: async ({ canvas }) => {
     const list = within(canvas.getByRole("list", { name: "Webhooks" }));
     await expect(list.getAllByRole("link")[0]).toHaveTextContent(
-      /Last delivery failed, 405, (\d+[a-z]+ ago|just now)/,
+      /Last delivery failed, 405, (\d{1,2} \w+ \d{4}|\d+[a-z]+ ago|just now)/,
     );
     await expect(canvas.getByRole("heading", { level: 1, name: "Webhooks" })).toBeVisible();
   },
