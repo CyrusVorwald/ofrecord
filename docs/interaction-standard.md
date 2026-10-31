@@ -282,7 +282,7 @@ Show the inferred value on the result with one-press correction: a chip with a m
   - the editor's file input takes `multiple` and the editor accepts drops;
   - a local preview shows before the upload ends, and the bytes go by signed URL;
   - for evidence, Brex states the requirement at the input in a sentence.
-- *Check:* e2e (drop two files on the requirement detail: two rows, then two "Just added" items; 1 press). *Enforced by:* test, plus a lint requiring `multiple` on `input[type=file]` in `apps/web`, with a listed exception for the single-file replacement flow.
+- *Check:* e2e (drop two files on the requirement detail: two rows, then two "Just added" items; 1 press). *Enforced by:* test, plus a lint requiring `multiple` on `input[type=file]` in `apps/web`, with two listed exceptions in `biome.json`, each one file by what it is (final review S13, re-checked 31 October): an import reads one table (`imports/import-upload.tsx`), as Attio's and Airtable's imports take one CSV, and a meeting holds one transcript (`meetings/upload-transcript.tsx`), as Granola's and Zoom's upload one. A third is not added: a flow that takes one file names its reason here first.
 
 **IN-2. Text is kept as it is typed.**
 - Every multi-line field keeps its unsent text on the server, about a second after the last key, and brings it back on any device.
