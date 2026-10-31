@@ -29,7 +29,7 @@ import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
-import { formatAge, formatDateTime } from "@/lib/format";
+import { counted, formatAge, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
 import {
@@ -53,11 +53,10 @@ import {
 } from "./settings-layout";
 
 const invalidates = [keys.lists("webhooks"), keys.lists("webhook-deliveries")];
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What a webhook sends: every type its owner reads, or how many. */
 const eventsText = (events: string[]) =>
-  events.length === 0 ? "All events" : plural(events.length, "event", "events");
+  events.length === 0 ? "All events" : counted(events.length, "event");
 
 /** Why a webhook is off, in words. */
 const offBecause: Record<string, string> = {

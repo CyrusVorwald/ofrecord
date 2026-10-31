@@ -1,3 +1,4 @@
+import { counted } from "@/lib/format";
 import type { Output } from "./api";
 import { formatDate } from "./format";
 import { isFailing } from "./webhook-health";
@@ -43,8 +44,6 @@ export interface IntegrationReads {
   webhooks?: Output<"list-webhooks"> | undefined;
   apps?: Output<"list-installations"> | undefined;
 }
-
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** A row's state: null while its read is on the way, else what it says. */
 const once = <T>(read: T | undefined, say: (read: T) => string) =>
@@ -144,7 +143,7 @@ function clients(r: IntegrationReads): Row {
     name: "MCP and API clients",
     does: "Claude Code and other clients acting as a person",
     state: once(r.clients, () =>
-      allowed.length ? count(allowed.length, "allowed client") : "None allowed",
+      allowed.length ? counted(allowed.length, "allowed client") : "None allowed",
     ),
     connected: allowed.length > 0,
     action: "Manage",
@@ -161,7 +160,7 @@ function webhooks(r: IntegrationReads): Row {
     name: "Webhooks",
     does: "Events sent to your own systems",
     state: once(r.webhooks, () =>
-      on.length ? `${count(on.length, "webhook")} on${failingText}` : "None on",
+      on.length ? `${counted(on.length, "webhook")} on${failingText}` : "None on",
     ),
     connected: on.length > 0,
     action: "Manage",
@@ -176,7 +175,7 @@ function apps(r: IntegrationReads): Row {
     name: "Apps",
     does: "Your own systems acting in OfRecord as themselves",
     state: once(r.apps, () =>
-      installed.length ? `${count(installed.length, "app")} installed` : "None installed",
+      installed.length ? `${counted(installed.length, "app")} installed` : "None installed",
     ),
     connected: installed.length > 0,
     action: "Manage",

@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { RemindDialog, type RemindItem } from "@/components/selection/remind-dialog";
 import { bulkSentence, type Sorted, sortRows, type Wrote, writeEach } from "@/lib/bulk";
+import { counted } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, type Session } from "@/lib/session";
 import { say, unsay } from "@/lib/toasts";
@@ -17,7 +18,6 @@ import type { StoreEdits } from "@/lib/writes";
 
 type Row = CaseListItem;
 const numberOf = (row: Row) => row.number;
-const plural = (n: number) => `${n} ${n === 1 ? "case" : "cases"}`;
 
 /** The rows a bulk soft write changed, and those the server refused, each with its sentence. */
 const settled = <O,>(sent: Wrote<Row, O>[]): Sorted<Row> => ({
@@ -78,7 +78,7 @@ export const remindItem = (row: Row, requirement: { id: string; name: string }):
 
 /** "3 cases", or "2 of 3 cases" once some were refused. */
 const countWords = (n: number, of?: number) =>
-  of === undefined ? plural(n) : `${n} of ${plural(of)}`;
+  of === undefined ? counted(n, "case") : `${n} of ${counted(of, "case")}`;
 
 /** The refusals of a bulk write, said in the bulk sentence by case (principle 4). */
 const refusals = (skipped: Sorted<Row>["skipped"], failed: string) =>

@@ -6,11 +6,12 @@ import { SelectedRows } from "@/components/selection/selected-rows";
 import { type BarAction, barAction } from "@/components/selection/selection-bar";
 import type { RowSelection } from "@/hooks/use-list-navigation";
 import { ApiError } from "@/lib/api";
+import { countedNames } from "@/lib/format";
 import { fieldOfAttribute } from "@/lib/intake";
 import { useOnline } from "@/lib/online";
 import type { Attribute, RecordRow } from "@/lib/tables";
 import { say } from "@/lib/toasts";
-import { counted, RecordBulkEdit } from "./record-bulk-edit";
+import { RecordBulkEdit } from "./record-bulk-edit";
 
 /** The bar's Edit, which the bulk edit opens above and gives focus back to. */
 const EDIT_ID = "selection-bulk-edit";
@@ -58,7 +59,7 @@ export function RecordSelection({
     if (selection.ids.size > (pickedKey ? pickedKey.split(",").length : 0))
       selection.only(pickedKey ? pickedKey.split(",") : []);
   }, [pickedKey, selection]);
-  const what = counted(n, names);
+  const what = countedNames(n, names);
   // A unique attribute is set on one record at a time, as the server keeps it.
   const fields = attributes
     .filter((a) => !a.archived_at && (!a.is_unique || n === 1))

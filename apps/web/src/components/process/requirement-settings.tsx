@@ -7,6 +7,7 @@ import { ActorName } from "@/components/actor-name";
 import { fieldId } from "@/components/card-stack";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Check, Select, selectOptions, TextField } from "@/components/fields";
+import { counted } from "@/lib/format";
 import {
   type ImpactEffects,
   type ImpactTriggers,
@@ -30,7 +31,6 @@ import { type Option, ReferencePicker } from "./reference-picker";
 // to its decisions. Every value is judged by the server's check, which the rail and card show.
 
 const and = new Intl.ListFormat("en", { type: "conjunction" });
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** A setting of an open card: its name and its sentence, opened in place into its fields. */
 export function Setting({
@@ -332,7 +332,7 @@ interface SettingsProps {
 export const evidenceSummary = (r: Requirement, typeName: (slug: string) => string) => {
   const parts = [
     ...(r.requires?.evidence
-      ? [`at least ${plural(r.requires.evidence.min, "item")} of evidence`]
+      ? [`at least ${counted(r.requires.evidence.min, "item")} of evidence`]
       : []),
     ...(r.requires?.documents ?? [])
       .filter((d) => d.min !== undefined || d.role !== undefined)

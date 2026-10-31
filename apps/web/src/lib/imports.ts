@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import { countedNames } from "@/lib/format";
 import { apiFetch, type Output } from "./api";
 import { defineCollection } from "./collections";
 import { formatDateTime } from "./format";
@@ -33,8 +34,9 @@ export const undoAsks = (counts: ImportJob["counts"] | null) =>
  */
 export function undoConsequence({ create, update }: ImportJob["counts"], names: Names) {
   const parts = [
-    create && `The ${countOf(create, names)} it created ${create === 1 ? "is" : "are"} archived`,
-    update && `the values it changed on ${countOf(update, names)} are put back`,
+    create &&
+      `The ${countedNames(create, names)} it created ${create === 1 ? "is" : "are"} archived`,
+    update && `the values it changed on ${countedNames(update, names)} are put back`,
   ].filter(Boolean);
   const said = parts.join(", and ");
   return `${said.charAt(0).toUpperCase()}${said.slice(1)}. Any ${names.many.toLowerCase()} someone changed since are kept.`;
@@ -61,9 +63,6 @@ export function importSummary(item: ImportSummary) {
 }
 
 const n = (count: number) => count.toLocaleString("en-GB");
-/** "1 vendor", "196 vendors": a count with the object's name, lowercase as the glossary writes it. */
-export const countOf = (count: number, { one, many }: Names) =>
-  `${n(count)} ${(count === 1 ? one : many).toLowerCase()}`;
 
 /**
  * What the plan will do, as Attio's preview counts it: "196 vendors will be created · 3 will be
@@ -74,7 +73,7 @@ export function planSentence({ create, update, skip }: ImportJob["counts"], name
   const parts: string[] = [];
   const say = (count: number, what: string, kind: string) => {
     if (count || kind === first)
-      parts.push(kind === first ? `${countOf(count, names)} ${what}` : `${n(count)} ${what}`);
+      parts.push(kind === first ? `${countedNames(count, names)} ${what}` : `${n(count)} ${what}`);
   };
   say(create, "will be created", "create");
   say(update, "will be updated", "update");
@@ -119,7 +118,7 @@ export const matchChoices = (count: number, { one, many }: Names) =>
 
 /** The button that applies the plan: "Import 196 vendors", counting the rows that write. */
 export const applyLabel = (counts: ImportJob["counts"], names: Names) =>
-  `Import ${countOf(counts.create + counts.update, names)}`;
+  `Import ${countedNames(counts.create + counts.update, names)}`;
 
 /** "You can undo it until 23 October 2026, 14:32 EDT.", in the reader's zone. */
 export const undoUntilSentence = (job: ImportJob) =>

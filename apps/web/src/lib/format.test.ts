@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   byDay,
   clockWords,
+  counted,
+  countedNames,
   formatAge,
   formatAgo,
   formatDate,
@@ -143,6 +145,15 @@ describe("how long ago, inside a line", () => {
     expect(ago(2 * 3_600_000)).toBe("2h ago");
     expect(ago(8 * 86_400_000)).toBe("8d ago");
     expect(ago(400 * 86_400_000)).toBe("1y ago");
+  });
+});
+
+describe("a counted noun (final review I12)", () => {
+  it("groups the number and picks the noun by it, as a reader reads it", () => {
+    expect(counted(1, "case")).toBe("1 case");
+    expect(counted(1204, "case")).toBe("1,204 cases");
+    expect(counted(2, "reply", "replies")).toBe("2 replies");
+    expect(countedNames(3, { one: "Vendor", many: "Vendors" })).toBe("3 vendors");
   });
 });
 

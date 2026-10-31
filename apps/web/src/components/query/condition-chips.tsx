@@ -13,6 +13,7 @@ import { XIcon } from "lucide-react";
 import { useState } from "react";
 import { AnchoredLayer } from "@/components/anchored-form";
 import { partsOf, treeOfParts } from "@/lib/filter-groups";
+import { counted } from "@/lib/format";
 import type { ListField } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
 import { ConditionEditor, useValueFocus } from "./condition-editor";
@@ -65,10 +66,10 @@ export function ConditionChips({
 /** A group of conditions in words: how it joins them, and how many it holds. */
 function groupWords(part: QueryFilter): string {
   const n = conditionsOf(part).length;
-  const noun = n === 1 ? "condition" : "conditions";
-  if (isNot(part)) return `None of ${n} ${noun}`;
-  if (isOr(part)) return `Any of ${n} ${noun}`;
-  return isCondition(part) ? "A condition" : `All of ${n} ${noun}`;
+  const conditions = counted(n, "condition");
+  if (isNot(part)) return `None of ${conditions}`;
+  if (isOr(part)) return `Any of ${conditions}`;
+  return isCondition(part) ? "A condition" : `All of ${conditions}`;
 }
 
 function ConditionChip({

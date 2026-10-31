@@ -1,6 +1,7 @@
 import { type Query, type QueryClient, QueryObserver } from "@tanstack/react-query";
 import { ApiError } from "./api";
-import { countOf, type ImportJob, importOptions } from "./imports";
+import { countedNames } from "./format";
+import { type ImportJob, importOptions } from "./imports";
 import { keys } from "./keys";
 import { sayWhile } from "./toasts";
 
@@ -22,7 +23,10 @@ const running = (job: ImportJob, run: Run) => (run === "apply" ? job.applying_at
 function endOf(data: ImportJob, run: Run, names: { one: string; many: string }) {
   if (run === "apply")
     return data.status === "applied"
-      ? { title: `Imported ${countOf(data.counts.create + data.counts.update, names)}`, done: true }
+      ? {
+          title: `Imported ${countedNames(data.counts.create + data.counts.update, names)}`,
+          done: true,
+        }
       : { title: `Not imported: ${data.apply_error ?? "it could not be applied."}`, done: false };
   return data.status === "undone"
     ? { title: "Undone the import", done: true }
@@ -47,7 +51,7 @@ export function followImport(
   const rows = job.counts.create + job.counts.update;
   let stop = () => {};
   const toast = sayWhile(
-    run === "apply" ? `Importing ${countOf(rows, names)}…` : "Undoing the import…",
+    run === "apply" ? `Importing ${countedNames(rows, names)}…` : "Undoing the import…",
     () => stop(),
   );
   const observer = new QueryObserver<ImportJob>(queryClient, {

@@ -18,7 +18,7 @@ import { Overdue } from "@/components/status";
 import { textLink } from "@/components/tab-link";
 import type { RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
 import { useMedium } from "@/hooks/use-medium";
-import { caseStateLabels } from "@/lib/format";
+import { caseStateLabels, countedNames } from "@/lib/format";
 import { columnKey, ordersBy, type RecordDisplay } from "@/lib/record-display";
 import type { RecordListPlace } from "@/lib/record-steps";
 import type { Attribute, RecordRow } from "@/lib/tables";
@@ -260,7 +260,7 @@ function Table({
               colSpan={columns.length + (cases ? 3 : 2)}
               className="h-9 px-3 text-muted-foreground tabular-nums"
             >
-              {counted(total, names)}
+              {countedNames(total, names)}
             </td>
           </tr>
         </tfoot>
@@ -279,8 +279,6 @@ const ariaSort = (sorted: "asc" | "desc" | undefined) =>
   sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined;
 
 /** "34 purchase requests", "1 party". */
-const counted = (total: number, names: { one: string; many: string }) =>
-  `${total} ${(total === 1 ? names.one : names.many).toLowerCase()}`;
 
 /** One value as the server words it, a reference a link to the record it names. */
 function Value({
@@ -519,7 +517,7 @@ function Rows({
         })}
       </ul>
       {total !== null && (
-        <p className="px-4 pt-3 text-muted-foreground tabular-nums">{counted(total, names)}</p>
+        <p className="px-4 pt-3 text-muted-foreground tabular-nums">{countedNames(total, names)}</p>
       )}
     </div>
   );

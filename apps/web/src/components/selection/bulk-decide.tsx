@@ -23,6 +23,7 @@ import {
 } from "@/lib/bulk-decide";
 import { caseOptions, casePreviewOptions, type Preview } from "@/lib/case";
 import type { Body } from "@/lib/command";
+import { counted } from "@/lib/format";
 import { useOnline } from "@/lib/online";
 import { useActorNames } from "@/lib/tables";
 
@@ -242,7 +243,7 @@ function Panel({
   const needingALook = () =>
     rows.filter((row) => sending.statuses.get(row.id)?.state !== "done").map((row) => row.id);
   const why = whyWaiting({ reading, outcome, outcomes, reasonNeeded, reason, rested, waiting });
-  const count = `${shown.length} ${shown.length === 1 ? "case" : "cases"}`;
+  const count = counted(shown.length, "case");
   const footer = footerOf(sending, why);
   const line = (
     <p role="status" className="text-sm text-pretty text-muted-foreground sm:mr-auto">

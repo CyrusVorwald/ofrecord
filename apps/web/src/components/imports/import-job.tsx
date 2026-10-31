@@ -18,11 +18,11 @@ import { RadioChoice } from "@/components/radio-choice";
 import { textLink } from "@/components/tab-link";
 import { inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
+import { countedNames } from "@/lib/format";
 import { followImport } from "@/lib/import-toast";
 import {
   APPLYING_POLL_MS,
   applyLabel,
-  countOf,
   doneSentence,
   type ImportJob,
   importOptions,
@@ -133,7 +133,7 @@ function DraftImport({
             params: { ...records, importId: applied.id },
           }),
         );
-      say(`Imported ${countOf(applied.counts.create + applied.counts.update, names)}`, {
+      say(`Imported ${countedNames(applied.counts.create + applied.counts.update, names)}`, {
         // An Undo of more than 15 records asks first here too, on the import's page (S6).
         undo: () => {
           if (!undoAsks(applied.counts)) return undoImport(queryClient, applied.id);
@@ -689,7 +689,7 @@ function DoneImport({
         <p id={STATUS} tabIndex={-1} className="font-medium outline-none">
           {job.status === "undone"
             ? "Undone"
-            : `Imported ${countOf(job.counts.create + job.counts.update, names)}`}
+            : `Imported ${countedNames(job.counts.create + job.counts.update, names)}`}
         </p>
         <p className="text-sm text-muted-foreground">
           <ActorName id={(job.undone_by_actor_id ?? job.applied_by_actor_id) as string} />{" "}
@@ -701,8 +701,8 @@ function DoneImport({
         {job.status === "applied" &&
           job.defaults_left_out.map((d) => (
             <p key={d.attribute} className="text-sm text-muted-foreground">
-              {countOf(d.records, names)} {d.records === 1 ? "was" : "were"} made without a default.{" "}
-              {d.why}
+              {countedNames(d.records, names)} {d.records === 1 ? "was" : "were"} made without a
+              default. {d.why}
             </p>
           ))}
       </div>
@@ -760,7 +760,7 @@ function ApplyingImport({ job, names }: { job: ImportJob; names: Names }) {
   return (
     <div className="flex flex-col gap-1" aria-busy="true">
       <p className="font-medium">
-        Importing {countOf(job.counts.create + job.counts.update, names)}
+        Importing {countedNames(job.counts.create + job.counts.update, names)}
       </p>
       <p className="text-sm text-muted-foreground">
         It is applied in the background, all at once or not at all. Your Inbox says when it is done,
@@ -826,8 +826,8 @@ function Undone({ job, names }: { job: ImportJob; names: Names }) {
       <p>The {many} it created are archived, and the values it changed are back as they were.</p>
       {kept.records > 0 && (
         <p className="text-muted-foreground">
-          {countOf(kept.records, names)} {kept.records === 1 ? "was" : "were"} kept, since someone
-          changed {kept.records === 1 ? "it" : "them"} or a case names{" "}
+          {countedNames(kept.records, names)} {kept.records === 1 ? "was" : "were"} kept, since
+          someone changed {kept.records === 1 ? "it" : "them"} or a case names{" "}
           {kept.records === 1 ? "it" : "them"}.
         </p>
       )}

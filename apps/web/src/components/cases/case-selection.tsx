@@ -5,7 +5,7 @@ import { decideOn, SelectedRows } from "@/components/selection/selected-rows";
 import { type BarAction, barAction } from "@/components/selection/selection-bar";
 import type { RowSelection } from "@/hooks/use-list-navigation";
 import { ApiError } from "@/lib/api";
-import { availability, countOf, type Leaves, type Sorted, sortRows } from "@/lib/bulk";
+import { availability, type Leaves, ofTotal, type Sorted, sortRows } from "@/lib/bulk";
 import type { BulkRow } from "@/lib/bulk-decide";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
@@ -103,7 +103,7 @@ export function CaseSelection({
   const of = (s: Sorted<CaseListItem>, leaves?: Leaves) =>
     online ? availability(s, n, leaves) : { enabled: false, disabledReason: OFFLINE_REASON };
   /** "3 cases", or "1 of 3 cases" when the act applies to some (RL-14). */
-  const counted = (s: Sorted<CaseListItem>) => countOf(s.ok.length, n, ["case", "cases"]);
+  const counted = (s: Sorted<CaseListItem>) => ofTotal(s.ok.length, n, ["case", "cases"]);
   const running = (run: () => Promise<void>) => async () => {
     setBusy(true);
     try {

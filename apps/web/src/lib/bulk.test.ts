@@ -7,10 +7,10 @@ import {
   availability,
   bulkSentence,
   caseNumbers,
-  countOf,
   type DecideItem,
   type DecideStatus,
   eachLimited,
+  ofTotal,
   sendDecisions,
   sortRows,
   writeEach,
@@ -221,9 +221,9 @@ describe("availability, by what the act will do (RL-14)", () => {
       enabled: true,
       detail: "You already follow Cases 35 and 38.",
     });
-    expect(countOf(1, 3, ["case", "cases"])).toBe("1 of 3 cases");
-    expect(countOf(3, 3, ["case", "cases"])).toBe("3 cases");
-    expect(countOf(0, 3, ["case", "cases"])).toBe("3 cases");
+    expect(ofTotal(1, 3, ["case", "cases"])).toBe("1 of 3 cases");
+    expect(ofTotal(3, 3, ["case", "cases"])).toBe("3 cases");
+    expect(ofTotal(0, 3, ["case", "cases"])).toBe("3 cases");
   });
 
   it("is disabled with every case named at once when it applies to none, and with the one's own reason alone", () => {

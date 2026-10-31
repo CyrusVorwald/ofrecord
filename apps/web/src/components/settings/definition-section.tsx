@@ -14,7 +14,7 @@ import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
-import { formatShortDate } from "@/lib/format";
+import { counted, formatShortDate } from "@/lib/format";
 import { type DefinitionSummary, definitionSummaries } from "@/lib/tables";
 
 /** A row of a definitions section, by the key its page is found by. */
@@ -46,7 +46,8 @@ export function SummaryLine({ summary }: { summary: DefinitionSummary | undefine
   if (summary.kind === "policy" && (summary.citing_requirements || summary.decisions))
     parts.push(
       <span key="cited">
-        {count(summary.citing_requirements, "citing step")} · {count(summary.decisions, "decision")}
+        {counted(summary.citing_requirements, "citing step")} ·{" "}
+        {counted(summary.decisions, "decision")}
       </span>,
     );
   else if (summary.used_by.length)
@@ -62,7 +63,6 @@ export const useSummaries = (projectId: string) =>
   new Map(useSuspenseQuery(definitionSummaries(projectId)).data.items.map((s) => [s.id, s]));
 
 /** "1 decision", "39 decisions". */
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /**
  * A project's definitions of one kind, its own listed (wave 7, SA-10), then the organization's

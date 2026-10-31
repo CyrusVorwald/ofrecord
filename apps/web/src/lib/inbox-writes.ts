@@ -1,5 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
+import { counted } from "@/lib/format";
 import type { Input, Output } from "./api";
 import {
   formatSnooze,
@@ -62,7 +63,6 @@ type Groups = Output<"mark-inbox-done">["groups"];
 const restoreDone = (groups: Groups) => ({
   groups: groups.map((g) => ({ group_key: g.group_key, done_through: g.previous.done_through })),
 });
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 /**
  * What a write over groups was done to, as its toast names it (Linear's "Undo set priority of
@@ -87,7 +87,7 @@ function subjectOf(before: Map<string, unknown>, keys: readonly string[]): strin
     keys.length === 1 ? (before.get(keys[0] as string) as InboxRow | undefined) : undefined;
   if (one?.case) return `Case ${one.case.number}`;
   if (one && isReminders(one)) return "Reminders";
-  return plural(keys.length, "1 notice", `${keys.length} notices`);
+  return counted(keys.length, "notice");
 }
 
 /**
@@ -143,11 +143,7 @@ export function useInboxWrites({
       output.groups.length === 0
         ? { title: "No read notices to mark done" }
         : {
-            title: plural(
-              output.groups.length,
-              "Marked 1 read notice done",
-              `Marked ${output.groups.length} read notices done`,
-            ),
+            title: `Marked ${counted(output.groups.length, "read notice")} done`,
             revert: (send) => send("undo-inbox-done", restoreDone(output.groups)),
           },
   });

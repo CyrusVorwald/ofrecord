@@ -1,4 +1,5 @@
 import type { LegalHold } from "@ofrecord/schemas";
+import { counted } from "@/lib/format";
 import { formatDate } from "./format";
 
 // Legal holds as the Holds page says them (docs/client-architecture.md, Legal holds).
@@ -8,8 +9,6 @@ export const holdKindLabels: Record<LegalHold["kind"], string> = {
   litigation: "Legal hold",
   records_request: "Records request",
 };
-
-const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The first named, or how many, of one part of a hold's scope. */
 function part(named: LegalHold["cases"], one: string, many: string): string | null {
