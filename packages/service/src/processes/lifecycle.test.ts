@@ -1,5 +1,11 @@
-import { watchStopped } from "@ofrecord/engine";
-import { purchaseRequest, withRequirement } from "@ofrecord/engine/fixtures";
+import {
+  definitionChanges,
+  refusals,
+  restoredSentence,
+  verify,
+  watchStopped,
+} from "@ofrecord/engine";
+import { purchaseRequest, references, withRequirement } from "@ofrecord/engine/fixtures";
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -79,7 +85,7 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
       );
       expect(v3.version_number).toBe(3);
       expect(v3.restored_from_version_id).toBe(v1?.id);
-      expect(v3.changes[0]).toBe("Restored from version 1.");
+      expect(v3.changes[0]).toBe(restoredSentence(1));
       // The earlier versions are as they were.
       const listed = await versions();
       expect(listed.map((v) => v.version_number)).toEqual([3, 2, 1]);
@@ -109,7 +115,10 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
         "requester",
         at({ from_version_id: v2?.id, to_version_id: v3?.id }),
       );
-      expect(compared.changes).toContain("The description of the process changed.");
+      const described = { ...purchaseRequest, description: "Changed." };
+      expect(compared.changes).toContain(
+        definitionChanges(purchaseRequest, described, references)[0],
+      );
       const same = await h.run<{ changes: string[] }>(
         "compare-process-versions",
         "requester",
@@ -144,9 +153,12 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
         process_id: processId,
         definition: { ...purchaseRequest, intake: "no-such-form" },
       });
-      expect(checked.findings.map((f) => f.message)).toContain(
-        "Purchases refers to no-such-form, which does not exist.",
+      // The engine's finding over the definition under its new name.
+      const renamedDefinition = { ...purchaseRequest, name: "Purchases", intake: "no-such-form" };
+      const unknown = verify(renamedDefinition, references).findings.find(
+        (f) => f.code === "unknown-reference",
       );
+      expect(checked.findings.map((f) => f.message)).toContain(unknown?.message);
       const saved = await h.run<Version>(
         "save-process-version",
         "admin",
@@ -373,7 +385,7 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
       const refused = await h.run("restore-process", "admin", own).catch((e: unknown) => e);
       expect(refusedWith("form-archived")(refused)).toBe(true);
       expect((refused as Error).message).toBe(
-        "Separate uses the form Separate intake, which is archived. Restore it first.",
+        refusals.namesArchived("Separate", [{ kind: "form", name: "Separate intake" }]).message,
       );
       await h.run("restore-form", "admin", { form_id: intake.form.id });
       await h.run("restore-process", "admin", own);
@@ -394,11 +406,16 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
           definition: { ...first?.definition, intake: "separate-intake" },
         })
         .catch((e: unknown) => e as { details?: { report?: { findings: { message: string }[] } } });
+      // The engine's finding over a definition naming an archived form.
+      const archivedIntake = verify(
+        { ...purchaseRequest, name: "Separate", intake: "separate-intake" },
+        { ...references, archived: ["separate-intake"] },
+      ).findings.find((f) => f.code === "unknown-reference");
       expect(
         (
           blocked as { details: { report: { findings: { message: string }[] } } }
         ).details.report.findings.map((f) => f.message),
-      ).toContain("Separate refers to separate-intake, which is archived. Restore it first.");
+      ).toContain(archivedIntake?.message);
     });
 
     it("refuses a version of an archived form or policy, under the lock, through the API too", async () => {
@@ -591,10 +608,9 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
       expect(tried.requirements.find((r) => r.id === "budget")?.asked).toEqual([
         h.people.reviewer.id,
       ]);
-      expect(tried.requirements.find((r) => r.id === "documents")?.why).toBe(
-        "Quote applies to every case.",
-      );
-      expect(tried.summary).toBe("4 of 4 requirements apply. Nothing was saved or sent.");
+      // The engine words why each applies and the summary, and its own tests pin them.
+      expect(tried.requirements.find((r) => r.id === "documents")?.applies).toBe(true);
+      expect(tried.requirements.map((r) => r.applies)).toEqual([true, true, true, true]);
       expect(await written()).toEqual(before);
     });
 

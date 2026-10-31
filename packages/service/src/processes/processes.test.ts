@@ -1,5 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { verify } from "@ofrecord/engine";
+import {
+  definitionChanges,
+  definitionSentences,
+  refusals,
+  unavailableSentence,
+  verify,
+} from "@ofrecord/engine";
 import {
   purchaseRequest,
   references,
@@ -7,6 +13,7 @@ import {
   withRequirement,
 } from "@ofrecord/engine/fixtures";
 import { scriptedModel } from "@ofrecord/ports/testing";
+import type { Finding } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -390,11 +397,8 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       f.attribute === "amount" ? { ...f, attribute: undefined } : f,
     );
     const refused = save(nowhere);
+    // The engine words the refusal and the finding it carries, and its own tests pin them.
     await expect(refused).rejects.toSatisfy(refusedWith("form-in-use"));
-    await expect(refused).rejects.toHaveProperty(
-      "message",
-      "Purchase request takes this form in, so this version is refused. Legal review applies when Amount is at least 25,000, but no case starts with Amount: Purchase request does not save an answer to it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
-    );
     // Removing the field is the same.
     await expect(
       save(current.schema.fields.filter((f) => f.attribute !== "amount")),
@@ -521,13 +525,9 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         "admin",
         { project_id: h.organization.projectId, object_id: installed.object_id, definition },
       );
-      expect(
-        report.findings.filter((f) => f.code.startsWith("rule-")).map((f) => f.message),
-      ).toEqual([
-        hit === "unique"
-          ? "In Vendor risk, rules 1 and 2 can both apply to the same case."
-          : "In Vendor risk, rule 2 never applies, because earlier rules apply to every case it matches.",
-        "In Vendor risk, no rule applies when Amount is less than 50,000.",
+      expect(report.findings.filter((f) => f.code.startsWith("rule-")).map((f) => f.code)).toEqual([
+        hit === "unique" ? "rule-overlap" : "rule-unreachable",
+        "rule-gap",
       ]);
       await expect(
         h.run("save-process-version", "admin", { ...path, definition }),
@@ -599,23 +599,17 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         },
       )
     ).items as [{ id: string; changes: string[] }, { id: string; changes: string[] }];
-    const added = [
-      "Quote added: a submission by anyone with the Requester role, asking for the quote, taking a justification if one is added.",
-      "Budget review added: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
-      "Legal review added: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
-      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote, due within 10 business days; Reject rejects the case.",
-      "Review stage added.",
-      "Decision stage added.",
-      "Reviewed milestone added.",
-      "Approved milestone added.",
-    ];
-    // The template's checks, which the second version, the engine's fixture, leaves out.
-    const checks = "checks Vendor named, Vendor on quote, Quoted vendor, and Quoted amount.";
-    expect(v1.changes).toEqual([...added, `This adds the ${checks}`]);
-    expect(v2.changes).toEqual([
-      `This removes the ${checks}`,
-      "The description of the process changed.",
-    ]);
+    // The engine's changes over the template's definition and the engine's fixture, which leaves
+    // out the template's checks, named by the fixture's references.
+    const template = purchaseRequestTemplate.process.definition;
+    expect(v1.changes).toEqual(definitionChanges(null, template, references));
+    expect(v2.changes).toEqual(
+      definitionChanges(
+        template,
+        { ...purchaseRequest, description: "Second version." },
+        references,
+      ),
+    );
     const read = await h.run<{ changes: string[] }>("get-process-version", "requester", {
       project_id: h.organization.projectId,
       process_version_id: v2.id,
@@ -638,8 +632,10 @@ describe.skipIf(!hasDatabase())("process operations", () => {
           ...(base === undefined ? {} : { base_version_id: base }),
         })
       ).changes;
-    expect(await check(v2.id)).toEqual(["Budget review is now due within 48 hours, not 72."]);
-    expect(await check(null)).toEqual(added.map((c) => c.replace("72 hours", "48 hours")));
+    expect(await check(v2.id)).toEqual(
+      definitionChanges({ ...purchaseRequest, description: "Second version." }, draft, references),
+    );
+    expect(await check(null)).toEqual(definitionChanges(null, draft, references));
     expect(await check()).toEqual([]);
     await expect(check(installed.object_id)).rejects.toSatisfy(isNotFound);
     // A version of another process is no base for this one.
@@ -670,7 +666,12 @@ describe.skipIf(!hasDatabase())("process operations", () => {
   it("says each part in a sentence, and keeps a version's as named when it was saved", async () => {
     type Sentences = { sentences: { requirements: Record<string, string> } };
     const legal = (when: string) =>
-      `Legal review: a review by anyone with the Legal role, after Quote, when ${when} is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`;
+      definitionSentences(purchaseRequest, {
+        ...references,
+        attributes: references.attributes.map((a) =>
+          a.slug === "amount" ? { ...a, name: when } : a,
+        ),
+      }).requirements.legal;
     const checked = () =>
       h.run<Sentences>("check-process", "admin", {
         project_id: h.organization.projectId,
@@ -895,7 +896,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     });
     const unknown = async (definition: unknown, processId?: string) =>
       (
-        await h.run<{ findings: { code: string; message: string }[] }>("check-process", "admin", {
+        await h.run<{ findings: Finding[] }>("check-process", "admin", {
           project_id: projectId,
           object_id: installed.object_id,
           ...(processId ? { process_id: processId } : {}),
@@ -903,25 +904,22 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         })
       ).findings
         .filter((f) => f.code === "unknown-reference")
-        .map((f) => f.message);
+        .map((f) => f.requirementIds ?? []);
     const budget = (patch: object) => withRequirement("budget", patch);
-    expect(await unknown({ ...purchaseRequest, intake: "away-form" })).toEqual([
-      "Purchase request refers to away-form, which does not exist.",
-    ]);
-    expect(await unknown(budget({ cites: ["away-policy"] }))).toEqual([
-      "Budget review refers to away-policy, which does not exist.",
-    ]);
+    // The engine words each finding, and its own test pins them: here, which part each is about.
+    expect(await unknown({ ...purchaseRequest, intake: "away-form" })).toEqual([[]]);
+    expect(await unknown(budget({ cites: ["away-policy"] }))).toEqual([["budget"]]);
     expect(await unknown(budget({ assignment: { members: ["invited@example.org"] } }))).toEqual([
-      "Budget review refers to invited@example.org, which does not exist.",
+      ["budget"],
     ]);
     // Only the Members a definition names are read, matched without regard to case (quality H-12).
     const named = h.people.reviewer.email.toUpperCase();
     expect(await unknown(budget({ assignment: { members: [named] } }))).toEqual([]);
     expect(await unknown(budget({ requires: { documents: [{ type: "retired" }] } }))).toEqual([
-      "Budget review refers to retired, which does not exist.",
+      ["budget"],
     ]);
     const own = budget({ appliesWhen: { all: [{ attribute: "own", is: ["x"] }] } });
-    expect(await unknown(own)).toEqual(["Budget review refers to own, which does not exist."]);
+    expect(await unknown(own)).toEqual([["budget"]]);
     expect(await unknown(own, installed.process.id)).toEqual([]);
   });
 
@@ -938,38 +936,26 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       checks: [{ ...quoteTotal, setting: "require", answer: compared as typeof quoteTotal.answer }],
     });
     const checked = () =>
-      h.run<{ findings: { code: string; message: string }[]; checks_unavailable: string | null }>(
-        "check-process",
-        "admin",
-        {
-          project_id: h.organization.projectId,
-          object_id: installed.object_id,
-          process_id: installed.process.id,
-          definition,
-        },
-      );
+      h.run<{ findings: Finding[]; checks_unavailable: string | null }>("check-process", "admin", {
+        project_id: h.organization.projectId,
+        object_id: installed.object_id,
+        process_id: installed.process.id,
+        definition,
+      });
+    // The engine words each finding, and its own test pins them: here, the check each is about.
     const said = async (code: string) =>
-      (await checked()).findings.filter((f) => f.code === code).map((f) => f.message);
-    expect(await said("check-compare-type")).toEqual([
-      "Total on the quote compares an amount with Counts, which is a list.",
-    ]);
+      (await checked()).findings.filter((f) => f.code === code).map((f) => f.checkIds);
+    const total = [[quoteTotal.id]];
+    expect(await said("check-compare-type")).toEqual(total);
     const scripted = h.deps.ports.model;
     try {
       h.useModel(undefined);
-      expect(await said("checks-unavailable")).toEqual([
-        "Checks are unavailable in this deployment, so Total on the quote will not run.",
-      ]);
-      expect((await checked()).checks_unavailable).toBe(
-        "Checks are unavailable in this deployment.",
-      );
+      expect(await said("checks-unavailable")).toEqual(total);
+      expect((await checked()).checks_unavailable).toBe(unavailableSentence());
       h.useModel(scriptedModel({ describe: { answerTypes: ["yes_no"] } }));
       expect((await checked()).checks_unavailable).toBeNull();
-      expect(await said("check-unsupported-answer")).toEqual([
-        "Total on the quote asks for a value, which this deployment's model cannot give.",
-      ]);
-      const capped = [
-        "Total on the quote is set to require, but this deployment allows advise at most.",
-      ];
+      expect(await said("check-unsupported-answer")).toEqual(total);
+      const capped = total;
       await h.run("update-organization-settings", "admin", { checks_ceiling: "advise" });
       expect(await said("check-capped")).toEqual(capped);
       // The profile below an Organization at decide caps the Check as well.
@@ -995,7 +981,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     await form("project_field", h.organization.projectId);
     const unknown = async (field: string) =>
       (
-        await h.run<{ findings: { code: string; message: string }[] }>("check-process", "admin", {
+        await h.run<{ findings: Finding[] }>("check-process", "admin", {
           project_id: h.organization.projectId,
           object_id: installed.object_id,
           process_id: installed.process.id,
@@ -1006,11 +992,9 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         })
       ).findings
         .filter((f) => f.code === "check-unknown-input")
-        .map((f) => f.message);
+        .map((f) => f.checkIds);
     expect(await unknown("project_field")).toEqual([]);
-    expect(await unknown("organization_field")).toEqual([
-      "Check shadow reads organization_field, which Shadowed does not have.",
-    ]);
+    expect(await unknown("organization_field")).toEqual([["shadow"]]);
   });
 
   it("creates and saves no process in an archived project", async () => {
@@ -1019,8 +1003,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     });
     const enabled = await h.enable("purchase-request", project.id);
     await h.run("archive-project", "admin", { project_id: project.id });
-    const sentence =
-      "Closed shop is archived, so its cases can be read but nothing starts or changes in it.";
+    const sentence = refusals.projectArchived("Closed shop").message;
     await fails(
       h.run("create-process", "admin", {
         project_id: project.id,

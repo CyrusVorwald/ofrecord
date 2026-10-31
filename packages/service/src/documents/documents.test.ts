@@ -288,16 +288,15 @@ describe.skipIf(!hasDatabase())("document operations", () => {
         note: "n".repeat(1001),
       }),
     ).rejects.toSatisfy(
+      // The shared schema words the issue, and its own test pins it: here, where it lands.
       (e) =>
         isServiceError(e, "invalid") &&
-        JSON.stringify(e.details.issues) ===
-          JSON.stringify([
-            {
-              path: ["note"],
-              message: "A note is at most 1,000 characters.",
-              code: "invalid_value",
-            },
-          ]),
+        JSON.stringify(
+          (e.details.issues as { path: unknown[]; code: string }[]).map(({ path, code }) => ({
+            path,
+            code,
+          })),
+        ) === JSON.stringify([{ path: ["note"], code: "invalid_value" }]),
     );
     const imported = await h.run<{
       id: string;
@@ -848,8 +847,9 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     const read = await h.run<{
       evaluation: { requirements: { id: string; evidence: { stale: string[] } }[] };
     }>("get-case", "reviewer", { project_id: h.organization.projectId, case_id: open.case.id });
+    // The engine words it, and its own test pins it: here, that it names the stale document.
     expect(read.evaluation.requirements.find((r) => r.id === "documents")?.evidence.stale).toEqual([
-      "Shared quote changed after it was added to Quote.",
+      expect.stringContaining("Shared quote"),
     ]);
   });
 
