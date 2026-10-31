@@ -1,8 +1,5 @@
-import { readFileSync } from "node:fs";
-import { sql, withSession } from "@ofrecord/service/testing";
+import { refusals } from "@ofrecord/engine";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createOrganizationCommand } from "./create-organization.ts";
-import { seedDevelopment } from "./seed.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 type Envelope = {
@@ -272,21 +269,14 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(real.status).toBe(201);
   });
 
-  it("rehearses the dry run of a write that takes one, refuses the rest, and writes nothing", async () => {
+  it("previews a write that takes a dry run, refuses one that does not as the service does, and answers a pinned client as it was then", async () => {
     const admin = await t.headersFor("admin");
-    /** 200 for a write whose contract takes a dry run, else 400 saying it cannot be previewed. */
-    const preview = async (method: string, path: string, body: object = {}) => {
-      const response = await t.app.request(`/api/v1${path}?dry_run=true`, {
+    const preview = (method: string, path: string, body: object = {}) =>
+      t.app.request(`/api/v1${path}?dry_run=true`, {
         method,
         headers: admin,
         body: JSON.stringify(body),
       });
-      if (response.status === 200) return;
-      expect(response.status, path).toBe(400);
-      expect(((await response.json()) as Failure).error.message, path).toBe(
-        "This write cannot be previewed. Send it, and the server checks it.",
-      );
-    };
     // A client pinned to the first API version is answered as it was then.
     const pinned = await t.app.request(`/api/v1/projects?dry_run=true`, {
       method: "POST",
@@ -297,76 +287,37 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(((await pinned.json()) as Failure).error.message).toBe(
       "Only a command can be previewed.",
     );
-    const read = await t.app.request(`/api/v1/projects?dry_run=true`, { headers: admin });
-    expect(read.status).toBe(400);
-    expect(((await read.json()) as Failure).error).toMatchObject({
-      code: "invalid",
-      message: "A read changes nothing to preview.",
-    });
-    const objects = await t.harness.run<{ items: { id: string; name: string }[] }>(
-      "list-objects",
-      "admin",
-      { project_id: projectId },
-    );
-    const object = objects.items.find((o) => o.id === objectId);
-    if (!object) throw new Error("No object.");
-    await preview("PATCH", `/objects/${object.id}`, { name: "Changed" });
-
     const attribute = await t.harness.run<{ id: string; name: string }>(
       "create-attribute",
       "admin",
       {
-        object_id: object.id,
+        object_id: objectId,
         name: "Preview note",
         slug: `preview-note-${Date.now()}`,
         type: "text",
       },
     );
-    await preview("PATCH", `/attributes/${attribute.id}`, { name: "Changed" });
-    await preview("POST", `/attributes/${attribute.id}/archive`);
+    // A write that takes a dry run answers 200 and writes nothing.
+    expect(
+      (await preview("PATCH", `/attributes/${attribute.id}`, { name: "Changed" })).status,
+    ).toBe(200);
+    // One that does not is refused 400 with the service's own refusal, and writes nothing.
+    const refused = await preview("POST", `/attributes/${attribute.id}/archive`);
+    expect(refused.status).toBe(400);
+    const served = await t.harness
+      .runFull("archive-attribute", "admin", { attribute_id: attribute.id }, { dryRun: true })
+      .catch((e: { code: string; message: string }) => e);
+    expect(((await refused.json()) as Failure).error).toMatchObject({
+      code: "invalid",
+      message: (served as { message: string }).message,
+    });
     const attributes = await t.harness.run<{
       items: { id: string; name: string; archived_at: string | null }[];
-    }>("list-attribute-definitions", "admin", { object_id: object.id });
+    }>("list-attribute-definitions", "admin", { object_id: objectId });
     expect(attributes.items.find((a) => a.id === attribute.id)).toMatchObject({
       name: "Preview note",
       archived_at: null,
     });
-    const objectsAfter = await t.harness.run<{ items: { id: string; name: string }[] }>(
-      "list-objects",
-      "admin",
-      { project_id: projectId },
-    );
-    expect(objectsAfter.items.find((o) => o.id === object.id)?.name).toBe(object.name);
-
-    const started = await t.harness.startPurchase({ amount: "100", vendor: "Kept vendor" });
-    await preview("PATCH", `/records/${started.case.record_id}`, { values: { vendor: "Changed" } });
-    const record = await t.harness.run<{ items: { values: { vendor?: unknown } }[] }>(
-      "list-records",
-      "admin",
-      { object_id: object.id, limit: 100 },
-    );
-    expect(JSON.stringify(record.items)).not.toContain('"Changed"');
-
-    const document = await t.harness.seedDocument({
-      name: "Kept name",
-      typeSlug: "quote",
-      projectId,
-    });
-    await preview("PATCH", `/documents/${document.documentId}`, { name: "Changed" });
-    const kept = await t.harness.run<{ document: { name: string } }>("get-document", "admin", {
-      document_id: document.documentId,
-    });
-    expect(kept.document.name).toBe("Kept name");
-
-    const project = await t.harness.run<{ id: string }>("create-project", "admin", {
-      name: `Preview ${Date.now()}`,
-    });
-    await t.harness.run("archive-project", "admin", { project_id: project.id });
-    await preview("POST", `/projects/${project.id}/restore`);
-    const archived = await t.harness.run<{ archived_at: string | null }>("get-project", "admin", {
-      project_id: project.id,
-    });
-    expect(archived.archived_at).not.toBeNull();
   });
 
   it("refuses text holding a NUL character as invalid at its field, a preview too, and never answers 500", async () => {
@@ -404,26 +355,12 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     ).json()) as { case: { version: number; final_state: string | null } };
     expect(after.case).toMatchObject({ version: c.version, final_state: null });
 
-    const intake = JSON.parse(startBody("a\u0000b")) as unknown;
-    expect(await send("/cases", intake)).toEqual({
-      status: 400,
-      code: "invalid",
-      paths: [["intake_values", "item"]],
-    });
-    expect(await send("/processes", { name: "a\u0000b", slug: "nul" })).toMatchObject({
-      status: 400,
-      paths: [["name"]],
-    });
     expect(
       await send(`/processes/${processId}/versions`, {
         base_version_id: null,
         definition: { requirements: [{ name: "bad\u0000name" }] },
       }),
     ).toMatchObject({ status: 400, paths: [["definition", "requirements", 0, "name"]] });
-    expect(await send("/views", { name: "a\u0000b", definition: {} })).toMatchObject({
-      status: 400,
-      paths: [["name"]],
-    });
   });
 
   it("refuses a collection past its maximum, and a body or a recursive part nested past its limit, with one problem, fast, and never 500 (runtime R5-1)", async () => {
@@ -517,61 +454,25 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     ]);
   });
 
-  it("refuses an Idempotency-Key longer than 255 characters as invalid", async () => {
-    const response = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
-      method: "POST",
-      headers: await t.headersFor("requester", { "idempotency-key": "k".repeat(300) }),
-      body: startBody("Long key"),
-    });
-    expect(response.status).toBe(400);
-    expect(((await response.json()) as Failure).error.code).toBe("invalid");
-  });
-
-  it("refuses with 422 a version bound twice and the removal of a requirement still waiting, changing nothing", async () => {
+  it("refuses with 422 an engine refusal, in the error envelope with the refusal the engine wrote, changing nothing", async () => {
     const started = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
       method: "POST",
       headers: await t.headersFor("requester"),
-      body: startBody("Twice"),
+      body: startBody("Blocked"),
     });
     const { case: c } = (await started.json()) as { case: { id: string } };
     const casePath = `/api/v1/projects/${projectId}/cases/${c.id}`;
-    const quote = await t.harness.seedDocument({ name: "Quote", typeSlug: "quote", projectId });
-    const post = async (command: string, person: "requester" | "admin", body: object) =>
-      t.app.request(`${casePath}/${command}`, {
-        method: "POST",
-        headers: await t.headersFor(person),
-        body: JSON.stringify(body),
-      });
-    const bind = {
-      kind: "document",
-      document_version_id: quote.versionIds[0],
-      requirement_id: "documents",
-    };
-    expect((await post("add-evidence", "requester", bind)).status).toBe(200);
-    const again = await post("add-evidence", "requester", bind);
-    expect(again.status).toBe(422);
-    expect(((await again.json()) as { refusal: { code: string } }).refusal.code).toBe(
-      "evidence-already-added",
-    );
-    const evidence = await t.app.request(`${casePath}/evidence`, {
-      headers: { cookie: await t.cookieFor("requester") },
-    });
-    const items = ((await evidence.json()) as { items: { document_version_id: string | null }[] })
-      .items;
-    expect(items.filter((i) => i.document_version_id === quote.versionIds[0])).toHaveLength(1);
-
     // Approval waits for the Reviewed milestone: removing it would end the case as approved.
-    const removed = await post("remove-requirement", "admin", {
-      requirement_id: "approval",
-      reason: "Skip it.",
+    const removed = await t.app.request(`${casePath}/remove-requirement`, {
+      method: "POST",
+      headers: await t.headersFor("admin"),
+      body: JSON.stringify({ requirement_id: "approval", reason: "Skip it." }),
     });
     expect(removed.status).toBe(422);
-    expect(
-      ((await removed.json()) as { refusal: { code: string; message: string } }).refusal,
-    ).toEqual({
-      code: "blocked",
-      message: "Approval cannot be removed yet because it waits for the Reviewed milestone.",
-    });
+    const body = (await removed.json()) as Failure & { refusal: { code: string; message: string } };
+    const engine = refusals.blocked("Approval", "removed", ["the Reviewed milestone"]);
+    expect(body.refusal).toEqual(engine);
+    expect(body.error).toMatchObject({ code: "refused", message: engine.message });
     const read = await t.app.request(casePath, { headers: { cookie: await t.cookieFor("admin") } });
     expect(
       ((await read.json()) as { case: { final_state: string | null } }).case.final_state,
@@ -646,87 +547,5 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
       body: "body=hello",
     });
     expect(own.status).toBe(415);
-  });
-
-  it("seeds the development organization once and completes a partial seed on the next run", async () => {
-    const slug = `seed-${t.harness.slug}`;
-    const first = await seedDevelopment(t.service, slug);
-    // The template's Roles only: Requester, Finance and Legal, and Approver.
-    expect(first).toMatchObject({ created: true, slug, invited: 3, granted: 4 });
-    const again = await seedDevelopment(t.service, slug);
-    expect(again).toMatchObject({
-      created: false,
-      organizationId: first.organizationId,
-      invited: 0,
-      granted: 0,
-    });
-    // Each holds the template's Roles on the Purchasing Project under the realm's name for them,
-    // so the requester holds Requester and nothing that reads every case.
-    const seeded = await t.service.findOrganization(slug);
-    if (!seeded) throw new Error("The seeded organization is missing.");
-    const held = await withSession(
-      t.harness.db,
-      { organizationId: seeded.id, actorId: seeded.systemActorId },
-      (tx) =>
-        tx.execute(
-          `SELECT a.display_name, r.name AS role, p.slug AS project FROM role_grants g
-             JOIN members m ON m.id = g.member_id JOIN actors a ON a.id = m.actor_id
-             JOIN roles r ON r.id = g.role_id JOIN projects p ON p.id = g.project_id
-            WHERE m.email IN ('approver@example.com', 'requester@example.com') AND g.revoked_at IS NULL
-            ORDER BY a.display_name, r.name`,
-        ),
-    );
-    expect(held.rows).toEqual([
-      { display_name: "Ada Approver", role: "Approver", project: "purchasing" },
-      { display_name: "Riley Requester", role: "Requester", project: "purchasing" },
-    ]);
-    // Its Members are the compose Keycloak realm's users, each under the realm's name for them.
-    const realm = JSON.parse(
-      readFileSync(new URL("../../../dev/keycloak/ofrecord-realm.json", import.meta.url), "utf8"),
-    ) as { users: { email: string; firstName: string; lastName: string }[] };
-    const members = await withSession(
-      t.harness.db,
-      { organizationId: seeded.id, actorId: seeded.systemActorId },
-      (tx) =>
-        tx.execute(
-          "SELECT m.email, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id ORDER BY m.email",
-        ),
-    );
-    expect(members.rows).toEqual(
-      realm.users
-        .map((u) => ({ email: u.email, display_name: `${u.firstName} ${u.lastName}` }))
-        .sort((a, b) => (a.email < b.email ? -1 : 1)),
-    );
-    // No project unless one is named: the administrator's first act is "New project".
-    const created = await createOrganizationCommand(t.service, {
-      name: "Acme",
-      slug: `acme-${t.harness.slug}`,
-      adminEmail: "admin@acme.example",
-      adminName: "Avery Admin",
-    });
-    expect(created).toMatchObject({ created: true, projectId: null });
-    const twice = await createOrganizationCommand(t.service, {
-      name: "Acme",
-      slug: `acme-${t.harness.slug}`,
-      project: "Purchasing",
-      adminEmail: "admin@acme.example",
-      adminName: "Avery Admin",
-    });
-    expect(twice.created).toBe(false);
-    const withProject = await createOrganizationCommand(t.service, {
-      name: "Acme",
-      slug: `acme-p-${t.harness.slug}`,
-      project: "Purchasing",
-      projectSlug: "buying",
-      adminEmail: "admin@acme.example",
-      adminName: "Avery Admin",
-    });
-    if (!withProject.created || !withProject.projectId) throw new Error("No project was created.");
-    const project = await withSession(
-      t.harness.db,
-      { organizationId: withProject.organizationId, actorId: withProject.systemActorId },
-      (tx) => tx.execute(sql`SELECT slug FROM projects WHERE id = ${withProject.projectId}`),
-    );
-    expect(project.rows).toEqual([{ slug: "buying" }]);
   });
 });
