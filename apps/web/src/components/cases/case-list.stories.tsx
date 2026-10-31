@@ -3,6 +3,7 @@ import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { listDefaults } from "@/lib/case-list";
 import { caseQueries, caseRow, GRANT_ID, openRequirement, phone, wide } from "@/testing/stories";
+import { expectRows } from "@/testing/rows";
 import { CaseList } from "./case-list";
 
 const budget = openRequirement({
@@ -236,13 +237,13 @@ export const AlignedColumns: Story = {
   },
 };
 
-/** At 1280 px a case with one open requirement is one line, 36 px tall. */
+/** At 1440 px a case with one open requirement is one line, 44 px tall (VS-1). */
 export const DenseRowWide: Story = {
   name: "Dense row, wide",
   globals: wide,
   args: oneRow({ summary: summary([approval]) }),
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("link").getBoundingClientRect().height).toBeLessThanOrEqual(36);
+    await expect(canvas.getByRole("link").getBoundingClientRect().height).toBe(44);
   },
 };
 
@@ -433,6 +434,44 @@ export const OverdueCaseOnly: Story = {
   play: async ({ canvas }) => {
     await expect(shown(canvas.getAllByText("Overdue"))).toHaveLength(1);
     await expect(canvas.getByText("Sentinel due 3 October")).toBeVisible();
+  },
+};
+
+const standardRows = {
+  rows: [
+    caseRow(21, { summary: summary([budget, approval]) }),
+    caseRow(22, { summary: summary([approval]) }),
+    caseRow(23, { final_state: "approved" }),
+  ],
+};
+const rowsOf = (canvas: { getAllByRole: (role: "link") => HTMLElement[] }) =>
+  canvas.getAllByRole("link").filter((l) => l.getAttribute("href")?.includes("/cases/"));
+
+/**
+ * The row standard at 1440 (VS-1, VS-2): 44 px a line and whole lines more, never clipped, the
+ * title at 13 px and 500, an ended case's quieter at 400, the same height focused (owner, 31
+ * October: rows measured 36 px with 14 px titles, the superseded CA:143 rule).
+ */
+export const RowStandardWide: Story = {
+  name: "Row standard, wide",
+  globals: wide,
+  args: standardRows,
+  play: async ({ canvas }) => {
+    const [first, second, ended] = rowsOf(canvas) as [HTMLElement, HTMLElement, HTMLElement];
+    await expectRows([first, second]);
+    await expectRows([ended], { titleWeight: 400 });
+  },
+};
+
+/** On a phone a row is at least 44 px and its title 16 px (VS-2). */
+export const RowStandardPhone: Story = {
+  name: "Row standard, phone",
+  globals: phone,
+  args: standardRows,
+  play: async ({ canvas }) => {
+    const [first, second, ended] = rowsOf(canvas) as [HTMLElement, HTMLElement, HTMLElement];
+    await expectRows([first, second]);
+    await expectRows([ended], { titleWeight: 400 });
   },
 };
 
