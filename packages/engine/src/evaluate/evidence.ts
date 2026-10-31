@@ -252,10 +252,14 @@ function documentGap(
   if (matching(entry, current).some(answers)) return null;
   return {
     what: `a new ${label}`,
-    sentence: `A new ${label} is missing, since the last one was sent back.`,
+    sentence: returnedMissing(label),
     returned: true,
   };
 }
+
+/** "A new performance report is missing, since the last one was sent back." */
+export const returnedMissing = (label: string): string =>
+  `A new ${label} is missing, since the last one was sent back.`;
 
 export function requirementEvidence(
   requirement: NormalizedRequirement,
@@ -306,7 +310,7 @@ export function requirementEvidence(
           ? {
               id: replaces.documentId,
               name: replaces.name,
-              sentence: `Any ${typeName(state.names.documentTypes, slug)} added becomes a new version of ${replaces.name}.`,
+              sentence: replacesSentence(typeName(state.names.documentTypes, slug), replaces.name),
             }
           : null,
       };
@@ -373,6 +377,10 @@ export function documentTarget(
   };
 }
 
+/** "Any quote added becomes a new version of Desk quote.": what a file of a type replaces. */
+export const replacesSentence = (type: string, document: string): string =>
+  `Any ${type} added becomes a new version of ${document}.`;
+
 /** "The quote was replaced by a newer version.": an item a later one superseded. */
 export const supersededSentence = (item: EvidenceItem, names: Names): string =>
   `${the(evidenceLabel(item, names))} was replaced by a newer version.`;
@@ -388,7 +396,11 @@ export function staleSentence(
   names: Names,
   requirementName?: string,
 ): string {
-  const label = the(evidenceLabel(item, names));
+  return staleWords(the(evidenceLabel(item, names)), reason, requirementName);
+}
+
+/** `staleSentence`'s words for an item already named: "Shared quote changed after it was added to Quote." */
+export function staleWords(label: string, reason: StaleReason, requirementName?: string): string {
   const added = requirementName ? `added to ${requirementName}` : "added";
   const where = reason === "source_changed" ? " at its source" : "";
   return `${label} changed${where} after it was ${added}.`;
