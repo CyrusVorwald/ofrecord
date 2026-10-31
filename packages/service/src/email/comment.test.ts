@@ -1,3 +1,5 @@
+import { cantDo, stepAside } from "@ofrecord/engine";
+import { createComment as createCommentContract } from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ResolvedLink } from "../auth/magic-links.ts";
@@ -74,10 +76,16 @@ describe.skipIf(!hasDatabase())("commenting through an emailed link", () => {
               )
             : e,
       );
-    expect(await problem("   ")).toEqual(["body: Write a comment first."]);
-    expect(await problem("x".repeat(10_001))).toEqual([
-      "body: A comment is at most 10,000 characters.",
-    ]);
+    // The words are the shared schema's, which its own test pins; here, the body is named.
+    const owner = (body: string) =>
+      (
+        createCommentContract.input.safeParse({ case_id: link.caseId, body }).error?.issues ?? []
+      ).map((i) => `${i.path.join(".")}: ${i.message}`);
+    for (const body of ["   ", "x".repeat(10_001)]) {
+      const said = await problem(body);
+      expect(said).toEqual(owner(body));
+      expect(said).toEqual([expect.stringMatching(/^body: /)]);
+    }
   });
 
   it("refuses a recipient who may complete assignments but not write in the project", async () => {
@@ -165,7 +173,7 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
       ),
     );
     expect(comment).toEqual({
-      body: `@[${h.people.admin.displayName}](actor:${h.people.admin.id}) Approval: I can't do this. I am away until\n3 November.`,
+      body: `@[${h.people.admin.displayName}](actor:${h.people.admin.id}) ${cantDo.comment("Approval", "I am away until\n3 November.")}`,
       channel: "email",
       author_actor_id: h.people.approver.id,
     });
@@ -198,13 +206,13 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
   it("is told at most three times an hour from one link", async () => {
     for (const n of [1, 2]) await h.service.emailCantDo(link, { reason: `Away ${n}.` });
     await expect(h.service.emailCantDo(link, { reason: "Away 3." })).rejects.toSatisfy(
-      (e) => isServiceError(e, "invalid") && /Wait an hour/.test(e.message),
+      (e) => isServiceError(e, "invalid") && e.message === cantDo.tooMany,
     );
   });
 
   it("refuses a blank reason, and a participant", async () => {
     await expect(h.service.emailCantDo(link, { reason: "  " })).rejects.toSatisfy(
-      (e) => isServiceError(e, "invalid") && e.message === "Say why, so they can ask someone else.",
+      (e) => isServiceError(e, "invalid") && e.message === cantDo.reasonMissing,
     );
     const participant = { ...link, actor: { ...link.actor, kind: "external_participant" } };
     await expect(
@@ -268,7 +276,7 @@ describe.skipIf(!hasDatabase())("stepping aside through an emailed link", () => 
     // Who is asked now, read after the command (review N7).
     expect(done).toEqual({ asked: [h.people.admin.displayName] });
     expect((await comments()).map((c) => c.body)).toEqual([
-      "Approval: I stepped aside. Away until Monday.",
+      stepAside.comment("Approval", "Away until Monday."),
     ]);
     await h.drain();
     const open = await h.sql("system", (tx) =>
@@ -303,7 +311,7 @@ describe.skipIf(!hasDatabase())("stepping aside through an emailed link", () => 
       refusedWith("aside-too-few"),
     );
     expect((await comments()).map((c) => c.body)).toEqual([
-      "Approval: I stepped aside. Away until Monday.",
+      stepAside.comment("Approval", "Away until Monday."),
     ]);
   });
 });
