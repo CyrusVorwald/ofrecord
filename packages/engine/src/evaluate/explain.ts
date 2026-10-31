@@ -25,6 +25,7 @@ import {
   count,
   describeApplicability,
   formatDate,
+  groupDigits,
   joinNames,
   onDay,
   renderLiteral,
@@ -249,7 +250,9 @@ export function remaining(a: RequirementAnalysis): RequirementEvaluation["remain
   const decided = Math.min(a.decisions.deciders.size, needed);
   const pending = isWorkable(a.status) ? Math.max(0, needed - decided) : 0;
   const sentence =
-    needed > 1 ? `${decided} of ${count(needed, a.spec.kind)}; ${pending} pending` : "";
+    needed > 1
+      ? `${groupDigits(String(decided))} of ${count(needed, a.spec.kind)}; ${groupDigits(String(pending))} pending`
+      : "";
   return { needed, decided, pending, sentence };
 }
 

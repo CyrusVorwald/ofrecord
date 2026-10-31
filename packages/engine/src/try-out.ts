@@ -2,7 +2,7 @@ import { checksOf } from "./checks.ts";
 import { evaluate } from "./evaluate/index.ts";
 import type { CaseState } from "./state.ts";
 import { isWorkable } from "./status.ts";
-import { count } from "./text.ts";
+import { count, groupDigits } from "./text.ts";
 
 /**
  * What a definition does to one case, as the editor's Try it shows it (wave 7, AU-1; GitHub's
@@ -36,6 +36,6 @@ export function tryOut(state: CaseState, now: Date) {
       explanation,
     })),
     checks: checksOf(state.definition).map(({ check }) => `${check.name} would run.`),
-    summary: `${applying} of ${count(total, "requirement")} ${applying === 1 ? "applies" : "apply"}. Nothing was saved or sent.`,
+    summary: `${groupDigits(String(applying))} of ${count(total, "requirement")} ${applying === 1 ? "applies" : "apply"}. Nothing was saved or sent.`,
   };
 }

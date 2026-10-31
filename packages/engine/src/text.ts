@@ -44,8 +44,9 @@ export function joinNames(names: string[], conjunction = "and"): string {
   return `${names.slice(0, -1).join(", ")}, ${conjunction} ${names[names.length - 1]}`;
 }
 
+/** "1 case", "12,355 cases": a whole number grouped as `groupDigits` groups it, and its noun. */
 export function count(n: number, singular: string, plural = `${singular}s`): string {
-  return `${n} ${n === 1 ? singular : plural}`;
+  return `${groupDigits(String(n))} ${n === 1 ? singular : plural}`;
 }
 
 const months = [
