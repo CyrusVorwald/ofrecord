@@ -423,7 +423,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     try {
       await h.purchaseToApproval();
       await h.drain();
-      const { message } = await h.linkFor("approver", "Approval is waiting on you.");
+      const { message } = await h.linkFor("approver", "approval");
       expect(message.to).toEqual([
         { address: "approver@example.com", name: "AdaBcc: someone@example.com" },
       ]);
@@ -501,7 +501,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   it("resends one notice per link and answers the same for a link that does not exist", async () => {
     const at = await h.purchaseToApproval();
     await h.drain();
-    const { secret } = await h.linkFor("approver", "Approval is waiting on you.");
+    const { secret } = await h.linkFor("approver", "approval");
     expect(await h.service.resendMagicLink(secret)).toBeUndefined();
     expect(await h.service.resendMagicLink(secret)).toBeUndefined();
     expect(await h.service.resendMagicLink(randomBytes(32).toString("base64url"))).toBeUndefined();

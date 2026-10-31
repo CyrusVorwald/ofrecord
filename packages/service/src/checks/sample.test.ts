@@ -262,7 +262,7 @@ describe.skipIf(!hasDatabase())("sampling", () => {
 
   /** The concern line on the emailed page that asks the reviewer to acknowledge the terms. */
   const concernsOnPage = async (caseId: string) => {
-    const { link, secret } = await h.linkFor("reviewer", "Terms acknowledged is waiting on you.");
+    const { link, secret } = await h.linkFor("reviewer", "terms");
     expect(link.caseId).toBe(caseId);
     return (await h.service.emailLanding(link, secret)).requirement.concerns ?? [];
   };

@@ -279,7 +279,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     const opened = await h.purchaseToApproval({ vendor: "Tailspin" });
     const read = await h.purchaseToApproval({ vendor: "Woodgrove" });
     await h.drain();
-    const { link } = await h.linkFor("approver", "Approval is waiting on you.");
+    const { link } = await h.linkFor("approver", "approval");
     expect(link.caseId).toBe(read.case.id);
     await h.run("mark-case-read", "approver", {
       project_id: h.organization.projectId,

@@ -168,7 +168,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
   it("revokes another person's link when a requester's own command closes their assignment", async () => {
     const submitted = await h.submittedPurchase();
     await h.drain();
-    const { secret, link } = await h.linkFor("reviewer", "Legal review is waiting on you.");
+    const { secret, link } = await h.linkFor("reviewer", "legal");
     // Under the threshold Legal review no longer applies, so the requester's change closes it.
     await h.run("update-record", "requester", {
       record_id: submitted.record_id,

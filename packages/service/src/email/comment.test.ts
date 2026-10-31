@@ -26,7 +26,7 @@ describe.skipIf(!hasDatabase())("commenting through an emailed link", () => {
     await h.installPurchaseRequest();
     await h.purchaseToApproval({ vendor: "Commented by email" });
     await h.drain();
-    ({ link } = await h.linkFor("approver", "Approval is waiting on you."));
+    ({ link } = await h.linkFor("approver", "approval"));
   });
   afterAll(async () => {
     await h?.close();
@@ -99,7 +99,7 @@ describe.skipIf(!hasDatabase())("commenting through an emailed link", () => {
       reason: "The reviewer signs off.",
     });
     await h.drain();
-    const { link: theirs } = await h.linkFor("reviewer", "Sign-off is waiting on you.");
+    const { link: theirs } = await h.linkFor("reviewer", "sign-off");
     await h.revokeGrants("reviewer");
     await h.grantRole("reviewer", "Signer");
     const asReviewer = { signedInAs: h.people.reviewer.id, body: "Hello." };
@@ -143,7 +143,7 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
     await h.installPurchaseRequest();
     await h.purchaseToApproval({ vendor: "Handed back by email" });
     await h.drain();
-    ({ link } = await h.linkFor("approver", "Approval is waiting on you."));
+    ({ link } = await h.linkFor("approver", "approval"));
   });
   afterAll(async () => {
     await h?.close();
@@ -236,7 +236,7 @@ describe.skipIf(!hasDatabase())("stepping aside through an emailed link", () => 
     await h.grantRole("admin", "Approver");
     await h.purchaseToApproval({ vendor: "Stepped aside by email" });
     await h.drain();
-    ({ link } = await h.linkFor("approver", "Approval is waiting on you."));
+    ({ link } = await h.linkFor("approver", "approval"));
   });
   afterAll(async () => {
     await h?.close();
@@ -298,10 +298,7 @@ describe.skipIf(!hasDatabase())("stepping aside through an emailed link", () => 
 
   it("refused, leaves no comment saying it happened (review S1)", async () => {
     // Avery is now the only one asked: stepping aside would leave no one.
-    const fresh = await h.linkFor(
-      "admin",
-      "Ada Approver stepped aside from Approval. It is waiting on you.",
-    );
+    const fresh = await h.linkFor("admin", "approval", "reassigned");
     await expect(h.service.emailStepAside(fresh.link, { reason: "Me too." })).rejects.toSatisfy(
       refusedWith("aside-too-few"),
     );

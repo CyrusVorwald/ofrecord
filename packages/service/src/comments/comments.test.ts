@@ -523,7 +523,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
       await h.run("create-comment", "requester", { case_id: submitted.id, body: `Note ${n}.` });
     }
     await h.drain();
-    const { link, secret } = await h.linkFor("reviewer", "Budget review is waiting on you.");
+    const { link, secret } = await h.linkFor("reviewer", "budget");
     const page = await h.service.emailLanding(link, secret);
     expect(page.earlierText).toBe("2 earlier comments are not shown.");
     expect(page.comments).toHaveLength(20);
