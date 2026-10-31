@@ -11,9 +11,9 @@
     "test": "vitest run",
     "openapi:write": "node src/openapi-write.ts",
     "create-organization": "node src/create-organization.ts",
-    "seed": "node src/seed.ts",
-    "demo": "node src/demo.ts",
-    "evaluate": "node src/evaluate.ts",
+    "seed": "node --env-file-if-exists=../../.env src/seed.ts",
+    "demo": "node --env-file-if-exists=../../.env src/demo.ts",
+    "evaluate": "node --env-file-if-exists=../../.env src/evaluate.ts",
     "render": "vitest run src/page-styles.test.ts --update"
   },
   "dependencies": {
