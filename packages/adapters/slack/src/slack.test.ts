@@ -223,16 +223,14 @@ chatContract("slack", async (): Promise<ChatFixture> => {
     refuse: {
       gone: refuseWith("channel_not_found"),
       access_revoked: refuseWith("token_revoked"),
-      // Still slowed after the one short wait the adapter waits in place. A wait too long to
-      // wait in place is dropped by slack.ts, which wave 7 holds, so the job never learns it.
+      // A wait too long to wait in place goes to the job, which waits as long as Slack named.
       rate_limited: () => {
-        for (let i = 0; i < 2; i += 1)
-          refusals.push(
-            Response.json(
-              { ok: false, error: "ratelimited" },
-              { status: 429, headers: { "retry-after": "1" } },
-            ),
-          );
+        refusals.push(
+          Response.json(
+            { ok: false, error: "ratelimited" },
+            { status: 429, headers: { "retry-after": "30" } },
+          ),
+        );
       },
       provider_error: refuseWith("fatal_error"),
     },
@@ -561,8 +559,25 @@ describe("the Slack adapter", () => {
       new Response(null, { status: 429, headers: { "retry-after": "30" } }),
       Response.json({ ok: true }),
     ];
-    await expect(chat.update(at, card, access)).rejects.toSatisfy((e) =>
-      isPortError(e, "rate_limited"),
+    await expect(chat.update(at, card, access)).rejects.toSatisfy(
+      (e) =>
+        isPortError(e, "rate_limited") && (e as { retryAfterMs?: number }).retryAfterMs === 30_000,
+    );
+    // A 429 naming no wait goes to the job at once, never tried again in place.
+    script = [new Response(null, { status: 429 }), Response.json({ ok: true })];
+    scriptedCalls = 0;
+    await expect(chat.update(at, card, access)).rejects.toSatisfy(
+      (e) =>
+        isPortError(e, "rate_limited") &&
+        (e as { retryAfterMs?: number }).retryAfterMs === undefined,
+    );
+    expect(scriptedCalls).toBe(1);
+    // A body that is not a JSON object is the Web API's error, an array among them.
+    script = [Response.json([{ ok: true }])];
+    await expect(chat.update(at, card, access)).rejects.toSatisfy(
+      (e) =>
+        isPortError(e, "provider_error") &&
+        (e as Error).message === "The Slack Web API answered a body that is not a JSON object.",
     );
     // With no token, nothing is sent.
     await expect(chat.update(at, card)).rejects.toSatisfy((e) => isPortError(e, "access_revoked"));
@@ -590,6 +605,18 @@ describe("the Slack adapter", () => {
       scopes: ["chat:write", "im:write"],
       token: "xoxb-e",
     });
+    // An install that names no scopes would show the workspace as missing every one.
+    script = [
+      Response.json({
+        ok: true,
+        access_token: "xoxb-e",
+        token_type: "bot",
+        team: { id: "T0FAKE0001" },
+      }),
+    ];
+    await expect(oauth.install({ code: "c", redirectUri: `${origin}/i` })).rejects.toSatisfy((e) =>
+      isPortError(e, "provider_error"),
+    );
     const card: ChatCard = { summary: "s", title: "t", blocks: [], actions: [] };
     script = [Response.json({ ok: true, channel: {} })];
     await expect(

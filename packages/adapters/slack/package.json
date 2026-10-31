@@ -13,7 +13,8 @@
     "test:live": "vitest run --config vitest.live.config.ts"
   },
   "dependencies": {
-    "@ofrecord/ports": "workspace:*"
+    "@ofrecord/ports": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",

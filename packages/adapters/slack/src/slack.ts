@@ -1,5 +1,5 @@
 import {
-  boundedFetch,
+  type Answered,
   type ChatAccess,
   type ChatCard,
   type ChatInbound,
@@ -7,8 +7,15 @@ import {
   type ChatPort,
   type ChatUnfurl,
   type Clock,
+  idTokenClaims,
+  type JsonObject,
+  jsonAt,
   PortError,
+  textOf,
+  vendorClient,
+  vendorShape,
 } from "@ofrecord/ports";
+import { z } from "zod";
 import { blocksOf, messageOf } from "./blocks.ts";
 import { eventInboundOf, eventOf } from "./events.ts";
 import type { SlackHost } from "./hosts.ts";
@@ -18,11 +25,11 @@ import { verifySignature } from "./verify.ts";
 /**
  * Approval cards in Slack (ADR 0014, section 4): the app's Interactivity URL and its calls to the
  * Web API, on the host the profile names (`slack.com` or GovSlack's `slack-gov.com`), by plain
- * `fetch` through the shared bounded fetch, as ADR 0014 allows. Inbound, every request's signature
- * is checked before its body is parsed (verify.ts). Outbound, each workspace's bot token comes in
- * from the core with the call, so the adapter holds none. A press is answered with 200 and an
- * empty body at once, inside Slack's three seconds, and the card it shows from then on goes
- * through the press's `response_url`; every later rewrite through `chat.update`.
+ * `fetch` through the shared vendor client (`vendorClient`), as ADR 0014 allows. Inbound, every
+ * request's signature is checked before its body is parsed (verify.ts). Outbound, each
+ * workspace's bot token comes in from the core with the call, so the adapter holds none. A press is
+ * answered with 200 and an empty body at once, inside Slack's three seconds, and the card it shows
+ * from then on goes through the press's `response_url`; every later rewrite through `chat.update`.
  */
 export interface SlackOptions {
   host: SlackHost;
@@ -78,96 +85,58 @@ const revokedCodes = new Set([
   "app_uninstalled",
 ]);
 
-/** A refusal by Slack, with how long it asked to wait when short enough to wait here. */
-class SlackRefusal extends PortError {
-  readonly retryAfterMs: number | undefined;
-  constructor(
-    code: "gone" | "access_revoked" | "rate_limited" | "provider_error",
-    message: string,
-    retryAfterMs?: number,
-  ) {
-    super(code, message);
-    this.retryAfterMs = retryAfterMs;
-  }
-}
-
 /** Slack's error code, kept only when it is one of Slack's words, never a message. */
 const codeOf = (said: unknown) =>
   typeof said === "string" && /^[a-z_]{1,64}$/.test(said) ? said : undefined;
 
-function refusalOfCode(error: string | undefined): SlackRefusal {
+function refusalOfCode(error: string | undefined): PortError {
   const said = `Slack answered ${error ?? "an error"}.`;
-  if (error && goneCodes.has(error)) return new SlackRefusal("gone", said);
-  if (error && revokedCodes.has(error)) return new SlackRefusal("access_revoked", said);
-  if (error === "ratelimited") return new SlackRefusal("rate_limited", said);
-  return new SlackRefusal("provider_error", said);
+  if (error && goneCodes.has(error)) return new PortError("gone", said);
+  if (error && revokedCodes.has(error)) return new PortError("access_revoked", said);
+  if (error === "ratelimited") return new PortError("rate_limited", said);
+  return new PortError("provider_error", said);
 }
 
-/** An HTTP refusal: 429 is `rate_limited`, waited once when Slack names a short wait. */
-function refusalOfStatus({ status, headers }: { status: number; headers: Headers }) {
-  if (status !== 429) return new SlackRefusal("provider_error", `Slack answered ${status}.`);
-  const seconds = Number(headers.get("retry-after"));
-  const wait = Number.isFinite(seconds) ? seconds * 1000 : 1000;
-  return new SlackRefusal(
-    "rate_limited",
-    "Slack answered 429.",
-    wait <= MAX_WAIT_MS ? wait : undefined,
-  );
-}
+/**
+ * The Web API, which a person's press waits on: a 429 is `rate_limited`, tried once more in place
+ * when Slack names a short wait, else the job's with the wait it named; any other status other
+ * than 2xx is `provider_error`. Most refusals arrive as 200 with `ok: false` (`refusalOfCode`).
+ */
+const webApi = vendorClient({
+  who: "Slack Web API",
+  timeoutMs: TIMEOUT_MS,
+  refusal: ({ status }: Answered) => (status === 429 ? "rate_limited" : "provider_error"),
+  waitOnce: { maxWaitMs: MAX_WAIT_MS },
+});
 
-type Json = Record<string, unknown>;
+/** A press's response URL, answered once and never tried again here. */
+const responseUrl = vendorClient({ who: "Slack response URL", timeoutMs: TIMEOUT_MS });
 
-const parsed = (body: string): Json => {
-  try {
-    const value: unknown = JSON.parse(body);
-    if (value && typeof value === "object") return value as Json;
-  } catch {
-    // Not JSON: refused below.
-  }
-  throw new PortError("provider_error", "Slack answered something that is not JSON.");
-};
-
-/** The claims of an ID token received straight from Slack's token endpoint over TLS. */
-function claimsOf(idToken: unknown): Json {
-  const payload = typeof idToken === "string" ? idToken.split(".")[1] : undefined;
-  if (!payload) throw new PortError("provider_error", "Slack answered no ID token.");
-  try {
-    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Json;
-  } catch {
-    throw new PortError("provider_error", "Slack answered an ID token that does not read.");
-  }
-}
-
-const text = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
+/**
+ * What `oauth.v2.access` answers that the install reads
+ * (https://docs.slack.dev/reference/methods/oauth.v2.access).
+ */
+const named = z.object({ id: z.string().optional(), name: z.string().optional() }).nullish();
+const OAuthAccess = z.object({
+  access_token: z.string(),
+  token_type: z.string(),
+  scope: z.string(),
+  is_enterprise_install: z.boolean().optional(),
+  team: named,
+  enterprise: named,
+});
 
 export function slackChat(options: SlackOptions): ChatPort {
   const { host, clock } = options;
 
   /** One call to the Web API; Slack answers 200 with `ok: false` for most refusals. */
-  async function once(method: string, init: RequestInit): Promise<Json> {
-    const answered = parsed(
-      await boundedFetch(`${host.api}${method}`, init, {
-        who: "Slack",
-        timeoutMs: TIMEOUT_MS,
-        refusal: refusalOfStatus,
-      }),
-    );
+  async function call(method: string, init: RequestInit): Promise<JsonObject> {
+    const answered = (await webApi.ok(`${host.api}${method}`, init)).json();
     if (answered.ok !== true) throw refusalOfCode(codeOf(answered.error));
     return answered;
   }
 
-  /** One call, tried once more after a short wait Slack named for a 429. */
-  async function call(method: string, init: RequestInit): Promise<Json> {
-    try {
-      return await once(method, init);
-    } catch (error) {
-      if (!(error instanceof SlackRefusal) || error.retryAfterMs === undefined) throw error;
-      await new Promise((done) => setTimeout(done, error.retryAfterMs));
-    }
-    return once(method, init);
-  }
-
-  const withToken = (method: string, body: Json, access: ChatAccess | undefined) => {
+  const withToken = (method: string, body: JsonObject, access: ChatAccess | undefined) => {
     if (!access) throw new PortError("access_revoked", "No Slack workspace token was given.");
     return call(method, {
       method: "POST",
@@ -196,15 +165,11 @@ export function slackChat(options: SlackOptions): ChatPort {
       ? { response_type: "ephemeral", replace_original: false, ...messageOf(card) }
       : { replace_original: true, ...messageOf(card) };
     try {
-      await boundedFetch(
-        url,
-        {
-          method: "POST",
-          body: JSON.stringify(body),
-          headers: { "content-type": "application/json; charset=utf-8" },
-        },
-        { who: "Slack response URL", timeoutMs: TIMEOUT_MS },
-      );
+      await responseUrl.ok(url, {
+        method: "POST",
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json; charset=utf-8" },
+      });
     } catch (error) {
       log(`chat.reply_failed: ${(error as Error).message}`);
     }
@@ -278,12 +243,14 @@ export function slackChat(options: SlackOptions): ChatPort {
     },
 
     async install({ code, redirectUri }) {
-      const answered = await exchange("oauth.v2.access", { code, redirect_uri: redirectUri });
-      const token = text(answered.access_token);
-      const team = answered.team as Json | null | undefined;
-      const enterprise = answered.enterprise as Json | null | undefined;
-      const teamId = text(team?.id);
-      const enterpriseId = text(enterprise?.id);
+      const answered = vendorShape(
+        OAuthAccess,
+        await exchange("oauth.v2.access", { code, redirect_uri: redirectUri }),
+        "Slack Web API",
+      );
+      const token = textOf(answered.access_token);
+      const teamId = textOf(answered.team?.id);
+      const enterpriseId = textOf(answered.enterprise?.id);
       // Keyed as Bolt's installer keys it: an org-wide install by its Enterprise organization, a
       // workspace's own install by the workspace, even inside an Enterprise organization (C-4).
       const tenantId = answered.is_enterprise_install === true ? enterpriseId : teamId;
@@ -293,31 +260,32 @@ export function slackChat(options: SlackOptions): ChatPort {
         tenantId,
         ...(teamId ? { teamId } : {}),
         ...(enterpriseId ? { enterpriseId } : {}),
-        name: text(team?.name) ?? text(enterprise?.name) ?? tenantId,
-        scopes: String(answered.scope ?? "")
-          .split(",")
-          .filter(Boolean),
+        name: textOf(answered.team?.name) ?? textOf(answered.enterprise?.name) ?? tenantId,
+        scopes: answered.scope.split(",").filter(Boolean),
         token,
       };
     },
 
     async signIn({ code, redirectUri, nonce }) {
       const answered = await exchange("openid.connect.token", { code, redirect_uri: redirectUri });
-      const claims = claimsOf(answered.id_token);
+      // Received straight from Slack's token endpoint over TLS, so read without checking it again.
+      const claims = idTokenClaims(answered.id_token);
+      if (Object.keys(claims).length === 0)
+        throw new PortError("provider_error", "Slack answered no ID token that reads.");
       if (claims.iss !== host.issuer || claims.aud !== options.clientId || claims.nonce !== nonce)
         throw new PortError("invalid_token", "Slack's sign-in answer is not for this sign-in.");
       // Slack namespaces its claims by its own origin; GovSlack's documentation does not say
       // whether it keeps `https://slack.com/` or uses its issuer's, so both are read, the
       // issuer's first (DECISIONS.md, GovSlack's sign-in claims).
       const claim = (name: string) =>
-        text(claims[`${host.issuer}/${name}`]) ?? text(claims[`https://slack.com/${name}`]);
+        textOf(claims[`${host.issuer}/${name}`]) ?? textOf(claims[`https://slack.com/${name}`]);
       const userId = claim("user_id");
       const teamId = claim("team_id");
       const enterpriseId = claim("enterprise_id");
       const tenantId = enterpriseId ?? teamId;
       if (!userId || !tenantId)
         throw new PortError("provider_error", "Slack's sign-in answer names no person.");
-      const name = text(claims.name);
+      const name = textOf(claims.name);
       return {
         tenantId,
         userId,
@@ -376,9 +344,12 @@ export function slackChat(options: SlackOptions): ChatPort {
     async post({ user, conversation, access }, card) {
       const channel =
         conversation?.conversationId ??
-        text(
-          ((await withToken("conversations.open", { users: user.userId }, access)).channel as Json)
-            ?.id,
+        textOf(
+          jsonAt(
+            await withToken("conversations.open", { users: user.userId }, access),
+            "channel",
+            "id",
+          ),
         );
       if (!channel) throw new PortError("provider_error", "Slack opened no conversation.");
       const sent = await withToken(
@@ -386,9 +357,13 @@ export function slackChat(options: SlackOptions): ChatPort {
         { channel, ...messageOf(card), unfurl_links: false, unfurl_media: false },
         access,
       );
-      const ts = text(sent.ts);
+      const ts = textOf(sent.ts);
       if (!ts) throw new PortError("provider_error", "Slack kept no message.");
-      return { serviceUrl: host.api, conversationId: text(sent.channel) ?? channel, messageId: ts };
+      return {
+        serviceUrl: host.api,
+        conversationId: textOf(sent.channel) ?? channel,
+        messageId: ts,
+      };
     },
 
     async update(at, card, access) {
