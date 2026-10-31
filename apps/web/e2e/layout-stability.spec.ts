@@ -175,6 +175,21 @@ const actions: PageAction[] = [
     control: button("Add webhook"),
     layer: "dialog",
   },
+  // eow-e (final review S9): a rotated secret shows once in a dialog over the page.
+  {
+    name: "A webhook, Rotate secret",
+    at: async (page) => {
+      const hook = await api(page.request).post<{ id: string }>("/api/v1/webhooks", {
+        url: `http://127.0.0.1:9/layout-${marker()}`,
+      });
+      await page.goto(`/settings/webhooks/${hook.id}`);
+      return async () => {
+        await page.request.delete(`/api/v1/webhooks/${hook.id}`);
+      };
+    },
+    control: button("Rotate secret"),
+    layer: "dialog",
+  },
   // records-lists (inline-reveal phase 3): each turned on as it became a layer.
   {
     name: "Parties, Add attribute",
@@ -236,6 +251,41 @@ for (const action of actions)
       await made?.();
     }
   });
+
+/**
+ * A change of the working calendar moves nothing under it (final review S9): the open deadlines it
+ * leaves on an earlier calendar are said by a standing row at the section's foot, whose line
+ * changes in place, never a banner pushing Reminders and the sections after it down.
+ */
+test("a working calendar change moves nothing under the calendar", async ({ page, signedIn }) => {
+  await signedIn("admin");
+  await page.goto("/settings/organization");
+  const reminders = page.getByRole("heading", { name: "Reminders" });
+  const row = page.getByText("Open deadlines", { exact: true });
+  await expect(row).toBeVisible();
+  await expect(page.getByText(/open deadline/).last()).toBeVisible();
+  const saturday = page.getByRole("checkbox", { name: "Saturday" });
+  await saturday.scrollIntoViewIfNeeded();
+  const [remindersWas, rowWas] = [await boxOf(reminders), await boxOf(row)];
+  const saved = () =>
+    page.waitForResponse(
+      (r) => r.request().method() === "PATCH" && r.url().endsWith("/organization/settings"),
+    );
+  const first = saved();
+  // The dry run's answer, read again after the save, changes the row's line alone.
+  const counted = page.waitForResponse((r) =>
+    r.url().endsWith("/organization/recompute-deadlines"),
+  );
+  await saturday.click();
+  await first;
+  await counted;
+  await expectInPlace(reminders, remindersWas, "Reminders, after a calendar change");
+  await expectInPlace(row, rowWas, "the open deadlines' row, after a calendar change");
+  await expect(saturday).toBeEnabled();
+  const back = saved();
+  await saturday.click();
+  await back;
+});
 
 /**
  * Hovering, focusing and pressing New project moves nothing on the page (ST-1); every control of
