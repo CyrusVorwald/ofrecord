@@ -4,6 +4,7 @@ import { PortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
+import { lockTx } from "../sql.ts";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 import { recordingChat } from "../testing/recording-chat.ts";
 import { accessFor } from "./workspaces.ts";
@@ -280,6 +281,71 @@ describeDb("approval cards in Slack", () => {
     await h.drain();
     expect(copyOf(approverUser).cards).toHaveLength(drawn + 1);
     expect(status(copyOf(approverUser).card)).toMatch(/^You chose Approve on .+\.$/);
+  });
+
+  it("rewrites a card drawn while a decision that could not yet see it closed its Assignment", async () => {
+    const started = await h.purchaseToApproval({ vendor: "Closed before stored" });
+    const kms = h.deps.ports.kms;
+    const decrypt = kms.decrypt;
+    const waitingOn = (locktype: string) =>
+      h.sql("system", (tx) =>
+        rows<{ n: number }>(
+          tx,
+          sql`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype = ${locktype}`,
+        ),
+      );
+    const until = async (locktype: string) => {
+      while (!(await waitingOn(locktype))[0]?.n) await new Promise((r) => setTimeout(r, 20));
+    };
+    let raced: Promise<unknown> | undefined;
+    // The decision closes the Assignment and looks for live copies while the post's first
+    // transaction has not stored its copy, so it queues no rewrite, and waits to commit on the
+    // Organization's events lock, held here. The post stores its copy and reads the Case's view with
+    // the decision not yet in it; its preview of Approve then waits on the Case the decision holds,
+    // the decision commits, and the preview is refused, so the copy goes out open, with no Approve.
+    // Nothing moved the copy's revision: only the stored copy's Assignment status tells the post to
+    // draw it again with the outcome. One job at a time, as the file has four sessions.
+    kms.decrypt = async (input) => {
+      if (!raced) {
+        let release = () => {};
+        let holding: Promise<unknown> = Promise.resolve();
+        await new Promise<void>((held, failed) => {
+          holding = h
+            .sql("system", async (tx) => {
+              await lockTx(tx, "events", h.organization.organizationId);
+              held();
+              await new Promise<void>((done) => {
+                release = done;
+              });
+            })
+            .catch(failed);
+        });
+        const deciding = h.decide("approver", started.case.id, "approval", "Approve");
+        await until("advisory");
+        raced = (async () => {
+          try {
+            await until("transactionid");
+          } finally {
+            release();
+          }
+          await holding;
+          await deciding;
+        })();
+      }
+      return decrypt.call(kms, input);
+    };
+    try {
+      await h.drain(h.service.worker({ id: `one-slot-${h.slug}`, concurrency: 1 }));
+      await raced;
+    } finally {
+      kms.decrypt = decrypt;
+    }
+    await h.drain();
+    const { cards } = copyOf(approverUser);
+    expect(cards[0]?.title).toBe("Closed before stored");
+    expect(status(cards[0])).toBeUndefined();
+    expect(status(cards.at(-1))).toMatch(/^You chose Approve on .+\.$/);
+    expect(cards.at(-1)?.actions.filter((a) => a.kind === "decide")).toEqual([]);
   });
 
   it("offers a stranger's account a connection beside the card, never in its place", async () => {
