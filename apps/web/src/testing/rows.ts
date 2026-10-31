@@ -25,7 +25,7 @@ export interface RowShape {
 }
 
 /** What a row breaks of the standard at the width shown, as sentences, none when it holds. */
-export function rowProblems(
+function rowProblems(
   row: HTMLElement,
   { lines = "one", titleWeight = 500, controls = false }: RowShape = {},
 ) {

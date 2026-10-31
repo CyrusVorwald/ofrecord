@@ -158,47 +158,6 @@ test("the requester reminds whom a requirement waits on, recorded on the case, o
   );
 });
 
-test("each open requirement keeps to one line, and a phone's row says whom it waits on (CL-5, CL-X1)", async ({
-  signedIn,
-  person,
-  origin,
-}) => {
-  const run = marker();
-  const reviewer = await signedIn("reviewer");
-  const atReviews = await driveToReviews({
-    requester: (await person("requester")).ctx,
-    marker: run,
-    baseURL: origin,
-  });
-  const { page } = reviewer;
-  await page.goto(`${list}?q=${run}`);
-  const row = rowOf(page, atReviews.caseNumber);
-  await expect(row).toBeVisible();
-  const lines = await row.evaluate((link) =>
-    [...link.querySelectorAll<HTMLElement>("[data-slot=tooltip-trigger]")]
-      .filter((line) => line.checkVisibility())
-      .map((line) => ({
-        height: line.getBoundingClientRect().height,
-        lineHeight: Number.parseFloat(getComputedStyle(line).lineHeight),
-        who: [...line.querySelectorAll<HTMLElement>("[aria-hidden=true]")]
-          .filter((s) => s.textContent && s.textContent !== " · ")
-          .map((s) => s.scrollWidth <= s.clientWidth + 1),
-      })),
-  );
-  // Budget review and Legal review on a desktop, the first alone on a phone; none wraps.
-  expect(lines.length).toBe(phone(page) ? 1 : 2);
-  for (const line of lines) {
-    expect(line.height).toBeLessThanOrEqual(line.lineHeight * 1.5);
-    expect(line.who.every(Boolean)).toBe(true);
-  }
-  // Its deadline, or the overdue mark, whole beside whom it waits on (CL-X1).
-  expect((await stepLines(row)).flatMap((line) => line.cut)).toEqual([]);
-  if (phone(page)) await expect(row.getByText("+1", { exact: true })).toBeVisible();
-  // The engine's full sentence stays the row's to a screen reader.
-  await expect(row).toContainText("waiting on you or anyone else with the Finance role");
-  await expect(row).toContainText("Finance role");
-});
-
 /** Each shown step line of a row: how tall against its line, and whether any of its parts is cut. */
 const stepLines = (row: ReturnType<typeof rowOf>) =>
   row.evaluate((link) =>
@@ -216,6 +175,36 @@ const stepLines = (row: ReturnType<typeof rowOf>) =>
           .map((part) => part.textContent),
       })),
   );
+
+test("each open requirement keeps to one line, and a phone's row says whom it waits on (CL-5, CL-X1)", async ({
+  signedIn,
+  person,
+  origin,
+}) => {
+  const run = marker();
+  const reviewer = await signedIn("reviewer");
+  const atReviews = await driveToReviews({
+    requester: (await person("requester")).ctx,
+    marker: run,
+    baseURL: origin,
+  });
+  const { page } = reviewer;
+  await page.goto(`${list}?q=${run}`);
+  const row = rowOf(page, atReviews.caseNumber);
+  await expect(row).toBeVisible();
+  const lines = await stepLines(row);
+  // Budget review and Legal review on a desktop, the first alone on a phone; none wraps, and whom
+  // each waits on and its deadline or overdue mark are whole (CL-X1).
+  expect(lines.length).toBe(phone(page) ? 1 : 2);
+  for (const line of lines) {
+    expect(line.height).toBeLessThanOrEqual(line.lineHeight * 1.5);
+    expect(line.cut).toEqual([]);
+  }
+  if (phone(page)) await expect(row.getByText("+1", { exact: true })).toBeVisible();
+  // The engine's full sentence stays the row's to a screen reader.
+  await expect(row).toContainText("waiting on you or anyone else with the Finance role");
+  await expect(row).toContainText("Finance role");
+});
 
 test("a subaward's steps keep to one line each at 1440 in Subrecipients, and at 390 its first says whom and when (CL-5, CL-X1)", async ({
   page,
