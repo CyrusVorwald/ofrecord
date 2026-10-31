@@ -28,6 +28,17 @@ export const assignmentUpdatedAt = (open: SQL) =>
 export const assignmentOpenedAt = sql`a.created_at`;
 
 /**
+ * Assignment `a` closed after `instant`: every close writes `closed_at`, the clock's instant its
+ * closer recorded (a command's entry, or a repair's own), so an open row has none.
+ */
+export const assignmentClosedAfter = (instant: SQL | Date) =>
+  sql`(a.status <> 'open' AND a.closed_at > ${instant})`;
+
+/** Assignment `a` was open at `instant`: opened by then, and still open or closed after it. */
+export const assignmentOpenAt = (instant: SQL | Date) =>
+  sql`(${assignmentOpenedAt} <= ${instant} AND (a.status = 'open' OR ${assignmentClosedAfter(instant)}))`;
+
+/**
  * An open Assignment as a live read shows it: its deadline is its Requirement's, which may have moved
  * since the row opened; `assignments.due_at` keeps the deadline as asked then.
  */

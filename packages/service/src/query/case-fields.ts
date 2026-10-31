@@ -9,6 +9,7 @@ import { isRowId } from "@ofrecord/schemas/uuid";
 import { type SQL, sql } from "drizzle-orm";
 import { caseDeliveryFailed, caseOverdue, requirementToWork } from "../cases/case-predicates.ts";
 import { asksAnyone, uuid, waitingOn } from "../cases/eligibility.ts";
+import { assignmentOpenAt as openAt } from "../cases/rows.ts";
 import { starterOf } from "../cases/starter.ts";
 import { unattendedAt } from "../cases/unattended-at.ts";
 import { followedCases } from "../notifications/follow.ts";
@@ -79,11 +80,9 @@ export const dueTimeliness = (env: QueryTime, due: SQL, paused: SQL) =>
 export const statusAt = (env: QueryTime, r = sql`r`) =>
   sql`${lastAt(env, sql`h.requirement_statuses_after`)} ->> ${r}.requirement_id`;
 
-/** Whether Assignment `a` was open at the query's instant. */
-export const assignmentOpenAt = (env: QueryTime, a = sql`a`) =>
-  env.asOf
-    ? sql`(${a}.created_at <= ${at(env)} AND (${a}.closed_at > ${at(env)} OR (${a}.closed_at IS NULL AND ${a}.status = 'open')))`
-    : sql`${a}.status = 'open'`;
+/** Whether Assignment `a` was open at the query's instant, as an as-of read of a Case says. */
+export const assignmentOpenAt = (env: QueryTime) =>
+  env.asOf ? openAt(at(env)) : sql`a.status = 'open'`;
 
 /** Whether Case `c` was overdue at the query's instant: open, with a Requirement to work past due. */
 export const overdueAt = (env: QueryTime) =>

@@ -138,7 +138,9 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     const [pool] = await openRows(caseId, requirementId);
     expect(pool).toMatchObject({ assignee_actor_id: null, assignee_role: "Finance" });
     await h.sql("admin", async (tx) => {
-      await tx.execute(sql`UPDATE assignments SET status = 'cancelled' WHERE id = ${pool?.id}`);
+      await tx.execute(
+        sql`UPDATE assignments SET status = 'cancelled', closed_at = ${h.clock.now()} WHERE id = ${pool?.id}`,
+      );
       await tx.execute(
         sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, status, created_by_actor_id)
             SELECT ${uuidv7()}, organization_id, project_id, case_id, id, ${h.people.reviewer.id}, 'open', ${h.people.admin.id}
