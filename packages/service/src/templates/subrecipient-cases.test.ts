@@ -1,7 +1,14 @@
+import {
+  type Actor,
+  type CaseState,
+  type CommandInput,
+  evaluate,
+  type Fact,
+  fileTarget,
+  run,
+} from "@ofrecord/engine";
+import { decide, okAt, upload } from "@ofrecord/engine/fixtures/state";
 import { describe, expect, it } from "vitest";
-import { type CommandInput, run } from "./commands/run.ts";
-import { evaluate } from "./evaluate/index.ts";
-import { decide, okAt, upload } from "./fixtures/state.ts";
 import {
   fact,
   people,
@@ -9,13 +16,12 @@ import {
   subawardMonitoring,
   subrecipientCase,
   subrecipientReferences,
-} from "./fixtures/subrecipient.ts";
-import { fileTarget } from "./index.ts";
-import type { Actor, CaseState, Fact } from "./state.ts";
+} from "../testing/subrecipient.ts";
 
 /**
- * The subrecipient monitoring templates on the engine (docs/subrecipient-monitoring-plan.md, T3 and
- * the acceptance rows A3, A6 to A10). Their sentences are in writing.test.ts.
+ * The subrecipient monitoring templates on the engine, with no database
+ * (docs/subrecipient-monitoring-plan.md, T3 and the acceptance rows A3, A6 to A10). Their sentences
+ * are in the engine's writing.test.ts; with a database, in subrecipient.test.ts.
  */
 
 const when = (day: string) => new Date(`${day}T10:00:00Z`);
