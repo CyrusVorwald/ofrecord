@@ -190,8 +190,6 @@ const noTestYet = (lane: string) => `No test yet (sub-lane ${lane}).`;
 const refusalsNotYetTested: Record<string, string> = {
   "connect-microsoft-tenant:microsoft-tenant-taken": noTestYet("organization"),
   "enable-template:unknown-object": noTestYet("processes"),
-  "freeze-page:page-writer-held": noTestYet("pages"),
-  "restore-page-revision:page-writer-held": noTestYet("pages"),
   "save-page-revision:page-merge-conflict": noTestYet("pages"),
   "start-case:not-eligible": noTestYet("cases"),
   "suggest-return-asks:not-permitted": noTestYet("checks"),
