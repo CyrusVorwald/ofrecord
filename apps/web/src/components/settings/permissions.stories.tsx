@@ -160,6 +160,32 @@ type Story = StoryObj<typeof meta>;
  * Project, naming the rule that decides.
  */
 /**
+ * Escape in the check's Operation field, its list closed, keeps the operation chosen and goes on
+ * to the page, as a layer around the field would hear it: Base UI's combobox would keep the key.
+ */
+export const OperationEscapeKeeps: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const field = await canvas.findByRole("combobox", { name: "Operation" });
+    await waitFor(() => expect(field).not.toHaveValue(""));
+    const before = (field as HTMLInputElement).value;
+    const heard: string[] = [];
+    const listen = (event: KeyboardEvent) => heard.push(event.key);
+    canvasElement.ownerDocument.addEventListener("keydown", listen);
+    try {
+      await userEvent.click(field);
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(field).toHaveAttribute("aria-expanded", "false"));
+      heard.length = 0;
+      await userEvent.keyboard("{Escape}");
+      await expect(heard).toEqual(["Escape"]);
+      await expect(field).toHaveValue(before);
+    } finally {
+      canvasElement.ownerDocument.removeEventListener("keydown", listen);
+    }
+  },
+};
+
+/**
  * A rule's row has no control at rest, as Linear's settings rows: pressing it edits it, and its
  * menu, under the pointer or with focus, offers Edit and Remove, which confirms in place.
  */

@@ -754,7 +754,20 @@ function OperationPicker({
         itemToStringLabel={(o: Option) => o.label}
         isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
       >
-        <ComboboxInput id={id} showTrigger={false} className="w-full max-md:h-11" />
+        <ComboboxInput
+          id={id}
+          showTrigger={false}
+          // Base UI clears the field on Escape while its list is closed, and keeps the key; an
+          // operation is always chosen, so here Escape only closes, and the layer around it hears it.
+          onKeyDown={(event) => {
+            if (
+              event.key === "Escape" &&
+              event.currentTarget.getAttribute("aria-expanded") !== "true"
+            )
+              event.preventBaseUIHandler();
+          }}
+          className="w-full max-md:h-11"
+        />
         <ComboboxContent>
           <ComboboxEmpty>No operation matches.</ComboboxEmpty>
           <ComboboxList aria-label="Operation">
