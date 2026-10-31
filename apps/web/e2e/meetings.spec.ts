@@ -4,9 +4,10 @@ import { addToContext, axe } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // Meetings on a case against the running app (ADR 0018; wave 6, slice C): a Teams meeting linked by
-// its join link, its transcript fetched from the dev profile's fake Graph once Teams makes it and
-// tells OfRecord; a transcript uploaded from a WebVTT file; Your notes, kept from another attendee;
-// and a page citing a segment of the transcript. No tenant: the fake answers recorded responses.
+// its join link, by an invitee whose Microsoft 365 account is connected, its transcript fetched
+// from the dev profile's fake Graph once Teams makes it and tells OfRecord; a transcript uploaded
+// from a WebVTT file; Your notes, kept from another attendee; and a page citing a segment of the
+// transcript. No tenant: the fake answers recorded responses.
 
 /** The recorded meeting the fake Graph transcribes on request (packages/adapters/teams/src/recorded-graph). */
 const TENANT = "00000000-0000-4000-8000-0000000000bb";
@@ -34,6 +35,24 @@ async function onMeetings(
   return driven.caseId;
 }
 
+/**
+ * The signed-in person's Microsoft 365 account connected in Settings, Connected accounts, through
+ * the fake's sign-in: link-meeting proves the organizer or an invitee by it (service E-1). An
+ * account already connected, by the other project's run of the same person, is kept.
+ */
+async function connectMicrosoft(page: Page) {
+  await page.goto("/settings/accounts");
+  const accounts = page.getByRole("list", { name: "Accounts" });
+  const connect = accounts.getByRole("button", { name: "Connect" });
+  const actions = accounts.getByRole("button", { name: "Actions for Microsoft 365 account" });
+  await expect(connect.or(actions)).toBeVisible();
+  if (await actions.isVisible()) return;
+  await connect.click();
+  // The fake's sign-in passes the work account at once and sends the browser back, through two
+  // redirects that a loaded machine stretches past the default wait.
+  await expect(page.getByText("Your account is connected.")).toBeVisible({ timeout: 30_000 });
+}
+
 /** Adds a meeting by its title, with the members ticked, and waits for its page. */
 async function addMeeting(page: Page, title: string, members: string[] = []) {
   await addToContext(page, "Add meeting");
@@ -59,7 +78,11 @@ test("a Teams meeting linked to a case gets its transcript once Teams makes it a
   baseURL,
 }) => {
   test.setTimeout(120_000);
-  await onMeetings(page, await person("requester"));
+  const requester = await person("requester");
+  // The requester is invited to the recorded meeting, and proven so by their own account.
+  await page.context().addCookies((await requester.ctx.storageState()).cookies);
+  await connectMicrosoft(page);
+  await onMeetings(page, requester);
   await addToContext(page, "Link meeting");
   const dialog = page.getByRole("dialog", { name: "Link meeting" });
   await dialog
