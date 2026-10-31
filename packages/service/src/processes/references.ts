@@ -10,8 +10,8 @@ import { textArray } from "../sql.ts";
  * What a definition may name (docs/process-definition.md, `unknown-reference`), resolved against
  * the Organization's rows: Roles by name, Forms and Policies by slug, Attributes of the Process's
  * Object plus the Process's own, whether each holds several values and has a default, Members by
- * email, document types by slug, and each Form's fields with the Attribute each saves to, which say
- * what a case starts with (wave 7).
+ * email, document types by slug, each Form's fields with the Attribute each saves to, which say
+ * what a case starts with (wave 7), and the Apps installed in the Project, which a sentence names.
  */
 export async function resolveReferences(
   tx: Tx,
@@ -54,6 +54,13 @@ export async function resolveReferences(
       : sql`SELECT email FROM members WHERE status = 'active'`,
   );
   const { documentTypes, forms } = await documentReferences(tx, scope, withArchived);
+  // The newest installation of a slug last, so its name is the one said.
+  const apps = await rows<{ slug: string; name: string }>(
+    tx,
+    sql`SELECT slug, name FROM installations
+         WHERE ${scope.projectId}::uuid = ANY(project_ids) AND ${withArchived ? sql`true` : sql`uninstalled_at IS NULL`}
+         ORDER BY created_at`,
+  );
   // The archived ones a definition may not name, said as archived rather than missing (review B1).
   const archived = await rows<{ slug: string }>(
     tx,
@@ -68,6 +75,7 @@ export async function resolveReferences(
     attributes,
     members: members.map((m) => m.email),
     documentTypes,
+    apps,
     formFields: fieldsOf(forms),
   };
 }

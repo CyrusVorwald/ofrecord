@@ -718,6 +718,28 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     }
   });
 
+  it("names an App a requirement asks by its installation's name, not its slug", async () => {
+    await h.run("install-app", "admin", {
+      manifest: {
+        slug: "expense-sync",
+        name: "Expense sync",
+        api_version: "2026-10-11",
+        scopes: [{ operation: "add-evidence", purpose: "Attach the receipt." }],
+      },
+      project_ids: [h.organization.projectId],
+    });
+    const checked = await h.run<{ sentences: { requirements: Record<string, string> } }>(
+      "check-process",
+      "admin",
+      {
+        project_id: h.organization.projectId,
+        object_id: installed.object_id,
+        definition: withRequirement("documents", { assignment: { app: "expense-sync" } }),
+      },
+    );
+    expect(checked.sentences.requirements.documents).toContain("the app Expense sync");
+  });
+
   it("names the project's policy in a sentence where it takes the organization's slug", async () => {
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Own rules" });
     const enabled = await h.enable("purchase-request", project.id);
