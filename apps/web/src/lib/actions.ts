@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
-import { apple } from "@/lib/send-keys";
+import { apple } from "@/lib/platform";
 
 // One model for what the reader can do, as Linear's contextual actions are: a screen registers its
 // actions once, and the command palette, the keys, the row menus, and the shortcut help read them

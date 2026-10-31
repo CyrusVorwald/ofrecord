@@ -378,8 +378,8 @@ export const AnotherAdminsDraft: Story = {
   },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/has an unsaved draft, changed 2 hours ago\.$/),
-    ).toHaveTextContent("Ada Approver has an unsaved draft, changed 2 hours ago.");
+      await canvas.findByText(/has an unsaved draft, changed 2h ago\.$/),
+    ).toHaveTextContent("Ada Approver has an unsaved draft, changed 2h ago.");
   },
 };
 

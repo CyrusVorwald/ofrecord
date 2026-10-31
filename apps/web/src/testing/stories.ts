@@ -29,7 +29,7 @@ import type { Output } from "@/lib/api";
 import { utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
 import { keys } from "@/lib/keys";
-import { apple } from "@/lib/send-keys";
+import { apple } from "@/lib/platform";
 import type { Session } from "@/lib/session";
 import {
   type Attribute,

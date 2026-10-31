@@ -26,7 +26,7 @@ import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { newCaseOver, useNewCaseOffProject } from "@/lib/new-case";
 import { openState } from "@/lib/open-state";
-import { apple } from "@/lib/send-keys";
+import { apple } from "@/lib/platform";
 import { mayStartCase, type Session, seesSettings } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { PALETTE_KEY } from "./command-palette";

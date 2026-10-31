@@ -116,7 +116,7 @@ test("an administrator invites a member, grants and revokes a role, and removes 
     ).toBeVisible();
     const row = page.locator('li[id^="member-"]').filter({ hasText: email });
     await expect(row.locator("> *").first()).toBeFocused();
-    await expect(row).toContainText(/Invited (just now|\d+ minutes? ago)/);
+    await expect(row).toContainText(/Invited (just now|\d+m ago)/);
     await expect(row).toContainText("Requester · Purchasing");
     expect(await axe(page)).toEqual([]);
 

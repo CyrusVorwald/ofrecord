@@ -34,7 +34,7 @@ import type { Input } from "@/lib/api";
 import { casePreviewOptions } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
-import { SEND_KEYS, SendKeyHint, sendKeys } from "@/lib/send-keys";
+import { onSendKey, SEND_KEY, SendKeyHint } from "@/lib/send-keys";
 import { useWrite } from "@/lib/writes";
 
 const HEADING = "draft-heading";
@@ -313,7 +313,7 @@ function OpenDraft({ draft }: { draft: DraftDetail }) {
   const changes = review.now?.difference.sentences ?? draft.changes;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Cmd or Ctrl with Enter is heard from the page's own fields and buttons, which take focus.
-    <div className="flex flex-col gap-6" onKeyDown={sendKeys(`${id}-send`)}>
+    <div className="flex flex-col gap-6" onKeyDown={onSendKey(`${id}-send`)}>
       {review.stale && (
         <Changed line={STALE_LINE} changes={draft.stale_changes}>
           <div>
@@ -551,7 +551,7 @@ function Actions({
             pending={pending}
             disabled={stale}
             aria-describedby={stale ? `${id}-stale` : undefined}
-            aria-keyshortcuts={SEND_KEYS}
+            aria-keyshortcuts={SEND_KEY.aria}
             onClick={onSend}
             touch
           >

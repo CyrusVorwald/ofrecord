@@ -20,7 +20,7 @@ import { keptIntake, keptText, tooLong } from "@/lib/kept-intake";
 import { keys } from "@/lib/keys";
 import { namingAttribute } from "@/lib/record-display";
 import { changedKeys, fieldOrder, type RecordValues } from "@/lib/record-draft";
-import { SEND_KEYS, sendKeys } from "@/lib/send-keys";
+import { onSendKey, SEND_KEY } from "@/lib/send-keys";
 import { attributeList, type DataObject } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useUnsentText } from "@/lib/unsent";
@@ -169,7 +169,7 @@ export function RecordForm({
     read();
     onDone();
   };
-  const sendByKeys = sendKeys(`${id}-save`);
+  const sendByKeys = onSendKey(`${id}-save`);
   const byKeys = (event: KeyboardEvent<HTMLFormElement>) => {
     // Escape is the dialog's: it closes it, and what was typed is kept as it was typed.
     sendByKeys(event);
@@ -247,7 +247,7 @@ export function RecordForm({
         <CommandButton
           id={`${id}-save`}
           type="submit"
-          aria-keyshortcuts={SEND_KEYS}
+          aria-keyshortcuts={SEND_KEY.aria}
           touch
           pending={create.isPending}
         >

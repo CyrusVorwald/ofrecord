@@ -21,6 +21,7 @@ import {
   VersionEditor,
   VersionNote,
 } from "@/components/version-editor";
+import { useWide } from "@/hooks/use-wide";
 import { ApiError } from "@/lib/api";
 import { checksAt } from "@/lib/check-draft";
 import { focusShown, useFocusOn } from "@/lib/focus";
@@ -45,7 +46,7 @@ import {
 import { formList, type Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { INTAKE_CARD, SETTINGS_CARD } from "./card-ids";
-import { CardPanel, useWide } from "./card-panel";
+import { CardPanel } from "./card-panel";
 import { checkCardId } from "./check-card";
 import { DocumentChecks, problemAction, reachTarget } from "./check-stack";
 import { DefinitionView } from "./definition-view";
@@ -505,7 +506,7 @@ function useEditorPanel(
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [top, setTop] = useState<HTMLElement | null>(null);
   const panelSlot = useMemo(() => ({ slot, top }), [slot, top]);
-  const wide = useWide();
+  const wide = useWide("lg");
   const shownId = openId !== null && order.includes(openId) ? openId : null;
   useEffect(() => {
     if (openId !== null && shownId === null) setOpenId(null);

@@ -18,9 +18,10 @@ import {
   useRef,
 } from "react";
 import { CommandButton } from "@/components/command-button";
-import { LayerForm, SUBMIT_KEY, type Submittable } from "@/components/form-dialog";
+import { LayerForm, type Submittable } from "@/components/form-dialog";
 import { DialogHeading } from "@/components/layers";
 import { type FinalFocus, useReturnFocus } from "@/lib/layer-focus";
+import { SEND_KEY } from "@/lib/send-keys";
 import { useStrayGuard } from "@/lib/stray-press";
 
 /**
@@ -130,7 +131,7 @@ export function AnchoredForm({
             pending={pending}
             checking={checking}
             variant={variant}
-            aria-keyshortcuts={SUBMIT_KEY.aria}
+            aria-keyshortcuts={SEND_KEY.aria}
             {...actProps}
             aria-describedby={
               [describedBy, actProps?.["aria-describedby"]].filter(Boolean).join(" ") || undefined

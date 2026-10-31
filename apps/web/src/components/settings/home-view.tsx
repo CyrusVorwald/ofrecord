@@ -13,7 +13,7 @@ import { setSingleKeys } from "@/lib/actions";
 import type { Input } from "@/lib/api";
 import { heldZone, holdReaderTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { apple } from "@/lib/send-keys";
+import { apple } from "@/lib/platform";
 import { useSession } from "@/lib/session";
 import { projectList } from "@/lib/tables";
 import { applyTheme } from "@/lib/theme";

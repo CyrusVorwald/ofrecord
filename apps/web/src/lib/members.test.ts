@@ -65,7 +65,7 @@ describe("the members table", () => {
   });
 
   it("says a member's standing, month joined, and last seen in words", () => {
-    expect(standingOf(member("Pat", "invited"), now)).toBe("Invited 1 October 2026");
+    expect(standingOf(member("Pat", "invited"), now)).toBe("Invited 20d ago");
     expect(
       standingOf(member("Sam", "active", { away_until: "2026-10-25T00:00:00.000Z" }), now),
     ).toBe("Away until 24 October 2026");
@@ -91,10 +91,10 @@ describe("the members table", () => {
     );
     expect(
       standingOf(member("Pat", "invited", { invited_at: "2026-10-20T12:00:00.000Z" }), now),
-    ).toBe("Invited 1 day ago");
+    ).toBe("Invited 1d ago");
     expect(
       lastSeenText(member("Ada", "active", { last_seen_at: "2026-10-21T10:00:00.000Z" }), now),
-    ).toBe("2 hours ago");
+    ).toBe("2h ago");
   });
 
   it("splits the addresses an invite names, each once", () => {

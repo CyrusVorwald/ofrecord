@@ -27,13 +27,10 @@ import {
 } from "react";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { bind } from "@/lib/actions";
 import { type FinalFocus, returnTarget, useReturnFocus } from "@/lib/layer-focus";
 import { useOnline } from "@/lib/online";
+import { onSendKey, SEND_KEY } from "@/lib/send-keys";
 import { useStrayGuard } from "@/lib/stray-press";
-
-/** Cmd or Ctrl with Enter sends a layer's form from any of its fields, as Linear's create does. */
-export const SUBMIT_KEY = bind("Enter", { mod: true });
 
 /** Its width from 640 px: `xl` is a create's expanded width (New case's Expand, Linear's). */
 const widths = {
@@ -208,14 +205,6 @@ function useOneSend(form: Submittable, pending: boolean) {
   };
 }
 
-/** Cmd or Ctrl with Enter sends the form from any field, a long text's included. */
-export const onSubmitKey = (event: KeyboardEvent<HTMLFormElement>) => {
-  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
-  event.preventDefault();
-  event.stopPropagation();
-  event.currentTarget.requestSubmit();
-};
-
 /**
  * A layer's form: its fields, the refusal no field shows, the offline line, then `footer`, given
  * what the act is described by. It sends once at a time (`useOneSend`), never offline, and keeps
@@ -246,7 +235,7 @@ export function LayerForm({
       noValidate
       aria-label={label}
       className={cn("flex min-w-0 flex-col", className)}
-      onKeyDown={onSubmitKey}
+      onKeyDown={onSendKey()}
       onSubmit={(event) => {
         // A layer's form is portalled, but React bubbles its events through the page's tree:
         // a form the layer sits inside must not send too.
@@ -331,8 +320,8 @@ export function DialogForm({
             touch
             variant={destructive ? "destructive" : "default"}
             pending={pending}
-            aria-keyshortcuts={SUBMIT_KEY.aria}
-            title={`${act} (${SUBMIT_KEY.display})`}
+            aria-keyshortcuts={SEND_KEY.aria}
+            title={`${act} (${SEND_KEY.display})`}
             {...actProps}
             aria-describedby={
               [describedBy, actProps?.["aria-describedby"]].filter(Boolean).join(" ") || undefined

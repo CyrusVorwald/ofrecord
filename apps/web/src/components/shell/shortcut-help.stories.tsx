@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRouterState } from "@tanstack/react-router";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { type Action, bind, useActions } from "@/lib/actions";
-import { apple } from "@/lib/send-keys";
+import { apple } from "@/lib/platform";
 import type { Project } from "@/lib/tables";
 import { PROJECT_ID, session, withShell } from "@/testing/stories";
 import { GlobalKeys } from "./shortcut-help";
