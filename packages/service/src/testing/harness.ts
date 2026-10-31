@@ -105,8 +105,9 @@ export interface Harness {
   /** The service's worker over the test database; `runOnce` drains due jobs. */
   worker: Worker;
   /**
-   * Runs a worker's due jobs (the harness's by default) until none is left, at most twenty rounds;
-   * returns how many ran.
+   * Runs a worker's due jobs (the harness's by default) until none is left; returns how many ran.
+   * Throws when jobs are still due after twenty passes, so a job that queues itself without end, or
+   * a fan-out deeper than twenty, fails the test instead of leaving work undone behind its asserts.
    */
   drain(other?: Worker): Promise<number>;
   /** The messages sent to a person for this Organization's notices, oldest first. */
@@ -795,10 +796,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     let ran = 0;
     const rounds = 4;
     for (let round = 0; round < rounds; round++) {
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; ; i++) {
         const n = await other.runOnce();
         ran += n;
         if (n === 0) break;
+        // Twenty passes ran a job each: one more decides, so a fan-out exactly twenty deep ends clean
+        // and one that never ends fails here, not in the asserts after it (service G-24).
+        if (i === 20) throw new Error("Jobs were still due after twenty rounds of the worker.");
       }
       // An attempt the loaded database turned away is retried after a backoff the frozen clock never
       // reaches, so the test would see no runs or no email and not why: make it due again at once.
