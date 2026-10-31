@@ -118,6 +118,8 @@ test("a grouping change keeps the rows' own headings until the new ones are read
 }) => {
   test.skip(phone(page), "Display is the desktop's popover.");
   const { ctx } = await signedIn("admin");
+  // A case of the test's own in Equipment: a database seeded without the demo has no other.
+  await startPurchase({ requester: ctx, marker: marker(), category: "equipment" });
   // A View of this test's own: a reader's display is kept per list on the server, so changing
   // All's grouping would change it for every other test reading All as the admin.
   const own = await makeView(ctx, `Grouping ${marker()}`, false, {
