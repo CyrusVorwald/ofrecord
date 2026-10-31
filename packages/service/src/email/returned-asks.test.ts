@@ -1,4 +1,4 @@
-import { refusals } from "@ofrecord/engine";
+import { refusals, returnedMissing } from "@ofrecord/engine";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createHarness,
@@ -47,9 +47,8 @@ describe.skipIf(!hasDatabase())("a returned document ask on the participant's pa
       { slug: "financial-report", name: "Financial report", missing: false },
       { slug: "performance-report", name: "Performance report", missing: true },
     ]);
-    // One sentence of what is missing, the engine's, which its own test words.
-    expect(view.requirement.missing).toHaveLength(1);
-    const [missing] = view.requirement.missing as [string];
+    const missing = returnedMissing("performance report");
+    expect(view.requirement.missing).toEqual([missing]);
     expect(view.upload.chosen).toBe("performance-report");
     expect(view.ready).toBeUndefined();
 

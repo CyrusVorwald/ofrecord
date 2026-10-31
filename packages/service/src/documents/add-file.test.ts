@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { refusals } from "@ofrecord/engine";
+import { refusals, replacesSentence } from "@ofrecord/engine";
 import { PortError } from "@ofrecord/ports";
 import type { RequirementEvaluation } from "@ofrecord/schemas";
 import { documentName } from "@ofrecord/schemas/inputs";
@@ -276,8 +276,7 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
         replaces: {
           id: desk?.document_id,
           name: "Desk quote",
-          // The engine words it, and its own test pins it: here, that it names the document.
-          sentence: expect.stringContaining("Desk quote"),
+          sentence: replacesSentence("quote", "Desk quote"),
         },
       },
       {

@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { staleWords } from "@ofrecord/engine";
 import { minimalPdf } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -847,9 +848,8 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     const read = await h.run<{
       evaluation: { requirements: { id: string; evidence: { stale: string[] } }[] };
     }>("get-case", "reviewer", { project_id: h.organization.projectId, case_id: open.case.id });
-    // The engine words it, and its own test pins it: here, that it names the stale document.
     expect(read.evaluation.requirements.find((r) => r.id === "documents")?.evidence.stale).toEqual([
-      expect.stringContaining("Shared quote"),
+      staleWords("Shared quote", "newer_version", "Quote"),
     ]);
   });
 

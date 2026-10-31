@@ -1,4 +1,4 @@
-import { noticeLead } from "@ofrecord/engine";
+import { FALLBACK_WHY, noticeLead } from "@ofrecord/engine";
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -51,8 +51,7 @@ describe.skipIf(!hasDatabase())("fallback approver", () => {
     }>("get-case", "admin", at);
     const approval = read.evaluation.requirements.find((r) => r.id === "approval");
     expect(approval?.waitingOn).toEqual([h.people.admin.id]);
-    // The engine says why in its own words, which its own test pins; no engine composer is exported.
-    expect(approval?.whyYouMayAct).toEqual(expect.any(String));
+    expect(approval?.whyYouMayAct).toBe(FALLBACK_WHY);
     const opened = await h.sql("admin", (tx) =>
       rows<{ assignee_actor_id: string | null }>(
         tx,

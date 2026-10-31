@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { disableConfirmation, noOneCanAct } from "@ofrecord/engine";
+import { deliveryFailure, disableConfirmation, noOneInvitedSentence } from "@ofrecord/engine";
 import type { CaseDetail } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
@@ -56,10 +56,9 @@ describe.skipIf(!hasDatabase())("external participants", () => {
 
   it("invites a person for a party, sends nothing, audits it, and repairs the cases that name the party", async () => {
     const c = await f.start(f.ferncliff);
-    // No one is invited for the party, so no one can act; the engine says so in its own words.
-    const uninvited = await waitingOn(c.id);
-    expect(uninvited && noOneCanAct(uninvited)).toBe(true);
-    expect(uninvited?.explanation).toContain("Ferncliff Housing Alliance");
+    expect((await waitingOn(c.id))?.explanation).toContain(
+      noOneInvitedSentence("Ferncliff Housing Alliance"),
+    );
     const sentBefore = h.ports.email.sent.length;
     const dana = await f.invite(f.ferncliff, "Dana@Ferncliff.example", "Dana Reyes");
     expect(dana).toMatchObject({
@@ -228,9 +227,9 @@ describe.skipIf(!hasDatabase())("external participants", () => {
     });
     await h.drain();
     expect(await openAssignees(c.id)).toEqual([]);
-    const left = await waitingOn(c.id);
-    expect(left && noOneCanAct(left)).toBe(true);
-    expect(left?.explanation).toContain("Marrow Hill Senior Services");
+    expect((await waitingOn(c.id))?.explanation).toContain(
+      noOneInvitedSentence("Marrow Hill Senior Services"),
+    );
     // The case list no longer waits on him for the reports, and his row carries no confirmation.
     expect(await waitingIn()).toBeUndefined();
     expect((await personOf("admin"))?.disabling).toBeNull();
@@ -360,7 +359,7 @@ describe.skipIf(!hasDatabase())("external participants where links are off", () 
         await h.run<CaseDetail>("get-case", "reviewer", { project_id: f.projectId, case_id: c.id })
       ).evaluation.requirements.find((r) => r.id === REPORTS);
     const before = await reports();
-    expect(before?.explanation).toContain("No one at Ferncliff Housing Alliance is invited.");
+    expect(before?.explanation).toContain(noOneInvitedSentence("Ferncliff Housing Alliance"));
     h.clock.set(new Date(new Date(before?.dueAt as string).getTime() + 24 * 3_600_000 + 60_000));
     await h.drain();
     const open = await h.sql("system", (tx) =>
@@ -407,8 +406,9 @@ describe.skipIf(!hasDatabase())("sending a participant's notice again", () => {
         address_correctable: true,
         // The address still bounces, so it goes again only once corrected (P-D2).
         address_failing: true,
-        // The engine words what to do, and its own test pins it; the flags above say which.
-        sentence: expect.any(String),
+        sentence: expect.stringContaining(
+          deliveryFailure.next("bounced", "Quarter 2 reports", true, "correct"),
+        ),
       }),
     );
     await expect(h.run("send-notice-again", "admin", at)).rejects.toMatchObject({

@@ -1,3 +1,4 @@
+import { pausedSentence, pausedWaiting } from "@ofrecord/engine";
 import type { CaseDetail, InboxRow, ProcessDefinition, ReturnedItem } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -78,14 +79,14 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
     await h.decide("approver", c.id, "approval", "Return", { rationale: "The quote is old." });
     await h.drain();
 
-    // The engine words the pause, and its own test pins it: here, that it names what it waits for.
-    const naming = expect.stringContaining("Quote");
+    // The Return sent Quote back, so the pause waits for it to be resubmitted.
+    const pause = { waitingFor: [{ id: "documents", name: "Quote", kind: "submission" as const }] };
     const paused = await approvalOf(c.id);
     expect(paused).toMatchObject({
       status: "blocked",
       overdue: false,
       dueAt: before?.dueAt,
-      dueSentence: naming,
+      dueSentence: pausedSentence(pause),
     });
     expect(paused?.pausedSince).toBeDefined();
     expect(await pausedAt(c.id)).toBeInstanceOf(Date);
@@ -98,7 +99,7 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
         case_id: c.id,
         requirement_id: "approval",
         requirement_name: "Approval",
-        waiting: naming,
+        waiting: pausedWaiting(pause),
         waiting_on: "requester",
         due_sentence: paused?.dueSentence,
       }),
@@ -110,7 +111,7 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
       reason: "Approval was assigned to you.",
       standing: {
         state: "waiting",
-        sentence: naming,
+        sentence: pausedWaiting(pause),
       },
     });
 
