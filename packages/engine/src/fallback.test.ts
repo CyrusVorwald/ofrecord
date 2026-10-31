@@ -147,6 +147,15 @@ describe("fallback verification", () => {
     ]);
   });
 
+  it("fallback-without-separation where the only rule names itself or no Requirement", () => {
+    for (const distinctFrom of [["approval"], ["nowhere"]])
+      expect(
+        messages({ fallback: { role: "Finance" }, distinctFrom, distinctFromSubmitter: false }).map(
+          ([, code]) => code,
+        ),
+      ).toContain("fallback-without-separation");
+  });
+
   it("refuses a fallback to no one or to a role that does not exist", () => {
     expect(messages({ fallback: { members: [] } })).toContainEqual([
       "blocking",

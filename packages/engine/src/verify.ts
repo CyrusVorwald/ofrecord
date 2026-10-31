@@ -434,7 +434,7 @@ function countedFindings(
 ): Finding[] {
   const attribute = from && attributeOf(references, from.fact);
   return attribute && (attribute.type !== "date" || attribute.multiValue)
-    ? [findings.factType(of, r.name, attribute.name, r.id, attribute.multiValue || undefined)]
+    ? [findings.factType(of, r.name, attribute.name, r.id, attribute.multiValue === true)]
     : [];
 }
 
@@ -511,7 +511,7 @@ function addedPolicyFindings(
     return [finding(r.name, party, r.id)];
   }
   const out = unknownNamed(to, references).map((x) => findings.unknownReference(r.name, x, r.id));
-  if (("role" in to ? [to.role] : to.members).length === 0)
+  if ("members" in to && to.members.length === 0)
     out.push(findings.unsatisfiable(r.name, `its ${which} asks no one`, r.id));
   return out;
 }
@@ -534,7 +534,7 @@ function fallbackFindings(
       (isJudgement(r.kind) && separated(r, n) ? [findings.fallbackMissing(r.name, r.id)] : [])
     );
   const out: Finding[] = [];
-  if (!r.distinctFromSubmitter && !r.distinctFrom?.length)
+  if (!separated(r, n))
     out.push(findings.fallbackWithoutSeparation(r.name, r.id));
   if ("all" in r.satisfiedBy) out.push(findings.fallbackUnderAll(r.name, r.id));
   if (policyKey(to) === policyKey(r.assignment)) out.push(findings.fallbackToSame(r.name, r.id));
@@ -598,8 +598,7 @@ function unknownNamed(policy: NormalizedRequirement["assignment"], references: R
   // A Party's Attribute is `attributeFindings`'; an App is one installed when the Case starts.
   if ("partyAttribute" in policy || "app" in policy) return [];
   const known = new Set(references.members.map(memberKey));
-  // Phase 3 policies, an agent or an automation, name neither.
-  return (policy.members ?? []).filter((m) => !known.has(memberKey(m)));
+  return policy.members.filter((m) => !known.has(memberKey(m)));
 }
 
 /** Each separation-of-duties partner that the dependencies do not order before `r`. */
