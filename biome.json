@@ -220,7 +220,7 @@
                   },
                   {
                     "group": ["react", "react/**", "react-dom", "react-dom/**"],
-                    "message": "The API's runtime code never imports React, a dev dependency only for the page-style generator in src/testing; the server pages are strings."
+                    "message": "Server code (the API's profile loader and the adapters) never imports React, a dev dependency only for the API's page-style generator in src/testing; the server pages are strings."
                   }
                 ]
               }

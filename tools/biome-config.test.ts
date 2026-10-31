@@ -64,6 +64,17 @@ describe("restricted imports", () => {
     assert.deepEqual([...seen].sort(), Object.keys(refused).sort());
   });
 
+  it("refuses React in the profile loader and the adapters, whose override restates the API's groups", () => {
+    const files = {
+      "apps/api/src/profile.ts": 'import "react";\n',
+      "packages/adapters/local/src/zz_react.ts": 'import "react-dom/server";\n',
+    };
+    assert.deepEqual(
+      [...reported(files, "lint/style/noRestrictedImports")].sort(),
+      Object.keys(files).sort(),
+    );
+  });
+
   it("restates the test-helper group whole in every override for runtime code", () => {
     type Override = {
       includes: string[];
