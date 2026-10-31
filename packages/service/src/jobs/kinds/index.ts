@@ -25,6 +25,7 @@ import { disposeMaterial } from "../../retention/disposal.ts";
 import { judgeSubscriptions } from "../../views/judge.ts";
 import { deliver } from "../../webhooks/deliveries.ts";
 import { dispatch } from "../../webhooks/dispatch.ts";
+import type { DefinedJobKind } from "../define.ts";
 import type { JobKind } from "../kind.ts";
 import { deadline } from "./deadline.ts";
 import { rebuildProjections, reevaluateCase, reprojectOpenCases } from "./rebuild-projections.ts";
@@ -77,7 +78,8 @@ export const jobKinds: Record<string, JobKind> = kindsByName([
 
 /** The kinds by name, refusing a name given twice, as the Registry refuses an operation's (G-23). */
 export function kindsByName(
-  kinds: readonly (JobKind & { name: string })[],
+  // Declared through `defineJobKind` alone, which makes a kind say what its failure raises.
+  kinds: readonly DefinedJobKind<never>[],
 ): Record<string, JobKind> {
   const out: Record<string, JobKind> = {};
   for (const kind of kinds) {

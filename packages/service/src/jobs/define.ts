@@ -37,7 +37,7 @@ type JobKindSpec<S extends z.ZodType> = JobKindCore<z.output<S>> &
   };
 
 /** A kind the worker runs, with its name and an `enqueue` that takes only its own payload. */
-type DefinedJobKind<P> = JobKind & {
+export type DefinedJobKind<P> = JobKind & {
   name: string;
   /** Inserts the job in the caller's transaction; null when its key already has a pending job. */
   enqueue(tx: Tx, scope: Scope, payload: P, options?: { runAt?: Date }): Promise<string | null>;

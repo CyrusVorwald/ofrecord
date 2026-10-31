@@ -437,7 +437,7 @@ export const DRAIN_PASSES = 1000;
  * (vitest.config.ts), so a job that queues itself without end fails with the kinds still due and
  * not with the test's timeout: a pass takes about 20 ms, so a thousand take about as long.
  */
-export const DRAIN_MS = 15_000;
+const DRAIN_MS = 15_000;
 
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
   const url = databaseUrl();
