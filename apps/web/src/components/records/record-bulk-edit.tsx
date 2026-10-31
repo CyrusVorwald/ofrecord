@@ -143,9 +143,9 @@ export function RecordBulkEdit({
           };
           // Every record refused: none put back, each named with why, never one sentence alone.
           const answer = await send("update-records", sent).catch((error: unknown) => {
-            if (!(error instanceof ApiError) || !error.records?.length || moved.length < 2)
+            if (!(error instanceof ApiError) || !error.refusedRecords?.length || moved.length < 2)
               throw error;
-            return { items: [], refused: error.records, rechecks: { any: false, count: 0 } };
+            return { items: [], refused: error.refusedRecords, rechecks: { any: false, count: 0 } };
           });
           const left = undoneLine(answer, moved.length, nameOf);
           if (left) say(left);

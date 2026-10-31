@@ -1451,7 +1451,7 @@ async function judgeBatch(ctx: OperationContext, asked: ReadonlyMap<string, Aske
     const first = firstRefusal(errors.map(([, e]) => e)) as ServiceError;
     throw new ServiceError(first.code, first.message, {
       ...first.details,
-      records: errors.map(([id, e]) => refusalOf(id, e)),
+      refused_records: errors.map(([id, e]) => refusalOf(id, e)),
     });
   }
   return { judged, refused: errors.map(([id, e]) => refusalOf(id, e)) };
