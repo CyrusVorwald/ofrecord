@@ -354,7 +354,7 @@ async function changeNaming(
     title_attribute_id: string | null;
   },
   attributeId: string | null,
-  why: "chosen" | "archived" | "first",
+  why: "chosen" | "archived" | "first" | "restored",
 ) {
   const now = ctx.clock.now();
   await ctx.tx.execute(
@@ -711,24 +711,96 @@ const archiveAttribute = implement(contracts.archiveAttribute, {
     );
     if (named) await changeNaming(ctx, named, null, "archived");
     definitionChanged(ctx, "attribute", row.id, row.project_id);
-    // A text attribute may title its object's open cases; the projections' repair titles them
-    // again, in every project with a process on it, those the caller cannot see among them.
-    const objectId = row.type === "text" ? row.object_id : null;
-    const projects = objectId
-      ? await asSystem(ctx.tx, ctx.session, (tx) =>
-          rows<{ id: string }>(
-            tx,
-            sql`SELECT DISTINCT project_id AS id FROM processes WHERE object_id = ${objectId}`,
-          ),
-        )
-      : [];
-    if (projects.length)
-      await reprojectOpenCases.enqueue(ctx.tx, scopeOf(ctx), {
-        project_ids: projects.map((p) => p.id),
-      });
+    await retitleOpenCases(ctx, row);
     return loadAttributeRow(ctx, input.attribute_id);
   },
 });
+
+/**
+ * A text attribute may title its object's open cases; once it is archived or restored, the
+ * projections' repair titles them again, in every project with a process on it, those the caller
+ * cannot see among them.
+ */
+async function retitleOpenCases(
+  ctx: OperationContext,
+  row: { type: string; object_id: string | null },
+) {
+  const objectId = row.type === "text" ? row.object_id : null;
+  const projects = objectId
+    ? await asSystem(ctx.tx, ctx.session, (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT DISTINCT project_id AS id FROM processes WHERE object_id = ${objectId}`,
+        ),
+      )
+    : [];
+  if (projects.length)
+    await reprojectOpenCases.enqueue(ctx.tx, scopeOf(ctx), {
+      project_ids: projects.map((p) => p.id),
+    });
+}
+
+/**
+ * An archived Attribute back (final review S15), as its archive's Undo and the Archived list's
+ * Restore send it: its values were kept, so it reads as it did. Where its archive gave its Object's
+ * naming back to the rule and nothing was chosen since, it names the Object's Records again, and
+ * its Object's open cases are titled again as its archive titled them. Not archived, it is answered
+ * as it is, so a second Undo or a retry changes nothing.
+ */
+const restoreAttribute = implement(contracts.restoreAttribute, {
+  scope: "handler",
+  async handler(ctx, input) {
+    // Its Object first, then the Attribute, the order archive-attribute takes them in.
+    await ctx.tx.execute(
+      sql`SELECT 1 FROM objects WHERE id = (SELECT object_id FROM attributes WHERE id = ${input.attribute_id}) FOR UPDATE`,
+    );
+    const row = await loadAttributeRow(ctx, input.attribute_id, sql`FOR UPDATE`);
+    await mayDefine(ctx, row.project_id);
+    if (!row.archived_at) return row;
+    await ctx.tx.execute(
+      sql`UPDATE attributes SET archived_at = NULL WHERE id = ${input.attribute_id}`,
+    );
+    const named = row.object_id
+      ? await namedBefore(ctx, row.object_id, row.id, row.archived_at)
+      : null;
+    if (named) await changeNaming(ctx, named, row.id, "restored");
+    definitionChanged(ctx, "attribute", row.id, row.project_id);
+    await retitleOpenCases(ctx, row);
+    return loadAttributeRow(ctx, input.attribute_id);
+  },
+});
+
+/**
+ * The Object an Attribute named until its archive gave the naming back to the rule, when nothing
+ * was chosen since: the naming in force is the rule's, opened at or after the archive, and the one
+ * it followed was the Attribute's. Null otherwise.
+ */
+async function namedBefore(
+  ctx: OperationContext,
+  objectId: string,
+  attributeId: string,
+  archivedAt: string,
+) {
+  const rule = await one<{ active_from: string; id: string }>(
+    ctx.tx,
+    sql`SELECT id, active_from FROM object_namings
+        WHERE object_id = ${objectId} AND active_until IS NULL AND attribute_id IS NULL
+          AND active_from >= ${archivedAt}::timestamptz`,
+  );
+  if (!rule) return null;
+  const before = await one<{ attribute_id: string | null }>(
+    ctx.tx,
+    sql`SELECT attribute_id FROM object_namings
+        WHERE object_id = ${objectId} AND active_until = ${rule.active_from}::timestamptz
+          AND id < ${rule.id}
+        ORDER BY active_from DESC, id DESC LIMIT 1`,
+  );
+  if (before?.attribute_id !== attributeId) return null;
+  return one<z.input<typeof ObjectRow>>(
+    ctx.tx,
+    sql`SELECT ${objectColumns} FROM objects WHERE id = ${objectId}`,
+  );
+}
 
 /**
  * How a search ranks a Record by its display name `title` against `q`, as Linear's pickers do: the
@@ -1580,6 +1652,7 @@ export const dataOperations = [
   createAttribute,
   updateAttribute,
   archiveAttribute,
+  restoreAttribute,
   listAttributeUses,
   listRecords,
   searchRecords,

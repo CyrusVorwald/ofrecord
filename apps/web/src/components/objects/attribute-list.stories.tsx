@@ -16,6 +16,7 @@ import {
   partyObject,
   type Route,
   session,
+  withToaster,
 } from "@/testing/stories";
 import { AttributeList } from "./attribute-list";
 
@@ -268,13 +269,31 @@ export const BuiltIn: Story = {
   },
 };
 
-/** The archived open from their disclosure, read-only. */
+/**
+ * The archived open from their disclosure, each with Restore, the way back once Archive's toast
+ * has gone (final review S15; FB-1).
+ */
 export const ArchivedGroup: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/attributes\/[^/]+\/restore$/,
+        (request) => {
+          sent.push({ restored: new URL(request.url).pathname });
+          return json(200, { ...rows[4], archived_at: null });
+        },
+      ],
+      [/GET \/api\/v1\/attributes/, () => json(200, page)],
+    ]),
   play: async ({ userEvent }) => {
+    sent.length = 0;
     await userEvent.click(canvas.getByText("Archived (1)"));
     const archived = within(canvas.getByRole("list", { name: "Archived attributes" }));
     await expect(archived.getByText("Sentinel fax")).toBeVisible();
-    await expect(archived.queryByRole("button")).toBeNull();
+    await userEvent.click(archived.getByRole("button", { name: "Restore Sentinel fax" }));
+    await waitFor(() =>
+      expect(sent).toEqual([{ restored: `/api/v1/attributes/${rows[4]?.id}/restore` }]),
+    );
   },
 };
 
@@ -308,10 +327,45 @@ export const NameProblem: Story = {
 };
 
 /**
- * Archive asks first in a dialog over the edit with the registry's text, Escape returning to
- * Archive with the edit still open; a use the server names shows inside it.
+ * Archive is not asked first (final review S15): the dialog closes, the row leaves, and a toast
+ * says so with Undo, which sends restore-attribute, as Linear's archive offers Undo.
  */
+export const ArchiveUndo: Story = {
+  decorators: [withToaster],
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/attributes\/[^/]+\/(archive|restore)$/,
+        (request) => {
+          const act = new URL(request.url).pathname.split("/").at(-1);
+          sent.push({ act });
+          return json(200, {
+            ...rows[0],
+            archived_at: act === "archive" ? "2026-10-31T09:00:00Z" : null,
+          });
+        },
+      ],
+      [/GET \/api\/v1\/attributes/, () => json(200, page)],
+    ]),
+  play: async ({ userEvent }) => {
+    sent.length = 0;
+    await userEvent.click(card(canvas, "amount"));
+    await layerShown("dialog", "Edit Sentinel amount");
+    await userEvent.click(canvas.getByRole("button", { name: "Archive" }));
+    await expect(canvas.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() =>
+      expect(canvas.queryByRole("dialog", { name: "Edit Sentinel amount" })).toBeNull(),
+    );
+    await expect(await canvas.findByText("Archived Sentinel amount")).toBeVisible();
+    await waitFor(() => expect(sent).toEqual([{ act: "archive" }]));
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent).toEqual([{ act: "archive" }, { act: "restore" }]));
+  },
+};
+
+/** A use the server names as Archive is sent, missed by the list's read, is said in a toast. */
 export const InUse: Story = {
+  decorators: [withToaster],
   beforeEach: api([
     [
       /POST \/api\/v1\/attributes\/[^/]+\/archive$/,
@@ -328,20 +382,11 @@ export const InUse: Story = {
     await userEvent.click(card(canvas, "amount"));
     await layerShown("dialog", "Edit Sentinel amount");
     await userEvent.click(canvas.getByRole("button", { name: "Archive" }));
-    let confirm = await layerShown("alertdialog");
     await expect(
-      confirm.getByText("Archive the attribute. Its values stay readable."),
+      await canvas.findByText("Sentinel Purchase request uses Amount in Legal review."),
     ).toBeVisible();
-    await waitFor(() => expect(confirm.getByRole("button", { name: "Cancel" })).toHaveFocus());
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Archive" })).toHaveFocus());
-    await expect(canvas.getByRole("dialog", { name: "Edit Sentinel amount" })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Archive" }));
-    confirm = await layerShown("alertdialog");
-    await userEvent.click(confirm.getByRole("button", { name: "Archive attribute" }));
-    await expect(await confirm.findByRole("alert")).toHaveTextContent(
-      "Sentinel Purchase request uses Amount in Legal review.",
-    );
+    // The toast that said it at once is taken back with the refusal.
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "Undo" })).toBeNull());
   },
 };
 

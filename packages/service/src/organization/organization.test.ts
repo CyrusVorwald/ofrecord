@@ -143,6 +143,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "rename-process",
         "replay-process",
         "resolve-comment",
+        "restore-attribute",
         "restore-draft",
         "restore-form",
         "restore-import",

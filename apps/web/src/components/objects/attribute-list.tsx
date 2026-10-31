@@ -1,5 +1,4 @@
 import { type AttributeTypeName, countedAttributeTypes } from "@ofrecord/schemas/lists";
-import { operations } from "@ofrecord/schemas/operations";
 import { valueFlaw } from "@ofrecord/schemas/value-flaws";
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
@@ -18,7 +17,7 @@ import {
   nameFieldId,
   useCardStack,
 } from "@/components/card-stack";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CommandButton } from "@/components/command-button";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
@@ -327,13 +326,39 @@ export function AttributeList({
             }
           >
             {archived.map((a) => (
-              <li key={a.id} className={rowPad}>
-                <Summary attribute={a} objects={objects} names={a.id === namingId} />
+              <li key={a.id} className={cn(rowPad, "flex items-center gap-3")}>
+                <div className="min-w-0 flex-1">
+                  <Summary attribute={a} objects={objects} names={a.id === namingId} />
+                </div>
+                {changes(a) && <RestoreAttribute attribute={a} />}
               </li>
             ))}
           </CollapsibleContent>
         </Collapsible>
       )}
+    </div>
+  );
+}
+
+/**
+ * Restore on an archived attribute's row: the way back once Archive's toast has gone (FB-1), its
+ * values as they were; the row moves to the list above once the server has it.
+ */
+function RestoreAttribute({ attribute }: { attribute: Attribute }) {
+  const restore = useWrite("restore-attribute", { invalidates });
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-1">
+      <CommandButton
+        variant="outline"
+        size="sm"
+        touch
+        pending={restore.isPending}
+        aria-label={`Restore ${attribute.name}`}
+        onClick={() => restore.mutate({ attribute_id: attribute.id })}
+      >
+        Restore
+      </CommandButton>
+      {restore.error && <ErrorMessage error={restore.error} />}
     </div>
   );
 }
@@ -518,10 +543,24 @@ function AttributeForm({
   archiveRefusal?: string | undefined;
 }) {
   const id = a?.id ?? NEW;
-  const [archiving, setArchiving] = useState(false);
   const create = useWrite("create-attribute", { invalidates });
   const save = useWrite("update-attribute", { invalidates });
-  const archive = useWrite("archive-attribute", { invalidates });
+  // Soft, with nothing leaving OfRecord (titles are a projection), so it is not asked first: the
+  // row leaves the list, a toast says so with Undo, which restores it, and the Archived list's
+  // Restore stays the way back once the toast has gone (final review S15; FB-1).
+  const archive = useUndoableWrite("archive-attribute", { invalidates });
+  const archiveNow = (attribute: Attribute) => {
+    onDone(after ?? NEW);
+    void archive
+      .sendSaying(
+        { attribute_id: attribute.id },
+        {
+          title: `Archived ${attribute.name}`,
+          revert: (send) => send("restore-attribute", { attribute_id: attribute.id }),
+        },
+      )
+      .catch(() => {});
+  };
   const write = a ? save : create;
   const round = useRoundKey();
   const form = useForm({
@@ -578,13 +617,7 @@ function AttributeForm({
       pending={write.isPending}
       error={unshown}
       secondary={
-        a && (
-          <ArchiveButton
-            id={id}
-            archiveRefusal={archiveRefusal}
-            onClick={() => setArchiving(true)}
-          />
-        )
+        a && <ArchiveButton id={id} archiveRefusal={archiveRefusal} onClick={() => archiveNow(a)} />
       }
     >
       <form.Subscribe selector={(state) => state.values}>
@@ -633,32 +666,6 @@ function AttributeForm({
           </div>
         )}
       </form.Subscribe>
-      {a && (
-        <ConfirmDialog
-          open={archiving}
-          title={`Archive ${a.name}?`}
-          text={operations["archive-attribute"].confirmation ?? ""}
-          action="Archive attribute"
-          pending={archive.isPending}
-          error={archive.error}
-          finalFocus={() => document.getElementById(fieldId(id, "archive"))}
-          onConfirm={() =>
-            archive.mutate(
-              { attribute_id: a.id },
-              {
-                onSuccess: () => {
-                  setArchiving(false);
-                  onDone(after ?? NEW);
-                },
-              },
-            )
-          }
-          onCancel={() => {
-            archive.reset();
-            setArchiving(false);
-          }}
-        />
-      )}
     </DialogForm>
   );
 }
