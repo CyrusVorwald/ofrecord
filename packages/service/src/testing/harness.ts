@@ -606,7 +606,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     await drain();
     return { documentId, versionIds };
   };
-  // Its own Organization's jobs alone: the database is shared with the other test files.
+  // Its own Organization's jobs alone: a test file may open several harnesses on its one clone.
   const worker = service.worker({
     id: `test-${slug}`,
     concurrency: 8,
@@ -855,8 +855,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       await writeActor(actorId, was);
     };
   };
-  // The worker serves every Organization in the shared database, so a message counts as this
-  // Organization's only when its Message-ID (`<notice>@host`) names one of its notices.
+  // A file's harnesses share its clone, so a message counts as this Organization's only when its
+  // Message-ID (`<notice>@host`) names one of its notices.
   const mailTo: Harness["mailTo"] = async (person) => {
     // As the System Actor, since a notice is its recipient's alone and they may have lost the case.
     const mine = await runSql("system", (tx) =>
