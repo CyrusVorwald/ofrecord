@@ -304,7 +304,8 @@ function rowMarks(row: CaseListItem, shows: (column: string) => boolean) {
 function earliestLate(requirements: readonly OpenRequirement[]): string | null {
   const late = requirements
     .filter((r) => r.overdue && r.due_at)
-    .sort((a, b) => (a.due_at as string).localeCompare(b.due_at as string));
+    // By instant, not by text: two offsets can write one moment differently.
+    .sort((a, b) => Date.parse(a.due_at as string) - Date.parse(b.due_at as string));
   return late[0]?.due_short ?? null;
 }
 
