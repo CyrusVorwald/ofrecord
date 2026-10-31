@@ -38,21 +38,20 @@ const SIGNATURE = "x-ofrecord-signature";
 const trim = (url: string) => url.replace(/\/+$/, "");
 const address = (a: EmailAddress) => ({ Email: a.address, ...(a.name ? { Name: a.name } : {}) });
 
-export function mailpitEmail({
-  url,
-  from,
-  fetch: fetchFn = fetch,
-  reports,
-}: MailpitOptions): EmailPort {
+export function mailpitEmail({ url, from, fetch: fetchFn, reports }: MailpitOptions): EmailPort {
   const base = trim(url);
   // A service that accepts the connection and stalls is given up on, like one that is down.
   const mailpit = vendorClient({
     who: "mail service",
     timeoutMs: 10_000,
-    fetch: fetchFn,
+    ...(fetchFn ? { fetch: fetchFn } : {}),
     refusal: () => "provider_error",
   });
-  const hook = vendorClient({ who: "delivery report hook", timeoutMs: 10_000, fetch: fetchFn });
+  const hook = vendorClient({
+    who: "delivery report hook",
+    timeoutMs: 10_000,
+    ...(fetchFn ? { fetch: fetchFn } : {}),
+  });
   const signatureOf = (body: string) =>
     `v1=${createHmac("sha256", reports.secret).update(body).digest("hex")}`;
 

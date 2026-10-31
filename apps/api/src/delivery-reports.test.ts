@@ -1,8 +1,7 @@
-import { mailpitEmail } from "@ofrecord/adapter-local";
 import { databaseUrl } from "@ofrecord/db/testing";
 import { type DeliveryReport, type EmailPort, PortError } from "@ofrecord/ports";
 import { sql } from "@ofrecord/service/testing";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { DELIVERY_REPORTS_PATH } from "./delivery-reports.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
@@ -175,20 +174,15 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
 
   it("records a failure the dev mail stand-in reports through the hook, once, and only one it signed", async () => {
     const h = t.harness;
+    // The dev profile's own stand-in, which posts its report to this process's listener.
+    const standIn = t.profile.ports.email;
     const posted: Request[] = [];
-    const standIn = mailpitEmail({
-      url: "http://mail.test",
-      from: { address: "no-reply@ofrecord.local" },
-      fetch: (async (input: string | URL | Request, init?: RequestInit) => {
-        posted.push(new Request(input, init));
-        return Response.json({ taken: 0 });
-      }) as typeof fetch,
-      reports: { to: `http://127.0.0.1${DELIVERY_REPORTS_PATH}`, secret: "s", delayMs: 0 },
-    });
-    const dev = createApp({
-      profile: { ...t.profile, ports: { ...t.profile.ports, email: standIn } },
-      db: t.harness.db,
-      databaseUrl: databaseUrl() as string,
+    const realFetch = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).pathname !== DELIVERY_REPORTS_PATH) return realFetch(input, init);
+      posted.push(request);
+      return Response.json({ taken: 0 });
     });
     const email = h.ports.email;
     const original = email.send.bind(email);
@@ -200,8 +194,9 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
     try {
       const at = await h.purchaseToApproval({ vendor: "Stand-in" });
       await h.drain();
-      await expect.poll(() => posted.length).toBe(1);
+      await expect.poll(() => posted.length, { timeout: 5000 }).toBe(1);
       const report = posted[0] as Request;
+      expect(report.url).toBe(`http://127.0.0.1:${t.profile.server.port}${DELIVERY_REPORTS_PATH}`);
       const sent = (
         await h.sql("system", (tx) =>
           tx.execute(
@@ -210,17 +205,22 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
         )
       ).rows as { provider_message_id: string }[];
       expect(sent).toEqual([{ provider_message_id: expect.stringMatching(/^simulated-/) }]);
-      const deliver = async (request: Request) => {
-        const answered = await dev.app.request(DELIVERY_REPORTS_PATH, {
+      const body = await report.text();
+      const deliver = async (signature: string | null) => {
+        const answered = await t.app.request(DELIVERY_REPORTS_PATH, {
           method: "POST",
-          headers: request.headers,
-          body: await request.clone().text(),
+          headers: {
+            "content-type": "application/json",
+            "x-ofrecord-signature": signature ?? "",
+          },
+          body,
         });
         return [answered.status, await answered.json()];
       };
-      expect(await deliver(report)).toEqual([200, { taken: 1 }]);
+      const signature = report.headers.get("x-ofrecord-signature");
+      expect(await deliver(signature)).toEqual([200, { taken: 1 }]);
       // SNS may deliver a report twice; the failure is recorded once.
-      expect(await deliver(report)).toEqual([200, { taken: 1 }]);
+      expect(await deliver(signature)).toEqual([200, { taken: 1 }]);
       await h.drain();
       const failures = (
         await h.sql("system", (tx) =>
@@ -228,15 +228,10 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
         )
       ).rows;
       expect(failures).toEqual([{ failure: "bounced" }]);
-      const forged = new Request(report.url, {
-        method: "POST",
-        headers: { ...Object.fromEntries(report.headers), "x-ofrecord-signature": "v1=00" },
-        body: await report.clone().text(),
-      });
-      expect((await deliver(forged))[0]).toBe(401);
+      expect((await deliver("v1=00"))[0]).toBe(401);
     } finally {
       email.send = original;
-      await dev.close();
+      vi.restoreAllMocks();
     }
   });
 
