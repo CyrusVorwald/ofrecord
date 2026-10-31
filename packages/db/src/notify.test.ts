@@ -141,4 +141,28 @@ describe.skipIf(!databaseUrl())("listen", () => {
       await listener.close();
     }
   });
+
+  /** Diff review of sub-lane 2: a close on a silent connection waited for an answer for ever. */
+  it("closes at once on a connection gone silent", async () => {
+    const proxy = await startProxy(databaseUrl() as string);
+    const seen: string[] = [];
+    const listener = listen({
+      connectionString: proxy.url,
+      channel: "ofrecord_test_close",
+      onMessage: (payload) => seen.push(payload),
+    });
+    try {
+      const notify = async () => {
+        await client.query("SELECT pg_notify('ofrecord_test_close', 'up')");
+        return seen;
+      };
+      await expect.poll(notify, { timeout: 10_000 }).toContain("up");
+      proxy.pause();
+      const started = performance.now();
+      await listener.close();
+      expect(performance.now() - started).toBeLessThan(3_000);
+    } finally {
+      await proxy.close();
+    }
+  });
 });
