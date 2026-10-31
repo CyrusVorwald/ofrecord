@@ -53,6 +53,7 @@ import {
 } from "../testing/harness.ts";
 import { memoryKms } from "../testing/ports.ts";
 import { zipEntries } from "../testing/zip-entries.ts";
+import { MAX_ZIP_BYTES } from "../zip.ts";
 import { buildBundle } from "./bundle.ts";
 import {
   AUDIT_PACKAGE_FAILED_REASON,
@@ -63,7 +64,6 @@ import {
   packageLimits,
 } from "./job.ts";
 import { packageSealer } from "./seal.ts";
-import { MAX_ZIP_BYTES } from "./zip.ts";
 
 type PackageRow = z.infer<typeof getAuditPackage.output>;
 

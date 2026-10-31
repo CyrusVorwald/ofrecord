@@ -3,8 +3,8 @@ import type { AuditBundle } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { sha256Hex } from "../hash.ts";
 import { zipEntries } from "../testing/zip-entries.ts";
+import { validZipPath, zipWriter } from "../zip.ts";
 import { addCitedFiles, type PackageFile, packageFilePath, planPackageFiles } from "./files.ts";
-import { validZipPath, zipWriter } from "./zip.ts";
 
 const hash = (n: number) => String(n).repeat(64).slice(0, 64);
 

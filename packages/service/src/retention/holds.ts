@@ -9,15 +9,15 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/holds";
 import { type SQL, sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
-import { reserveStored, storeReserved } from "../audit-package/stored.ts";
-import { writeZip } from "../audit-package/zip.ts";
 import { signedFile } from "../documents/files.ts";
+import { reserveStored, storeReserved } from "../documents/stored.ts";
 import { databaseCode, invalid, notFound, refused } from "../errors.ts";
 import { runAs } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
+import { writeZip } from "../zip.ts";
 
 /**
  * Legal holds (ADR 0018, section 8; docs/api-surface.md, Records): placed, listed, released, and

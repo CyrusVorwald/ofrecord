@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { recordFile, reservePendingUpload } from "../documents/files.ts";
 import { sha256Hex } from "../hash.ts";
 import type { OperationContext } from "../registry/definition.ts";
+import { recordFile, reservePendingUpload } from "./files.ts";
 
 /** Opens a transaction of its own: a job's `worker.transaction`, or a request's `runAs` in its `prepare`. */
 type OwnTransaction = <T>(fn: (ctx: OperationContext) => Promise<T>) => Promise<T>;

@@ -11,8 +11,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import type { AuditFilter } from "../audit/read.ts";
-import { putStreamed, type Reserved, storeReserved } from "../audit-package/stored.ts";
-import { measure, type Written, zipWriter } from "../audit-package/zip.ts";
+import { putStreamed, type Reserved, storeReserved } from "../documents/stored.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
@@ -22,6 +21,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
+import { measure, type Written, zipWriter } from "../zip.ts";
 import {
   auditLogCsv,
   type ExportZip,

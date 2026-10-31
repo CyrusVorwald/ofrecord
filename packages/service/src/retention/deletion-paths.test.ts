@@ -141,7 +141,7 @@ const register: Record<string, Path> = {
     verdict: "not material",
     why: "Bytes stored by a Freeze that rolled back; revisions are append-only.",
   },
-  "audit-package/stored.ts": {
+  "documents/stored.ts": {
     sites: 1,
     verdict: "not material",
     why: "Bytes stored by a package that rolled back.",

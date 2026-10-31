@@ -5,8 +5,8 @@ import {
 } from "@ofrecord/schemas";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sha256Hex } from "../hash.ts";
+import type { ZipEntry } from "../zip.ts";
 import type { PackageFile } from "./files.ts";
-import type { ZipEntry } from "./zip.ts";
 
 /**
  * `manifest.json` and the ZIP's layout (docs/audit-package.md, ZIP). The manifest is the one place
