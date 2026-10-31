@@ -642,6 +642,14 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       ],
       checked_for: checkedFor(["Vendor on quote", "Quoted vendor", "Quoted amount"]),
     });
+    // The case's own read says it too, by step, so the step opens with it (re-check minor 2).
+    const detail = await h.run<{ checked_for: Record<string, string> }>("get-case", "admin", {
+      project_id: started.case.project_id,
+      case_id: started.case.id,
+    });
+    expect(detail.checked_for).toEqual({
+      documents: checkedFor(["Vendor on quote", "Quoted vendor", "Quoted amount"]),
+    });
     await h.run("update-organization-settings", "admin", { checks_ceiling: "off" });
     try {
       expect(await read("documents")).toMatchObject({ checks: [], checked_for: null });

@@ -51,6 +51,7 @@ export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDeta
     requirement_check_notes: detail.requirement_check_notes,
     return_asks_setting: detail.return_asks_setting,
     returned_asks: detail.returned_asks,
+    checked_for: detail.checked_for,
     delivery_failures: detail.delivery_failures,
     following: detail.following,
     access_codes: detail.access_codes,
@@ -62,25 +63,6 @@ export const submitting = ({ evaluation }: CaseDetail) =>
   evaluation.requirements
     .filter((r) => r.kind === "submission" && evaluation.waitingOnYou.includes(r.id))
     .map((r) => r.id);
-
-/**
- * The reader's own open Assignment on each submission waiting on them, read with the case (its
- * `checked_for` line opens the step), so the line is there as the step shows and never arrives
- * above the step's asks after it (final review, the late line's 48 px).
- */
-export const myAssignmentOptions = (detail: CaseDetail, requirementId: string, reader: string) => {
-  const mine = submitting(detail).includes(requirementId)
-    ? detail.assignments.find(
-        (a) => a.requirement_id === requirementId && (a.assignee_actor_id ?? reader) === reader,
-      )
-    : undefined;
-  return queryOptions({
-    queryKey: keys.assignment(detail.case.id, mine?.id ?? ""),
-    queryFn: ({ signal }) =>
-      apiFetch("get-assignment", { assignment_id: mine?.id ?? "" }, { signal }),
-    enabled: mine !== undefined,
-  });
-};
 
 export type Preview = Extract<Output<CaseCommandName>, { dry_run: true }>;
 

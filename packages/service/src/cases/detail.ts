@@ -1,16 +1,25 @@
 import {
   caseLabel,
+  checkedFor,
   decisionEvidenceIds,
   decisionSentence,
   evaluate,
   permissions,
   whoMayReassign,
 } from "@ofrecord/engine";
-import type { AssignmentRow, CaseDetail, Evaluation, RequirementKind } from "@ofrecord/schemas";
+import type {
+  AssignmentRow,
+  CaseDetail,
+  Evaluation,
+  ProcessDefinition,
+  RequirementKind,
+} from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
 import { caseChecks, checkAdvice, withChecks } from "../checks/case-checks.ts";
+import { checksCeilingInForce } from "../checks/ceiling.ts";
+import { checksOfType } from "../checks/sources.ts";
 import { decideNotes } from "../checks/views.ts";
 import { actorNames } from "../members.ts";
 import { deliveryNotes } from "../notifications/delivery-notes.ts";
@@ -29,6 +38,26 @@ import type { LoadedCase } from "./load-state.ts";
 import { causeSentence, type StoredCause } from "./no-one.ts";
 import { caseFacts } from "./summary.ts";
 import { unattendedAt, unattendedCauseAt } from "./unattended-at.ts";
+
+/**
+ * The Checks a submission runs, the Requirement's own then each document type's it asks for, each
+ * once; none for another kind of Requirement or while Checks are off.
+ */
+export async function submissionChecks(
+  ctx: OperationContext,
+  definition: ProcessDefinition,
+  requirement: { id: string; kind: string },
+) {
+  if (requirement.kind !== "submission") return [];
+  const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
+  if (ceiling === "off") return [];
+  const spec = definition.requirements.find((r) => r.id === requirement.id);
+  const checks = [
+    ...(spec?.checks ?? []),
+    ...(spec?.requires?.documents ?? []).flatMap((d) => checksOfType(definition, d.type)),
+  ];
+  return [...new Map(checks.map((c) => [c.id, { check_id: c.id, name: c.name }])).values()];
+}
 
 /**
  * The one representation of a Case (docs/api-surface.md, `get-case`): `get-case` answers it, every
@@ -243,6 +272,9 @@ export async function caseDetail(
       : await decideNotes(ctx, state, evaluation.requirements, checks.runs),
     return_asks_setting: loaded.definition.returnAsks?.setting ?? null,
     returned_asks: await returnedAsks(ctx.tx, loaded, asOf, reader),
+    // What each submission is checked for, read with the case so its line opens the step at once
+    // (re-check minor 2); as of an instant there is none: it speaks of now.
+    checked_for: asOf ? {} : await checkedForEach(ctx, loaded, evaluation),
     // As of an instant there is none: what to do speaks of now.
     delivery_failures: asOf
       ? {}
@@ -276,4 +308,15 @@ export async function caseDetail(
       policy_versions: d.policy_version_ids.flatMap((id) => cited.get(id) ?? []),
     })),
   };
+}
+
+/** By submission Requirement id, what it is checked for, as its Assignment's read says it. */
+async function checkedForEach(ctx: OperationContext, loaded: LoadedCase, evaluation: Evaluation) {
+  const lines: Record<string, string> = {};
+  for (const r of evaluation.requirements) {
+    if (r.kind !== "submission") continue;
+    const line = checkedFor((await submissionChecks(ctx, loaded.definition, r)).map((c) => c.name));
+    if (line) lines[r.id] = line;
+  }
+  return lines;
 }
