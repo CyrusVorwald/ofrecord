@@ -124,11 +124,15 @@ const KiB = 1024;
  * (`lib/layer-history.ts`, `useLayerEntry`, `lib/layer-focus.ts`), which every route's shell
  * loads; the rest is the context menu's and the combobox's phone sheets and the caret list beside
  * an editor as a shared layer, which those two routes load at once (the eow-d review's measure).
+ * 2026-11-01, eow-e (review B1, M3, M4, m5): measured just over 608 KiB on a page under a case, so 609:
+ * the case's set-fact dry run as one hook a returned ask's popover shares, the reader's submission
+ * line read with the case, the one send key's composition guard, and the one-time secret's close
+ * guard. Loading the ask's popover lazily was tried and cost 1 KiB more in the chunk's own glue.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 608 * KiB,
+  route: 609 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
