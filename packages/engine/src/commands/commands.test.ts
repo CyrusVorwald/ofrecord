@@ -3989,7 +3989,9 @@ describe("reconfirm, refused by who reconfirms", () => {
 
   it("refuses a reconfirmation for another under no delegation in force", () => {
     const { state, sam } = affected({ delegations: [delegation({ endsAt: at(5) })] });
-    expect(refused(state, reconfirmFor(sam.id, "sam"), actors.lee).code).toBe("no-delegation");
+    expect(refused(state, reconfirmFor(sam.id, "sam"), actors.lee)).toEqual(
+      refusals.noDelegation("Lee Park", "Sam Lee", "Budget review"),
+    );
   });
 
   it("refuses a delegate the step keeps apart from the submitter", () => {
@@ -3997,8 +3999,8 @@ describe("reconfirm, refused by who reconfirms", () => {
       submitterId: "ana",
       delegations: [delegation({ to: "ana" })],
     });
-    expect(refused(state, reconfirmFor(sam.id, "sam"), actors.ana).code).toBe(
-      "separation-of-duties",
+    expect(refused(state, reconfirmFor(sam.id, "sam"), actors.ana)).toEqual(
+      refusals.submitterBarred("Ana Ruiz", "Budget review"),
     );
   });
 
@@ -4032,8 +4034,8 @@ describe("reconfirm, refused by who reconfirms", () => {
       delegations: [delegation({})],
     });
     const own = ok(state, decideOn("budget", "Approve"), actors.lee);
-    expect(refused(own.state, reconfirmFor(sam.id, "sam"), actors.lee, at(11)).code).toBe(
-      "already-decided",
+    expect(refused(own.state, reconfirmFor(sam.id, "sam"), actors.lee, at(11))).toEqual(
+      refusals.alreadyDecided("Lee Park", "Budget review"),
     );
   });
 });
