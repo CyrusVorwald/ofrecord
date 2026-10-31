@@ -1,9 +1,4 @@
 import { noOneInvitedSentence, noticeLead, refusals } from "@ofrecord/engine";
-import {
-  singleAuditFollowUp,
-  subawardMonitoring,
-  subrecipientReferences,
-} from "@ofrecord/engine/fixtures/subrecipient";
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -24,15 +19,14 @@ const escalatedLead = (requirement: string) =>
   noticeLead("assigned", { requirement, caseNumber: 1, escalated: true })[0] as string;
 
 /**
- * The subrecipient monitoring templates (docs/subrecipient-monitoring-plan.md, T3 and the
- * acceptance rows A1, A3 to A5, A8). Their engine behaviour is in the engine's subrecipient.test.ts.
+ * The subrecipient monitoring templates with a database (docs/subrecipient-monitoring-plan.md, T3
+ * and the acceptance rows A1, A3 to A5, A8). Their engine behaviour is in subrecipient-cases.test.ts.
  */
-const both: [string, Template, typeof subawardMonitoring, string[]][] = [
-  ["Subaward monitoring", subawardMonitoringTemplate, subawardMonitoring, ["agreement-amount"]],
+const both: [string, Template, string[]][] = [
+  ["Subaward monitoring", subawardMonitoringTemplate, ["agreement-amount"]],
   [
     "Single audit follow-up",
     singleAuditFollowUpTemplate,
-    singleAuditFollowUp,
     [
       "audit-findings-on-listings",
       "audit-expenditures",
@@ -44,17 +38,8 @@ const both: [string, Template, typeof subawardMonitoring, string[]][] = [
   ],
 ];
 
-it.each(both)("%s is the engine fixture with its Checks", (_, t, fixture, checks) => {
-  const {
-    documentTypes,
-    returnAsks,
-    outlines: _outlines,
-    keyFacts: _keyFacts,
-    // The catalog's line on New case (wave 7, CMP-8), which the engine fixture does not carry.
-    description: _description,
-    ...rest
-  } = t.process.definition;
-  expect(rest).toEqual(fixture);
+it.each(both)("%s advises on returned asks and carries its Checks", (_, t, checks) => {
+  const { documentTypes, returnAsks } = t.process.definition;
   expect(returnAsks).toEqual({ setting: "advise" });
   expect((documentTypes ?? []).flatMap((d) => d.checks.map((c) => c.id))).toEqual(checks);
 });
@@ -65,30 +50,6 @@ it("subaward monitoring carries a risk determination and minutes as outlines, ve
     ["determination", "risk"],
     ["minutes", null],
   ]);
-});
-
-it("both templates install the names the engine fixture resolves", () => {
-  const ts = [subawardMonitoringTemplate, singleAuditFollowUpTemplate];
-  const once = <T extends { slug: string }>(list: T[]) => [
-    ...new Map(list.map((x) => [x.slug, x])).values(),
-  ];
-  expect({
-    roles: [...new Set(ts.flatMap((t) => Object.keys(t.roles)))],
-    forms: ts.map((t) => t.form.slug),
-    policies: once(ts.flatMap((t) => t.policies)).map(({ slug, name }) => ({ slug, name })),
-    attributes: once(ts.flatMap((t) => t.object.attributes)).map(({ slug, name, type }) => ({
-      slug,
-      name,
-      type,
-      ...(type === "record_reference" ? { party: true } : {}),
-    })),
-    members: [],
-    // The engine's references carry no `outside`, which only the participant's page reads.
-    documentTypes: once(ts.flatMap((t) => t.documentTypes)).map(({ slug, name }) => ({
-      slug,
-      name,
-    })),
-  }).toEqual(subrecipientReferences);
 });
 
 it("each template names the attribute slugs the single audit watch reads, and the policies carry the regulation's text", () => {

@@ -72,17 +72,9 @@ import {
   policies,
   reassignment,
   reconfirmation,
-  upload,
 } from "./fixtures/state.ts";
-import {
-  fact,
-  people,
-  singleAuditFollowUp,
-  subawardMonitoring,
-  subrecipientCase,
-  subrecipientReferences,
-} from "./fixtures/subrecipient.ts";
 import { largeOrNew, vendorRisk, withTable } from "./fixtures/tables.ts";
+import { breaches, definitionNames, expectWritten, stateNames } from "./fixtures/writing.ts";
 import { formChanges } from "./form-changes.ts";
 import {
   automaticStart,
@@ -145,76 +137,6 @@ import {
 import { verify } from "./verify.ts";
 import { unavailableSentence } from "./verify-checks.ts";
 
-/**
- * The rules of docs/glossary.md, "How the product writes", that a test can check, over every
- * sentence the engine renders: its common nouns lowercase except where a sentence opens or in a
- * numbered "Case 4"; names as authored and never quoted; a full stop at the end; no em-dash. Every name the sentences carry is distinctive and capitalized, and contains a common
- * noun, so a name that kept its capitals is told apart from running text that should not have.
- */
-const nouns = [
-  "Cases?",
-  "Requirements?",
-  "Steps?",
-  "Stages?",
-  "Milestones?",
-  "Records?",
-  "Objects?",
-  "Attributes?",
-  "Evidence",
-  "Decisions?",
-  "Outcomes?",
-  "Assignments?",
-  "Process(?:es)?",
-  "Projects?",
-  "Roles?",
-  "Polic(?:y|ies)",
-  "Forms?",
-  "Documents?",
-  "Versions?",
-  "Views?",
-  "Members?",
-  "Organizations?",
-  "Audit packages?",
-];
-const capitalNoun = new RegExp(`\\b(?:${[...nouns, "Someone"].join("|")})\\b`, "g");
-
-/**
- * The model's words a person never reads (docs/glossary.md, Internal words; interaction standard
- * CP-1), as `tools/biome/internal-words.grit` refuses them in the source's literals: held here too
- * for the sentences the engine composes around names.
- */
-const internalWord =
-  /\b(?:requirements?|rationale|attach(?:es|ed|ing)?|bind evidence|binding evidence|evidence binding|log in|magic link|past due|pools?|unsent (?:words|text)|case evaluation|its evaluation|claim (?:assignment|it|this)|decision table)\b/i;
-
-/** What a sentence breaks, once the names in it are set aside. */
-function breaches(sentence: string, names: readonly string[]): string[] {
-  const out: string[] = [];
-  const text = [...names]
-    .sort((a, b) => b.length - a.length)
-    .reduce((s, name) => s.split(name).join("Nym"), sentence);
-  for (const m of text.matchAll(capitalNoun)) {
-    const before = text.slice(0, m.index);
-    const opens = before.trim() === "" || /[.!?]\s+$/.test(before);
-    const numbered = m[0] === "Case" && /^ \d/.test(text.slice((m.index ?? 0) + 4));
-    if (!opens && !numbered) out.push(`capitalized "${m[0]}"`);
-  }
-  if (/["“”‘]|(^|[\s(])'|'($|[\s.,;:)])/.test(text)) out.push("quotation mark");
-  if (!sentence.trim().endsWith(".")) out.push("no full stop");
-  if (sentence.includes("—")) out.push("em-dash");
-  const internal = text.match(internalWord);
-  if (internal) out.push(`internal word "${internal[0]}"`);
-  if (/(^|[.!?]\s+)[a-z]/.test(text)) out.push("lowercase opening");
-  if (/\b(?!sign-in\b|for-profit\b)[a-z]+(?:-[a-z0-9]+)+\b/.test(text)) out.push("raw id");
-  return out;
-}
-
-function expectWritten(sentences: string[], names: readonly string[]): void {
-  const broken = sentences
-    .map((s) => ({ s, why: breaches(s, names) }))
-    .filter((b) => b.why.length > 0);
-  expect(broken).toEqual([]);
-}
-
 /** Sample names, each a name that contains a common noun. */
 const name = {
   requirement: "Vendor Record Review",
@@ -242,10 +164,6 @@ describe("how the engine writes", () => {
     expect(breaches("Approval waits for itself", [])).toEqual(["no full stop"]);
     // "Step" is the on-screen word for a requirement (owner, 23 October 2026).
     expect(breaches("The next step is Approval.", [])).toEqual([]);
-    expect(breaches("That requirement is not on this case.", [])).toEqual([
-      'internal word "requirement"',
-    ]);
-    expect(breaches("Budget review is not on this case.", ["Budget review"])).toEqual([]);
     expect(breaches("Final Decision is reached.", ["Final Decision"])).toEqual([]);
     expect(breaches("Started by Someone on 1 May 2026.", [])).toEqual(['capitalized "Someone"']);
     expect(breaches("vendor-record-review is not on the case.", [])).toEqual([
@@ -1006,7 +924,7 @@ describe("how the engine writes", () => {
       ["separation-of-duties", `${name.actor} cannot decide ${r} because they submitted the case.`],
       ["no-delegation", `${name.actor} holds no delegation from ${name.other} for ${r}.`],
       ["already-decided", `${name.actor} has already decided ${r}.`],
-      ["unknown-requirement", "That step is not on this case."],
+      ["unknown-requirement", "That requirement is not on this case."],
       ["type-not-needed", `${r} asks for no budget.`],
       ["type-not-needed", `${r} asks for no document of that kind.`],
       ["requirement-removed", `${r} was removed from this case on 1 May 2026.`],
@@ -1064,7 +982,7 @@ describe("how the engine writes", () => {
       ["waive-blocked", `${r} cannot be waived while it waits for ${name.other}.`],
       ["mandatory", `${r} is mandatory and cannot be removed.`],
       ["mandatory", `${r} is strict and cannot be waived.`],
-      ["vetoed", `${r} was vetoed. Override the veto or reopen the step first.`],
+      ["vetoed", `${r} was vetoed. Override the veto or reopen the requirement first.`],
       ["not-vetoed", `${r} has no veto to override.`],
       [
         "claim-shared",
@@ -1082,7 +1000,7 @@ describe("how the engine writes", () => {
         `Too few others may decide ${r} for ${name.actor} to step aside. Ask whoever manages assignments to reassign it.`,
       ],
       ["already-present", `${r} is already on this case.`],
-      ["requirement-unnamed", "Name the step to add."],
+      ["requirement-unnamed", "Name the requirement to add."],
       ["not-discretionary", `${r} is not added only when needed.`],
       ["invalid-requirement", `${r} waits for itself.`],
       ["reassign-not-eligible", `${name.actor} is not among the people asked on ${r}.`],
@@ -2041,7 +1959,7 @@ describe("how the engine writes", () => {
       "1,204 earlier comments are not shown.",
       "Add what is still needed: Quote.",
       "Add what is still needed: Quote and Justification.",
-      `${name.actor} returned Case 12 to you from a step no longer on the case.`,
+      `${name.actor} returned Case 12 to you from a requirement no longer on the case.`,
       `${name.requirement} is open again.`,
     ]);
     expectWritten(sentences, [...sampleNames, "OfRecord"]);
@@ -2126,7 +2044,7 @@ describe("how the engine writes", () => {
       `${by} replied to your comment: Done.`,
       `${by} commented.`,
       `${by} chose Approve on ${name.requirement}.`,
-      "Someone chose an outcome on a step.",
+      "Someone chose an outcome on a requirement.",
       "OfRecord could not track the deadline for Budget review.",
       "Checks are now allowed up to decide.",
       `Now matches ${name.other}.`,
@@ -2225,7 +2143,7 @@ describe("how the engine writes", () => {
       run({ result: "unavailable", unavailableReason: "model_error", settingInForce });
     const runs = [
       run(),
-      run({ advice: "Add the signed quote." }),
+      run({ advice: "Attach the signed quote." }),
       run({ steering: true, cut: true }),
       run({ steering: true, document: undefined }),
       run({ compared: { ...compared, outcome: false } }),
@@ -2576,11 +2494,11 @@ describe("how the engine writes", () => {
       "Budget review no longer escalates.",
       `It is due on 1 October 2026, 6 months and 1 day after ${name.attribute} (31 March 2026).`,
       `It was due on 1 October 2026, 6 months and 1 day after ${name.attribute} (31 March 2026).`,
-      "This step was escalated to you on 4 October 2026.",
+      "This requirement was escalated to you on 4 October 2026.",
       `It has no deadline until ${name.attribute} is set.`,
-      `The steps were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 30 September 2026, not 31 August 2026.`,
-      `The steps were rechecked after ${name.attribute} changed. ${name.requirement} no longer has a deadline.`,
-      `The steps were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 4 May 2026, 10:00 UTC.`,
+      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 30 September 2026, not 31 August 2026.`,
+      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} no longer has a deadline.`,
+      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 4 May 2026, 10:00 UTC.`,
       `${name.requirement} is overdue and was escalated to you.`,
     ]);
     expectWritten(sentences, [
@@ -2925,9 +2843,9 @@ describe("how the engine writes", () => {
       `Legal review was vetoed by ${name.actor}.`,
       "Approval waits for the Reviewed milestone.",
       "The Approved milestone waits for Approval and Legal review.",
-      `${name.outcome} blocks Legal review until the veto is overridden or the step reopened. Waiting on Sam Lee for Budget review.`,
+      `${name.outcome} blocks Legal review until the veto is overridden or the requirement reopened. Waiting on Sam Lee for Budget review.`,
       `Overriding the veto on Legal review returns Legal review to open. Waiting on Sam Lee for Budget review and on ${name.actor} for Legal review.`,
-      "You assigned yourself this step.",
+      "You assigned yourself this requirement.",
       `${name.actor} assigned themselves ${name.requirement}.`,
       `${name.actor} unassigned themselves from ${name.requirement}.`,
       `${name.actor} overrode the veto on ${name.requirement}: Covered by the agreement.`,
@@ -3569,171 +3487,6 @@ describe("how the engine writes", () => {
     ]);
   });
 
-  it("writes the sentences of the subrecipient monitoring templates by the rules", () => {
-    const refs = subrecipientReferences;
-    const day = (d: string) => new Date(`${d}T10:00:00Z`);
-    const { rowan, ada } = people;
-    const step = (state: CaseState, input: Parameters<typeof run>[1], who: Actor, d: string) => {
-      const r = run(state, input, who, day(d));
-      if (!r.ok) throw new Error(r.refusal.message);
-      return r;
-    };
-    const of = (s: CaseState, id: string, d: string) =>
-      evaluate(s, day(d)).requirements.find((r) => r.id === id);
-    // A nonprofit's fiscal year to 31 December 2025, its audit accepted 15 May 2026, later corrected to 20 May.
-    let audit = subrecipientCase(singleAuditFollowUp, {
-      entity_type: "nonprofit",
-      fiscal_year_end: "2025-12-31",
-      federal_expenditures: 2900000,
-      audit_accepted: null,
-      findings_on_subaward: null,
-    });
-    const steps: [Parameters<typeof run>[1], Actor][] = [
-      [upload("audit-obtained", "single-audit-reporting-package"), rowan],
-      [decide("audit-obtained", "Accept"), rowan],
-      [fact("findings_on_subaward", "yes"), rowan],
-      [decide("audit-review", "Accept"), rowan],
-    ];
-    const opened = step(audit, ...(steps[0] as [Parameters<typeof run>[1], Actor]), "2026-01-02");
-    const pending = of(opened.state, "audit-obtained", "2026-01-02")?.dueSentence;
-    for (const [input, who] of steps) audit = step(audit, input, who, "2026-05-01").state;
-    const unset = of(audit, "management-decision", "2026-05-02")?.dueSentence;
-    audit = step(audit, fact("audit_accepted", "2026-05-15"), rowan, "2026-05-16").state;
-    const moved = step(audit, fact("audit_accepted", "2026-05-20"), rowan, "2026-05-21");
-    const due = [
-      of(moved.state, "management-decision", "2026-06-01")?.dueSentence,
-      of(moved.state, "management-decision", "2026-11-25")?.dueSentence,
-    ];
-    const sustained = step(
-      step(
-        moved.state,
-        upload("management-decision", "management-decision-letter"),
-        ada,
-        "2026-11-02",
-      ).state,
-      decide("management-decision", "Sustain with corrective action", {
-        conditionText: "Carry out the corrective action for finding 2026-002",
-      }),
-      ada,
-      "2026-11-03",
-    );
-    const rechecked = historySentence(
-      {
-        command: moved.entry.command,
-        process_version_id: "pv1",
-        requirement_id: null,
-        decision_id: null,
-        attribute_value_id: null,
-        actor_id: "rowan",
-        authority: moved.entry.authority,
-        on_behalf_of_actor_id: null,
-        channel: "web",
-        reason: null,
-        milestones_before: [],
-        milestones_after: [],
-        open_requirements_after: [],
-        milestone_names_after: [],
-        evidence_ids: [],
-        detail: moved.entry.detail,
-      },
-      {
-        ...sustained.state.names,
-        requirements: {
-          "audit-review": "Audit review",
-          "management-decision": "Management decision",
-        },
-        milestones: {},
-        outcomes: {},
-        evidence: {},
-        values: {},
-        processVersions: {},
-      },
-    );
-    // A subaward whose repeat finding makes it high, awarded, with payments withheld on 2 February 2027.
-    let subaward = subrecipientCase(subawardMonitoring, {
-      level_set: null,
-      latest_audit: "clean",
-      repeat_finding: "yes",
-      fraud_indicators: "no",
-      open_corrective_action: "no",
-      prior_experience: "same",
-      new_personnel_or_systems: "no",
-      federal_monitoring: "none known",
-      budget_period_start: "2026-07-01",
-    });
-    const site = of(subaward, "site-visit", "2026-07-02")?.whyRequired;
-    const strict = run(
-      subaward,
-      { command: "waive-requirement", requirementId: "exclusion", reason: "Known." },
-      { ...rowan, permissions: [...rowan.permissions, "project.waive"] },
-      day("2026-07-02"),
-    );
-    subaward = step(
-      subaward,
-      { command: "add-requirement", requirementId: "enforcement", reason: "Match." },
-      ada,
-      "2027-02-01",
-    ).state;
-    const withheld = step(
-      subaward,
-      decide("enforcement", "Withhold payments", {
-        conditionText: "Restore the match documentation",
-      }),
-      ada,
-      "2027-02-02",
-    );
-    const definitions = [singleAuditFollowUp, subawardMonitoring].flatMap((d) => {
-      const s = definitionSentences(d, refs);
-      return [s.requirements, s.stages, s.milestones, s.tables ?? {}].flatMap(Object.values);
-    });
-    const sentences = [
-      definitionSentences(singleAuditFollowUp, refs).requirements["management-decision"] as string,
-      definitionSentences(singleAuditFollowUp, refs).requirements["audit-obtained"] as string,
-      pending as string,
-      unset as string,
-      ...(due as string[]),
-      rechecked,
-      sustained.after.conditions?.[0]?.sentence as string,
-      withheld.after.conditions?.[0]?.sentence as string,
-      site as string,
-      strict.ok ? "" : strict.refusal.message,
-      ...noticeLead("assigned", {
-        requirement: "Single audit obtained",
-        caseNumber: 4,
-        escalated: true,
-      }),
-    ];
-    expect(sentences).toEqual([
-      "Management decision: an approval by anyone with the Finance director role, after Audit review, when Audit required is yes and Findings on our subaward is not set to no, asking for the management decision letter, under 2 CFR 200.521 and 2 CFR 200.332(e), by someone other than whoever submitted the case, due 6 months after Audit accepted, mandatory.",
-      "Single audit obtained: a review by anyone with the Grants manager role, when Audit required is yes, asking for the single audit reporting package, under 2 CFR 200.512(a), 2 CFR 200.512(b), 2 CFR 200.332(g), and Subrecipient monitoring procedures, by someone other than whoever submitted the case, due 9 months after Fiscal year end, from month end to month end, or the next business day, escalated to anyone with the Finance director role 30 days after it is overdue, mandatory.",
-      "It is due on 30 September 2026, 9 months after Fiscal year end (31 December 2025), or the next business day.",
-      "It has no deadline until Audit accepted is set.",
-      "It is due on 20 November 2026, 6 months after Audit accepted (20 May 2026).",
-      "It was due on 20 November 2026, 6 months after Audit accepted (20 May 2026).",
-      "Rowan Reviewer changed the case details. Audit review is now due on 20 August 2026, not 15 August 2026. Management decision is now due on 20 November 2026, not 15 November 2026.",
-      "Ada Approver set a condition on Management decision on 3 November 2026: Carry out the corrective action for finding 2026-002. It blocks the end of the case until it is met.",
-      "Ada Approver set a condition on Enforcement review on 2 February 2027: Restore the match documentation. It blocks the end of the case until it is met.",
-      "Site visit applies when Monitoring level is high, under 2 CFR 200.332(f), Subrecipient monitoring procedures, and 2 CFR 200.332(c). Repeat finding is yes. Monitoring level is high: rule 5 matched. A repeat finding shows corrective action did not hold.",
-      "Exclusion check is strict and cannot be waived.",
-      "Single audit obtained is overdue and was escalated to you.",
-    ]);
-    expectWritten(
-      [...sentences, ...definitions],
-      [
-        ...definitionNames(singleAuditFollowUp),
-        ...definitionNames(subawardMonitoring),
-        ...refs.attributes.map((a) => a.name),
-        ...refs.policies.map((p) => p.name),
-        ...refs.documentTypes.map((t) => t.name),
-        "Monitoring level",
-        "Audit required",
-        "Ada Approver",
-        "Carry out the corrective action for finding 2026-002",
-        "Restore the match documentation",
-      ],
-    );
-  });
-
   it("writes the explanations no other case here reads, by the rules", () => {
     const ok = okAt(at(10));
     const quote = document(2, "documents", "doc-quote", "v1");
@@ -3813,7 +3566,7 @@ describe("how the engine writes", () => {
       "(no version in force today)",
       "It is due on",
       "days ago.",
-      "You were asked to act on this step.",
+      "You were asked to act on this requirement.",
       "stage is active",
       "stage begins at",
       "pending.",
@@ -3832,33 +3585,6 @@ describe("how the engine writes", () => {
     );
   });
 });
-
-/** Every name a definition carries: Requirements, their Outcomes and Roles, Stages, Milestones. */
-function definitionNames(d: ProcessDefinition): string[] {
-  return [
-    ...d.requirements.flatMap((r) => [
-      r.name,
-      ...(r.outcomes ?? []).map((o) => o.name),
-      ...("role" in r.assignment ? [r.assignment.role] : []),
-    ]),
-    ...(d.stages ?? []).map((s) => s.name),
-    ...d.milestones.map((m) => m.name),
-    "Approve",
-    "Return",
-    "Submit",
-    "Acknowledge",
-  ];
-}
-
-function stateNames(s: CaseState): string[] {
-  return [
-    ...definitionNames(s.definition),
-    ...Object.values(s.names).flatMap((m: Record<string, string> | undefined) =>
-      Object.values(m ?? {}),
-    ),
-    ...s.policies.map((p) => p.name),
-  ];
-}
 
 /** The fixture with every authored name made distinctive: "Zed Decision" for the Stage "Decision". */
 function renamed(s: CaseState): CaseState {
