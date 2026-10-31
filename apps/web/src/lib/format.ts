@@ -433,3 +433,15 @@ export function byDay<T>(
   }
   return groups;
 }
+
+const whole = new Intl.NumberFormat("en");
+
+/** A count's noun, one or many, for a phrase where the number stands elsewhere: "case", "cases". */
+export const noun = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many);
+
+/**
+ * A count with its noun, the number grouped as a reader reads it: "1 case", "1,204 cases" (final
+ * review I12; quality sweep A-9). The one way the web app writes a counted noun.
+ */
+export const counted = (n: number, one: string, many = `${one}s`): string =>
+  `${whole.format(n)} ${noun(n, one, many)}`;

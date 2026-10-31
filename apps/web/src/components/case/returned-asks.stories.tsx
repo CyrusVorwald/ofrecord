@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import {
   attributeRow,
@@ -156,9 +156,10 @@ const fieldAsked = (() => {
 })();
 
 /**
- * An ask about a field offers "Change" and the field's name, which opens that fact in place under
- * the ask, so the requester answers it where it is read (wave 7, CMP-2). Vendor is the record's,
- * so the field opens with the bar that saves the record's changes together.
+ * An ask about a field offers "Change" and the field's name, which opens that fact in a layer on
+ * the button, so the requester answers it where it is read and the asks under it stay still (wave
+ * 7, CMP-2; final review S9). Vendor is the record's, so the field opens with the bar that saves
+ * the record's changes together; Escape gives focus back to the button.
  */
 export const ChangeTheField: Story = {
   name: "Change the field",
@@ -171,11 +172,20 @@ export const ChangeTheField: Story = {
     ],
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Change Vendor" }));
-    await expect(await canvas.findByRole("form", { name: "Edit Vendor" })).toBeVisible();
-    await expect(canvas.getByRole("textbox", { name: /^Vendor/ })).toHaveValue("Northwind");
+    const change = await canvas.findByRole("button", { name: "Change Vendor" });
+    const asks = canvas.getAllByRole("listitem");
+    const last = asks[asks.length - 1] as HTMLElement;
+    const was = last.getBoundingClientRect();
+    await userEvent.click(change);
+    const form = await screen.findByRole("form", { name: "Edit Vendor" });
+    await waitFor(() => expect(form).toBeVisible());
+    await expect(within(form).getByRole("textbox", { name: /^Vendor/ })).toHaveValue("Northwind");
     await expect(
-      canvas.getByText("Saving re-checks the open cases that use this record."),
+      screen.getByText("Saving re-checks the open cases that use this record."),
     ).toBeVisible();
+    await expect(last.getBoundingClientRect()).toEqual(was);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(form).not.toBeInTheDocument());
+    await waitFor(() => expect(change).toHaveFocus());
   },
 };

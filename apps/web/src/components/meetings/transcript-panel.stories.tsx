@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { MEETING_ID, segment } from "@/testing/meetings";
 import { caseQueries, mockApi, PROJECT_ID, page, people } from "@/testing/stories";
@@ -166,13 +166,22 @@ export const RemoveUnderHold: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Remove these words" }));
-    await expect(canvas.getByText(/This cannot be undone/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+    const line = canvas.getAllByRole("listitem")[0] as HTMLElement;
+    const was = line.getBoundingClientRect();
+    const eraser = await canvas.findByRole("button", { name: "Remove these words" });
+    await userEvent.click(eraser);
+    // Asked in a dialog over the transcript, which moves no line (S9); Cancel has focus.
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove these words?" });
+    await waitFor(() => expect(within(dialog).getByText(/this cannot be undone/)).toBeVisible());
+    await expect(line.getBoundingClientRect()).toEqual(was);
+    await expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
     await expect(
-      await canvas.findByText(
+      await within(dialog).findByText(
         "A legal hold covers this transcript, so its words cannot be removed.",
       ),
     ).toBeVisible();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(eraser).toHaveFocus());
   },
 };

@@ -26,7 +26,7 @@ import { type Installation, installationList, projectList, useActorNames } from 
 import { useWrite } from "@/lib/writes";
 import { DescribeApp, handOn, ManifestForm } from "./app-form";
 import { LinkRowMenu } from "./link-row";
-import { SecretOnce } from "./secret-once";
+import { SecretDialog, SecretOnce } from "./secret-once";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
@@ -537,7 +537,7 @@ const ROTATE_CLIENT = "app-rotate-client";
 /**
  * Its secrets, rotated on request (static review B5), as GitHub Apps rotate theirs: a new client
  * secret ends the old one at once, so it asks first; a new signing secret signs beside the old one
- * for a day, so it needs no confirmation. Each new one shows once.
+ * for a day, so it needs no confirmation. Each new one shows once, in a dialog over the page.
  */
 function Credentials({ app }: { app: Installation }) {
   const offline = useOfflineReason();
@@ -593,7 +593,7 @@ function Credentials({ app }: { app: Installation }) {
         </CommandButton>
       </div>
       {!confirming && rotate.error && <ErrorMessage error={rotate.error} />}
-      {shown && <SecretOnce title="The new secret" values={shown} onDone={() => setShown(null)} />}
+      <SecretDialog values={shown} onDone={() => setShown(null)} />
     </Section>
   );
 }

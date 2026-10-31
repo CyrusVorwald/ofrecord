@@ -4,7 +4,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, ChevronUpIcon, EraserIcon, SearchIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ErrorMessage } from "@/components/error-message";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { Channel } from "@/lib/capture/frames";
 import { keys } from "@/lib/keys";
 import { offsetWords, type Segment, speakerWords, transcriptOptions } from "@/lib/meetings";
@@ -197,7 +197,7 @@ export function TranscriptPanel({
  * One line: its speaker, how they are known, and its moment over the first of a speaker's run,
  * the moment alone, on hover and focus, over each line after it; a match of Find is marked. Where
  * the reader may, one quiet control at the line's end, shown on hover or focus, removes its words,
- * asked once in place since it cannot be undone (wave 6 fix phase, F6).
+ * asked first in a dialog over the transcript since it cannot be undone (FB-4), so no line moves.
  */
 function TranscriptLine({
   line,
@@ -212,7 +212,6 @@ function TranscriptLine({
   found: boolean;
   remove: OnMeeting | null;
 }) {
-  const [asking, setAsking] = useState(false);
   return (
     <li
       id={`segment-${line.key}`}
@@ -234,17 +233,7 @@ function TranscriptLine({
             <span className="tabular-nums">{offsetWords(line.at)}</span>
           </>
         )}
-        {remove && !asking && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Remove these words"
-            className="opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-            onClick={() => setAsking(true)}
-          >
-            <EraserIcon aria-hidden />
-          </Button>
-        )}
+        {remove && <RemoveWords at={remove} segmentId={line.key} />}
       </span>
       <p
         className={cn(
@@ -257,46 +246,45 @@ function TranscriptLine({
       >
         {line.text}
       </p>
-      {remove && asking && (
-        <RemoveWords at={remove} segmentId={line.key} onDone={() => setAsking(false)} />
-      )}
     </li>
   );
 }
 
-/** Asks once before removing a line's words; a legal hold's refusal is said here. */
-function RemoveWords({
-  at,
-  segmentId,
-  onDone,
-}: {
-  at: OnMeeting;
-  segmentId: string;
-  onDone: () => void;
-}) {
+/**
+ * The eraser and the question it asks before removing a line's words for everyone; a legal hold's
+ * refusal is said in the question. Focus returns to the eraser, which stays shown while it asks.
+ */
+function RemoveWords({ at, segmentId }: { at: OnMeeting; segmentId: string }) {
+  const [asking, setAsking] = useState(false);
   const redact = useWrite("redact-transcript-segment", {
     invalidates: [keys.transcript(at.meeting_id), keys.meeting(at.meeting_id)],
   });
   return (
-    <div className="flex max-w-5/6 flex-col gap-1.5 text-sm">
-      <p>Remove these words for everyone? This cannot be undone.</p>
-      {redact.error && <ErrorMessage error={redact.error} />}
-      <div className="flex gap-2">
+    <ConfirmDialog
+      open={asking}
+      trigger={
         <Button
-          size="sm"
-          variant="destructive"
-          aria-busy={redact.isPending || undefined}
-          disabled={redact.isPending}
-          onClick={() =>
-            redact.mutate({ ...at, segment_id: segmentId }, { onSuccess: () => onDone() })
-          }
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Remove these words"
+          className="opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
         >
-          {redact.isPending ? "Removing" : "Remove"}
+          <EraserIcon aria-hidden />
         </Button>
-        <Button size="sm" variant="ghost" onClick={onDone}>
-          Keep
-        </Button>
-      </div>
-    </div>
+      }
+      onOpen={() => setAsking(true)}
+      title="Remove these words?"
+      text="They are removed for everyone, and this cannot be undone. The transcript keeps a line saying words were removed."
+      action="Remove"
+      pending={redact.isPending}
+      error={redact.error}
+      onConfirm={() =>
+        redact.mutate({ ...at, segment_id: segmentId }, { onSuccess: () => setAsking(false) })
+      }
+      onCancel={() => {
+        redact.reset();
+        setAsking(false);
+      }}
+    />
   );
 }

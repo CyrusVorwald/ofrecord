@@ -1,12 +1,13 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, problemAt, Select, selectOptions, TextField } from "@/components/fields";
 import { Section } from "@/components/section";
 import { TimeZonePicker } from "@/components/time-zone-picker";
+import { apiFetch } from "@/lib/api";
 import {
   calendarSentence,
   holidayOptions,
@@ -14,9 +15,10 @@ import {
   weekdays,
   workingDaysWords,
 } from "@/lib/calendar";
-import { formatDate } from "@/lib/format";
+import { counted, formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
+import { SettingRow } from "./setting-row";
 import { useOfflineReason } from "./settings-layout";
 
 /** One part of the working calendar, as each control sends it (review S4). */
@@ -61,8 +63,8 @@ export function CalendarSection({
 }) {
   const offline = useOfflineReason();
   const queryClient = useQueryClient();
-  const preview = useWrite("recompute-deadlines", { invalidates: [] });
-  const ask = () => preview.mutate({ dry_run: true });
+  // The open deadlines a change leaves on an earlier calendar, read again after each save.
+  const ask = () => void queryClient.invalidateQueries({ queryKey: keys.deadlinePlan() });
   // What the part being saved replaced, read by its toast's Undo: one save at a time.
   const replaced = useRef<{ was: WorkingCalendar; part: Part } | null>(null);
   const save = useUndoableWrite("update-organization-settings", {
@@ -154,7 +156,7 @@ export function CalendarSection({
             !problem("time_zone") &&
             !problem("working_days") &&
             !problem("closed_days") && <ErrorMessage error={save.error} />}
-          <MoveDeadlines plan={preview.data} onDone={() => preview.reset()} />
+          <OpenDeadlines />
         </div>
       )}
     </Section>
@@ -238,67 +240,69 @@ function ClosedDays({
 }
 
 /**
- * After a change, the open deadlines that would move to the new calendar (the dry run of
- * `recompute-deadlines`): how many, with Move them, asked first in a `ConfirmDialog` naming how
- * many in how many cases, the one step here that changes open cases' dates (docs/process-definition.md,
- * Deadlines); nothing when none would.
+ * The open deadlines that count on an earlier calendar (the dry run of `recompute-deadlines`), as a
+ * standing row at the section's foot, read as the section shows and again after each change: its
+ * line says how many in how many cases, or that every one counts on this calendar, and Move them,
+ * asked first in a `ConfirmDialog` naming how many, is the one step here that changes open cases'
+ * dates (docs/process-definition.md, Deadlines). The row is always there, so a change that leaves
+ * deadlines behind changes its line, never the page under it (final review S9, ST-3).
  */
-function MoveDeadlines({
-  plan,
-  onDone,
-}: {
-  plan: { cases: number; moved: number } | undefined;
-  onDone: () => void;
-}) {
+function OpenDeadlines() {
+  const plan = useQuery({
+    queryKey: keys.deadlinePlan(),
+    queryFn: ({ signal }) => apiFetch("recompute-deadlines", { dry_run: true }, { signal }),
+  });
   const recompute = useWrite("recompute-deadlines", {
-    invalidates: [keys.lists("cases"), keys.lists("assignments")],
+    invalidates: [keys.deadlinePlan(), keys.lists("cases"), keys.lists("assignments")],
   });
   const offline = useOfflineReason();
   const [asking, setAsking] = useState(false);
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const done = recompute.data;
-  if (done)
-    return (
-      <p role="status" className="text-muted-foreground">
-        {`Moved ${plural(done.moved, "open deadline", "open deadlines")} in ${plural(done.cases, "case", "cases")}.`}
-      </p>
-    );
-  if (!plan || plan.moved === 0) return null;
-  const moved = plural(plan.moved, "open deadline", "open deadlines");
+  const left = plan.data;
+  const moved = left && counted(left.moved, "open deadline", "open deadlines");
+  const line = () => {
+    if (plan.error) return "The open deadlines could not be counted. Reload to try again.";
+    if (!left) return "Counting the open deadlines.";
+    if (left.moved === 0)
+      return recompute.data
+        ? `Moved ${counted(recompute.data.moved, "open deadline", "open deadlines")} in ${counted(recompute.data.cases, "case", "cases")}. Every open deadline counts on this calendar.`
+        : "Every open deadline counts on this calendar.";
+    return `${moved} in ${counted(left.cases, "case", "cases")} still count on an earlier calendar.`;
+  };
+  const none = !left || left.moved === 0;
   return (
-    <div className="flex flex-col gap-2 rounded-lg border p-3 md:flex-row md:items-center md:justify-between">
-      <p role="status">{`${moved} still count on the earlier calendar.`}</p>
-      <ConfirmDialog
-        open={asking}
-        trigger={
-          <Button variant="outline" touch>
-            Move them
-          </Button>
-        }
-        onOpen={() => setAsking(true)}
-        title="Move the open deadlines?"
-        text={`This moves ${moved} in ${plural(plan.cases, "case", "cases")} to the days they fall on in this calendar.`}
-        action={`Move ${plural(plan.moved, "deadline", "deadlines")}`}
-        destructive={false}
-        pending={recompute.isPending}
-        error={recompute.error}
-        describedBy={offline}
-        onCancel={() => {
-          recompute.reset();
-          setAsking(false);
-        }}
-        onConfirm={() =>
-          recompute.mutate(
-            {},
-            {
-              onSuccess: () => {
-                setAsking(false);
-                onDone();
-              },
-            },
-          )
-        }
-      />
-    </div>
+    <SettingRow
+      id="calendar-open-deadlines"
+      label="Open deadlines"
+      line={line()}
+      control={
+        <ConfirmDialog
+          open={asking}
+          trigger={
+            <Button
+              variant="outline"
+              touch
+              disabled={none}
+              focusableWhenDisabled
+              aria-describedby="calendar-open-deadlines-line"
+            >
+              Move them
+            </Button>
+          }
+          onOpen={() => setAsking(true)}
+          title="Move the open deadlines?"
+          text={`This moves ${moved} in ${counted(left?.cases ?? 0, "case", "cases")} to the days they fall on in this calendar.`}
+          action={`Move ${counted(left?.moved ?? 0, "deadline", "deadlines")}`}
+          destructive={false}
+          pending={recompute.isPending}
+          error={recompute.error}
+          describedBy={offline}
+          onCancel={() => {
+            recompute.reset();
+            setAsking(false);
+          }}
+          onConfirm={() => recompute.mutate({}, { onSuccess: () => setAsking(false) })}
+        />
+      }
+    />
   );
 }
