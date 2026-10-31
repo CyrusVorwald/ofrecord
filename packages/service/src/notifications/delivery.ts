@@ -367,17 +367,15 @@ export async function recordDeliveryReports(
     if (!system) continue;
     const scope = { organizationId, actorId: system.id, now };
     taken += await withSession(db, scope, async (tx) => {
-      const sent = await one(
+      // One statement, so one snapshot: a send recorded meanwhile reads as sent, or as staged.
+      const notice = await one<{ sent: boolean | null; staged: boolean }>(
         tx,
-        sql`SELECT 1 FROM notifications WHERE id = ${noticeId} AND provider_message_id = ${report.providerMessageId}`,
+        sql`SELECT provider_message_id = ${report.providerMessageId} AS sent, sealed_message IS NOT NULL AS staged
+              FROM notifications WHERE id = ${noticeId}`,
       );
-      if (!sent) {
+      if (!notice?.sent) {
         // Staged and not yet settled as sent or dropped: its message may be the one reported.
-        const sending = await one(
-          tx,
-          sql`SELECT 1 FROM notifications WHERE id = ${noticeId} AND sent_at IS NULL AND dropped_at IS NULL`,
-        );
-        if (sending) inFlight += 1;
+        if (notice?.staged) inFlight += 1;
         return 0;
       }
       await enqueueFailure(tx, scope, {

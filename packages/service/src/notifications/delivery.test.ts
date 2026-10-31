@@ -1,7 +1,8 @@
 import { deliveryFailure } from "@ofrecord/engine";
 import type { DeliveryReport } from "@ofrecord/ports";
+import type { SQL } from "drizzle-orm";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { one, rows } from "../session/index.ts";
 import {
@@ -15,6 +16,29 @@ import { DELIVERY_REQUIREMENT_PREFIX } from "./delivery-queue.ts";
 import { createNotice } from "./index.ts";
 
 const DAY = 24 * 3_600_000;
+
+/**
+ * Runs once after the next read of a notice's provider message id returns, before the report's
+ * next statement: a test settles a send there, between what the report reads.
+ */
+const between = vi.hoisted(() => ({ once: undefined as (() => Promise<void>) | undefined }));
+vi.mock("../session/index.ts", async (load) => {
+  const session = await load<typeof import("../session/index.ts")>();
+  const textOf = (query: SQL) =>
+    query.queryChunks.map((c) => (c as { value?: string[] }).value?.join("") ?? "").join("");
+  return {
+    ...session,
+    one: async (...args: Parameters<typeof session.one>) => {
+      const answered = await session.one(...args);
+      const run = between.once;
+      if (run && textOf(args[1]).includes("provider_message_id")) {
+        between.once = undefined;
+        await run();
+      }
+      return answered;
+    },
+  };
+});
 
 interface FailureRow {
   id: string;
@@ -255,6 +279,52 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
       await h.drain();
       expect((await failures(at.case.id)).map((f) => f.failure)).toEqual(["bounced"]);
     } finally {
+      answer();
+      email.send = original;
+    }
+  });
+
+  it("asks for a report again when its notice's send is recorded while the report is read", async () => {
+    const email = h.ports.email;
+    const original = email.send.bind(email);
+    let reached: (reference: string) => void = () => {};
+    const sending = new Promise<string>((done) => {
+      reached = done;
+    });
+    let answer: () => void = () => {};
+    const gate = new Promise<void>((done) => {
+      answer = done;
+    });
+    email.send = async (message) => {
+      if (message.to[0]?.address !== h.people.approver.email) return original(message);
+      reached(message.reference as string);
+      await gate;
+      return { providerMessageId: "m-between" };
+    };
+    try {
+      const at = await h.purchaseToApproval();
+      const draining = h.drain();
+      const report: DeliveryReport = {
+        reference: await sending,
+        providerMessageId: "m-between",
+        failure: "bounced",
+        permanent: true,
+        said: "HardBounce: between.",
+        at: h.clock.now(),
+      };
+      // The send is recorded just after the report first reads the notice.
+      between.once = async () => {
+        answer();
+        await draining;
+      };
+      await expect(h.service.recordDeliveryReports([report])).rejects.toSatisfy((e) =>
+        isServiceError(e, "unavailable"),
+      );
+      expect(await h.service.recordDeliveryReports([report])).toBe(1);
+      await h.drain();
+      expect((await failures(at.case.id)).map((f) => f.failure)).toEqual(["bounced"]);
+    } finally {
+      between.once = undefined;
       answer();
       email.send = original;
     }
