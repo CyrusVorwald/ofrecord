@@ -40,6 +40,7 @@ const adapterNames = {
  * GCC High, or DoD, or `local`, the fake Teams the dev profile serves itself.
  */
 const chatClouds = ["commercial", "gcc", "gcc-high", "dod", "local"] as const;
+export type ChatCloud = (typeof chatClouds)[number];
 
 /**
  * Where Slack is (ADR 0014; docs/deployment-profiles.md, Slack): commercial Slack, GovSlack, or
@@ -286,6 +287,11 @@ const allowedService = z.discriminatedUnion("adapter", [
   }),
 ]);
 type AllowedService = z.infer<typeof allowedService>;
+/** The listing entry of one model adapter. */
+export type AllowedServiceOf<A extends AllowedService["adapter"]> = Extract<
+  AllowedService,
+  { adapter: A }
+>;
 
 const profileFileSchema = z
   .strictObject({
@@ -618,14 +624,15 @@ export const platformNotifications = (spec: ProfileFile) => shapeOf(spec).platfo
  * Refuses a provider call the profile does not list: one entry must name the adapter, host, model,
  * and region it would use.
  */
-export function allowedModelService(
+export function allowedModelService<A extends AllowedService["adapter"]>(
   spec: ProfileFile,
-  used: Omit<AllowedService, "credentials">,
+  used: { adapter: A } & Omit<AllowedService, "adapter" | "credentials">,
   port: "model_decisions" | "model_text" = "model_decisions",
-) {
+): AllowedServiceOf<A> {
   const { adapter, host, model, region } = used;
   const entry = spec.allowed_services[port].find(
-    (e) => e.adapter === adapter && e.host === host && e.model === model && e.region === region,
+    (e): e is AllowedServiceOf<A> =>
+      e.adapter === adapter && e.host === host && e.model === model && e.region === region,
   );
   if (entry) return entry;
   throw new Error(

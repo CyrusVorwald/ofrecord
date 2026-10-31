@@ -59,9 +59,11 @@ import { createService, type ServiceDefaults, SIGN_UP_PER_DAY } from "@ofrecord/
 import { type ProcessClock, processClock, startingShift } from "./clock.ts";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
 import {
+  type AllowedServiceOf,
   allowedModelService,
   allowedRegistryService,
   allowedSpeechService,
+  type ChatCloud,
   calendarReadingDefault,
   meetingCaptureDefault,
   type ProfileFile,
@@ -404,8 +406,8 @@ const buildModel = (l: Loading, kms: KmsPort) =>
   });
 
 /** The `claude` adapter's credentials as the profile's entry names them: federation or the key. */
-async function claudeCredentials(l: Loading, kms: KmsPort, entry: object) {
-  if ("credentials" in entry && entry.credentials === "federation") return federation(l.settings);
+async function claudeCredentials(l: Loading, kms: KmsPort, entry: AllowedServiceOf<"claude">) {
+  if (entry.credentials === "federation") return federation(l.settings);
   return {
     key: (await kms.getSecret("anthropic-key")).trim(),
     ...(l.settings.ANTHROPIC_WORKSPACE_ID && { workspaceId: l.settings.ANTHROPIC_WORKSPACE_ID }),
@@ -545,15 +547,13 @@ function localTeams(l: Loading): FakeTeams {
  * one for the commercial cloud and GCC, one in Azure Government for GCC High and DoD, named by
  * TEAMS_APP_ID and TEAMS_TENANT_ID; the local fake's in dev.
  */
-function teamsRegistration(l: Loading, cloudName: string) {
+function teamsRegistration(l: Loading, cloudName: ChatCloud) {
   const local = cloudName === "local";
   const appId = l.settings.TEAMS_APP_ID ?? (local ? DEV_TEAMS_APP_ID : undefined);
   const tenantId = l.settings.TEAMS_TENANT_ID ?? (local ? DEV_TEAMS_TENANT : undefined);
   if (!(appId && tenantId))
     throw new Error("The teams adapter needs TEAMS_APP_ID and TEAMS_TENANT_ID.");
-  const cloud = local
-    ? localTeams(l).cloud
-    : clouds[cloudName as Exclude<typeof cloudName, "local"> & keyof typeof clouds];
+  const cloud = cloudName === "local" ? localTeams(l).cloud : clouds[cloudName];
   return { cloud, appId, tenantId };
 }
 
