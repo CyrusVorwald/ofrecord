@@ -4,6 +4,7 @@ import { Toaster } from "@/components/toaster";
 import { keys } from "@/lib/keys";
 import { attributeList, records } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { expectRows } from "@/testing/rows";
 import {
   caseQueries,
   commenter,
@@ -642,3 +643,23 @@ export const BulkEditUndoLeavesAll = undoStory(
     ),
   `None of 2 put back. Sentinel vendor 1: ${since("Sam Lee")} Sentinel vendor 2: ${since("Ada Approver")}`,
 );
+
+/** Each table row keeps the row standard (VS-1, VS-2): 44 px, its name 13 px at 500. */
+export const RowStandardWide: Story = {
+  name: "Row standard, wide",
+  globals: wide,
+  play: async ({ canvas }) => {
+    const table = canvas.getByRole("table", { name: "Purchase requests" });
+    await expectRows([...table.querySelectorAll<HTMLElement>("tbody tr")]);
+  },
+};
+
+/** On a phone each record is at least 44 px, its name 16 px (VS-2). */
+export const RowStandardPhone: Story = {
+  name: "Row standard, phone",
+  globals: phone,
+  play: async ({ canvas }) => {
+    const list = canvas.getByRole("list", { name: "Purchase requests" });
+    await expectRows([...list.querySelectorAll<HTMLElement>(":scope > li")]);
+  },
+};
