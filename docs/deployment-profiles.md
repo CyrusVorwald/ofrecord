@@ -88,7 +88,18 @@ A profile is a committed JSON file, since a YAML parser would be a dependency fo
     "logs": "otel",
     "chat": []
   },
-  "allowed_services": { "model_decisions": [] },
+  "allowed_services": {
+    "model_decisions": [
+      {
+        "adapter": "endpoint",
+        "host": "decisions.agency.gov",
+        "model": { "name": "agency-classifier", "version": "2.4.0" },
+        "answer_types": ["yes_no", "choice", "score", "value"],
+        "reports_confidence": false,
+        "max_state_characters": 20000
+      }
+    ]
+  },
   "defaults": {
     "require_sign_in_for_decisions": true,
     "mcp_tier4_enabled": false
@@ -284,7 +295,7 @@ Object stores sign URLs on their own hosts. The local storage adapter has no hos
 
 A profile that selects an adapter its shape does not allow refuses to start.
 
-`jev` and `claude` are never selected outside dev and SaaS: each is reached over the public internet. `jev` is selected in SaaS only once its terms are in writing and meet the zero-retention rule of the model row, and `claude` only once zero retention is arranged through sales. Each pins its host, model, and region, and the loader refuses to start it unless the allowed-service list names what it pins. `jev` reads the secret `jev-key` through the KMS port. `claude` uses workload identity federation where its entry names `federation`, on Google Cloud's metadata server in SaaS, and refuses to start without all five `ANTHROPIC_` settings; elsewhere it reads the secret `anthropic-key` through the KMS port. An `endpoint` adapter reads `MODEL_DECISIONS_URL` and the secret `model-decisions-key` through the KMS port, and behaves as [Assisted submission](assisted-submission.md), The endpoint adapter, says, at startup too; in dev it fronts a translator for development. A boundary profile calls the endpoint and nothing else, and the endpoint's host joins the allowed-service list with Phase 4's outbound-call assertion ([Security](security.md), Encryption and secrets). An adapter whose model reports no confidence caps every Check at `advise`. The `fixture` adapter answers from `dev/model-answers.json` (Assisted submission, The fixture adapter). The contract suite for typed decisions is in `packages/ports/src/testing`, and `pnpm adapter-contracts` checks every adapter runs it.
+`jev` and `claude` are never selected outside dev and SaaS: each is reached over the public internet. `jev` is selected in SaaS only once its terms are in writing and meet the zero-retention rule of the model row, and `claude` only once zero retention is arranged through sales. Each pins its host, model, and region, and the loader refuses to start it unless the allowed-service list names what it pins. `jev` reads the secret `jev-key` through the KMS port. `claude` uses workload identity federation where its entry names `federation`, on Google Cloud's metadata server in SaaS, and refuses to start without all five `ANTHROPIC_` settings; elsewhere it reads the secret `anthropic-key` through the KMS port. An `endpoint` adapter reads `MODEL_DECISIONS_URL` and the secret `model-decisions-key` through the KMS port, and behaves as [Assisted submission](assisted-submission.md), The endpoint adapter, says; in dev it fronts a translator for development. Its entry in `allowed_services.model_decisions` names the endpoint's host and pins the description it serves, `model` (`name` and `version`), `answer_types`, `reports_confidence`, and `max_state_characters`, as `jev` and `claude` pin their model (owner, 2026-10-30): the loader refuses to start an endpoint whose address's host is not listed, or whose pinned description the port's own rules refuse (an answer type listed twice), the port describes the pinned model with no call at startup, so an endpoint that is down fails only the calls made while it is down, and an answer naming another model is logged and refused, naming both. A boundary profile calls the endpoint and nothing else, and the endpoint's host joins the allowed-service list with Phase 4's outbound-call assertion ([Security](security.md), Encryption and secrets). An adapter whose model reports no confidence caps every Check at `advise`. The `fixture` adapter answers from `dev/model-answers.json` (Assisted submission, The fixture adapter). The contract suite for typed decisions is in `packages/ports/src/testing`, and `pnpm adapter-contracts` checks every adapter runs it.
 
 ### Self-serve sign-up per shape (wave 7)
 
@@ -408,7 +419,7 @@ The Audit package's seal is PAdES baseline B-T where the profile names an RFC 31
 
 ### Transcription endpoint (wave 6)
 
-An agency's own speech service is reached through OfRecord's speech endpoint protocol, version 1, over one WebSocket per capture, at `SPEECH_ENDPOINT_URL` with the key as a bearer token. The API sends `{"type":"start","language","encoding":"linear16","sample_rate_hertz":16000,"offset_ms":{"0":n,"1":n}}` and waits for `{"type":"ready","model":{"name","version"}}`; then each audio frame is a binary message of one channel byte (0 the capturing person's microphone, 1 the rest of the meeting) and 16-bit little-endian PCM at 16 kHz. The endpoint answers `{"type":"interim","channel","text"}` and `{"type":"final","channel","start_ms","end_ms","text"}`, times counted from the start of that connection's audio on the channel. After `{"type":"end"}` it sends its last finals, then `{"type":"done"}`, and closes; `{"type":"error"}` ends the stream. At startup the API connects once and sends `{"type":"describe"}`, which the endpoint answers `{"type":"description","model":{"name","version"}}`; an endpoint that cannot be reached or does not name its model leaves capture unavailable until a restart. The endpoint keeps no audio and no text once a stream ends.
+An agency's own speech service is reached through OfRecord's speech endpoint protocol, version 1, over one WebSocket per capture, at `SPEECH_ENDPOINT_URL` with the key as a bearer token. The API sends `{"type":"start","language","encoding":"linear16","sample_rate_hertz":16000,"offset_ms":{"0":n,"1":n}}` and waits for `{"type":"ready","model":{"name","version"}}`; then each audio frame is a binary message of one channel byte (0 the capturing person's microphone, 1 the rest of the meeting) and 16-bit little-endian PCM at 16 kHz. The endpoint answers `{"type":"interim","channel","text"}` and `{"type":"final","channel","start_ms","end_ms","text"}`, times counted from the start of that connection's audio on the channel. After `{"type":"end"}` it sends its last finals, then `{"type":"done"}`, and closes; `{"type":"error"}` ends the stream. The API makes no call at startup: the profile's entry in `allowed_services.transcription` pins the endpoint's model, `{ "adapter": "endpoint", "host", "model": { "name", "version" } }`, which the port describes, so an endpoint that is down fails only the captures started while it is down (owner, 2026-10-30). A `ready` naming another model is logged and the stream refused, naming both. An `interim`, `final` or `done` before `ready` refuses the stream too, so no text is kept under a model the endpoint has not named. The endpoint keeps no audio and no text once a stream ends.
 
 ### Signing certificates (wave 5; owner decision 2026-10-14)
 
