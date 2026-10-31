@@ -8,6 +8,7 @@ import {
 import { Link, useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { PlusIcon, UploadIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { NotHere } from "@/components/empty-states";
 import { Pending } from "@/components/error-message";
 import { FormDialog } from "@/components/form-dialog";
 import { recordViews } from "@/components/objects/object-route";
@@ -80,7 +81,7 @@ export function RecordList({
   frame: { crumbs: Crumb[]; actions?: ReactNode };
 }) {
   const navigate = useNavigate();
-  const { shown, setShown, q } = useShownList(project.id, object.id);
+  const { shown, setShown, q, clear } = useShownList(project.id, object.id);
   const shape = useRecordDisplay(project, object, shown.viewId);
   const { display } = shape.own;
   const read = useRecordRows(project.id, object, shown, q, display);
@@ -151,6 +152,7 @@ export function RecordList({
       <EmptyRecords
         names={names}
         filtered={!!shown.filter || !!q}
+        onClear={clear}
         onNew={mayCreate ? () => setCreating(true) : undefined}
         importLink={mayCreate ? params : undefined}
       />
@@ -371,46 +373,63 @@ function useRecordRows(
 }
 
 /**
- * What an empty list says: nothing matches, or nothing yet, with New record and Import for who
- * may, since a registry of hundreds is imported, not typed (OR-7).
+ * What an empty list says, in the app's one empty state (`NotHere`; final review I14): nothing
+ * matches, or nothing yet, with New record and Import for who may, since a registry of hundreds is
+ * imported, not typed (OR-7).
  */
 function EmptyRecords({
   names,
   filtered,
+  onClear,
   onNew,
   importLink,
 }: {
   names: { one: string; many: string };
   filtered: boolean;
+  /** Back to the View as saved, its search and filter cleared. */
+  onClear: () => void;
   onNew: (() => void) | undefined;
   importLink: { projectSlug: string; objectSlug: string } | undefined;
 }) {
   if (filtered)
     return (
-      <p className="py-8 text-center text-muted-foreground">No {names.many.toLowerCase()} match.</p>
+      <NotHere
+        level={2}
+        title={`No ${names.many.toLowerCase()} match`}
+        action={
+          <Button variant="outline" touch onClick={onClear}>
+            Clear filters
+          </Button>
+        }
+      />
     );
   return (
-    <div className="flex flex-col items-center gap-3 py-12 text-center">
-      <p className="font-medium">No {names.many.toLowerCase()} yet</p>
-      <div className="flex flex-wrap justify-center gap-2">
-        {onNew && (
-          <Button size="sm" touch onClick={onNew}>
-            <PlusIcon aria-hidden />
-            New {names.one.toLowerCase()}
-          </Button>
-        )}
-        {importLink && (
-          <Link
-            to="/projects/$projectSlug/objects/$objectSlug/import"
-            params={importLink}
-            className={buttonVariants({ variant: "outline", size: "sm", touch: true })}
-          >
-            <UploadIcon aria-hidden />
-            Import from a spreadsheet
-          </Link>
-        )}
-      </div>
-    </div>
+    <NotHere
+      level={2}
+      title={`No ${names.many.toLowerCase()} yet`}
+      action={
+        (onNew || importLink) && (
+          <div className="flex flex-wrap justify-center gap-2">
+            {onNew && (
+              <Button size="sm" touch onClick={onNew}>
+                <PlusIcon aria-hidden />
+                New {names.one.toLowerCase()}
+              </Button>
+            )}
+            {importLink && (
+              <Link
+                to="/projects/$projectSlug/objects/$objectSlug/import"
+                params={importLink}
+                className={buttonVariants({ variant: "outline", size: "sm", touch: true })}
+              >
+                <UploadIcon aria-hidden />
+                Import from a spreadsheet
+              </Link>
+            )}
+          </div>
+        )
+      }
+    />
   );
 }
 
@@ -431,7 +450,9 @@ function useShownList(projectId: string, objectId: string) {
       to: ".",
       search: (s: ObjectSearch) => addressOf(s, next, ownOf(next.viewId)),
     });
-  return { shown, setShown, q: search.q };
+  // Back to the View as it is saved: no search, and its own filter, as the case list's Clear does.
+  const clear = () => void navigate({ to: ".", search: viewId ? { view: viewId } : {} });
+  return { shown, setShown, q: search.q, clear };
 }
 
 /**

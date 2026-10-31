@@ -150,6 +150,23 @@ export const Rows: Story = {
 };
 
 /**
+ * A search that finds nothing says so in the app's one empty state, with Clear filters, which goes
+ * back to the list as saved (final review I14).
+ */
+export const NoneMatch: Story = {
+  parameters: { queries: queries([]), url: "/?q=zzz" },
+  beforeEach: () =>
+    mockApi([[/GET .*\/records\?/, () => json(200, { items: [], next_cursor: null, total: 0 })]]),
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      await canvas.findByRole("heading", { level: 2, name: "No purchase requests match" }),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
+    await expect(await canvas.findByText("No purchase requests yet")).toBeVisible();
+  },
+};
+
+/**
  * An object with no records says so, and offers New record and Import to whoever may make one,
  * since a registry is imported, not typed (OR-7); Import sits beside New in the bar too.
  */
