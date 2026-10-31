@@ -65,6 +65,8 @@ async function settle(
  */
 export const chatDecide = defineJobKind({
   name: CHAT_DECIDE_JOB,
+  failure: null,
+  quiet: "A press's own copy says OfRecord could not record it, and its email still works.",
   payload: z.object({
     card_id: z.string(),
     interaction_id: z.string(),
@@ -308,6 +310,8 @@ async function copyToPost(ctx: OperationContext, p: PostPayload) {
  */
 const chatPostCard = defineJobKind({
   name: CHAT_POST_JOB,
+  failure: null,
+  quiet: "A card is sent beside its email, and one that cannot be sent is audited.",
   payload: PostPayload,
   key: (p) => postKey(p.assignment_id, p.actor_id, p.platform),
   maxAttempts: 4,
@@ -473,6 +477,8 @@ async function closedLine(ctx: OperationContext, card: Due) {
  */
 const chatCardsSync = defineJobKind({
   name: CHAT_SYNC_JOB,
+  failure: null,
+  quiet: "A copy is drawn again by the next change to its case, and its email says the same.",
   payload: z.object({ case_id: z.string() }),
   key: (p) => syncKey(p.case_id),
   keyMode: "waiting",

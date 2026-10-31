@@ -194,6 +194,8 @@ async function toRun(
  */
 export const decideChecks = defineJobKind({
   name: "decide-checks",
+  failure: null,
+  quiet: "The people the case waits on are already asked.",
   payload: z.object({
     project_id: z.string(),
     case_id: z.string(),

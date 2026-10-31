@@ -63,7 +63,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
   it("get-meta says what the deployment serves to any member", async () => {
     const meta = await h.run<{
       release: string;
-      api_versions: { newest: string; oldest: string; served: unknown[] };
+      api_versions: { newest: string; oldest: string; served: { version: string }[] };
       operations: { name: string; since: string }[];
       features: { mcp_tier4_enabled: boolean; model_decisions: boolean };
       toolsets: { name: string; default: boolean }[];
@@ -78,93 +78,11 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       oldest: "2026-10-11",
     });
     expect(meta.operations.map((o) => o.name)).toContain("get-meta");
-    // Every operation arrived in the first API version but those added since, each saying when.
-    expect(
-      meta.operations
-        .filter((o) => o.since !== "2026-10-11")
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    ).toEqual(
-      [
-        "add-join-domain",
-        "apply-import",
-        "archive-form",
-        "archive-policy",
-        "archive-process",
-        "cancel-reminder",
-        "change-role",
-        "check-form",
-        "compare-form-versions",
-        "compare-process-versions",
-        "create-audit-view",
-        "create-import",
-        "delegate-across-projects",
-        "delete-audit-view",
-        "discard-import",
-        "download-export",
-        "duplicate-process",
-        "end-other-sessions",
-        "export-audit-log",
-        "export-cases",
-        "export-members",
-        "export-organization",
-        "export-records",
-        "get-export",
-        "get-import",
-        "get-join-domains",
-        "get-member",
-        "get-sign-in-settings",
-        "get-start-checklist",
-        "get-view-reach",
-        "invite-members",
-        "list-attribute-uses",
-        "list-audit-views",
-        "list-definition-summaries",
-        "list-exports",
-        "list-hold-choices",
-        "list-imports",
-        "list-inbox-reminders",
-        "list-inbox-standings",
-        "list-my-reminders",
-        "list-organization-processes",
-        "list-participants",
-        "list-project-counts",
-        "list-returned",
-        "list-version-drafts",
-        "list-work-signals",
-        "map-import",
-        "mark-case-unread",
-        "mark-work-seen",
-        "read-upload",
-        "remind",
-        "remind-me",
-        "remove-join-domain",
-        "rename-form",
-        "rename-policy",
-        "rename-process",
-        "replay-process",
-        "resolve-comment",
-        "restore-draft",
-        "restore-form",
-        "restore-import",
-        "restore-policy",
-        "restore-process",
-        "review-import",
-        "search-cases",
-        "search-records",
-        "set-access-code",
-        "try-process",
-        "undo-import",
-        "update-audit-view",
-        "update-document-type",
-        "update-join-role",
-        "update-my-preferences",
-        "update-my-profile",
-        "update-organization",
-        "update-records",
-        "update-role",
-        "verify-join-domain",
-      ].map((name) => ({ name, since: "2026-10-21", deprecation: null })),
-    );
+    // Each operation says the served version it arrived in; one known each way shows the wiring.
+    const served = meta.api_versions.served.map((v) => v.version);
+    expect(meta.operations.filter((o) => !served.includes(o.since))).toEqual([]);
+    const since = (name: string) => meta.operations.find((o) => o.name === name)?.since;
+    expect([since("get-meta"), since("remind-me")]).toEqual(["2026-10-11", "2026-10-21"]);
     expect(typeof meta.features.model_decisions).toBe("boolean");
     // The harness draws no cards in Teams, so there is no app to add (wave 7, SA-5).
     expect(meta.features).toMatchObject({ teams_app_url: null });

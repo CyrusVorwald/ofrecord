@@ -202,6 +202,8 @@ const undoInboxDone = implement(contracts.undoInboxDone, {
  */
 export const resurfaceInbox = defineJobKind({
   name: "resurface-inbox",
+  failure: null,
+  quiet: "A snooze is the person's own: its failure would be one more notice to them about it.",
   payload: z.object({ actor_id: z.string(), group_key: z.string(), until: z.string() }),
   key: (p) => `resurface-inbox:${p.actor_id}:${p.group_key}:${p.until}`,
   maxAttempts: 3,

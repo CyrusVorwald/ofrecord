@@ -205,6 +205,9 @@ const discardDraft = implement(contracts.discardDraft, {
  */
 export const countDiscard = defineJobKind({
   name: "count-draft-discard",
+  failure: null,
+  quiet:
+    "A discard's count is process health's bookkeeping, tried five times: raising it would ask a person to act on a count.",
   // One a discard, so a discard after an Undo waits its own window.
   payload: z.object({ draft_id: z.string(), owner_actor_id: z.string(), at: z.string() }),
   key: (p) => `count-draft-discard:${p.draft_id}:${p.at}`,

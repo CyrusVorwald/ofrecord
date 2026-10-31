@@ -1,24 +1,40 @@
 import type { z } from "zod";
-import type { OperationContext } from "../registry/definition.ts";
+import type { FailedJobSubject, OperationContext } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
 import type { Tx } from "../session/index.ts";
-import type { JobKind, TypedJob } from "./kind.ts";
+import type { JobKind, JobKindCore, TypedJob } from "./kind.ts";
 import type { ClaimedJob, JobSpec } from "./queue.ts";
 import * as queue from "./queue.ts";
 
 /** A Check job's one try and three retries (docs/assisted-submission.md, Failure and latency). */
 export const ATTEMPTS = 4;
 
-type JobKindSpec<S extends z.ZodType> = JobKind<z.output<S>> & {
-  name: string;
-  payload: S;
-  /** Dedupes identical pending work per Organization. */
-  key?(payload: z.output<S>, scope: Scope): string;
-  /** What the key merges (`JobSpec.keyMode`). */
-  keyMode?: JobSpec["keyMode"];
-  /** Claimed lowest first among due jobs (`PRIORITY`); work a person waits on when absent. */
-  priority?: number;
-};
+/**
+ * What a kind raises when it runs out of attempts: what the job was for, or, for a kind whose failure
+ * is only audited, the reason it is never raised to a person, so no kind leaves it out unsaid.
+ */
+type FailureOf<P> =
+  | {
+      failure(ctx: OperationContext, job: TypedJob<P>): Promise<FailedJobSubject | null>;
+      quiet?: undefined;
+    }
+  | {
+      failure: null;
+      /** Why a failure of this kind is audited and never raised to a person. */
+      quiet: string;
+    };
+
+type JobKindSpec<S extends z.ZodType> = JobKindCore<z.output<S>> &
+  FailureOf<z.output<S>> & {
+    name: string;
+    payload: S;
+    /** Dedupes identical pending work per Organization. */
+    key?(payload: z.output<S>, scope: Scope): string;
+    /** What the key merges (`JobSpec.keyMode`). */
+    keyMode?: JobSpec["keyMode"];
+    /** Claimed lowest first among due jobs (`PRIORITY`); work a person waits on when absent. */
+    priority?: number;
+  };
 
 /** A kind the worker runs, with its name and an `enqueue` that takes only its own payload. */
 type DefinedJobKind<P> = JobKind & {

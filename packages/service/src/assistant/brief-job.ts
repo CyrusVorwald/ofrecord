@@ -59,6 +59,8 @@ export async function briefAfterTranscript(
 
 export const caseBriefAfterTranscript = defineJobKind({
   name: NAME,
+  failure: null,
+  quiet: "A brief that cannot be made loses nothing: the person drafts it from the Brief tab.",
   payload: z.object({
     project_id: z.string(),
     case_id: z.string(),

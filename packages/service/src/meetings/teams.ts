@@ -305,6 +305,9 @@ const deliverTo = (publicUrl: string, organizationId: string) =>
 /** Asks Graph to tell OfRecord when the meeting's transcript is made, and renews it in time. */
 const subscribeMeeting = defineJobKind({
   name: "teams-subscribe",
+  failure: null,
+  quiet:
+    "A Graph subscription that cannot be made loses nothing: the transcript is still asked for every quarter hour.",
   payload: z.object({ meeting_id: z.string() }),
   key: (p) => `teams-subscribe:${p.meeting_id}`,
   maxAttempts: 4,
@@ -369,6 +372,9 @@ const subscriptionRow = (ctx: Ctx, where: ReturnType<typeof sql>) =>
  */
 const renewSubscription = defineJobKind({
   name: "teams-subscription-renew",
+  failure: null,
+  quiet:
+    "A Graph subscription that cannot be renewed loses nothing: the transcript is still asked for every quarter hour.",
   payload: z.object({ subscription: z.string() }),
   key: (p) => `teams-subscription-renew:${p.subscription}`,
   keyMode: "waiting",
