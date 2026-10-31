@@ -80,6 +80,9 @@ interface DemoCase {
   drafted?: "as_is" | "edited" | "discarded";
 }
 
+/** How many jobs the demo's worker runs at once. */
+const DEMO_SLOTS = 8;
+
 const filerOf = (c: DemoCase): Person => c.filer ?? "requester";
 /** Who decides Approval: the approver, or on a case they filed themselves, the administrator. */
 const approverOf = (c: DemoCase): Person => (c.filer === "approver" ? "admin" : "approver");
@@ -517,7 +520,9 @@ if (import.meta.main) {
   const slug = profile.defaultOrganizationSlug;
   if (!slug) throw new Error("The demo needs OFRECORD_ORGANIZATION, the slug to seed.");
   const clock = demoClock();
-  const { db, pool } = createDb(profile.databaseUrl);
+  // The workers' slots plus a renewal, maintenance, and 2 for the seeding itself, as the server's
+  // floor (env.ts, POOL_FLOOR; runtime R3-3).
+  const { db, pool } = createDb(profile.databaseUrl, { max: DEMO_SLOTS + 4 });
   try {
     const service = serviceFor({ ...profile, ports: { ...profile.ports, clock } }, db);
     // On a new database the Organization is the pass-through the subrecipients' notices come from.
@@ -529,7 +534,7 @@ if (import.meta.main) {
     // Reminders wait for the real time too, so each assignment is reminded once, for today.
     const worker = service.worker({
       id: "demo",
-      concurrency: 8,
+      concurrency: DEMO_SLOTS,
       hold: ["send-notification", "reminder"],
     });
     const demo: Demo = { service, storage: profile.ports.storage, worker, clock, people };
@@ -543,7 +548,7 @@ if (import.meta.main) {
     // audit watch's first sweep runs, and the notices held go out, those of Assignments closed
     // since dropped.
     clock.set(null);
-    await drain({ worker: service.worker({ id: "demo-notices", concurrency: 8 }) });
+    await drain({ worker: service.worker({ id: "demo-notices", concurrency: DEMO_SLOTS }) });
     console.log(
       made.some((n) => n > 0)
         ? `added ${made[0]} purchase requests and ${made[1]} subrecipient cases to ${slug}; sign in as approver@example.com with password "password"`

@@ -61,3 +61,17 @@ describe("the server's own settings (A-23)", () => {
     expect(parseSettings({}, { dev: true }).OFRECORD_PROFILE).toBe("dev");
   });
 });
+
+/**
+ * Runtime R3-3: the jobs worker runs its slots on the request pool, so a pool of 2 to 5 let jobs
+ * hold every client while requests and lease renewals waited.
+ */
+describe("DATABASE_POOL_MAX", () => {
+  it("refuses a pool too small for the worker's slots and requests, saying why", () => {
+    expect(() => parseSettings({ DATABASE_POOL_MAX: "7" }, { dev: true })).toThrow(
+      /DATABASE_POOL_MAX must be at least 8: the jobs worker's 4 slots/,
+    );
+    expect(parseSettings({ DATABASE_POOL_MAX: "8" }, { dev: true }).DATABASE_POOL_MAX).toBe(8);
+    expect(parseSettings({}, { dev: true }).DATABASE_POOL_MAX).toBe(10);
+  });
+});
