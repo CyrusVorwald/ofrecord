@@ -109,7 +109,19 @@
               }
             }
           },
-          "attendees": []
+          "attendees": [
+            {
+              "upn": "requester@example.com",
+              "role": "attendee",
+              "identity": {
+                "user": {
+                  "id": "5c4d3e2f-1a0b-4c9d-8e7f-6a5b4c3d2e1f",
+                  "displayName": "Riley Requester",
+                  "tenantId": "00000000-0000-4000-8000-0000000000bb"
+                }
+              }
+            }
+          ]
         }
       },
       "transcripts": [],
