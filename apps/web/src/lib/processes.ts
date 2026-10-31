@@ -5,7 +5,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
 import type { Session } from "./session";
-import { attributeList, objectList, processList, versionList } from "./tables";
+import { attributeList, objectList, type Project, processList, versionList } from "./tables";
 import { loadKeptDraft } from "./version-drafts";
 
 /**
@@ -33,7 +33,7 @@ async function loadProcessAttributes(
 }
 
 /** What every tab of a process's page reads: the process and its versions, and its attributes. */
-export async function loadProcessTab(
+async function loadProcessTab(
   queryClient: QueryClient,
   session: Session,
   projectId: string,
@@ -45,3 +45,12 @@ export async function loadProcessTab(
     loadKeptDraft(queryClient, session, "process", process),
   ]);
 }
+
+/** A process tab's loader, as each of its route files names it: the process its address names. */
+export const processTabLoader = ({
+  context: { queryClient, project, session },
+  params,
+}: {
+  context: { queryClient: QueryClient; project: Project; session: Session };
+  params: { processSlug: string };
+}) => loadProcessTab(queryClient, session, project.id, params.processSlug);
