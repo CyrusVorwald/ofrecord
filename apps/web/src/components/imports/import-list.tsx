@@ -193,7 +193,7 @@ export function ImportList({
         Past imports
       </h2>
       {!held ? (
-        <Pending error={query.error} what="imports" text />
+        <Pending error={query.error} what="imports" lines={3} rows="two" />
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No {names.many.toLowerCase()} have been imported yet.
