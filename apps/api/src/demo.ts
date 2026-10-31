@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createDb, type Db } from "@ofrecord/db";
+import { groupDigits } from "@ofrecord/engine";
 import type { CaseDetail } from "@ofrecord/schemas";
 import { z } from "zod";
 import { seedApps } from "./demo-apps.ts";
@@ -117,7 +118,7 @@ const demoCases = demoCasesSchema.parse(
   JSON.parse(readFileSync(resolve(repoRoot, "dev/demo-cases.json"), "utf8")),
 );
 
-const usd = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2 });
+const usd = (n: number) => groupDigits(n.toFixed(2));
 
 const quoteText = (c: DemoCase, n: number) =>
   [
