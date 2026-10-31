@@ -24,6 +24,7 @@ import {
   type EventHub,
   type EventHubOptions,
   type StreamTiming,
+  streamReadsAtOnce,
 } from "./events.ts";
 import { bindMcp } from "./mcp/http.ts";
 import { bindMeetingPlatforms } from "./meeting-platforms.ts";
@@ -55,6 +56,8 @@ export interface AppOptions {
   databaseUrl?: string;
   /** The stream's heartbeat and poll cadence; tests shorten them. */
   streamTiming?: Partial<StreamTiming>;
+  /** How many stream reads run at once; from the pool's size unless a test says otherwise. */
+  streamReadsAtOnce?: number;
   /** How often the event listener checks its connection; tests shorten it. */
   listen?: EventHubOptions["listen"];
   /** Where each request's access log line goes (access-log.ts); none writes none, as tests. */
@@ -120,7 +123,7 @@ export function createApp(options: AppOptions): App {
   const hub = createEventHub({
     databaseUrl: databaseUrl ?? profile.databaseUrl,
     onError: (error) => console.error("events: listener", error),
-    ...(options.listen ? { listen: options.listen } : {}),
+    listen: options.listen,
   });
   let draining = false;
 
@@ -295,6 +298,7 @@ export function createApp(options: AppOptions): App {
     clock,
     hub,
     ...(streamTiming ? { timing: streamTiming } : {}),
+    readsAtOnce: options.streamReadsAtOnce ?? streamReadsAtOnce(profile.databasePoolMax),
   });
   const turns = bindAssistantStream(app, service, profile.publicUrl);
   bindOAuth(app, {

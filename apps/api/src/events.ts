@@ -7,9 +7,11 @@ import {
   type OwnNotice,
   type Service,
   type VersionDraftNotice,
+  WORKER_CONCURRENCY,
 } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { type SSEStreamingApi, streamSSE } from "hono/streaming";
+import { inTurn } from "./at-most.ts";
 import { type CallerDeps, callerFrom, errorResponse, logFailure, notSignedIn } from "./caller.ts";
 import { API_BASE } from "./router.ts";
 
@@ -88,7 +90,7 @@ export interface EventHubOptions {
   databaseUrl: string;
   onError?: (e: unknown) => void;
   /** The listener's timing, for a test. */
-  listen?: Pick<ListenOptions, "probeMs" | "answerMs">;
+  listen?: Pick<ListenOptions, "probeMs" | "answerMs"> | undefined;
 }
 
 export function createEventHub(input: EventHubOptions): EventHub {
@@ -178,6 +180,16 @@ const tryJson = (text: string): unknown => {
   }
 };
 
+/**
+ * How many of the event streams' reads run at once (runtime R3-6): every commit wakes each open
+ * stream of its Organization, and each reads in its own transaction, so hundreds of streams could
+ * take the whole pool. They get half of what the jobs worker (its slots, a renewal, maintenance)
+ * leaves, at least 1, so requests always keep at least as many clients as the streams: 1 at the
+ * floor of 8, 2 at the default of 10.
+ */
+export const streamReadsAtOnce = (poolMax: number): number =>
+  Math.max(1, Math.floor((poolMax - WORKER_CONCURRENCY - 2) / 2));
+
 export function bindEventStream(
   app: Hono<Env>,
   deps: CallerDeps & {
@@ -185,8 +197,11 @@ export function bindEventStream(
     clock: Clock;
     hub: EventHub;
     timing?: Partial<StreamTiming>;
+    /** How many stream reads run at once in this process (`streamReadsAtOnce`). */
+    readsAtOnce: number;
   },
 ): void {
+  const reading = inTurn(deps.readsAtOnce);
   const timing = {
     heartbeatMs: HEARTBEAT_MS,
     pollEveryTicks: POLL_EVERY_TICKS,
@@ -199,7 +214,13 @@ export function bindEventStream(
     const caller = await callerFrom(c, deps);
     if (!caller) return errorResponse(c, notSignedIn());
     const signedIn = async () => (await callerFrom(c, deps)) !== null;
-    return streamEvents(c, caller.session, { ...deps, timing, signedIn, cursor: cursorOf(c) });
+    return streamEvents(c, caller.session, {
+      ...deps,
+      timing,
+      signedIn,
+      reading,
+      cursor: cursorOf(c),
+    });
   });
 }
 
@@ -220,21 +241,23 @@ function cursorOf(c: Context): { given: boolean; value: number | null } {
 async function startingPoint(
   stream: SSEStreamingApi,
   session: BoundSession,
-  deps: Pick<StreamDeps, "service" | "clock" | "timing" | "cursor">,
+  deps: Pick<StreamDeps, "service" | "clock" | "timing" | "cursor" | "reading">,
 ): Promise<number | null> {
-  const { cursor, timing, service } = deps;
+  const { cursor, timing, service, reading } = deps;
   const after = cursor.value;
   if (
     after !== null &&
-    (await service.events.resumable(session, {
-      after,
-      events: timing.resumeEvents,
-      since: new Date(deps.clock.now().getTime() - timing.resumeMs),
-    }))
+    (await reading(() =>
+      service.events.resumable(session, {
+        after,
+        events: timing.resumeEvents,
+        since: new Date(deps.clock.now().getTime() - timing.resumeMs),
+      }),
+    ))
   ) {
     return after;
   }
-  const newest = await service.events.newestInOrganization(session);
+  const newest = await reading(() => service.events.newestInOrganization(session));
   if (cursor.given) {
     await stream.writeSSE({
       event: "reset",
@@ -325,22 +348,46 @@ async function tellWaiting(
  * Sends every change after `last` the reader sees, a page at a time while the stream lives, and
  * moves the cursor to the ceiling taken before the read: everything up to it has committed, and
  * what the reader did not see up to it is another Project's. Answers the cursor and how many it sent.
+ * The ceiling is taken, and `at.begin` called, as the first read starts, after any wait for the
+ * streams' share of the pool, so a wake that lands while the stream waits is covered by this read.
  */
 async function tellChanges(
   stream: SSEStreamingApi,
   session: BoundSession,
   deps: StreamDeps,
-  at: { last: number | null; announced: number | null; polling: boolean },
+  at: {
+    last: number | null;
+    announced: () => number | null;
+    polling: boolean;
+    begin: () => void;
+  },
   alive: () => boolean,
 ) {
+  const { events } = deps.service;
   let { last } = at;
   let sent = 0;
-  const ceiling = at.polling
-    ? later(at.announced, await deps.service.events.newestInOrganization(session))
-    : at.announced;
-  let rows: Awaited<ReturnType<typeof deps.service.events.after>>;
+  let ceiling: number | null = null;
+  let begun = false;
+  const begin = () => {
+    if (begun) return;
+    begun = true;
+    at.begin();
+    ceiling = at.announced();
+  };
+  if (at.polling)
+    ceiling = later(
+      ceiling,
+      await deps.reading(() => {
+        begin();
+        return events.newestInOrganization(session);
+      }),
+    );
+  let rows: Awaited<ReturnType<typeof events.after>>;
   do {
-    rows = await deps.service.events.after(session, last, deps.timing.page);
+    rows = await deps.reading(() => {
+      begin();
+      return events.after(session, last, deps.timing.page);
+    });
     for (const { sequence, message } of rows) {
       last = sequence;
       sent += 1;
@@ -357,6 +404,11 @@ interface StreamDeps {
   timing: StreamTiming;
   /** Whether the session still stands; a stream whose session was revoked or expired ends. */
   signedIn: () => Promise<boolean>;
+  /**
+   * Runs one of the stream's reads within the streams' share of the pool (runtime R3-6), so they
+   * queue among themselves and not in front of requests and the jobs worker.
+   */
+  reading: <T>(read: () => Promise<T>) => Promise<T>;
   cursor: { given: boolean; value: number | null };
 }
 
@@ -399,7 +451,7 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
     stream.onAbort(stop);
     deps.hub.closing.addEventListener("abort", stop);
     try {
-      let defines = await deps.service.events.definer(session);
+      let defines = await deps.reading(() => deps.service.events.definer(session));
       let last = await startingPoint(stream, session, deps);
       let ticks = 0;
       let checked = performance.now();
@@ -408,17 +460,23 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
         const polling = ticks % deps.timing.pollEveryTicks === 0;
         // Sign-out or removal ends an open stream within a poll's time, woken or not.
         if (performance.now() - checked >= recheckMs) {
-          if (!(await deps.signedIn())) break;
-          defines = await deps.service.events.definer(session);
+          if (!(await deps.reading(deps.signedIn))) break;
+          defines = await deps.reading(() => deps.service.events.definer(session));
           checked = performance.now();
         }
         if (woken || polling) {
-          woken = false;
           const told = await tellChanges(
             stream,
             session,
             deps,
-            { last, announced, polling },
+            {
+              last,
+              announced: () => announced,
+              polling,
+              begin: () => {
+                woken = false;
+              },
+            },
             () => alive,
           );
           last = told.last;

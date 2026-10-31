@@ -696,3 +696,100 @@ describe.skipIf(!hasDatabase())("the event stream across a lost listener", () =>
     await stream.close();
   });
 });
+
+/**
+ * Runtime R3-6: every commit woke each open stream of the Organization into its own read on the
+ * shared pool, so hundreds of streams could take every client from requests and the jobs worker.
+ */
+describe.skipIf(!hasDatabase())("the streams' share of the pool", () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await testApp({
+      streamReadsAtOnce: 1,
+      streamTiming: { heartbeatMs: 100, pollEveryTicks: 100_000 },
+    });
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  /** Two open streams, each past its first heartbeat. */
+  const twoStreams = async () => {
+    const open = async (person: "reviewer" | "requester") => {
+      const stream = frames(
+        await t.app.request("/api/v1/events/stream", {
+          headers: { cookie: await t.cookieFor(person) },
+        }),
+      );
+      await stream.until((e) => e.type === "heartbeat");
+      return stream;
+    };
+    return [await open("reviewer"), await open("requester")];
+  };
+
+  /** Holds each read of the changes until the test lets it go, and counts them by reader. */
+  const holdReads = () => {
+    const read = t.service.events.after.bind(t.service.events);
+    const held: (() => void)[] = [];
+    const by: string[] = [];
+    let running = 0;
+    let most = 0;
+    let holding = true;
+    const spy = vi.spyOn(t.service.events, "after").mockImplementation(async (...args) => {
+      by.push(args[0].actorId);
+      running += 1;
+      most = Math.max(most, running);
+      try {
+        if (holding) await new Promise<void>((go) => held.push(go));
+        return await read(...args);
+      } finally {
+        running -= 1;
+      }
+    });
+    return {
+      by,
+      most: () => most,
+      held: () => held.length,
+      releaseAll: () => {
+        holding = false;
+        for (const go of held.splice(0)) go();
+      },
+      restore: () => spy.mockRestore(),
+    };
+  };
+
+  it("runs one stream's read at a time at a share of 1", async () => {
+    const streams = await twoStreams();
+    const reads = holdReads();
+    try {
+      t.hub.wake(t.harness.organization.organizationId);
+      await expect.poll(reads.held, { timeout: 5_000 }).toBe(1);
+      await sleep(300);
+      expect(reads.held()).toBe(1);
+      reads.releaseAll();
+      await expect.poll(() => reads.by.length, { timeout: 5_000 }).toBeGreaterThanOrEqual(2);
+      expect(reads.most()).toBe(1);
+    } finally {
+      reads.restore();
+      for (const s of streams) await s.close();
+    }
+  });
+
+  it("covers every wake that lands while a stream waits for its turn with one read", async () => {
+    const streams = await twoStreams();
+    const reads = holdReads();
+    try {
+      const organizationId = t.harness.organization.organizationId;
+      t.hub.wake(organizationId);
+      await expect.poll(reads.held, { timeout: 5_000 }).toBe(1);
+      const first = reads.by[0];
+      for (let i = 0; i < 9; i++) t.hub.wake(organizationId);
+      reads.releaseAll();
+      await sleep(1_000);
+      expect(reads.by.filter((actor) => actor !== first)).toHaveLength(1);
+    } finally {
+      reads.restore();
+      for (const s of streams) await s.close();
+    }
+  });
+});
