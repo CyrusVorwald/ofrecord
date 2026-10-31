@@ -1,6 +1,7 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { expect } from "vitest";
 import type { CaseState } from "../state.ts";
+import { policies } from "./state.ts";
 
 /**
  * The rules of docs/glossary.md, "How the product writes", that a test can check, over every
@@ -86,4 +87,45 @@ export function stateNames(s: CaseState): string[] {
     ),
     ...s.policies.map((p) => p.name),
   ];
+}
+
+/** Sample names, each a name that contains a common noun. */
+export const name = {
+  requirement: "Vendor Record Review",
+  other: "Budget Case Check",
+  milestone: "Final Decision",
+  outcome: "Accept Version",
+  role: "Project Approver",
+  policy: "Records Policy",
+  actor: "Ada Organization",
+  attribute: "Form Amount",
+  project: "Case Purchasing",
+  check: "Quote Document Check",
+  form: "Intake Form",
+  field: "Vendor Record Name",
+};
+export const sampleNames = Object.values(name);
+
+/** The fixture with every authored name made distinctive: "Zed Decision" for the Stage "Decision". */
+export function renamed(s: CaseState): CaseState {
+  const zed = (n: string) => `Zed ${n}`;
+  const map = (m: Record<string, string> = {}) =>
+    Object.fromEntries(Object.entries(m).map(([k, v]) => [k, zed(v)]));
+  return {
+    ...s,
+    definition: {
+      ...s.definition,
+      requirements: s.definition.requirements.map((r) => ({ ...r, name: zed(r.name) })),
+      stages: (s.definition.stages ?? []).map((x) => ({ ...x, name: zed(x.name) })),
+      milestones: s.definition.milestones.map((x) => ({ ...x, name: zed(x.name) })),
+    },
+    names: {
+      actors: map(s.names.actors),
+      attributes: map(s.names.attributes),
+      documentTypes: s.names.documentTypes,
+      documents: map(s.names.documents),
+      forms: map(s.names.forms),
+    },
+    policies: policies.map((p) => ({ ...p, name: zed(p.name) })),
+  };
 }
