@@ -715,15 +715,22 @@ function ConnectionPill({
 /**
  * The phone's sidebar sheet closes on any navigation, in one place (wave 7, daily walkthrough
  * D-10): a link, a menu item, or a key that leaves the page from inside it never leaves the sheet
- * over the page it opened.
+ * over the page it opened. It closes as the navigation starts, once for each address, so a sheet
+ * the reader opens while the next page still loads stays open: closed once that page resolved, a
+ * sheet opened meanwhile went from under the reader's press, and a page reloaded for an event
+ * while it loads starts again for the same address.
  */
 function CloseSheetOnNavigation() {
   const { setOpenMobile } = useSidebar();
   const router = useRouter();
-  useEffect(
-    () => router.subscribe("onResolved", ({ hrefChanged }) => hrefChanged && setOpenMobile(false)),
-    [router, setOpenMobile],
-  );
+  useEffect(() => {
+    let closedFor: string | undefined;
+    return router.subscribe("onBeforeNavigate", ({ hrefChanged, toLocation }) => {
+      if (!hrefChanged || toLocation.href === closedFor) return;
+      closedFor = toLocation.href;
+      setOpenMobile(false);
+    });
+  }, [router, setOpenMobile]);
   return null;
 }
 
