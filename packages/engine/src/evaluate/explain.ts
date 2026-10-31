@@ -410,6 +410,16 @@ const foldNames = (names: string[]): string[] =>
     ? [...names.slice(0, NAMED_DECIDERS - 1), count(names.length - NAMED_DECIDERS + 1, "other")]
     : names;
 
+/** The rule over who is left: "Any one of …", "2 of …", "Each of …", or the one name. */
+const ruleOf = (pending: number, left: number, names: string[]) =>
+  pending === 1
+    ? left === 1
+      ? `${capitalize(names[0] as string)} can decide.`
+      : `Any one of ${joinNames(names, "or")} can decide.`
+    : pending < left
+      ? `${pending} of ${joinNames(names)} must decide.`
+      : `Each of ${joinNames(names)} must decide.`;
+
 /** `rule` after a lead-in: its first word lowered unless it is a name ("You" stays "you"). */
 const lowerFirst = (rule: string) =>
   /^(Any|Each)\b/.test(rule) || rule.startsWith("You ")
@@ -454,14 +464,7 @@ export function whoDecides(
   // rule names it first, so the Role reads as everyone's in the list and no one else's, a delegate
   // deciding for one of them included (CP-3): "With the Approver role, any one of …".
   const role = poolRole(a);
-  const rule =
-    pending === 1
-      ? open.length === 1
-        ? `${capitalize(names[0] as string)} can decide.`
-        : `Any one of ${joinNames(names, "or")} can decide.`
-      : pending < open.length
-        ? `${pending} of ${joinNames(names)} must decide.`
-        : `Each of ${joinNames(names)} must decide.`;
+  const rule = ruleOf(pending, open.length, names);
   const ruled = role ? `With the ${role} role, ${lowerFirst(rule)}` : rule;
   const decided = first([...a.decisions.deciders]).map(name);
   const has = decided.length === 1 && decided[0] !== "you" ? "has" : "have";
