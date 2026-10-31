@@ -1121,11 +1121,11 @@ describe("how deadlines, escalations, and opening days are said", () => {
       "Budget review no longer escalates.",
       `It is due on 1 October 2026, 6 months and 1 day after ${name.attribute} (31 March 2026).`,
       `It was due on 1 October 2026, 6 months and 1 day after ${name.attribute} (31 March 2026).`,
-      "This requirement was escalated to you on 4 October 2026.",
+      "This step was escalated to you on 4 October 2026.",
       `It has no deadline until ${name.attribute} is set.`,
-      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 30 September 2026, not 31 August 2026.`,
-      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} no longer has a deadline.`,
-      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 4 May 2026, 10:00 UTC.`,
+      `The steps were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 30 September 2026, not 31 August 2026.`,
+      `The steps were rechecked after ${name.attribute} changed. ${name.requirement} no longer has a deadline.`,
+      `The steps were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 4 May 2026, 10:00 UTC.`,
       `${name.requirement} is overdue and was escalated to you.`,
     ]);
     expectWritten(sentences, [

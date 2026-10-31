@@ -87,6 +87,10 @@ describe("how the engine writes", () => {
     expect(breaches("Approval waits for itself", [])).toEqual(["no full stop"]);
     // "Step" is the on-screen word for a requirement (owner, 23 October 2026).
     expect(breaches("The next step is Approval.", [])).toEqual([]);
+    expect(breaches("That requirement is not on this case.", [])).toEqual([
+      'internal word "requirement"',
+    ]);
+    expect(breaches("Budget review is not on this case.", ["Budget review"])).toEqual([]);
     expect(breaches("Final Decision is reached.", ["Final Decision"])).toEqual([]);
     expect(breaches("Started by Someone on 1 May 2026.", [])).toEqual(['capitalized "Someone"']);
     expect(breaches("vendor-record-review is not on the case.", [])).toEqual([
@@ -598,7 +602,7 @@ describe("how the engine writes", () => {
       "(no version in force today)",
       "It is due on",
       "days ago.",
-      "You were asked to act on this requirement.",
+      "You were asked to act on this step.",
       "stage is active",
       "stage begins at",
       "pending.",
