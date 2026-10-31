@@ -95,13 +95,17 @@ export function TranscriptPanel({
   const runs = continuesRun(lines);
   const hearing = (Object.entries(interim) as [string, string | undefined][]).filter(([, t]) => t);
   const step = (by: 1 | -1) => setCurrent(stepMatch(matches.length, shownMatch, by));
+  // The cited segment, once it is among the stored lines.
+  const cited = focus !== undefined && stored.some((s) => s.id === focus) ? focus : undefined;
+  // As a line arrives or a match is chosen: the match, else the cited line, else the foot.
   useEffect(() => {
+    if (lines.length + hearing.length === 0) return;
     if (currentKey)
       document.getElementById(`segment-${currentKey}`)?.scrollIntoView?.({ block: "center" });
-    else if (focus && stored.some((s) => s.id === focus))
-      document.getElementById(`segment-${focus}`)?.scrollIntoView?.({ block: "center" });
+    else if (cited)
+      document.getElementById(`segment-${cited}`)?.scrollIntoView?.({ block: "center" });
     else if (!needle) end.current?.scrollIntoView?.({ block: "nearest" });
-  }, [lines.length, hearing.length, needle, focus, currentKey]);
+  }, [lines.length, hearing.length, needle, cited, currentKey]);
   return (
     <div className="flex min-h-0 flex-col gap-3">
       <div className="flex items-center gap-2">
