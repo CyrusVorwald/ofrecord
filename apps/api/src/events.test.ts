@@ -705,7 +705,7 @@ describe.skipIf(!hasDatabase())("the streams' share of the pool", () => {
   let t: TestApp;
   beforeAll(async () => {
     t = await testApp({
-      streamReadsAtOnce: 1,
+      streamShare: { readsAtOnce: 1 },
       streamTiming: { heartbeatMs: 100, pollEveryTicks: 100_000 },
     });
   });
@@ -726,6 +726,7 @@ describe.skipIf(!hasDatabase())("the streams' share of the pool", () => {
     };
     return [await open("reviewer"), await open("requester")];
   };
+  const persons = ["reviewer", "requester"] as const;
 
   /** Holds each read of the changes until the test lets it go, and counts them by reader. */
   const holdReads = () => {
@@ -769,6 +770,30 @@ describe.skipIf(!hasDatabase())("the streams' share of the pool", () => {
       reads.releaseAll();
       await expect.poll(() => reads.by.length, { timeout: 5_000 }).toBeGreaterThanOrEqual(2);
       expect(reads.most()).toBe(1);
+    } finally {
+      reads.restore();
+      for (const s of streams) await s.close();
+    }
+  });
+
+  /**
+   * Plan review of sub-lane 2: a stream that had ended still ran every read it had queued, so a
+   * browser reconnecting past its silence limit doubled the work in the line with each reopen.
+   */
+  it("drops the queued read of a stream that has ended", async () => {
+    const streams = await twoStreams();
+    const reads = holdReads();
+    try {
+      t.hub.wake(t.harness.organization.organizationId);
+      await expect.poll(reads.held, { timeout: 5_000 }).toBe(1);
+      const holder = reads.by[0];
+      const queued = persons.findIndex((p) => t.harness.people[p].id !== holder);
+      const queuedActor = t.harness.people[persons[queued] as "reviewer"].id;
+      await streams[queued]?.close();
+      await sleep(300);
+      reads.releaseAll();
+      await sleep(1_000);
+      expect(reads.by.filter((actor) => actor === queuedActor)).toEqual([]);
     } finally {
       reads.restore();
       for (const s of streams) await s.close();
