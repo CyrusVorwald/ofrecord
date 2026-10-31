@@ -1,3 +1,4 @@
+import { approvalCard } from "@ofrecord/engine";
 import type { ChatCard, ChatOAuth, ChatUser } from "@ofrecord/ports";
 import { PortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
@@ -228,8 +229,8 @@ describeDb("approval cards in Slack", () => {
       "This card no longer works",
     );
     const trigger = "1791780031.7464928735.4fd5bba3";
-    expect(status(await press(approverUser, card, trigger))).toBe("Recording your decision…");
-    expect(status(await press(approverUser, card, trigger))).toBe("Recording your decision…");
+    expect(status(await press(approverUser, card, trigger))).toBe(approvalCard.recording);
+    expect(status(await press(approverUser, card, trigger))).toBe(approvalCard.recording);
     await h.drain();
     const decisions = await h.sql("system", (tx) =>
       rows<{ channel: string; identification_method: string }>(
@@ -290,10 +291,10 @@ describeDb("approval cards in Slack", () => {
       card,
       "trigger-stranger",
     );
-    expect(answered).toMatchObject({ aside: true, title: "Connect your Slack account" });
+    expect(answered).toMatchObject({ aside: true, title: approvalCard.connectTitle("slack") });
     expect(answered?.blocks[0]).toEqual({
       kind: "text",
-      text: "This Slack account is not connected to the person this card was sent to.",
+      text: approvalCard.notConnected("slack"),
     });
   });
 

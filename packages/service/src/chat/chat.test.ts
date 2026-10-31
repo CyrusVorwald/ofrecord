@@ -1,3 +1,4 @@
+import { approvalCard, noticeLead } from "@ofrecord/engine";
 import { type ChatCard, type ChatUser, PortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -11,7 +12,7 @@ import { sealConnect } from "./identities.ts";
  * Approving from Teams through the chat core (ADR 0014, section 4), with a chat port that records
  * what it is asked to send: the card is the emailed page's content with the engine's confirmation
  * sentence, a press is recorded once and decided by a job as the person on channel `teams`, the
- * copy says "Recording your decision…" until the server confirms, and every copy is rewritten to
+ * copy says approvalCard.recording until the server confirms, and every copy is rewritten to
  * the outcome, wherever it was decided.
  */
 const describeDb = describe.skipIf(!hasDatabase());
@@ -140,10 +141,10 @@ describeDb("approval cards in Teams", () => {
     // The code went to the account's own conversation, naming who is connecting it.
     expect(codes.at(-1)?.cards.at(-1)?.blocks).toEqual([
       expect.objectContaining({
-        text: "Enter it on the page that asked for it to connect this account to OfRecord as Casey Connector. It works for 10 minutes.",
+        text: approvalCard.connectCode("000000", "Casey Connector").lines[0],
       }),
       expect.objectContaining({
-        text: "If you did not ask to connect, ignore this. Never give this code to anyone.",
+        text: approvalCard.connectCode("000000", "Casey Connector").lines[1],
       }),
     ]);
     const wrong = code === "000000" ? "111111" : "000000";
@@ -252,7 +253,9 @@ describeDb("approval cards in Teams", () => {
     await h.drain();
     const { card } = copyOf(approverUser);
     expect(card.title).toBe("Teams card");
-    expect(card.summary).toBe("Approval is waiting on you. Teams card.");
+    expect(card.summary).toBe(
+      `${noticeLead("assigned", { requirement: "Approval", caseNumber: 1 })[0]} Teams card.`,
+    );
     expect(card.eyebrow).toBe(`Org ${h.slug}`);
     const decide = card.actions.filter((a) => a.kind === "decide");
     expect(decide).toEqual([
@@ -266,7 +269,7 @@ describeDb("approval cards in Teams", () => {
       b.kind === "text" || b.kind === "heading" ? [b.text] : [],
     );
     expect(texts).toContain("Approval");
-    expect(texts).toContain("To choose Return or Reject, open it in OfRecord.");
+    expect(texts).toContain(approvalCard.elsewhere(["Return", "Reject"]));
     // The decision's conditions, short: those not met first when more than three, the rest linked out.
     const conditions = texts.filter((t) => /^[✓○] /.test(t));
     expect(conditions).toEqual([
@@ -274,7 +277,7 @@ describeDb("approval cards in Teams", () => {
       "○ 2 checks found a concern.",
       "✓ You did not submit this case or decide Quote.",
     ]);
-    expect(texts).toContain("1 more condition is in OfRecord.");
+    expect(texts).toContain(approvalCard.moreConditions(1));
     // Headed by the engine's one line, as the page and the emailed page head them.
     const summary = texts.findIndex((t) => /^\d+ things? to look at before you decide\.$/.test(t));
     expect(summary).toBeGreaterThan(-1);
@@ -304,11 +307,11 @@ describeDb("approval cards in Teams", () => {
     const before = copyOf(approverUser);
     expect(before.card.title).toBe("Pressed once");
     const answered = await press(approverUser, before.card, "press-1");
-    expect(status(answered)).toBe("Recording your decision…");
+    expect(status(answered)).toBe(approvalCard.recording);
     expect(answered?.actions).toEqual([]);
     // Teams retries a press it did not hear answered: the same interaction records nothing twice.
     const again = await press(approverUser, before.card, "press-1");
-    expect(status(again)).toBe("Recording your decision…");
+    expect(status(again)).toBe(approvalCard.recording);
     const pressed = await h.sql("system", (tx) =>
       rows(tx, sql`SELECT id FROM chat_interactions WHERE interaction_id = 'press-1'`),
     );
@@ -380,7 +383,7 @@ describeDb("approval cards in Teams", () => {
       user: blair,
       conversation: { serviceUrl: conversation.serviceUrl, conversationId: "a:aad-blair" },
     });
-    expect(status(answered)).toBe("Recording your decision…");
+    expect(status(answered)).toBe(approvalCard.recording);
     await h.decide("approver", pool.case.id, "approval", "Approve");
     await h.drain();
     expect(status(blairs.cards.at(-1))).toMatch(
@@ -408,7 +411,7 @@ describeDb("approval cards in Teams", () => {
     const texts = copyOf(approverUser).card.blocks.flatMap((b) =>
       b.kind === "text" ? [b.text] : [],
     );
-    expect(texts).toContain("Open it in OfRecord to decide.");
+    expect(texts).toContain(approvalCard.openToDecide);
     const decisions = await h.sql("system", (tx) =>
       rows(
         tx,
@@ -426,10 +429,10 @@ describeDb("approval cards in Teams", () => {
     expect(pending.case.id).toBeDefined();
     const stranger = { tenantId: tenant, userId: "aad-stranger" };
     const answered = await press(stranger, card, "press-stranger");
-    expect(answered?.title).toBe("Connect your Teams account");
+    expect(answered?.title).toBe(approvalCard.connectTitle("teams"));
     expect(answered?.blocks[0]).toEqual({
       kind: "text",
-      text: "This Teams account is not connected to the person this card was sent to.",
+      text: approvalCard.notConnected("teams"),
     });
     expect(answered?.actions[0]).toMatchObject({
       kind: "open",
@@ -456,14 +459,12 @@ describeDb("approval cards in Teams", () => {
     const shown = card.blocks.find((b) => b.kind === "links");
     // Another quote and justification arrive, so the Case moves past the version the copy showed.
     await h.bindQuoteAndJustification(pending.case.id);
-    expect(status(await press(approverUser, card, "press-stale"))).toBe("Recording your decision…");
+    expect(status(await press(approverUser, card, "press-stale"))).toBe(approvalCard.recording);
     await h.drain();
     const again = copyOf(approverUser).card;
     expect(again.status).toBeUndefined();
     const texts = again.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : []));
-    expect(texts).toContain(
-      "The case changed since this card was sent. Look again before you decide.",
-    );
+    expect(texts).toContain(approvalCard.changed);
     const now = again.blocks.find((b) => b.kind === "links");
     expect(now?.kind === "links" && shown?.kind === "links" && now.items.length).toBeGreaterThan(
       shown?.kind === "links" ? shown.items.length : 0,
@@ -496,9 +497,7 @@ describeDb("approval cards in Teams", () => {
     expect(Number(decideData(desktop)?.v)).toBeGreaterThan(Number(decideData(phone)?.v));
     expect(decideData(desktop)?.e).not.toBe(decideData(phone)?.e);
     // A press on the phone's older drawing is never recorded against Evidence it did not show.
-    expect(status(await press(approverUser, phone, "press-phone"))).toBe(
-      "Recording your decision…",
-    );
+    expect(status(await press(approverUser, phone, "press-phone"))).toBe(approvalCard.recording);
     await h.drain();
     const decided = () =>
       h.sql("system", (tx) =>
@@ -510,7 +509,7 @@ describeDb("approval cards in Teams", () => {
     expect(await decided()).toEqual([]);
     const again = copyOf(approverUser).card;
     expect(again.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : []))).toContain(
-      "The case changed since this card was sent. Look again before you decide.",
+      approvalCard.changed,
     );
     // The desktop's drawing showed the case as it stands, so a press there decides.
     if (!desktop) throw new Error("no refreshed drawing");
@@ -536,14 +535,12 @@ describeDb("approval cards in Teams", () => {
       });
       expect(refreshed?.actions.filter((a) => a.kind === "decide")).toEqual([]);
       const texts = refreshed?.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : []));
-      expect(texts).toContain("This decision needs you to sign in. Open it in OfRecord to decide.");
+      expect(texts).toContain(approvalCard.signIn);
       // A press sent anyway is refused by the job with the same sentence, never recorded.
       const answered = await press(approverUser, card, "press-sign-in");
-      expect(status(answered)).toBe("Recording your decision…");
+      expect(status(answered)).toBe(approvalCard.recording);
       await h.drain();
-      expect(status(copyOf(approverUser).card)).toBe(
-        "This decision needs you to sign in. Open it in OfRecord to decide.",
-      );
+      expect(status(copyOf(approverUser).card)).toBe(approvalCard.signIn);
     } finally {
       h.deps.defaults.require_sign_in_for_decisions = false;
     }
@@ -649,9 +646,7 @@ describeDb("approval cards in Teams", () => {
       h.clock.advance(2 * 3_600_000);
     }
     await h.drain();
-    expect(status(copyOf(approverUser).card)).toBe(
-      "OfRecord could not record your decision. Open in OfRecord.",
-    );
+    expect(status(copyOf(approverUser).card)).toBe(approvalCard.failed);
   });
 
   it("opens a new conversation when Teams says the stored one is gone, and audits a card the app cannot deliver", async () => {
@@ -731,9 +726,7 @@ describeDb("approval cards in Teams", () => {
     await h.run("disconnect-chat-identity", dale, { chat_identity_id: mine.id });
     await h.drain();
     const after = copyOf(daleUser).card;
-    expect(status(after)).toBe(
-      "This Teams account is no longer connected. Open it in OfRecord to decide.",
-    );
+    expect(status(after)).toBe(approvalCard.disconnected("teams"));
     expect(after.actions.filter((a) => a.kind === "decide")).toEqual([]);
   });
 
