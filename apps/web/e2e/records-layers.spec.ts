@@ -1,0 +1,108 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./support/fixtures.ts";
+import { axe, phone } from "./support/page.ts";
+
+// The layers of a list and a record that take a phone's history (re-check R2-N4, CT-7): Back
+// closes each and leaves the page where it was; and an address edited beside its value, where
+// nothing below it moves (R2-N5).
+
+/** Where the page stands now: its address and how many entries its history holds. */
+const at = async (page: Page) => ({
+  url: page.url(),
+  entries: await page.evaluate(() => window.history.length),
+});
+
+test('on a phone, Back closes a list\'s "…" and its as-of form, and Show moves the address one entry', async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(!phone(page), "The history entry is a phone's sheet's.");
+  await signedIn("admin");
+  await page.goto("/projects/purchasing/cases?view=all");
+  const before = await at(page);
+  const menu = page.getByRole("button", { name: "Case list actions" });
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Export CSV" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("menuitem", { name: "Export CSV" })).toHaveCount(0);
+  expect(page.url()).toBe(before.url);
+
+  await menu.click();
+  await page.getByRole("menuitem", { name: "See this list as of a date…" }).click();
+  const form = page.getByRole("form", { name: "See this list as of a date" });
+  await expect(form).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await page.goBack();
+  await expect(form).toHaveCount(0);
+  expect(page.url()).toBe(before.url);
+
+  await menu.click();
+  await page.getByRole("menuitem", { name: "See this list as of a date…" }).click();
+  await form.getByLabel("Date and time").fill("2026-10-01T09:00");
+  await form.getByRole("button", { name: "Show" }).click();
+  await expect(page).toHaveURL(/as_of=/);
+  // One Back returns to the list as it was, never to a closed layer's entry.
+  await page.goBack();
+  await expect(page).not.toHaveURL(/as_of=/);
+});
+
+test("on a phone, Back closes the value a records list's Filter opens, and Apply filters in one entry", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(!phone(page), "The history entry is a phone's sheet's.");
+  await signedIn("admin");
+  await page.goto("/projects/purchasing/objects/purchase-request");
+  const before = await at(page);
+  const openEditor = async () => {
+    await page.getByRole("combobox", { name: "Filter", exact: true }).click();
+    await page.getByRole("combobox", { name: "Filter by" }).fill("Vendor");
+    await page
+      .getByRole("option", { name: /^Vendor/ })
+      .first()
+      .click();
+    const editor = page.getByRole("form", { name: /^Filter by Vendor/ });
+    await expect(editor).toBeVisible();
+    return editor;
+  };
+  let editor = await openEditor();
+  await page.goBack();
+  await expect(editor).toHaveCount(0);
+  expect(page.url()).toBe(before.url);
+  editor = await openEditor();
+  await editor.getByRole("textbox", { name: "Value" }).fill("Harbor");
+  await editor.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/filter=/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/filter=/);
+});
+
+test("an address opens beside its value, a sheet on a phone, and nothing below it moves", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("admin");
+  await page.goto("/projects/purchasing/objects/party");
+  await page
+    .getByRole(phone(page) ? "list" : "table", { name: "Parties" })
+    .getByRole("link")
+    .first()
+    .click();
+  const below = page.getByRole("button", { name: /^External id: / });
+  const y = async () => (await below.boundingBox())?.y;
+  const was = await y();
+  await page.getByRole("button", { name: /^Address: / }).click();
+  const layer = page.getByRole("form", { name: "Edit Address" });
+  await expect(layer).toBeVisible();
+  expect(await y()).toBe(was);
+  expect(await axe(page)).toEqual([]);
+  if (phone(page)) {
+    await page.goBack();
+    await expect(layer).toHaveCount(0);
+  } else {
+    await page.keyboard.press("Escape");
+    await expect(layer).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Address: / })).toBeFocused();
+  }
+  expect(await y()).toBe(was);
+});
