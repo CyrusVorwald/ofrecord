@@ -207,8 +207,10 @@ export const purchaseRequestTemplate = {
     Legal: builtinRoles.Contributor,
     Approver: builtinRoles.Contributor,
   },
+  // A vendor sends its quote, as Ramp's and Coupa's supplier portals take one; the justification
+  // and the budget are the Organization's own (final review ET-10).
   documentTypes: [
-    { slug: "quote", name: "Quote" },
+    { slug: "quote", name: "Quote", outside: true },
     { slug: "justification", name: "Justification" },
     { slug: "budget", name: "Budget" },
   ],
