@@ -347,11 +347,17 @@ const chatPostCard = defineJobKind({
       });
     }
     await worker.transaction(async (ctx) => {
-      await ctx.tx.execute(
-        sql`UPDATE chat_cards SET service_url = ${sent.serviceUrl}, conversation_id = ${sent.conversationId}, message_id = ${sent.messageId},
-              shown_version = ${rendered.version}, evidence_ids = ${uuidArray(rendered.evidenceIds)}, rendered_revision = revision
-             WHERE id = ${card.id}`,
+      // The revision drawn, not the row's: a rewrite that closed the copy while it was posted, or a
+      // close whose own check could not yet see it, leaves it due, and the sync draws it again.
+      const stored = await one<{ revision: number; assignment_status: string }>(
+        ctx.tx,
+        sql`UPDATE chat_cards c SET service_url = ${sent.serviceUrl}, conversation_id = ${sent.conversationId}, message_id = ${sent.messageId},
+              shown_version = ${rendered.version}, evidence_ids = ${uuidArray(rendered.evidenceIds)}, rendered_revision = ${card.revision}
+             WHERE id = ${card.id}
+            RETURNING c.revision, (SELECT status FROM assignments WHERE id = c.assignment_id) AS assignment_status`,
       );
+      if (stored && (stored.revision !== card.revision || stored.assignment_status !== "open"))
+        await queueCardSync(ctx.tx, scopeOf(ctx), card.case_id);
       if (!conversation)
         await ctx.tx.execute(
           sql`UPDATE chat_identities SET service_url = ${sent.serviceUrl}, conversation_id = ${sent.conversationId}
@@ -478,6 +484,8 @@ const chatCardsSync = defineJobKind({
     let systemId = "";
     const due = await worker.transaction(async (ctx) => {
       systemId = ctx.actor.id;
+      // `x` is read unlocked on purpose: a close queues the next sync in its own transaction, and the
+      // `waiting` key keeps that one behind this, so a stale status here is redrawn by it.
       const found = await rows<Due>(
         ctx.tx,
         sql`SELECT c.id, c.organization_id, c.project_id, c.case_id, c.assignment_id, c.actor_id, c.chat_identity_id, c.platform, c.state, c.line,
