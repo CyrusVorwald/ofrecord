@@ -92,7 +92,6 @@ export {
 } from "./errors.ts";
 export {
   type Answered,
-  boundedFetch,
   cappedResponse,
   codeOfStatus,
   deadlineSignal,
