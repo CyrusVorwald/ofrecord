@@ -1,14 +1,12 @@
 import type { ReturnedAsks as Asked, CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import { useState } from "react";
-import { AnchoredLayer } from "@/components/anchored-form";
 import type { ValueField } from "@/lib/intake";
-import { FactField, useFactFields } from "./case-facts";
+import { factId, useFactFields } from "./case-facts";
 
 /**
  * Each ask's sentence, in the Return's order, and under it the reason given to submit past it. An
  * ask about a field the reader may change offers "Change" and the field's name, which opens that
- * fact in a layer on it (wave 7, CMP-2; final review S9), so the ask is answered where it is read.
+ * fact's own field where the value is shown (wave 7, CMP-2; final review S9).
  */
 function Sentences({
   detail,
@@ -34,9 +32,7 @@ function Sentences({
             {a.override && (
               <span className="wrap-anywhere text-muted-foreground">{a.override.sentence}</span>
             )}
-            {field && a.standing !== "done" && (
-              <ChangeHere detail={detail} field={field} ask={a.id} />
-            )}
+            {field && a.standing !== "done" && <ChangeHere field={field} ask={a.id} />}
           </li>
         );
       })}
@@ -45,37 +41,30 @@ function Sentences({
 }
 
 /**
- * "Change Vendor", which opens the fact's field in a layer on the button (CT-1, CT-2: a popover from
- * 768 px, a sheet below), so the asks under it never move; it closes once the change is sent or
- * left, and focus returns to the button.
+ * "Change Vendor": the value's own field, opened where the value is shown, as pressing the value
+ * opens it (CT-1: one value changes in place, at the value), in the step's facts below, else the
+ * case's; the page brings it into view, and nothing is inserted under the ask (final review S9).
  */
-function ChangeHere({
-  detail,
-  field,
-  ask,
-}: {
-  detail: CaseDetail;
-  field: ValueField;
-  ask: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const id = `change-${ask}-${field.slug}`;
+function ChangeHere({ field, ask }: { field: ValueField; ask: string }) {
+  const change = () => {
+    const value = (["requirement", "heading", "details"] as const)
+      .map((place) => document.getElementById(factId(place, field.slug)))
+      .find((el) => el !== null && el.getClientRects().length > 0);
+    if (!value) return;
+    value.scrollIntoView({ block: "nearest" });
+    value.click();
+  };
   return (
-    <AnchoredLayer
-      open={open}
-      onOpenChange={setOpen}
-      title={`Change ${field.label}`}
-      titleHidden
-      trigger={
-        <Button id={id} variant="outline" size="sm" touch className="w-fit">
-          Change {field.label}
-        </Button>
-      }
+    <Button
+      id={`change-${ask}-${field.slug}`}
+      variant="outline"
+      size="sm"
+      touch
+      className="w-fit"
+      onClick={change}
     >
-      {open && (
-        <FactField detail={detail} field={field} focusId={id} onClose={() => setOpen(false)} />
-      )}
-    </AnchoredLayer>
+      Change {field.label}
+    </Button>
   );
 }
 
