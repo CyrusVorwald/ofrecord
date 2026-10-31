@@ -1,5 +1,5 @@
 import { type EmailPort, isPortError } from "@ofrecord/ports";
-import type { Service } from "@ofrecord/service";
+import { isServiceError, type Service } from "@ofrecord/service";
 import type { Env, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
@@ -18,10 +18,10 @@ const REPORT_LIMIT = 1024 * 1024;
  * service records each by a job, so the answer comes once they are queued and a retry adds
  * nothing. 401 for a request that is not the provider's, 400 for a body that does not parse, so
  * the provider never retries those; 503 when OfRecord cannot judge or record it yet (the
- * provider's certificate could not be read, a subscription not confirmed, the database away), so
- * the provider tries again, since SNS discards a message answered with any 4xx but 429; 200
- * otherwise, a report about nothing OfRecord sent included. Bound only where the adapter reads
- * reports.
+ * provider's certificate could not be read, a subscription not confirmed, the database away, or
+ * the notice it names still being sent, its send not yet recorded), so the provider tries again,
+ * since SNS discards a message answered with any 4xx but 429; 200 otherwise, a report about
+ * nothing OfRecord sent included. Bound only where the adapter reads reports.
  */
 export function bindDeliveryReports(
   app: Hono<Env>,
@@ -39,7 +39,7 @@ export function bindDeliveryReports(
       } catch (error) {
         if (isPortError(error, "unauthorized")) return c.json({ taken: 0 }, 401);
         if (isPortError(error, "invalid_input")) return c.json({ taken: 0 }, 400);
-        if (!isPortError(error)) throw error;
+        if (!isPortError(error) && !isServiceError(error, "unavailable")) throw error;
         // Deferred, not lost: the provider sends it again. The request's access line says why.
         c.set("accessNote", `email.report_deferred: ${error.message}`);
         return c.json({ taken: 0 }, 503);

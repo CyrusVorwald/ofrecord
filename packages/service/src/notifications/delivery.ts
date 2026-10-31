@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { loadCase } from "../cases/load-state.ts";
+import { ServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { systemActorOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -344,7 +345,10 @@ export const checkNoticeOpened = defineJobKind({
  * the message carried, read as that Organization's System, and is taken only when the notice was
  * sent as that provider message, so a stray or replayed report changes nothing. Each is recorded
  * by a job, keyed per notice and failure, which adds nothing for a failure recorded before, so a
- * provider's retry adds nothing, even once the first job has run. Answers how many it took.
+ * provider's retry adds nothing, even once the first job has run. Answers how many it took. A
+ * report can outrun the send's own record, which is written in a transaction after the provider
+ * answers: one naming a notice still being sent is refused `unavailable` once the rest are taken,
+ * so the API answers 503 and the provider sends it again (SNS retries a 5xx), when it matches.
  */
 export async function recordDeliveryReports(
   db: Db,
@@ -352,6 +356,7 @@ export async function recordDeliveryReports(
   reports: readonly DeliveryReport[],
 ): Promise<number> {
   let taken = 0;
+  let inFlight = 0;
   for (const report of reports) {
     const named = referenceOf(report.reference);
     if (!named) continue;
@@ -366,7 +371,15 @@ export async function recordDeliveryReports(
         tx,
         sql`SELECT 1 FROM notifications WHERE id = ${noticeId} AND provider_message_id = ${report.providerMessageId}`,
       );
-      if (!sent) return 0;
+      if (!sent) {
+        // Staged and not yet settled as sent or dropped: its message may be the one reported.
+        const sending = await one(
+          tx,
+          sql`SELECT 1 FROM notifications WHERE id = ${noticeId} AND sent_at IS NULL AND dropped_at IS NULL`,
+        );
+        if (sending) inFlight += 1;
+        return 0;
+      }
       await enqueueFailure(tx, scope, {
         notification_id: noticeId,
         failure: report.failure,
@@ -377,5 +390,7 @@ export async function recordDeliveryReports(
       return 1;
     });
   }
+  if (inFlight > 0)
+    throw new ServiceError("unavailable", "A report named a notice still being sent.");
   return taken;
 }

@@ -2,6 +2,7 @@ import { deliveryFailure } from "@ofrecord/engine";
 import type { DeliveryReport } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
 import { one, rows } from "../session/index.ts";
 import {
   asOwner,
@@ -213,6 +214,50 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     expect(await h.service.recordDeliveryReports(strays)).toBe(0);
     await h.drain();
     expect(await failures(at.case.id)).toEqual([]);
+  });
+
+  it("asks for a report again when it arrives before its notice's send is recorded", async () => {
+    const email = h.ports.email;
+    const original = email.send.bind(email);
+    let reached: (reference: string) => void = () => {};
+    const sending = new Promise<string>((done) => {
+      reached = done;
+    });
+    let answer: () => void = () => {};
+    const gate = new Promise<void>((done) => {
+      answer = done;
+    });
+    email.send = async (message) => {
+      if (message.to[0]?.address !== h.people.approver.email) return original(message);
+      reached(message.reference as string);
+      await gate;
+      return { providerMessageId: "m-early" };
+    };
+    try {
+      const at = await h.purchaseToApproval();
+      const draining = h.drain();
+      const reference = await sending;
+      const report: DeliveryReport = {
+        reference,
+        providerMessageId: "m-early",
+        failure: "bounced",
+        permanent: true,
+        said: "HardBounce: early.",
+        at: h.clock.now(),
+      };
+      // The provider took the message and reported it before its send was recorded.
+      await expect(h.service.recordDeliveryReports([report])).rejects.toSatisfy((e) =>
+        isServiceError(e, "unavailable"),
+      );
+      answer();
+      await draining;
+      expect(await h.service.recordDeliveryReports([report])).toBe(1);
+      await h.drain();
+      expect((await failures(at.case.id)).map((f) => f.failure)).toEqual(["bounced"]);
+    } finally {
+      answer();
+      email.send = original;
+    }
   });
 
   it("drops a notice the provider refused at once as undeliverable and records it blocked", async () => {
