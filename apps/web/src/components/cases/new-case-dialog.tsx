@@ -8,8 +8,8 @@ import { IntakeForm } from "@/components/case/intake-form";
 import { FormDialog } from "@/components/form-dialog";
 import { textLink } from "@/components/tab-link";
 import { intakeContainer, processOptions, processToStart, startableProcesses } from "@/lib/intake";
-import { newCasePage, newTitle, rememberLastProcess } from "@/lib/new-case";
-import { mayStartCase, type Session, useSession } from "@/lib/session";
+import { newCasePage, newTitle, rememberLastProcess, useStartsElsewhere } from "@/lib/new-case";
+import { mayStartCase, useSession } from "@/lib/session";
 import { type Project, projectList } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 
@@ -40,6 +40,7 @@ export function NewCaseDialog({
   const projects = useSuspenseQuery(projectList).data.items;
   const project = projects.find((p) => p.slug === projectSlug);
   const may = project ? mayStartCase(session, project) : false;
+  const elsewhere = useStartsElsewhere(session, projects, project?.id ?? "");
   const startable = useQuery({
     ...startableProcesses(project?.id ?? ""),
     enabled: !!project && may,
@@ -82,7 +83,7 @@ export function NewCaseDialog({
       history="address"
       // Named by what it makes, as Linear's says New issue (N5).
       title={newTitle(options.process.name)}
-      description={elsewhereLine(projects, project, session)}
+      description={elsewhere ? anotherProject(project) : undefined}
       size={expanded ? "xl" : "lg"}
       onKeyDown={expandKey}
       headerAction={
@@ -112,7 +113,7 @@ export function NewCaseDialog({
         offersCreateMore
         layout="dialog"
         onStarted={async (detail) => {
-          rememberLastProcess(projectSlug, chosen.slug);
+          rememberLastProcess(session.organization.id, projectSlug, chosen.slug);
           close();
           // Said in a toast, since the dialog's change leaves the view (FB-1): whom it went to.
           say(detail.sent ?? `Started Case ${detail.case.number}.`, {
@@ -136,8 +137,7 @@ export function NewCaseDialog({
  * Project's page opened here leaves a press away, as Linear's create names its team and changes
  * it (SC-4); nothing when this is the one Project they may start in.
  */
-function elsewhereLine(projects: Project[], here: Project, session: Session) {
-  if (!projects.some((p) => p.id !== here.id && mayStartCase(session, p))) return undefined;
+function anotherProject(here: Project) {
   return (
     <>
       In {here.name}.{" "}

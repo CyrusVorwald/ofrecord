@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { startableAcross } from "./intake";
 import { recall } from "./remembered";
 import { mayStartCase, type Session } from "./session";
@@ -46,21 +46,28 @@ export const newCaseOver = (projectSlug: string, process?: string) => ({
   mask: { ...newCasePage(projectSlug, process), unmaskOnReload: true },
 });
 
-const LAST = "ofrecord.newCase.last";
+/** Kept per Organization, since a slug names a Project only within its own (review minor 9). */
+const lastKey = (organizationId: string) => `ofrecord.newCase.last:${organizationId}`;
 
 /** Remembers the process a case was just started under, a per-viewer convenience (EF-4). */
-export function rememberLastProcess(projectSlug: string, processSlug: string) {
+export function rememberLastProcess(
+  organizationId: string,
+  projectSlug: string,
+  processSlug: string,
+) {
   try {
-    localStorage.setItem(LAST, JSON.stringify({ projectSlug, processSlug }));
+    localStorage.setItem(lastKey(organizationId), JSON.stringify({ projectSlug, processSlug }));
   } catch {
     // Storage may be blocked; New case then lists the processes, as before.
   }
 }
 
 /** The process last started under, as remembered here; none when nothing is or storage is blocked. */
-function lastProcess(): { projectSlug: string; processSlug: string } | undefined {
+function lastProcess(
+  organizationId: string,
+): { projectSlug: string; processSlug: string } | undefined {
   try {
-    const kept: unknown = JSON.parse(localStorage.getItem(LAST) ?? "null");
+    const kept: unknown = JSON.parse(localStorage.getItem(lastKey(organizationId)) ?? "null");
     if (
       kept &&
       typeof kept === "object" &&
@@ -87,13 +94,13 @@ export function newCaseOffProject(
     project: { id?: string; slug: string };
     processes: readonly { slug: string }[];
   }[],
-  /** The Project the reader was last in (`remembered.ts`), by id. */
-  lastProject?: string | undefined,
+  /** The Organization, whose last process is remembered, and the Project the reader was last in. */
+  { organizationId, lastProject }: { organizationId: string; lastProject?: string | undefined },
 ) {
   const all = startable.flatMap((g) =>
     g.processes.map((p) => ({ projectSlug: g.project.slug, processSlug: p.slug })),
   );
-  const last = lastProcess();
+  const last = lastProcess(organizationId);
   const chosen =
     all.length === 1
       ? all[0]
@@ -121,10 +128,27 @@ export function useNewCaseOffProject(session: Session, projects: readonly Projec
       const all = await queryClient.ensureQueryData(organizationProcessList);
       return newCaseOffProject(
         startableAcross(projects, all.items, (p) => mayStartCase(session, p)),
-        recall(session, "project"),
+        { organizationId: session.organization.id, lastProject: recall(session, "project") },
       );
     } catch {
       return { to: "/new" as const };
     }
   };
+}
+
+/**
+ * Whether the reader may start a case in a Project other than `projectId`, one with a process
+ * that has a version (review minor 9): what New case's Another project leads to. False until the
+ * processes are read.
+ */
+export function useStartsElsewhere(
+  session: Session,
+  projects: readonly Project[],
+  projectId: string,
+) {
+  const all = useQuery(organizationProcessList).data?.items;
+  if (!all) return false;
+  return startableAcross(projects, all, (p) => mayStartCase(session, p)).some(
+    (g) => g.project.id !== projectId && g.processes.length > 0,
+  );
 }
