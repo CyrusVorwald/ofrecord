@@ -897,43 +897,50 @@ export const DisabledWithReason: Story = {
   },
 };
 
+/** A Party found by name, and no case: what the record search and the case search answer. */
+const partyFound = (
+  title: string,
+  check: (request: Request) => void = () => {},
+): Parameters<typeof mockApi>[0] => [
+  [
+    /GET .*\/record-search\?/,
+    (request) => {
+      check(request);
+      return json(200, {
+        items: [
+          {
+            id: "0190a000-0000-7000-8000-0000000003a1",
+            title,
+            object_id: "0190a000-0000-7000-8000-0000000000d9",
+            object_slug: "party",
+            object_name: "Party",
+            project_id: null,
+          },
+        ],
+        total: 1,
+      });
+    },
+  ],
+  [
+    /GET .*\/cases\?/,
+    () =>
+      json(200, {
+        items: [],
+        next_cursor: null,
+        total: 0,
+        group_totals: null,
+        ...caseListExtras,
+      }),
+  ],
+];
+
 /**
  * Records found by name (wave 7): one `search-records` read across the Project's objects and the
  * organization's, under "Matching records", each with its object's name; Enter opens its page.
  */
 export const FindsRecords: Story = {
   name: "Finds records",
-  beforeEach: () =>
-    mockApi([
-      [
-        /GET .*\/record-search\?/,
-        () =>
-          json(200, {
-            items: [
-              {
-                id: "0190a000-0000-7000-8000-0000000003a1",
-                title: "Brindle Creek Food Pantry",
-                object_id: "0190a000-0000-7000-8000-0000000000d9",
-                object_slug: "party",
-                object_name: "Party",
-                project_id: null,
-              },
-            ],
-            total: 1,
-          }),
-      ],
-      [
-        /GET .*\/cases\?/,
-        () =>
-          json(200, {
-            items: [],
-            next_cursor: null,
-            total: 0,
-            group_totals: null,
-            ...caseListExtras,
-          }),
-      ],
-    ]),
+  beforeEach: () => mockApi(partyFound("Brindle Creek Food Pantry")),
   play: async ({ userEvent }) => {
     await opened(userEvent);
     await userEvent.keyboard("Brindle");
@@ -958,39 +965,12 @@ export const FindsRecordsOutsideAProject: Story = {
   name: "Finds records outside a project",
   args: { project: undefined },
   beforeEach: () =>
-    mockApi([
-      [
-        /GET .*\/record-search\?/,
-        (request) => {
-          // No Project is named: the search spans every one the reader reads.
-          expect(new URL(request.url).searchParams.has("project_id")).toBe(false);
-          return json(200, {
-            items: [
-              {
-                id: "0190a000-0000-7000-8000-0000000003a1",
-                title: "Juniper Ridge Food Bank",
-                object_id: "0190a000-0000-7000-8000-0000000000d9",
-                object_slug: "party",
-                object_name: "Party",
-                project_id: null,
-              },
-            ],
-            total: 1,
-          });
-        },
-      ],
-      [
-        /GET .*\/cases\?/,
-        () =>
-          json(200, {
-            items: [],
-            next_cursor: null,
-            total: 0,
-            group_totals: null,
-            ...caseListExtras,
-          }),
-      ],
-    ]),
+    mockApi(
+      partyFound("Juniper Ridge Food Bank", (request) =>
+        // No Project is named: the search spans every one the reader reads.
+        expect(new URL(request.url).searchParams.has("project_id")).toBe(false),
+      ),
+    ),
   play: async ({ userEvent }) => {
     await opened(userEvent);
     await userEvent.keyboard("Juniper");
