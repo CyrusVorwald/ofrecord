@@ -32,11 +32,13 @@ interface UploadPart {
 }
 
 /** Why a post was not read: too large in a way the page says at the file, or as a whole form. */
-type UploadRefusal = "file too large" | "form too large" | "malformed";
+export type UploadRefusal = "file too large" | "form too large" | "malformed";
 
 export type ReadUpload =
   | { fields: FormData; files: { field: string; file: StagedFile | TooLargeFile }[] }
-  | { refused: UploadRefusal };
+  | { refused: UploadRefusal }
+  /** Storing a file failed other than for its size (a link refused under the lock, a fault): every file stored deleted, the fields read. */
+  | { failed: unknown; fields: FormData };
 
 export interface UploadRoute {
   /** Whether the route reads a file field; only the first part of each such field is stored. */
@@ -63,7 +65,8 @@ class BodyTooLarge extends Error {}
  * files, so a caller owns only what it is given. A limit on one file or on the text fields reads
  * the rest of the body unstored before answering, so the browser, still sending, gets the page and
  * not a broken connection; the whole body past its limit is answered at once. A failure to store a
- * file other than its size is thrown once the body is read.
+ * file other than its size is answered once the body is read, with the fields, for the route to
+ * answer as its own refusal.
  */
 export async function readUpload(
   headers: { contentType: string },
@@ -109,6 +112,10 @@ export async function readUpload(
   for (const limit of ["fieldsLimit", "filesLimit", "partsLimit"] as const)
     parser.on(limit, () => refuse("form too large"));
   parser.on("file", (field, file, info) => {
+    // A body that ends or fails inside a part errors the part too; the pipeline's own rejection
+    // answers it, so a part without a listener cannot throw past the request (a skipped one above
+    // all, which nothing else reads).
+    file.on("error", () => {});
     if (refused || failure || !route.takes(field) || seen.has(field) || !info.filename) {
       file.resume();
       return;
@@ -124,7 +131,11 @@ export async function readUpload(
     });
   });
   try {
-    await pipeline(Readable.fromWeb(body as never), counted(), parser);
+    // The pipeline rejects with the first error of any stream in it, and each keeps a listener
+    // after it settles, so a late error from one (busboy's on a cut body) is answered, not thrown.
+    const chain = [Readable.fromWeb(body as never), counted(), parser] as const;
+    for (const stream of chain) stream.on("error", () => {});
+    await pipeline(...chain);
   } catch (error) {
     refuse(error instanceof BodyTooLarge ? "file too large" : "malformed");
   }
@@ -132,7 +143,7 @@ export async function readUpload(
   if (refused || failure) {
     await route.discard(files.map((f) => f.file));
     if (refused) return { refused };
-    throw failure;
+    return { failed: failure, fields };
   }
   return { fields, files };
 }
