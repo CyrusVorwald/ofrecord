@@ -51,7 +51,6 @@ export const engineProvenRefusals: ReadonlySet<string> = new Set([
   "decide:unknown-outcome",
   "decide:unknown-requirement",
   "decide:vetoed",
-  
   "migrate-case:not-permitted",
   "override-veto:not-a-person",
   "override-veto:not-permitted",
