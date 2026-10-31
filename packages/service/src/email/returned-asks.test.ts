@@ -1,3 +1,4 @@
+import { refusals } from "@ofrecord/engine";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createHarness,
@@ -40,14 +41,15 @@ describe.skipIf(!hasDatabase())("a returned document ask on the participant's pa
       asks: [{ about: { document: "performance-report" }, origin: "named" }],
     });
     const { link } = await f.linkTo("dana@ferncliff.example");
-    const missing = "A new performance report is missing, since the last one was sent back.";
 
     const view = await h.service.participantView(link);
     expect(view.needed).toEqual([
       { slug: "financial-report", name: "Financial report", missing: false },
       { slug: "performance-report", name: "Performance report", missing: true },
     ]);
-    expect(view.requirement.missing).toEqual([missing]);
+    // One sentence of what is missing, the engine's, which its own test words.
+    expect(view.requirement.missing).toHaveLength(1);
+    const [missing] = view.requirement.missing as [string];
     expect(view.upload.chosen).toBe("performance-report");
     expect(view.ready).toBeUndefined();
 
@@ -55,7 +57,7 @@ describe.skipIf(!hasDatabase())("a returned document ask on the participant's pa
     await fails(
       decideByLink(h, link, "Submit"),
       "evidence-missing",
-      `Quarter 2 reports is not ready for Submit. ${missing}`,
+      refusals.evidenceMissing("Quarter 2 reports", "Submit", [missing]).message,
     );
 
     // A performance report added to the case but not toward the reports answers nothing (J-1).

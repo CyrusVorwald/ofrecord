@@ -1,4 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import {
+  heldPrompt,
+  heldSentence,
+  refusals,
+  requesterSummary,
+  type StoredRun,
+  stillNeeded,
+} from "@ofrecord/engine";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
@@ -158,9 +166,10 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         },
       ],
       maxBytes: EMAIL_UPLOAD_MAX_BYTES,
-      stillNeeded: "Add what is still needed: Quote.",
+      stillNeeded: stillNeeded(["Quote"]),
     });
-    expect(before.requirement.missing).toContain("The quote is missing.");
+    // One sentence of what is missing, the engine's; `accepts` says which type.
+    expect(before.requirement.missing).toHaveLength(1);
 
     const added = await addByEmail(h, link, {
       file: emailFile("Quote: six laptops, 700."),
@@ -232,7 +241,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         replaces: null,
       },
     ]);
-    expect(after.requirement.missing).not.toContain("The quote is missing.");
+    expect(after.requirement.missing).toEqual([]);
     // The page lists the intake answers as the facts, then the quote with its kind and size and no
     // version, since its Document has one.
     expect(after.evidence.map((e) => [e.label, e.inFacts])).toEqual([
@@ -275,8 +284,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     ).rejects.toSatisfy(
       (e) =>
         refusedWith("not-eligible")(e) &&
-        e.message ===
-          "Rowan Reviewer may not add evidence toward Quote because they are not among the people asked.",
+        e.message === refusals.notEligible("Rowan Reviewer", "add evidence toward Quote").message,
     );
     expect(h.ports.storage.objects.size).toBe(objects);
     expect(await boundToward(started.case.id, "documents")).toEqual([]);
@@ -292,7 +300,9 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         documentTypeSlug: "budget",
       }),
     ).rejects.toSatisfy(
-      (e) => refusedWith("type-not-needed")(e) && e.message === "Quote asks for no budget.",
+      (e) =>
+        refusedWith("type-not-needed")(e) &&
+        e.message === refusals.typeNotNeeded("Quote", "Budget").message,
     );
     expect(h.ports.storage.objects.size).toBe(objects);
     // Its row was reserved as its bytes arrived; the app may not delete it, so the sweep does.
@@ -647,17 +657,26 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     expect(run).toMatchObject({ case_id: link.caseId, moment: "upload", channel: "email" });
     expect(run?.inputs[0]?.ref.document_version_ids).toEqual([added.documentVersionId]);
     const page = await h.service.emailLanding(link, secret);
+    // The run as its sentences read it, from literal facts: a concern with no advice.
+    const concern: StoredRun = {
+      name: "Vendor on quote",
+      settingInForce: "require",
+      result: "concern",
+      unavailableReason: null,
+      confidence: null,
+      steering: false,
+      cut: false,
+    };
     expect(page.checks).toMatchObject({
-      summary: "Before you submit: 1 thing a reviewer may send back.",
+      summary: requesterSummary([concern]),
       items: [
         {
           run: { id: run?.id },
           held: {
             check_run_id: run?.id,
             check_name: "Vendor on quote",
-            sentence: "The check Vendor on quote found a concern.",
-            prompt:
-              "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
+            sentence: heldSentence(concern),
+            prompt: heldPrompt(concern),
           },
         },
       ],
