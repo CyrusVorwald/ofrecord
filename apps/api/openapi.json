@@ -26494,9 +26494,8 @@
         "tags": [
           "data"
         ],
-        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Archive the attribute. Its values stay readable.",
-        "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "attribute-in-use",

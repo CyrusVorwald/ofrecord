@@ -362,7 +362,6 @@ export const operations = {
     pathFields: ["attribute_id"],
     permissions: ["project.definitions.manage"],
     confirmation: "Archive the attribute. Its values stay readable.",
-    sensitive: ["removes"],
   },
   "restore-attribute": {
     method: "POST",

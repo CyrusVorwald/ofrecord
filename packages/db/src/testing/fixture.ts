@@ -1236,6 +1236,14 @@ async function seedProject(
     active_from: new Date("2026-01-01T00:00:00Z"),
     ...base,
   });
+  // An archive of the Attribute, since restored (final review M1).
+  await s.insert("attribute_archive_periods", {
+    id: uuidv7(),
+    attribute_id: attributeId,
+    archived_from: new Date("2026-01-02T00:00:00Z"),
+    archived_until: new Date("2026-01-03T00:00:00Z"),
+    ...base,
+  });
   const processId = uuidv7();
   const processVersionId = uuidv7();
   await s.insert("processes", {

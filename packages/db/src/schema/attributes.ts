@@ -96,3 +96,36 @@ export const objectNamings = pgTable(
     ];
   },
 );
+
+/**
+ * Each time an Attribute was archived, from when until it was restored (null while it stays
+ * archived; final review M1): a read as of an instant asks whether the Attribute was archived then,
+ * so a restore never rewrites what an earlier instant reads. `attributes.archived_at` is the period
+ * in force, for reads of now.
+ */
+export const attributeArchivePeriods = pgTable(
+  "attribute_archive_periods",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    /** Null for an Organization-level Object's Attribute, as its own `project_id`. */
+    projectId: uuid("project_id"),
+    attributeId: uuid("attribute_id").notNull(),
+    archivedFrom: timestamptz("archived_from").notNull(),
+    archivedUntil: timestamptz("archived_until"),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("attribute_archive_periods", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.attributeId, (): Scoped => attributes),
+      c.check(
+        "interval",
+        sql`${t.archivedUntil} is null or ${t.archivedUntil} >= ${t.archivedFrom}`,
+      ),
+      c.index(t.attributeId, t.archivedFrom),
+    ];
+  },
+);

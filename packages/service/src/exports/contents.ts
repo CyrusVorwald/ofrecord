@@ -5,6 +5,7 @@ import { type SQL, sql } from "drizzle-orm";
 import { auditColumns, auditFrom, type ReadEvent, textOf } from "../audit/read.ts";
 import { exportedMembers } from "../organization/members-export.ts";
 import type { EffectivePermissions } from "../permissions.ts";
+import { archivedAt } from "../records/display-name.ts";
 import { rows, type Tx } from "../session/index.ts";
 import type { ZipEntry } from "../zip.ts";
 
@@ -263,7 +264,7 @@ export async function organizationFiles(
                     FROM policy_versions v JOIN policies p ON p.id = v.policy_id WHERE v.created_at <= ${at}`,
     objects: sql`SELECT o.id AS page_key, o.slug, o.name, o.plural_name, o.project_id, ${asOf("o.archived_at")} AS archived_at,
                         (SELECT coalesce(json_agg(json_build_object('slug', a.slug, 'name', a.name, 'type', a.type, 'required', a.is_required,
-                                 'unique', a.is_unique, 'multi_value', a.is_multi_value, 'config', a.config, 'archived_at', ${asOf("a.archived_at")}) ORDER BY a.id), '[]')
+                                 'unique', a.is_unique, 'multi_value', a.is_multi_value, 'config', a.config, 'archived_at', ${archivedAt(sql`a`, at)}) ORDER BY a.id), '[]')
                            FROM attributes a WHERE a.object_id = o.id AND a.process_id IS NULL AND a.created_at <= ${at}) AS attributes
                    FROM objects o WHERE o.created_at <= ${at}`,
   };
