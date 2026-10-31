@@ -5,8 +5,9 @@ import type {
   RequirementStatus,
 } from "@ofrecord/schemas";
 import { byCodeUnit } from "@ofrecord/schemas/order";
-import type { CaseAnalysis, RequirementAnalysis } from "./evaluate/requirements.ts";
+import { analyze, type CaseAnalysis, type RequirementAnalysis } from "./evaluate/requirements.ts";
 import { reachedMilestones } from "./milestones.ts";
+import type { CaseState } from "./state.ts";
 import { isActive, isGone, isPending } from "./status.ts";
 
 /** The desired Assignments for a Case (docs/data-model.md: Assignments are a projection). */
@@ -179,3 +180,7 @@ export function storedStatus(
   if (status === "needs_reconfirmation") return "satisfied";
   return status;
 }
+
+/** The desired Assignments for a Case as it stands; the service re-projects on Role grant changes. */
+export const desiredAssignments = (state: CaseState, now: Date): Assignment[] =>
+  assignments(analyze(state, now));

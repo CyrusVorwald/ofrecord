@@ -3,11 +3,12 @@ import { EVIDENCE_PER_CASE_MAX } from "@ofrecord/schemas/limits";
 import { sameCalendar, type WorkingCalendar } from "../calendar.ts";
 import { sameInstant } from "../dates.ts";
 import { addEvidenceRefusal, commandAuthority } from "../evaluate/actions.ts";
+import { fileTarget } from "../evaluate/case-evidence.ts";
 import { evidenceLabel, supersedes, the } from "../evaluate/evidence.ts";
 import { actorName } from "../evaluate/names.ts";
 import { analyze } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
-import type { CaseState, EvidenceItem } from "../state.ts";
+import type { Actor, CaseState, EvidenceItem } from "../state.ts";
 import {
   type Context,
   type Handler,
@@ -24,7 +25,7 @@ const replaced = (ctx: Context<Input<"add-evidence">>) =>
   );
 
 /** Whether the Case holds as many current Evidence items, none replaced, as it may (runtime R5-1). */
-export const evidenceFull = (ctx: Pick<Context, "state" | "analysis">) =>
+const evidenceFull = (ctx: Pick<Context, "state" | "analysis">) =>
   ctx.state.evidence.filter((e) => !ctx.analysis.evidence.superseded.has(e.id)).length >=
   EVIDENCE_PER_CASE_MAX;
 
@@ -32,7 +33,7 @@ export const evidenceFull = (ctx: Pick<Context, "state" | "analysis">) =>
  * Why the Actor may not add evidence toward the Requirement, or toward the Case when none is named,
  * or null: `add-evidence`'s own check, which the service also runs before it reads a file.
  */
-export function addEvidenceDenied(
+function addEvidenceDenied(
   ctx: Pick<Context, "state" | "analysis" | "actor">,
   requirementId: string | undefined,
 ): Refusal | null {
@@ -162,3 +163,24 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
     };
   },
 };
+
+/**
+ * Why the Actor may not add a file toward a Requirement, by `add-evidence`'s own check, so the
+ * service refuses before it reads the file; null when they may. Given the file's type, a new item
+ * on a Case already holding the most it may is refused too; one replacing another is taken.
+ */
+export function addFileRefusal(
+  state: CaseState,
+  requirementId: string,
+  actor: Actor,
+  now: Date,
+  file?: { type: string; asNew?: boolean },
+): Refusal | null {
+  const analysis = analyze(state, now);
+  const denied = addEvidenceDenied({ state, analysis, actor }, requirementId);
+  if (denied || !file || !evidenceFull({ state, analysis })) return denied;
+  const target = fileTarget(state, requirementId, file.type, actor, file.asNew);
+  // A target refused is the command's to say, with its own reason.
+  if ("code" in target || target.replaces) return null;
+  return refusals.evidenceFull(EVIDENCE_PER_CASE_MAX);
+}

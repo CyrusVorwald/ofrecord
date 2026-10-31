@@ -261,7 +261,7 @@ const entryFindings = (d: ProcessDefinition, references: References): Finding[] 
 const unavailable: CheckEnvironment = { ceiling: "off", model: null, current: {}, figures: {} };
 
 /** Whether no Check runs: no model, or a ceiling of off. */
-export const checksOff = (environment: CheckEnvironment): boolean =>
+const checksOff = (environment: CheckEnvironment): boolean =>
   environment.model === null || environment.ceiling === "off";
 
 /**

@@ -1,0 +1,104 @@
+import type { Refusal } from "@ofrecord/schemas";
+import { refusals } from "../refusals.ts";
+import type { Actor, CaseState } from "../state.ts";
+import {
+  analyzeEvidence,
+  citableBy,
+  type DocumentTarget,
+  documentTarget,
+  type StaleReason,
+  staleSentence,
+  supersededSentence,
+} from "./evidence.ts";
+import { ordered, requirementOrder, requirementSpecOf } from "./requirements.ts";
+
+/**
+ * A Case's Evidence as every channel reads it: what a decision cites, where a file goes, and where
+ * each item stands. Beside evidence.ts, which the requirements' analysis reads, since these read
+ * that analysis's order.
+ */
+
+/**
+ * Every current Evidence item on a Case, which a decision cites in every channel (docs/api-surface
+ * .md, `decide`): each item no later one supersedes, those bound toward no Requirement first, then
+ * by Requirement in the Case's order, each group in the order the items were added. An External
+ * Participant deciding `requirementId` cites the items toward it, which their page shows (2).
+ */
+export function decisionEvidenceIds(
+  state: CaseState,
+  by?: { actor: Pick<Actor, "id" | "kind">; requirementId: string },
+): string[] {
+  const s = ordered(state);
+  const superseded = analyzeEvidence(s).superseded;
+  const rank = new Map(requirementOrder(s).map((id, i) => [id, i + 1]));
+  const rankOf = (id: string | undefined) => (id ? (rank.get(id) ?? rank.size + 1) : 0);
+  const shown = by ? citableBy(by.actor, by.requirementId) : () => true;
+  return s.evidence
+    .filter((e) => !superseded.has(e.id) && shown(e))
+    .sort((a, b) => rankOf(a.requirementId) - rankOf(b.requirementId))
+    .map((e) => e.id);
+}
+
+/**
+ * Where a file of a document type goes toward a Requirement of a Case, the one rule every channel
+ * adds a file by (docs/documents.md, Versions on Cases), or why it cannot go there.
+ */
+export function fileTarget(
+  state: CaseState,
+  requirementId: string,
+  type: string,
+  by?: Pick<Actor, "id" | "kind">,
+  /** A new Document beside one it would replace, which the person chose (wave 7, EF-5). */
+  asNew = false,
+): DocumentTarget | Refusal {
+  const s = ordered(state);
+  const requirement = requirementSpecOf(s)(requirementId);
+  if (!requirement) return refusals.unknownRequirement();
+  const target = documentTarget(requirement, analyzeEvidence(s), s, type, by);
+  if (!target) return refusals.typeNotNeeded(requirement.name, s.names.documentTypes[type]);
+  return asNew && target.replaces ? (target.role ? { role: target.role } : {}) : target;
+}
+
+/** Where one Evidence item stands: why it is stale, if it is, and the item that superseded it. */
+interface EvidenceStanding {
+  stale: StaleReason | null;
+  /** Why it is stale as a person reads it, naming the Requirement it was bound toward, if any. */
+  staleSentence: string | null;
+  supersededBy: string | null;
+  /** "The quote was replaced by a newer version.", for an item a later one superseded. */
+  supersededSentence: string | null;
+}
+
+/**
+ * The standing of every Evidence item of a Case, keyed by its id: the one definition of stale and
+ * superseded (docs/documents.md, Versions on Cases), the same the evaluation's sentences use.
+ */
+export function evidenceStanding(state: CaseState): Map<string, EvidenceStanding> {
+  const analysis = analyzeEvidence(ordered(state));
+  const specOf = requirementSpecOf(state);
+  return new Map(
+    [...analysis.byId.values()].map((item) => {
+      const stale = analysis.superseded.has(item.id) ? null : (analysis.stale.get(item.id) ?? null);
+      return [
+        item.id,
+        {
+          stale,
+          staleSentence: stale
+            ? staleSentence(
+                item,
+                stale,
+                state.names,
+                item.requirementId
+                  ? (specOf(item.requirementId)?.name ?? item.requirementId)
+                  : undefined,
+              )
+            : null,
+          supersededBy: analysis.superseded.get(item.id)?.id ?? null,
+          supersededSentence: analysis.superseded.has(item.id)
+            ? supersededSentence(item, state.names)
+            : null,
+        },
+      ];
+    }),
+  );
+}

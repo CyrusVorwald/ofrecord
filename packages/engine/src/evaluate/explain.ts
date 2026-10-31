@@ -56,7 +56,7 @@ import {
 } from "./names.ts";
 import type { Pause } from "./pauses.ts";
 import { policiesInForce } from "./policies.ts";
-import { type CaseAnalysis, type RequirementAnalysis, waitingOn } from "./requirements.ts";
+import { analyze, type CaseAnalysis, type RequirementAnalysis, waitingOn } from "./requirements.ts";
 
 export const decisionRef = (d: Decision): DecisionRef => ({
   id: d.id,
@@ -724,7 +724,7 @@ export interface ExplanationParts {
 }
 
 /** The parts of one Requirement's explanation, calling `reader`, when given, "you". */
-export function explanationParts(
+function explanationParts(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
   state: CaseState,
@@ -1144,3 +1144,19 @@ export const whereItStands = (
   blockerLines(analysis, state, now, reader)
     .filter((l) => !l.inHeadline)
     .map((l) => l.sentence);
+
+/**
+ * Each Requirement's explanation in its parts, by id, as `evaluate` joins them for `reader`, for a
+ * page that shows a part on its own (quality service J-5). Kept off the evaluation, which every API
+ * output carries.
+ */
+export function explanationsOf(
+  state: CaseState,
+  now: Date,
+  reader?: string,
+): Map<string, ExplanationParts> {
+  const analysis = analyze(state, now);
+  return new Map(
+    [...analysis.requirements].map(([id, a]) => [id, explanationParts(a, analysis, state, reader)]),
+  );
+}

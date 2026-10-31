@@ -4,7 +4,6 @@
     "packages/engine": {
       "includeEntryExports": true,
       "ignoreIssues": {
-        "src/index.ts": ["exports", "types"],
         "src/evaluate/requirements.ts": ["exports"],
         "src/meeting-sources.ts": ["types"]
       }
