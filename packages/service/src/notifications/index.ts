@@ -21,7 +21,7 @@ import {
   inboxNoticeKinds,
 } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
-import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";

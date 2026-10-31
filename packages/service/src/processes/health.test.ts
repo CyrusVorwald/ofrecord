@@ -1,7 +1,7 @@
 import { canonical } from "@ofrecord/engine";
 import type { CaseDetail, ProcessDefinition } from "@ofrecord/schemas";
 import type { getProcessHealth } from "@ofrecord/schemas/contracts/processes";
-import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";

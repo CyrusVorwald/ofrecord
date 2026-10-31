@@ -1,7 +1,7 @@
 import { refusals, removeConfirmation } from "@ofrecord/engine";
 import type { Issue, MemberRow, ProjectRow, RoleGrantRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
-import { UNDO_HOLD_MS } from "@ofrecord/schemas/limits";
+import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type AuditEntry, type AuditKind, audit } from "../audit/log.ts";

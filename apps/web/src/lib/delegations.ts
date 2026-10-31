@@ -1,5 +1,5 @@
 import type { DelegationRow } from "@ofrecord/schemas";
-import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/limits";
+import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { localTime } from "@ofrecord/schemas/wall-time";
 import { formatDate, formatShortDate, lastDayOf, nextDay } from "@/lib/format";
 import { keys } from "@/lib/keys";

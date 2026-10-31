@@ -161,6 +161,15 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     await expect(page.getByText(`Drafted in ${NAME}`)).toBeVisible();
     await expect(page.getByRole("button", { name: "Discard draft" })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("draft.png"), fullPage: true });
+    // Discard is sent at once, and its Undo restores the Draft on the server, back in the panel
+    // (final review C8).
+    const discarded = page.waitForResponse((r) => r.url().endsWith(`/drafts/${draft.id}/discard`));
+    await page.getByRole("button", { name: "Discard draft" }).click();
+    expect((await discarded).status()).toBe(200);
+    const restored = page.waitForResponse((r) => r.url().endsWith(`/drafts/${draft.id}/restore`));
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    expect((await restored).status()).toBe(200);
+    await expect(page.getByRole("button", { name: "Discard draft" })).toBeVisible();
     // Its own page sends a decision to the panel too.
     await page.goto(`/drafts/${draft.id}`);
     await expect(page).toHaveURL(

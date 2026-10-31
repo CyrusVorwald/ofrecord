@@ -167,6 +167,28 @@ export const Export: Story = {
           return json(202, { export_id: "0190a000-0000-7000-8000-00000000e001", count: 1204 });
         },
       ],
+      // The one export, as watchExport reads it (final review I6).
+      [
+        /GET \/api\/v1\/exports\/[^/?]+$/,
+        () =>
+          json(200, {
+            id: "0190a000-0000-7000-8000-00000000e001",
+            kind: "audit_log",
+            filters: {},
+            status: "ready",
+            failure_reason: null,
+            as_of: "2026-10-21T12:00:00.000Z",
+            counts: { audit_events: 1204 },
+            left_out: [],
+            size_bytes: 1024,
+            sha256: "9f2c4e1ab3d7".padEnd(64, "0"),
+            ready_at: "2026-10-21T12:03:00.000Z",
+            expires_at: "2026-10-28T12:03:00.000Z",
+            requested_by_actor_id: "0190a000-0000-7000-8000-0000000000aa",
+            filename: null,
+            created_at: "2026-10-21T12:00:00.000Z",
+          }),
+      ],
       [
         /GET \/api\/v1\/exports/,
         () =>
@@ -208,13 +230,9 @@ export const Export: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Export CSV" }));
     await expect(within(document.body).queryByRole("alertdialog")).toBeNull();
     await waitFor(() => expect(exported).toEqual([{}]));
-    await waitFor(() =>
-      expect(
-        within(document.body).getByText(
-          "Building the audit log export of 1,204 events, a ZIP with the CSV. It downloads here when ready, and you are emailed a link.",
-        ),
-      ).toBeVisible(),
-    );
+    // Followed in a toast, as every export the app waits on is, with Download once it is ready.
+    const download = await within(document.body).findByRole("button", { name: "Download" });
+    await userEvent.click(download);
     await waitFor(() => expect(downloaded).toBe(1));
   },
 };

@@ -1,5 +1,5 @@
 import type { DelegationRow } from "@ofrecord/schemas";
-import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/limits";
+import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
