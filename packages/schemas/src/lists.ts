@@ -623,3 +623,49 @@ export const findingCodes = [
   "quote-missing",
 ] as const;
 export type FindingCode = (typeof findingCodes)[number];
+
+ * What an audit event can be about, its `subject_kind` (wave 7, final review SA-3): one closed
+ * list the service writes by and the audit log names each by, so no kind is left unnamed.
+ */
+export const auditSubjectKinds = [
+  "access_code",
+  "actor",
+  "audit_package",
+  "case",
+  "chat_card",
+  "chat_identity",
+  "chat_workspace",
+  "context_item",
+  "delegation",
+  "delivery_failure",
+  "draft",
+  "export",
+  "external_participant",
+  "form",
+  "installation",
+  "job",
+  "legal_hold",
+  "magic_link",
+  "meeting",
+  "member",
+  "notification",
+  "oauth_client",
+  "oauth_grant",
+  "object",
+  "operation",
+  "organization",
+  "page",
+  "permission_mode",
+  "permission_rule",
+  "policy",
+  "process",
+  "process_version",
+  "project",
+  "resource",
+  "role",
+  "role_grant",
+  "session",
+  "view",
+  "webhook",
+] as const;
+export type AuditSubjectKind = (typeof auditSubjectKinds)[number];

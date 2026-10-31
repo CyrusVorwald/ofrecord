@@ -16,6 +16,7 @@ import { ListGroup, ListRow } from "@/components/list-rows";
 import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
 import { SearchField } from "@/components/search-field";
 import { ShowMore } from "@/components/show-more";
+import { textLink } from "@/components/tab-link";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import {
@@ -34,7 +35,7 @@ import { keys } from "@/lib/keys";
 import { watchExport } from "@/lib/package-toast";
 import { useHeld } from "@/lib/pending";
 import { mayRun, useSession } from "@/lib/session";
-import { auditEventList, memberList, useActorNames } from "@/lib/tables";
+import { auditEventList, memberList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { AuditViews } from "./audit-views";
 import {
@@ -49,14 +50,17 @@ type FilterKey = "actor" | "kind" | "time" | "own";
 
 const FILTER_ID = "audit-filter";
 const rowId = (id: string) => `audit-${id}`;
-/** The table's columns from 768 px: when, who, what, and how. */
+/**
+ * The table's columns from 768 px: when, who, what, and how, the row's own, then on what, a link
+ * of its own beside the row; on a phone on what is the row's last line.
+ */
 const columns = "md:flex md:flex-row md:flex-nowrap md:items-baseline md:gap-3";
 const col = {
   when: "md:w-24 md:shrink-0",
   who: "md:w-32 md:shrink-0 md:truncate",
   what: "max-md:order-last max-md:basis-full md:min-w-0 md:flex-1",
-  on: "max-md:hidden md:w-28 md:shrink-0 md:truncate",
   how: "max-md:ml-auto md:w-20 md:shrink-0 md:text-right",
+  on: "max-md:px-3 max-md:pb-2 md:w-32 md:shrink-0 md:truncate md:pr-3",
 };
 
 /** Now to the minute, so a window's start stays one key while the page shows. */
@@ -75,6 +79,8 @@ export function AuditLogPage() {
   const navigate = useNavigate();
   const nameOf = useActorNames();
   const members = useSuspenseQuery(memberList).data.items;
+  const projects = useSuspenseQuery(projectList).data.items;
+  const slugOf = (id: string) => projects.find((p) => p.id === id)?.slug;
   const [minute] = useState(thisMinute);
   const filter = auditFilter(search, new Date(minute));
   const query = useInfiniteQuery(auditEventList({ ...filter, direction: "desc", limit: 50 }));
@@ -196,11 +202,13 @@ export function AuditLogPage() {
       ) : (
         <div className="flex flex-col">
           <div aria-hidden className={`hidden pb-1 text-xs text-muted-foreground ${columns}`}>
-            <span className={col.when}>When</span>
-            <span className={col.who}>Who</span>
-            <span className={col.what}>What</span>
+            <span className={`flex flex-1 gap-3 px-3 ${columns}`}>
+              <span className={col.when}>When</span>
+              <span className={col.who}>Who</span>
+              <span className={col.what}>What</span>
+              <span className={col.how}>How</span>
+            </span>
             <span className={col.on}>On what</span>
-            <span className={col.how}>How</span>
           </div>
           <ListGroup name="Audit events" layout="plain">
             {events.map((e) => (
@@ -208,6 +216,7 @@ export function AuditLogPage() {
                 key={e.id}
                 event={e}
                 who={whoActed(e.actor_id, nameOf)}
+                on={onWhat(e, slugOf)}
                 open={open === e.id}
                 onToggle={() => toggle(e.id)}
                 item={itemProps(e.id)}
@@ -225,50 +234,63 @@ export function AuditLogPage() {
 function EventRow({
   event,
   who,
+  on,
   open,
   onToggle,
   item,
 }: {
   event: Event;
   who: string;
+  /** What it is about, a link where that is shown (final review SA-3). */
+  on: ReturnType<typeof onWhat>;
   open: boolean;
   onToggle: () => void;
   item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
 }) {
   const own = event.affected_actor_id !== null && event.affected_actor_id === event.actor_id;
-  const on = onWhat(event.subject_kind, event.subject_id);
   return (
     <Collapsible open={open} onOpenChange={onToggle} render={<li className="flex flex-col" />}>
-      <CollapsibleTrigger
-        nativeButton={false}
-        render={
-          <ListRow
-            layout="plain"
-            id={rowId(event.id)}
-            {...item}
-            className={`flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5 ${columns}`}
-          />
-        }
-      >
-        <span className={`text-sm text-muted-foreground tabular-nums ${col.when}`}>
-          <time dateTime={event.occurred_at} title={formatInstant(event.occurred_at)}>
-            {formatAgo(event.occurred_at)}
-          </time>
-        </span>
-        <span className={`text-sm font-medium ${col.who}`}>{who}</span>
-        <span className={`text-sm text-pretty ${col.what}`}>
-          {event.text}
-          {own && (
-            <Badge variant="outline" className="ml-2 font-normal">
-              Own item
-            </Badge>
+      <div className={`flex flex-col ${columns}`}>
+        <CollapsibleTrigger
+          nativeButton={false}
+          render={
+            <ListRow
+              layout="plain"
+              id={rowId(event.id)}
+              {...item}
+              className={`flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5 md:min-w-0 md:flex-1 ${columns}`}
+            />
+          }
+        >
+          <span className={`text-sm text-muted-foreground tabular-nums ${col.when}`}>
+            <time dateTime={event.occurred_at} title={formatInstant(event.occurred_at)}>
+              {formatAgo(event.occurred_at)}
+            </time>
+          </span>
+          <span className={`text-sm font-medium ${col.who}`}>{who}</span>
+          <span className={`text-sm text-pretty ${col.what}`}>
+            {event.text}
+            {own && (
+              <Badge variant="outline" className="ml-2 font-normal">
+                Own item
+              </Badge>
+            )}
+          </span>
+          <span className={`text-sm text-muted-foreground ${col.how}`}>
+            {channelText(event.channel)}
+          </span>
+        </CollapsibleTrigger>
+        {/* Beside the row's button, never in it, so the link is its own press (SA-3). */}
+        <span className={`text-sm text-muted-foreground ${col.on}`}>
+          {on?.to ? (
+            <Link to={on.to} className={textLink}>
+              {on.label}
+            </Link>
+          ) : (
+            on?.label
           )}
         </span>
-        <span className={`text-sm text-muted-foreground ${col.on}`}>{on?.label}</span>
-        <span className={`text-sm text-muted-foreground ${col.how}`}>
-          {channelText(event.channel)}
-        </span>
-      </CollapsibleTrigger>
+      </div>
       <CollapsibleContent
         render={<dl className="mb-2 flex flex-col gap-1 rounded-md bg-muted px-3 py-2 text-xs" />}
       >
@@ -291,11 +313,6 @@ function EventRow({
           </div>
         ))}
       </CollapsibleContent>
-      {open && on?.to && (
-        <Link to={on.to} className="mb-2 w-fit text-xs underline underline-offset-4">
-          Open the {on.label.toLowerCase()} in settings
-        </Link>
-      )}
     </Collapsible>
   );
 }

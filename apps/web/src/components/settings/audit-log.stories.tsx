@@ -2,14 +2,17 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
-import { memberList } from "@/lib/tables";
+import { memberList, projectList } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
 import {
   administrator,
+  CASE_ID,
   directoryQuery,
   mockApi,
   page,
+  PROJECT_ID,
   people,
+  purchasing,
   withShell,
   withToaster,
 } from "@/testing/stories";
@@ -24,7 +27,9 @@ const event = (n: number, over: Partial<Event>): Event => ({
   subject_kind: "role_grant",
   subject_id: `0190a000-0000-7000-8000-00000000070${n}`,
   affected_actor_id: people.rowan.id,
-  detail: { role_id: "r", project_id: null },
+  detail: { role_id: "r", project_id: null, member_id: "0190a000-0000-7000-8000-0000000000d2" },
+  project_id: null,
+  subject_name: null,
   text: "Sentinel granted Approver in Purchasing to Rowan Reviewer.",
   occurred_at: new Date(Date.now() - n * 3_600_000).toISOString(),
   ...over,
@@ -41,6 +46,15 @@ const events = [
     affected_actor_id: null,
     channel: "web",
     text: "Sentinel signed in.",
+  }),
+  event(5, {
+    kind: "check.overridden",
+    subject_kind: "case",
+    subject_id: CASE_ID,
+    project_id: PROJECT_ID,
+    subject_name: "Case 12",
+    affected_actor_id: null,
+    text: "Sentinel went past a held check.",
   }),
   event(4, {
     kind: "job_failed",
@@ -80,7 +94,12 @@ const meta = {
   component: AuditLogPage,
   parameters: {
     layout: "fullscreen",
-    queries: [[memberList.queryKey, page([])], directoryQuery, [keys.session(), auditor()]],
+    queries: [
+      [memberList.queryKey, page([])],
+      [projectList.queryKey, page([purchasing()])],
+      directoryQuery,
+      [keys.session(), auditor()],
+    ],
   },
   beforeEach: () => {
     asked.length = 0;
@@ -135,6 +154,42 @@ export const Log: Story = {
     await expect(list.getByText("Sam Lee")).toBeVisible();
     await expect(list.getAllByText("OfRecord").length).toBeGreaterThan(0);
     await expect(asked[0]?.get("direction")).toBe("desc");
+  },
+};
+
+/**
+ * On what (final review SA-3): the subject by name where the kind alone does not say it, a link
+ * where it is shown, a case within its Project, a grant on its member's page; beside the row from
+ * 768 px and its last line on a phone, never inside the row's own button.
+ */
+export const OnWhat: Story = {
+  name: "On what",
+  play: async ({ canvas }) => {
+    const list = within(await canvas.findByRole("list", { name: "Audit events" }));
+    const ofCase = list.getByRole("link", { name: "Case 12" });
+    await expect(ofCase).toHaveAttribute("href", `/projects/purchasing/cases/${CASE_ID}`);
+    await expect(ofCase).toBeVisible();
+    await expect(ofCase.closest("[aria-expanded]")).toBeNull();
+    await expect(list.getAllByRole("link", { name: "Role grant" })[0]).toHaveAttribute(
+      "href",
+      "/settings/members/0190a000-0000-7000-8000-0000000000d2",
+    );
+  },
+};
+
+/** On a phone On what is each row's last line, still a link. */
+export const OnWhatOnAPhone: Story = {
+  name: "On what, phone",
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    const list = within(await canvas.findByRole("list", { name: "Audit events" }));
+    const ofCase = list.getByRole("link", { name: "Case 12" });
+    await expect(ofCase).toBeVisible();
+    const row = list.getByText("Sentinel went past a held check.").closest("[aria-expanded]");
+    await expect(ofCase.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      (row as HTMLElement).getBoundingClientRect().bottom - 1,
+    );
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
 

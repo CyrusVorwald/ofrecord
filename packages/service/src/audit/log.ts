@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { Channel } from "@ofrecord/schemas";
+import type { AuditSubjectKind } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import type { Scope } from "../scope.ts";
 import type { Tx } from "../session/index.ts";
@@ -192,7 +193,7 @@ export interface AuditEntry {
   kind: AuditKind;
   actorId: string | null;
   channel: Channel;
-  subjectKind?: string;
+  subjectKind?: AuditSubjectKind;
   subjectId?: string;
   /**
    * The person the act was done to (wave 7, SA-3; every kind with one but the self-service ones,

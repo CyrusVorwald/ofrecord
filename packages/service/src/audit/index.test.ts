@@ -2,6 +2,7 @@ import { MAX_EXPORTED_EVENTS } from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { exportLimits } from "../exports/limits.ts";
+import { audit } from "./log.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -16,7 +17,10 @@ type Event = {
   kind: string;
   actor_id: string | null;
   affected_actor_id: string | null;
+  subject_kind: string | null;
   subject_id: string | null;
+  project_id: string | null;
+  subject_name: string | null;
   text: string;
 };
 type Listed = { items: Event[]; next_cursor: string | null };
@@ -103,6 +107,43 @@ describe.skipIf(!hasDatabase())("the audit log", () => {
         cursor: (await list({ kind: "role.granted", direction: "desc", limit: 1 })).next_cursor,
       }),
     ).rejects.toThrow("That cursor is not valid.");
+  });
+
+  it("says what each event is about by name and its Project, a case by its label (SA-3)", async () => {
+    await h.installPurchaseRequest();
+    const started = await h.startPurchase<{ case: { id: string; number: number } }>({
+      amount: "120.00",
+    });
+    const at = h.clock.now().toISOString();
+    h.clock.advance(1_000);
+    await h.sql("system", (tx) =>
+      audit(
+        tx,
+        { organizationId: h.organization.organizationId, actorId: h.people.admin.id, now: h.clock.now() },
+        {
+          kind: "separation.bypassed",
+          actorId: h.people.admin.id,
+          channel: "web",
+          subjectKind: "case",
+          subjectId: started.case.id,
+          detail: { command: "decide" },
+        },
+      ),
+    );
+    const project = (await h.run<{ id: string }>("create-project", "admin", { name: "Audit four" })).id;
+    const listed = (await list({ from: at })).items;
+    const ofCase = listed.find((e) => e.kind === "separation.bypassed");
+    const made = listed.find((e) => e.kind === "project.created");
+    expect([ofCase?.subject_kind, ofCase?.project_id, ofCase?.subject_name]).toEqual([
+      "case",
+      h.organization.projectId,
+      `Case ${started.case.number}`,
+    ]);
+    expect([made?.subject_kind, made?.project_id, made?.subject_name]).toEqual([
+      "project",
+      project,
+      "Audit four",
+    ]);
   });
 
   it("records each reader's read with its filters, once a sitting, before anything is read", async () => {
