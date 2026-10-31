@@ -7,6 +7,7 @@ import {
   answerOutputProblems,
   descriptionProblems,
   type ModelDescription,
+  type ModelName,
   type ModelPort,
   PortError,
   refuseInput,
@@ -19,16 +20,21 @@ import {
  * or a body the endpoint sent.
  */
 export interface EndpointModelOptions {
-  /** `MODEL_DECISIONS_URL`: `GET` describes the model, `POST` answers. */
+  /** `MODEL_DECISIONS_URL`, where `POST` answers. */
   url: string;
   /** The secret `model-decisions-key`, sent as a bearer token. */
   key: string;
-  /** Where the reason goes when the describing `GET` fails. */
+  /**
+   * The model the profile pins for the endpoint (owner, 2026-10-30; quality api C-5): what
+   * `describe` answers from the start, with no call, and what every answer must name.
+   */
+  description: Omit<ModelDescription, "adapter">;
+  /** Where a mismatch between the endpoint's model and the pinned one is logged. */
   log?: (message: string) => void;
 }
 
-/** How long the describing `GET` at startup may take. */
-const DESCRIBE_TIMEOUT_MS = 10_000;
+/** How long a call with no limit of its own may take. */
+const CALL_TIMEOUT_MS = 10_000;
 
 const headers = (key: string) => ({
   Authorization: `Bearer ${key}`,
@@ -38,25 +44,10 @@ const headers = (key: string) => ({
 
 const failed = (what: string) => new PortError("provider_error", `The model endpoint ${what}.`);
 
-/** The endpoint's client: the describing `GET`'s limit, each answer's the port input's. */
-const endpoint = vendorClient({ who: "model endpoint", timeoutMs: DESCRIBE_TIMEOUT_MS });
+/** The endpoint's client; each answer takes the port input's limit. */
+const endpoint = vendorClient({ who: "model endpoint", timeoutMs: CALL_TIMEOUT_MS });
 
-/** The body's description from its declared fields alone. */
-async function describeModel(options: EndpointModelOptions): Promise<ModelDescription> {
-  const answered = await endpoint.ok(options.url, { headers: headers(options.key) });
-  try {
-    const d = answered.json() as unknown as ModelDescription;
-    const description: ModelDescription = {
-      adapter: "endpoint",
-      model: { name: d.model?.name, version: d.model?.version },
-      answerTypes: d.answerTypes,
-      reportsConfidence: d.reportsConfidence,
-      maxStateCharacters: d.maxStateCharacters,
-    };
-    if (!descriptionProblems(description).length) return description;
-  } catch {}
-  throw failed("answered a body that is not a ModelDescription");
-}
+const named = (m: ModelName) => `${m.name} version ${m.version}`;
 
 /** An answer from its declared fields alone, so nothing else the endpoint sends goes further. */
 function declared(a: Answer): Answer {
@@ -100,24 +91,27 @@ async function post(options: EndpointModelOptions, input: AnswerInput): Promise<
 }
 
 /**
- * Built at startup with one describing `GET`. When it fails, the reason is logged and the answer is
- * null: the process starts with typed decisions absent, and a restart brings them back.
+ * Built from the profile's pinned description, with no call at startup, so an endpoint that is down
+ * when the process starts fails only the calls made while it is down (owner, 2026-10-30; quality
+ * api C-5). Each answer must name the pinned model: one that names another is logged and refused,
+ * naming both, so a Check never runs against a model nobody recorded. A pinned description the
+ * port's own rules refuse, such as an answer type listed twice, refuses to build.
  */
-export async function endpointModel(options: EndpointModelOptions): Promise<ModelPort | null> {
-  let described: ModelDescription;
-  try {
-    described = await describeModel(options);
-  } catch (error) {
-    (options.log ?? console.error)(
-      `Typed decisions are unavailable until a restart. ${(error as Error).message}`,
-    );
-    return null;
-  }
+export function endpointModel(options: EndpointModelOptions): ModelPort {
+  const pinned: ModelDescription = { ...options.description, adapter: "endpoint" };
+  const problems = descriptionProblems(pinned);
+  if (problems.length)
+    throw new PortError("invalid_input", `The profile's endpoint model: ${problems.join(" ")}`);
   return {
-    describe: () => described,
+    describe: () => pinned,
     async answer(input) {
       refuseInput(answerInputProblems(input));
-      return post(options, input);
+      const output = await post(options, input);
+      const { name, version } = output.model;
+      if (name === pinned.model.name && version === pinned.model.version) return output;
+      const message = `The model endpoint answered as ${named(output.model)}, and the profile pins ${named(pinned.model)}.`;
+      (options.log ?? console.error)(message);
+      throw new PortError("provider_error", message);
     },
   };
 }

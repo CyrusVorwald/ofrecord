@@ -668,8 +668,11 @@ describe("text completion per shape (ADR 0009, section 2)", () => {
       /selects claude but does not list where it may call/,
     );
     expect((await parsed("saas", "claude", [textEntry])).adapters.model_text).toBe("claude");
-    for (const shape of ["state-local", "federal-civilian", "il5"])
+    for (const shape of ["state-local", "federal-civilian", "il5"]) {
       await expect(parsed(shape, "claude", [textEntry])).rejects.toThrow(/model_text/);
+      // Its endpoint lists nothing for text completion; the builder answers for it.
+      expect((await parsed(shape, "endpoint")).adapters.model_text).toBe("endpoint");
+    }
   });
 
   it("serves the committed replies in dev when no Anthropic key is configured, and builds claude when one is", async () => {
@@ -723,6 +726,15 @@ describe("typed decisions per shape (A)", () => {
       model: "claude-haiku-5-5",
       region: "us",
       credentials: "key",
+    },
+    /** An agency's endpoint, the model it serves pinned (owner, 2026-10-30; C-5). */
+    endpoint: {
+      adapter: "endpoint",
+      host: "models.example",
+      model: { name: "agency-classifier", version: "2.4.0" },
+      answer_types: ["yes_no", "choice"],
+      reports_confidence: false,
+      max_state_characters: 20000,
     },
   };
   /**
@@ -785,6 +797,11 @@ describe("typed decisions per shape (A)", () => {
     for (const shape of customerShapes)
       expect((await parse(shape, "endpoint")).adapters.model_decisions).toBe("endpoint");
     expect((await parse("dev", "endpoint")).adapters.model_decisions).toBe("endpoint");
+    // The endpoint is listed with the model it serves, as jev and claude are (C-5).
+    const unlisted = listing(await file("state-local", "state-local", "endpoint"));
+    expect(() => parseProfileFile(unlisted, "state-local.json")).toThrow(
+      "Profile state-local selects endpoint but does not list where it may call.",
+    );
   });
 
   it("refuses jev and claude outside dev and SaaS", async () => {
@@ -825,7 +842,7 @@ describe("typed decisions per shape (A)", () => {
   });
 
   it("refuses jev or claude when the adapter's host or model is not on the profile's list, before it reads a secret", async () => {
-    for (const [model, entry] of Object.entries(entries)) {
+    for (const [model, entry] of Object.entries({ jev: entries.jev, claude: entries.claude })) {
       const spec = await file("saas", "saas", model);
       const { adapter, host, model: pinned, region } = entry;
       for (const listed of [
@@ -1081,23 +1098,36 @@ describe("typed decisions per shape (A)", () => {
       await expect(at(url)).rejects.toThrow(/model-decisions-key/);
   });
 
-  it("accepts plain HTTP in dev, and starts without typed decisions when the endpoint does not describe its model", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    onTestFinished(() => logged.mockRestore());
-    const dataDir = await tempDir("ofrecord-profile-");
-    const dir = await tempDir("ofrecord-profiles-");
-    await writeFile(join(dir, "dev.json"), JSON.stringify(await file("dev", "dev", "endpoint")));
-    const profile = await loadProfile({
-      name: "dev",
-      env: {
-        OFRECORD_DATA_DIR: dataDir,
+  it("builds the endpoint from the description its listing pins, with no call at startup, at plain HTTP in dev only (C-5)", async () => {
+    const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+    onTestFinished(() => void vi.restoreAllMocks());
+    const local = { ...entries.endpoint, host: "127.0.0.1" };
+    const profile = await loadDev(
+      "endpoint",
+      {
         MODEL_DECISIONS_URL: "http://127.0.0.1:1/decide",
         OFRECORD_SECRET_MODEL_DECISIONS_KEY: "k",
       },
-      profilesDir: dir,
+      local,
+    );
+    expect(fetched).not.toHaveBeenCalled();
+    expect(profile.ports.model?.describe()).toEqual({
+      adapter: "endpoint",
+      model: local.model,
+      answerTypes: local.answer_types,
+      reportsConfidence: false,
+      maxStateCharacters: 20000,
     });
-    expect(profile.ports.model).toBeUndefined();
-    expect(String(logged.mock.calls[0]?.[0])).toMatch(/unavailable until a restart/);
+    // Down, the endpoint fails the call that needs it, and nothing else.
+    const asked = profile.ports.model?.answer({
+      state: [{ id: "s1", source: "document_text", label: "Quote", text: "Acme.", cut: false }],
+      questions: [{ id: "signed", question: "Is the quote signed?", type: "yes_no" }],
+      timeoutMs: 2000,
+    });
+    await expect(asked?.catch((e) => isPortError(e, "provider_error"))).resolves.toBe(true);
+    await expect(
+      loadDev("endpoint", { MODEL_DECISIONS_URL: "http://other.example/decide" }, local),
+    ).rejects.toThrow("Profile dev does not list endpoint at other.example for model_decisions.");
   });
 
   it("refuses a time limit or a sample rate out of range", async () => {
@@ -1344,7 +1374,13 @@ describe("typed decisions per shape (A)", () => {
       adapters: { ...boundary.adapters, transcription: "endpoint" },
       allowed_services: {
         ...boundary.allowed_services,
-        transcription: [{ adapter: "endpoint", host: "speech.agency.gov" }],
+        transcription: [
+          {
+            adapter: "endpoint",
+            host: "speech.agency.gov",
+            model: { name: "agency-asr", version: "3.1" },
+          },
+        ],
       },
     };
     await expect(load("federal-civilian", endpoint)).rejects.toThrow("needs SPEECH_ENDPOINT_URL");

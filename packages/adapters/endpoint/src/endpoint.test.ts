@@ -1,6 +1,6 @@
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type AnswerInput, isPortError } from "@ofrecord/ports";
+import { type AnswerInput, descriptionProblems, isPortError } from "@ofrecord/ports";
 import { modelDecisionsContract, scriptedModel } from "@ofrecord/ports/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { endpointModel } from "./index.ts";
@@ -42,7 +42,13 @@ const answers: Record<string, Reply> = {
     return [200, JSON.stringify({ ...out, answers, debug: "Acme" })];
   },
   "/stall": () => new Promise(() => {}),
+  "/other-model": async (body) => {
+    const out = await fake.answer(body);
+    return [200, JSON.stringify({ ...out, model: { ...out.model, version: "9.9.9" } })];
+  },
 };
+/** While set, `/down` answers 503, as an endpoint that is out. */
+let down = false;
 
 const server = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
@@ -50,11 +56,7 @@ const server = createServer(async (req, res) => {
   const body = Buffer.concat(chunks).toString("utf8");
   const path = req.url ?? "/";
   requests.push({ method: req.method ?? "", path, headers: req.headers, body });
-  if (req.method === "GET") {
-    if (path === "/no-describe") return void res.writeHead(503).end();
-    const described = path === "/bad-describe" ? { answerTypes: ["essay"] } : fake.describe();
-    return void res.writeHead(200).end(JSON.stringify({ ...described, adapter: "x", admin: true }));
-  }
+  if (path === "/down" && down) return void res.writeHead(503).end();
   const [status, text] = await (answers[path] ?? scripted)(JSON.parse(body));
   res.writeHead(status).end(text);
 });
@@ -72,17 +74,15 @@ beforeEach(() => {
   requests.length = 0;
 });
 
-const build = async (path = "/") => {
-  const model = await endpointModel({ url: `${base}${path}`, key: KEY });
-  if (!model) throw new Error("The endpoint did not build.");
-  return model as Required<typeof model>;
-};
+/** The fake's own description, as a profile pins it. */
+const { adapter: _, ...pinned } = fake.describe();
+const build = (path = "/", log?: (m: string) => void) =>
+  endpointModel({ url: `${base}${path}`, key: KEY, description: pinned, ...(log && { log }) });
 const posts = () => requests.filter((r) => r.method === "POST");
 
 modelDecisionsContract("endpoint", async () => {
-  const model = await build();
-  const stalled = await build("/stall");
-  requests.length = 0;
+  const model = build();
+  const stalled = build("/stall");
   return {
     model,
     stalled,
@@ -98,21 +98,28 @@ const input: AnswerInput = {
 };
 
 describe("endpoint model", () => {
-  it("describes the model from one GET at startup, as the endpoint adapter", async () => {
-    const model = await build();
-    for (let i = 0; i < 3; i++) await model.answer(input);
-    expect(requests.filter((r) => r.method === "GET")).toHaveLength(1);
-    expect(model.describe()).toEqual({ ...fake.describe(), adapter: "endpoint" });
+  it("describes the pinned model with no call, as the endpoint adapter", () => {
+    expect(build().describe()).toEqual({ ...fake.describe(), adapter: "endpoint" });
+    expect(requests).toEqual([]);
+  });
+
+  it("refuses to build from a pinned description the port's own rules refuse", () => {
+    const description = { ...pinned, answerTypes: ["yes_no" as const, "yes_no" as const] };
+    const problems = descriptionProblems({ ...description, adapter: "endpoint" });
+    expect(problems.length).toBeGreaterThan(0);
+    expect(() => endpointModel({ url: base, key: KEY, description })).toThrow(
+      `The profile's endpoint model: ${problems.join(" ")}`,
+    );
   });
 
   it("keeps only the fields the port declares", async () => {
-    const out = await (await build("/extra")).answer(input);
+    const out = await build("/extra").answer(input);
     expect(out).toEqual({ ...(await fake.answer(input)), latencyMs: out.latencyMs });
     expect(JSON.stringify(out)).not.toContain("Acme");
   });
 
   it("posts the input as it is, with the key as a bearer token and a request id of its own", async () => {
-    const model = await build();
+    const model = build();
     await model.answer(input);
     await model.answer(input);
     const [first, second] = posts();
@@ -124,7 +131,7 @@ describe("endpoint model", () => {
   });
 
   it("measures the latency itself", async () => {
-    const out = await (await build("/slow-clock")).answer(input);
+    const out = await build("/slow-clock").answer(input);
     expect(out.latencyMs).toBeLessThan(99_999);
   });
 
@@ -137,7 +144,7 @@ describe("endpoint model", () => {
   ])(
     "refuses %s, saying it %s, as %s, echoing neither the key nor the body nor the state",
     async (path, what, code) => {
-      const model = await build(path);
+      const model = build(path);
       const choice = {
         id: "kind",
         question: "Which?",
@@ -155,15 +162,26 @@ describe("endpoint model", () => {
     },
   );
 
-  it("starts with typed decisions absent when the describing GET fails, and says why", async () => {
+  it("builds while the endpoint is down, refuses each call then, and answers once it is back (C-5)", async () => {
+    down = true;
+    const model = build("/down");
+    expect(requests).toEqual([]);
+    const error = await model.answer(input).catch((e) => e);
+    expect(isPortError(error, "provider_error"), String(error)).toBe(true);
+    expect(error.message).toBe("The model endpoint answered 503.");
+    down = false;
+    expect((await model.answer(input)).answers).toHaveLength(1);
+  });
+
+  it("refuses an answer from a model the profile does not pin, naming both, and logs it (C-5)", async () => {
     const logged: string[] = [];
-    for (const url of [`${base}/no-describe`, `${base}/bad-describe`, "http://127.0.0.1:1/"])
-      expect(await endpointModel({ url, key: KEY, log: (m) => logged.push(m) })).toBeNull();
-    expect(logged).toEqual([
-      "Typed decisions are unavailable until a restart. The model endpoint answered 503.",
-      "Typed decisions are unavailable until a restart. The model endpoint answered a body that is not a ModelDescription.",
-      "Typed decisions are unavailable until a restart. The model endpoint could not be reached.",
-    ]);
-    expect(logged.join()).not.toContain(KEY);
+    const error = await build("/other-model", (m) => logged.push(m))
+      .answer(input)
+      .catch((e) => e);
+    const { name, version } = pinned.model;
+    const message = `The model endpoint answered as ${name} version 9.9.9, and the profile pins ${name} version ${version}.`;
+    expect(isPortError(error, "provider_error"), String(error)).toBe(true);
+    expect(error.message).toBe(message);
+    expect(logged).toEqual([message]);
   });
 });
