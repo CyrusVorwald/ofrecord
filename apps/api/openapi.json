@@ -91987,6 +91987,7 @@
                       "properties": {
                         "expected": {
                           "additionalProperties": {},
+                          "maxProperties": 1000,
                           "type": "object"
                         },
                         "record_id": {
@@ -91995,6 +91996,7 @@
                         },
                         "values": {
                           "additionalProperties": {},
+                          "maxProperties": 1000,
                           "type": "object"
                         }
                       },
