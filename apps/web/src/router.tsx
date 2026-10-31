@@ -45,8 +45,13 @@ export function getRouter() {
   // layer takes its entry's place and one asked for as a layer closes waits for its step back.
   if (typeof window !== "undefined") {
     installLayerHistory();
-    if (!installedFirst())
-      throw new Error("The layers' history must wrap the browser's before the router.");
+    // Something wrapped pushState first (an extension, a script): the layers still work, Back in a
+    // stack may cost an extra press. Said loudly in development and tests, logged in production.
+    if (!installedFirst()) {
+      const said = "The layers' history must wrap the browser's before the router.";
+      if (import.meta.env.PROD) console.error(said);
+      else throw new Error(said);
+    }
   }
   const router = createTanStackRouter({
     routeTree,

@@ -452,10 +452,7 @@
         "!apps/api/src/demo-apps.ts",
         "!apps/api/src/evaluation.ts",
         "!packages/schemas/src/api-changes.ts",
-        "!packages/service/src/assistant/turn.ts",
-        "!packages/service/src/assistant/brief.ts",
-        "!packages/service/src/assistant/reads.ts",
-        "!packages/service/src/assistant/page-edits.ts",
+        "!packages/service/src/assistant/model-text.ts",
         "!packages/service/src/audit-package/csv.ts",
         "!packages/service/src/jobs/worker.ts"
       ],

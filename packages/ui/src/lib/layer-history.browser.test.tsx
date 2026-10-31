@@ -10,8 +10,12 @@ import {
   stepPageBack,
 } from "./layer-history.ts";
 
-/** A navigation as the router writes one: its own state, never a layer's mark. */
-const navigate = (to: string) => window.history.pushState({ page: to }, "", to);
+/** A navigation as the router writes one: its own state and index, never a layer's mark. */
+let index = 0;
+const navigate = (to: string) => {
+  index += 1;
+  window.history.pushState({ page: to, __TSR_index: index }, "", to);
+};
 
 /** Where the tab is: its path and query. */
 const at = () => `${window.location.pathname}${window.location.search}`;
@@ -151,16 +155,24 @@ describe("a layer's history entry", () => {
     const page = at();
     const heard: string[] = [];
     const stop = onLayerPop((event) => heard.push(event));
+    const path = page.split("?")[0];
     enterLayer("popover");
     enterLayer("question");
+    const before = window.history.length;
     navigate("?page=4");
     expect(heard).toEqual(["navigate"]);
     stop();
-    // Both layers close as their components hear it; their entries stay beneath, to be skipped.
+    // Both layers close as their components hear it; the place is pushed from the page's own
+    // entry, so neither layer's entry is left in the tab.
     leaveLayer("question");
     leaveLayer("popover");
+    await expect.poll(() => at()).toBe(`${path}?page=4`);
+    expect(window.history.length).toBe(before - 1);
     window.history.back();
     await expect.poll(() => [currentLayer(), at()]).toEqual([undefined, page]);
+    // And Forward returns to the place in one press.
+    window.history.forward();
+    await expect.poll(() => at()).toBe(`${path}?page=4`);
   });
 
   it("takes the mark off an entry no open layer holds, as Forward onto a closed layer's lands", async () => {
@@ -170,10 +182,24 @@ describe("a layer's history entry", () => {
     window.history.back();
     await back;
     leaveLayer("a");
-    const forward = landing();
     window.history.forward();
-    await forward;
-    expect([currentLayer(), at()]).toEqual([undefined, page]);
+    await expect.poll(() => [currentLayer(), at()]).toEqual([undefined, page]);
+  });
+
+  it("passes every layer's entry a reload left, so one Back returns to the page before them", async () => {
+    const page = at();
+    // Entries as a tab reloaded with three stacked layers holds them: none of them open now.
+    for (const [id, depth] of [
+      ["one", 1],
+      ["two", 2],
+      ["three", 3],
+    ] as const)
+      window.history.pushState(
+        { ...window.history.state, ofrecordLayer: id, ofrecordDepth: depth },
+        "",
+      );
+    window.history.back();
+    await expect.poll(() => [currentLayer(), at()]).toEqual([undefined, page]);
   });
 
   it("steps back a page's own entry as a form whose state is the address closes, settled once landed", async () => {

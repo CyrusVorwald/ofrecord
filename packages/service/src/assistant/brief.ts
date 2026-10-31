@@ -4,6 +4,7 @@ import type { ToolCall, ToolResult, ToolSpec } from "@ofrecord/ports";
 import type { PageKind, ReferenceAttrs } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { rows, withSession } from "../session/index.ts";
+import { proposeToolText } from "./model-text.ts";
 import { call, requirementRowsOf, type TurnRun } from "./reads.ts";
 import { asCited, type Json, list, type Source, str } from "./sources.ts";
 import type { Task } from "./turn.ts";
@@ -49,15 +50,14 @@ const PROPOSE = "propose-follow-up";
 /** The task's one tool: a follow-up, as plain fields the task turns into a registry call. */
 const proposeTool: ToolSpec = {
   name: PROPOSE,
-  description:
-    "Proposes one follow-up as a Draft the person sends or discards: ask for a document on a requirement, set a fact, return a requirement with asks, add a discretionary requirement, or mention someone in a comment. Nothing happens until the person sends it.",
+  description: proposeToolText.description,
   inputSchema: {
     type: "object",
     properties: {
       kind: { type: "string", enum: [...followUpKinds] },
       requirement: {
         type: "string",
-        description: "The requirement it is on: its result id, its id, or its name.",
+        description: proposeToolText.requirement,
       },
       document: { type: "string", description: "ask_document: the document type to ask for." },
       attribute: { type: "string", description: "set_fact: the attribute's slug." },

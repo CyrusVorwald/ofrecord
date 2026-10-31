@@ -158,6 +158,12 @@ describe("a combobox sheet on a phone (records-lists RL-17, review S7)", () => {
     trigger.click();
     await sheet();
     expect(inTap).toBeInstanceOf(HTMLInputElement);
+    // Every input it focuses on a phone is at least 16 px, so iOS never zooms the page for it.
+    const sizes = [
+      inTap as unknown as HTMLInputElement,
+      ...document.querySelectorAll("[data-slot=combobox-content] input"),
+    ].map((input) => Number.parseFloat(getComputedStyle(input as Element).fontSize));
+    for (const size of sizes) expect(size).toBeGreaterThanOrEqual(16);
     await expect
       .poll(() => document.activeElement?.closest("[data-slot=combobox-content]"))
       .toBeTruthy();

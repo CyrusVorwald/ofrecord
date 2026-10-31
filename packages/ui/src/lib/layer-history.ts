@@ -25,6 +25,8 @@
 
 /** The mark on an entry a layer pushed; its value is the layer's id. */
 const LAYER_MARK = "ofrecordLayer";
+/** How many layers' entries an entry sits above its page's: 1 for the first layer's, and on. */
+const DEPTH = "ofrecordDepth";
 
 type Push = (data: unknown, unused: string, url?: string | URL | null) => void;
 
@@ -64,13 +66,35 @@ const markOf = (state: unknown): string | undefined =>
 export const currentLayer = () =>
   typeof window === "undefined" ? undefined : markOf(window.history.state);
 
+const depthOf = (state: unknown): number =>
+  state && typeof state === "object"
+    ? (((state as Record<string, unknown>)[DEPTH] as number | undefined) ?? 0)
+    : 0;
+
+/**
+ * Where an entry sits in the tab, to tell a Back from a Forward: the router's index of its page
+ * (`__TSR_index`, which a layer's entry shares with its page), then its layer's depth above it.
+ */
+const positionOf = (state: unknown): [number, number] => [
+  state && typeof state === "object"
+    ? (((state as Record<string, unknown>).__TSR_index as number | undefined) ?? 0)
+    : 0,
+  depthOf(state),
+];
+/** The current entry's position, as last read: where a Back or a Forward came from. */
+let lastPosition: [number, number] = [0, 0];
+const noteWhere = () => {
+  lastPosition = positionOf(window.history.state);
+};
+
 const unmarked = (state: unknown) => {
   if (!state || typeof state !== "object") return state;
   const { [LAYER_MARK]: _, ...rest } = state as Record<string, unknown>;
   return rest;
 };
 
-const stepBack = () => {
+/** Steps back `by` entries in one move, counted until it lands. */
+const stepBack = (by = 1) => {
   stepping += 1;
   clearTimeout(stepTimer);
   // A step that lands nowhere (the tab's first entry) must not hold what waits forever.
@@ -79,7 +103,23 @@ const stepBack = () => {
     stepping = 0;
     settle();
   }, STEP_LIMIT_MS);
-  window.history.back();
+  if (by === 1) window.history.back();
+  else window.history.go(-by);
+};
+
+/**
+ * Steps forward past an entry no open layer holds, as a Forward reached it; where there is nothing
+ * further (the last entry), its mark comes off instead, so it is the page's again: the one Back
+ * that then returns to the same page is all that remains, and only after a Forward.
+ */
+const stepForward = (mark: string) => {
+  window.history.forward();
+  setTimeout(() => {
+    if (markOf(window.history.state) === mark) {
+      nativeReplace(unmarked(window.history.state), "");
+      noteWhere();
+    }
+  }, 300);
 };
 
 /** Runs what waited for the steps back; whether a navigation was among it. */
@@ -94,26 +134,37 @@ const settle = () => {
   return navigated;
 };
 
+/** Whether the entry `state` lies past where the tab was: a Forward, not a Back. */
+const wentForward = (state: unknown) => {
+  const [index, depth] = positionOf(state);
+  const [was, wasDepth] = lastPosition;
+  lastPosition = [index, depth];
+  return index > was || (index === was && depth > wasDepth);
+};
+
+/** Writes the address a replace made while a layer was open onto the entry a Back reached. */
+const carryBase = (state: unknown, mark: string | undefined) => {
+  if (base === null) return;
+  const at = base;
+  if (!mark) base = null;
+  if (window.location.href !== new URL(at, window.location.href).href) nativeReplace(state, "", at);
+};
+
 const onPop = (event: PopStateEvent) => {
   if (stepping > 0) stepping -= 1;
   const mark = markOf(event.state);
-  if (mark && closed.has(mark)) {
-    // A layer that closed beneath another: step over its entry, and let nothing read it.
+  const forward = wentForward(event.state);
+  if (mark && (closed.has(mark) || !open.includes(mark))) {
+    // An entry no open layer holds: one closed beneath another, one left by a reload or by Back
+    // and then reached by Forward. It is passed in the way the person was going, and nothing
+    // reads it, so one Back or one Forward is one move between pages.
     closed.delete(mark);
     event.stopImmediatePropagation();
-    stepBack();
+    if (forward) stepForward(mark);
+    else stepBack();
     return;
   }
-  if (mark && !open.includes(mark)) {
-    // An entry no open layer holds (a reload, a Forward onto a closed layer's): the page's again.
-    nativeReplace(unmarked(event.state), "");
-  }
-  if (base !== null) {
-    const at = base;
-    if (!mark) base = null;
-    if (window.location.href !== new URL(at, window.location.href).href)
-      nativeReplace(event.state, "", at);
-  }
+  carryBase(event.state, mark);
   if (stepping === 0 && settle()) {
     // The navigation that waited is the router's, which already shows where it went: the step
     // back it waited for is not a Back the router should follow.
@@ -123,13 +174,12 @@ const onPop = (event: PopStateEvent) => {
 };
 
 /**
- * A navigation from inside layers: each open layer closes, and the entries of those beneath the
- * top one, still in the tab's history, are stepped over when a Back reaches them.
+ * A navigation from inside layers: each open layer closes; their entries are gone, the top one's
+ * taken by the navigation and those beneath it stepped back over before it is pushed.
  */
 const navigatedFromLayers = () => {
-  const were = open;
   open = [];
-  for (const id of were) closed.add(id);
+  closed.clear();
   for (const listener of [...listeners]) listener("navigate");
 };
 
@@ -150,31 +200,52 @@ export function installLayerHistory() {
   const replace = history.replaceState;
   nativePush = History.prototype.pushState.bind(history);
   nativeReplace = History.prototype.replaceState.bind(history);
-  // A tab reloaded with a layer open starts on its entry, which no layer holds now.
+  // A tab reloaded with a layer open starts on its entry, which no layer holds now; those of the
+  // layers under it are passed by the first Back (`onPop`).
   if (markOf(history.state)) nativeReplace(unmarked(history.state), "");
+  noteWhere();
   history.pushState = (data, unused, url) => {
-    if (markOf(data)) return push.call(history, data, unused, url);
+    if (markOf(data)) {
+      push.call(history, data, unused, url);
+      noteWhere();
+      return;
+    }
     base = null;
-    if (stepping > 0) {
-      // Once landed, it takes the place of the entry it lands on if that is a layer's still open.
-      const go = () => (currentLayer() ? nativeReplace : nativePush)(data, unused, url);
+    const depth = depthOf(history.state);
+    if (stepping > 0 || depth > 1) {
+      // Under a step back still on its way, or from a stack of layers: once the steps land on the
+      // page's own entry the navigation is pushed from it, so no layer's entry is left in the tab
+      // to cost a Back or a Forward (review I2).
+      if (depth > 1 && stepping === 0) stepBack(depth);
+      const go = () => {
+        (currentLayer() ? nativeReplace : nativePush)(data, unused, url);
+        noteWhere();
+      };
       waiting.push({ run: go, navigation: true });
       if (open.length) navigatedFromLayers();
       return;
     }
     if (currentLayer()) {
       replace.call(history, data, unused, url);
+      noteWhere();
       navigatedFromLayers();
       return;
     }
-    return push.call(history, data, unused, url);
+    push.call(history, data, unused, url);
+    noteWhere();
   };
   history.replaceState = (data, unused, url) => {
     const mark = currentLayer();
     if (!mark || markOf(data)) return replace.call(history, data, unused, url);
     // The page's own entry gets the address once the layer's entry is popped.
     base = url == null ? window.location.href : String(url);
-    return replace.call(history, { ...(data as object), [LAYER_MARK]: mark }, unused, url);
+    const depth = depthOf(history.state);
+    return replace.call(
+      history,
+      { ...(data as object), [LAYER_MARK]: mark, [DEPTH]: depth },
+      unused,
+      url,
+    );
   };
   window.addEventListener("popstate", onPop, { capture: true });
 }
@@ -187,7 +258,10 @@ export function enterLayer(id: string) {
   installLayerHistory();
   closed.delete(id);
   open = [...open.filter((o) => o !== id), id];
-  const push = () => window.history.pushState({ ...window.history.state, [LAYER_MARK]: id }, "");
+  const push = () => {
+    const state = window.history.state;
+    window.history.pushState({ ...state, [LAYER_MARK]: id, [DEPTH]: depthOf(state) + 1 }, "");
+  };
   if (stepping > 0) waiting.push({ run: push, layer: id });
   else push();
 }
@@ -198,12 +272,15 @@ export function enterLayer(id: string) {
  * still open; nothing once a navigation took its place.
  */
 export function leaveLayer(id: string) {
+  const was = open.includes(id);
   open = open.filter((o) => o !== id);
   const queued = waiting.findIndex((item) => item.layer === id);
   if (queued >= 0) {
     waiting.splice(queued, 1);
     return;
   }
+  // Closed already by a navigation, which took its entry with it: nothing to step.
+  if (!was) return;
   if (currentLayer() === id) stepBack();
   else if (layerBeneath(id)) closed.add(id);
 }

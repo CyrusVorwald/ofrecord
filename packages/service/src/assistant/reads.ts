@@ -8,6 +8,7 @@ import { meetingsWithAiOff } from "../meetings/operations.ts";
 import type { CallerContext, RegistryCall, ServiceDeps } from "../registry/definition.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
+import { leadHowTo, leadsFound } from "./model-text.ts";
 import {
   authorOf,
   type CaseRef,
@@ -491,7 +492,7 @@ function leadSource(lead: Json, n: number): CompletionSource {
     title: `${app}: ${String(lead.title)}`,
     text: [
       lead.excerpt ? String(lead.excerpt) : "Only its title can be read.",
-      `Written ${String(lead.occurred_at)}. To attach it: provider ${String(lead.provider)}, ref ${String(lead.ref)}.`,
+      leadHowTo(lead),
     ].join("\n"),
     outside: { author: String(author.name ?? "someone outside") },
   };
@@ -532,9 +533,7 @@ export async function searchConnected(
   return {
     summary: [
       coverage,
-      leads.length
-        ? `Leads, not evidence, each a result written in another app: ${leads.map((l) => l.id).join(", ")}. Attach one with attach-lead only if the person wants it on the case.`
-        : "No leads in connected apps.",
+      leads.length ? leadsFound(leads.map((l) => l.id)) : "No leads in connected apps.",
       sources.length
         ? `Found in OfRecord, each a source you may cite: ${sources.map((x) => x.key).join(", ")}.`
         : "Nothing found in OfRecord.",

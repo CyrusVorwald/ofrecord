@@ -113,16 +113,24 @@ export function useActActions(
  * The act a route command's layer holds: the address's while it names one of `acts`, else the one
  * it last named, so its form stays mounted, closed, and Escape or Back keep what was typed, as a
  * `FormDialog` keeps it (docs/client-architecture.md, Layers, not reveals). Another act starts a
- * new form; `next`, after Cancel or an applied command, starts the next one empty. `key` names the
- * form's round.
+ * new form, as does another case; `next`, after Cancel or an applied command, starts the next one
+ * empty. `key` names the form's round and its case, so no form typed on one case opens on another.
  */
-export function useHeldAct<A extends Act>(act: Act | undefined, acts: readonly A[]) {
-  const [held, setHeld] = useState<{ act: A; round: number } | null>(null);
+export function useHeldAct<A extends Act>(
+  act: Act | undefined,
+  acts: readonly A[],
+  /** The case the form is about: another case (j, the palette) starts a new form (review M1). */
+  subject: string,
+) {
+  const [held, setHeld] = useState<{ act: A; round: number; subject: string } | null>(null);
   const asked = acts.includes(act as A) ? (act as A) : undefined;
-  if (asked && held?.act !== asked) setHeld({ act: asked, round: (held?.round ?? 0) + 1 });
+  if (held && held.subject !== subject)
+    setHeld(asked ? { act: asked, round: held.round + 1, subject } : null);
+  else if (asked && held?.act !== asked)
+    setHeld({ act: asked, round: (held?.round ?? 0) + 1, subject });
   return {
     held: held?.act,
-    key: held ? `${held.act}-${held.round}` : "",
+    key: held ? `${held.subject}-${held.act}-${held.round}` : "",
     open: asked !== undefined && asked === held?.act,
     next: () => setHeld((was) => was && { ...was, round: was.round + 1 }),
   };
