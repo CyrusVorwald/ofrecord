@@ -350,6 +350,22 @@ const ownerKey = (owner: { record_id: string } | { case_id: string }) =>
     : (["case_id", owner.case_id] as const);
 
 /** Applies rules 1, 5, and 6; returns the slugs changed, each one's literal before, and the new row ids. */
+/**
+ * The uniqueness of each Attribute a write is about to write values of, read as it stands and
+ * locked `FOR KEY SHARE` until the write commits. `update-attribute` takes the Attribute `FOR
+ * UPDATE`, so a change of its uniqueness waits for the write, and the flag sent with each value is
+ * the one the table's statement check holds it to (migration 0149; eow-b review N1). In id order,
+ * as every lock of several rows is taken.
+ */
+export async function lockedUniqueness(tx: Tx, ids: readonly string[]) {
+  if (!ids.length) return new Map<string, boolean>();
+  const found = await rows<{ id: string; is_unique: boolean }>(
+    tx,
+    sql`SELECT id, is_unique FROM attributes WHERE id = ANY(${uuidArray([...new Set(ids)])}) ORDER BY id FOR KEY SHARE`,
+  );
+  return new Map(found.map((r) => [r.id, r.is_unique]));
+}
+
 export async function setValues(
   tx: Tx,
   scope: ValueScope,
@@ -374,6 +390,11 @@ export async function setValues(
   /** Each changed Attribute and the rows of its new values. */
   const writes: [AttributeDef, SQL[]][] = [];
   const historyId = opts.historyId ?? null;
+  const uniqueness = await lockedUniqueness(
+    tx,
+    named.map(([a]) => a.id),
+  );
+  const unique = (a: AttributeDef) => uniqueness.get(a.id) ?? a.is_unique;
   for (const [a, elements] of named) {
     const after = a.is_multi_value ? elements : (elements[0] ?? null);
     if (canonical(current[a.slug]) === canonical(after)) continue;
@@ -382,7 +403,7 @@ export async function setValues(
     const rows = elements.map((element, ordinal) => {
       const id = valueIds.length === 0 && opts.firstValueId ? opts.firstValueId : uuidv7();
       valueIds.push(id);
-      return sql`(${id}, ${scope.organizationId}, ${scope.projectId}, ${a.id}, ${ownerId}, ${jsonb(element)}, ${ordinal}, ${scope.now}, ${scope.channel}, ${historyId}, ${a.is_unique}, ${scope.actorId})`;
+      return sql`(${id}, ${scope.organizationId}, ${scope.projectId}, ${a.id}, ${ownerId}, ${jsonb(element)}, ${ordinal}, ${scope.now}, ${scope.channel}, ${historyId}, ${unique(a)}, ${scope.actorId})`;
     });
     writes.push([a, rows]);
   }
@@ -404,7 +425,7 @@ export async function setValues(
       sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, ${ownerColumn}, value, ordinal, active_from, channel, history_id, enforced_unique, created_by_actor_id)
           VALUES ${sql.join(rows, sql`, `)}`,
     );
-  const alone = ([a]: [AttributeDef, SQL[]]) => a.is_unique && "record_id" in owner;
+  const alone = ([a]: [AttributeDef, SQL[]]) => unique(a) && "record_id" in owner;
   const batch = writes.filter((w) => !alone(w)).flatMap(([, rows]) => rows);
   if (batch.length) await insert(batch);
   for (const [a, rows] of writes.filter((w) => alone(w) && w[1].length)) {

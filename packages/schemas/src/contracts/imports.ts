@@ -232,8 +232,8 @@ export const ImportJob = z
      * how many records, as `create-record` answers `defaults_left_out` (R3-N5); empty for a draft.
      */
     /**
-     * Why a draft is too large to apply, how many values it writes against `IMPORT_MAX_CELLS`
-     * and how to split it, as `apply-import` refuses it; null when it is not, and once applied
+     * Why a draft is too large to apply: what it counts against `IMPORT_MAX_CELLS` (a value it adds
+     * once, a value it replaces twice) and the rows of a part a split keeps under it, as `apply-import` refuses it; null when it is not, and once applied
      * (records-lists R4-N2).
      */
     too_large: since(z.string().nullable(), "2026-10-21"),
@@ -341,7 +341,7 @@ export const applyImport = contract({
   confirmation: "Import the rows as the plan says.",
   errors: ["project-archived", "import-done", "import-empty", "import-too-large"],
   description:
-    "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One writing more than `IMPORT_MAX_CELLS` (300,000 values, under a minute in one transaction) is refused `import-too-large`, saying how to split it. The answer names each default its new records left out (`defaults_left_out`). It may be undone as one batch for a day.",
+    "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One counting more than `IMPORT_MAX_CELLS` (300,000, a value it adds counting once and a value it replaces twice, under a minute in one transaction) is refused `import-too-large`, saying how many rows each part may hold. The answer names each default its new records left out (`defaults_left_out`). It may be undone as one batch for a day.",
 });
 
 export const undoImport = contract({

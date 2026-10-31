@@ -15,16 +15,21 @@ const half = workers && { maxWorkers: Math.max(1, Math.floor(workers / 2)) };
 
 /**
  * Stories as tests in Chromium with axe, one project of them: those tagged `pdf` (the files that
- * open PDFs in the viewer, many times over), or every other.
+ * open PDFs in the viewer, many times over), every other, or those tagged `motion`. All but the
+ * last run under reduced motion, as the e2e tests do (playwright.config.ts): a layer is drawn at
+ * once, so a story reads it settled, not fading in under load. Those tagged `motion`, the dialog,
+ * sheet, popover, menu, toast and palette, run again at full motion, which only a reader without
+ * reduced motion sees: focus or a measure taken before an enter animation ends, an end event that
+ * never fires, a layer left half shown.
  */
-const stories = (name: string, pdf: boolean, test: Record<string, unknown> = {}) => ({
+const stories = (
+  name: string,
+  tags: { include?: string[]; exclude?: string[] },
+  test: Record<string, unknown> = {},
+  motion = false,
+) => ({
   extends: "./.storybook/vite.config.ts",
-  plugins: [
-    storybookTest({
-      configDir: ".storybook",
-      tags: pdf ? { include: ["pdf"] } : { exclude: ["pdf"] },
-    }),
-  ],
+  plugins: [storybookTest({ configDir: ".storybook", tags })],
   test: {
     name,
     ...half,
@@ -34,7 +39,7 @@ const stories = (name: string, pdf: boolean, test: Record<string, unknown> = {})
     browser: {
       enabled: true,
       headless: true,
-      provider: playwright(),
+      provider: playwright(motion ? {} : { contextOptions: { reducedMotion: "reduce" } }),
       instances: [{ browser: "chromium" as const }],
     },
   },
@@ -42,9 +47,10 @@ const stories = (name: string, pdf: boolean, test: Record<string, unknown> = {})
 
 /**
  * The unit tests in jsdom, and every story as a test in Chromium with axe. The package's `test`
- * script runs the stories in four shards, each its own Vitest and Chromium, then the PDF stories:
- * one browser for every story file closed partway under memory pressure and skipped over a hundred
- * of them (end-of-wave fix list, 29 October). `vitest run` alone still runs every project.
+ * script (tools/web-test.ts) runs each project apart and the stories in four shards, each its own
+ * Vitest and Chromium: one browser for every story file closed partway under memory pressure and
+ * skipped over a hundred of them (end-of-wave fix list, 29 October). `vitest run` alone still runs
+ * every project.
  */
 export default defineConfig({
   test: {
@@ -61,14 +67,19 @@ export default defineConfig({
           unstubGlobals: true,
         },
       },
-      stories("stories", false),
+      stories("stories", { exclude: ["pdf"] }),
+      stories("motion stories", { include: ["motion"] }, {}, true),
       // The stories that draw PDFs run after the rest, alone (sequence.groupOrder): PDFium's
       // WebAssembly is CPU-bound, and beside the jsdom and story workers saturating every core it
       // took 13 to 26 s to draw one page, over the 45 s budget for a story opening ten in turn.
-      stories("pdf stories", true, {
-        ...(workers && { maxWorkers: workers }),
-        sequence: { groupOrder: 1 },
-      }),
+      stories(
+        "pdf stories",
+        { include: ["pdf"] },
+        {
+          ...(workers && { maxWorkers: workers }),
+          sequence: { groupOrder: 1 },
+        },
+      ),
     ],
   },
 });

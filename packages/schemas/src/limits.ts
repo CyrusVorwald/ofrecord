@@ -124,22 +124,43 @@ export function fileName(raw: string): string {
 export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
- * The most values one import writes (records-lists R3-S1): rows that write by the columns mapped,
- * measured so its one transaction stays under about 60 seconds, the longest any import holds the
- * records it updates. A larger file is split, or fewer of its columns mapped. 30,000 while each
- * value's insert checked its owner and Attribute row by row, about 1 ms a value; 300,000 once the
- * table checks them once a statement (migration 0149, eow-b, 29 October): 3,000 rows of 100 columns
- * applied in 14 and 28 s, and 5,000 of 100 in 37 and 79 s, a run under load taking twice as long.
+ * The most one import writes (records-lists R3-S1), weighed by what each value costs: a value a
+ * created row writes counts once, and a value an updated row writes twice, since it closes the
+ * value it replaces as well. Measured so the import's one transaction, which holds the records it
+ * updates, stays under about 60 seconds. A larger file is split, or fewer of its columns mapped.
+ * 30,000 values while each insert checked its owner and Attribute row by row, about 1 ms a value;
+ * 300,000 once the table checks them once a statement (migration 0149, eow-b, 29 and 30 October,
+ * other lanes' tests running at a load average of 11 to 30): 3,000 rows of 100 columns created in 11
+ * to 33 s but updated in 47 to 150 s, so an updated value counts twice; 1,500 rows of 100 updated,
+ * 300,000 weighed, applied in 19 to 22 s.
  */
 export const IMPORT_MAX_CELLS = 300_000;
 
-/** Why an import writing `rows` rows by `columns` mapped columns is too large, or null. */
-export function importTooLarge(rows: number, columns: number): string | null {
-  const cells = rows * Math.max(1, columns);
-  if (cells <= IMPORT_MAX_CELLS) return null;
-  const each = Math.max(1, Math.floor(IMPORT_MAX_CELLS / Math.max(1, columns)));
+/** What an import writes: its created and its updated rows, by the columns mapped. */
+export interface ImportSize {
+  created: number;
+  updated: number;
+  columns: number;
+}
+
+/** An import's weight against `IMPORT_MAX_CELLS`: a created value once, an updated one twice. */
+export const importWeight = ({ created, updated, columns }: ImportSize): number =>
+  (created + 2 * updated) * Math.max(1, columns);
+
+/**
+ * Why an import is too large, or null: what it counts against the ceiling, why, and the rows of
+ * each part a split would keep under it.
+ */
+export function importTooLarge(size: ImportSize): string | null {
+  const weight = importWeight(size);
+  if (weight <= IMPORT_MAX_CELLS) return null;
+  const rows = size.created + size.updated;
+  const each = Math.max(1, Math.floor((IMPORT_MAX_CELLS * rows) / weight));
   const n = (v: number) => v.toLocaleString("en-US");
-  return `This import writes ${n(cells)} values, and one import writes at most ${n(IMPORT_MAX_CELLS)}. Split the file into parts of ${n(each)} rows or fewer, or map fewer columns.`;
+  const why = size.updated
+    ? "each value it adds counts once and each value it replaces twice"
+    : "each value it adds counts once";
+  return `This import counts ${n(weight)} against the ${n(IMPORT_MAX_CELLS)} one import writes at most: ${why}. Split the file into parts of ${n(each)} rows or fewer, or map fewer columns.`;
 }
 
 /**

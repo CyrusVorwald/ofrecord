@@ -3,7 +3,7 @@ import { type Fact, jobFailure } from "@ofrecord/engine";
 import type { ActorKind } from "@ofrecord/schemas";
 import type { ApiVersion } from "@ofrecord/schemas/api-versions";
 import * as contracts from "@ofrecord/schemas/contracts/imports";
-import { importTooLarge } from "@ofrecord/schemas/limits";
+import { type ImportSize, importTooLarge } from "@ofrecord/schemas/limits";
 import { defaultsLeftOut } from "@ofrecord/schemas/value-checks";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -269,16 +269,20 @@ async function checkedPlan(
   return { plan, counts };
 }
 
-/** The rows a plan writes and the columns mapped to an attribute, whose product is its cells. */
-const sizeOf = (plan: Awaited<ReturnType<typeof planRows>>, job: JobRow) => {
+/** The rows a plan creates and updates, and the columns mapped to an attribute. */
+const sizeOf = (plan: Awaited<ReturnType<typeof planRows>>, job: JobRow): ImportSize => {
   const counts = countsOf(plan.rows);
-  return { rows: counts.create + counts.update, columns: job.mapping.filter((m) => m).length };
+  return {
+    created: counts.create,
+    updated: counts.update,
+    columns: job.mapping.filter((m) => m).length,
+  };
 };
 
 /** The cells a plan writes: each writing row by the columns mapped to an attribute. */
 const cellsOf = (plan: Awaited<ReturnType<typeof planRows>>, job: JobRow) => {
-  const { rows, columns } = sizeOf(plan, job);
-  return rows * Math.max(1, columns);
+  const { created, updated, columns } = sizeOf(plan, job);
+  return (created + updated) * Math.max(1, columns);
 };
 
 /** The plan as Import was pressed, kept while it applies in the background (R3-S4). */
@@ -345,8 +349,7 @@ export const applyImport = implement(contracts.applyImport, {
     limitPlans(ctx, job.id);
     const { plan } = await checkedPlan(ctx, job, attributes, input);
     // No import holds its transaction past about a minute (R3-S1): a larger one is split.
-    const { rows: writing, columns } = sizeOf(plan, job);
-    const tooLarge = importTooLarge(writing, columns);
+    const tooLarge = importTooLarge(sizeOf(plan, job));
     if (tooLarge) throw refused({ code: "import-too-large", message: tooLarge });
     // A large import is applied in the background, as one transaction as its importer, so no
     // request waits on it past a proxy's limit and no part of it is ever committed alone (R2-S4).

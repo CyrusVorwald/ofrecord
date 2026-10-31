@@ -924,10 +924,13 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
         project_id: purchase.projectId,
       }),
     ).rejects.toSatisfy(isNotPermitted);
-    // The minute's exports counted as each export counts one (the window itself is the limiter's
-    // test), the next is slowed: a loop of real exports, each reading the list and building its
+    // In a window of its own, one real export counts one and the rest of the minute's are counted
+    // as each export counts them (the window itself is the limiter's test), so the next is slowed
+    // only if the real one counted: a loop of real exports, each reading the list and building its
     // file, took past the 30 s budget under load.
-    for (let i = 0; i < LIST_EXPORTS_PER_MINUTE; i++)
+    h.clock.advance(60_000);
+    await h.run("export-cases", "reviewer", { project_id: purchase.projectId, q: "lamps" });
+    for (let i = 1; i < LIST_EXPORTS_PER_MINUTE; i++)
       limitListExports({ actor: h.people.reviewer, now: h.clock.now() });
     await expect(
       h.run("export-cases", "reviewer", { project_id: purchase.projectId, q: "lamps" }),

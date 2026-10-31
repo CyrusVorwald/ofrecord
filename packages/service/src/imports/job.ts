@@ -310,7 +310,11 @@ export async function jobOut(
     // Said on every answer, so a caller knows before Import, as apply-import refuses it (R4-N2).
     too_large:
       job.status === "draft"
-        ? importTooLarge(counts.create + counts.update, job.mapping.filter((m) => m).length)
+        ? importTooLarge({
+            created: counts.create,
+            updated: counts.update,
+            columns: job.mapping.filter((m) => m).length,
+          })
         : null,
     defaults_left_out:
       job.status === "draft" ? [] : ((job.outcome as Outcome).defaults_left_out ?? []),

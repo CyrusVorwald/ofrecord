@@ -8,6 +8,7 @@ import {
   type AttributeDef,
   checkNamed,
   foreignRecordIssues,
+  lockedUniqueness,
   toLiteral,
   uniqueClash,
   type ValueScope,
@@ -156,7 +157,13 @@ export async function setManyValues(
             FROM jsonb_to_recordset(${jsonb(chunk)}) AS c(record_id uuid, attribute_id uuid)
            WHERE v.record_id = c.record_id AND v.attribute_id = c.attribute_id AND v.active_until IS NULL`,
     );
-  const unique = new Map(attributes.filter((a) => a.is_unique).map((a) => [a.id, a]));
+  const uniqueness = await lockedUniqueness(
+    tx,
+    inserts.map((r) => r.attribute_id),
+  );
+  const unique = new Map(
+    attributes.filter((a) => uniqueness.get(a.id) ?? a.is_unique).map((a) => [a.id, a]),
+  );
   // The Attribute's uniqueness written with each value, which the table's check holds to it, so
   // the insert runs no trigger of its own per row (migration 0149).
   const insert = (chunk: readonly ValueRow[]) =>

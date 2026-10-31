@@ -8,7 +8,12 @@
 -- or a unique index reports that first. `enforced_unique` is written by the writer from the
 -- Attribute it joins, and the check refuses a value whose flag is not its Attribute's
 -- `is_unique`; a writer that leaves it out (tests, fixtures) still has it copied by the row
--- trigger, which now runs only then and refuses nothing.
+-- trigger, which now runs only then and refuses nothing. Three statements the app writes nowhere on
+-- this table answer otherwise than the row triggers did: a hidden owner in a data-modifying CTE
+-- with RETURNING, or in ON CONFLICT (id) DO UPDATE, is refused by row security's own check (42501)
+-- before this one runs, where the row trigger said "cannot be found" (23503); and ON CONFLICT DO
+-- NOTHING on an id already there writes nothing and raises nothing. COPY FROM is refused outright
+-- under row security (0A000), as before.
 ALTER TABLE "attribute_values" ALTER COLUMN "enforced_unique" DROP DEFAULT;--> statement-breakpoint
 DROP TRIGGER "attribute_values_owner_scope" ON "attribute_values";--> statement-breakpoint
 DROP TRIGGER "attribute_values_set_enforced_unique" ON "attribute_values";--> statement-breakpoint

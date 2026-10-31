@@ -23,6 +23,8 @@ const several = (fields: Parameters<typeof pack>[1] = {}) => pack(7, { case_id: 
 let sent: Record<string, unknown> | undefined;
 
 const meta = {
+  // Also run at full motion, the layers' enter and exit with it (vitest.config.ts, "motion stories").
+  tags: ["motion"],
   title: "Cases/List menu",
   component: CaseListMenu,
   args: {
