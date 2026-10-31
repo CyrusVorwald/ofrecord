@@ -366,6 +366,8 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     const extract = vi.spyOn(h.ports.documentProcessing, "extractText");
     try {
       await expect(add(caseId, fileId, "quote")).rejects.toSatisfy(refusedWith("case-ended"));
+      // The end comes first, as `run` puts it: an upload not there is not looked for.
+      await expect(add(caseId, uuidv7(), "quote")).rejects.toSatisfy(refusedWith("case-ended"));
       expect(read).not.toHaveBeenCalled();
       expect(extract).not.toHaveBeenCalled();
     } finally {

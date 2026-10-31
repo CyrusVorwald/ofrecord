@@ -178,7 +178,8 @@ export function addFileRefusal(
   file?: { type: string; asNew?: boolean },
 ): Refusal | null {
   const analysis = analyze(state, now);
-  // In the order `run` checks it: an ended Case refuses before anything about the file.
+  // Before the file is read, as `run` puts the end first: an ended Case refuses before anything
+  // about the file.
   const denied =
     endedRefusal(state, analysis) ?? addEvidenceDenied({ state, analysis, actor }, requirementId);
   if (denied || !file || !evidenceFull({ state, analysis })) return denied;
