@@ -1045,6 +1045,8 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       }
     });
 
+    // Thirty pages read in turn: 8 to 14 s alone, past the 30 s budget under load (end-of-wave fix
+    // list), so its own budget.
     it("keeps each group whole across pages: by Process, every row once", async () => {
       let last = "";
       for (let i = 0; i < 30; i++) {
@@ -1078,6 +1080,6 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       const byState = await listCases("admin", { group: "final_state" });
       const states = byState.items.map((c) => c.final_state ?? "active");
       expect(states.filter((s, i) => s !== states[i - 1])).toEqual(["active", "closed"]);
-    });
+    }, 120_000);
   });
 });
