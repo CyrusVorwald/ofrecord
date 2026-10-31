@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { json } from "@/testing/fixtures";
+import { commandResult, json } from "@/testing/fixtures";
 import { layerShown } from "@/testing/stability";
 import {
   attributeRow,
@@ -10,6 +10,7 @@ import {
   factFieldQueries,
   mockApi,
   phone,
+  preview,
   recordRow,
   returnedAsks,
   storyCase,
@@ -277,6 +278,79 @@ export const OnAPhone: Story = {
       layer.getByRole("heading", { name: "Sentinel still to do: change Vendor." }),
     ).toBeVisible();
     await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** A case whose Return asked about its own Category, a `set-fact`, the reader offered it. */
+const ownAsked = () => {
+  const asked = askedAbout("category", "Category", "Equipment");
+  return {
+    ...asked,
+    evaluation: {
+      ...asked.evaluation,
+      actions: [...asked.evaluation.actions, { command: "set-fact" as const }],
+    },
+  };
+};
+const ownQueries = [
+  ...caseQueries(),
+  [keys.session(), commenter()],
+  ...factFieldQueries([], [attributeRow(3, "category", "text", {}, { name: "Category" })]),
+];
+let commands: Record<string, unknown>[] = [];
+let answerPreview: () => void = () => {};
+/** The dry run answers only when `answerPreview` is called, so a story holds Checking… open. */
+const ownWrites = () => {
+  commands = [];
+  const held = new Promise<void>((resolve) => {
+    answerPreview = resolve;
+  });
+  return mockApi([
+    [
+      /POST .*\/set-fact\?dry_run=true$/,
+      async () => {
+        await held;
+        return json(200, preview("Sentinel changing Category reopens nothing."));
+      },
+    ],
+    [
+      /POST .*\/set-fact$/,
+      (_request, body) => {
+        commands.push(body);
+        return json(200, commandResult(ownAsked()));
+      },
+    ],
+  ]);
+};
+
+/**
+ * The case's own value changes by `set-fact`, a command: Cmd or Ctrl with Enter while its line is
+ * still Checking… sends nothing (review B1, EF-1); once the dry run's line shows, it sends.
+ */
+export const CaseValueWaitsForItsLine: Story = {
+  name: "Case value waits for its line",
+  args: { detail: ownAsked() },
+  parameters: { queries: ownQueries },
+  beforeEach: ownWrites,
+  play: async () => {
+    const { layer, field } = await opened("Category");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Furniture");
+    await expect(await layer.findByRole("button", { name: "Checking…" })).toBeVisible();
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect(commands).toEqual([]);
+    answerPreview();
+    await expect(
+      await layer.findByText("Sentinel changing Category reopens nothing."),
+    ).toBeVisible();
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() =>
+      expect(commands).toEqual([
+        expect.objectContaining({ attribute: "category", value: "Furniture" }),
+      ]),
+    );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };

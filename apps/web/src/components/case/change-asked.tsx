@@ -101,6 +101,8 @@ function CaseValue({ detail, field, open, onOpenChange: change, trigger, sentenc
       line={line ?? "Checking what it does…"}
       onSave={async () => {
         if (!preview.changed) return onOpenChange(false);
+        // A command is sent only once what it does was shown for this value (EF-1; review B1).
+        if (!preview.said || !preview.current) return preview.ask(held.now());
         const done = await sending.send(
           { attribute: field.slug, value: held.now() },
           { expectedVersion: row.version },

@@ -52,3 +52,39 @@ describe("the send key (review m5)", () => {
     expect(outer).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("the send key on a waiting send (review B1)", () => {
+  it("sends nothing while the submit button is disabled, natively or marked", () => {
+    for (const mark of ["disabled", "aria-disabled"] as const) {
+      const sent = vi.fn();
+      const host = document.createElement("div");
+      document.body.append(host);
+      act(() =>
+        createRoot(host).render(
+          <form
+            onKeyDown={onSendKey()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              sent();
+            }}
+          >
+            <input />
+            <button
+              type="submit"
+              {...(mark === "disabled" ? { disabled: true } : { "aria-disabled": true })}
+            >
+              Checking…
+            </button>
+          </form>,
+        ),
+      );
+      const field = host.querySelector("input") as HTMLInputElement;
+      act(() => {
+        field.dispatchEvent(
+          new KeyboardEvent("keydown", { bubbles: true, key: "Enter", metaKey: true }),
+        );
+      });
+      expect(sent, mark).not.toHaveBeenCalled();
+    }
+  });
+});
