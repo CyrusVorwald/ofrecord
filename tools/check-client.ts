@@ -111,7 +111,8 @@ const KiB = 1024;
  * pages' modules into src/lib, and the process page's four tab routes written as literals the
  * splitter splits, so no page rides in the entry): the branch on main ce11612ae measured 617 KiB
  * rounded up, from 681, so 617. The operations table stays in every first load, 6.2 KiB of it:
- * apiFetch reads its method and path for every call and the session its permissions.
+ * apiFetch reads its method and path for every call and the session its permissions. Rebased on
+ * main cb1d645a5, eow-a's 683 and eow-b's change together, measured 619 KiB rounded up, so 619.
  */
 export const budget = {
   goal: 365 * KiB,
