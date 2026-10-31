@@ -24,7 +24,11 @@ async function addStep(page: Page) {
  * presses Back as a phone's gesture does.
  */
 async function sendThenBack(page: Page, act: ReturnType<Page["getByRole"]>, held: Route[]) {
-  await sendThenBack(page, act, held);
+  await act.hover();
+  await expect(act).not.toHaveAttribute("aria-disabled", "true");
+  await act.click();
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  await page.evaluate(() => window.history.back());
 }
 
 /** Holds every request to `pattern` unanswered, as a slow server would, until the test ends. */
@@ -81,7 +85,9 @@ test("Back while Close case is sending leaves its form open and its act in the a
   await sendThenBack(page, act, held);
   await expect(page).toHaveURL(/act=close/);
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Reason" })).toHaveValue("Ordered twice by mistake");
+  await expect(dialog.getByRole("textbox", { name: "Reason" })).toHaveValue(
+    "Ordered twice by mistake",
+  );
 });
 
 test("Back while Reassign is sending leaves it open and its act in the address (M4)", async ({
