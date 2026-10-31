@@ -1735,10 +1735,10 @@ describe("an External Participant's page", () => {
   it("chooses the one type a condition's page offers, so nothing asks what only one answers (ET-10)", async () => {
     const page = await text("/participant/condition-one-type");
     inOrder(page, [
-      '<select id="upload-type" name="document_type_slug" required',
-      '<option value="financial-report" selected>Financial report</option>',
+      '<p id="upload-type" aria-labelledby="upload-type-label">Financial report</p>',
+      '<input type="hidden" name="document_type_slug" value="financial-report"',
     ]);
-    expect(page).not.toContain("Choose one");
+    expect(page).not.toMatch(/Choose one|<select id="upload-type"/);
   });
 
   it("offers an acknowledgement's button and no upload", async () => {

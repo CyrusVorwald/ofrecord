@@ -216,7 +216,7 @@ export function AuditLogPage() {
                 key={e.id}
                 event={e}
                 who={whoActed(e.actor_id, nameOf)}
-                on={onWhat(e, slugOf)}
+                on={onWhat(e, slugOf, session.actor.id)}
                 open={open === e.id}
                 onToggle={() => toggle(e.id)}
                 item={itemProps(e.id)}

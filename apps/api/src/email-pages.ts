@@ -329,7 +329,10 @@ ${body(html`<button type="submit" class="${ui.buttonOutline}">Add file</button>`
 
 type Choice = { slug: string; name: string };
 
-/** "What is it?": the types to choose from, `chosen` selected, else a prompt when `required`. */
+/**
+ * "What is it?": the types to choose from, `chosen` selected, else a prompt when `required`; one
+ * type alone is said, not offered as a list of one (ET-10).
+ */
 const typeSelect = (
   types: Choice[],
   owner: Owner,
@@ -337,7 +340,10 @@ const typeSelect = (
   required = false,
   below: Markup[] = [],
 ) =>
-  html`<div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
+  types.length === 1 && types[0]
+    ? html`<div class="flex flex-col gap-2"><span id="upload-type-label" class="${ui.label}">What is it?</span>
+<p id="upload-type" aria-labelledby="upload-type-label">${types[0].name}</p><input type="hidden" name="document_type_slug" value="${types[0].slug}"${owned(owner)}>${below}</div>`
+    : html`<div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
 <div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug"${owned(owner)}${required ? html` required` : ""} data-size="touch" class="${ui.select}">${required && !chosen ? html`<option value="" selected disabled>Choose one</option>` : ""}${types.map(
     (t) =>
       html`<option value="${t.slug}"${t.slug === chosen ? html` selected` : ""}>${t.name}</option>`,

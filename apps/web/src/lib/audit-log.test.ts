@@ -51,6 +51,7 @@ describe("the audit log's search (SA-3)", () => {
       project_id: null,
       subject_name: null,
       detail: {},
+      actor_id: null,
       ...fields,
     });
     const slugOf = (id: string) => ({ p1: "purchasing" })[id];
@@ -75,6 +76,10 @@ describe("the audit log's search (SA-3)", () => {
     expect(onWhat(event({ subject_kind: "meeting_thing", subject_id: "x" }))).toEqual({
       label: "meeting thing",
     });
+    // A draft opens for its writer alone.
+    const draft = { subject_kind: "draft", subject_id: "d1", actor_id: "a1" };
+    expect(onWhat(event(draft), slugOf, "a1")).toEqual({ label: "Draft", to: "/drafts/d1" });
+    expect(onWhat(event(draft), slugOf, "a2")).toEqual({ label: "Draft" });
     expect(onWhat(event({}))).toBeNull();
   });
 });
