@@ -205,7 +205,7 @@ describe("verify, on a definition's checks", () => {
       requirements: { documents: [thrice, thrice], budget: [check("other", "Budget check")] },
     });
     expect(found(d, "duplicate-id")).toEqual([
-      { level: "blocking", message: "Two checks share the id same." },
+      { level: "blocking", message: "Two checks share the id same.", checkIds: ["same"] },
     ]);
     expect(found(on("documents", thrice), "duplicate-id")).toEqual([]);
   });

@@ -757,7 +757,10 @@ function report(list: Finding[]): VerificationReport {
 const duplicateIdFindings = (lists: Record<string, { id: string }[]>): Finding[] =>
   Object.entries(lists).flatMap(([parts, list]) =>
     [...new Set(list.map((x) => x.id).filter((id, i, ids) => ids.indexOf(id) !== i))].map((id) =>
-      findings.duplicateId(parts, id),
+      // A Check's points at it, so a Requirement added inline finds the one it repeats.
+      parts === "checks"
+        ? { ...findings.duplicateId(parts, id), checkIds: [id] }
+        : findings.duplicateId(parts, id),
     ),
   );
 
@@ -775,7 +778,9 @@ const attributeFindings = (d: ProcessDefinition, references: References): Findin
 
 /** Each Requirement that takes an id a Condition's Requirements are given (2). */
 const reservedIdFindings = (requirements: Requirement[]): Finding[] =>
-  requirements.filter((r) => isConditionPart(r.id)).map((r) => findings.reservedId(r.name, r.id));
+  requirements
+    .filter((r) => isConditionPart(r.id))
+    .map((r) => ({ ...findings.reservedId(r.name, r.id), requirementIds: [r.id] }));
 
 /**
  * Each part that takes an id an earlier version gave a different part of its kind, whose Decisions
@@ -868,28 +873,40 @@ function keyFactFindings(keyFacts: string[], references: References): Finding[] 
   ];
 }
 
-/** The per-Requirement subset, for a Requirement added inline to a Case. */
+/**
+ * A Requirement added inline to a Case, verified as `verify` verifies a saved definition: the
+ * definition with it added, every final Milestone waiting for it as the runtime holds it unless it
+ * is a nudge (docs/case-model.md, Commands), and only the findings that point at it or its Checks.
+ */
 export function verifyRequirement(
   requirement: Requirement,
   definition: ProcessDefinition,
   references: References,
 ): VerificationReport {
+  const added = requirement.id;
   const merged: ProcessDefinition = {
     ...definition,
-    requirements: [...definition.requirements.filter((r) => r.id !== requirement.id), requirement],
-  };
-  const n = normalize(merged);
-  const r = n.requirements.get(requirement.id) as NormalizedRequirement;
-  const cycle = findCycle(graph(n));
-  return report([
-    ...[...referenceFindings(n, references), ...attributeFindings(merged, references)].filter((f) =>
-      f.requirementIds?.includes(requirement.id),
+    requirements: [...definition.requirements.filter((r) => r.id !== added), requirement],
+    milestones: definition.milestones.map((m) =>
+      m.final && !requirement.nudge && !m.requires.includes(added)
+        ? { ...m, requires: [...m.requires, added] }
+        : m,
     ),
-    ...requirementFindings(r, n, references),
-    ...(cycle?.includes(requirementNode(requirement.id)) ? [cycleFinding(cycle, n)] : []),
-    ...checkFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),
-    ...reservedIdFindings([requirement]),
-    // The definition was verified when saved, so a Check id repeated now is on the added Requirement.
-    ...duplicateIdFindings({ checks: checksOf(merged).map((c) => c.check) }),
-  ]);
+  };
+  const checks = new Set((requirement.checks ?? []).map((c) => c.id));
+  // The case has started, so what it starts with is not verified: its intake form's fields go. Only
+  // the System adds a step an operation completes, so completed-by-authored is a saved version's.
+  const running: References = references.formFields
+    ? {
+        ...references,
+        formFields: references.formFields.filter((f) => f.slug !== definition.intake),
+      }
+    : references;
+  return report(
+    verify(merged, running).findings.filter(
+      (f) =>
+        f.code !== "completed-by-authored" &&
+        (f.requirementIds?.includes(added) || f.checkIds?.some((id) => checks.has(id))),
+    ),
+  );
 }

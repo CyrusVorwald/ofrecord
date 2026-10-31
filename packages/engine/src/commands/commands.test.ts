@@ -1136,12 +1136,39 @@ describe("requirement changes", () => {
       actors.kim,
       now,
     );
-    expect(p.ok && p.difference.sentences).toEqual(["This introduces Security review."]);
+    // Verification's warnings on it follow, as a migration's Check notes do; an ok finding does not.
+    const warned = [
+      "This introduces Security review.",
+      "Security review has no deadline, so it can wait forever.",
+      "Security review could be decided by the person who submitted the case.",
+    ];
+    expect(p.ok && p.difference.sentences).toEqual(warned);
     const added = ok(
       withEligibility,
       { command: "add-requirement", requirement: spec, reason: "Vendor handles data.", references },
       actors.kim,
     );
+    expect(added.difference.sentences).toEqual(warned);
+    const narrowed = preview(
+      withEligibility,
+      {
+        command: "add-requirement",
+        requirement: {
+          ...spec,
+          appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">=", value: 1 }] }] },
+          deadlineBusinessDays: 1,
+          distinctFromSubmitter: true,
+          fallback: { role: "Approver" },
+        },
+        reason: "Vendor handles data.",
+        references,
+      },
+      actors.kim,
+      now,
+    );
+    expect(narrowed.ok && narrowed.difference.sentences).toEqual([
+      "This introduces Security review.",
+    ]);
     expect(added.entry.detail.opened).toEqual([
       { requirement_id: "security", at: now.toISOString() },
     ]);
