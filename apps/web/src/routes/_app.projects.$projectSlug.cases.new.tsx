@@ -14,7 +14,7 @@ import { firstView } from "@/lib/case-list";
 import { newCaseSearch, processOptions, processToStart, startableProcesses } from "@/lib/intake";
 import { rememberLastProcess } from "@/lib/new-case";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
-import { useProject } from "@/lib/tables";
+import { projectList, useProject } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 
 /**
@@ -84,8 +84,13 @@ function Start() {
         back={search.from === "new" ? "new" : startable.length > 1 ? "project" : undefined}
       />
     );
+  const projects = useSuspenseQuery(projectList).data.items;
   return startable.length ? (
-    <ProcessChoice projectSlug={project.slug} processes={startable} />
+    <ProcessChoice
+      projectSlug={project.slug}
+      processes={startable}
+      elsewhere={projects.some((p) => p.id !== project.id && mayStartCase(session, p))}
+    />
   ) : (
     <NoProcess
       setUp={

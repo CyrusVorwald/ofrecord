@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { startableAcross } from "./intake";
+import { recall } from "./remembered";
 import { mayStartCase, type Session } from "./session";
 import { organizationProcessList, type Project } from "./tables";
 
@@ -74,13 +75,20 @@ function lastProcess(): { projectSlug: string; processSlug: string } | undefined
 }
 
 /**
- * Where New case goes off a Project, from the Inbox, My work, or a search (wave 7, review S2): over
- * the page the reader is on, on the one process they may start, else on the one they last started
- * under while they still may; `/new` lists the processes only when there is a choice and no
- * last one. Linear's C opens its create over the Inbox on the last team the same way.
+ * Where New case goes off a Project, from the Inbox, My work, or a search (wave 7, review S2;
+ * final review SC-4): over the page the reader is on, on the one process they may start, else on
+ * the one they last started under while they still may, else in the Project they were last in
+ * while they may start there, as Linear's C opens its create on the last team; that Project's one
+ * process opens its form, several their choice. `/new` lists every Project's processes only when
+ * nothing is remembered.
  */
 export function newCaseOffProject(
-  startable: readonly { project: { slug: string }; processes: readonly { slug: string }[] }[],
+  startable: readonly {
+    project: { id?: string; slug: string };
+    processes: readonly { slug: string }[];
+  }[],
+  /** The Project the reader was last in (`remembered.ts`), by id. */
+  lastProject?: string | undefined,
 ) {
   const all = startable.flatMap((g) =>
     g.processes.map((p) => ({ projectSlug: g.project.slug, processSlug: p.slug })),
@@ -90,7 +98,11 @@ export function newCaseOffProject(
     all.length === 1
       ? all[0]
       : all.find((p) => p.projectSlug === last?.projectSlug && p.processSlug === last.processSlug);
-  return chosen ? newCaseOver(chosen.projectSlug, chosen.processSlug) : { to: "/new" as const };
+  if (chosen) return newCaseOver(chosen.projectSlug, chosen.processSlug);
+  const shown = lastProject
+    ? startable.find((g) => g.project.id === lastProject && g.processes.length > 0)
+    : undefined;
+  return shown ? newCaseOver(shown.project.slug) : { to: "/new" as const };
 }
 
 /** "New purchase request": the process's name after New, its first letter lowered unless it starts an acronym. */
@@ -109,6 +121,7 @@ export function useNewCaseOffProject(session: Session, projects: readonly Projec
       const all = await queryClient.ensureQueryData(organizationProcessList);
       return newCaseOffProject(
         startableAcross(projects, all.items, (p) => mayStartCase(session, p)),
+        recall(session, "project"),
       );
     } catch {
       return { to: "/new" as const };

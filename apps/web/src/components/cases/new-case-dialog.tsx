@@ -1,15 +1,16 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { Maximize2Icon, Minimize2Icon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { IntakeForm } from "@/components/case/intake-form";
 import { FormDialog } from "@/components/form-dialog";
+import { textLink } from "@/components/tab-link";
 import { intakeContainer, processOptions, processToStart, startableProcesses } from "@/lib/intake";
 import { newCasePage, newTitle, rememberLastProcess } from "@/lib/new-case";
-import { mayStartCase, useSession } from "@/lib/session";
-import { projectList } from "@/lib/tables";
+import { mayStartCase, type Session, useSession } from "@/lib/session";
+import { type Project, projectList } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 
 /** Ctrl with Shift and F, Linear's key for its create dialog's Expand, heard while typing too. */
@@ -36,7 +37,8 @@ export function NewCaseDialog({
   const router = useRouter();
   const navigate = useNavigate();
   const phone = useIsMobile();
-  const project = useSuspenseQuery(projectList).data.items.find((p) => p.slug === projectSlug);
+  const projects = useSuspenseQuery(projectList).data.items;
+  const project = projects.find((p) => p.slug === projectSlug);
   const may = project ? mayStartCase(session, project) : false;
   const startable = useQuery({
     ...startableProcesses(project?.id ?? ""),
@@ -80,6 +82,7 @@ export function NewCaseDialog({
       history="address"
       // Named by what it makes, as Linear's says New issue (N5).
       title={newTitle(options.process.name)}
+      description={elsewhereLine(projects, project, session)}
       size={expanded ? "xl" : "lg"}
       onKeyDown={expandKey}
       headerAction={
@@ -125,5 +128,22 @@ export function NewCaseDialog({
         }}
       />
     </FormDialog>
+  );
+}
+
+/**
+ * The Project a case starts in, and where else the reader may start one, which a New case off a
+ * Project's page opened here leaves a press away, as Linear's create names its team and changes
+ * it (SC-4); nothing when this is the one Project they may start in.
+ */
+function elsewhereLine(projects: Project[], here: Project, session: Session) {
+  if (!projects.some((p) => p.id !== here.id && mayStartCase(session, p))) return undefined;
+  return (
+    <>
+      In {here.name}.{" "}
+      <Link to="/new" className={textLink}>
+        Another project
+      </Link>
+    </>
   );
 }

@@ -26,4 +26,29 @@ describe("New case", () => {
       to: "/new",
     });
   });
+
+  it("opens off a Project, with no last process, in the Project last shown while one starts there (SC-4)", () => {
+    localStorage.clear();
+    const group = (id: string, ...processes: string[]) => ({
+      project: { id, slug: id },
+      processes: processes.map((slug) => ({ slug })),
+    });
+    const two = [group("purchasing", "purchase-request", "travel"), group("grants", "subaward")];
+    // Its form when it has one process; the choice of its processes when it has several.
+    expect(newCaseOffProject(two, "grants")).toMatchObject({
+      to: ".",
+      mask: { params: { projectSlug: "grants" }, search: {} },
+    });
+    expect(newCaseOffProject(two, "purchasing")).toMatchObject({
+      mask: { params: { projectSlug: "purchasing" }, search: {} },
+    });
+    // A Project the reader may no longer start in, or none remembered, lists every one.
+    expect(newCaseOffProject(two, "archived")).toEqual({ to: "/new" });
+    expect(newCaseOffProject(two)).toEqual({ to: "/new" });
+    // The last process started still comes first.
+    rememberLastProcess("purchasing", "travel");
+    expect(newCaseOffProject(two, "grants")).toMatchObject({
+      mask: { params: { projectSlug: "purchasing" }, search: { process: "travel" } },
+    });
+  });
 });

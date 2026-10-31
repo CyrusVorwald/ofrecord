@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { NotHere } from "@/components/empty-states";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { SearchField } from "@/components/search-field";
+import { textLink } from "@/components/tab-link";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { matchingProcesses, type StartableGroup, type StartableProcess } from "@/lib/intake";
 
@@ -14,14 +15,27 @@ import { matchingProcesses, type StartableGroup, type StartableProcess } from "@
 export function ProcessChoice({
   projectSlug,
   processes,
+  elsewhere = false,
 }: {
   projectSlug: string;
   processes: StartableProcess[];
+  /** The reader may start cases in another Project too, whose processes New case lists (SC-4). */
+  elsewhere?: boolean;
 }) {
   return (
     <>
       <h1 className="text-xl font-semibold tracking-tight">New case</h1>
-      <p className="mt-1 mb-6 text-sm text-muted-foreground">Choose a process.</p>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
+        Choose a process.
+        {elsewhere && (
+          <>
+            {" "}
+            <Link to="/new" className={textLink}>
+              Another project
+            </Link>
+          </>
+        )}
+      </p>
       <ProcessRows
         groups={[{ project: { id: projectSlug, name: "Processes", slug: projectSlug }, processes }]}
       />
