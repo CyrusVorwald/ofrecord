@@ -2165,3 +2165,25 @@ export const decideDraft = (
 /** A decision as a requirement's column holds it, at most 28 rem wide, for the decision's stories. */
 export const narrowDecision = (Story: ComponentType) =>
   createElement("div", { className: "max-w-md p-4" }, createElement(Story));
+
+/**
+ * Pins the clock a story's components read (`Date.now` and a bare `new Date()`) at `iso`, so a
+ * story about a time to come never passes its own date; returns the cleanup a `beforeEach` returns.
+ */
+export function pinClock(iso: string) {
+  const RealDate = Date;
+  const at = RealDate.parse(iso);
+  class PinnedDate extends RealDate {
+    constructor(...args: ConstructorParameters<typeof Date> | []) {
+      if (args.length === 0) super(at);
+      else super(...(args as ConstructorParameters<typeof Date>));
+    }
+    static override now() {
+      return at;
+    }
+  }
+  globalThis.Date = PinnedDate as DateConstructor;
+  return () => {
+    globalThis.Date = RealDate;
+  };
+}

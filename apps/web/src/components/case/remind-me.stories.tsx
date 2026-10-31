@@ -3,14 +3,16 @@ import { useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
-import { CASE_ID, mockApi, PROJECT_ID } from "@/testing/stories";
+import { CASE_ID, mockApi, PROJECT_ID, pinClock } from "@/testing/stories";
 import { RemindMe } from "./remind-me";
 
 // "Remind me" on a case (wave 7, IW-7): ⇧H opens the When chooser as "Remind me at…" (daily
 // walkthrough D-4); once set, a chip says when and its cross removes it.
 
-// A time after any day the stories run, since the chip leaves once its time has come.
-const at = "2099-10-23T09:00:00.000Z";
+// The reminder's time, a day after the clock the stories that show it pin, since the chip leaves
+// once its time has come (end-of-wave: the date passed on 23 October and the story failed).
+const at = "2026-10-23T09:00:00.000Z";
+const before = "2026-10-22T09:00:00.000Z";
 const where = { projectId: PROJECT_ID, caseId: CASE_ID };
 const cancelled: unknown[] = [];
 
@@ -52,6 +54,7 @@ export const IsSet: Story = {
     ],
   },
   beforeEach: () => {
+    const unpin = pinClock(before);
     cancelled.length = 0;
     mockApi([
       [
@@ -67,6 +70,7 @@ export const IsSet: Story = {
         },
       ],
     ]);
+    return unpin;
   },
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText(/Reminder/)).toBeInTheDocument();
