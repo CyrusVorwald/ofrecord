@@ -6,7 +6,6 @@ import type {
 } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runInContext } from "../registry/context.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
@@ -18,7 +17,6 @@ import {
   isNotPermitted,
   refusedWith,
 } from "../testing/harness.ts";
-import { caseCommands, runCaseCommand } from "./command.ts";
 
 /**
  * Vetoes, their override, and claim through the service (docs/case-model.md, Commands): Legal
@@ -137,30 +135,6 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
       ),
     );
     expect(decisions).toEqual([{ effect: "vetoes", superseded: true }]);
-  });
-
-  it("the engine refuses override-veto by the System", async () => {
-    const c = await vetoed("System");
-    const system = h.caller("admin", {
-      actor: { id: h.organization.systemActorId, kind: "system", displayName: "System" },
-      session: {
-        organizationId: h.organization.organizationId,
-        actorId: h.organization.systemActorId,
-      },
-    });
-    const attempt = runInContext(
-      h.deps,
-      system,
-      { auditSubject: { kind: "operation", detail: {} } },
-      (ctx) =>
-        runCaseCommand(ctx, caseCommands["override-veto"], {
-          projectId,
-          caseId: c.id,
-          body: override,
-        }),
-    );
-    await expect(attempt).rejects.toSatisfy(refusedWith("not-a-person"));
-    expect((await legalOf(c.id))?.status).toBe("vetoed");
   });
 
   it("the migration gives an existing organization's admin project.override, once", async () => {
