@@ -26,6 +26,7 @@ import {
 import { formatAgo, formatInstant } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { watchExport } from "@/lib/package-toast";
+import { useHeld } from "@/lib/pending";
 import { mayRun, useSession } from "@/lib/session";
 import { auditEventList, memberList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
@@ -72,6 +73,7 @@ export function AuditLogPage() {
   const filter = auditFilter(search, new Date(minute));
   const query = useInfiniteQuery(auditEventList({ ...filter, direction: "desc", limit: 50 }));
   const events = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const held = useHeld(query.data);
   const offline = useOfflineReason();
   const mayExport = mayRun(session, "export-audit-log");
   const exportCsv = useExportCsv(filter);
@@ -170,8 +172,8 @@ export function AuditLogPage() {
         />
         <FilterChips filters={filters} chosenOf={chosenOf} set={set} filterId={FILTER_ID} />
       </div>
-      {!query.data ? (
-        <Pending error={query.error} what="audit log" />
+      {!held ? (
+        <Pending error={query.error} what="audit log" lines={6} />
       ) : events.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {narrowed(search) ? "No events match. " : "Nothing is recorded yet."}

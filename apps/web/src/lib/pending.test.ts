@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "../testing/render-hook";
-import { useLoaderShown, usePendingIndicator } from "./pending";
+import { useHeld, useLoaderShown, usePendingIndicator } from "./pending";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -67,5 +67,26 @@ describe("useLoaderShown", () => {
     rerender(false);
     act(() => vi.advanceTimersByTime(1));
     expect(result.current).toBe(false);
+  });
+});
+
+describe("useHeld", () => {
+  it("shows a quick read's data at once, and holds a slow one's placeholder for 500 ms once shown", () => {
+    const quick = renderHook(useHeld<string>, undefined as string | undefined);
+    act(() => vi.advanceTimersByTime(200));
+    quick.rerender("rows");
+    expect(quick.result.current).toBe("rows");
+
+    const slow = renderHook(useHeld<string>, undefined as string | undefined);
+    act(() => vi.advanceTimersByTime(351));
+    expect(slow.result.current).toBeUndefined();
+    // Answered 100 ms after the placeholder showed: it stays until 500 ms have passed.
+    act(() => vi.advanceTimersByTime(100));
+    slow.rerender("rows");
+    expect(slow.result.current).toBeUndefined();
+    act(() => vi.advanceTimersByTime(399));
+    expect(slow.result.current).toBeUndefined();
+    act(() => vi.advanceTimersByTime(2));
+    expect(slow.result.current).toBe("rows");
   });
 });

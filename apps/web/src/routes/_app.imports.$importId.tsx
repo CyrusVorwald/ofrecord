@@ -37,7 +37,7 @@ function ImportByIdPage() {
         />
       </>
     );
-  if (!project || !object) return <Pending error={error} what="import" />;
+  if (!project || !object) return <Pending error={error} what="import" text />;
   return (
     <Navigate
       to="/projects/$projectSlug/objects/$objectSlug/imports/$importId"

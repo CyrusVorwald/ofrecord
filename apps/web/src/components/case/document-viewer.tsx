@@ -302,6 +302,20 @@ function ItemFile({
                   kind: "focus" as const,
                   run: () => viewer.current?.find(),
                 },
+                // Registered so the palette and "?" list them; the viewer's own keys press them
+                // (review S11).
+                {
+                  id: "zoom-in",
+                  label: "Zoom in",
+                  key: bind("+", { local: true }),
+                  run: () => viewer.current?.zoomIn(),
+                },
+                {
+                  id: "zoom-out",
+                  label: "Zoom out",
+                  key: bind("-", { local: true }),
+                  run: () => viewer.current?.zoomOut(),
+                },
               ]
             : []),
         ]),

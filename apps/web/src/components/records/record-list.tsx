@@ -20,6 +20,7 @@ import type { Input } from "@/lib/api";
 import { useKeyedDisplay, useSetDefault } from "@/lib/display";
 import { focusShown } from "@/lib/focus";
 import { deliverExport } from "@/lib/list-export";
+import { useHeld } from "@/lib/pending";
 import { addressOf, type ObjectSearch, shownFilter } from "@/lib/record-address";
 import {
   columnKey,
@@ -141,9 +142,10 @@ export function RecordList({
       replace,
     });
   const { data, error } = read.query;
+  const held = useHeld(data);
   const total = data?.pages[0]?.total;
   let list: ReactNode;
-  if (!data) list = <Pending error={error} what="records" />;
+  if (!held) list = <Pending error={error} what="records" lines={6} />;
   else if (!read.rows.length)
     list = (
       <EmptyRecords
@@ -168,7 +170,7 @@ export function RecordList({
           onDisplay={(change) => shape.own.change(change)}
           cases={read.cases}
           links={read.links}
-          total={data.pages[0]?.total ?? null}
+          total={held.pages[0]?.total ?? null}
           itemProps={itemProps}
           onOpen={(id) => void open(id)}
           place={place}

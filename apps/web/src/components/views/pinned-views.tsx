@@ -37,6 +37,7 @@ import { cases, recordCases } from "@/lib/tables";
 /** The Project the tabs are in, as a page knows it. */
 type InProject = { id: string; slug: string };
 
+import { useHeld } from "@/lib/pending";
 import { viewList } from "@/lib/views";
 import { useWrite } from "@/lib/writes";
 
@@ -212,8 +213,9 @@ function TabCases({ project, page, tab }: { project: InProject; page: TabPage; t
   const items = query.data?.pages[0]?.items ?? [];
   const rows = useStoredRows("case", items).rows;
   const total = query.data?.pages[0]?.total;
+  const held = useHeld(query.data);
   const showProcess = new Set(rows.map((r) => r.process_id)).size > 1;
-  if (!query.data) return <Pending error={query.error} what="cases" />;
+  if (!held) return <Pending error={query.error} what="cases" lines={3} />;
   return (
     <div className="flex flex-col">
       {rows.length === 0 ? (

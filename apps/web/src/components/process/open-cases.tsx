@@ -9,6 +9,7 @@ import { Pending } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import type { Result } from "@/lib/command";
 import { useFocusOn } from "@/lib/focus";
+import { useHeld } from "@/lib/pending";
 import { useStoredRows } from "@/lib/replica";
 import { cases, type ProcessVersion, type Project } from "@/lib/tables";
 
@@ -54,6 +55,7 @@ export function OpenCases({
     { params },
   ).rows;
   const rows = data && held.filter((r) => !moved.includes(r.id));
+  const listed = useHeld(rows);
 
   // A case moved elsewhere while its form is open takes the form with it.
   useEffect(() => {
@@ -84,13 +86,13 @@ export function OpenCases({
       <h3 id={HEADING} tabIndex={-1} className="font-medium outline-none">
         Open cases
       </h3>
-      {!rows ? (
-        <Pending error={error} what="open cases" />
-      ) : rows.length === 0 ? (
+      {!listed ? (
+        <Pending error={error} what="open cases" lines={3} />
+      ) : listed.length === 0 ? (
         <p className="text-muted-foreground">No open cases</p>
       ) : (
         <ul className="-mx-4 flex flex-col divide-y">
-          {rows.map((row) => (
+          {listed.map((row) => (
             <li key={row.id} className="flex flex-col gap-3 pr-4">
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">

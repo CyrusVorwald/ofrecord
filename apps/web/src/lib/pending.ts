@@ -37,3 +37,14 @@ export function useLoaderShown(active: boolean): boolean {
   }, [late, held, active]);
   return late || held;
 }
+
+/**
+ * What a part shows once its read answers, held back while its placeholder must stay (interaction
+ * standard ST-5): a read that answers within 350 ms shows its data at once, with no placeholder
+ * seen; a slower one keeps the placeholder for at least 500 ms from when it showed, however soon the
+ * data lands after, so it never flashes. Undefined while the part should show `Pending`.
+ */
+export function useHeld<T>(data: T | undefined): T | undefined {
+  const shown = useLoaderShown(data === undefined);
+  return shown ? undefined : data;
+}

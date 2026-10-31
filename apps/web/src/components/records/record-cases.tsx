@@ -9,6 +9,7 @@ import { ShowMore } from "@/components/show-more";
 import { PinViewMenu } from "@/components/views/pinned-views";
 import { defaultColumns } from "@/lib/case-list";
 import { watchPackage } from "@/lib/package-toast";
+import { useHeld } from "@/lib/pending";
 import { useStoredRows } from "@/lib/replica";
 import { mayExport, mayRun, useSession } from "@/lib/session";
 import { recordCases } from "@/lib/tables";
@@ -39,6 +40,7 @@ export function RecordCases({
     recordCases.infiniteListOptions({ record_id: recordId, limit: 50 }),
   );
   const { data, error } = query;
+  const held = useHeld(data);
   const projects = data?.pages[0]?.projects ?? [];
   const rows = useStoredRows("case", data?.pages.flatMap((page) => page.items) ?? []).rows;
   const showProcess = new Set(rows.map((row) => row.process_id)).size > 1;
@@ -64,8 +66,8 @@ export function RecordCases({
       }
       {...(className ? { className } : {})}
     >
-      {!data ? (
-        <Pending error={error} what="cases" />
+      {!held ? (
+        <Pending error={error} what="cases" lines={3} />
       ) : rows.length === 0 ? (
         // Only the cases the reader can read are counted, so it says no more than that (RL-15).
         <p className="text-sm text-muted-foreground">No cases you can see</p>

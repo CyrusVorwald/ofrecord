@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { ApiError } from "@/lib/api";
-import { ErrorMessage, LoadError } from "./error-message";
+import { ErrorMessage, LoadError, Pending } from "./error-message";
 
 const meta = { title: "Error message", component: ErrorMessage } satisfies Meta<
   typeof ErrorMessage
@@ -155,5 +155,38 @@ export const NoTryAgainForARefusal: StoryObj = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Sentinel you cannot read these.")).toBeVisible();
     await expect(canvas.queryByRole("button")).toBeNull();
+  },
+};
+
+/**
+ * A part still loading holds the box of what replaces it from the first instant, shows nothing for
+ * 350 ms, then quiet static blocks that never pulse (interaction standard ST-5, review S5).
+ */
+export const Placeholder: StoryObj = {
+  name: "A part's placeholder",
+  render: () => (
+    <div style={{ width: 320 }}>
+      <Pending error={undefined} what="imports" lines={3} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const box = canvasElement.querySelector<HTMLElement>("[aria-busy=true]");
+    if (!box) throw new Error("No placeholder");
+    // Three rows of 36 px with 8 px between them, held before anything shows.
+    await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 36 + 2 * 8);
+    const blocks = [...box.querySelectorAll<HTMLElement>("[data-slot=skeleton]")];
+    await expect(blocks.map((b) => getComputedStyle(b).visibility)).toEqual([
+      "hidden",
+      "hidden",
+      "hidden",
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(blocks.map((b) => getComputedStyle(b).visibility)).toEqual([
+      "visible",
+      "visible",
+      "visible",
+    ]);
+    await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 36 + 2 * 8);
+    await expect(blocks.flatMap((b) => b.getAnimations())).toEqual([]);
   },
 };

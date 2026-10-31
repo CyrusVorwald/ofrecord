@@ -258,7 +258,6 @@ function DraftImport({
             <CommandButton
               id={APPLY}
               touch
-              steady
               pending={apply.isPending}
               checking={replan.planning}
               disabled={writes === 0 || !!tooLarge}

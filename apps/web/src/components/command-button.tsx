@@ -42,22 +42,26 @@ export function OfflineNote({ id, children = OFFLINE_REASON }: { id: string; chi
   );
 }
 
+/** One label's cell: every label sits in the same one, so the widest sets the button's width. */
+const cell = "col-start-1 row-start-1 flex items-center justify-center gap-1.5";
+const reserve = "invisible col-start-1 row-start-1 h-0 overflow-hidden";
+
 /**
  * A button that sends a command: "Sending", busy, and disabled at once, a spinner after 300 ms,
  * and disabled offline. It stays focusable while disabled, so focus is not lost when pressed, and
  * names its variant, so which of a panel's buttons leads can be read. `checking` says "Checking…"
  * while what the press would send waits for its confirmation (a decision, docs/client-
- * architecture.md, The Case page). `steady` keeps the width of its widest label, so a change of
- * label moves nothing beside it (interaction standard ST-1).
+ * architecture.md, The Case page). It keeps the width of its widest label, the spinner's room
+ * included, so a change of label moves nothing beside it (interaction standard ST-1, review S7);
+ * "Checking…" takes room only on a button that can check.
  */
 export function CommandButton({
   pending,
-  checking = false,
-  steady = false,
+  checking,
   disabled,
   children,
   ...props
-}: ComponentProps<typeof Button> & { pending: boolean; checking?: boolean; steady?: boolean }) {
+}: ComponentProps<typeof Button> & { pending: boolean; checking?: boolean | undefined }) {
   const online = useOnline();
   const spinner = usePendingIndicator(pending);
   const shown = pending ? "sending" : checking ? "checking" : "label";
@@ -69,40 +73,32 @@ export function CommandButton({
       focusableWhenDisabled
       aria-busy={pending || checking || undefined}
     >
-      {steady ? (
-        <span className="grid">
-          {(
-            [
-              ["label", children],
-              ["checking", "Checking…"],
-              [
-                "sending",
-                <span key="sending" className="flex items-center justify-center gap-1.5">
-                  {/* The spinner's room, kept with no spinner running while it is not shown. */}
-                  {spinner ? <Spinner aria-hidden /> : <span aria-hidden className="size-4" />}
-                  Sending
-                </span>,
-              ],
-            ] as const
-          ).map(([state, label]) => (
-            <span
-              key={state}
-              aria-hidden={state !== shown || undefined}
-              className={cn(
-                "col-start-1 row-start-1 flex items-center justify-center gap-1.5",
-                state !== shown && "invisible",
-              )}
-            >
-              {label}
-            </span>
-          ))}
+      <span className="grid">
+        <span
+          aria-hidden={shown !== "label" || undefined}
+          className={cn(cell, shown !== "label" && "invisible")}
+        >
+          {children}
         </span>
-      ) : (
-        <>
-          {spinner && <Spinner aria-hidden />}
-          {pending ? "Sending" : checking ? "Checking…" : children}
-        </>
-      )}
+        {shown !== "label" && (
+          <span className={cell}>
+            {pending ? (
+              <>
+                {/* The spinner's room, kept with no spinner running while it is not shown. */}
+                {spinner ? <Spinner aria-hidden /> : <span aria-hidden className="size-4" />}
+                Sending
+              </>
+            ) : (
+              "Checking…"
+            )}
+          </span>
+        )}
+        {/* The other labels' widths, held by text no reader and no textContent sees. */}
+        <span aria-hidden className={cn(reserve, "pl-5.5 before:content-['Sending']")} />
+        {checking !== undefined && (
+          <span aria-hidden className={cn(reserve, "before:content-['Checking…']")} />
+        )}
+      </span>
     </Button>
   );
 }
