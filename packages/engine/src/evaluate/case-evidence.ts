@@ -1,3 +1,9 @@
+/**
+ * A Case's Evidence as every channel reads it: what a decision cites, where a file goes, and where
+ * each item stands. Beside evidence.ts, which the requirements' analysis reads, since these read
+ * that analysis's order.
+ */
+
 import type { Refusal } from "@ofrecord/schemas";
 import { refusals } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
@@ -11,12 +17,6 @@ import {
   supersededSentence,
 } from "./evidence.ts";
 import { ordered, requirementOrder, requirementSpecOf } from "./requirements.ts";
-
-/**
- * A Case's Evidence as every channel reads it: what a decision cites, where a file goes, and where
- * each item stands. Beside evidence.ts, which the requirements' analysis reads, since these read
- * that analysis's order.
- */
 
 /**
  * Every current Evidence item on a Case, which a decision cites in every channel (docs/api-surface
