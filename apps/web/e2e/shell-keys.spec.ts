@@ -1,6 +1,7 @@
-import { expect, test } from "./support/fixtures.ts";
+import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette, phone } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
+import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
 // The shell's keys, its phone tab bar, and the palette's ranking (wave 7, p2-shell: SC-5, KB-7,
 // D-8, D-9, D-11, SHE-X4).
@@ -41,6 +42,32 @@ test("C starts a case from the Inbox, G then S goes to Settings, and [ folds the
   await page.locator("#main").focus();
   await page.keyboard.press("[");
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
+});
+
+test("C from the Inbox opens New case in the Project the reader was last in, which names it and offers another (SC-4)", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "A phone has no keys.");
+  const admin = await signedIn("admin");
+  const { slug } = await projectWithTemplate(admin.ctx, `Last shown ${marker()}`);
+  try {
+    // Shown once, the Project is remembered; nothing was started yet, so no process is.
+    await page.goto(`/projects/${slug}/cases`);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeAttached();
+    await page.goto("/inbox");
+    await page.locator("#main").focus();
+    await page.keyboard.press("c");
+    await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases/new`));
+    const dialog = page.getByRole("dialog", { name: "New purchase request" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Another project" })).toHaveAttribute(
+      "href",
+      "/new",
+    );
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
 });
 
 test("with single-key shortcuts off, J, C and [ do nothing and Ctrl or Cmd with K still opens the palette", async ({
