@@ -125,13 +125,28 @@ export interface DueDay {
   overdue?: boolean | undefined;
 }
 
+/** An instant's wall-clock date in `timeZone` (UTC without one), as midnight UTC of that date. */
+const wallDay = (instant: Date, timeZone?: string): Date => {
+  const d = inZone(instant, timeZone);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+};
+
 /** The deadline's day as midnight UTC of its wall-clock date, or undefined with no deadline. */
 function dueDayOf(due: DueDay, timeZone?: string): Date | undefined {
   if (due.dueOn) return new Date(`${due.dueOn}T00:00:00Z`);
-  if (!due.dueAt) return undefined;
-  const d = inZone(new Date(due.dueAt), timeZone);
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  return due.dueAt ? wallDay(new Date(due.dueAt), timeZone) : undefined;
 }
+
+/**
+ * How many calendar days `day` (a wall-clock date at midnight UTC) is after `now`'s date in
+ * `timeZone`: 0 today, 1 tomorrow, -2 two days ago. Days are dates, never 24-hour blocks.
+ */
+const daysFromToday = (day: Date, now: Date, timeZone?: string): number =>
+  Math.round((day.getTime() - wallDay(now, timeZone).getTime()) / DAY);
+
+/** How many calendar days ago an instant deadline passed, counted in `timeZone` as `plainDue` counts. */
+export const daysSince = (dueAt: Date, now: Date, timeZone?: string): number =>
+  -daysFromToday(wallDay(dueAt, timeZone), now, timeZone);
 
 /**
  * A deadline as an email or an emailed page says it (wave 7, outside O4): the day, never the rule it
@@ -149,8 +164,7 @@ export function plainDue(
 ): string | undefined {
   const day = dueDayOf(due, timeZone);
   if (!day) return undefined;
-  const today = dueDayOf({ dueAt: now.toISOString() }, timeZone) as Date;
-  const days = Math.round((day.getTime() - today.getTime()) / DAY);
+  const days = daysFromToday(day, now, timeZone);
   const named = `${weekdays[day.getUTCDay()]} ${formatDate(day)}`;
   const passed = days < 0 || (days === 0 && due.overdue === true);
   if (!relative) return passed ? `It was due on ${named}.` : `Due ${named}.`;
