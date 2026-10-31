@@ -75,6 +75,13 @@ const sectionsInOrder = (page: Page) =>
         top: h.getBoundingClientRect().top,
       }));
     const found: string[] = [];
+    // The page's own heading leads what the page reads (WCAG 2.4.6): no section above its name.
+    const first = headings[0];
+    const named = [...document.querySelectorAll<HTMLElement>("#main h1")].find((h) =>
+      h.checkVisibility(),
+    );
+    if (named && first && first.text !== (named.textContent ?? "").trim().slice(0, 40))
+      found.push(`"${first.text}" stands before the page's heading`);
     for (let i = 1; i < headings.length; i++) {
       const [was, now] = [headings[i - 1], headings[i]] as [
         (typeof headings)[0],

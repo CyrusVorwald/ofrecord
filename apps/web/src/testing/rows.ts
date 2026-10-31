@@ -18,8 +18,8 @@ export interface RowShape {
   /** Whether the title stands at 500; an ended case's is quieter, at 400. */
   titleWeight?: number;
   /**
-   * Controls of 24 px in the row (a member's role chips, VS-1b): past its lines, the row adds a
-   * row of them at a time, so it is held to its base height at the least.
+   * Controls of 24 px in the row (a member's role chips, VS-1b): past its lines, the row grows by
+   * them alone, its padding around its tallest part.
    */
   controls?: boolean;
 }
@@ -42,7 +42,7 @@ function rowProblems(
   const checks: [boolean, string][] = wide
     ? [
         controls
-          ? [height >= base - 0.5, `${height} px, under ${base}`]
+          ? [byItsControls(row, height, base), `${height} px, not ${base} or its controls' height`]
           : [wholeLines(height, base), `${height} px, not ${base} and whole 16 px lines`],
         [size === 13, `title ${style.fontSize}, not 13px`],
         [weight === titleWeight, `title weight ${weight}, not ${titleWeight}`],
@@ -63,6 +63,20 @@ function firstText(element: HTMLElement): HTMLElement | null {
         : NodeFilter.FILTER_SKIP,
   });
   return (walker.nextNode()?.parentElement as HTMLElement | null) ?? null;
+}
+
+/**
+ * A row that holds controls (VS-1b) is its base height, or exactly its padding around its tallest
+ * part, the rows of controls it wraps to: nothing beyond what it holds.
+ */
+function byItsControls(row: HTMLElement, height: number, base: number): boolean {
+  const style = getComputedStyle(row);
+  const padding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+  const tallest = Math.max(
+    0,
+    ...[...row.children].map((child) => child.getBoundingClientRect().height),
+  );
+  return Math.abs(height - Math.max(base, padding + tallest)) <= 0.5;
 }
 
 /** `base` px, or `base` and a whole number of 16 px lines. */
