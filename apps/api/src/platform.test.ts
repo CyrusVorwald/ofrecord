@@ -4,10 +4,11 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { createApp } from "./app.ts";
 import { startingShift } from "./clock.ts";
 import { loadProfile } from "./profile.ts";
+import { loadDevProfile } from "./testing/app.ts";
 
 /** The dev profile's app over a pool of its own, writing its access log to `lines`. */
 async function appWith(limits: Parameters<typeof createDb>[1] = {}) {
-  const profile = await loadProfile({ name: "dev", env: {} });
+  const profile = await loadDevProfile();
   const { db, pool } = createDb(databaseUrl() ?? profile.databaseUrl, {
     ...testPoolLimits,
     ...limits,

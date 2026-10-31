@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { type Pending, SIGN_IN_COOKIE, safeReturnTo, seal } from "./auth.ts";
 import { pagePolicy } from "./pages.ts";
-import { loadProfile } from "./profile.ts";
+import { loadDevProfile } from "./testing/app.ts";
 
 const pageHeaderNames = [
   "cache-control",
@@ -18,7 +18,7 @@ const pageHeaderNames = [
 
 /** The parts of sign-in that need no provider and no database. */
 describe("sign-in flow", async () => {
-  const profile = await loadProfile({ name: "dev", env: {} });
+  const profile = await loadDevProfile();
   // The file's own database, though nothing here should query it.
   const { db, pool } = createDb(databaseUrl() ?? profile.databaseUrl, testPoolLimits);
   afterAll(() => pool.end());

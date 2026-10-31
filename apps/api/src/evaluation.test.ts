@@ -22,7 +22,7 @@ import {
   recordedBound,
   runSet,
 } from "./evaluation.ts";
-import { loadProfile } from "./profile.ts";
+import { loadDevProfile } from "./testing/app.ts";
 
 /**
  * The evaluation set's harness (docs/assisted-submission.md, The evaluation set). The fixture's
@@ -480,7 +480,7 @@ describe("the evaluation set", () => {
   const setText = readFileSync(resolve(repoRoot, "dev/evaluation/purchase-request.json"), "utf8");
 
   it("runs the fixture adapter over dev/evaluation and prints the same entry each time", async () => {
-    const profile = await loadProfile({ name: "dev", env: {} });
+    const profile = await loadDevProfile();
     const { model } = profile.ports;
     if (!model) throw new Error("The dev profile selects the fixture model.");
     const set = parseSet(setText);

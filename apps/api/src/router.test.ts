@@ -8,9 +8,8 @@ import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { apiErrorOf, errorResponse } from "./caller.ts";
-import { loadProfile } from "./profile.ts";
 import { honoPath } from "./router.ts";
-import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
+import { hasDatabase, loadDevProfile, type TestApp, testApp } from "./testing/app.ts";
 
 /** Every entry appears in the router and the document, and no route exists outside the registry (docs/api-surface.md). */
 /** The query a write's route documents: `dry_run` where the operation takes one (api-surface.md, Dry runs). */
@@ -18,7 +17,7 @@ const dryRunQuery = (op: { kind: string; dryRun?: true }) =>
   op.kind === "command" || op.dryRun ? ["dry_run"] : [];
 
 describe("registry binding", async () => {
-  const profile = await loadProfile({ name: "dev", env: {} });
+  const profile = await loadDevProfile();
   // The file's own database, though nothing here queries, so the pool never connects.
   const { db, pool } = createDb(databaseUrl() ?? profile.databaseUrl, testPoolLimits);
   afterAll(() => pool.end());
