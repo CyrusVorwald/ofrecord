@@ -329,6 +329,7 @@ describe("how the engine writes", () => {
       findings.outlineEmpty("Budget memo"),
       findings.outlineDuplicateHeading("Budget memo", "Finding"),
       findings.outlineUnknownFact("Budget memo", "colour"),
+      findings.outlineUnknownRequirement("Budget memo", "Site visit"),
       findings.keyFactUnknown("colour"),
       findings.keyFactDuplicate("amount"),
       findings.deadlineEmpty(r.name, name.attribute, "r"),
@@ -381,12 +382,13 @@ describe("how the engine writes", () => {
       findings.checkSettingRaised(onR, "advise", "require", 40, 50),
       findings.checkReads(onR, `${name.field}, quote, and the reviewer's reason`),
     ];
-    // unknown-reference has a second form, for a stage's Completes at, check-expects-unknown one
+    // unknown-reference has a second and a third form, for a stage's Completes at and an outline's
+    // Requirement, check-expects-unknown one
     // for too few choices, and duplicate-id two, for a reserved id and a retired one; one factory
     // writes rule-overlap and rule-conflict, and one the fact type of a deadline and of an opening day;
     // unsatisfiable has a second form, for a party nothing fills; never-applies and set-on-case
     // two factories each.
-    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 5);
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 6);
     // Each finding's level decides whether a version can be saved, and its ids what it points at.
     expect(
       rendered.map((f) => [
@@ -452,6 +454,7 @@ describe("how the engine writes", () => {
       ["outline-empty", "blocking", [], [], []],
       ["outline-duplicate-heading", "blocking", [], [], []],
       ["outline-unknown-fact", "blocking", [], [], []],
+      ["unknown-reference", "blocking", [], [], []],
       ["key-fact-unknown", "blocking", [], [], []],
       ["key-fact-duplicate", "blocking", [], [], []],
       ["deadline-empty", "blocking", ["r"], [], []],

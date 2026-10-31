@@ -74,6 +74,13 @@ const unfilled = (intake: string, attributes: string[]): string =>
       ? `${intake} saves an answer to neither, and neither has a default.`
       : `${intake} saves an answer to none of them, and none has a default.`;
 
+/**
+ * The subject a finding on a condition's owner opens with: the condition an Outcome sets on a
+ * Requirement, which escalates as an authored Requirement does.
+ */
+export const conditionSubject = (outcome: string, requirement: string): string =>
+  `The condition of ${outcome} on ${requirement}`;
+
 /** One sentence per finding code (docs/process-definition.md, Verification). Only `message` is shown. */
 export const findings = {
   dependencyCycle: (a: string, b: string, ids: string[]) =>
@@ -332,6 +339,12 @@ export const findings = {
   /** An Outline with no section (ADR 0016, section 7). */
   outlineEmpty: (outline: string) =>
     blocking("outline-empty", `The outline ${outline} has no section. Add one.`),
+  /** An Outline drafted for a Requirement the definition lacks. */
+  outlineUnknownRequirement: (outline: string, requirement: string) =>
+    blocking(
+      "unknown-reference",
+      `The outline ${outline} refers to ${requirement}, which does not exist.`,
+    ),
   /** An Outline whose sections share a heading. */
   outlineDuplicateHeading: (outline: string, heading: string) =>
     blocking(
