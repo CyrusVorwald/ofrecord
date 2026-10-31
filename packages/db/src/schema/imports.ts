@@ -72,6 +72,13 @@ export const importJobs = pgTable(
     applyingAt: timestamptz("applying_at"),
     /** Why its background apply did not happen, in plain words, for its importer. */
     applyError: text("apply_error"),
+    /**
+     * An applied import too large to undo while the person waits, being undone in the background as
+     * one transaction (wave 7, eow-c C10), as `applying_at` holds an apply.
+     */
+    undoingAt: timestamptz("undoing_at"),
+    /** Why its background Undo did not happen, in plain words. */
+    undoError: text("undo_error"),
     /** A draft set aside by its importer, restorable, deleted by the worker a day after (owner). */
     discardedAt: timestamptz("discarded_at"),
     discardedByActorId: uuid("discarded_by_actor_id"),
@@ -103,6 +110,7 @@ export const importJobs = pgTable(
         sql`(${t.discardedAt} IS NULL) = (${t.discardedByActorId} IS NULL) AND (${t.discardedAt} IS NULL OR ${t.status} = 'draft')`,
       ),
       c.check("applying", sql`${t.applyingAt} IS NULL OR ${t.status} = 'draft'`),
+      c.check("undoing", sql`${t.undoingAt} IS NULL OR ${t.status} = 'applied'`),
       c.index(t.objectId, t.createdAt),
     ];
   },

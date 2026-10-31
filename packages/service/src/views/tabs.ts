@@ -60,7 +60,11 @@ async function requirePage(
         ctx.tx,
         sql`SELECT 1 FROM processes WHERE id = ${page.process_id} AND project_id = ${projectId}`,
       )
-    : await one(ctx.tx, sql`SELECT 1 FROM records WHERE id = ${page.record_id ?? null}::uuid`);
+    : await one(
+        ctx.tx,
+        // Never the page of a Record an import's Undo archived (eow-c C1).
+        sql`SELECT 1 FROM records WHERE id = ${page.record_id ?? null}::uuid AND archived_at IS NULL`,
+      );
   if (!found)
     throw notFound(page.process_id ? "That process was not found." : "That record was not found.");
 }

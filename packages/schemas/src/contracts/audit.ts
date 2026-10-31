@@ -222,9 +222,10 @@ export const generateCasesAuditPackage = contract({
   ),
   output: AuditPackageRow,
   permissions: ["project.audit_package.generate"],
+  bulkPermissions: ["project.export"],
   archived: "allowed",
   description:
-    "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). By a filter or of more than one case it is a bulk export and needs project.export too (since 2026-10-21). It is generated in the background; read it with get-audit-package.",
+    "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). By a filter or of more than one case it is a bulk export and needs project.export too, when asked for, built and read, a filter's that matched one case included (since 2026-10-21); an App granted this operation holds project.export with it. It is generated in the background; read it with get-audit-package.",
 });
 
 export const getAuditPackage = contract({
@@ -260,8 +261,9 @@ export const getAuditPackage = contract({
       .nullable(),
   }),
   permissions: ["project.read"],
+  bulkPermissions: ["project.export"],
   description:
-    "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy.",
+    "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy. A bulk package, of several cases, chosen by a filter, or made for an organization export, needs project.export too (since 2026-10-21).",
 });
 
 export const listAuditPackages = contract({

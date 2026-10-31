@@ -6,6 +6,7 @@ import {
   listExportKinds,
 } from "@ofrecord/schemas/contracts/exports";
 import { listCases, listRecords } from "@ofrecord/schemas/contracts/index";
+import { LIST_EXPORT_MAX_ROWS } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -29,7 +30,7 @@ import {
   organizationFiles,
   TooLarge,
 } from "./contents.ts";
-import { exportLimits } from "./limits.ts";
+import { exportLimits, tooManyRows } from "./limits.ts";
 import { caseListCsv, type ReadScope, recordListCsv, written } from "./list-files.ts";
 import { ASSEMBLE_EXPORT_JOB, assembleKey } from "./names.ts";
 
@@ -48,6 +49,26 @@ const NEEDS: Record<ExportKind, readonly string[]> = {
   case_list: [],
   record_list: [],
 };
+
+/**
+ * What a project's packages need of an organization export's requester, when it is asked for, when
+ * it is built and when it is downloaded (eow-c C17): every case read, packages generated, and the
+ * project's lists exported, as Linear's one export permission also holds its workspace export.
+ */
+export const PACKAGE_NEEDS = [
+  "project.read",
+  readAllCases,
+  "project.audit_package.generate",
+  "project.export",
+] as const;
+
+/** Why a project's cases are left out of an organization export. */
+export const PACKAGES_LEFT_OUT =
+  "You may not read every case of this project, generate its audit packages, or export from it.";
+
+/** Whether `permissions` still hold what a project's packages in an organization export need. */
+export const holdsPackages = (permissions: EffectivePermissions, projectId: string) =>
+  PACKAGE_NEEDS.every((p) => permissions.project(projectId).has(p));
 
 /** Whether an export is of a list a person read (wave 7, RL-1), which they read and download. */
 export const isListExport = (kind: string) => (listExportKinds as readonly string[]).includes(kind);
@@ -188,11 +209,11 @@ async function begin(ctx: OperationContext, id: string) {
     await markFailed(ctx, id, EXPORT_REVOKED_REASON);
     return null;
   }
-  const packages =
+  const asked =
     row.kind === "organization"
-      ? await rows<Package>(
+      ? await rows<Package & { project_id: string }>(
           ctx.tx,
-          sql`SELECT a.id, a.status, a.failure_reason, p.slug, p.name AS project, a.case_numbers, a.package_hash,
+          sql`SELECT a.id, a.status, a.failure_reason, a.project_id, p.slug, p.name AS project, a.case_numbers, a.package_hash,
                      f.storage_key, f.sha256, f.size_bytes::float8 AS size_bytes,
                      COALESCE(c.number, (SELECT min(c2.number) FROM audit_package_cases n JOIN cases c2 ON c2.id = n.case_id WHERE n.audit_package_id = a.id)) AS first_case,
                      COALESCE(c.number, (SELECT max(c2.number) FROM audit_package_cases n JOIN cases c2 ON c2.id = n.case_id WHERE n.audit_package_id = a.id)) AS last_case
@@ -202,7 +223,15 @@ async function begin(ctx: OperationContext, id: string) {
         )
       : [];
   // The last package to settle queues the assembly again.
-  if (packages.some((p) => p.status === "queued")) return null;
+  if (asked.some((p) => p.status === "queued")) return null;
+  // A project whose cases the requester may no longer read whole, package or export is left out
+  // and named, as it would have been when the export was asked for (eow-c C17).
+  const packages = asked.filter((p) => holdsPackages(permissions, p.project_id));
+  const dropped = [...new Set(asked.filter((p) => !packages.includes(p)).map((p) => p.project))];
+  row.left_out = [
+    ...row.left_out,
+    ...dropped.sort().map((name) => ({ what: `The cases of ${name}`, why: PACKAGES_LEFT_OUT })),
+  ];
   // The packages' bytes are summed before any is read, so an export over the limit fails at once.
   const packageBytes = packages.reduce((n, p) => n + (p.size_bytes ?? 0), 0);
   if (packageBytes > exportLimits.bytes) {
@@ -418,7 +447,7 @@ async function storedAs<T>(
   worker: Pick<WorkerView, "transaction">,
   read: { row: Row; storage: OperationContext["ports"]["storage"] },
   contentType: string,
-  tooBig: string,
+  tooBig: string | (() => string),
   write: (sink: { write: (chunk: Uint8Array) => Promise<void> }) => Promise<T>,
 ) {
   try {
@@ -431,7 +460,8 @@ async function storedAs<T>(
   } catch (error) {
     // The upload ended unfinished; whatever storage kept of it stays unconfirmed, for the sweep.
     if (!(error instanceof TooLarge)) throw error;
-    await worker.transaction((ctx) => markFailed(ctx, read.row.id, tooBig));
+    const why = typeof tooBig === "string" ? tooBig : tooBig();
+    await worker.transaction((ctx) => markFailed(ctx, read.row.id, why));
     return null;
   }
 }
@@ -575,11 +605,22 @@ async function buildList(
   const file = written();
   const encoder = new TextEncoder();
   let readAt: Date | undefined;
+  const noun = (f as { noun?: { one: string; many: string } }).noun ?? {
+    one: row.kind === "case_list" ? "case" : "record",
+    many: row.kind === "case_list" ? "cases" : "records",
+  };
+  // The list may have grown past what an export holds since it was asked for (eow-c C18): its
+  // rows are counted again as they are written, and past the most the upload ends.
+  const overRows = () =>
+    file.count > LIST_EXPORT_MAX_ROWS || (file.total ?? 0) > LIST_EXPORT_MAX_ROWS;
   const kept = await storedAs(
     worker,
     read,
     "text/csv",
-    `The list's file is larger than ${EXPORT_LIMIT_TEXT}. Narrow the filter or the search.`,
+    () =>
+      overRows()
+        ? tooManyRows(noun.many)
+        : `The list's file is larger than ${EXPORT_LIMIT_TEXT}. Narrow the filter or the search.`,
     (sink) =>
       worker.actingAs(
         requester,
@@ -604,16 +645,15 @@ async function buildList(
                   },
                   file,
                 );
-          for await (const chunk of chunks) await sink.write(encoder.encode(chunk));
+          for await (const chunk of chunks) {
+            if (overRows()) throw new TooLarge();
+            await sink.write(encoder.encode(chunk));
+          }
         },
         { snapshot: true },
       ),
   );
   if (!kept) return;
-  const noun = (f as { noun?: { one: string; many: string } }).noun ?? {
-    one: row.kind === "case_list" ? "case" : "record",
-    many: row.kind === "case_list" ? "cases" : "records",
-  };
   const many = countOf(file.count, noun, (f as { requested?: number }).requested);
   await worker.transaction(async (ctx) => {
     const named = await one<{ filename: string | null }>(

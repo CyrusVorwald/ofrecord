@@ -311,10 +311,28 @@ export function uniqueClash(error: unknown, a: AttributeDef): unknown {
   return new ServiceError("conflict", message, { issues: [{ path: ["values", a.slug], message }] });
 }
 
+/** What a reference to no record of its Attribute's Object says, at its field. */
+export const notARecord = (a: TypedField) => bad(a, "a record").message;
+
+/**
+ * The Records `ids` that a reference may name, each held `FOR KEY SHARE` until the write commits
+ * (wave 7, eow-c C1): one the caller sees and no import's Undo archived. The lock conflicts with
+ * the `FOR UPDATE` an Undo takes on the Records it archives, so either the Undo waits for the
+ * reference and then finds it, or the reference waits for the Undo and then finds the Record gone.
+ * In id order, as every lock of several rows is taken.
+ */
+export function referable(tx: Tx, ids: readonly string[]) {
+  return rows<{ id: string; object_id: string }>(
+    tx,
+    sql`SELECT id, object_id FROM records WHERE id = ANY(${uuidArray([...new Set(ids)])}) AND archived_at IS NULL
+         ORDER BY id FOR KEY SHARE`,
+  );
+}
+
 /**
  * At each value, a reference to no record of its Attribute's Object that the caller can see: a
- * record hidden from them answers as a missing one does, so a reference reveals nothing. A value
- * that is no reference is left to its type's check.
+ * record hidden from them, or archived, answers as a missing one does, so a reference reveals
+ * nothing. A value that is no reference is left to its type's check.
  */
 export async function foreignRecordIssues(
   tx: Tx,
@@ -329,15 +347,12 @@ export async function foreignRecordIssues(
   const references = attributes.filter((a) => a.type === "record_reference");
   const ids = references.flatMap(idsOf);
   if (!ids.length) return [];
-  const found = await rows<{ id: string; object_id: string }>(
-    tx,
-    sql`SELECT id, object_id FROM records WHERE id = ANY(${uuidArray(ids)})`,
-  );
+  const found = await referable(tx, ids);
   return references
     .filter((a) =>
       idsOf(a).some((id) => !found.some((r) => r.id === id && r.object_id === a.config.object_id)),
     )
-    .map((a) => ({ path: ["values", a.slug], message: bad(a, "a record").message }));
+    .map((a) => ({ path: ["values", a.slug], message: notARecord(a) }));
 }
 
 /** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */

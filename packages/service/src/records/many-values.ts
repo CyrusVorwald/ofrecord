@@ -2,13 +2,14 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { canonical, type Fact } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { invalidFields } from "../errors.ts";
-import { rows, type Tx } from "../session/index.ts";
-import { jsonb, uuidArray } from "../sql.ts";
+import type { Tx } from "../session/index.ts";
+import { jsonb } from "../sql.ts";
 import {
   type AttributeDef,
   checkNamed,
   foreignRecordIssues,
   lockedUniqueness,
+  referable,
   toLiteral,
   uniqueClash,
   type ValueScope,
@@ -145,12 +146,7 @@ async function refuseForeign(
   const ids = touched.flatMap(({ w, changed }) =>
     changed.flatMap((a) => namedIds(w.values[a.slug])),
   );
-  const found = ids.length
-    ? await rows<{ id: string; object_id: string }>(
-        tx,
-        sql`SELECT id, object_id FROM records WHERE id = ANY(${uuidArray([...new Set(ids)])})`,
-      )
-    : [];
+  const found = ids.length ? await referable(tx, ids) : [];
   const seen = new Map(found.map((r) => [r.id, r.object_id]));
   for (const { w, changed } of touched) {
     const missing = changed.find((a) =>

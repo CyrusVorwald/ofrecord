@@ -211,6 +211,13 @@ export const ImportJob = z
     applying_at: since(z.string().nullable(), "2026-10-21"),
     /** Why the background apply did not happen, in plain words; null otherwise. */
     apply_error: since(z.string().nullable(), "2026-10-21"),
+    /**
+     * When an Undo of more than `IMPORT_APPLY_AT_ONCE_CELLS` cells was pressed, which is being made
+     * in the background; null otherwise (eow-c C10).
+     */
+    undoing_at: since(z.string().nullable(), "2026-10-21"),
+    /** Why the background Undo did not happen, in plain words; null otherwise. */
+    undo_error: since(z.string().nullable(), "2026-10-21"),
     /** When a draft was discarded and by whom (owner, 28 October); null while it is not. */
     discarded_at: since(z.string().nullable(), "2026-10-21"),
     discarded_by_actor_id: since(z.string().nullable(), "2026-10-21"),
@@ -297,7 +304,7 @@ export const mapImport = contract({
   errors: ["project-archived", "import-done"],
   idempotent: true,
   description:
-    "Sets which attribute, or part of an address, each column of an import fills, and what a row whose name matches a record already there does (on_match: skip, update, or create), and answers the plan again. Every problem with the mapping is named in one reply, each at its column (mapping.N): two columns on one attribute or part, an attribute that is archived or not of the object, a whole address, or one no column may fill.",
+    "Sets which attribute, or part of an address, each column of an import fills, and what a row whose name matches a record already there does (on_match: skip, update, or create), and answers the plan again. Every problem with the mapping is named in one reply, each at its column (mapping.N): two columns on one attribute or part, an attribute that is archived or not of the object, a whole address, or one no column may fill. Only its importer maps it (403 for anyone else; since 2026-10-21).",
 });
 
 export const getImport = contract({
@@ -367,7 +374,7 @@ export const undoImport = contract({
     "Undo the import: archive the records it created and put back the values it changed.",
   errors: ["project-archived", "import-done", "undo-closed", "undo-unconfirmed"],
   description:
-    "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). A record someone changed since or that a case or another record names now is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`; a value stored before email and phone were checked is put back as it was. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it.",
+    "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). Its importer undoes it, or an administrator of where it lives (`project.manage`, or `org.manage` for an Organization's object); anyone else is refused 403. A record someone changed since, that a case or another record names now, or that someone commented on is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`; a value stored before email and phone were checked is put back as it was. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it. An Undo writing more values than `IMPORT_APPLY_AT_ONCE_CELLS` (each record it archives by the columns mapped, and each value it puts back) is made in the background, in one transaction as whoever pressed it: the answer reads `undoing_at`, and they are told by an `import_done` notice when it is undone or why it could not be (`undo_error`).",
 });
 
 export const reviewImport = contract({
@@ -394,7 +401,7 @@ export const reviewImport = contract({
   errors: ["project-archived", "import-done"],
   idempotent: true,
   description:
-    "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared. Every row holding the value takes it, and the job answers with its plan again.",
+    "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared. Every row holding the value takes it, and the job answers with its plan again. Only its importer reviews it (403 for anyone else; since 2026-10-21).",
 });
 
 /** An import as the object's list of them shows it (records-lists RL-6). */
@@ -411,6 +418,7 @@ const ImportSummary = ImportJob.pick({
   undone_at: true,
   undone_by_actor_id: true,
   applying_at: true,
+  undoing_at: true,
 })
   .extend({
     /** What it did once applied; null while a draft, which is not planned until opened. */

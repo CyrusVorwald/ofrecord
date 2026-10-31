@@ -379,6 +379,72 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     expect((await h.run<Job>("get-import", "reviewer", { import_id: job.id })).id).toBe(job.id);
   });
 
+  // Owner, 31 October (final review C13, C14): a draft is mapped and reviewed by its importer
+  // alone; an applied import is undone by its importer or an administrator of its Project.
+  it("lets only its importer map and review it, and its importer or an administrator undo it", async () => {
+    // The admin's import, which the reviewer reads, since they may import and read every record.
+    const job = await start("Name,Code,Tier\nKilo,K-9,Gold", "admin");
+    const tier = job.values.find((v) => v.raw === "Gold") as Job["values"][number];
+    expect(
+      await failure(
+        h.run("map-import", "reviewer", {
+          import_id: job.id,
+          mapping: job.columns.map((c) => c.attribute),
+        }),
+      ),
+    ).toMatchObject({ code: "not_permitted" });
+    expect(
+      await failure(
+        h.run("review-import", "reviewer", {
+          import_id: job.id,
+          column: tier.column,
+          raw: tier.raw,
+          skip: true,
+        }),
+      ),
+    ).toMatchObject({ code: "not_permitted" });
+    await apply(job, "admin");
+    expect(await failure(h.run("undo-import", "reviewer", { import_id: job.id }))).toMatchObject({
+      code: "not_permitted",
+    });
+    // The reviewer's own, which the Project's administrator undoes for them.
+    const theirs = await apply(await start("Name,Code\nKite,K-8", "reviewer"), "reviewer");
+    expect((await h.run<Job>("undo-import", "admin", { import_id: theirs.id })).status).toBe(
+      "undone",
+    );
+  });
+
+  // Decided with the leaders (eow-c C15): a record the import made that someone commented on holds
+  // their words, so it is kept, as one someone changed is.
+  it("keeps a record it made that someone commented on", async () => {
+    const job = await start("Name,Code\nLima,L-9", "reviewer");
+    const applied = await apply(job, "reviewer");
+    const lima = applied.rows[0]?.record_id as string;
+    await h.run("create-comment", "admin", { record_id: lima, body: "Checked their tax id." });
+    const undone = await h.run<Job>("undo-import", "reviewer", { import_id: job.id });
+    expect(undone.kept?.records).toBe(1);
+  });
+
+  // End-of-wave list, records-lists part 5 re-check R2-N1 (eow-c C12): a clear writes no value row,
+  // so the conflict names whoever cleared, from the record's history.
+  it("names the colleague who cleared a value when an Undo would replace their change", async () => {
+    const job = await start("Name,Code,Spend\nMike,M-9,40", "reviewer");
+    const applied = await apply(job, "reviewer");
+    const mike = applied.rows[0]?.record_id as string;
+    await h.run("update-record", "admin", { record_id: mike, values: { spend: null } });
+    const refused = await failure(
+      h.run("update-record", "reviewer", {
+        record_id: mike,
+        values: { spend: 41 },
+        expected: { spend: 40 },
+      }),
+    );
+    expect(refused).toMatchObject({ code: "conflict" });
+    expect((refused as ServiceError).message).toBe(
+      `${h.people.admin.displayName} changed Spend since. This would replace their change.`,
+    );
+  });
+
   it("refuses an Undo once its day has passed", async () => {
     const job = await start("Name,Code\nLate,L-1");
     await apply(job);

@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type Fact, jobFailure } from "@ofrecord/engine";
+import { canonical, type Fact, jobFailure } from "@ofrecord/engine";
 import type { ActorKind } from "@ofrecord/schemas";
 import type { ApiVersion } from "@ofrecord/schemas/api-versions";
 import * as contracts from "@ofrecord/schemas/contracts/imports";
@@ -17,9 +17,10 @@ import { type RecordWrite, setManyValues } from "../records/many-values.ts";
 import {
   type AttributeDef,
   checkNamed,
-  foreignRecordIssues,
   lockedUniqueness,
+  notARecord,
   readRecordValues,
+  referable,
   setValues,
 } from "../records/values.ts";
 import { inSavepoint } from "../registry/context.ts";
@@ -90,6 +91,32 @@ async function lockForWrite(
     );
 }
 
+/**
+ * An Undo's locks, in the order `lockForWrite` takes them, but the Records the import created are
+ * locked `FOR UPDATE` (wave 7, eow-c C1): the one row lock that conflicts with the `FOR KEY SHARE`
+ * a reference, a case's start or a comment takes on the Record it names, so none of them commits
+ * against a Record this Undo archives, and one that committed first keeps it.
+ */
+async function lockForUndo(
+  ctx: OperationContext,
+  attributes: readonly AttributeDef[],
+  created: readonly string[],
+  updated: readonly string[],
+) {
+  await lockedUniqueness(
+    ctx.tx,
+    attributes.map((a) => a.id),
+  );
+  if (created.length)
+    await ctx.tx.execute(
+      sql`SELECT id FROM records WHERE id = ANY(${uuidArray([...new Set(created)])}) ORDER BY id FOR UPDATE`,
+    );
+  if (updated.length)
+    await ctx.tx.execute(
+      sql`SELECT id FROM records WHERE id = ANY(${uuidArray([...new Set(updated)])}) ORDER BY id FOR NO KEY UPDATE`,
+    );
+}
+
 /** The values a row of the import writes, on channel import, at `now`. */
 const importScope = (ctx: OperationContext, job: JobRow, now: Date) => ({
   ...scopeOf(ctx),
@@ -110,8 +137,9 @@ async function insertRecords(
 ) {
   for (let i = 0; i < ids.length; i += RECORDS_A_STATEMENT)
     await ctx.tx.execute(
-      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, updated_at, created_by_actor_id)
-          SELECT id, ${ctx.session.organizationId}, ${job.project_id}, ${job.object_id}, ${now}, ${now}, ${ctx.actor.id}
+      // Each names the import that made it, the one its Undo may archive (eow-c C10).
+      sql`INSERT INTO records (id, organization_id, project_id, object_id, import_id, created_at, updated_at, created_by_actor_id)
+          SELECT id, ${ctx.session.organizationId}, ${job.project_id}, ${job.object_id}, ${job.id}, ${now}, ${now}, ${ctx.actor.id}
             FROM unnest(${uuidArray(ids.slice(i, i + RECORDS_A_STATEMENT))}) AS id`,
     );
 }
@@ -425,6 +453,9 @@ export const applyInBackground = defineJobKind({
             if (done) return { applied: true, sentence: `is done: ${doneWords(done)}` };
             if (!draft) return null;
             const { plan, counts } = await checkedPlan(ctx, draft, attributes, job.payload);
+            // Its ceiling read again (eow-c C18): what the plan writes now, as Import was refused.
+            const tooLarge = importTooLarge(await sizeOf(ctx, attributes, plan));
+            if (tooLarge) throw refused({ code: "import-too-large", message: tooLarge });
             await applyPlan(ctx, draft, attributes, plan);
             return { applied: true, sentence: `is done: ${doneWords(counts)}` };
           },
@@ -505,8 +536,10 @@ async function draftForBackground(ctx: OperationContext, importId: string) {
 
 /**
  * Which of the records an import created are still only the import's, read as the System (review
- * B1): no value of theirs changed or cleared since it was applied, no case is about them, and no
- * current value of any record or case names them, whoever can read those.
+ * B1): no value of theirs changed or cleared since it was applied, no case is about them, no
+ * current value of any record or case names them, and no one commented on them (eow-c C15),
+ * whoever can read those. Read once they are locked `FOR UPDATE` (`lockForUndo`), so a reference,
+ * a case or a comment that took its lock first has committed and is seen here.
  */
 async function untouchedCreated(ctx: OperationContext, job: JobRow, created: readonly string[]) {
   if (created.length === 0) return [];
@@ -517,7 +550,8 @@ async function untouchedCreated(ctx: OperationContext, job: JobRow, created: rea
              AND NOT EXISTS (SELECT 1 FROM attribute_values v WHERE v.record_id = r.id
                               AND (v.active_from <> ${job.applied_at} OR v.active_until IS NOT NULL))
              AND NOT EXISTS (SELECT 1 FROM cases c WHERE c.record_id = r.id)
-             AND NOT EXISTS (SELECT 1 FROM attribute_values v WHERE v.reference_record_id = r.id AND v.active_until IS NULL)`,
+             AND NOT EXISTS (SELECT 1 FROM attribute_values v WHERE v.reference_record_id = r.id AND v.active_until IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM comments m WHERE m.record_id = r.id AND m.deleted_at IS NULL)`,
     ),
   );
   return found.map((r) => r.id);
@@ -530,9 +564,10 @@ async function undoCreated(ctx: OperationContext, job: JobRow, created: string[]
     await ctx.tx.execute(
       sql`UPDATE attribute_values SET active_until = ${now} WHERE record_id = ANY(${uuidArray(ids)}) AND active_until IS NULL`,
     );
-    // The trigger on `archived_at` lets only this path archive, and only what an import created.
+    // The trigger on `archived_at` lets only this path archive, and only what this import created
+    // (its `import_id`). Its last change is the Undo's instant, the values' clock (eow-c C28).
     await ctx.tx.execute(
-      sql`UPDATE records SET archived_at = ${now} WHERE id = ANY(${uuidArray(ids)})`,
+      sql`UPDATE records SET archived_at = ${now}, updated_at = ${now} WHERE id = ANY(${uuidArray(ids)})`,
     );
     ctx.emit(
       ids.map((id) => ({
@@ -648,46 +683,85 @@ async function stillImportedMany(
   return (recordId: string, attributeId: string) => !changed.has(`${recordId}:${attributeId}`);
 }
 
+/** One old value an Undo would write back: the Record, its Attribute, and the value. */
+interface Back {
+  recordId: string;
+  a: AttributeDef;
+  value: unknown;
+}
+
 /**
- * Why one old value can no longer go back, judged before anything is written (review R2-S1): a
- * value its Attribute now refuses, one another Record now holds for a unique Attribute, or a
- * reference to a Record gone from sight; nothing when it can.
+ * Why each old value can no longer go back, judged before anything is written (review R2-S1) and
+ * all at once (eow-c C10; owner, 30 October: an Undo is set-based): a value its Attribute now
+ * refuses, judged in memory; one another Record now holds for a unique Attribute, in one read of
+ * every such value as the System, as the index sees them; a reference to a Record gone from sight
+ * or archived, in one locked read of every Record named (`referable`). Answers why, by position.
  */
 async function cannotGoBack(
   ctx: OperationContext,
   attributes: AttributeDef[],
-  recordId: string,
-  a: AttributeDef,
-  value: unknown,
-): Promise<string | undefined> {
+  backs: readonly Back[],
+): Promise<(string | undefined)[]> {
   const bySlug = new Map(attributes.map((x) => [x.slug, x]));
-  try {
-    withLenientContacts(() => checkNamed(bySlug, a.slug, value ?? null));
-  } catch (error) {
-    if (!isServiceError(error)) throw error;
-    return error.message;
+  const why: (string | undefined)[] = backs.map(({ a, value }) => {
+    try {
+      withLenientContacts(() => checkNamed(bySlug, a.slug, value ?? null));
+      return undefined;
+    } catch (error) {
+      if (!isServiceError(error)) throw error;
+      return error.message;
+    }
+  });
+  const unique = backs.flatMap((b, i) =>
+    why[i] === undefined && b.a.is_unique && b.value !== null && b.value !== undefined
+      ? [{ attribute_id: b.a.id, value: b.value }]
+      : [],
+  );
+  const held = unique.length
+    ? await asSystem(ctx.tx, ctx.session, (tx) =>
+        rows<{ attribute_id: string; value: unknown; record_id: string }>(
+          tx,
+          sql`SELECT v.attribute_id, v.value, v.record_id FROM attribute_values v
+                JOIN jsonb_to_recordset(${jsonb(unique)}) AS u(attribute_id uuid, value jsonb)
+                  ON v.attribute_id = u.attribute_id AND v.value = u.value
+               WHERE v.active_until IS NULL`,
+        ),
+      )
+    : [];
+  const holders = new Map<string, Set<string>>();
+  for (const h of held) {
+    const key = `${h.attribute_id}:${canonical(h.value as never)}`;
+    holders.set(key, (holders.get(key) ?? new Set()).add(h.record_id));
   }
-  if (a.is_unique && value !== null && value !== undefined) {
-    const held = await asSystem(ctx.tx, ctx.session, (tx) =>
-      one<{ id: string }>(
-        tx,
-        sql`SELECT id FROM attribute_values WHERE attribute_id = ${a.id} AND active_until IS NULL
-             AND record_id <> ${recordId} AND value = ${jsonb(value)} LIMIT 1`,
-      ),
-    );
-    if (held) return `Another record has this ${a.name}.`;
-  }
-  if (a.type === "record_reference") {
-    const [issue] = await foreignRecordIssues(ctx.tx, [a], { [a.slug]: value ?? null });
-    if (issue) return issue.message;
-  }
-  return undefined;
+  const named = (value: unknown) =>
+    [value]
+      .flat()
+      .map((e) => (e as { record_id?: unknown } | null)?.record_id)
+      .filter((id): id is string => typeof id === "string");
+  const ids = backs.flatMap((b, i) =>
+    why[i] === undefined && b.a.type === "record_reference" ? named(b.value) : [],
+  );
+  const seen = new Map(
+    (ids.length ? await referable(ctx.tx, ids) : []).map((r) => [r.id, r.object_id]),
+  );
+  return backs.map((b, i) => {
+    if (why[i] !== undefined) return why[i];
+    const others = holders.get(`${b.a.id}:${canonical(b.value as never)}`);
+    if (b.a.is_unique && others && [...others].some((id) => id !== b.recordId))
+      return `Another record has this ${b.a.name}.`;
+    if (
+      b.a.type === "record_reference" &&
+      named(b.value).some((id) => seen.get(id) !== b.a.config.object_id)
+    )
+      return notARecord(b.a);
+    return undefined;
+  });
 }
 
 /**
  * The values an Undo writes back (review R2-S1): each Record's values the import changed and that
- * are still its own, each judged first; one someone changed since is kept, and one that can no
- * longer go back is kept and named with why.
+ * are still its own, all judged first in a few statements (eow-c C10); one someone changed since
+ * is kept, and one that can no longer go back is kept and named with why.
  */
 async function undoWrites(
   ctx: OperationContext,
@@ -707,21 +781,25 @@ async function undoWrites(
     recordIds.map((id) => ({ id, attributes })),
     null,
   );
-  const writes: RecordWrite[] = [];
-  for (const [i, recordId] of recordIds.entries()) {
+  const backs: Back[] = [];
+  for (const recordId of recordIds) {
     const before = at.before[recordId] ?? {};
-    const values: Record<string, unknown> = {};
     for (const a of attributes.filter((x) => x.slug in before)) {
-      const why = ours(recordId, a.id)
-        ? await cannotGoBack(ctx, attributes, recordId, a, before[a.slug])
-        : null;
-      if (why === undefined) values[a.slug] = before[a.slug] ?? null;
-      else keep(at.kept, recordId, a, why);
+      if (ours(recordId, a.id)) backs.push({ recordId, a, value: before[a.slug] ?? null });
+      else keep(at.kept, recordId, a, null);
     }
-    if (Object.keys(values).length)
-      writes.push({ record_id: recordId, values, current: current[i] ?? {} });
   }
-  return writes;
+  const why = await cannotGoBack(ctx, attributes, backs);
+  const values = new Map<string, Record<string, unknown>>();
+  for (const [i, b] of backs.entries()) {
+    const problem = why[i];
+    if (problem !== undefined) keep(at.kept, b.recordId, b.a, problem);
+    else values.set(b.recordId, { ...values.get(b.recordId), [b.a.slug]: b.value });
+  }
+  return recordIds.flatMap((recordId, i) => {
+    const held = values.get(recordId);
+    return held ? [{ record_id: recordId, values: held, current: current[i] ?? {} }] : [];
+  });
 }
 
 /** A value an Undo leaves as it is, counted, and named with why where it could not go back. */
@@ -798,40 +876,219 @@ function refuseUnconfirmed(confirm: boolean | undefined, created: number, update
   });
 }
 
+/**
+ * Who may undo an import (owner, 31 October): its importer, or whoever administers where it lives,
+ * the Project (`project.manage`) or, for an Organization's Object, the Organization (`org.manage`),
+ * since a teammate may need to repair a bad import while its importer is away, as GitHub and Linear
+ * let an administrator revert another's bulk change.
+ */
+function requireUndoer(ctx: OperationContext, job: JobRow) {
+  if (job.created_by_actor_id === ctx.actor.id) return;
+  const admin = job.project_id
+    ? ctx.permissions.project(job.project_id).has("project.manage")
+    : ctx.permissions.organization.has("org.manage");
+  if (!admin)
+    throw notPermitted(
+      "Only the person who imported this, or an administrator of where it lives, undoes it.",
+    );
+}
+
+/** The Records an applied import made, in its rows' order. */
+const createdBy = (outcome: Outcome) =>
+  outcome.rows.flatMap((r) => (r.outcome === "create" && r.record_id ? [r.record_id] : []));
+
+/**
+ * What an Undo writes, counted as the apply counts it (rows by mapped columns, R3-S1): each Record
+ * it made, by the columns the import mapped, and each value it changed, so an Undo too large to
+ * make while the person waits goes to the background as the apply did (eow-c C10).
+ */
+function undoCells(job: JobRow): number {
+  const outcome = job.outcome as Outcome;
+  const columns = job.mapping.filter((m) => m !== null).length;
+  const changed = Object.values(outcome.before).reduce((n, b) => n + Object.keys(b).length, 0);
+  return createdBy(outcome).length * columns + changed;
+}
+
+/**
+ * An applied import's Undo, once it may happen: its locks, then the Records it made archived and
+ * the values it changed put back, in one transaction; answers what it kept and why.
+ */
+async function undoApplied(ctx: OperationContext, job: JobRow, attributes: AttributeDef[]) {
+  const outcome = job.outcome as Outcome;
+  const created = createdBy(outcome);
+  await lockForUndo(ctx, attributes, created, Object.keys(outcome.before));
+  const now = ctx.clock.now();
+  const archived = await undoCreated(ctx, job, created, now);
+  const kept: Kept = { records: created.length - archived.length, values: 0, problems: [] };
+  await undoRecords(ctx, job, attributes, { before: outcome.before, now, kept });
+  await ctx.tx.execute(
+    sql`UPDATE import_jobs SET status = 'undone', undone_at = ${now}, undone_by_actor_id = ${ctx.actor.id},
+               outcome = ${jsonb({ ...outcome, kept })}, undoing_at = NULL, undo_error = NULL
+         WHERE id = ${job.id}`,
+  );
+  return { archived: archived.length, kept };
+}
+
+/** Refuses an Undo of an import not applied, already undone, being undone, or past its day. */
+function requireUndoable(job: JobRow, now: Date) {
+  if (job.status !== "applied")
+    throw refused({
+      code: "import-done",
+      message:
+        job.status === "undone"
+          ? "This import was already undone."
+          : "This import was not applied, so there is nothing to undo.",
+    });
+  if (job.undoing_at)
+    throw refused({
+      code: "import-done",
+      message: "This import is being undone. Its result is in your Inbox when it is done.",
+    });
+  if ((job.undo_until as Date).getTime() <= now.getTime())
+    throw refused({
+      code: "undo-closed",
+      message: "The day to undo this import has passed. Change or archive its records one by one.",
+    });
+}
+
 export const undoImport = implement(contracts.undoImport, {
   scope: "handler",
   async handler(ctx, input) {
     const job = await loadJob(ctx, input.import_id, sql`FOR UPDATE`);
     const attributes = await writable(ctx, job.object_id, job.project_id);
-    if (job.status !== "applied")
-      throw refused({
-        code: "import-done",
-        message:
-          job.status === "undone"
-            ? "This import was already undone."
-            : "This import was not applied, so there is nothing to undo.",
-      });
+    requireUndoer(ctx, job);
+    requireUndoable(job, ctx.clock.now());
     const outcome = job.outcome as Outcome;
-    const created = outcome.rows.flatMap((r) =>
-      r.outcome === "create" && r.record_id ? [r.record_id] : [],
-    );
-    await lockForWrite(ctx, attributes, [...created, ...Object.keys(outcome.before)]);
-    const now = ctx.clock.now();
-    if ((job.undo_until as Date).getTime() <= now.getTime())
-      throw refused({
-        code: "undo-closed",
-        message:
-          "The day to undo this import has passed. Change or archive its records one by one.",
+    refuseUnconfirmed(input.confirm, createdBy(outcome).length, Object.keys(outcome.before).length);
+    // A large Undo is made in the background, as one transaction as the person who pressed it, so
+    // no request waits on it past a proxy's limit and none of it commits alone (eow-c C10).
+    if (undoCells(job) > contracts.IMPORT_APPLY_AT_ONCE_CELLS) {
+      await ctx.tx.execute(
+        sql`UPDATE import_jobs SET undoing_at = ${ctx.now}, undo_error = NULL WHERE id = ${job.id}`,
+      );
+      await undoInBackground.enqueue(ctx.tx, scopeOf(ctx), {
+        import_id: job.id,
+        actor_id: ctx.actor.id,
+        ...(ctx.apiVersion ? { api_version: ctx.apiVersion } : {}),
       });
-    refuseUnconfirmed(input.confirm, created.length, Object.keys(outcome.before).length);
-    const archived = await undoCreated(ctx, job, created, now);
-    const kept: Kept = { records: created.length - archived.length, values: 0, problems: [] };
-    await undoRecords(ctx, job, attributes, { before: outcome.before, now, kept });
-    await ctx.tx.execute(
-      sql`UPDATE import_jobs SET status = 'undone', undone_at = ${now}, undone_by_actor_id = ${ctx.actor.id},
-                 outcome = ${jsonb({ ...outcome, kept })}
-           WHERE id = ${job.id}`,
-    );
+      return jobOut(ctx, await loadJob(ctx, job.id), attributes);
+    }
+    await undoApplied(ctx, job, attributes);
     return jobOut(ctx, await loadJob(ctx, job.id), attributes);
+  },
+});
+
+/** "300 archived · 2 put back · 1 kept", nothing said as 0. */
+const undoneWords = (archived: number, putBack: number, kept: Kept) =>
+  [
+    [archived, "archived"],
+    [putBack, "put back"],
+    [kept.records + kept.values, "kept"],
+  ]
+    .filter(([n]) => n)
+    .map(([n, what]) => `${(n as number).toLocaleString("en-US")} ${what}`)
+    .join(" · ") || "nothing changed";
+
+/** Sets a background Undo aside with why, the import still applied and undoable. */
+async function notUndone(ctx: OperationContext, importId: string, why: string) {
+  await ctx.tx.execute(
+    sql`UPDATE import_jobs SET undoing_at = NULL, undo_error = ${why}
+         WHERE id = ${importId} AND status = 'applied'`,
+  );
+}
+
+/**
+ * An Undo too large to make while the person waits, made in the background (eow-c C10), as the
+ * apply's is: as whoever pressed Undo, under their own permissions, in one transaction, then they
+ * are told in their Inbox. A refusal (they may no longer write or undo it) is not retried: the
+ * import stays applied, with why.
+ */
+export const undoInBackground = defineJobKind({
+  name: "undo-import",
+  payload: z.object({
+    import_id: z.string(),
+    actor_id: z.string(),
+    api_version: z.string().optional(),
+  }),
+  key: (p) => `undo-import:${p.import_id}`,
+  maxAttempts: 3,
+  leaseSeconds: 600,
+  timeoutSeconds: 1800,
+  async perform(job, worker) {
+    const { import_id, actor_id } = job.payload;
+    const undoer = await worker.transaction((ctx) =>
+      one<{ id: string; display_name: string; kind: ActorKind }>(
+        ctx.tx,
+        sql`SELECT id, display_name, kind FROM actors WHERE id = ${actor_id}`,
+      ),
+    );
+    if (!undoer) return;
+    let said: { applied: boolean; sentence: string } | null = null;
+    try {
+      said = await withChecksAt(job.payload.api_version as ApiVersion | undefined, () =>
+        worker.actingAs(
+          { id: undoer.id, kind: undoer.kind, displayName: undoer.display_name },
+          async (ctx) => {
+            const row = await loadJob(ctx, import_id, sql`FOR UPDATE`);
+            // Undone by an earlier attempt that ended before telling them: told now.
+            if (row.status === "undone") return { applied: true, sentence: "is undone" };
+            if (!row.undoing_at) return null;
+            const attributes = await writable(ctx, row.object_id, row.project_id);
+            requireUndoer(ctx, row);
+            const { archived, kept } = await undoApplied(ctx, row, attributes);
+            const putBack = Object.values((row.outcome as Outcome).before).reduce(
+              (n, b) => n + Object.keys(b).length,
+              0,
+            );
+            return {
+              applied: true,
+              sentence: `is undone: ${undoneWords(archived, putBack - kept.values, kept)}`,
+            };
+          },
+        ),
+      );
+    } catch (error) {
+      if (!isServiceError(error)) throw error;
+      const why = error.message;
+      await worker.transaction((ctx) => notUndone(ctx, import_id, why));
+      said = { applied: false, sentence: `could not be undone: ${why}` };
+    }
+    if (!said) return;
+    const told = said;
+    await worker.transaction(async (ctx) => {
+      const row = await one<{ id: string; file_name: string }>(
+        ctx.tx,
+        sql`SELECT id, file_name FROM import_jobs WHERE id = ${import_id}`,
+      );
+      if (row)
+        await toldImporter(
+          ctx,
+          { ...row, created_by_actor_id: actor_id },
+          told,
+          `undo:${String(job.id)}`,
+        );
+    });
+  },
+  /** Past its attempts, the import stays applied and undoable, with why. */
+  async onFailed(ctx, job) {
+    await notUndone(
+      ctx,
+      job.payload.import_id,
+      "OfRecord could not undo it. Try Undo import again.",
+    );
+  },
+  /** Raised to whoever pressed Undo, who is told it could not be undone. */
+  async failure(ctx, job) {
+    const row = await one<{ file_name: string }>(
+      ctx.tx,
+      sql`SELECT file_name FROM import_jobs WHERE id = ${job.payload.import_id}`,
+    );
+    if (!row) return null;
+    return {
+      title: jobFailure.name("Undo of an import", row.file_name),
+      what: `undo your import of ${row.file_name}`,
+      ownerActorIds: [job.payload.actor_id],
+      projectId: null,
+    };
   },
 });

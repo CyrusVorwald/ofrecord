@@ -69,6 +69,8 @@ export interface JobRow {
   discarded_by_actor_id: string | null;
   applying_at: Date | null;
   apply_error: string | null;
+  undoing_at: Date | null;
+  undo_error: string | null;
 }
 
 /** An import the caller may read (its importer, or who may import and reads every record), locked if asked. */
@@ -78,7 +80,7 @@ export async function loadJob(ctx: OperationContext, id: string, lock = sql``) {
     sql`SELECT id, project_id, object_id, file_name, status, row_count, columns, rows, line_numbers, mapping,
                overrides, on_match, plan_version, auto_mapping, outcome, created_at, created_by_actor_id,
                applied_at, applied_by_actor_id, undo_until, undone_at, undone_by_actor_id, discarded_at,
-               discarded_by_actor_id, applying_at, apply_error
+               discarded_by_actor_id, applying_at, apply_error, undoing_at, undo_error
           FROM import_jobs WHERE id = ${id} ${lock}`,
   );
   if (!job) throw notFound("That import was not found.");
@@ -313,6 +315,8 @@ export async function jobOut(
     undone_by_actor_id: job.undone_by_actor_id,
     applying_at: iso(job.applying_at),
     apply_error: job.apply_error,
+    undoing_at: iso(job.undoing_at),
+    undo_error: job.undo_error,
     discarded_at: iso(job.discarded_at),
     discarded_by_actor_id: job.discarded_by_actor_id,
     kept: job.status === "undone" ? ((job.outcome as Outcome).kept ?? null) : null,

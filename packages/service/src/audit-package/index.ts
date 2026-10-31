@@ -17,6 +17,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
+import { bulkColumn } from "./bulk.ts";
 import { generateAuditPackage } from "./job.ts";
 import { type PackageCase, packageCases } from "./selection.ts";
 
@@ -150,7 +151,8 @@ const generateCasesAuditPackage = implement(contracts.generateCasesAuditPackage,
   scope: "project",
   async handler(ctx, input) {
     // A package of a list, by filter or of several cases, is a bulk export, which the role must
-    // allow too (coordinator for the owner, 28 October; review S1); one case's is the auditor's alone.
+    // allow too (coordinator for the owner, 28 October; review S1); one case's is the auditor's
+    // alone. The package keeps its filter, so its build and read check it again (`isBulk`).
     if (input.filter !== undefined || (input.case_ids?.length ?? 0) > 1)
       ctx.permissions.require("project.export", input.project_id);
     const { cases, terms } = await packageCases(ctx, input);
@@ -187,8 +189,13 @@ const getAuditPackage = implement(contracts.getAuditPackage, {
   async handler(ctx, input) {
     const row = await loadPackage(ctx, input.audit_package_id, input.project_id);
     if (!row) throw notFound("That audit package was not found.");
-    // A package of several cases leaves as a bulk export: read it so (review R2-8).
-    if (row.case_id === null) ctx.permissions.require("project.export", input.project_id);
+    // A bulk package leaves as a bulk export: read it so (review R2-8), a filter's of one case too.
+    const bulk = await exactlyOne<{ bulk: boolean }>(
+      ctx.tx,
+      sql`SELECT ${bulkColumn} AS bulk FROM audit_packages WHERE id = ${row.id}`,
+      "audit package",
+    );
+    if (bulk.bulk) ctx.permissions.require("project.export", input.project_id);
     if (!row.file_id) {
       return {
         ...row,

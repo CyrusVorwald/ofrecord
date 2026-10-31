@@ -7,7 +7,7 @@ import { requestProjectPackages } from "../audit-package/index.ts";
 import { signedFile } from "../documents/files.ts";
 import { databaseCode, notFound, refused } from "../errors.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
-import { readAllCases } from "../permissions.ts";
+import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
@@ -16,7 +16,9 @@ import {
   assembleExport,
   EXPORT_DEADLINE_MS,
   exportDeadline,
+  holdsPackages,
   isListExport,
+  PACKAGES_LEFT_OUT,
   readsList,
 } from "./assemble.ts";
 import type { ReadScope } from "./list-files.ts";
@@ -29,17 +31,6 @@ type Stored = z.input<typeof contracts.ExportRow>;
 
 const exportRow = (ctx: OperationContext, id: string) =>
   one<Stored>(ctx.tx, sql`SELECT ${exportColumns} FROM exports WHERE id = ${id}`);
-
-/**
- * What a project's packages need of the requester: every case read, packages generated, and the
- * project's lists exported, as Linear's one export permission also holds its workspace export.
- */
-const PACKAGE_NEEDS = [
-  "project.read",
-  readAllCases,
-  "project.audit_package.generate",
-  "project.export",
-] as const;
 
 /**
  * Asks for the whole organization (wave 7, SET-X6): the request is recorded before anything is
@@ -81,12 +72,8 @@ const exportOrganization = implement(contracts.exportOrganization, {
     const leftOut: { what: string; why: string }[] = [];
     let packages = 0;
     for (const project of projects) {
-      const held = ctx.permissions.project(project.id);
-      if (!PACKAGE_NEEDS.every((p) => held.has(p))) {
-        leftOut.push({
-          what: `The cases of ${project.name}`,
-          why: "You may not read every case of this project, generate its audit packages, or export from it.",
-        });
+      if (!holdsPackages(ctx.permissions, project.id)) {
+        leftOut.push({ what: `The cases of ${project.name}`, why: PACKAGES_LEFT_OUT });
         continue;
       }
       packages += await requestProjectPackages(ctx, {
@@ -162,7 +149,19 @@ async function stillHolds(
   return seen?.n === ids.length;
 }
 
-/** What a requester who no longer reads what their list export holds is told. */
+/** Whether the caller still holds what each project an organization export packaged needs. */
+async function holdsItsPackages(ctx: OperationContext, exportId: string) {
+  // Read as the System: a project the caller no longer reads hides its packages from them.
+  const projects = await asSystem(ctx.tx, ctx.session, (tx) =>
+    rows<{ project_id: string }>(
+      tx,
+      sql`SELECT DISTINCT project_id FROM audit_packages WHERE export_id = ${exportId} AND status = 'ready'`,
+    ),
+  );
+  return projects.every((p) => holdsPackages(ctx.permissions, p.project_id));
+}
+
+/** What a requester who no longer reads what their export holds is told. */
 const NO_LONGER_READ =
   "You no longer read or may export everything this export holds, so it is no longer yours to download.";
 
@@ -204,6 +203,9 @@ const downloadExport = implement(contracts.downloadExport, {
       : ctx.permissions.organization.has("org.audit.read");
     if (!still)
       throw notFound(isListExport(row.kind) ? NO_LONGER_READ : "That export was not found.");
+    // An organization export's packages leave with it: their projects are read again (eow-c C17).
+    if (row.kind === "organization" && !(await holdsItsPackages(ctx, input.export_id)))
+      throw notFound(NO_LONGER_READ);
     if (row.status !== "ready" || !row.file_id)
       throw refused({
         code: "export-not-ready",

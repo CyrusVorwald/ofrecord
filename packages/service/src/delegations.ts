@@ -365,8 +365,12 @@ const delegateAcrossProjects = implement(contracts.delegateAcrossProjects, {
   scope: "handler",
   async handler(ctx, { project_ids, ...input }) {
     await checkDelegation(ctx, input);
+    // One's own decisions are handed over only where one decides; another's, by whoever manages
+    // assignments there, which `makeDelegation` requires (eow-c C23), as an Undo of ending
+    // someone's leave sends them again.
+    const own = (input.from_actor_id ?? ctx.actor.id) === ctx.actor.id;
     for (const projectId of project_ids) {
-      ctx.require("project.assignments.complete", projectId);
+      ctx.require(own ? "project.assignments.complete" : MANAGE, projectId);
       const project = await one<{ name: string; archived_at: Date | null }>(
         ctx.tx,
         sql`SELECT name, archived_at FROM projects WHERE id = ${projectId}`,
