@@ -134,6 +134,120 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     await h.run("update-notification-preferences", "requester", { decided: "off" });
   });
 
+  /** The notices of `kind` on the case to `person`, oldest first. */
+  const noticeIds = async (caseId: string, kind: string, person: Person) =>
+    (
+      await h.sql("system", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM notifications WHERE case_id = ${caseId} AND kind = ${kind}
+               AND actor_id = ${h.people[person].id} ORDER BY id`,
+        ),
+      )
+    ).map((n) => n.id);
+  /** What a notice was sent as: its subject, and the message it replies to. */
+  const sentAs = async (id: string) => {
+    const message = h.ports.email.sent.find((m) =>
+      (m.headers?.["Message-ID"] ?? "").startsWith(`<${id}@`),
+    );
+    return { subject: message?.subject, inReplyTo: message?.headers?.["In-Reply-To"] };
+  };
+  /** Holds a notice's send back, as a busy worker's would, until `ms` from now. */
+  const holdSend = (id: string, ms: number) =>
+    h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE jobs SET run_at = ${new Date(h.clock.now().getTime() + ms)}
+             WHERE key = ${`notification:${id}`} AND completed_at IS NULL`,
+      ),
+    );
+
+  it("threads a comment whose wait ran past a decision sent meanwhile under the decision, one thread", async () => {
+    const at = await h.purchaseToApproval({ vendor: "Waited comment" });
+    await h.drain();
+    // Chosen after the case's first decisions, which stay in the inbox: the next email is the first.
+    const prefs = { decided: "immediate", commented: "immediate" } as const;
+    await h.run("update-notification-preferences", "requester", prefs);
+    // The comment's notice is made first and waits; the decision's, made a minute on, goes at once.
+    h.clock.advance(1000);
+    await h.run("create-comment", "reviewer", { case_id: at.case.id, body: "Quote checked." });
+    h.clock.advance(60_000);
+    await h.decide("approver", at.case.id, "approval", "Approve");
+    await h.drain();
+    h.clock.advance(5 * 60_000);
+    await h.drain();
+    const [comment] = await noticeIds(at.case.id, "commented", "requester");
+    const decided = (await noticeIds(at.case.id, "decided", "requester")).at(-1) as string;
+    const first = await sentAs(decided);
+    expect(first.subject).toBe("Waited comment, 30,000.00 USD");
+    expect(await sentAs(comment as string)).toEqual({
+      subject: `Re: ${first.subject}`,
+      inReplyTo: expect.stringContaining(`<${decided}@`),
+    });
+    await h.run("update-notification-preferences", "requester", {
+      decided: "off",
+      commented: "off",
+    });
+  });
+
+  it("replies with the first's own subject, staging it first when it is due but not yet sent", async () => {
+    await h.run("update-notification-preferences", "approver", { commented: "immediate" });
+    const at = await h.purchaseToApproval({ vendor: "Asked first" });
+    // The approver's ask is due, its send held back; then a comment's wait passes.
+    const [ask] = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM notifications WHERE case_id = ${at.case.id}
+             AND actor_id = ${h.people.approver.id} AND assignment_id IS NOT NULL ORDER BY id LIMIT 1`,
+      ),
+    );
+    await holdSend((ask as { id: string }).id, 60 * 60_000);
+    h.clock.advance(1000);
+    await h.run("create-comment", "requester", { case_id: at.case.id, body: "Any news?" });
+    h.clock.advance(5 * 60_000);
+    await h.drain();
+    const [comment] = await noticeIds(at.case.id, "commented", "approver");
+    const [asked] = await h.sql("system", (tx) =>
+      rows<{ subject: string | null }>(
+        tx,
+        sql`SELECT subject FROM notifications WHERE id = ${(ask as { id: string }).id}`,
+      ),
+    );
+    // The ask was staged by the comment's send, its subject its own, an ask's, not the comment's.
+    expect(asked?.subject).toBeTruthy();
+    expect(asked?.subject).not.toBe("Asked first, 30,000.00 USD");
+    expect((await sentAs(comment as string)).subject).toBe(`Re: ${asked?.subject}`);
+    await h.run("update-notification-preferences", "approver", { commented: "off" });
+  });
+
+  it("lets a first dropped before it is sent hand its place on, so no email replies to it", async () => {
+    await h.run("update-notification-preferences", "reviewer", { commented: "immediate" });
+    const at = await h.purchaseToApproval({ vendor: "Read first" });
+    h.clock.advance(1000);
+    await h.run("create-comment", "requester", { case_id: at.case.id, body: "First word." });
+    // The reviewer reads the case, so the first comment's notice is dropped as read when its wait
+    // ends; the second comment comes after the read.
+    h.clock.advance(60_000);
+    await h.run("mark-inbox-read", "reviewer", { group_keys: [`case:${at.case.id}`] });
+    h.clock.advance(60_000);
+    await h.run("create-comment", "requester", { case_id: at.case.id, body: "Second word." });
+    const [first, second] = await noticeIds(at.case.id, "commented", "reviewer");
+    // The second's send runs first, while the first is still due.
+    await holdSend(first as string, 60 * 60_000);
+    h.clock.advance(5 * 60_000);
+    await h.drain();
+    const dropped = await h.sql("system", (tx) =>
+      rows<{ drop_reason: string | null }>(
+        tx,
+        sql`SELECT drop_reason FROM notifications WHERE id = ${first as string}`,
+      ),
+    );
+    expect(dropped).toEqual([{ drop_reason: "read" }]);
+    const sent = await sentAs(second as string);
+    expect(sent.subject).toBe("Read first, 30,000.00 USD");
+    expect(sent.inReplyTo).not.toContain(first as string);
+    await h.run("update-notification-preferences", "reviewer", { commented: "off" });
+  });
+
   it("emails a comment on a followed case after the wait to a person who chose it", async () => {
     await h.run("update-notification-preferences", "reviewer", { commented: "immediate" });
     const at = await h.purchaseToApproval({ vendor: "Emailed comment" });
