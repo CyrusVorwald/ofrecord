@@ -3,6 +3,7 @@ import {
   accessCode,
   cantDo,
   conditionsMet,
+  count,
   isSatisfying,
   participantPage as pageWords,
   stepAside,
@@ -753,7 +754,7 @@ const facts = (key: Fact[], more: Fact[]) =>
   key.length || more.length
     ? html`<div class="flex flex-col gap-2">${key.length ? factList(key) : ""}${
         more.length
-          ? html`<details><summary class="${textLink} flex min-h-11 cursor-pointer items-center">${more.length === 1 ? "1 more fact" : `${more.length} more facts`}</summary>${factList(more)}</details>`
+          ? html`<details><summary class="${textLink} flex min-h-11 cursor-pointer items-center">${count(more.length, "more fact")}</summary>${factList(more)}</details>`
           : ""
       }</div>`
     : "";
