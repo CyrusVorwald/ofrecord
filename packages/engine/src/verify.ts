@@ -807,8 +807,15 @@ const retiredIdFindings = (
     });
   });
 
-/** Verification on `check-process` and `save-process-version` (docs/process-definition.md). */
-export function verify(definition: ProcessDefinition, references: References): VerificationReport {
+/**
+ * Verification on `check-process` and `save-process-version` (docs/process-definition.md). A
+ * `started` definition is a running case's, so what a case starts with is not verified.
+ */
+export function verify(
+  definition: ProcessDefinition,
+  references: References,
+  options: { started?: boolean } = {},
+): VerificationReport {
   const n = normalize(definition);
   return report([
     ...reservedIdFindings(definition.requirements),
@@ -832,7 +839,7 @@ export function verify(definition: ProcessDefinition, references: References): V
     ...attributeFindings(definition, references),
     ...[...n.requirements.values()].flatMap((r) => requirementFindings(r, n, references)),
     ...structureFindings(n, references),
-    ...startFindings(n, references),
+    ...(options.started ? [] : startFindings(n, references)),
     ...checkFindings(n, references),
     ...outlineFindings(definition, references),
     ...keyFactFindings(definition.keyFacts ?? [], references),
@@ -892,18 +899,13 @@ export function verifyRequirement(
     ),
   };
   const checks = new Set((requirement.checks ?? []).map((c) => c.id));
-  // The case has started, so what it starts with is not verified: its intake form's fields go. Only
-  // the System adds a step an operation completes, so completed-by-authored is a saved version's.
-  const running: References = references.formFields
-    ? {
-        ...references,
-        formFields: references.formFields.filter((f) => f.slug !== definition.intake),
-      }
-    : references;
+  // Only the System adds a step an operation completes, so completed-by-authored is a saved
+  // version's. Every final Milestone waits for the added step, even one added only when needed.
   return report(
-    verify(merged, running).findings.filter(
+    verify(merged, references, { started: true }).findings.filter(
       (f) =>
         f.code !== "completed-by-authored" &&
+        f.code !== "milestone-requires-discretionary" &&
         (f.requirementIds?.includes(added) || f.checkIds?.some((id) => checks.has(id))),
     ),
   );
