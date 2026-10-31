@@ -277,13 +277,15 @@ function ComboboxChip({
     <ComboboxPrimitive.Chip
       data-slot="combobox-chip"
       className={cn(
-        "flex h-[calc(--spacing(5.25))] w-fit items-center pointer-coarse:h-8 justify-center gap-1 rounded-sm bg-muted px-1.5 text-xs font-medium whitespace-nowrap text-foreground has-disabled:pointer-events-none has-disabled:cursor-not-allowed has-disabled:opacity-50 has-data-[slot=combobox-chip-remove]:pr-0",
+        "flex h-[calc(--spacing(5.25))] w-fit items-center justify-center gap-1 rounded-sm bg-muted px-1.5 text-xs font-medium whitespace-nowrap text-foreground has-disabled:pointer-events-none has-disabled:cursor-not-allowed has-disabled:opacity-50 has-data-[slot=combobox-chip-remove]:pr-0 pointer-coarse:h-8",
         className,
       )}
       {...props}
     >
       {children}
       {showRemove && (
+        // -inset-1.75 (7 px) from the padding box, inside the 1 px border, makes 44 px; 1.5 would
+        // make 42 (combobox.touch.test.tsx).
         <ComboboxPrimitive.ChipRemove
           render={<Button variant="ghost" size="icon-xs" />}
           className="relative -ml-1 opacity-50 hover:opacity-100 pointer-coarse:size-8 pointer-coarse:after:absolute pointer-coarse:after:-inset-1.75"
