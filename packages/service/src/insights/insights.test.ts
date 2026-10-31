@@ -110,7 +110,7 @@ describe.skipIf(!hasDatabase())("insights", () => {
       as_of: end.toISOString(),
     });
     expect(insight.chart).toBe("dots");
-    expect(insight.slice).toEqual({ key: "requirement", name: "Requirement" });
+    expect(insight.slice).toEqual({ key: "requirement", name: "Step" });
     expect(insight.groups).toEqual([
       expect.objectContaining({
         key: "budget",

@@ -1040,7 +1040,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
   it("refuses a reason without an outcome on a requirement", async () => {
     script(citeEachSource);
     expect((await failure(ask("approver", { task: "draft_reason" }))).message).toBe(
-      "Choose an outcome on a requirement of this case first.",
+      "Choose an outcome on a step of this case first.",
     );
   });
 });

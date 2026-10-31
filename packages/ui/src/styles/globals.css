@@ -157,3 +157,14 @@ html[data-save-bar] #main {
     outline-offset: -2px;
   }
 }
+
+/*
+ * A label a control may change to, holding its width with no text in the document: a command
+ * button's "Sending" beside its own label (the web app's CommandButton, interaction standard
+ * ST-1), so neither a reader nor a test meets words the button does not show.
+ */
+@layer components {
+  [data-reserve]::before {
+    content: attr(data-reserve);
+  }
+}

@@ -66,6 +66,8 @@ function DialogContent({
           "max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:mx-auto max-md:max-h-dvh max-md:max-w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none md:top-1/8 md:max-h-3/4 md:translate-y-0",
           // A form's sheet takes the whole visible screen, following the keyboard as it opens.
           "max-md:data-full:top-vv max-md:data-full:bottom-auto max-md:data-full:h-vv max-md:data-full:max-h-none max-md:data-full:rounded-none",
+          // Its body takes the height left under its title, so the footer sits at the screen's foot.
+          "max-md:data-full:flex max-md:data-full:flex-col",
           className,
         )}
         {...props}
