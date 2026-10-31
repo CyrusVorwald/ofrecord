@@ -81,7 +81,6 @@ function useHeldValue(field: ValueField, initial: unknown) {
 
 /** A value of the case's own: `set-fact`, a command, never sent before its line shows. */
 function CaseValue({ detail, field, open, onOpenChange: change, trigger, sentence }: LayerProps) {
-  const id = useId();
   const { case: row } = detail;
   const sending = useCommand("set-fact", { projectId: row.project_id, caseId: row.id });
   const held = useHeldValue(field, detail.values[field.slug]);
@@ -92,49 +91,28 @@ function CaseValue({ detail, field, open, onOpenChange: change, trigger, sentenc
   const preview = useFactPreview(detail, field, held.value, sending.isPending);
   const line = preview.changed ? preview.said : "Change the value to see what it does.";
   return (
-    <AnchoredForm
-      open={open}
-      onOpenChange={onOpenChange}
-      trigger={trigger}
-      title={sentence}
-      act="Save"
+    <FieldForm
+      {...{ open, onOpenChange, trigger, sentence, field, held }}
       pending={sending.isPending}
       checking={preview.changed && !preview.said}
       error={beyondField(sending.error) ?? preview.refused}
-      form={{
-        handleSubmit: async () => {
-          if (!preview.changed) return onOpenChange(false);
-          const done = await sending.send(
-            { attribute: field.slug, value: held.now() },
-            { expectedVersion: row.version },
-          );
-          if (done) onOpenChange(false);
-        },
+      value={detail.values[field.slug]}
+      problem={problemAt(sending.error ?? preview.previewError, "value")}
+      line={line ?? "Checking what it does…"}
+      onSave={async () => {
+        if (!preview.changed) return onOpenChange(false);
+        const done = await sending.send(
+          { attribute: field.slug, value: held.now() },
+          { expectedVersion: row.version },
+        );
+        if (done) onOpenChange(false);
       }}
-    >
-      <div
-        ref={held.fieldsRef}
-        onChange={held.read}
-        onInput={held.read}
-        className="flex flex-col gap-2"
-      >
-        <ValueControl
-          field={field}
-          id={`${id}-value`}
-          value={detail.values[field.slug]}
-          problem={problemAt(sending.error ?? preview.previewError, "value")}
-        />
-        <p className="text-xs text-pretty text-muted-foreground" aria-live="polite">
-          {line ?? "Checking what it does…"}
-        </p>
-      </div>
-    </AnchoredForm>
+    />
   );
 }
 
 /** A value of the case's Record: that value alone, in one `update-record`. */
 function RecordValue({ detail, field, open, onOpenChange: change, trigger, sentence }: LayerProps) {
-  const id = useId();
   const [record, rechecks] = useCaseRecord(detail, true);
   const write = useValuesWrite(record, detail.title, [field], [keys.case(detail.case.id)]);
   const held = useHeldValue(field, detail.values[field.slug]);
@@ -145,23 +123,59 @@ function RecordValue({ detail, field, open, onOpenChange: change, trigger, sente
   const was = detail.values[field.slug] ?? null;
   const problem = problemAt(write.error, `values.${field.slug}`);
   return (
+    <FieldForm
+      {...{ open, onOpenChange, trigger, sentence, field, held }}
+      pending={write.pending}
+      error={problem ? null : write.error}
+      value={was}
+      problem={problem}
+      line={rechecksLine(rechecks)}
+      onSave={() => {
+        const value = held.now();
+        if (JSON.stringify(value) === JSON.stringify(was)) return onOpenChange(false);
+        write.send({ [field.slug]: value }, () => onOpenChange(false), { [field.slug]: was });
+      }}
+    />
+  );
+}
+
+/** The ask's one field in its layer: the control, the line under it, then Cancel and Save. */
+function FieldForm({
+  open,
+  onOpenChange,
+  trigger,
+  sentence,
+  field,
+  held,
+  pending,
+  checking = false,
+  error,
+  value,
+  problem,
+  line,
+  onSave,
+}: Omit<LayerProps, "detail"> & {
+  held: ReturnType<typeof useHeldValue>;
+  pending: boolean;
+  checking?: boolean;
+  error: Error | null;
+  value: unknown;
+  problem: string | undefined;
+  line: string;
+  onSave: () => unknown;
+}) {
+  const id = useId();
+  return (
     <AnchoredForm
       open={open}
       onOpenChange={onOpenChange}
       trigger={trigger}
       title={sentence}
       act="Save"
-      pending={write.pending}
-      error={problem ? null : write.error}
-      form={{
-        handleSubmit: () => {
-          const value = held.now();
-          if (JSON.stringify(value) === JSON.stringify(was)) return onOpenChange(false);
-          write.send({ [field.slug]: value }, () => onOpenChange(false), {
-            [field.slug]: was,
-          });
-        },
-      }}
+      pending={pending}
+      checking={checking}
+      error={error}
+      form={{ handleSubmit: onSave }}
     >
       <div
         ref={held.fieldsRef}
@@ -169,8 +183,10 @@ function RecordValue({ detail, field, open, onOpenChange: change, trigger, sente
         onInput={held.read}
         className="flex flex-col gap-2"
       >
-        <ValueControl field={field} id={`${id}-value`} value={was} problem={problem} />
-        <p className="text-xs text-pretty text-muted-foreground">{rechecksLine(rechecks)}</p>
+        <ValueControl field={field} id={`${id}-value`} value={value} problem={problem} />
+        <p className="text-xs text-pretty text-muted-foreground" aria-live="polite">
+          {line}
+        </p>
       </div>
     </AnchoredForm>
   );

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { layerShown } from "@/testing/stability";
-import { offline } from "@/testing/stories";
+import { offline, withSettingsOffline } from "@/testing/stories";
 import { DeadlinesLine } from "./calendar";
 
 /** The line a working calendar's save leaves under its controls, its room held (review M4). */
@@ -65,14 +65,7 @@ export const Refused: Story = {
 /** Offline, Move's act is disabled with the shared offline sentence as its reason. */
 export const Offline: Story = {
   beforeEach: offline,
-  decorators: [
-    (Story) => (
-      <>
-        <p id="settings-offline">You are offline. Changes need a connection.</p>
-        <Story />
-      </>
-    ),
-  ],
+  decorators: [withSettingsOffline],
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Move them" }));
     const asking = await layerShown("alertdialog");

@@ -1939,6 +1939,15 @@ export const inPalette: Decorator = (Story) =>
     children: createElement("div", { id: "main", tabIndex: -1 }, createElement(Story)),
   });
 
+/** A settings page's offline line, which its disabled writes name as their reason. */
+export const withSettingsOffline: Decorator = (Story) =>
+  createElement(
+    Fragment,
+    null,
+    createElement("p", { id: "settings-offline" }, "You are offline. Changes need a connection."),
+    createElement(Story),
+  );
+
 /** Takes the browser offline for a story; the cleanup it returns brings it back. */
 export function offline() {
   onlineManager.setOnline(false);

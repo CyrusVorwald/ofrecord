@@ -3,7 +3,7 @@ import { expect, waitFor } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
-import { mockApi, offline, session } from "@/testing/stories";
+import { mockApi, offline, session, withSettingsOffline } from "@/testing/stories";
 import { ChatAccountsSection } from "./chat-accounts";
 
 type Identities = Output<"list-chat-identities">;
@@ -136,14 +136,7 @@ export const Refused: Story = {
 /** Offline, Disconnect says why it does nothing, by the line the settings' layout shows. */
 export const Offline: Story = {
   beforeEach: offline,
-  decorators: [
-    (Story) => (
-      <>
-        <p id="settings-offline">You are offline. Changes need a connection.</p>
-        <Story />
-      </>
-    ),
-  ],
+  decorators: [withSettingsOffline],
   play: async ({ canvas }) => {
     const button = canvas.getByRole("button", { name: "Disconnect" });
     await expect(button).toHaveAttribute("aria-disabled", "true");
