@@ -460,6 +460,7 @@ export function FilterBar({
       {/* The one Filter menu at every width; on a phone a bottom sheet (RL-17, CT-7). */}
       <div className="shrink-0">
         <Combobox
+          phoneSheet
           items={options}
           value={null}
           onValueChange={(o: Option | null) => {

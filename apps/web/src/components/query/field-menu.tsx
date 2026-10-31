@@ -105,6 +105,7 @@ export function FieldMenu({
   return (
     <>
       <Combobox
+        phoneSheet
         items={fieldGroups(fields)}
         value={null}
         onValueChange={(o: FieldOption | null) => {

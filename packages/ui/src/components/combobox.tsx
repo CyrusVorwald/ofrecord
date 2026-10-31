@@ -8,11 +8,53 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@ofrecord/ui/components/input-group";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
+import { useSheetEntry } from "@ofrecord/ui/hooks/use-sheet-entry";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
 import * as React from "react";
 
-const Combobox = ComboboxPrimitive.Root;
+/**
+ * A combobox, the primitive's root. With `phoneSheet`, below 768 px its popup is a bottom sheet
+ * with a history entry of its own, as a menu's is (CT-7, `useSheetEntry`): Back, Escape and the
+ * backdrop close it, and a value chosen is made once the entry is popped, so a choice that changes
+ * the address pushes from the page's own entry.
+ */
+function Combobox<Value, Multiple extends boolean | undefined = false, Item = Value>({
+  phoneSheet = false,
+  open,
+  onOpenChange,
+  onValueChange,
+  ...props
+}: ComboboxPrimitive.Root.Props<Value, Multiple, Item> & { phoneSheet?: boolean }) {
+  const phone = useIsMobile();
+  const sheeted = phoneSheet && phone;
+  // Open as the caller says, else as it last opened or closed, so Back can close it.
+  const [shown, setShown] = React.useState(false);
+  const isOpen = open ?? shown;
+  const change = (next: boolean, details: ComboboxPrimitive.Root.ChangeEventDetails) => {
+    setShown(next);
+    onOpenChange?.(next, details);
+  };
+  const sheet = useSheetEntry(sheeted && isOpen, () =>
+    change(false, { reason: "none" } as unknown as ComboboxPrimitive.Root.ChangeEventDetails),
+  );
+  return (
+    <ComboboxPrimitive.Root
+      open={isOpen}
+      onOpenChange={change}
+      {...(onValueChange
+        ? {
+            onValueChange: ((value, details) =>
+              sheeted
+                ? sheet.hold(() => onValueChange(value, details))
+                : onValueChange(value, details)) as typeof onValueChange,
+          }
+        : {})}
+      {...props}
+    />
+  );
+}
 
 function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
   return <ComboboxPrimitive.Value data-slot="combobox-value" {...props} />;
@@ -113,8 +155,9 @@ function ComboboxContent({
           data-phone-sheet={phoneSheet || undefined}
           className={cn(
             "group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/30 *:data-[slot=input-group]:shadow-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-            // Below 768 px, as a menu is (CT-7): a bottom sheet the screen's width, its list taller.
-            "max-md:data-phone-sheet:h-[80dvh] max-md:data-phone-sheet:max-h-[80dvh] max-md:data-phone-sheet:w-full max-md:data-phone-sheet:max-w-none max-md:data-phone-sheet:rounded-b-none max-md:data-phone-sheet:pb-safe max-md:data-phone-sheet:*:data-[slot=input-group]:m-2 max-md:data-phone-sheet:*:data-[slot=input-group]:h-11 max-md:data-phone-sheet:**:data-[slot=combobox-list]:max-h-[calc(80dvh---spacing(16))]",
+            // Below 768 px, as a menu is (CT-7): a bottom sheet the screen's width, sliding up from
+            // its foot, never taller than leaves a strip of the backdrop, its options 44 px.
+            "max-md:data-phone-sheet:max-h-[85dvh] max-md:data-phone-sheet:w-full max-md:data-phone-sheet:max-w-none max-md:data-phone-sheet:min-w-0 max-md:data-phone-sheet:rounded-b-none max-md:data-phone-sheet:pb-safe max-md:data-phone-sheet:*:data-[slot=input-group]:m-2 max-md:data-phone-sheet:*:data-[slot=input-group]:h-11 max-md:data-phone-sheet:**:data-[slot=combobox-list]:max-h-[calc(85dvh---spacing(16))] max-md:data-phone-sheet:**:data-[slot=combobox-item]:min-h-11 max-md:data-phone-sheet:duration-250 max-md:data-phone-sheet:data-open:fade-in-100 max-md:data-phone-sheet:data-open:zoom-in-100 max-md:data-phone-sheet:data-open:slide-in-from-bottom max-md:data-phone-sheet:data-closed:fade-out-100 max-md:data-phone-sheet:data-closed:zoom-out-100 max-md:data-phone-sheet:data-closed:slide-out-to-bottom",
             className,
           )}
           {...props}
