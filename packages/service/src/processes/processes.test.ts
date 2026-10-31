@@ -289,11 +289,10 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     });
   });
 
-  it("a seed reference to a slug no object has refuses the install", async () => {
-    await fails(
-      enableReferring("subrecipient"),
-      "unknown-object",
-      "No object has the slug subrecipient.",
+  it("a seed reference to a slug no object has fails the install as a template's bug", async () => {
+    // No shipped template can: they name only the Party Object every Organization has.
+    await expect(enableReferring("subrecipient")).rejects.toThrow(
+      "No object has the slug subrecipient, which a template names.",
     );
   });
 

@@ -128,7 +128,6 @@ export const refusalCodes = [
   "undo-unconfirmed",
   "unknown-attribute",
   "unknown-decision",
-  "unknown-object",
   "unknown-outcome",
   "unknown-outline",
   "unknown-requirement",

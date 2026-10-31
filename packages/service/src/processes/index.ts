@@ -680,8 +680,9 @@ async function resolveSeed(ctx: OperationContext, projectId: string, seed: Objec
       sql`SELECT id FROM objects WHERE slug = ${objectSlug}
            AND (project_id IS NULL OR project_id = ${projectId}) ORDER BY project_id NULLS LAST LIMIT 1`,
     );
-    if (!target)
-      throw refused({ code: "unknown-object", message: `No object has the slug ${objectSlug}.` });
+    // The shipped templates name only the Party Object, which every Organization gets at creation
+    // and no act deletes or renames, so a miss is a template's bug, not a caller's to fix.
+    if (!target) throw new Error(`No object has the slug ${objectSlug}, which a template names.`);
     attributes.push({ ...a, config: { ...a.config, object_id: target.id } });
   }
   return { ...seed, attributes };
