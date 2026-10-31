@@ -1,7 +1,7 @@
 import type { Server } from "node:http";
 import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
-import { createDb, databaseTime, searchScanNote } from "@ofrecord/db";
+import { createDb, databaseTime, logPoolUse, poolBudgetNote, searchScanNote } from "@ofrecord/db";
 import { createApp } from "./app.ts";
 import { logFailure } from "./caller.ts";
 import { captureServer } from "./capture.ts";
@@ -12,6 +12,10 @@ import { mountWebApp, type StartEntry } from "./web-app.ts";
 
 const profile = await loadProfile();
 const { db, pool } = createDb(profile.databaseUrl, { max: profile.databasePoolMax });
+// This process's share of the database's connections, and how much of it is in use each minute
+// (docs/deployment-profiles.md, Connection budget).
+console.log(poolBudgetNote(profile.databasePoolMax));
+const stopPoolLog = logPoolUse(pool, profile.databasePoolMax, (line) => console.log(line));
 // The record's times are the database's (clock.ts), checked before the first request is served.
 const clockWatch = watchClock(profile.clock, () => databaseTime(pool));
 await clockWatch.ready;
@@ -89,6 +93,7 @@ const shutdown = async () => {
     await serverClosed;
     await worker.stop();
     clockWatch.stop();
+    stopPoolLog();
     await profile.ports.pdfRenderer.close();
     await pool.end();
   } catch (error) {

@@ -50,3 +50,36 @@ export async function searchScanNote(db: Pick<Pool, "query">): Promise<string | 
     ? null
     : "search: the text match ts_match_vq is not leakproof, so search filters rows after row security instead of reading its indexes (correct; slower on large Projects). See docs/deployment-profiles.md, Database.";
 }
+
+/**
+ * The line the server logs at start with its share of the database's connections (runtime R3-2;
+ * docs/deployment-profiles.md, Connection budget): the pool, and the event listener's one more.
+ */
+export const poolBudgetNote = (max: number): string => `database budget: pool ${max} + listener 1`;
+
+/**
+ * Writes one JSON line, `database.pool`, every `everyMs` with the pool's sessions open, idle, and
+ * requests waiting for one, so an operator can chart the budget in use from the logs; `/readyz`
+ * answers ready or not and gives no numbers beyond `waiting`. Answers a function that stops it.
+ */
+export function logPoolUse(
+  pool: Pick<Pool, "totalCount" | "idleCount" | "waitingCount">,
+  max: number,
+  write: (line: string) => void,
+  everyMs = 60_000,
+): () => void {
+  const timer = setInterval(() => {
+    write(
+      JSON.stringify({
+        at: new Date().toISOString(),
+        event: "database.pool",
+        total: pool.totalCount,
+        idle: pool.idleCount,
+        waiting: pool.waitingCount,
+        max,
+      }),
+    );
+  }, everyMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}
