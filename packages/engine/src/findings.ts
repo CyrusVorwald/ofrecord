@@ -81,6 +81,11 @@ const unfilled = (intake: string, attributes: string[]): string =>
 export const conditionSubject = (outcome: string, requirement: string): string =>
   `The condition of ${outcome} on ${requirement}`;
 
+/** Where no Check runs, with no model or a ceiling of off (docs/assisted-submission.md). */
+const CHECKS_OFF = "Checks are unavailable in this deployment";
+/** The line the Process author reads once while no Check runs, and a run of Checks is refused with. */
+export const CHECKS_UNAVAILABLE = `${CHECKS_OFF}.`;
+
 /** One sentence per finding code (docs/process-definition.md, Verification). Only `message` is shown. */
 export const findings = {
   dependencyCycle: (a: string, b: string, ids: string[]) =>
@@ -543,7 +548,7 @@ export const findings = {
   ),
   checksUnavailable: warningCheck(
     "checks-unavailable",
-    (check) => `Checks are unavailable in this deployment, so ${check} will not run.`,
+    (check) => `${CHECKS_OFF}, so ${check} will not run.`,
   ),
   checkUnsupportedAnswer: warningCheck(
     "check-unsupported-answer",
