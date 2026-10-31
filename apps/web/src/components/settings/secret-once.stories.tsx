@@ -26,7 +26,9 @@ export const OnAPhone: Story = {
   globals: phone,
   play: async ({ args, userEvent }) => {
     const sheet = await layerShown("dialog", "Expense sync is installed");
-    const box = sheet.getByRole("button", { name: "Done" }).closest('[role="dialog"]') as HTMLElement;
+    const box = sheet
+      .getByRole("button", { name: "Done" })
+      .closest('[role="dialog"]') as HTMLElement;
     await expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
     await userEvent.click(sheet.getByRole("button", { name: "Done" }));
     await expect(args.onDone).toHaveBeenCalled();
