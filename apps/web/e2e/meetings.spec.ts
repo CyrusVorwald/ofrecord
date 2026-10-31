@@ -37,8 +37,8 @@ async function onMeetings(
 
 /**
  * The signed-in person's Microsoft 365 account connected in Settings, Connected accounts, through
- * the fake's sign-in: link-meeting proves the organizer or an invitee by it (service E-1). An
- * account already connected, by the other project's run of the same person, is kept.
+ * the fake's sign-in: link-meeting proves the organizer or an invitee by it (service E-1). One
+ * already connected, as a run cut short leaves it, is kept.
  */
 async function connectMicrosoft(page: Page) {
   await page.goto("/settings/accounts");
@@ -76,12 +76,31 @@ test("a Teams meeting linked to a case gets its transcript once Teams makes it a
   page,
   person,
   baseURL,
-}) => {
+}, testInfo) => {
+  // The requester's one Microsoft account is the desktop run's, connected and disconnected here,
+  // so the two runs never race over it; the phone's transcript sheet is the WebVTT test's.
+  test.skip(testInfo.project.name !== "desktop", "The requester's one account is desktop's.");
   test.setTimeout(120_000);
   const requester = await person("requester");
   // The requester is invited to the recorded meeting, and proven so by their own account.
   await page.context().addCookies((await requester.ctx.storageState()).cookies);
   await connectMicrosoft(page);
+  try {
+    await linkedAndTranscribed(page, requester, baseURL);
+  } finally {
+    // Left connected, later specs would read as the requester with a Microsoft account.
+    await requester.ctx.delete("/api/v1/context/accounts/microsoft", {
+      headers: { "content-type": "application/json" },
+    });
+  }
+});
+
+/** The Teams meeting linked to a case of the requester's, then transcribed as Teams tells it. */
+async function linkedAndTranscribed(
+  page: Page,
+  requester: Parameters<typeof onMeetings>[1],
+  baseURL: string | undefined,
+) {
   await onMeetings(page, requester);
   await addToContext(page, "Link meeting");
   const dialog = page.getByRole("dialog", { name: "Link meeting" });
@@ -117,7 +136,7 @@ test("a Teams meeting linked to a case gets its transcript once Teams makes it a
   // OfRecord's own capture is paused: no way to start it from the page.
   await expect(page.getByRole("button", { name: "Capture" })).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
-});
+}
 
 test("a transcript uploaded from a WebVTT file becomes the meeting's, and a page cites one of its segments", async ({
   page,

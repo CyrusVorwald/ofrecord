@@ -534,7 +534,10 @@ overrides:
   source-map-js@<1.2.2: 1.2.2
   '@esbuild-kit/core-utils>esbuild': 0.25.12
   markdown-it@>=14.1.0 <14.3.3: 14.3.3
-  seroval: 1.6.12
+  '@tanstack/router-core>seroval': ~1.6.12
+  '@tanstack/start-client-core>seroval': ~1.6.12
+  '@tanstack/start-plugin-core>seroval': ~1.6.12
+  '@tanstack/start-server-core>seroval': ~1.6.12
 
 packageExtensionsChecksum: sha256-D6FhAziFPIh8V8C45S1hOWKeR7pZYm4eepFrbfyVMC8=
 
@@ -5381,7 +5384,7 @@ packages:
     resolution: {integrity: sha512-4Nk35ttD3DTDJW4hgw5StsVAPeU6qnDFnULAouw6tQ7oLTV/ICXrWpsXo2EE52eSP2joUMazbVf52mFEcADqRw==}
     engines: {node: '>=10'}
     peerDependencies:
-      seroval: 1.6.12
+      seroval: ^1.0
 
   seroval@1.6.12:
     resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
