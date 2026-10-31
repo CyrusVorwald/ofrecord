@@ -169,9 +169,6 @@ overrides:
   "ip-address@<=10.7.0": "10.7.1"
   "source-map-js@<1.2.2": "1.2.2"
   "@esbuild-kit/core-utils>esbuild": "0.25.12"
-  # GHSA-5r4p-p66f-jhc7 and GHSA-rmxm-3fg6-px4f (serveStatic decodes the path twice), on shadcn's MCP SDK.
-  "hono@>=4.12.4 <4.13.11": "4.13.13"
-  "@hono/node-server@>=2.0.0 <2.1.3": "2.1.4"
   # A production advisory (GHSA-gfr2-rv44-r23c): the patched markdown-it under prosemirror-markdown too.
   "markdown-it@>=14.1.0 <14.3.3": "14.3.3"
 
