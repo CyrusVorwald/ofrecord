@@ -9,7 +9,9 @@ import type { loadProfile } from "./profile.ts";
  * Member, a clock each case sets back to its own time, and documents uploaded as a person does.
  */
 
-export type Person = "admin" | "requester" | "reviewer" | "approver";
+/** The four realm users a demo acts as. */
+export const persons = z.enum(["admin", "requester", "reviewer", "approver"]);
+export type Person = z.infer<typeof persons>;
 type Caller = Parameters<Service["execute"]>[1];
 export type People = Record<Person, Caller>;
 type Storage = Awaited<ReturnType<typeof loadProfile>>["ports"]["storage"];
