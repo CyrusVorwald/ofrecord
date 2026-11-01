@@ -112,7 +112,7 @@ function useHeldGroups<O extends MenuOption>(groups: OptionGroup<Placed<O>>[]) {
 }
 
 /**
- * The one Filter menu over a query's fields (docs/client-architecture.md, Filters), on the case
+ * The one Filter menu over a query's fields (docs/client/lists.md, The case list, Views, and My work, the filter bar), on the case
  * list, a records list, and the Decisions and Requirements lists: `f` opens it, typing finds a
  * value or a field by name with each row saying its path, the first row is Enter's, what is read
  * after it opened goes below what it shows (RL-9), and a field opens its condition's editor beside

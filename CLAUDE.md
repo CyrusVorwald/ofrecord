@@ -16,7 +16,7 @@ Plan, build, review. Each work package in a plan (`docs/phase-1-plan.md` and eve
 
 ```
 apps/
-  web/         TanStack Start app, laid out and ruled by docs/client-architecture.md; shadcn components come from packages/ui.
+  web/         TanStack Start app, ruled by docs/client-architecture.md, each screen's behaviour in docs/client/; shadcn components come from packages/ui.
   api/         Hono server. One production process: API, event stream, email pages, and the built web app. The profile loader here is the only place adapters are imported.
 dev/           Keycloak realm import, the sample documents the local folder source lists, the demo's cases and subrecipients, the fixture model's answers, the evaluation sample, and the audit filings the local adapter reads.
 packages/

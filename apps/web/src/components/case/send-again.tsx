@@ -15,7 +15,7 @@ const waitingUntil = (after: string | null): string | null =>
 
 /**
  * Send again, after a notice did not reach its person, as DocuSign corrects a recipient and resends
- * (docs/client-architecture.md, Case page): a dialog over the page with the address it goes to,
+ * (docs/client/case-page.md, The Case page): a dialog over the page with the address it goes to,
  * which a reader may correct first for someone invited for a party; a Member's comes from their
  * invitation. Reassign stays beside Cancel in it, so the other way out is one press away; it closes
  * the dialog before it opens Reassign. An

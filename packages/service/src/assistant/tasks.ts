@@ -13,7 +13,7 @@ import type { Task } from "./turn.ts";
 
 /**
  * The fixed tasks a person asks of the assistant from a control rather than in words (ADR 0013;
- * docs/client-architecture.md, The assistant and Pages). Each reads alone while the model works,
+ * docs/client/assistant.md and docs/client/pages.md). Each reads alone while the model works,
  * and writes once it answers, through the registry as the person on the assistant's channel, so
  * what it proposes is the person's Draft, never an act.
  */

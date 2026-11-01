@@ -58,7 +58,7 @@ export function useValueFocus() {
 export type ValueCount = (value: string) => number | undefined;
 
 /**
- * One condition of a filter (docs/client-architecture.md, Filters), as Linear's filter chip opens:
+ * One condition of a filter (docs/client/lists.md, The case list, Views, and My work, the filter bar), as Linear's filter chip opens:
  * the field's name, its operators in words, closed by what it holds, and a value control of its
  * kind, each value with how many cases hold it where the list counted them. A value of the wrong
  * shape is refused before it is sent, in the server's own sentence, since both check with
