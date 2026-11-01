@@ -46,7 +46,11 @@ function ruleOf(m: MeetingRow, cls: "intermediary_transcript" | "personal_notes"
   return { ...rule, days: rule.days };
 }
 
-/** Every Meeting of the Organization with the Process version of its first Case, if any. */
+/**
+ * Every Meeting of the Organization with something to remove, an uncited transcript or deleted
+ * notes never added (`meetings_due_for_disposal`, service B-7), with the Process version of its
+ * first Case, if any; whether each is due yet is the engine's rule, judged per Meeting below.
+ */
 const meetingsOf = (ctx: OperationContext) =>
   rows<MeetingRow>(
     ctx.tx,
@@ -54,7 +58,8 @@ const meetingsOf = (ctx: OperationContext) =>
                (SELECT pv.definition FROM meeting_cases mc JOIN cases c ON c.id = mc.case_id
                   JOIN process_versions pv ON pv.id = c.process_version_id
                  WHERE mc.meeting_id = m.id ORDER BY mc.position, mc.id LIMIT 1) AS definition
-          FROM meetings m ORDER BY m.starts_at, m.id`,
+          FROM meetings m WHERE m.id IN (SELECT meetings_due_for_disposal())
+         ORDER BY m.starts_at, m.id`,
   );
 
 async function recordDisposed(

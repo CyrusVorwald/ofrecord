@@ -6,6 +6,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { recordContext } from "../context/store.ts";
 import { sha256Hex } from "../hash.ts";
+import type { JobKind } from "../jobs/kind.ts";
 import { createWorker } from "../jobs/worker.ts";
 import { rows, withSession } from "../session/index.ts";
 import { packageFiles } from "../testing/audit-scenario.ts";
@@ -524,6 +525,57 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
         await blocker.query("ROLLBACK").catch(() => undefined);
         await blocker.end();
       }
+    });
+
+    // Quality sweep (service B-7): the job opened a transaction for every Meeting ever held.
+    it("opens a transaction only for a meeting with something to remove", async () => {
+      const idle: Meeting[] = [];
+      for (const title of ["Standup", "Retro", "Office hours"])
+        idle.push(
+          await h.run<Meeting>("create-meeting", "requester", {
+            project_id: projectId,
+            case_id: caseId,
+            title,
+            starts_at: h.clock.now().toISOString(),
+            attendees: [{ actor_id: h.people.reviewer.id }],
+            send_invitation: false,
+          }),
+        );
+      const due = await meeting("Vendor call");
+      h.clock.advance(31 * DAY);
+      let opened = 0;
+      const { perform } = disposeMaterial;
+      if (!perform) throw new Error("The disposal job opens its own transactions.");
+      // The job as it is, counting the transactions it opens.
+      const counted: JobKind = {
+        ...disposeMaterial,
+        handler: undefined,
+        perform: (job, worker) =>
+          perform(job, {
+            ...worker,
+            transaction: (fn, channel) => {
+              opened += 1;
+              return worker.transaction(fn, channel);
+            },
+          }),
+      };
+      await h.worker.maintenance();
+      await h.drain(
+        createWorker({
+          ...h.deps,
+          id: "disposer",
+          kinds: { [disposeMaterial.name]: counted },
+          organizations: [h.organization.organizationId],
+        }),
+      );
+      expect(await segmentsOf(due)).toBe(0);
+      // The Admin reads every meeting of the organization.
+      const [all] = await h.inContext("admin", (ctx) =>
+        rows<{ n: number }>(ctx.tx, sql`SELECT count(*)::int AS n FROM meetings`),
+      );
+      // One to list the due meetings, then one each, never one for a meeting with nothing to remove.
+      expect(opened).toBeGreaterThan(1);
+      expect(opened - 1).toBeLessThanOrEqual((all?.n ?? 0) - idle.length);
     });
 
     it("prints the case's holds and removed transcripts in its Audit package", async () => {
