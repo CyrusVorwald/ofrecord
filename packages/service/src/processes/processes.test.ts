@@ -249,7 +249,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
   /** Enables the purchase request with a reference to `slug` added, in a Project of its own. */
   const enableReferring = async (slug: string, made?: string) => {
     const project = await h.run<{ id: string }>("create-project", "admin", {
-      name: `Refers ${slug}`,
+      name: `Refers ${slug}${made ? ` beside ${made}` : ""}`,
     });
     // An Object made first, so the reference finds its own by slug rather than by order.
     if (made)
@@ -284,6 +284,14 @@ describe.skipIf(!hasDatabase())("process operations", () => {
 
   it("a seed reference to the party object resolves at install", async () => {
     const { object_attributes } = await enableReferring("party", "Site");
+    expect(object_attributes.find((a) => a.slug === "party")?.config).toEqual({
+      object_id: h.organization.partyObjectId,
+    });
+  });
+
+  it("a seed reference to the party object binds the built-in Party, not a Project's own party object", async () => {
+    // A Project may make its own Object with the slug party (slugs are unique per scope).
+    const { object_attributes } = await enableReferring("party", "Party");
     expect(object_attributes.find((a) => a.slug === "party")?.config).toEqual({
       object_id: h.organization.partyObjectId,
     });

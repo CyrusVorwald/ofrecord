@@ -665,10 +665,11 @@ async function insertProcess(
 }
 
 /**
- * A seed reference names its Object by slug, the Project's before the Organization's
- * (docs/data-model.md, Attribute types).
+ * A seed reference names a built-in Object by slug, the Organization's own, never a Project's
+ * Object that shares its slug (docs/data-model.md, Attribute types): a Project may make its own
+ * `party`, and the template's references are to the Party Object every Organization has.
  */
-async function resolveSeed(ctx: OperationContext, projectId: string, seed: ObjectSeed) {
+async function resolveSeed(ctx: OperationContext, seed: ObjectSeed) {
   const attributes: ObjectSeed["attributes"] = [];
   for (const { objectSlug, ...a } of seed.attributes) {
     if (objectSlug === undefined) {
@@ -677,8 +678,7 @@ async function resolveSeed(ctx: OperationContext, projectId: string, seed: Objec
     }
     const target = await one<{ id: string }>(
       ctx.tx,
-      sql`SELECT id FROM objects WHERE slug = ${objectSlug}
-           AND (project_id IS NULL OR project_id = ${projectId}) ORDER BY project_id NULLS LAST LIMIT 1`,
+      sql`SELECT id FROM objects WHERE slug = ${objectSlug} AND is_builtin AND project_id IS NULL`,
     );
     // The shipped templates name only the Party Object, which every Organization gets at creation
     // and no act deletes or renames, so a miss is a template's bug, not a caller's to fix.
@@ -700,7 +700,7 @@ async function installTemplate(ctx: OperationContext, projectId: string, t: Temp
     await ensureRole(ctx.tx, scopeOf(ctx), name, permissions);
   for (const d of t.documentTypes) await ensureDocumentType(ctx, d);
   for (const p of t.policies) await ensurePolicy(ctx, p);
-  const objectId = await ensureObject(ctx, projectId, await resolveSeed(ctx, projectId, t.object));
+  const objectId = await ensureObject(ctx, projectId, await resolveSeed(ctx, t.object));
   const formId = await ensureForm(ctx, projectId, t.form);
   // Installed means saved from this template, as `list-templates` counts it; another Process with
   // the slug is refused at it below.
