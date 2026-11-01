@@ -3883,6 +3883,10 @@
         "assignments_reminders_check": {
           "name": "assignments_reminders_check",
           "value": "\"assignments\".\"reminders_sent\" >= 0 and \"assignments\".\"reminders_max\" >= 0"
+        },
+        "assignments_closed_check": {
+          "name": "assignments_closed_check",
+          "value": "(\"assignments\".\"status\" = 'open') = (\"assignments\".\"closed_at\" is null)"
         }
       },
       "isRLSEnabled": false

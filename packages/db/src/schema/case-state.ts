@@ -164,7 +164,7 @@ export const assignments = pgTable(
     completedByHistoryId: uuid("completed_by_history_id"),
     /**
      * When it closed, from the clock: the entry's instant for a command, the repair's own for a
-     * projection repair, which names no entry. Null while open and on rows closed before it existed.
+     * projection repair, which names no entry. Null exactly while open.
      */
     closedAt: timestamptz("closed_at"),
     /**
@@ -195,6 +195,7 @@ export const assignments = pgTable(
       c.oneOf(t.status, assignmentStatuses),
       c.check("assignee", sql`${t.assigneeActorId} is null or ${t.assigneeRole} is null`),
       c.check("reminders", sql`${t.remindersSent} >= 0 and ${t.remindersMax} >= 0`),
+      c.check("closed", sql`(${t.status} = 'open') = (${t.closedAt} is null)`),
       c.index(t.assigneeActorId, t.status),
       c.index(t.caseRequirementId),
       c.index(t.caseId),

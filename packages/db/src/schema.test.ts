@@ -292,6 +292,14 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     ).toBe("23505");
   });
 
+  it("closes an Assignment exactly when it is no longer open (service A-2c)", async () => {
+    const [p] = fx.B.projects;
+    const set = actingAs(client, fx.B.system).updater("assignments", p.assignmentId);
+    expect(await set("closed_at = now()")).toBe("23514");
+    expect(await set("status = 'cancelled'")).toBe("23514");
+    expect(await set("status = 'cancelled', closed_at = now()")).toBeNull();
+  });
+
   it("keeps one actor grant in force per Actor, Project, and permission (db A-3)", async () => {
     const [, other] = fx.B.projects;
     const system = actingAs(client, fx.B.system);
