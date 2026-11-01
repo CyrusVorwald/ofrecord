@@ -1940,6 +1940,23 @@ async function stillApplies(ctx: OperationContext, notice: NoticeRow) {
 }
 
 /**
+ * Takes the lock on a notice's thread before its send locks the notice's row, so the sends of one
+ * thread run one at a time. Two at once each hold their own row while staging an earlier one
+ * (`threadRoot`), and a third passing over a dropped first could wait on the second while the
+ * second waits on the first, which the third holds: a deadlock. Keyed by the recipient and the case,
+ * which covers both a case's thread and each of its asks', so two threads that can stage the same
+ * notice share it. A digest, or a notice without a case, threads with none and takes no lock.
+ */
+async function lockThread(ctx: OperationContext, id: string) {
+  const notice = await one<{ actor_id: string; case_id: string | null; kind: string }>(
+    ctx.tx,
+    sql`SELECT actor_id, case_id, kind FROM notifications WHERE id = ${id}`,
+  );
+  if (!notice?.case_id || notice.kind === "digest") return;
+  await lockTx(ctx.tx, "notice-thread", `${notice.actor_id}:${notice.case_id}`);
+}
+
+/**
  * Sends one notice from its outbox (outbox.ts): checked and staged in one transaction, sent through
  * the email port once that commits, and recorded in another. A send whose record is lost runs again
  * and sends the staged message as it was, the same link and `Message-ID`.
@@ -1954,7 +1971,10 @@ export const sendNotification = defineJobKind({
   leaseSeconds: 60,
   async perform(job, worker) {
     const id = job.payload.notification_id;
-    const outgoing = await worker.transaction((ctx) => prepareNotice(ctx, id));
+    const outgoing = await worker.transaction(async (ctx) => {
+      await lockThread(ctx, id);
+      return prepareNotice(ctx, id);
+    });
     if (!outgoing) return;
     const sent = await worker.deps.ports.email.send(outgoing.message);
     await worker.transaction((ctx) => recordSend(ctx, id, outgoing, sent));
