@@ -36,6 +36,20 @@ test("Enter on a member opens its menu and never revokes", async ({ page, signed
 });
 
 /**
+ * While OfRecord's own meetings are paused (the profile's default), the Calendar page is listed
+ * nowhere, and its address goes to Settings too, never to a dead page (clarity critique, settings).
+ */
+test("the Calendar page's address goes to Settings while meetings are paused", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("requester");
+  await page.goto("/settings/calendar");
+  await expect(page).toHaveURL(/\/settings(\/[a-z-]+)?$/);
+  await expect(page).not.toHaveURL(/\/settings\/calendar/);
+});
+
+/**
  * Wave 7, SA-6: a member plans a delegation ahead, which waits; one in force today makes them away,
  * said under their name and in their menu, and I'm back revokes it, with Undo.
  */

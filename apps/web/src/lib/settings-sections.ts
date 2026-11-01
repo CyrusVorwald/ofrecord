@@ -260,13 +260,20 @@ export const isAccount = (section: SettingsSection, session: Session): boolean =
  */
 export const sectionsFor = (session: Session, native = false) => {
   const shown = ALL_SECTIONS.filter(
-    (s) => SETTINGS_SECTIONS[s].sees(session) && (native || !("native" in SETTINGS_SECTIONS[s])),
+    (s) => SETTINGS_SECTIONS[s].sees(session) && opensNow(s, native),
   );
   return [
     ...shown.filter((s) => !isAccount(s, session)),
     ...shown.filter((s) => isAccount(s, session)),
   ];
 };
+
+/**
+ * Whether a section's page opens at all: one only native meetings use (Calendar) opens only where
+ * they are on, so a paused feature is not reached by its address either (clarity critique, settings).
+ */
+export const opensNow = (section: SettingsSection, native: boolean): boolean =>
+  native || !("native" in SETTINGS_SECTIONS[section]);
 
 /** Who a section is for, as a reader who may not open it is told: administrators unless it says. */
 export const audienceOf = (section: SettingsSection): string => {

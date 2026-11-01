@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SETTINGS_SECTIONS } from "./settings-sections";
+import { opensNow, SETTINGS_SECTIONS } from "./settings-sections";
 
 const components = join(import.meta.dirname, "../components");
 /** Every component's source, its whitespace folded so a sentence wrapped across lines still reads whole. */
@@ -19,5 +19,13 @@ describe("a settings section's description", () => {
         .map(([file]) => `${section}: ${file}`),
     );
     expect(repeated).toEqual([]);
+  });
+});
+
+describe("a settings section that opens only with a feature", () => {
+  it("does not open while native meetings are paused, by its address either (clarity critique)", () => {
+    expect(opensNow("Calendar", false)).toBe(false);
+    expect(opensNow("Calendar", true)).toBe(true);
+    expect(opensNow("Notifications", false)).toBe(true);
   });
 });
