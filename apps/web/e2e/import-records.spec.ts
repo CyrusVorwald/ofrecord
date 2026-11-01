@@ -58,7 +58,7 @@ test("an administrator imports vendors from a CSV file, reads the plan, imports,
   }
 });
 
-test("an administrator fixes a value the file names that the attribute lacks, in place, and the plan counts it", async ({
+test("an administrator fixes a value the file names that the attribute lacks, in place, and the plan says it", async ({
   page,
   signedIn,
 }) => {
@@ -83,9 +83,11 @@ test("an administrator fixes a value the file names that the attribute lacks, in
       mimeType: "text/csv",
       buffer: Buffer.from(`Name,Tier\nAcme ${run},Gold\nBeta ${run},Bronze\nCedar ${run},Bronze\n`),
     });
+    // An option the optional Tier lacks keeps its row, Tier left empty and said (clarity critique).
+    await expect(page.getByText("3 vendors will be created", { exact: true })).toBeVisible();
     await expect(
-      page.getByText("1 vendor will be created · 2 will be skipped", { exact: true }),
-    ).toBeVisible();
+      page.getByRole("region", { name: "2 rows have a value left empty" }),
+    ).toContainText("Tier has no option Bronze.");
     const values = page.getByRole("region", { name: "Values" });
     await expect(values.getByText("2 rows")).toBeVisible();
     await values.getByRole("button", { name: "Choose" }).first().click();
@@ -96,6 +98,7 @@ test("an administrator fixes a value the file names that the attribute lacks, in
     await form.getByRole("button", { name: "Import as this" }).click();
     await expect(values.getByText("Imports as Silver")).toBeVisible();
     await expect(page.getByText("3 vendors will be created", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: /value left empty/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Import 3 vendors" }).click();
     await expect(page.getByRole("button", { name: "Undo import" })).toBeVisible();
   } finally {

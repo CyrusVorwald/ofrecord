@@ -101,14 +101,14 @@ const COMMON = new Set([
   "your",
 ]);
 
-/** A text's words worth matching, each cut to five letters, so "rejected" meets "Reject". */
+/** A text's words worth matching, each cut to four letters, so "rejected" meets "Reject". */
 const stems = (text: string): Set<string> =>
   new Set(
     text
       .toLowerCase()
       .split(/[^\p{L}\p{N}]+/u)
       .filter((w) => w.length >= 4 && !COMMON.has(w))
-      .map((w) => w.slice(0, 5)),
+      .map((w) => w.slice(0, 4)),
   );
 
 /**
@@ -117,6 +117,8 @@ const stems = (text: string): Set<string> =>
  */
 function about(question: string, sources: CompletionSource[]): CompletionSource[] {
   const asked = stems(question);
+  // What a case needs is what it waits on, or is missing.
+  if (asked.has("need")) for (const w of ["wait", "miss"]) asked.add(w);
   const score = (s: CompletionSource) =>
     [...stems(`${s.title} ${s.text}`)].filter((w) => asked.has(w)).length;
   return sources
