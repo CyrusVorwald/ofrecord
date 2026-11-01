@@ -799,13 +799,15 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
    * Unsent words are their writer's alone, the System Actor's jobs included: written only about a
    * case, Record, Process, Form, or Policy the writer reads (a Process for an intake form not yet sent, and a
    * Process, Form, or Policy for an editor's unsaved draft of its next version, wave 7);
-   * the worker reads and deletes a row 30 days after it last changed, and nothing sooner (wave 4).
+   * the worker reads a row 30 days after it last changed, and nothing sooner (wave 4), in every
+   * Organization so the purge can list the due ones, and deletes it only in its own Organization's
+   * session (quality sweep, db C-1).
    */
   unsent_texts: {
     select: read(`(${OWN_KEY}) OR (${UNSENT_STALE})`),
     insert: write(`actor_id = ${ACTOR} AND ${UNSENT_SUBJECT} AND (${HOME})`),
     update: both(OWN_KEY, `actor_id = ${ACTOR} AND ${UNSENT_SUBJECT} AND (${HOME})`),
-    delete: read(`(${OWN_KEY}) OR (${UNSENT_STALE})`),
+    delete: read(`(${OWN_KEY}) OR (${UNSENT_STALE} AND (${HOME}))`),
   },
   /**
    * How a Member hears of each kind of notice is theirs alone; the System Actor, which records each
