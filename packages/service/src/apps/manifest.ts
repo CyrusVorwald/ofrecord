@@ -177,7 +177,7 @@ export function impliedPermissions(granted: readonly string[]): string[] {
   for (const name of granted) {
     const op = byName.get(name);
     // A bulk form's permissions come with the operation (eow-c C5): an App asking for packages of
-    // several cases holds `project.export`, as every Role that reads holds it by default (0147).
+    // several cases holds `project.export`, as every Role that reads holds it by default.
     for (const p of [...(op?.permissions ?? []), ...(op?.bulkPermissions ?? [])])
       if (p.startsWith("project.")) out.add(p);
     if (name === "decide" || name === "reconfirm") out.add("project.assignments.complete");

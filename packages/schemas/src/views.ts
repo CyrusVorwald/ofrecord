@@ -13,7 +13,7 @@ import { conditionsOf } from "./query.ts";
 /**
  * A View's `definition` (docs/data-model.md, views): the case query it saves, and how its list is
  * shown by default for everyone. Stored with its schema version, 2, the filter tree alone; version
- * 1's flat filters were moved into the tree by migration 0119 and are read no more.
+ * 1's flat filters were moved into the tree before the 2026-10-31 baseline and are read no more.
  */
 export const VIEW_DEFINITION_SCHEMA_VERSION = 2;
 

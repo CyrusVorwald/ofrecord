@@ -12,7 +12,7 @@ import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testi
  * before it closes or writes any value, so a change that holds the Attribute, as `update-attribute`
  * holds it `FOR UPDATE`, makes the writer wait, and the change's own update of the current values
  * never waits on the writer: nothing the writer closed, and no Record it holds, since that update
- * closes nothing and so touches no Record (migration 0150). No deadlock, and the flag is fresh.
+ * closes nothing and so touches no Record (`records_touch_closed`). No deadlock, and the flag is fresh.
  */
 describe.skipIf(!hasDatabase())("a value's uniqueness against a change of its Attribute", () => {
   let h: Harness;
@@ -94,7 +94,7 @@ describe.skipIf(!hasDatabase())("a value's uniqueness against a change of its At
 
   // With records-lists part 5's trigger, a value written or closed touches its Record; the change's
   // own update of the flags closes nothing, so it locks no Record, and a writer that holds its
-  // Records while it waits for the Attribute never deadlocks against it (migration 0150).
+  // Records while it waits for the Attribute never deadlocks against it (`records_touch_closed`).
   it("update-records waits for the change holding its Records, and neither deadlocks", async () => {
     await changeBeside(() =>
       h.run("update-records", "admin", {

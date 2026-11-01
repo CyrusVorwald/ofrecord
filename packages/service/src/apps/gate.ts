@@ -91,7 +91,7 @@ export async function writeGrantRule(
   const version = (before?.version ?? 0) + 1;
   // Written as the System: the rule is OfRecord's record of what an administrator approved, and an
   // App's own version that asks no more (or less) changes it without the App holding `org.manage`,
-  // which the rule table's write policy asks of an Organization rule (migration 0090).
+  // which the rule table's write policy asks of an Organization rule (`permission_rules_insert`, policies.ts).
   await asSystem(ctx.tx, ctx.session, (sys) =>
     sys.execute(
       sql`INSERT INTO permission_rules (id, organization_id, rule_id, version, layer, project_id, owner_actor_id, effect, name,

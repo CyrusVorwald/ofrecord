@@ -89,7 +89,7 @@ const markCaseUnread = implement(contracts.markCaseUnread, {
   async handler(ctx, input) {
     const found = await caseIn(ctx.tx, input);
     // Nothing read goes back to before the case began, so every comment on it is unread again.
-    // The marker's guard lets it back only where this transaction says so (migration 0125).
+    // The marker's guard lets it back only where this transaction says so (`case_reads_guard_update`).
     const back =
       input.read_through === null
         ? sql`(SELECT LEAST(c.created_at, (SELECT min(u.created_at) FROM comments u WHERE u.case_id = c.id)) - interval '1 microsecond'

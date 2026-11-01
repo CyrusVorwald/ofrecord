@@ -1008,7 +1008,7 @@ async function recordOrder(
   asOf: Date | null,
 ): Promise<SortKey[]> {
   // Last changed (records-lists 5.5): now, the Record's `updated_at`, which a value set or closed
-  // moves (0149); as of an instant, the last value set or closed by then.
+  // moves (`records_touch_changed`); as of an instant, the last value set or closed by then.
   if (input.sort === "updated")
     return [
       instantKey(
