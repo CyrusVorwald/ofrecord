@@ -5979,83 +5979,6 @@
         ],
         "type": "object"
       },
-      "CreatedRecord": {
-        "properties": {
-          "archived_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "defaults_left_out": {
-            "items": {
-              "properties": {
-                "attribute": {
-                  "type": "string"
-                },
-                "why": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "attribute",
-                "why"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "facts": {
-            "items": {
-              "$ref": "#/components/schemas/Fact"
-            },
-            "type": "array"
-          },
-          "id": {
-            "type": "string"
-          },
-          "object_id": {
-            "type": "string"
-          },
-          "project_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title_slug": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "values": {
-            "additionalProperties": {},
-            "type": "object"
-          }
-        },
-        "required": [
-          "id",
-          "object_id",
-          "project_id",
-          "archived_at",
-          "created_at",
-          "values",
-          "title",
-          "title_slug",
-          "facts"
-        ],
-        "type": "object"
-      },
       "DecisionListItem": {
         "properties": {
           "case_id": {
@@ -10161,28 +10084,6 @@
           "created_by_actor_id": {
             "type": "string"
           },
-          "defaults_left_out": {
-            "items": {
-              "properties": {
-                "attribute": {
-                  "type": "string"
-                },
-                "records": {
-                  "type": "integer"
-                },
-                "why": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "attribute",
-                "why",
-                "records"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
           "discarded_at": {
             "type": [
               "string",
@@ -10421,8 +10322,7 @@
           "discarded_at",
           "discarded_by_actor_id",
           "kept",
-          "too_large",
-          "defaults_left_out"
+          "too_large"
         ],
         "type": "object"
       },
@@ -24640,21 +24540,19 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "One API version until the public API ships: what 2026-10-21 added is now part of 2026-10-11 (quality api R-1).",
+      "reason": "No value or default from before the email and phone check is kept, so nothing is left out of a new record (quality api R-1, owner).",
       "date": "2026-11-01",
       "allowed_breaking": {
-        "reason": "No client is pinned before the public API ships; 2026-10-21's stricter webhook events, its optional document requirement, its new history and sync rows and its exclusive unsent-text places become the one version's contract (quality api R-1).",
+        "reason": "No client is pinned before the public API ships; defaults_left_out leaves create-record and every import answer (quality api R-1, owner).",
         "changes": [
-          "response-property-one-of-added",
-          "response-property-min-decreased",
-          "response-property-min-decreased",
-          "response-property-min-decreased",
-          "response-property-min-decreased",
-          "response-property-min-decreased",
-          "response-property-one-of-added",
-          "request-body-one-of-removed",
-          "request-property-min-items-set",
-          "request-property-min-items-set"
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed"
         ]
       }
     }
@@ -41263,7 +41161,7 @@
     },
     "/api/v1/imports/{import_id}/apply": {
       "post": {
-        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One counting more than `IMPORT_MAX_CELLS` (300,000: each value it writes once, each value it replaces once more, a value it leaves as it is nothing; under a minute in one transaction) is refused `import-too-large`, saying how many rows each part may hold. The answer names each default its new records left out (`defaults_left_out`). It may be undone as one batch for a day.",
+        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One counting more than `IMPORT_MAX_CELLS` (300,000: each value it writes once, each value it replaces once more, a value it leaves as it is nothing; under a minute in one transaction) is refused `import-too-large`, saying how many rows each part may hold. It may be undone as one batch for a day.",
         "operationId": "apply-import",
         "parameters": [
           {
@@ -41883,7 +41781,7 @@
     },
     "/api/v1/imports/{import_id}/undo": {
       "post": {
-        "description": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). Its importer undoes it, or an administrator of where it lives (`project.manage`, or `org.manage` for an Organization's object); anyone else is refused 403. A record someone changed since, that a case or another record names now, or that someone commented on is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`; a value stored before email and phone were checked is put back as it was. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it. An Undo writing more values than `IMPORT_APPLY_AT_ONCE_CELLS` (each record it archives by the columns mapped, and each value it puts back) is made in the background, in one transaction as whoever pressed it: the answer reads `undoing_at`, and they are told by an `import_done` notice when it is undone or why it could not be (`undo_error`).",
+        "description": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). Its importer undoes it, or an administrator of where it lives (`project.manage`, or `org.manage` for an Organization's object); anyone else is refused 403. A record someone changed since, that a case or another record names now, or that someone commented on is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it. An Undo writing more values than `IMPORT_APPLY_AT_ONCE_CELLS` (each record it archives by the columns mapped, and each value it puts back) is made in the background, in one transaction as whoever pressed it: the answer reads `undoing_at`, and they are told by an `import_done` notice when it is undone or why it could not be (`undo_error`).",
         "operationId": "undo-import",
         "parameters": [
           {
@@ -91878,7 +91776,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/CreatedRecord"
+                      "$ref": "#/components/schemas/RecordRow"
                     },
                     {
                       "properties": {
