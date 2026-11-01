@@ -166,23 +166,32 @@ GRANT EXECUTE ON FUNCTION own_case_ids() TO ofrecord_app;
 
 -- Wave 5 fixes (static review C-1, X-N9, chat_identities): a chat workspace is claimed across every
 -- Organization, an Add to Slack state works once, and a chat account is read by its owner, an
--- administrator, and the System alone. `holds_organization_permission` is the database's own check
--- that the session's Actor holds a permission across its Organization, or is its System Actor.
-CREATE OR REPLACE FUNCTION public.holds_organization_permission(permission text)
+-- administrator, and the System alone. `member_holds_organization_permission` is the database's own
+-- check that the session's Member holds a permission across its Organization, by a Role granted with
+-- no Project; `holds_organization_permission` is that, or the session is its System Actor. Every
+-- policy that asks who holds an Organization permission calls one of the two (policies.test.ts).
+CREATE OR REPLACE FUNCTION public.member_holds_organization_permission(permission text)
  RETURNS boolean
  LANGUAGE plpgsql
  STABLE PARALLEL SAFE
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$ BEGIN RETURN session_organization_id() IS NOT NULL AND (
-      EXISTS (
+AS $function$ BEGIN RETURN session_organization_id() IS NOT NULL AND EXISTS (
         SELECT 1
           FROM role_grants rg
           JOIN members m ON m.id = rg.member_id AND m.organization_id = rg.organization_id
           JOIN roles r ON r.id = rg.role_id AND r.organization_id = rg.organization_id
          WHERE m.actor_id = app_actor_id() AND m.status = 'active' AND rg.revoked_at IS NULL
            AND rg.project_id IS NULL AND rg.organization_id = session_organization_id()
-           AND permission = ANY(r.permissions))
-      OR EXISTS (
+           AND permission = ANY(r.permissions)); END $function$;
+GRANT EXECUTE ON FUNCTION member_holds_organization_permission(text) TO ofrecord_app;
+
+CREATE OR REPLACE FUNCTION public.holds_organization_permission(permission text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE PARALLEL SAFE
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$ BEGIN RETURN member_holds_organization_permission(permission) OR (
+      session_organization_id() IS NOT NULL AND EXISTS (
         SELECT 1 FROM actors a
          WHERE a.id = app_actor_id() AND a.kind = 'system' AND a.organization_id = session_organization_id())
   ); END $function$;
@@ -2062,9 +2071,9 @@ GRANT UPDATE (active_until) ON "attribute_values" TO ofrecord_app;--> statement-
 CREATE TRIGGER attribute_values_frozen_columns BEFORE UPDATE ON "attribute_values" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('active_until', 'enforced_unique');--> statement-breakpoint
 ALTER TABLE "import_jobs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "import_jobs" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY "import_jobs_select" ON "import_jobs" FOR SELECT USING ((((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT visible_project_ids())::uuid[])) AND (created_by_actor_id = (SELECT app_actor_id()) OR ((SELECT app_actor_id()) = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (organization_id = (SELECT session_organization_id()))) OR (project_id IS NULL AND EXISTS (SELECT 1 FROM role_grants rg JOIN members m ON m.id = rg.member_id JOIN roles r ON r.id = rg.role_id WHERE m.actor_id = (SELECT app_actor_id()) AND m.status = 'active' AND rg.revoked_at IS NULL AND rg.project_id IS NULL AND rg.organization_id = (SELECT app_organization_id()) AND 'project.write' = ANY(r.permissions)) AND EXISTS (SELECT 1 FROM role_grants rg JOIN members m ON m.id = rg.member_id JOIN roles r ON r.id = rg.role_id WHERE m.actor_id = (SELECT app_actor_id()) AND m.status = 'active' AND rg.revoked_at IS NULL AND rg.project_id IS NULL AND rg.organization_id = (SELECT app_organization_id()) AND 'project.cases.read_all' = ANY(r.permissions))) OR ((project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[])) AND project_id = ANY((SELECT permitted_project_ids('project.write'))::uuid[])))) OR (SELECT app_is_worker()));--> statement-breakpoint
+CREATE POLICY "import_jobs_select" ON "import_jobs" FOR SELECT USING ((((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT visible_project_ids())::uuid[])) AND (created_by_actor_id = (SELECT app_actor_id()) OR ((SELECT app_actor_id()) = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (organization_id = (SELECT session_organization_id()))) OR (project_id IS NULL AND (SELECT member_holds_organization_permission('project.write')) AND (SELECT member_holds_organization_permission('project.cases.read_all'))) OR ((project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[])) AND project_id = ANY((SELECT permitted_project_ids('project.write'))::uuid[])))) OR (SELECT app_is_worker()));--> statement-breakpoint
 CREATE POLICY "import_jobs_insert" ON "import_jobs" FOR INSERT WITH CHECK (created_by_actor_id = (SELECT app_actor_id()) AND ((project_id IS NULL AND organization_id = (SELECT session_organization_id())) OR project_id = ANY((SELECT visible_project_ids())::uuid[])));--> statement-breakpoint
-CREATE POLICY "import_jobs_update" ON "import_jobs" FOR UPDATE USING ((((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT visible_project_ids())::uuid[])) AND (created_by_actor_id = (SELECT app_actor_id()) OR ((SELECT app_actor_id()) = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (organization_id = (SELECT session_organization_id()))) OR (project_id IS NULL AND EXISTS (SELECT 1 FROM role_grants rg JOIN members m ON m.id = rg.member_id JOIN roles r ON r.id = rg.role_id WHERE m.actor_id = (SELECT app_actor_id()) AND m.status = 'active' AND rg.revoked_at IS NULL AND rg.project_id IS NULL AND rg.organization_id = (SELECT app_organization_id()) AND 'project.write' = ANY(r.permissions)) AND EXISTS (SELECT 1 FROM role_grants rg JOIN members m ON m.id = rg.member_id JOIN roles r ON r.id = rg.role_id WHERE m.actor_id = (SELECT app_actor_id()) AND m.status = 'active' AND rg.revoked_at IS NULL AND rg.project_id IS NULL AND rg.organization_id = (SELECT app_organization_id()) AND 'project.cases.read_all' = ANY(r.permissions))) OR ((project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[])) AND project_id = ANY((SELECT permitted_project_ids('project.write'))::uuid[])))) OR (SELECT app_is_worker())) WITH CHECK (((project_id IS NULL AND organization_id = (SELECT session_organization_id())) OR project_id = ANY((SELECT visible_project_ids())::uuid[])) OR (SELECT app_is_worker()));--> statement-breakpoint
+CREATE POLICY "import_jobs_update" ON "import_jobs" FOR UPDATE USING ((((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT visible_project_ids())::uuid[])) AND (created_by_actor_id = (SELECT app_actor_id()) OR ((SELECT app_actor_id()) = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (organization_id = (SELECT session_organization_id()))) OR (project_id IS NULL AND (SELECT member_holds_organization_permission('project.write')) AND (SELECT member_holds_organization_permission('project.cases.read_all'))) OR ((project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[])) AND project_id = ANY((SELECT permitted_project_ids('project.write'))::uuid[])))) OR (SELECT app_is_worker())) WITH CHECK (((project_id IS NULL AND organization_id = (SELECT session_organization_id())) OR project_id = ANY((SELECT visible_project_ids())::uuid[])) OR (SELECT app_is_worker()));--> statement-breakpoint
 CREATE POLICY "import_jobs_delete" ON "import_jobs" FOR DELETE USING (((SELECT app_is_worker()) AND updated_at < now() - interval '30 days' AND status = 'draft') OR ((SELECT app_is_worker()) AND status = 'draft' AND discarded_at < now() - interval '1 day'));--> statement-breakpoint
 REVOKE UPDATE ON "import_jobs" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT, DELETE ON "import_jobs" TO ofrecord_app;--> statement-breakpoint
@@ -2645,7 +2654,7 @@ GRANT UPDATE (state, failed_at, notification_id, permanent, transient_failures, 
 CREATE TRIGGER email_addresses_set_updated_at BEFORE UPDATE ON "email_addresses" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "drafts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "drafts" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY "drafts_select" ON "drafts" FOR SELECT USING ((owner_actor_id = (SELECT app_actor_id()) OR (id::text = NULLIF(current_setting('app.draft_audit_id', true), '') AND EXISTS (SELECT 1 FROM role_grants rg JOIN members m ON m.id = rg.member_id JOIN roles r ON r.id = rg.role_id WHERE m.actor_id = (SELECT app_actor_id()) AND m.status = 'active' AND rg.revoked_at IS NULL AND rg.project_id IS NULL AND rg.organization_id = (SELECT app_organization_id()) AND 'org.audit.read' = ANY(r.permissions)))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "drafts_select" ON "drafts" FOR SELECT USING ((owner_actor_id = (SELECT app_actor_id()) OR (id::text = NULLIF(current_setting('app.draft_audit_id', true), '') AND (SELECT member_holds_organization_permission('org.audit.read')))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 CREATE POLICY "drafts_insert" ON "drafts" FOR INSERT WITH CHECK (owner_actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 CREATE POLICY "drafts_update" ON "drafts" FOR UPDATE USING (owner_actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id()))) WITH CHECK (owner_actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 REVOKE UPDATE ON "drafts" FROM ofrecord_app;--> statement-breakpoint

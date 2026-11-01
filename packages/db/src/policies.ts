@@ -84,15 +84,16 @@ const NULLABLE_WRITE = `(project_id IS NULL AND ${HOME}) OR ${PROJECTS}`;
 const CREATED = `created_by_actor_id = ${ACTOR}`;
 const CREATOR = `${HOME} AND ${CREATED}`;
 /**
+ * The session's Member holds `permission` across the Organization, by a Role granted with no
+ * Project (`member_holds_organization_permission`, `sql/session.sql`): the System Actor is not
+ * among them.
+ */
+const memberHolds = (permission: string) =>
+  `(SELECT member_holds_organization_permission('${permission}'))`;
+/**
  * The row's Project is one where the session's Actor holds `permission` (`permitted_project_ids`,
  * `sql/session.sql`), evaluated once per statement as `visible_project_ids()` is.
  */
-/**
- * The session's Member holds `permission` across the Organization, by a Role granted with no
- * Project: what an Organization permission's row policy asks, beside the service's own check.
- */
-const ORGANIZATION_PERMITTED = (permission: string) =>
-  `EXISTS (SELECT 1 FROM role_grants rg JOIN members m ON m.id = rg.member_id JOIN roles r ON r.id = rg.role_id WHERE m.actor_id = ${ACTOR} AND m.status = 'active' AND rg.revoked_at IS NULL AND rg.project_id IS NULL AND rg.organization_id = ${ORGANIZATION} AND '${permission}' = ANY(r.permissions))`;
 const permitted = (permission: string) =>
   `project_id = ANY((SELECT permitted_project_ids('${permission}'))::uuid[])`;
 export const READ_ALL = permitted("project.cases.read_all");
@@ -238,7 +239,7 @@ const READABLE_CONTEXT = `(${CREATED} OR id IN (SELECT cl.context_item_id FROM c
 const OF_READABLE_CASE = "case_id IN (SELECT id FROM cases)";
 
 /** Who reads an import (B4): its importer, the System Actor, and who may import and read every record. */
-const IMPORT_READER = `(${NULLABLE_READ}) AND (${CREATED} OR (${SYSTEM_ACTOR}) OR (project_id IS NULL AND ${ORGANIZATION_PERMITTED("project.write")} AND ${ORGANIZATION_PERMITTED("project.cases.read_all")}) OR ((${READ_ALL}) AND ${permitted("project.write")}))`;
+const IMPORT_READER = `(${NULLABLE_READ}) AND (${CREATED} OR (${SYSTEM_ACTOR}) OR (project_id IS NULL AND ${memberHolds("project.write")} AND ${memberHolds("project.cases.read_all")}) OR ((${READ_ALL}) AND ${permitted("project.write")}))`;
 
 /** No session: what only the records role reads or writes (its own policy, `recordsAccess`). */
 const NOBODY = "false";
@@ -765,7 +766,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   drafts: {
     select: read(
-      `(owner_actor_id = ${ACTOR} OR (id::text = ${setting("draftAuditId")} AND ${ORGANIZATION_PERMITTED("org.audit.read")})) AND (${HOME})`,
+      `(owner_actor_id = ${ACTOR} OR (id::text = ${setting("draftAuditId")} AND ${memberHolds("org.audit.read")})) AND (${HOME})`,
     ),
     insert: write(`owner_actor_id = ${ACTOR} AND (${HOME})`),
     update: both(`owner_actor_id = ${ACTOR} AND (${HOME})`),

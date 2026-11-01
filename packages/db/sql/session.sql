@@ -151,23 +151,32 @@ GRANT EXECUTE ON FUNCTION own_case_ids() TO ofrecord_app;
 
 -- Wave 5 fixes (static review C-1, X-N9, chat_identities): a chat workspace is claimed across every
 -- Organization, an Add to Slack state works once, and a chat account is read by its owner, an
--- administrator, and the System alone. `holds_organization_permission` is the database's own check
--- that the session's Actor holds a permission across its Organization, or is its System Actor.
-CREATE OR REPLACE FUNCTION public.holds_organization_permission(permission text)
+-- administrator, and the System alone. `member_holds_organization_permission` is the database's own
+-- check that the session's Member holds a permission across its Organization, by a Role granted with
+-- no Project; `holds_organization_permission` is that, or the session is its System Actor. Every
+-- policy that asks who holds an Organization permission calls one of the two (policies.test.ts).
+CREATE OR REPLACE FUNCTION public.member_holds_organization_permission(permission text)
  RETURNS boolean
  LANGUAGE plpgsql
  STABLE PARALLEL SAFE
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$ BEGIN RETURN session_organization_id() IS NOT NULL AND (
-      EXISTS (
+AS $function$ BEGIN RETURN session_organization_id() IS NOT NULL AND EXISTS (
         SELECT 1
           FROM role_grants rg
           JOIN members m ON m.id = rg.member_id AND m.organization_id = rg.organization_id
           JOIN roles r ON r.id = rg.role_id AND r.organization_id = rg.organization_id
          WHERE m.actor_id = app_actor_id() AND m.status = 'active' AND rg.revoked_at IS NULL
            AND rg.project_id IS NULL AND rg.organization_id = session_organization_id()
-           AND permission = ANY(r.permissions))
-      OR EXISTS (
+           AND permission = ANY(r.permissions)); END $function$;
+GRANT EXECUTE ON FUNCTION member_holds_organization_permission(text) TO ofrecord_app;
+
+CREATE OR REPLACE FUNCTION public.holds_organization_permission(permission text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE PARALLEL SAFE
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$ BEGIN RETURN member_holds_organization_permission(permission) OR (
+      session_organization_id() IS NOT NULL AND EXISTS (
         SELECT 1 FROM actors a
          WHERE a.id = app_actor_id() AND a.kind = 'system' AND a.organization_id = session_organization_id())
   ); END $function$;
