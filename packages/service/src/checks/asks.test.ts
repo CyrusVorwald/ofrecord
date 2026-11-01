@@ -602,12 +602,13 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     expect(after?.asks.map((a) => a.sentence)).toEqual([
       askStandingSentence("doubt", askText({ document: "Quote", bound: true })),
       askStandingSentence("done", askText({ field: "Vendor", filled: true })),
-      askStandingSentence("done", "Sign the second page."),
+      // The model's yes on the reviewer's own words leaves them to the reviewer, never done.
+      askStandingSentence("judge", "Sign the second page."),
     ]);
-    expect(after?.tally).toBe(askTally("Ada Approver", true, 2, 3));
+    expect(after?.tally).toBe(askTally("Ada Approver", true, 1, 3));
     // Anyone but the reviewer who returned it reads the reviewer's name, in the lead and the tally.
     const theirs = await asksOn(caseId, "requester");
-    expect([theirs?.lead, theirs?.tally]).toEqual([lead, askTally("Ada Approver", false, 2, 3)]);
+    expect([theirs?.lead, theirs?.tally]).toEqual([lead, askTally("Ada Approver", false, 1, 3)]);
     const runs = await runsOf(caseId);
     const decisionId = after?.decision_id;
     const asked = runs.filter((r) => r.moment === "submit");
@@ -840,8 +841,9 @@ describe.skipIf(!hasDatabase())("return asks", () => {
         overrides.map((o) => o.check_run_id),
       );
       const read = await asksOn(caseId);
-      // The new quote is a change, so the ask in the reviewer's words was read and found done.
-      expect(read?.tally).toBe("1 of 3 things you asked for were done.");
+      // The new quote is a change, so the ask in the reviewer's words was read, and is left to
+      // the reviewer to judge: none of the three is done.
+      expect(read?.tally).toBe(askTally("Ada Approver", true, 0, 3));
       const past = `${h.people.requester.displayName} submitted despite this concern. Reason: Fixing it later.`;
       expect(read?.asks.map((a) => a.override)).toEqual([
         {
