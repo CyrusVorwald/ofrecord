@@ -29,7 +29,7 @@ import { keys } from "./keys";
 import { useProcessDefinitions } from "./query-fields";
 import { saveText } from "./save-file";
 
-// Insights on a list (docs/client-architecture.md, Insights; wave 6): the list's own filter is the
+// Insights on a list (docs/client/lists.md, Insights; wave 6): the list's own filter is the
 // data set, as Linear's Insights reads the view it opens on, and the reading is the measure, slice,
 // segment, bucket, percentiles, and display. The server computes; this module builds the query,
 // reads and writes a reading in the address, and turns an answer into what a chart and a table draw.

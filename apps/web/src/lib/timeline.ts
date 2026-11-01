@@ -4,7 +4,7 @@ import { type RunOf, runsOf } from "./history-groups";
 import type { Comment } from "./tables";
 
 /**
- * The History feed's one story (docs/client-architecture.md, Comments): entries and comment threads
+ * The History feed's one story (docs/client/case-page.md, Comments): entries and comment threads
  * by the server's instants, an entry first on a tie. A thread later than the last entry read waits
  * for the history's end unless it is `revealed`, as a linked comment is.
  */

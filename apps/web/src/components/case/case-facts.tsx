@@ -23,7 +23,7 @@ import { useOnline } from "@/lib/online";
 import { mayRun, sessionOptions } from "@/lib/session";
 import { attributeList, objectList, processList, recordCases } from "@/lib/tables";
 
-// A case's facts changed where they stand (wave 7, CMP-2; docs/client-architecture.md, The Case
+// A case's facts changed where they stand (wave 7, CMP-2; docs/client/case-page.md, The Case
 // page). A value of the case's own Attribute is `set-fact`, a command under the case's lock, its dry
 // run first saying what the change reopens. A value of its Record's is the record's, written as the
 // record's own page writes it (DECISIONS.md, the entry on one write path for a record's value):

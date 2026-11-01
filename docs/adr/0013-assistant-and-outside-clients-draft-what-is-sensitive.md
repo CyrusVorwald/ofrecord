@@ -93,7 +93,7 @@ Only a person confirms a Draft, in their own web session, from their own emailed
 
 **From anywhere a person already decides.** The emailed page's decision buttons and a Teams or Slack card carry the id of any open Draft on that Assignment that the person may confirm, from an Agent, the assistant, or an outside client. The press sends the Outcome and reason the page shows. If they equal the Draft's, the Draft is confirmed as is; if the person changed them, it is confirmed after edits; if the Case moved since the Draft was made, the page shows the Case as it now stands, the press records the person's own Decision, and the Draft becomes superseded. It adds no authority, since the person can decide there already, and there is no separate Send.
 
-**Sending in the conversation.** An Organization setting may let the in-app assistant offer Send for a 2b or tier 3 Draft inside its own panel, which is OfRecord's page with the server's confirmation text. It never does so for tier 4, the access writes, a Draft made after reading outside text, or any outside client, and no setting lets an MCP or REST client send a Draft. The setting's name and default are [DECISIONS.md](../../DECISIONS.md)'s, and [client architecture](../client-architecture.md), Drafts, says when it comes.
+**Sending in the conversation.** An Organization setting may let the in-app assistant offer Send for a 2b or tier 3 Draft inside its own panel, which is OfRecord's page with the server's confirmation text. It never does so for tier 4, the access writes, a Draft made after reading outside text, or any outside client, and no setting lets an MCP or REST client send a Draft. The setting's name and default are [DECISIONS.md](../../DECISIONS.md)'s, and [client architecture](../client/drafts.md), Drafts, says when it comes.
 
 ### 6. What the record keeps of each act
 
@@ -179,7 +179,7 @@ The product side of an Agent's reason is principle 11 ([product principles](../p
 
 - The product competes on how decisions get made, with proof, not on storing them. It does not try to out-build agent runtimes or editors; it competes where an Agent or a page is bound to a Requirement.
 - Organization, Project, and personal permission rules are stored and versioned as data the service reads on every assistant, MCP, and REST OAuth write, with their tests: a lower layer cannot loosen, deny wins, a rule that cannot be read fails closed, and, for the assistant and outside clients, tier 4 stays a person's act under every combination. For Agents, [ADR 0017](0017-agents-decide-under-two-keys-and-a-judge.md) says what its tests prove.
-- Confirming from the emailed page or a card in one press makes stamping easier. The Draft measures show it per Process ([client architecture](../client-architecture.md), Drafts), and the blind sample keeps a person's own judgement in the count.
+- Confirming from the emailed page or a card in one press makes stamping easier. The Draft measures show it per Process ([client architecture](../client/drafts.md), Drafts), and the blind sample keeps a person's own judgement in the count.
 - Outside agents, a person's own and an agency's among them, draft and do not decide. A buyer who wants one to approve is not served until an attested manifest exists.
 - Draft and confirm does not protect against these, stated plainly:
   - a Draft that carries the injection itself, a planted link, a wrong fact, or quoted private data, which a person sends because the assistant wrote it;

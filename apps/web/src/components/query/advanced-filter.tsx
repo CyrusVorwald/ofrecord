@@ -41,7 +41,7 @@ const ROW_KEYS = {
 };
 
 /**
- * The Advanced filter (docs/client-architecture.md, Advanced filter), as Linear's and Attio's
+ * The Advanced filter (docs/client/lists.md, Advanced filter), as Linear's and Attio's
  * nest AND and OR: the list's whole filter as a group of rows, each a condition or a group of its
  * own, every group matching all, any, or none of its rows, said beside each row after the first
  * ("Where", then "and" or "or"). Keys on a row's handle: Delete removes it, Alt with an arrow moves

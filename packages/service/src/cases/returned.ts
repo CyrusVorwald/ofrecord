@@ -11,7 +11,7 @@ const MAX_RETURNED = 100;
 
 /**
  * What the caller returned that still waits for what they sent back (owner decision 2026-10-21;
- * docs/client-architecture.md, My work): each requirement whose deadline a Return pauses, whose
+ * docs/client/lists.md, My work): each requirement whose deadline a Return pauses, whose
  * latest Return the caller made, for themselves or for someone they decide for, on a case still
  * running, in every Project they can read. The paused deadline is the projection's, kept by every
  * command; each case is evaluated once for what it waits for.

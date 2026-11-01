@@ -1,7 +1,7 @@
 import { type Channel, resampler } from "./frames";
 
 /**
- * The browser's capture sources (ADR 0018, section 3; docs/client-architecture.md, Meetings): the
+ * The browser's capture sources (ADR 0018, section 3; docs/client/meetings.md, Meetings): the
  * person's microphone through `getUserMedia` as channel 0, and, where the browser shares a tab's
  * sound (`captureSupport`), the meeting's tab through `getDisplayMedia` as channel 1, its video
  * stopped at once. Each is tapped by an AudioWorklet and resampled to 16 kHz; nothing is recorded

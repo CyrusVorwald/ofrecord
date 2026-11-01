@@ -1,6 +1,6 @@
 import { ApiError, type Output } from "./api";
 
-// Adding a file to a requirement (docs/client-architecture.md, Adding a file): the upload is
+// Adding a file to a requirement (docs/client/case-page.md, Adding a file): the upload is
 // reserved, the bytes go to its signed link, and `add-evidence` names the upload; the server
 // checks the file, processes it, and adds it, so the client judges nothing about it.
 

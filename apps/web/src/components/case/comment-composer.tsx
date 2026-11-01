@@ -50,7 +50,7 @@ export interface CommentPlace {
 
 /**
  * A comment's field and its send, at the end of the feed or under a thread
- * (docs/client-architecture.md, Comments).
+ * (docs/client/case-page.md, Comments).
  */
 export function CommentComposer({
   place,

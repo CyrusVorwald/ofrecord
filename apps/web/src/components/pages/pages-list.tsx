@@ -43,7 +43,7 @@ function standing(page: PageListItem, me: string) {
 const kinds = Object.keys(pageKindLabels) as PageKind[];
 
 /**
- * A case's pages (docs/client-architecture.md, Pages and references), at the density of its other
+ * A case's pages (docs/client/pages.md, Pages and references), at the density of its other
  * lists: each its title, its kind, and who is editing it or the Version it was frozen into; New
  * page offers the kinds. Outlines join the menu with the Process versions that carry them.
  */

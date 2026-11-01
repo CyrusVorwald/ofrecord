@@ -3,7 +3,7 @@ import { apiFetch, type Input } from "./api";
 import { keys } from "./keys";
 
 // Lists say what they hide, as Linear's do: "6 issues hidden by filters · Clear Filters" under the
-// last row (docs/client-architecture.md, The case list, Views, and My work).
+// last row (docs/client/lists.md, The case list, Views, and My work).
 
 /** The counted lists whose filters can hide rows. */
 type Counted = "list-cases" | "list-assignments" | "list-inbox";

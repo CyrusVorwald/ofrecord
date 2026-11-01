@@ -267,7 +267,7 @@ function PageActions({
 }
 
 /**
- * The Brief tab (ADR 0018, section 4; docs/client-architecture.md, The case brief): the reader's own
+ * The Brief tab (ADR 0018, section 4; docs/client/case-page.md, The case brief): the reader's own
  * Draft the assistant made from everything on the case, read only from the server. Drafting waits
  * for the server and shows "Drafting" meanwhile; nothing is shown before it answers.
  */

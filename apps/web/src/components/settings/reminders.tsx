@@ -18,7 +18,7 @@ const fields: [keyof RemindersSetting, string][] = [
 ];
 
 /**
- * The Organization's default reminders (docs/client-architecture.md, Settings): one sentence, the
+ * The Organization's default reminders (docs/client/settings.md, Settings): one sentence, the
  * deployment's until an owner sets their own, with Change; a Process may set its own in its editor.
  * Change opens the three numbers and the cap in a dialog over the page; Save sends them, and "Use
  * the default" unsets them.

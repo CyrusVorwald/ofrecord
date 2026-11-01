@@ -9,7 +9,7 @@ import type { Meeting } from "@/lib/meetings";
 import type { Capture } from "./use-capture";
 
 /**
- * The capture bar (ADR 0018, section 6, layer 7; docs/client-architecture.md, Meetings), at the
+ * The capture bar (ADR 0018, section 6, layer 7; docs/client/meetings.md, Meetings), at the
  * foot of the meeting as Granola's pill is: an indicator that cannot be hidden while capture runs,
  * its state in words ("Starting" until the server has the gate and the notice), Pause, Resume, and
  * Stop, each one press. Any attending member may pause or stop; only the person capturing resumes.

@@ -139,7 +139,7 @@ const PolicyVersionSection = ({
 };
 
 /**
- * A policy (docs/client-architecture.md, Policies), as a regulation's versions read over time: its
+ * A policy (docs/client/policies.md, Policies), as a regulation's versions read over time: its
  * citation, the version in force today, every version with the one in force marked, and the
  * requirements of the project that cite it; New version for whoever may save one.
  */

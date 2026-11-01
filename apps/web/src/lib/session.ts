@@ -93,7 +93,7 @@ export const moderates = (session: Session, projectId: string | undefined) =>
   // A comment on an organization's record is deleted by its author alone, as the server holds.
   projectId !== undefined && heldIn(session, projectId).has("project.manage");
 
-/** Whether the reader administers anything, and so sees the settings (docs/client-architecture.md, Settings). */
+/** Whether the reader administers anything, and so sees the settings (docs/client/settings.md, Settings). */
 export const administers = (session: Session): boolean =>
   session.permissions.organization.some((p) => administering.includes(p)) ||
   mayGrant(session) ||

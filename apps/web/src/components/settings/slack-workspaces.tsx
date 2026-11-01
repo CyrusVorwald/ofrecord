@@ -19,7 +19,7 @@ type Workspace = Output<"list-chat-workspaces">["items"][number];
 const ADD_TO_SLACK = "/chat/slack/install";
 
 /**
- * Slack in the organization's settings (docs/client-architecture.md, Settings; ADR 0014): Add to
+ * Slack in the organization's settings (docs/client/settings.md, Settings; ADR 0014): Add to
  * Slack, as Ramp and Brex add theirs, then the workspace by the name Slack gave it, with Remove,
  * asked first in a `ConfirmDialog` by the operation's own sentence. Only to a reader who may add one, and only
  * where the deployment draws cards in Slack. A removal shows once the server answers.

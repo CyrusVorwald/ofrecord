@@ -6,7 +6,7 @@ import { formatDateTime } from "./format";
 import { keys } from "./keys";
 
 /**
- * The case brief (ADR 0018, section 4; docs/client-architecture.md, The case brief): the reader's
+ * The case brief (ADR 0018, section 4; docs/client/case-page.md, The case brief): the reader's
  * own Draft of a page the assistant made from the case's context, read from the server, never
  * shown before the server answers.
  */

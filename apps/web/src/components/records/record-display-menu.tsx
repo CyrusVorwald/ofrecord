@@ -36,7 +36,7 @@ const orderChange = (value: string): Partial<RecordDisplay> => {
 };
 
 /**
- * How an Object's Records are shown (docs/client-architecture.md, Objects and records), the case
+ * How an Object's Records are shown (docs/client/objects-and-records.md, Objects and records), the case
  * list's Display over a records list: Ordering, last changed, as made, or by an Attribute, either way, and the
  * Attributes shown as columns; each change the reader's own, Reset, and the case list's Set default
  * (`DisplayFooter`: "Set as this view's default" on a private View) on a saved View the reader may

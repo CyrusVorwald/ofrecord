@@ -3,7 +3,7 @@ import { type Insight, type Mark, markTone } from "@/lib/insights";
 import { toneOf } from "./tones";
 
 /**
- * A count, as bars (docs/client-architecture.md, Insights): a row per group, its name and count,
+ * A count, as bars (docs/client/lists.md, Insights): a row per group, its name and count,
  * and its bar split by segment in the segment's tone. A row is one button, so the group drills by
  * pointer or keyboard; with segments, each part drills into its own rows. Laid out across, not up,
  * because the pane is narrow and a requirement's name is long (Linear draws columns in a wider

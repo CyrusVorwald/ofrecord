@@ -8,7 +8,7 @@ export const UNNAMED = "Unnamed field";
 
 /**
  * The form as a requester sees it on the new case page, drawn by the same controls from the schema
- * as it stands, with nothing to send: Typeform's live preview (docs/client-architecture.md, Forms).
+ * as it stands, with nothing to send: Typeform's live preview (docs/client/forms.md, Forms).
  */
 export const FormPreview = ({
   schema,

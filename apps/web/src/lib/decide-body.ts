@@ -1,6 +1,6 @@
 import type { Body } from "./command";
 
-// What a decision's dry run answers for (docs/client-architecture.md, The Case page): the Outcome,
+// What a decision's dry run answers for (docs/client/case-page.md, The Case page): the Outcome,
 // the asks, the condition, and the reasons to submit past a held Check, never the reason's words,
 // which change nothing a dry run reports.
 

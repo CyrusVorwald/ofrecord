@@ -12,7 +12,7 @@ import { isSignedOut, setSessionEnded } from "@/lib/session";
 import { putFile } from "@/lib/upload";
 import { type Chip, ChooseFiles, FileChips } from "./file-drop";
 
-// Files added to a requirement after its case started (wave 7; docs/client-architecture.md, Adding
+// Files added to a requirement after its case started (wave 7; docs/client/case-page.md, Adding
 // a file; docs/interaction-standard.md, IN-1, EF-1, EF-5): dropped anywhere on the requirement's
 // detail, pasted, or chosen several at once. Each uploads as it lands, a soft write; its type is
 // the requirement's own rule (the only type, or the one still missing), else proposed by its name,

@@ -4,7 +4,7 @@ import { type Insight, type Mark, markTone, percentileName } from "@/lib/insight
 import { toneOf } from "./tones";
 
 /**
- * The reading as a table (docs/client-architecture.md, Insights), from the same answer as the
+ * The reading as a table (docs/client/lists.md, Insights), from the same answer as the
  * chart: a row per group with its count, and a column per segment, or for a duration each
  * percentile and how many rows lie over the highest, as Linear's table and CSV count them. A count
  * is a button that drills into its rows. Numbers right-aligned in tabular figures.

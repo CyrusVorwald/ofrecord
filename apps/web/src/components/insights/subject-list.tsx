@@ -20,7 +20,7 @@ import type { ListField } from "@/lib/query-fields";
 import type { SubjectSearch } from "@/lib/subject-search";
 import type { Project } from "@/lib/tables";
 
-// The Decisions and Requirements lists (docs/client-architecture.md, Insights and the Decisions
+// The Decisions and Requirements lists (docs/client/lists.md, Insights and the Decisions
 // list; wave 6, and lists a person works in, wave 7): where a drill on their subject lands, each
 // filtered by the case query in its address through the one Filter menu over the subject's fields,
 // its filter said in the server's words, its count, its pages, its coverage line, and its keys.

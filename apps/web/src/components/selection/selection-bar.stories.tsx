@@ -15,7 +15,7 @@ import {
   wide,
 } from "@/testing/stories";
 
-// Selecting rows of My work and acting on all of them (docs/client-architecture.md, Selection and
+// Selecting rows of My work and acting on all of them (docs/client/lists.md, Selection and
 // bulk actions).
 
 const rows = [

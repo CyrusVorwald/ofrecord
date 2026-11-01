@@ -11,7 +11,7 @@ import { clockWords } from "./format";
 import { keys } from "./keys";
 import type { Session } from "./session";
 
-// Notification settings (docs/client-architecture.md, Settings): how the reader hears of each kind
+// Notification settings (docs/client/settings.md, Settings): how the reader hears of each kind
 // of notice they may change, the kinds always sent at once, and the time zone their daily summary
 // comes by, which the browser reports on the first load that finds none.
 

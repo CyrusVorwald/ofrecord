@@ -95,7 +95,7 @@ export function useAssistantOpen(offered = true, on?: string) {
 }
 
 /**
- * The page beside the assistant (docs/client-architecture.md, The assistant): from 768 px a pane
+ * The page beside the assistant (docs/client/assistant.md, The assistant): from 768 px a pane
  * at the side, resizable by its edge with the pointer or the arrow keys, the page staying live
  * beside it, as Linear's and Claude's side panels sit; on a phone a sheet over the page.
  */

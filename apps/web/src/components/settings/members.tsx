@@ -69,7 +69,7 @@ const col = {
 };
 
 /**
- * The organization's members as Linear's Members table (docs/client-architecture.md, Settings;
+ * The organization's members as Linear's Members table (docs/client/settings.md, Settings;
  * wave 7, SA-1 and SA-2): search by name or email and a status filter, the members grouped Active,
  * Invited, and Removed, each with their roles, when they joined, and when they were last seen, and
  * the Apps after them. Every act on a member is in its row's menu: a right press, Shift with F10,

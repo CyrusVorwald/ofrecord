@@ -34,7 +34,7 @@ export const focusAuditPackage = () => {
 };
 
 /**
- * The case's audit packages as a list of runs (docs/client-architecture.md, The audit package):
+ * The case's audit packages as a list of runs (docs/client/case-page.md, The audit package):
  * each queued, ready with its download and hash, or failed with the server's reason, and changed in
  * place by the stream's events. The latest shows; the earlier ones fold away.
  */

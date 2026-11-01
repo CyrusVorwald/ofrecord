@@ -96,7 +96,7 @@ const startExtras = (
 });
 
 /**
- * A process's intake form, a new case's one Submit (wave 7; docs/client-architecture.md, Starting a
+ * A process's intake form, a new case's one Submit (wave 7; docs/client/starting-a-case.md, Starting a
  * case). Its files land anywhere on it, by drop, paste, or Choose files, each uploading as it lands
  * and shown as a chip with its type; a value a file's Check reads is offered under the field it
  * compares ("The quote says 1,050.00 USD · Use"), never filled. Submit (Cmd or Ctrl with Enter)

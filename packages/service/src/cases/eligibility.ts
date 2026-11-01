@@ -109,7 +109,7 @@ export const delegatorOf = (actorId: string, now: Date, as = sql.raw("a")): SQL 
 
 /**
  * Whether open Assignment `a` of Case `c`, Requirement `cr`, is in the Actor's My work, which shows
- * one row per Requirement (docs/client-architecture.md, My work): it waits on them, or on a
+ * one row per Requirement (docs/client/lists.md, My work): it waits on them, or on a
  * delegator whose delegation to them is in force (2) while no other open Assignment of the
  * Requirement waits on them and none earlier waits on a delegator of theirs.
  */

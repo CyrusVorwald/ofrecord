@@ -55,7 +55,7 @@ const PREVIOUS_KEY = bind("k");
 const NEXT_KEY = bind("j");
 
 /**
- * The process editor's side panel (docs/client-architecture.md, The process editor; Layers, not
+ * The process editor's side panel (docs/client/process-editor.md, The process editor; Layers, not
  * reveals), as Linear's issue peek and Attio's record overlay open an item over the list's right
  * side: its header the part's name, the part before and after it (K and J, as a list's rows go),
  * and Close; under it, scrolling on its own, the part's findings and what saving changes about it,

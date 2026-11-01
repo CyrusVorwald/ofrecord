@@ -71,7 +71,7 @@ const statusText = (w: Webhook) =>
   w.status === "active" ? "On" : (offBecause[w.disabled_reason ?? "by_owner"] ?? "Off");
 
 /**
- * Webhooks (ADR 0014; docs/client-architecture.md, Settings), as Linear's API settings list them:
+ * Webhooks (ADR 0014; docs/client/settings.md, Settings), as Linear's API settings list them:
  * the reader's own, every one for an administrator, each a link to its page with its delivery log;
  * Add webhook in the header opens the form, and the secret shows once.
  */

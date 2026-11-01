@@ -63,7 +63,7 @@ const leavesOf = {
 
 /**
  * The cases selected on a Project's list and what may be done to all of them
- * (docs/client-architecture.md, Selection and bulk actions): Decide on N while every case selected
+ * (docs/client/lists.md, Selection and bulk actions): Decide on N while every case selected
  * waits on the reader, which opens the bulk decide panel, in the bar beside Actions; and, in the
  * palette on the rows selected, as Linear's plural actions are, Follow and Unfollow, Mark as read,
  * Remind, and Copy links. A soft write goes per case, four at a time, said in one toast with Undo;

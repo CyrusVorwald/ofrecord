@@ -14,7 +14,7 @@ import { driveToApproval } from "./support/purchase.ts";
 import { expectStill } from "./support/stability.ts";
 import { inboxRow } from "./support/work.ts";
 
-// The decision bar (docs/client-architecture.md, The Case page; core-loop 1b): one row of
+// The decision bar (docs/client/case-page.md, The Case page; core-loop 1b): one row of
 // Outcomes that never moves, Approve on one press once confirmed, Return and Reject in a layer
 // anchored to their buttons, a press counted only once what it sends was confirmed on screen, and
 // My work's next case deciding nothing on a press aimed at the case before.

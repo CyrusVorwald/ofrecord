@@ -5,7 +5,7 @@ import { settled } from "@/testing/stability";
 import { caseQueries, mockApi, PROJECT_ID, posted, preview, storyCase } from "@/testing/stories";
 import { RemindDialog, type RemindItem } from "./remind-dialog";
 
-// Reminding the people a requirement waits on (docs/client-architecture.md, Selection and bulk
+// Reminding the people a requirement waits on (docs/client/lists.md, Selection and bulk
 // actions; wave 7, CL-3).
 
 const caseIdOf = (n: number) => `0190a000-0000-7000-8000-0000000c0${String(n).padStart(3, "0")}`;

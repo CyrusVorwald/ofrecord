@@ -1,7 +1,7 @@
 import { blockTexts, type PageDoc } from "@ofrecord/schemas";
 
 /**
- * Selection actions on a page (ADR 0016, section 3; docs/client-architecture.md, Pages): the
+ * Selection actions on a page (ADR 0016, section 3; docs/client/pages.md, Pages): the
  * assistant changes a page only by an operation on one named block, replacing its text or
  * inserting a paragraph after it, as Slack's canvases take section edits. Pure: the page's document
  * is slice A's `PageDoc` (`@ofrecord/schemas`), blocks with ids, its text counted by A's

@@ -15,7 +15,7 @@ export interface RunActions {
 }
 
 /**
- * The run behind a number that left the screen (docs/client-architecture.md, Insights): "Kept ·
+ * The run behind a number that left the screen (docs/client/lists.md, Insights): "Kept ·
  * Computed 15 Oct 2026, 14:02 UTC by Avery Admin over 47 rows · Replay", shown only once a run is
  * kept, never as noise while browsing (design 3.6, Freshness).
  */

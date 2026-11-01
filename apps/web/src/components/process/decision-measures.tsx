@@ -19,7 +19,7 @@ const span = (w: Window) => `${formatShortDate(w.from)} to ${formatShortDate(w.t
 const cell = "px-2 py-1.5 text-right align-top tabular-nums first:pl-0 last:pr-0";
 
 /**
- * How decisions are going (docs/client-architecture.md, Accuracy and health): the process's measures
+ * How decisions are going (docs/client/checks.md, Accuracy and health): the process's measures
  * over the last four weeks, the four before, and the change, in a table of text with no colour,
  * arrow, or chart, then what it counted over. A phone keeps the measure and the last four weeks,
  * and folds the weeks before under each value. When the weeks before counted nothing, the table

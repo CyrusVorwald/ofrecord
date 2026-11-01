@@ -474,7 +474,7 @@ const rovingOrder = (definition: ProcessDefinition) =>
     );
 
 /**
- * The editor's side panel (docs/client-architecture.md, The process editor): one card open at a
+ * The editor's side panel (docs/client/process-editor.md, The process editor): one card open at a
  * time, a part's or a document's check's, which opening either closes; a part removed while open
  * closes it, so its Undo brings back its row, focused, and a phone's sheet never comes back over
  * the page on its own. Answers the stack, the checks' open state, the panel's element for the

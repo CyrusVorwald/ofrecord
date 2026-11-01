@@ -56,7 +56,7 @@ const standing = (a: Installation) =>
   ].join(" · ");
 
 /**
- * Apps (ADR 0014; docs/client-architecture.md, Settings): the Organization's installed Apps, each a
+ * Apps (ADR 0014; docs/client/settings.md, Settings): the Organization's installed Apps, each a
  * link to its own page, the uninstalled under their own heading; Install app in the header opens
  * the install, which asks for the App's manifest, then shows each Scope with its purpose before
  * anything is granted, as GitHub's install page does.

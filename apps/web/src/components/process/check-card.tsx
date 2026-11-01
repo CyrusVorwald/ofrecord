@@ -62,7 +62,7 @@ interface Parts {
 }
 
 /**
- * A Check's card in its place's stack (docs/client-architecture.md, Checks): closed, its name and
+ * A Check's card in its place's stack (docs/client/checks.md, Checks): closed, its name and
  * setting, and any problem a save named in it; open, its fields and every finding about it.
  */
 export function CheckCard(props: {

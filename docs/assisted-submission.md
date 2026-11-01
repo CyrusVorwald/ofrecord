@@ -161,7 +161,7 @@ The three lines about the Requirement are its note, carried for each Requirement
 
 ### The Process author
 
-"Checks are unavailable in this deployment." where the adapter is absent or the ceiling is `off`, once, as `check-process` answers it in `checks_unavailable`, and the findings under Verification, each on the card of the Check it is about. A Form's Checks are edited with the Process that takes it in, since they live in its definition ([Client architecture](client-architecture.md), Checks).
+"Checks are unavailable in this deployment." where the adapter is absent or the ceiling is `off`, once, as `check-process` answers it in `checks_unavailable`, and the findings under Verification, each on the card of the Check it is about. A Form's Checks are edited with the Process that takes it in, since they live in its definition ([Client architecture](client/checks.md), Checks).
 
 ## Holding a submission
 

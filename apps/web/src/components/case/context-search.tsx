@@ -32,7 +32,7 @@ const recordWords: Record<Found["records"][number]["kind"], string> = {
 };
 
 /**
- * Search for a case (ADR 0014, section 7; docs/client-architecture.md, Context): the connected apps
+ * Search for a case (ADR 0014, section 7; docs/client/case-page.md, Context): the connected apps
  * as the reader, and OfRecord's own policies, decisions, evidence, closed cases, the transcripts the
  * reader attended, connected items, and frozen pages. What it finds
  * elsewhere are leads, held in this panel alone and gone when it closes; Attach brings one onto the

@@ -4,7 +4,7 @@ import type { Input, Output } from "./api";
 import { clockWords, instantOfWall, pinnedZone, wallOf } from "./format";
 import { addMonths } from "./when";
 
-// The Inbox (docs/client-architecture.md, The Inbox), as Linear's is beside My issues: what
+// The Inbox (docs/client/inbox.md, The Inbox), as Linear's is beside My issues: what
 // happened that involves the reader, one row per case. Pure, so the page, the store, and their
 // tests share it.
 

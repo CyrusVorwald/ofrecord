@@ -438,7 +438,7 @@ interface EditorProps<K extends Kind> {
 }
 
 /**
- * An editor of a definition's next version (docs/client-architecture.md, The process editor,
+ * An editor of a definition's next version (docs/client/process-editor.md, The process editor,
  * Forms): Discard changes and "Publish version N" in the header; the heading, the registry's
  * confirmation, and why Save is disabled; the discard confirmation, the save's problem, and the
  * newer version's notice over `head`, `stack`, and beside it `rail`; and the palette's `adds`,

@@ -22,7 +22,7 @@ const appsIn = (apps: string[]) =>
   apps.map((a) => contextSourceWords[a as keyof typeof contextSourceWords] ?? a).join(", ");
 
 /**
- * Connected accounts (ADR 0014, section 7; docs/client-architecture.md, Settings): the reader's own
+ * Connected accounts (ADR 0014, section 7; docs/client/settings.md, Settings): the reader's own
  * accounts OfRecord searches and reads as them, read only, such as Microsoft 365 for their mail,
  * Teams, SharePoint, and OneDrive. Each app's own permissions decide what they find; OfRecord keeps
  * only what they attach to a case.

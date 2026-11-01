@@ -18,7 +18,7 @@ import type { Act } from "@/lib/draft-history";
 
 /**
  * A stack of cards that open in place, as the process editor's parts and an object's attributes
- * are (docs/client-architecture.md, The process editor): one stop of a roving focus, Enter or a
+ * are (docs/client/process-editor.md, The process editor): one stop of a roving focus, Enter or a
  * press opening a card into its fields with focus on its name, and Escape closing it with focus
  * back on the card.
  */

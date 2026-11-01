@@ -60,7 +60,7 @@ const noHistory: HistoryPages = {
 };
 
 /**
- * The comments on a case or a record (docs/client-architecture.md, Comments), a case's between its
+ * The comments on a case or a record (docs/client/case-page.md, Comments), a case's between its
  * history's entries, then the new comment's field, which a `readOnly` feed leaves out with every
  * action that changes a comment.
  */
@@ -369,7 +369,7 @@ function centreInScroller(element: HTMLElement) {
   scroller.scrollTop += box.top - frame.top - (frame.height - box.height) / 2;
 }
 
-/** A comment linked by `#comment-{id}` (docs/client-architecture.md, Comments). */
+/** A comment linked by `#comment-{id}` (docs/client/case-page.md, Comments). */
 function useCommentAnchor(comments: Comment[], history: HistoryPages) {
   const hash = useLocation({ select: (location) => location.hash });
   const id = hash.startsWith("comment-") ? hash.slice("comment-".length) : undefined;

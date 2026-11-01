@@ -4,7 +4,7 @@ import { ApiError } from "./api";
 import { startingCurrency } from "./format";
 
 // A form's draft, changed only by these functions, so a schema loaded and saved unchanged is what
-// was read (docs/client-architecture.md, Forms). A field is found by its slug: a saved field's never
+// was read (docs/client/forms.md, Forms). A field is found by its slug: a saved field's never
 // changes, and a new one's, `new_1`, `new_2`, …, which no saved slug is, stands in until the save
 // names it from its label.
 

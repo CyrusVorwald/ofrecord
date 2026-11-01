@@ -665,7 +665,7 @@ function pickerCandidates(
 }
 
 /**
- * What a writer on a Case may cite (docs/client-architecture.md, Pages and references), among what
+ * What a writer on a Case may cite (docs/client/pages.md, Pages and references), among what
  * they can read: the current Policy versions of its Project and the Organization and those its
  * Decisions cite, its Evidence versions, its Decisions and Requirements, the headings of its frozen
  * pages, its context items, and the segments of its Meetings' transcripts with words in them

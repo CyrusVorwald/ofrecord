@@ -10,7 +10,7 @@ import { Group } from "./definition-view";
 import type { Editing } from "./part-card";
 
 /**
- * The Checks held at `place` (docs/client-architecture.md, Checks): a stack of cards of their own,
+ * The Checks held at `place` (docs/client/checks.md, Checks): a stack of cards of their own,
  * with Add check after the last.
  */
 export function CheckStack({

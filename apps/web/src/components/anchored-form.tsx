@@ -33,7 +33,7 @@ import { useStrayGuard } from "@/lib/stray-press";
  * refusal no field shows, then Cancel and the act, sent by Cmd or Ctrl with Enter too, once at a
  * time. Escape closes it alone and focus returns to the control; while its act is out, only the
  * answer closes it. Its state is the caller's form, so crossing 768 px, which swaps the popover for
- * the sheet, keeps what was typed. A decision's layer (docs/client-architecture.md, The Case page)
+ * the sheet, keeps what was typed. A decision's layer (docs/client/case-page.md, The Case page)
  * opens above its control (`side`), so it grows upward and its act stays put; its act reads
  * "Checking…" (`checking`) until what it sends is confirmed, takes the Outcome's colour
  * (`variant`), hears where a press began (`actProps`), and the layer puts focus on `initialFocus`.

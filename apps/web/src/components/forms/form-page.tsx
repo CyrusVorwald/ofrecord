@@ -111,7 +111,7 @@ const FormFields = ({ schema, targets }: { schema: FormSchema; targets: Attribut
 );
 
 /**
- * A form (docs/client-architecture.md, Forms): its current version read-only, its fields beside
+ * A form (docs/client/forms.md, Forms): its current version read-only, its fields beside
  * the form as a requester sees it, then every version newest first; Edit for whoever may save one.
  */
 export function FormPage({

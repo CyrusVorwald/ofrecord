@@ -37,7 +37,7 @@ const onRow =
 const invalidates = [keys.lists("records"), keys.lists("cases"), keys.lists("actors")];
 
 /**
- * A Party's people (docs/client-architecture.md, Objects and records): each External Participant
+ * A Party's people (docs/client/objects-and-records.md, Objects and records): each External Participant
  * invited, the name over their email, who invited them and when, and when they last acted, counted
  * in the heading; a disabled one after them, muted with who disabled them. Invite, in the heading,
  * opens a dialog over the page, which never moves (wave 7, CT-3); Disable and Enable are in each

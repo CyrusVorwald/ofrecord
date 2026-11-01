@@ -44,7 +44,7 @@ const before = (calendar: WorkingCalendar, part: Part): Part =>
   Object.fromEntries(Object.keys(part).map((k) => [k, calendar[k as keyof WorkingCalendar]]));
 
 /**
- * The Organization's working calendar (docs/client-architecture.md, Settings), set when the
+ * The Organization's working calendar (docs/client/settings.md, Settings), set when the
  * organization was made (owner, 22 October): the sentence in force, then, for whoever may change
  * it, each part saved on its own as Linear saves a setting, said in a toast with Undo: the time
  * zone, the working days, the holidays, and the closed days. Each control sends its own part

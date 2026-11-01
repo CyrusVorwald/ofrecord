@@ -167,7 +167,7 @@ declare module "@tanstack/react-router" {
  * (interaction standard ST-6): a case's form keeps the tab, the document, and the requirement; a
  * requirement's opens that requirement, where its menu is, on the Requirements. It pushes an entry
  * of its own, so Back closes it; its layer puts focus in its first field, or on its act when it
- * has none (docs/client-architecture.md, Changing a case's route).
+ * has none (docs/client/case-page.md, Changing a case's route).
  */
 export async function openAct(
   navigate: UseNavigateResult<string>,

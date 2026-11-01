@@ -5,7 +5,7 @@ import { apiFetch, type Output } from "./api";
 import { keys } from "./keys";
 
 /**
- * Pages on a case (ADR 0016; docs/client-architecture.md, Pages and references): soft data read
+ * Pages on a case (ADR 0016; docs/client/pages.md, Pages and references): soft data read
  * from the server and saved as typed, a revision a moment after typing stops; Freeze waits for the
  * server.
  */

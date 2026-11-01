@@ -6,7 +6,7 @@ import { uuidv7 } from "./ids";
 import { keys } from "./keys";
 import { sessionOptions } from "./session";
 
-// The assistant (ADR 0013, section 2; docs/client-architecture.md, The assistant): asked from the
+// The assistant (ADR 0013, section 2; docs/client/assistant.md, The assistant): asked from the
 // reader's own page, answered by the server, which reads and acts as the reader. Nothing here is
 // optimistic: a question shows as asked only once the server answered it, with "Asking" until then.
 

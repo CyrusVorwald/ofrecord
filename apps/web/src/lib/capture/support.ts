@@ -1,5 +1,5 @@
 /**
- * What this browser can capture (docs/client-architecture.md, Meetings): the microphone in every
+ * What this browser can capture (docs/client/meetings.md, Meetings): the microphone in every
  * browser that offers `getUserMedia`, and a meeting tab's audio only in a Chromium browser on a
  * computer, the one kind whose `getDisplayMedia` shares a tab's sound. Said plainly where it cannot.
  */

@@ -13,7 +13,7 @@ const STARTING: Reminders = { firstAfterDays: 1, everyDays: 2, warnBeforeDays: 1
 const numberOf = (value: string) => (value === "" ? 0 : Number(value));
 
 /**
- * A Process's reminders (docs/client-architecture.md, The process editor): the Organization's
+ * A Process's reminders (docs/client/process-editor.md, The process editor): the Organization's
  * default, its own three numbers and cap, as DocuSign sets them per envelope, or none. The check
  * judges the numbers.
  */

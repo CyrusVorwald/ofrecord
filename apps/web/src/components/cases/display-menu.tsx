@@ -14,7 +14,7 @@ import { setDefaultLabel } from "@/lib/display";
 import type { ListField } from "@/lib/query-fields";
 
 /**
- * How the case list is shown (docs/client-architecture.md, Display), as Linear's Display options
+ * How the case list is shown (docs/client/lists.md, Display), as Linear's Display options
  * are: grouping and sub-grouping, ordering, which ended cases it keeps, the instant it is read
  * at, and the columns beside the title. Each change is the reader's own, over the View's default;
  * a dot on the button says theirs differs, and the panel offers Reset and, to whoever may change

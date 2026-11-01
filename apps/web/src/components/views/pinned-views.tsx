@@ -66,7 +66,7 @@ const scopeOf = (page: TabPage): QueryFilter =>
 type Tab = { id: string; name: string; search: CasesSearch; row?: ViewRow; tabId?: string };
 
 /**
- * Views pinned as tabs on a Process's or a Party's page (docs/client-architecture.md, Views), as
+ * Views pinned as tabs on a Process's or a Party's page (docs/client/lists.md, Views), as
  * Linear pins a saved view as a tab on a team's or project's page: first the page's open cases,
  * then each pinned View's cases of this page, the first ten with a link to the whole list. Keys 1
  * to 9 open a tab. Whoever may share a View pins one, or removes the tab shown.

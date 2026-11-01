@@ -328,7 +328,7 @@ function heldText(type: string, value: unknown): string {
   );
 }
 
-/** A value's control by its type (docs/client-architecture.md, starting a case). */
+/** A value's control by its type (docs/client/starting-a-case.md, starting a case). */
 function Control({
   field,
   control: given,

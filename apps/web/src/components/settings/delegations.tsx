@@ -31,7 +31,7 @@ const rowId = (id: string) => `delegation-${id}`;
 const invalidates = delegationReads;
 
 /**
- * Delegations (docs/client-architecture.md, Settings): the reader's own, made or held, and every
+ * Delegations (docs/client/settings.md, Settings): the reader's own, made or held, and every
  * one of a project where they manage assignments, each in the server's sentence, those made
  * together across projects as one row (wave 7, SA-6); Delegate in the header opens the form in a
  * dialog over the list, which

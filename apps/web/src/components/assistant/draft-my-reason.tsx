@@ -14,7 +14,7 @@ import { useAsk, useAssistantAvailable } from "@/lib/assistant";
 import { type CaseSearch, waitsForFiles } from "@/lib/case";
 
 /**
- * "Draft my reason" (docs/client-architecture.md, The assistant), in the decision panel below the
+ * "Draft my reason" (docs/client/assistant.md, The assistant), in the decision panel below the
  * conditions and the evidence: the reader chooses the Outcome, the assistant drafts only the reason,
  * citing the case, and it comes back as the reader's own Draft of the decision, which the panel
  * opens prefilled and labelled. "Drafting" until the server answers; the decision is still the

@@ -59,7 +59,7 @@ export const RECORD_HEADING = "record-heading";
 const OBJECT_HEADING = "object-heading";
 
 /**
- * An Object's Records (docs/client-architecture.md, Objects and records) in the frame the case list
+ * An Object's Records (docs/client/objects-and-records.md, Objects and records) in the frame the case list
  * has, as Linear keeps one frame for every list (wave 7, SC-7): the header with where the list sits
  * and its count, and New record, Import, and the page's own `frame.actions` at its end; then the
  * Views, the search, the filter, and the reader's own display in one bar, then the records as a

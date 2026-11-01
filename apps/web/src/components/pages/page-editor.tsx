@@ -109,7 +109,7 @@ const content = [
 ];
 
 /**
- * A page's editor (docs/client-architecture.md, Pages and references): TipTap with headings, lists,
+ * A page's editor (docs/client/pages.md, Pages and references): TipTap with headings, lists,
  * tables, and block ids, as Linear's documents are, and "[[" or "@" to cite what the writer may
  * read, choosing a quote from the text it cites. It edits freely; the page around it decides
  * whether an edit saves or is suggested.

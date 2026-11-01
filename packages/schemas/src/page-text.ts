@@ -1,5 +1,5 @@
 /**
- * A page's content (ADR 0016, section 4; docs/client-architecture.md, Pages and references) as plain
+ * A page's content (ADR 0016, section 4; docs/client/pages.md, Pages and references) as plain
  * data with no zod, so the browser and the server read it with the same functions: its blocks and
  * their ids, each block's text, the references it holds, the Markdown its hash is taken over, the
  * cite links Comments and reasons carry, and the change between two revisions. Offsets count UTF-16

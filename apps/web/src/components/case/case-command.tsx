@@ -21,7 +21,7 @@ const caseActs = ["add", "close", "migrate", "reopen-case"] as const;
 
 /**
  * The case's own forms, Add requirement, Close case, Reopen case, and Migrate, each in a dialog
- * over the page that `act` opens (docs/client-architecture.md, Changing a case's route), when the
+ * over the page that `act` opens (docs/client/case-page.md, Changing a case's route), when the
  * engine offers it as the form's round begins; it stays while open, so a refusal that ends the
  * offer keeps its message. Escape, Back, and Cancel close it with focus on the case's menu; once
  * applied it closes, `onAnnounce` hears what changed, and focus goes to the case's name, or to the
