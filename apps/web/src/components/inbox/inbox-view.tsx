@@ -125,7 +125,7 @@ export function InboxView({
   const queryClient = useQueryClient();
   const projects = useSuspenseQuery(projectList).data.items;
   const projectKeyMap = useMemo(() => projectKeys(projects), [projects]);
-  const unread = useQuery(inboxCount).data ?? 0;
+  const unread = useQuery(inboxCount).data;
   const shown = useStableInbox(rows, search);
   const go = useCallback(
     (patch: InboxPatch) => void navigate({ to: ".", search: (prev) => patched(prev, patch) }),

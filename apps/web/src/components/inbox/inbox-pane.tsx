@@ -89,7 +89,8 @@ export function InboxPane({
   projects: Project[];
   /** Each Project's key by its id, when the reader sees several. */
   projectKeyMap: ReadonlyMap<string, ProjectKey>;
-  unread: number;
+  /** The unread count, undefined while it is read. */
+  unread: number | undefined;
   controls: PaneControls;
   focusTurn: boolean;
   onFocused: () => void;
@@ -100,9 +101,13 @@ export function InboxPane({
       <EmptyPane
         icon={InboxIcon}
         title={
-          unread > 0
-            ? `${unread} unread ${unread === 1 ? "notice" : "notices"}`
-            : "No unread notices"
+          // Nothing is said of what is unread until the count is read: "No unread notices" beside
+          // unread rows contradicted the list (clarity critique, requester).
+          unread === undefined
+            ? "Select a notice"
+            : unread > 0
+              ? `${unread} unread ${unread === 1 ? "notice" : "notices"}`
+              : "No unread notices"
         }
       >
         <WaitingOnYou />
