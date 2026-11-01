@@ -197,8 +197,8 @@ AS $function$ BEGIN RETURN member_holds_organization_permission(permission) OR (
   ); END $function$;
 GRANT EXECUTE ON FUNCTION holds_organization_permission(text) TO ofrecord_app;
 
--- Guards: the generic owner-scope, frozen-columns, set-once and updated_at trigger functions the
--- renderer calls (policies.ts, renderTriggers), then each table's own rule triggers (src/triggers.ts declares
+-- Guards: the generic owner-scope, frozen-columns, append-only, set-once and updated_at trigger
+-- functions the renderer calls (policies.ts, renderTriggers), then each table's own rule triggers (src/triggers.ts declares
 -- where each fires). Declared source of the baseline's security file; the catalog test holds the
 -- migrations to it.
 
@@ -256,6 +256,22 @@ BEGIN
     RAISE EXCEPTION 'Only % can change on a row of %.', array_to_string(TG_ARGV, ', '), TG_TABLE_NAME USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
+END
+$function$;
+
+-- An append-only table's rows are never changed or removed, by any role, the owner included: only by
+-- dropping or disabling this guard, a schema change the database's log shows. The records role is
+-- spared, the one role that disposes and redacts the record, and only where its grants allow.
+CREATE OR REPLACE FUNCTION public.guard_append_only()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF current_user = 'ofrecord_records' THEN
+    RETURN COALESCE(NEW, OLD);
+  END IF;
+  RAISE EXCEPTION 'A row of % is never changed or removed.', TG_TABLE_NAME USING ERRCODE = 'check_violation';
 END
 $function$;
 
@@ -2136,6 +2152,8 @@ CREATE POLICY "process_versions_insert" ON "process_versions" FOR INSERT WITH CH
 GRANT SELECT, INSERT ON "process_versions" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "process_versions" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER process_versions_owner_scope BEFORE INSERT OR UPDATE ON "process_versions" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('process_id', 'processes', 'process');--> statement-breakpoint
+CREATE TRIGGER process_versions_append_only BEFORE UPDATE OR DELETE ON "process_versions" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER process_versions_no_truncate BEFORE TRUNCATE ON "process_versions" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "cases" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "cases" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "cases_select" ON "cases" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((created_by_actor_id = (SELECT app_actor_id()) OR id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
@@ -2155,6 +2173,8 @@ GRANT SELECT, INSERT ON "case_participants" TO ofrecord_app;--> statement-breakp
 REVOKE UPDATE, DELETE ON "case_participants" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT ON "case_participants" TO ofrecord_records;--> statement-breakpoint
 CREATE TRIGGER case_participants_owner_scope BEFORE INSERT OR UPDATE ON "case_participants" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER case_participants_append_only BEFORE UPDATE OR DELETE ON "case_participants" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER case_participants_no_truncate BEFORE TRUNCATE ON "case_participants" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "case_requirements" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "case_requirements" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "case_requirements_select" ON "case_requirements" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
@@ -2209,12 +2229,16 @@ CREATE POLICY "renditions_insert" ON "renditions" FOR INSERT WITH CHECK ((projec
 GRANT SELECT, INSERT ON "renditions" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "renditions" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER renditions_owner_scope BEFORE INSERT OR UPDATE ON "renditions" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('document_version_id', 'document_versions', 'version');--> statement-breakpoint
+CREATE TRIGGER renditions_append_only BEFORE UPDATE OR DELETE ON "renditions" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER renditions_no_truncate BEFORE TRUNCATE ON "renditions" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "files" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "files" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "files_select" ON "files" FOR SELECT USING (organization_id = (SELECT session_organization_id()) AND (created_by_actor_id = (SELECT app_actor_id()) OR id IN (SELECT file_id FROM document_versions) OR id IN (SELECT file_id FROM renditions WHERE file_id IS NOT NULL) OR id IN (SELECT file_id FROM audit_packages WHERE file_id IS NOT NULL) OR id IN (SELECT file_id FROM audit_package_renewals WHERE file_id IS NOT NULL) OR id IN (SELECT file_id FROM hold_exports WHERE file_id IS NOT NULL) OR id IN (SELECT file_id FROM exports WHERE file_id IS NOT NULL AND created_by_actor_id = (SELECT app_actor_id()))));--> statement-breakpoint
 CREATE POLICY "files_insert" ON "files" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
 GRANT SELECT, INSERT ON "files" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "files" FROM ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER files_append_only BEFORE UPDATE OR DELETE ON "files" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER files_no_truncate BEFORE TRUNCATE ON "files" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "pending_uploads" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "pending_uploads" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "pending_uploads_select" ON "pending_uploads" FOR SELECT USING ((organization_id = (SELECT session_organization_id()) AND created_by_actor_id = (SELECT app_actor_id())) OR ((SELECT app_actor_id()) = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (organization_id = (SELECT session_organization_id()))) OR ((SELECT app_is_worker()) AND expires_at < now()));--> statement-breakpoint
@@ -2243,12 +2267,16 @@ CREATE POLICY "form_versions_insert" ON "form_versions" FOR INSERT WITH CHECK ((
 GRANT SELECT, INSERT ON "form_versions" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "form_versions" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER form_versions_owner_scope BEFORE INSERT OR UPDATE ON "form_versions" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('form_id', 'forms', 'form');--> statement-breakpoint
+CREATE TRIGGER form_versions_append_only BEFORE UPDATE OR DELETE ON "form_versions" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER form_versions_no_truncate BEFORE TRUNCATE ON "form_versions" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "form_responses" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "form_responses" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "form_responses_select" ON "form_responses" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((created_by_actor_id = (SELECT app_actor_id()) OR id IN (SELECT form_response_id FROM evidence WHERE form_response_id IS NOT NULL) OR id IN (SELECT intake_form_response_id FROM cases WHERE intake_form_response_id IS NOT NULL)) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
 CREATE POLICY "form_responses_insert" ON "form_responses" FOR INSERT WITH CHECK (project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
 GRANT SELECT, INSERT ON "form_responses" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "form_responses" FROM ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER form_responses_append_only BEFORE UPDATE OR DELETE ON "form_responses" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER form_responses_no_truncate BEFORE TRUNCATE ON "form_responses" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "evidence" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "evidence" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "evidence_select" ON "evidence" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
@@ -2256,6 +2284,8 @@ CREATE POLICY "evidence_insert" ON "evidence" FOR INSERT WITH CHECK (project_id 
 GRANT SELECT, INSERT ON "evidence" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "evidence" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER evidence_owner_scope BEFORE INSERT OR UPDATE ON "evidence" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER evidence_append_only BEFORE UPDATE OR DELETE ON "evidence" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER evidence_no_truncate BEFORE TRUNCATE ON "evidence" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "policies" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "policies" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "policies_select" ON "policies" FOR SELECT USING ((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
@@ -2272,6 +2302,8 @@ CREATE POLICY "policy_versions_insert" ON "policy_versions" FOR INSERT WITH CHEC
 GRANT SELECT, INSERT ON "policy_versions" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "policy_versions" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER policy_versions_owner_scope BEFORE INSERT OR UPDATE ON "policy_versions" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('policy_id', 'policies', 'policy');--> statement-breakpoint
+CREATE TRIGGER policy_versions_append_only BEFORE UPDATE OR DELETE ON "policy_versions" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER policy_versions_no_truncate BEFORE TRUNCATE ON "policy_versions" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "case_history" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "case_history" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "case_history_select" ON "case_history" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
@@ -2279,6 +2311,8 @@ CREATE POLICY "case_history_insert" ON "case_history" FOR INSERT WITH CHECK (pro
 GRANT SELECT, INSERT ON "case_history" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "case_history" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER case_history_owner_scope BEFORE INSERT OR UPDATE ON "case_history" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER case_history_append_only BEFORE UPDATE OR DELETE ON "case_history" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER case_history_no_truncate BEFORE TRUNCATE ON "case_history" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "unsent_texts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "unsent_texts" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "unsent_texts_select" ON "unsent_texts" FOR SELECT USING ((actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id()))) OR ((SELECT app_is_worker()) AND updated_at < now() - interval '30 days' AND place <> 'version'));--> statement-breakpoint
@@ -2299,6 +2333,8 @@ CREATE POLICY "delivery_failures_insert" ON "delivery_failures" FOR INSERT WITH 
 GRANT SELECT, INSERT ON "delivery_failures" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "delivery_failures" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER delivery_failures_owner_scope BEFORE INSERT OR UPDATE ON "delivery_failures" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case', 'assignment_id', 'assignments', 'assignment');--> statement-breakpoint
+CREATE TRIGGER delivery_failures_append_only BEFORE UPDATE OR DELETE ON "delivery_failures" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER delivery_failures_no_truncate BEFORE TRUNCATE ON "delivery_failures" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "access_codes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "access_codes" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "access_codes_select" ON "access_codes" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
@@ -2347,12 +2383,16 @@ CREATE POLICY "audit_package_cases_insert" ON "audit_package_cases" FOR INSERT W
 GRANT SELECT, INSERT ON "audit_package_cases" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "audit_package_cases" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER audit_package_cases_owner_scope BEFORE INSERT OR UPDATE ON "audit_package_cases" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER audit_package_cases_append_only BEFORE UPDATE OR DELETE ON "audit_package_cases" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER audit_package_cases_no_truncate BEFORE TRUNCATE ON "audit_package_cases" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "audit_package_renewals" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "audit_package_renewals" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "audit_package_renewals_select" ON "audit_package_renewals" FOR SELECT USING ((audit_package_id IN (SELECT id FROM audit_packages) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))) OR (SELECT app_is_worker()));--> statement-breakpoint
 CREATE POLICY "audit_package_renewals_insert" ON "audit_package_renewals" FOR INSERT WITH CHECK (project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
 GRANT SELECT, INSERT ON "audit_package_renewals" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "audit_package_renewals" FROM ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER audit_package_renewals_append_only BEFORE UPDATE OR DELETE ON "audit_package_renewals" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER audit_package_renewals_no_truncate BEFORE TRUNCATE ON "audit_package_renewals" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "delegations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "delegations" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "delegations_select" ON "delegations" FOR SELECT USING (project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
@@ -2391,7 +2431,8 @@ CREATE POLICY "comment_versions_insert" ON "comment_versions" FOR INSERT WITH CH
 GRANT SELECT, INSERT ON "comment_versions" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "comment_versions" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER comment_versions_owner_scope BEFORE INSERT OR UPDATE ON "comment_versions" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('comment_id', 'comments', 'comment');--> statement-breakpoint
-CREATE TRIGGER comment_versions_frozen_columns BEFORE UPDATE ON "comment_versions" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns();--> statement-breakpoint
+CREATE TRIGGER comment_versions_append_only BEFORE UPDATE OR DELETE ON "comment_versions" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER comment_versions_no_truncate BEFORE TRUNCATE ON "comment_versions" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "comment_resolutions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "comment_resolutions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "comment_resolutions_select" ON "comment_resolutions" FOR SELECT USING ((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[]) OR record_id IN (SELECT id FROM records)) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
@@ -2399,7 +2440,8 @@ CREATE POLICY "comment_resolutions_insert" ON "comment_resolutions" FOR INSERT W
 GRANT SELECT, INSERT ON "comment_resolutions" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "comment_resolutions" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER comment_resolutions_owner_scope BEFORE INSERT OR UPDATE ON "comment_resolutions" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('comment_id', 'comments', 'comment');--> statement-breakpoint
-CREATE TRIGGER comment_resolutions_frozen_columns BEFORE UPDATE ON "comment_resolutions" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns();--> statement-breakpoint
+CREATE TRIGGER comment_resolutions_append_only BEFORE UPDATE OR DELETE ON "comment_resolutions" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER comment_resolutions_no_truncate BEFORE TRUNCATE ON "comment_resolutions" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "case_reads" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "case_reads" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "case_reads_select" ON "case_reads" FOR SELECT USING ((actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id()))) OR ((SELECT app_actor_id()) = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (organization_id = (SELECT session_organization_id()))));--> statement-breakpoint
@@ -2545,6 +2587,8 @@ CREATE POLICY "audit_events_select" ON "audit_events" FOR SELECT USING (organiza
 CREATE POLICY "audit_events_insert" ON "audit_events" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()) OR ((SELECT app_actor_id()) IS NULL AND organization_id = (SELECT app_organization_id()) AND created_by_actor_id = (SELECT system_actor_id FROM organizations WHERE id = (SELECT app_organization_id()))));--> statement-breakpoint
 GRANT SELECT, INSERT ON "audit_events" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "audit_events" FROM ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER audit_events_append_only BEFORE UPDATE OR DELETE ON "audit_events" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON "audit_events" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "events" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "events_select" ON "events" FOR SELECT USING (((created_by_actor_id = (SELECT app_actor_id()) AND type NOT IN ('notification.created', 'inbox_state.changed')) OR (SELECT app_actor_id()) = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) OR type LIKE ANY (ARRAY['case.%', 'assignment.%', 'notice.%', 'evidence.%', 'definition.%', 'audit\_package.%', 'check\_run.%', 'member.%', 'role\_grant.%', 'delegation.%', 'project.%', 'organization.%', 'installation.%', 'webhook.%', 'page.%', 'context.%']) OR (type LIKE 'document.%' AND (subject_id IN (SELECT id FROM documents))) OR (type LIKE 'document\_version.%' AND (subject_id IN (SELECT id FROM document_versions))) OR (type LIKE 'record.%' AND (subject_id IN (SELECT id FROM records))) OR (type LIKE 'comment.%' AND (subject_id IN (SELECT id FROM comments))) OR (type LIKE 'draft.%' AND (subject_id IN (SELECT id FROM drafts))) OR (type LIKE 'meeting.%' AND (subject_id IN (SELECT id FROM meetings))) OR (type LIKE 'transcript.%' AND (subject_id IN (SELECT meeting_id FROM meeting_attendees WHERE actor_id = (SELECT app_actor_id()) AND kind = 'member') AND subject_id IN (SELECT id FROM meetings))) OR (type LIKE 'view.%' AND ((payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = (SELECT app_actor_id()))) OR (type LIKE 'notification.%' AND ((payload->>'actor_id')::uuid = (SELECT app_actor_id()))) OR (type LIKE 'inbox\_state.%' AND ((payload->>'actor_id')::uuid = (SELECT app_actor_id())))) AND ((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR (((case_id IS NULL AND (type NOT LIKE 'audit\_package.%' OR subject_id IN (SELECT id FROM audit_packages))) OR case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[])))) OR (SELECT app_is_worker()));--> statement-breakpoint
@@ -2552,6 +2596,8 @@ CREATE POLICY "events_insert" ON "events" FOR INSERT WITH CHECK ((project_id IS 
 GRANT SELECT, INSERT ON "events" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "events" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER events_owner_scope BEFORE INSERT OR UPDATE ON "events" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER events_append_only BEFORE UPDATE OR DELETE ON "events" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER events_no_truncate BEFORE TRUNCATE ON "events" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "jobs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "jobs" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "jobs_select" ON "jobs" FOR SELECT USING (organization_id = (SELECT session_organization_id()) OR (SELECT app_is_worker()));--> statement-breakpoint
@@ -2604,6 +2650,8 @@ CREATE POLICY "chat_interactions_insert" ON "chat_interactions" FOR INSERT WITH 
 GRANT SELECT, INSERT ON "chat_interactions" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "chat_interactions" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER chat_interactions_owner_scope BEFORE INSERT OR UPDATE ON "chat_interactions" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER chat_interactions_append_only BEFORE UPDATE OR DELETE ON "chat_interactions" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER chat_interactions_no_truncate BEFORE TRUNCATE ON "chat_interactions" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "oauth_clients" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "oauth_clients" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "oauth_clients_select" ON "oauth_clients" FOR SELECT USING (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
@@ -2630,6 +2678,8 @@ CREATE POLICY "oauth_retired_tokens_select" ON "oauth_retired_tokens" FOR SELECT
 CREATE POLICY "oauth_retired_tokens_insert" ON "oauth_retired_tokens" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
 GRANT SELECT, INSERT ON "oauth_retired_tokens" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "oauth_retired_tokens" FROM ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER oauth_retired_tokens_append_only BEFORE UPDATE OR DELETE ON "oauth_retired_tokens" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER oauth_retired_tokens_no_truncate BEFORE TRUNCATE ON "oauth_retired_tokens" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "installations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "installations" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "installations_select" ON "installations" FOR SELECT USING (organization_id = (SELECT session_organization_id()) OR ((SELECT app_actor_id()) IS NULL AND client_id = NULLIF(current_setting('app.installation_client_id', true), '')));--> statement-breakpoint
@@ -2720,6 +2770,8 @@ CREATE POLICY "draft_events_select" ON "draft_events" FOR SELECT USING (draft_id
 CREATE POLICY "draft_events_insert" ON "draft_events" FOR INSERT WITH CHECK (actor_id = (SELECT app_actor_id()) AND draft_id IN (SELECT id FROM drafts) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 GRANT SELECT, INSERT ON "draft_events" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "draft_events" FROM ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER draft_events_append_only BEFORE UPDATE OR DELETE ON "draft_events" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER draft_events_no_truncate BEFORE TRUNCATE ON "draft_events" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "draft_outcomes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "draft_outcomes" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "draft_outcomes_select" ON "draft_outcomes" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
@@ -2727,12 +2779,16 @@ CREATE POLICY "draft_outcomes_insert" ON "draft_outcomes" FOR INSERT WITH CHECK 
 GRANT SELECT, INSERT ON "draft_outcomes" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "draft_outcomes" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER draft_outcomes_owner_scope BEFORE INSERT OR UPDATE ON "draft_outcomes" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER draft_outcomes_append_only BEFORE UPDATE OR DELETE ON "draft_outcomes" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER draft_outcomes_no_truncate BEFORE TRUNCATE ON "draft_outcomes" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "query_runs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "query_runs" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "query_runs_select" ON "query_runs" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id()))) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
 CREATE POLICY "query_runs_insert" ON "query_runs" FOR INSERT WITH CHECK (actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id())) AND (project_id = ANY((SELECT visible_project_ids())::uuid[])));--> statement-breakpoint
 GRANT SELECT, INSERT ON "query_runs" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "query_runs" FROM ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER query_runs_append_only BEFORE UPDATE OR DELETE ON "query_runs" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER query_runs_no_truncate BEFORE TRUNCATE ON "query_runs" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "conversations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "conversations" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "conversations_select" ON "conversations" FOR SELECT USING (owner_actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
@@ -2749,18 +2805,24 @@ CREATE POLICY "case_briefs_insert" ON "case_briefs" FOR INSERT WITH CHECK (owner
 GRANT SELECT, INSERT ON "case_briefs" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "case_briefs" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER case_briefs_owner_scope BEFORE INSERT OR UPDATE ON "case_briefs" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER case_briefs_append_only BEFORE UPDATE OR DELETE ON "case_briefs" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER case_briefs_no_truncate BEFORE TRUNCATE ON "case_briefs" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "conversation_turns" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "conversation_turns" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "conversation_turns_select" ON "conversation_turns" FOR SELECT USING (conversation_id IN (SELECT id FROM conversations) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 CREATE POLICY "conversation_turns_insert" ON "conversation_turns" FOR INSERT WITH CHECK (created_by_actor_id = (SELECT app_actor_id()) AND conversation_id IN (SELECT id FROM conversations) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 GRANT SELECT, INSERT ON "conversation_turns" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "conversation_turns" FROM ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER conversation_turns_append_only BEFORE UPDATE OR DELETE ON "conversation_turns" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER conversation_turns_no_truncate BEFORE TRUNCATE ON "conversation_turns" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "permission_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "permission_rules" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "permission_rules_select" ON "permission_rules" FOR SELECT USING ((layer <> 'person' OR owner_actor_id = (SELECT app_actor_id())) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 CREATE POLICY "permission_rules_insert" ON "permission_rules" FOR INSERT WITH CHECK (((layer = 'person' AND owner_actor_id = (SELECT app_actor_id())) OR (layer = 'project' AND project_id = ANY((SELECT permitted_project_ids('project.manage'))::uuid[])) OR (layer = 'organization' AND (SELECT holds_organization_permission('org.manage')))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 GRANT SELECT, INSERT ON "permission_rules" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "permission_rules" FROM ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER permission_rules_append_only BEFORE UPDATE OR DELETE ON "permission_rules" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER permission_rules_no_truncate BEFORE TRUNCATE ON "permission_rules" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "permission_modes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "permission_modes" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "permission_modes_select" ON "permission_modes" FOR SELECT USING ((layer <> 'person' OR owner_actor_id = (SELECT app_actor_id())) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
@@ -2778,6 +2840,8 @@ CREATE POLICY "case_opens_insert" ON "case_opens" FOR INSERT WITH CHECK ((actor_
 GRANT SELECT, INSERT ON "case_opens" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "case_opens" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER case_opens_owner_scope BEFORE INSERT OR UPDATE ON "case_opens" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER case_opens_append_only BEFORE UPDATE OR DELETE ON "case_opens" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER case_opens_no_truncate BEFORE TRUNCATE ON "case_opens" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "assignment_notices" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "assignment_notices" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "assignment_notices_select" ON "assignment_notices" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
@@ -2785,6 +2849,8 @@ CREATE POLICY "assignment_notices_insert" ON "assignment_notices" FOR INSERT WIT
 GRANT SELECT, INSERT ON "assignment_notices" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "assignment_notices" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER assignment_notices_owner_scope BEFORE INSERT OR UPDATE ON "assignment_notices" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER assignment_notices_append_only BEFORE UPDATE OR DELETE ON "assignment_notices" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER assignment_notices_no_truncate BEFORE TRUNCATE ON "assignment_notices" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "pages" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "pages" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "pages_select" ON "pages" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
@@ -2820,6 +2886,8 @@ GRANT SELECT, INSERT ON "page_revisions" TO ofrecord_app;--> statement-breakpoin
 REVOKE UPDATE, DELETE ON "page_revisions" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT ON "page_revisions" TO ofrecord_records;--> statement-breakpoint
 CREATE TRIGGER page_revisions_owner_scope BEFORE INSERT OR UPDATE ON "page_revisions" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('page_id', 'pages', 'page');--> statement-breakpoint
+CREATE TRIGGER page_revisions_append_only BEFORE UPDATE OR DELETE ON "page_revisions" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER page_revisions_no_truncate BEFORE TRUNCATE ON "page_revisions" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "text_references" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "text_references" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "text_references_select" ON "text_references" FOR SELECT USING ((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[]) OR record_id IN (SELECT id FROM records)) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
@@ -2829,6 +2897,8 @@ GRANT SELECT, INSERT ON "text_references" TO ofrecord_app;--> statement-breakpoi
 REVOKE UPDATE, DELETE ON "text_references" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT ON "text_references" TO ofrecord_records;--> statement-breakpoint
 CREATE TRIGGER text_references_owner_scope BEFORE INSERT OR UPDATE ON "text_references" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case', 'record_id', 'records', 'record');--> statement-breakpoint
+CREATE TRIGGER text_references_append_only BEFORE UPDATE OR DELETE ON "text_references" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER text_references_no_truncate BEFORE TRUNCATE ON "text_references" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "context_items" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "context_items" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "context_items_select" ON "context_items" FOR SELECT USING ((created_by_actor_id = (SELECT app_actor_id()) OR id IN (SELECT cl.context_item_id FROM context_links cl WHERE cl.unlinked_at IS NULL AND cl.case_id IN (SELECT id FROM cases))) AND (project_id = ANY((SELECT visible_project_ids())::uuid[])));--> statement-breakpoint
@@ -2863,6 +2933,8 @@ GRANT SELECT, INSERT ON "meeting_cases" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "meeting_cases" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT ON "meeting_cases" TO ofrecord_records;--> statement-breakpoint
 CREATE TRIGGER meeting_cases_owner_scope BEFORE INSERT OR UPDATE ON "meeting_cases" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('meeting_id', 'meetings', 'meeting', 'case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER meeting_cases_append_only BEFORE UPDATE OR DELETE ON "meeting_cases" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER meeting_cases_no_truncate BEFORE TRUNCATE ON "meeting_cases" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "meeting_attendees" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "meeting_attendees" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "meeting_attendees_select" ON "meeting_attendees" FOR SELECT USING (meeting_id IN (SELECT id FROM meetings) AND (project_id = ANY((SELECT visible_project_ids())::uuid[])));--> statement-breakpoint
@@ -2883,6 +2955,8 @@ CREATE POLICY "meeting_consent_events_insert" ON "meeting_consent_events" FOR IN
 GRANT SELECT, INSERT ON "meeting_consent_events" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "meeting_consent_events" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER meeting_consent_events_owner_scope BEFORE INSERT OR UPDATE ON "meeting_consent_events" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('meeting_id', 'meetings', 'meeting');--> statement-breakpoint
+CREATE TRIGGER meeting_consent_events_append_only BEFORE UPDATE OR DELETE ON "meeting_consent_events" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER meeting_consent_events_no_truncate BEFORE TRUNCATE ON "meeting_consent_events" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "transcript_segments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "transcript_segments" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "transcript_segments_select" ON "transcript_segments" FOR SELECT USING ((meeting_id IN (SELECT meeting_id FROM meeting_attendees WHERE actor_id = (SELECT app_actor_id()) AND kind = 'member') OR ((SELECT app_actor_id()) = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (organization_id = (SELECT session_organization_id())) AND meeting_id IN (SELECT id FROM meetings WHERE source = 'teams'))) AND meeting_id IN (SELECT id FROM meetings) AND (project_id = ANY((SELECT visible_project_ids())::uuid[])));--> statement-breakpoint
@@ -2895,6 +2969,8 @@ REVOKE UPDATE, DELETE ON "transcript_segments" FROM ofrecord_app;--> statement-b
 GRANT SELECT, DELETE ON "transcript_segments" TO ofrecord_records;--> statement-breakpoint
 GRANT UPDATE (text, redacted_at) ON "transcript_segments" TO ofrecord_records;--> statement-breakpoint
 CREATE TRIGGER transcript_segments_owner_scope BEFORE INSERT OR UPDATE ON "transcript_segments" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('meeting_id', 'meetings', 'meeting');--> statement-breakpoint
+CREATE TRIGGER transcript_segments_append_only BEFORE UPDATE OR DELETE ON "transcript_segments" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER transcript_segments_no_truncate BEFORE TRUNCATE ON "transcript_segments" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 CREATE TRIGGER transcript_segments_frozen_columns BEFORE UPDATE ON "transcript_segments" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('text', 'redacted_at');--> statement-breakpoint
 ALTER TABLE "personal_notes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "personal_notes" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2917,6 +2993,8 @@ CREATE POLICY "platform_summaries_insert" ON "platform_summaries" FOR INSERT WIT
 GRANT SELECT, INSERT ON "platform_summaries" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "platform_summaries" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER platform_summaries_owner_scope BEFORE INSERT OR UPDATE ON "platform_summaries" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('meeting_id', 'meetings', 'meeting');--> statement-breakpoint
+CREATE TRIGGER platform_summaries_append_only BEFORE UPDATE OR DELETE ON "platform_summaries" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER platform_summaries_no_truncate BEFORE TRUNCATE ON "platform_summaries" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "account_connections" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "account_connections" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "account_connections_select" ON "account_connections" FOR SELECT USING (actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
@@ -2980,6 +3058,8 @@ CREATE POLICY "disposals_records_insert" ON "disposals" FOR INSERT TO ofrecord_r
 GRANT SELECT, INSERT ON "disposals" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "disposals" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "disposals" TO ofrecord_records;--> statement-breakpoint
+CREATE TRIGGER disposals_append_only BEFORE UPDATE OR DELETE ON "disposals" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER disposals_no_truncate BEFORE TRUNCATE ON "disposals" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "held_copies" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "held_copies" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "held_copies_select" ON "held_copies" FOR SELECT USING (false);--> statement-breakpoint
@@ -2989,6 +3069,8 @@ CREATE POLICY "held_copies_records_insert" ON "held_copies" FOR INSERT TO ofreco
 GRANT SELECT, INSERT ON "held_copies" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "held_copies" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "held_copies" TO ofrecord_records;--> statement-breakpoint
+CREATE TRIGGER held_copies_append_only BEFORE UPDATE OR DELETE ON "held_copies" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
+CREATE TRIGGER held_copies_no_truncate BEFORE TRUNCATE ON "held_copies" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "idempotency_keys" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "idempotency_keys" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "idempotency_keys_select" ON "idempotency_keys" FOR SELECT USING ((actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id()))) OR ((SELECT app_is_worker()) AND expires_at < now()));--> statement-breakpoint

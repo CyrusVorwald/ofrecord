@@ -373,17 +373,16 @@ describe.skipIf(!hasDatabase())("readings", () => {
       h.clock.advance(UNDO_HOLD_MS);
       await h.drain();
       // The product dates a fate by the database's clock; the owner moves it a second after the
-      // instant, so the test chooses where it falls.
+      // instant, so the test chooses where it falls, with the append-only guard lifted to stage it.
       await h.db.transaction(async (tx) => {
-        // The owner scope guard reads the row's Case, which row security hides from a sessionless owner.
-        for (const t of ["draft_outcomes", "cases"])
-          await tx.execute(sql.raw(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`));
+        await tx.execute(sql.raw("ALTER TABLE draft_outcomes NO FORCE ROW LEVEL SECURITY"));
+        await tx.execute(sql.raw("ALTER TABLE draft_outcomes DISABLE TRIGGER USER"));
         await tx.execute(
           sql`UPDATE draft_outcomes SET drafted_at = ${asOf}::timestamptz, resolved_at = ${new Date(asOf.getTime() + 1_000)}::timestamptz
                WHERE draft_id = ${draftId}`,
         );
-        for (const t of ["draft_outcomes", "cases"])
-          await tx.execute(sql.raw(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`));
+        await tx.execute(sql.raw("ALTER TABLE draft_outcomes ENABLE TRIGGER USER"));
+        await tx.execute(sql.raw("ALTER TABLE draft_outcomes FORCE ROW LEVEL SECURITY"));
       });
       const count = async (at: Date) =>
         (await compute("admin", { measure: "draft_outcomes", as_of: at })).insight.total;

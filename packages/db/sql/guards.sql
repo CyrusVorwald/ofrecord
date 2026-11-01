@@ -1,5 +1,5 @@
--- Guards: the generic owner-scope, frozen-columns, set-once and updated_at trigger functions the
--- renderer calls (policies.ts, renderTriggers), then each table's own rule triggers (src/triggers.ts declares
+-- Guards: the generic owner-scope, frozen-columns, append-only, set-once and updated_at trigger
+-- functions the renderer calls (policies.ts, renderTriggers), then each table's own rule triggers (src/triggers.ts declares
 -- where each fires). Declared source of the baseline's security file; the catalog test holds the
 -- migrations to it.
 
@@ -57,6 +57,22 @@ BEGIN
     RAISE EXCEPTION 'Only % can change on a row of %.', array_to_string(TG_ARGV, ', '), TG_TABLE_NAME USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
+END
+$function$;
+
+-- An append-only table's rows are never changed or removed, by any role, the owner included: only by
+-- dropping or disabling this guard, a schema change the database's log shows. The records role is
+-- spared, the one role that disposes and redacts the record, and only where its grants allow.
+CREATE OR REPLACE FUNCTION public.guard_append_only()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF current_user = 'ofrecord_records' THEN
+    RETURN COALESCE(NEW, OLD);
+  END IF;
+  RAISE EXCEPTION 'A row of % is never changed or removed.', TG_TABLE_NAME USING ERRCODE = 'check_violation';
 END
 $function$;
 

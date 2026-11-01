@@ -12,7 +12,8 @@ export interface TableGrant {
   policy: PolicyClass;
   /**
    * The columns `ofrecord_app` may update: exactly those the service writes, so identity, tenancy,
-   * authorship, and parent keys stay as inserted. None: append-only.
+   * authorship, and parent keys stay as inserted. None, and no delete: append-only, which a
+   * `guard_append_only` trigger holds for every role but the records role, the owner included.
    */
   update: readonly string[];
   delete: boolean;
@@ -323,9 +324,9 @@ export const tableGrants = {
     delete: false,
     freeze: [],
   },
-  comment_versions: { policy: "nullable_project", update: [], delete: false, freeze: [] },
+  comment_versions: { policy: "nullable_project", update: [], delete: false },
   /** Append-only: a thread's state is its newest row (wave 7, CMP-6). */
-  comment_resolutions: { policy: "nullable_project", update: [], delete: false, freeze: [] },
+  comment_resolutions: { policy: "nullable_project", update: [], delete: false },
   /** `read_through`, forward only by trigger: how far a Member has read a Case's comments. */
   case_reads: { policy: "home", update: ["read_through"], delete: false },
   /**
