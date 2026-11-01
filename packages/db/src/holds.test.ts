@@ -1,9 +1,15 @@
-import type { Client } from "pg";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { uuidv7 } from "./ids.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
-import { actingAs, applySession, type Queryable, type Session } from "./testing/session.ts";
+import {
+  actingAs,
+  applySession,
+  insertStatement,
+  type Queryable,
+  type Session,
+} from "./testing/session.ts";
 
 /**
  * Legal holds in the database (wave 6, slice F; ADR 0018, section 8): the one hold check over each
@@ -610,6 +616,58 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
           "UPDATE legal_holds SET released_at = now() - interval '31 days', released_by_actor_id = $2 WHERE id = $1",
           [h, fx.B.adminActorId],
         );
+      }
+    });
+
+    // Quality sweep (db C-3): the purge judged the hold without the records lock, so a hold being
+    // placed was not waited for.
+    it("waits for a hold being placed before it purges, then passes the held row over", async () => {
+      const u = await unsent({ caseId: project().caseId, old: true });
+      const placing = new Client({ connectionString: databaseUrl() });
+      const purging = new Client({ connectionString: databaseUrl() });
+      await placing.connect();
+      await purging.connect();
+      const h = uuidv7();
+      try {
+        const { rows: me } = await purging.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+        /** True once the purge waits on an advisory lock; false if it never does within 10 s. */
+        const blocked = async () => {
+          for (let i = 0; i < 100; i++) {
+            const { rows } = await client.query(
+              "SELECT 1 FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock' AND wait_event = 'advisory'",
+              [me[0]?.pid],
+            );
+            if (rows.length) return true;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          return false;
+        };
+        let purge: Promise<number | null> = Promise.resolve(null);
+        await actingAs(placing, fx.A.admin).tx(async (c) => {
+          await c.query("SELECT records_lock($1)", [fx.A.id]);
+          const { text, values } = insertStatement("legal_holds", {
+            id: h,
+            name: "Hold",
+            kind: "litigation",
+            reason: "A notice of claim.",
+            case_ids: [project().caseId],
+            organization_id: fx.A.id,
+            created_by_actor_id: fx.A.adminActorId,
+          });
+          await c.query(text, values);
+          purge = actingAs(purging, { ...fx.A.system, worker: true })
+            .query(
+              "DELETE FROM unsent_texts WHERE id = $1 AND updated_at < now() - interval '30 days'",
+              [u],
+            )
+            .then((r) => r.rowCount);
+          expect(await Promise.race([blocked(), purge.then(() => false)])).toBe(true);
+        });
+        expect(await purge).toBe(0);
+      } finally {
+        await placing.end();
+        await purging.end();
+        await release(h);
       }
     });
 

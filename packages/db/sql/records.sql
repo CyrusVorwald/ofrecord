@@ -12,6 +12,7 @@
 -- disposal's id, or null when nothing went.
 -- Placing a hold and every removal of its Organization's material take this lock in turn, so a
 -- hold placed while a removal runs either commits first and is seen, or waits for it: the hold wins.
+-- What only passes over or keeps held words takes it shared (`records_lock_shared`).
 CREATE OR REPLACE FUNCTION public.records_lock(p_organization_id uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -20,6 +21,18 @@ AS $function$ BEGIN PERFORM pg_advisory_xact_lock(hashtextextended('ofrecord_hol
 REVOKE ALL ON FUNCTION records_lock(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION records_lock(uuid) TO ofrecord_app;
 GRANT EXECUTE ON FUNCTION records_lock(uuid) TO ofrecord_records;
+
+-- The same lock, shared (quality sweep, db C-3): what passes over or keeps held words before it
+-- deletes or changes them, the purge of unsent words and every keeping of earlier words, takes it
+-- before it judges the hold, so a hold being placed, which takes it whole, is waited for and seen,
+-- while autosaves and purge rows never wait on one another.
+CREATE OR REPLACE FUNCTION public.records_lock_shared(p_organization_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$ BEGIN PERFORM pg_advisory_xact_lock_shared(hashtextextended('ofrecord_holds:' || p_organization_id::text, 0)); END $function$;
+REVOKE ALL ON FUNCTION records_lock_shared(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION records_lock_shared(uuid) TO ofrecord_records;
 
 CREATE OR REPLACE FUNCTION public.records_sha256(content text)
  RETURNS text
@@ -369,8 +382,10 @@ CREATE OR REPLACE FUNCTION public.keep_held_copy(p_kind text, p_id uuid, p_organ
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-  covering uuid[] := hold_ids_covering(p_kind, p_id);
+  covering uuid[];
 BEGIN
+  PERFORM records_lock_shared(p_organization_id);
+  covering := hold_ids_covering(p_kind, p_id);
   IF cardinality(covering) = 0 THEN RETURN; END IF;
   IF NOT p_always AND p_changed_at > now() - interval '10 minutes' AND p_new_length * 2 >= p_old_length THEN
     RETURN;
@@ -599,9 +614,9 @@ AS $function$
 BEGIN
   -- The purge runs per Organization as its System Actor: a row of any other Organization, or any
   -- row in an unbound session, is passed over, since only its own Organization's session judges it.
-  IF OLD.organization_id IS DISTINCT FROM session_organization_id() OR material_held('unsent_text', OLD.id) THEN
-    RETURN NULL;
-  END IF;
+  IF OLD.organization_id IS DISTINCT FROM session_organization_id() THEN RETURN NULL; END IF;
+  PERFORM records_lock_shared(OLD.organization_id);
+  IF material_held('unsent_text', OLD.id) THEN RETURN NULL; END IF;
   RETURN OLD;
 END
 $function$;

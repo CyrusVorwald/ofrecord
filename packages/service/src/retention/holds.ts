@@ -240,6 +240,7 @@ const placeLegalHold = implement(contracts.placeLegalHold, {
       ...(await unreadable(ctx, "actors", "custodian_actor_ids", input.custodian_actor_ids)),
     ];
     if (issues.length) throw invalid("Some of what this hold names was not found.", issues);
+    // Whole, not shared: every removal and every keeping of earlier words waits for it (db C-3).
     await ctx.tx.execute(sql`SELECT records_lock(${ctx.session.organizationId})`);
     const id = uuidv7();
     await ctx.tx.execute(
