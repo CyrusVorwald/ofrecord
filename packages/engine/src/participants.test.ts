@@ -15,6 +15,7 @@ import {
   approvalCard,
   linkPreview,
   noticeAction,
+  noticeConcerns,
   participantNotice,
   participantPage,
 } from "./notices.ts";
@@ -342,6 +343,11 @@ describe("how External Participants are said", () => {
       "Add the single audit reporting package",
     );
     expect(noticeAction("review", 1, { types: [] })).toBe("Add what is asked");
+    // A notice asking someone to decide names what the checks found (clarity critique, decider).
+    expect([noticeConcerns(1), noticeConcerns(3)]).toEqual([
+      "The checks found 1 concern:",
+      "The checks found 3 concerns:",
+    ]);
     // The approval card's own lines (ADR 0014), which the same rules hold; its status while a press
     // is recorded is a status, ADR 0014's words, not a sentence.
     const { recording, ...cardLines } = approvalCard;

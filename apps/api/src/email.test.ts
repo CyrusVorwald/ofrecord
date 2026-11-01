@@ -1,3 +1,4 @@
+import { noticeConcerns } from "@ofrecord/engine";
 import type { OutboundEmail } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import {
@@ -1703,6 +1704,7 @@ describe.skipIf(!hasDatabase())("the emailed approval while the checks found a c
   let t: TestApp;
   let caseId: string;
   let page: string;
+  let emailed: OutboundEmail;
   const approvals = () =>
     query<{ outcome: string }>(
       t,
@@ -1739,11 +1741,16 @@ describe.skipIf(!hasDatabase())("the emailed approval while the checks found a c
       }),
     );
     caseId = await toApproval("Concern chairs");
-    const secret = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("Concern chairs")));
+    emailed = await messageTo(t, (m) => m.text.includes("Concern chairs"));
+    const secret = t.harness.linkIn(emailed);
     page = await (await t.app.request(`/email/${secret}`)).text();
   });
   afterAll(async () => {
     await t?.close();
+  });
+
+  it("names the concerns in the email that asks to decide", () => {
+    expect(emailed.text).toContain(`${noticeConcerns(1)}\n- Vendor on quote`);
   });
 
   it("holds Approve for one confirmation that names the concerns, then records it", async () => {

@@ -258,6 +258,10 @@ const notices: Record<string, NoticeContent> = {
       missing: { types: ["Single audit reporting package"] },
     },
   }),
+  // The checks found concerns: the notice names them, as the page it opens does (clarity critique).
+  "assigned-concerns": assignment("assigned", {
+    requirement: { ...approval, concerns: ["Vendor on quote", "Quoted amount"] },
+  }),
   resent: assignment("resent"),
   reminder: assignment("reminder"),
   // A reminder a person sent by hand names them, unlike the scheduled one (wave 7, CL-3).
