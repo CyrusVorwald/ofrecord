@@ -1211,6 +1211,7 @@ async function organizationContent(
       read_at?: string;
     };
     const list = what === "case_list" || what === "record_list";
+    const clock = await recipientClock(ctx.tx, recipient.actor_id);
     const url = signInLink(
       ctx.publicUrl,
       recipient,
@@ -1223,6 +1224,8 @@ async function organizationContent(
       ...(said ? { said } : {}),
       ...(read_at ? { readAt: new Date(read_at) } : {}),
       until: new Date(until),
+      ...(clock?.time_zone ? { zone: clock.time_zone } : {}),
+      ...(clock ? { timeFormat: clock.time_format } : {}),
       link: { url },
     };
   }
@@ -1265,6 +1268,20 @@ async function organizationContent(
 }
 
 /**
+ * A recipient's clock, as every notice's date and time are said: their own zone, else their
+ * Organization's calendar zone, never UTC unasked, and their time format; an export's last day is
+ * the day the app shows (clarity critique, lists).
+ */
+async function recipientClock(tx: Tx, actorId: string) {
+  return one<{ time_zone: string | null; time_format: "24h" | "12h" }>(
+    tx,
+    sql`SELECT COALESCE(m.time_zone, s.calendar_time_zone) AS time_zone, m.time_format
+          FROM members m LEFT JOIN organization_settings s ON s.organization_id = m.organization_id
+         WHERE m.actor_id = ${actorId}`,
+  );
+}
+
+/**
  * A meeting's invitation as it is sent: the meeting as it stands, unless it was archived, through
  * sign-in to its page, with the notice that was in force when the invitation was made.
  */
@@ -1281,10 +1298,7 @@ async function meetingInvitationContent(
   );
   const { heading, path } = await casePage(ctx, notice.case_id as string, notice.actor_id);
   // On the invitee's clock: their zone and time format (wave 7, review S11).
-  const clock = await one<{ time_zone: string | null; time_format: "24h" | "12h" }>(
-    ctx.tx,
-    sql`SELECT time_zone, time_format FROM members WHERE actor_id = ${recipient.actor_id}`,
-  );
+  const clock = await recipientClock(ctx.tx, recipient.actor_id);
   return {
     kind: "meeting_invited",
     ...addressed,

@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { formatDate } from "@ofrecord/engine";
 import { MAX_EXPORT_BYTES } from "@ofrecord/schemas/contracts/exports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -17,6 +18,13 @@ import { zipEntries } from "../testing/zip-entries.ts";
 import { writeArchive } from "./assemble.ts";
 import { auditLogCsv, organizationFiles } from "./contents.ts";
 import { exportLimits } from "./limits.ts";
+
+/**
+ * A zone far from UTC, so a day from `now` there is another day than UTC's: 14 hours ahead late in
+ * UTC's day, 11 behind early in it.
+ */
+const farZone = (now: Date) =>
+  now.getUTCHours() >= 12 ? "Pacific/Kiritimati" : "Pacific/Pago_Pago";
 
 type Export = {
   id: string;
@@ -93,6 +101,11 @@ describe.skipIf(!hasDatabase())("organization export", () => {
   });
 
   it("records the request, makes each project's packages, waits for them, and assembles one ZIP", async () => {
+    const zone = farZone(h.clock.now());
+    await h.run("update-notification-preferences", "admin", {
+      time_zone: zone,
+      time_zone_chosen: true,
+    });
     const asked = await h.run<Export>("export-organization", "admin", {
       include_file_content: true,
     });
@@ -161,6 +174,10 @@ describe.skipIf(!hasDatabase())("organization export", () => {
       .mailTo("admin")
       .then((all) => all.filter((m) => m.subject.endsWith("is ready")));
     expect(mail?.text).toContain("return_to=%2Fsettings%2Fexports");
+    // Its last day on the recipient's clock, the day the app shows, never UTC's (clarity critique).
+    const expires = new Date(ready.expires_at ?? 0);
+    expect(formatDate(expires, zone)).not.toBe(formatDate(expires));
+    expect(mail?.text).toContain(`until ${formatDate(expires, zone)}.`);
     // In the Inbox in its own words, with its kind (second review S3).
     const inbox = await h.run<{
       items: { main: { reason: string; export: { id: string; kind: string } | null } }[];

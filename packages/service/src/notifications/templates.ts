@@ -7,6 +7,7 @@ import {
   count,
   deliveryFailure,
   formatDate,
+  formatDateTime,
   formatInstant,
   inboxReason,
   jobFailure,
@@ -184,6 +185,9 @@ export interface ExportNotice extends Addressed {
   /** When a list export's rows were read, which the email says (re-check R3-S2). */
   readAt?: Date | undefined;
   until: Date;
+  /** The recipient's zone and time format, which its dates are said in; UTC without one. */
+  zone?: string | undefined;
+  timeFormat?: "24h" | "12h" | undefined;
   link: { url: string };
 }
 
@@ -580,13 +584,14 @@ function invitationParts(c: InvitationNotice, footer: string[]): NoticeParts {
 
 /** An export's parts: what is ready, until when, and the way to it through sign-in. */
 function exportParts(c: ExportNotice, footer: string[]): NoticeParts {
-  const until = `Sign in to download it until ${formatDate(c.until)}. Then its file is removed.`;
+  // On the recipient's clock, as the app shows it: the same day in the email and on the page.
+  const until = `Sign in to download it until ${formatDate(c.until, c.zone)}. Then its file is removed.`;
   // A list's export names the list and its count, never a case's or a record's own words (RL-1).
   if (c.what === "case_list" || c.what === "record_list")
     return {
       subject: `Your export of ${c.said ?? "a list"} is ready`,
       lead: [
-        `The list you exported, ${c.said ?? "as you asked"}, is ready as CSV${c.readAt ? `, the list as it stood at ${formatInstant(c.readAt)}` : ""}.`,
+        `The list you exported, ${c.said ?? "as you asked"}, is ready as CSV${c.readAt ? `, the list as it stood at ${c.zone ? formatDateTime(c.readAt, c.zone, c.timeFormat) : formatInstant(c.readAt)}` : ""}.`,
         until,
       ],
       facts: [],
