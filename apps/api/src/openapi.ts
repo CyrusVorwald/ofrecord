@@ -103,6 +103,7 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
   };
   const forbidden = [
     ...(op.permissions.length ? ["The caller does not hold the permission this needs."] : []),
+    ...(op.forbidden ? [op.forbidden] : []),
     ...(personOnly(op) ? [personOnlyMessage(op)] : []),
     ...(hasBody ? ["A form post came from another site."] : []),
   ];

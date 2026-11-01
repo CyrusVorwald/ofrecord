@@ -38501,6 +38501,27 @@
           "401": {
             "$ref": "#/components/responses/NotSignedIn"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The export is in the organization but is neither a list export the caller asked for nor read with org.audit.read.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },

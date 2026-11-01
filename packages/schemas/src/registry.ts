@@ -58,6 +58,12 @@ export interface OperationDefinition<
    */
   bulkPermissions?: readonly PermissionName[];
   /**
+   * Whom the handler refuses with 403 beyond `permissions`, one sentence, so the status is
+   * documented where the contract alone cannot say it: an export read by its requester, refused to
+   * anyone else who holds its link (clarity review, minor 10).
+   */
+  forbidden?: string;
+  /**
    * Plain-language template for tiers 2 to 4: `{field}` reads the input, and `{difference}` says
    * what the command does, as the rest of the sentence the template opens ("{outcome} {difference}":
    * "Approve satisfies Budget review.").

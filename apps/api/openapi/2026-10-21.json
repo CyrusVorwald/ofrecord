@@ -24969,7 +24969,8 @@
         "clarity fixes 16 (2026-11-01): a checklist line's things, how many Checks the Checks' line stands for, added by hand at that one schema, since --update drops this record",
         "clarity fixes 30 (2026-11-01): a refusal's ask, what the person does about a refusal they fix themselves, added by hand at that one schema, since --update drops this record",
         "clarity review fixes (2026-11-01): decide's concerns_seen and its refusals concerns-unseen and checks-running, added by hand at those fields, since --update drops this record",
-        "clarity review fixes, major 3 (2026-11-01): an import's counts.left_empty, how many imported rows leave a value empty over the whole file, and apply-import's expected.left_empty, sent back and not compared, added by hand at those fields, since --update drops this record"
+        "clarity review fixes, major 3 (2026-11-01): an import's counts.left_empty, how many imported rows leave a value empty over the whole file, and apply-import's expected.left_empty, sent back and not compared, added by hand at those fields, since --update drops this record",
+        "clarity review fixes, minor 10 (2026-11-01): get-export's 403, which its handler answers someone holding another's export link since clarity fixes 20 and no contract field said, added by hand at that one response, since --update drops this record"
       ]
     }
   },
@@ -38529,6 +38530,27 @@
           },
           "431": {
             "$ref": "#/components/responses/HeadersTooLarge"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The export is in the organization but is neither a list export the caller asked for nor read with org.audit.read.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
           }
         },
         "security": [
