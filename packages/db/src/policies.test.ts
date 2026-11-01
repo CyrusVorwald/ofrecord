@@ -1,17 +1,144 @@
 import { getTableConfig } from "drizzle-orm/pg-core";
-import { describe, expect, it } from "vitest";
+import type { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type TableName, tableNames } from "./grants.ts";
 import {
   type Command,
   classPolicy,
   fileReferences,
+  grantShape,
   ownerScopes,
   type PolicySpec,
   policyCommands,
   policyExtras,
   READ_ALL,
+  RECORDS_ROLE,
+  recordsAccess,
   tableConfig,
 } from "./policies.ts";
+import { connectOwner, databaseUrl } from "./testing/connect.ts";
+
+interface PolicyRow {
+  policyname: string;
+  cmd: string;
+  permissive: string;
+  roles: string[];
+  qual: string | null;
+  with_check: string | null;
+}
+
+/** How one policy differs from its rendering: its name, command, kind, and role. */
+function policyMismatch(p: PolicyRow, expected: string[], records: string[]): string[] {
+  const out: string[] = [];
+  const role = records.includes(p.policyname) ? RECORDS_ROLE : "public";
+  const command = p.policyname.slice(p.policyname.lastIndexOf("_") + 1);
+  if (!expected.includes(p.policyname)) out.push(`${p.policyname} is not rendered`);
+  else if (p.cmd !== command.toUpperCase()) out.push(`${p.policyname} is for ${p.cmd}`);
+  if (p.permissive !== "PERMISSIVE") out.push(`${p.policyname} is ${p.permissive}`);
+  if (p.roles.join() !== role) out.push(`${p.policyname} is for ${p.roles.join()}`);
+  return out;
+}
+
+/**
+ * The migrated database holds what grants.ts and policies.ts declare, read from the declarations
+ * themselves, not through the renderer: catalog.test.ts compares the migrations with the rendering,
+ * so a fault in the renderer would pass it on both sides. Every policy is one permissive policy per
+ * declared command, `TO public`, or `TO ofrecord_records` for the records role's; a policy under any
+ * other name, a `sql/` file's included, is refused; and each role holds exactly its declared grants.
+ */
+describe.skipIf(!databaseUrl())("policies and grants as declared", () => {
+  let client: Client;
+  beforeAll(async () => {
+    client = await connectOwner();
+  });
+  afterAll(async () => {
+    await client?.end();
+  });
+
+  const policies = async (table: string, prefix?: string) =>
+    (
+      await client.query<PolicyRow>(
+        `SELECT policyname, cmd, permissive, roles::text[] AS roles, qual, with_check FROM pg_policies WHERE schemaname = 'public' AND tablename = $1${prefix === undefined ? "" : " AND policyname LIKE $2"} ORDER BY policyname`,
+        prefix === undefined ? [table] : [table, `${prefix}%`],
+      )
+    ).rows;
+
+  /**
+   * How every policy on the table, whatever its name, differs from one permissive policy for
+   * everyone per rendered command, named `{table}_{command}`. An extra permissive policy widens
+   * access, so any policy the rendering does not name is a difference.
+   */
+  async function policyMismatches(table: TableName): Promise<string[]> {
+    const found = await policies(table);
+    const records = (recordsAccess[table]?.commands ?? []).map((c) => `${table}_records_${c}`);
+    const expected = [...policyCommands(table).map((c) => `${table}_${c}`), ...records];
+    const out = found.flatMap((p) => policyMismatch(p, expected, records));
+    for (const name of expected) {
+      if (!found.some((p) => p.policyname === name)) out.push(`${name} is missing`);
+    }
+    return out;
+  }
+
+  it.each(tableNames)(
+    "%s carries exactly one permissive policy per rendered command",
+    async (table) => {
+      expect(await policyMismatches(table)).toEqual([]);
+    },
+  );
+
+  it("notices a stray policy under any name", async () => {
+    await client.query("BEGIN");
+    try {
+      await client.query(
+        'CREATE POLICY allow_all ON "cases" AS RESTRICTIVE TO ofrecord_app USING (true)',
+      );
+      expect(await policyMismatches("cases")).toEqual([
+        "allow_all is not rendered",
+        "allow_all is RESTRICTIVE",
+        "allow_all is for ofrecord_app",
+      ]);
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
+
+  it.each(tableNames)(
+    "%s grants the records role reading and exactly its writes",
+    async (table) => {
+      const access = recordsAccess[table];
+      const onTable = await client.query<{ privilege_type: string }>(
+        "SELECT x.privilege_type FROM pg_class c, aclexplode(c.relacl) x WHERE c.oid = ('public.' || $1)::regclass AND x.grantee = $2::regrole",
+        [table, RECORDS_ROLE],
+      );
+      const writes = (access?.commands ?? []).filter((c) => c === "insert" || c === "delete");
+      expect(onTable.rows.map((r) => r.privilege_type).sort()).toEqual(
+        ["SELECT", ...writes.map((c) => c.toUpperCase())].sort(),
+      );
+      const onColumns = await client.query<{ attname: string; privilege_type: string }>(
+        "SELECT a.attname, x.privilege_type FROM pg_attribute a, aclexplode(a.attacl) x WHERE a.attrelid = ('public.' || $1)::regclass AND x.grantee = $2::regrole",
+        [table, RECORDS_ROLE],
+      );
+      expect(onColumns.rows.map((r) => `${r.privilege_type} ${r.attname}`).sort()).toEqual(
+        (access?.updateColumns ?? []).map((c) => `UPDATE ${c}`).sort(),
+      );
+    },
+  );
+
+  it.each(tableNames)("%s grants ofrecord_app exactly its shape", async (table) => {
+    const shape = grantShape(table);
+    const onTable = await client.query<{ privilege_type: string }>(
+      "SELECT x.privilege_type FROM pg_class c, aclexplode(c.relacl) x WHERE c.oid = ('public.' || $1)::regclass AND x.grantee = 'ofrecord_app'::regrole",
+      [table],
+    );
+    expect(onTable.rows.map((r) => r.privilege_type).sort()).toEqual([...shape.table].sort());
+    const onColumns = await client.query<{ attname: string; privilege_type: string }>(
+      "SELECT a.attname, x.privilege_type FROM pg_attribute a, aclexplode(a.attacl) x WHERE a.attrelid = ('public.' || $1)::regclass AND x.grantee = 'ofrecord_app'::regrole",
+      [table],
+    );
+    expect(onColumns.rows.every((r) => r.privilege_type === "UPDATE")).toBe(true);
+    expect(onColumns.rows.map((r) => r.attname).sort()).toEqual([...shape.updateColumns].sort());
+  });
+});
 
 /** The top-level branches of a condition joined by `joiner`, outer parentheses removed. */
 function split(condition: string, joiner: " OR " | " AND "): string[] {

@@ -1014,10 +1014,10 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = ownExtras
  * deletion path then refuses or skips (the hold check fails closed). It reads every table under
  * the caller's own policies besides, since a policy's subqueries run with the reader's privileges.
  */
-const RECORDS_ROLE = "ofrecord_records";
+export const RECORDS_ROLE = "ofrecord_records";
 const RECORDS_BOUND = "organization_id = (SELECT session_organization_id())";
 
-interface RecordsAccess {
+export interface RecordsAccess {
   commands: readonly Command[];
   /** The columns its UPDATE may change. */
   updateColumns?: readonly string[];
@@ -1034,7 +1034,7 @@ const recordsSetting = (name: string) => `NULLIF(current_setting('app.records_${
  */
 const CHAT_LOOKUP = `revoked_at IS NULL AND platform = ${recordsSetting("chat_platform")} AND tenant_id = ${recordsSetting("chat_tenant")}`;
 
-const recordsAccess: Partial<Record<TableName, RecordsAccess>> = {
+export const recordsAccess: Partial<Record<TableName, RecordsAccess>> = {
   legal_holds: { commands: ["select"] },
   organization_settings: { commands: ["select"] },
   meetings: { commands: ["select"] },
