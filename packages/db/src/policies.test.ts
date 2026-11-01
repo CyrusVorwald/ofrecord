@@ -153,24 +153,35 @@ describe.skipIf(!databaseUrl())("policies and grants as declared", () => {
   });
 });
 
+/**
+ * The parentheses' depth after each character of `s`, or null inside a string literal: a quote
+ * opens or closes one, so `''`, its escaped quote, closes and reopens it, and nothing inside one is
+ * a parenthesis or a joiner (PR 3 review N1).
+ */
+function depths(s: string): (number | null)[] {
+  const out: (number | null)[] = [];
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "'") quoted = !quoted;
+    else if (!quoted && s[i] === "(") depth++;
+    else if (!quoted && s[i] === ")") depth--;
+    out.push(quoted || s[i] === "'" ? null : depth);
+  }
+  return out;
+}
+
 /** The top-level branches of a condition joined by `joiner`, outer parentheses removed. */
 function split(condition: string, joiner: " OR " | " AND "): string[] {
   const unwrap = (s: string): string => {
-    let depth = 0;
-    for (let i = 0; i < s.length; i++) {
-      if (s[i] === "(") depth++;
-      else if (s[i] === ")") depth--;
-      if (depth === 0 && i < s.length - 1) return s;
-    }
-    return s.startsWith("(") ? unwrap(s.slice(1, -1)) : s;
+    const closed = depths(s).some((d, i) => d === 0 && i < s.length - 1);
+    return !closed && s.startsWith("(") ? unwrap(s.slice(1, -1)) : s;
   };
+  const at = depths(condition);
   const out: string[] = [];
-  let depth = 0;
   let start = 0;
   for (let i = 0; i < condition.length; i++) {
-    if (condition[i] === "(") depth++;
-    else if (condition[i] === ")") depth--;
-    else if (depth === 0 && condition.startsWith(joiner, i)) {
+    if (at[i] === 0 && condition.startsWith(joiner, i)) {
       out.push(unwrap(condition.slice(start, i)));
       start = i + joiner.length;
     }
@@ -288,6 +299,12 @@ describe("policy extras", () => {
     expect(addedBranches("(s) AND ((a) OR (y AND (b)))", "a OR b")).toEqual([]);
     // AND binds tighter than OR: this is WIDE, or x at home.
     expect(addedBranches("WIDE OR x AND (HOME)", "HOME")).toEqual(["WIDE"]);
+    // A parenthesis or a joiner inside a string literal, its quote escaped or not, is text.
+    expect(addedBranches("t LIKE '(%' OR WIDE OR x AND (HOME)", "HOME")).toEqual([
+      "t LIKE '(%'",
+      "WIDE",
+    ]);
+    expect(split("t = 'it''s (a OR b' OR u", " OR ")).toEqual(["t = 'it''s (a OR b'", "u"]);
     expect(addedBranches("(s) AND (a OR WIDE)", "a OR b")).toEqual(["(s) AND (a OR WIDE)"]);
   });
 
