@@ -269,12 +269,37 @@ async function keptIntake(page: Page, requester: SignedIn, run: string, slug: st
         ).items[0]?.body ?? "",
     )
     .toContain(`Chairs ${run}`);
+  const keptAt =
+    (
+      await api(requester.ctx).get<{ items: { updated_at: string }[] }>(
+        `/api/v1/unsent-texts?process_id=${processId}`,
+      )
+    ).items[0]?.updated_at ?? "";
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveValue(`Northwind ${run}`);
   await expect(page.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
     `Chairs ${run}`,
   );
   // The file is kept with the draft, its chip shown again.
+  await expect(chip).toBeVisible();
+  // Bringing the file back keeps the draft again, with what was typed, so a second reload, after
+  // the person changes nothing but a file, still has it (clarity critique, requester).
+  await expect
+    .poll(
+      async () =>
+        (
+          await api(requester.ctx).get<{ items: { body: string; updated_at: string }[] }>(
+            `/api/v1/unsent-texts?process_id=${processId}`,
+          )
+        ).items[0]?.updated_at ?? "",
+      { timeout: 10_000 },
+    )
+    .not.toBe(keptAt);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveValue(`Northwind ${run}`);
+  await expect(page.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
+    `Chairs ${run}`,
+  );
   await expect(chip).toBeVisible();
 
   await page.getByRole("button", { name: "Submit request" }).click();
