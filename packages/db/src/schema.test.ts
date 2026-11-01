@@ -86,6 +86,20 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await adminB().insert("notifications", rowOf.notification(fx.B, p))).toBe("42501");
   });
 
+  it("clears a notice's staged message as it is sent or dropped (db C-16)", async () => {
+    const [p] = fx.B.projects;
+    const system = actingAs(client, fx.B.system);
+    const staged = rowOf.notification(fx.B, p, {
+      created_by_actor_id: fx.B.systemActorId,
+      sealed_message: "sealed",
+    });
+    expect(await system.insert("notifications", staged)).toBeNull();
+    const set = system.updater("notifications", staged.id as string);
+    expect(await set("sent_at = now()")).toBe("23514");
+    expect(await set("dropped_at = now(), drop_reason = 'closed'")).toBe("23514");
+    expect(await set("sent_at = now(), sealed_message = null")).toBeNull();
+  });
+
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {
     const [p, other] = fx.B.projects;
     const pkg = (projectId: string) =>

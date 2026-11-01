@@ -657,6 +657,11 @@ export const notifications = pgTable(
       c.check("delivery", sql`${t.sentAt} is null or ${t.droppedAt} is null`),
       c.check("drop", sql`(${t.droppedAt} is null) = (${t.dropReason} is null)`),
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
+      // The staged message is cleared as the notice is sent or dropped (db C-16).
+      c.check(
+        "sealed",
+        sql`${t.sealedMessage} is null or (${t.sentAt} is null and ${t.droppedAt} is null)`,
+      ),
       c.check(
         "subject",
         sql`(${c.within(t.kind, unassignedNoticeKinds)}) = (${t.assignmentId} is null)`,
