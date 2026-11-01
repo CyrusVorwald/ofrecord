@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { TableName } from "../grants.ts";
 import { uuidv7 } from "../ids.ts";
 import type { BoundSession } from "../session.ts";
@@ -218,6 +218,13 @@ class Seeder {
   }
 }
 
+/**
+ * The SHA-256 of `text` as every stored hash is kept, 64 lowercase hex digits; a fresh one when no
+ * text is given. A test finds a row by its hash with the same text.
+ */
+export const sha256Hex = (text: string = uuidv7()) =>
+  createHash("sha256").update(text).digest("hex");
+
 /** Runs `fn` with a Seeder in one transaction bound to `session`. */
 const seeding = <T>(
   client: Queryable,
@@ -268,7 +275,7 @@ async function seedParticipantRows(
     });
     await s.insert("magic_links", {
       id: uuidv7(),
-      token_hash: uuidv7(),
+      token_hash: sha256Hex(),
       actor_id: pat,
       assignment_id: assignmentId,
       expires_at: new Date(Date.now() + 3_600_000),
@@ -281,6 +288,7 @@ async function seedParticipantRows(
       actor_id: pat,
       kind: "assigned",
       key: `assigned:${assignmentId}:${pat}`,
+      send_after: new Date(),
       ...base,
     });
   });
@@ -301,6 +309,7 @@ async function seedParticipantRows(
       kind: "resent",
       key: `resent:${assignmentId}:${pat}`,
       sent_at: sentAt,
+      send_after: new Date(),
       ...base,
       created_by_actor_id: org.systemActorId,
     });
@@ -391,6 +400,7 @@ async function seedLimitedMember(
       form_version_id: org.formVersionId,
       values: { amount: 300 },
       channel: "web",
+      submitted_at: new Date(),
       ...asLee.base,
     });
     const own = await seedCase(s, ctx, asLee, { number: 2, intakeFormResponseId: intake });
@@ -468,6 +478,7 @@ async function seedLimitedMember(
       kind: "decided",
       key: `decided:${byAdmin.asked.caseId}:${lee.actorId}`,
       created_by_actor_id: org.systemActorId,
+      send_after: new Date(),
     });
     for (const type of ["notification.created", "inbox_state.changed"]) {
       await s.insert("events", {
@@ -479,6 +490,7 @@ async function seedLimitedMember(
         case_id: byAdmin.asked.caseId,
         payload: { actor_id: lee.actorId, group_keys: [`case:${byAdmin.asked.caseId}`] },
         created_by_actor_id: org.systemActorId,
+        occurred_at: new Date(),
       });
     }
   });
@@ -507,6 +519,7 @@ async function seedLimitedMember(
       subject_id: several.packageId,
       case_id: null,
       payload: { audit_package_id: several.packageId },
+      occurred_at: new Date(),
       ...admin.base,
     });
     return { several, event, ofStarted: await seedPackage(s, admin, [started.own.caseId]) };
@@ -644,6 +657,7 @@ async function seedCase(
     intake_form_response_id: input.intakeFormResponseId ?? null,
     number: input.number,
     title: `Case ${input.number}`,
+    started_at: new Date(),
     ...by.base,
   });
   // The starter's read marker, which only they read back.
@@ -669,6 +683,7 @@ async function seedCase(
     authority: "project.write",
     requirement_statuses_before: {},
     requirement_statuses_after: { budget: "open" },
+    occurred_at: new Date(),
     ...history,
   });
   const caseRequirementId = await s.insert("case_requirements", {
@@ -700,6 +715,7 @@ async function seedCase(
     actor_id: by.actorId,
     place: "comment",
     body: "Not sent yet",
+    client_at: new Date(),
     ...by.base,
   });
   // The asked person's link went unopened past its deadline: read as the Case is.
@@ -710,6 +726,7 @@ async function seedCase(
       assignment_id: assignmentId,
       actor_id: input.assigneeActorId,
       failure: "unopened",
+      permanent: false,
       occurred_at: new Date(),
       ...by.base,
     });
@@ -761,6 +778,7 @@ async function seedCase(
       authority: "eligibility",
       requirement_statuses_before: { budget: "open" },
       requirement_statuses_after: { budget: "satisfied" },
+      occurred_at: new Date(),
       ...history,
     });
     await s.insert("decisions", {
@@ -776,6 +794,7 @@ async function seedCase(
       authority: "eligibility",
       channel: "web",
       identification_method: "signed_in",
+      occurred_at: new Date(),
       ...by.base,
     });
   }
@@ -966,6 +985,7 @@ async function seedOrganization(
       channel: "web",
       // No fixture Attribute is unique; every writer of a value states it (runtime R1-5).
       enforced_unique: false,
+      active_from: new Date(),
       ...base,
     });
     const participantActorId = await s.insert("actors", {
@@ -989,6 +1009,7 @@ async function seedOrganization(
       value: JSON.stringify("Acme Holdings"),
       channel: "web",
       enforced_unique: false,
+      active_from: new Date(Date.now() - 3_600_000),
       ...base,
     });
     await c.query("UPDATE attribute_values SET active_until = now() WHERE id = $1", [
@@ -1050,6 +1071,7 @@ async function seedOrganization(
       subject_kind: "member",
       subject_id: adminMemberId,
       detail: {},
+      occurred_at: new Date(),
       ...base,
     });
     // The administrator's own choice for mentions, which only they and the System Actor read.
@@ -1067,6 +1089,7 @@ async function seedOrganization(
       operation: "create-record",
       request_hash: "0".repeat(64),
       expires_at: new Date(Date.now() + 86_400_000),
+      started_at: new Date(),
       ...base,
     });
     const completedKeyId = await s.insert("idempotency_keys", {
@@ -1079,15 +1102,17 @@ async function seedOrganization(
       status: 201,
       response: { id: "x" },
       expires_at: new Date(Date.now() - 1000),
+      started_at: new Date(),
       ...base,
     });
 
-    const sessionTokenHash = uuidv7();
+    const sessionTokenHash = sha256Hex();
     const sessionId = await s.insert("sessions", {
       id: uuidv7(),
       actor_id: adminActorId,
       token_hash: sessionTokenHash,
       expires_at: new Date(Date.now() + 12 * 3_600_000),
+      last_seen_at: new Date(),
       ...base,
     });
     const orgNotificationId = await s.notice({
@@ -1099,6 +1124,7 @@ async function seedOrganization(
       kind: "job_failed",
       key: `job_failed:${uuidv7()}:${adminActorId}`,
       detail: {},
+      send_after: new Date(),
       ...base,
     });
     const orgEventId = await s.insert("events", {
@@ -1108,6 +1134,7 @@ async function seedOrganization(
       subject_id: partyRecordId,
       case_id: null,
       payload: { record_id: partyRecordId },
+      occurred_at: new Date(),
       ...base,
     });
 
@@ -1291,6 +1318,7 @@ async function seedProject(
     value: JSON.stringify(1200),
     channel: "web",
     enforced_unique: false,
+    active_from: new Date(),
     ...base,
   });
   const formResponseId = await s.insert("form_responses", {
@@ -1298,6 +1326,7 @@ async function seedProject(
     form_version_id: ctx.formVersionId,
     values: { amount: 1200 },
     channel: "web",
+    submitted_at: new Date(),
     ...base,
   });
   const caseId = uuidv7();
@@ -1309,6 +1338,7 @@ async function seedProject(
     intake_form_response_id: formResponseId,
     number: 1,
     title: "Case 1",
+    started_at: new Date(),
     ...base,
   });
   const caseRequirementId = uuidv7();
@@ -1327,6 +1357,7 @@ async function seedProject(
     id: uuidv7(),
     sequence: 1,
     command: "start_case",
+    occurred_at: new Date(),
     ...historyBase,
     ...base,
   });
@@ -1350,6 +1381,7 @@ async function seedProject(
     channel: "web",
     history_id: startHistoryId,
     enforced_unique: false,
+    active_from: new Date(),
     ...base,
   });
   const assignmentId = await s.insert("assignments", {
@@ -1405,6 +1437,7 @@ async function seedProject(
     sequence: 2,
     command: "decide",
     case_requirement_id: caseRequirementId,
+    occurred_at: new Date(),
     ...historyBase,
     authority: "eligibility",
     requirement_statuses_before: { budget: "open" },
@@ -1439,6 +1472,7 @@ async function seedProject(
     identification_method: "signed_in",
     evidence_ids: [evidenceId],
     policy_version_ids: [ctx.policyVersionId],
+    occurred_at: new Date(),
     ...base,
   });
   const commentId = await s.insert("comments", {
@@ -1592,7 +1626,7 @@ async function seedProject(
     view_id: sharedViewId,
     ...base,
   });
-  const magicLinkHash = uuidv7();
+  const magicLinkHash = sha256Hex();
   const magicLinkId = await s.insert("magic_links", {
     id: uuidv7(),
     token_hash: magicLinkHash,
@@ -1630,6 +1664,7 @@ async function seedProject(
     actor_id: adminActorId,
     kind: "assigned",
     key: `assigned:${assignmentId}:${adminActorId}`,
+    send_after: new Date(),
     ...base,
   });
   await s.insert("unsent_texts", {
@@ -1638,6 +1673,7 @@ async function seedProject(
     actor_id: adminActorId,
     place: "reason:budget",
     body: "Half a reason",
+    client_at: new Date(),
     ...base,
   });
   await s.insert("access_codes", {
@@ -1654,6 +1690,7 @@ async function seedProject(
     notification_id: notificationId,
     actor_id: adminActorId,
     failure: "bounced",
+    permanent: true,
     said: "HardBounce",
     occurred_at: new Date(),
     ...base,
@@ -1664,6 +1701,7 @@ async function seedProject(
     subject_id: caseId,
     case_id: caseId,
     payload: { history_id: startHistoryId },
+    occurred_at: new Date(),
     ...base,
   });
   const openJobId = await s.insert("jobs", {
@@ -1673,6 +1711,7 @@ async function seedProject(
     payload: { case_id: caseId },
     key: `deadline:${caseId}`,
     created_by_actor_id: adminActorId,
+    run_at: new Date(),
   });
   const completedJobId = await s.insert("jobs", {
     id: uuidv7(),
@@ -1681,6 +1720,7 @@ async function seedProject(
     payload: { case_id: caseId },
     completed_at: new Date(),
     created_by_actor_id: adminActorId,
+    run_at: new Date(),
   });
   const auditPackageFileId = await seedFile(s, admin, {
     sha256: "2".repeat(64),
@@ -1835,20 +1875,20 @@ async function seedProject(
     scope: "read write",
     resource: "https://ofrecord.example.test/mcp",
     redirect_uri: "https://client.example.test/callback",
-    code_hash: `code-${projectId}`,
+    code_hash: sha256Hex(`code-${projectId}`),
     code_challenge: "challenge",
     code_expires_at: new Date(Date.now() + 60_000),
     code_used_at: new Date(),
-    access_hash: `access-${projectId}`,
+    access_hash: sha256Hex(`access-${projectId}`),
     access_expires_at: new Date(Date.now() + 3_600_000),
-    refresh_hash: `refresh-${projectId}`,
+    refresh_hash: sha256Hex(`refresh-${projectId}`),
     refresh_expires_at: new Date(Date.now() + 86_400_000),
     ...orgBase,
   });
   await s.insert("oauth_retired_tokens", {
     id: uuidv7(),
     oauth_grant_id: oauthGrantId,
-    token_hash: `retired-${projectId}`,
+    token_hash: sha256Hex(`retired-${projectId}`),
     ...orgBase,
   });
   // An App installed in the Project, its token, its webhook, and a callback on the Case (ADR 0014).
@@ -1864,7 +1904,7 @@ async function seedProject(
     name: "Expense sync",
     actor_id: appActorId,
     client_id: `client-${projectId}`,
-    secret_hash: `secret-${projectId}`,
+    secret_hash: sha256Hex(),
     api_version: "2026-10-11",
     manifest: { slug: "expense-sync", name: "Expense sync", scopes: [] },
     project_ids: [projectId],
@@ -1882,7 +1922,7 @@ async function seedProject(
   await s.insert("installation_tokens", {
     id: uuidv7(),
     installation_id: installationId,
-    token_hash: `token-${projectId}`,
+    token_hash: sha256Hex(`token-${projectId}`),
     expires_at: new Date(Date.now() + 3_600_000),
     ...orgBase,
   });
@@ -1946,6 +1986,7 @@ async function seedProject(
     id: uuidv7(),
     address: `bounced-${projectId}@example.test`,
     state: "bounced",
+    permanent: true,
     failed_at: new Date(),
     ...orgBase,
   });
