@@ -6,7 +6,7 @@ import { uuidv7 } from "./ids.ts";
 import { grantShape, tableConfig } from "./policies.ts";
 import { renderSecurity } from "./render.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
-import type { Fixture } from "./testing/fixture.ts";
+import { type Fixture, sha256Hex } from "./testing/fixture.ts";
 import { expectedVisible, type OracleSession } from "./testing/oracle.ts";
 import { inHours, rowOf } from "./testing/rows.ts";
 import {
@@ -1011,35 +1011,46 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       fixtureIds("oauth_grants").has(id),
     );
     const ofProject = fx.rows.find(
-      (r) => r.table === "oauth_grants" && r.values.code_hash === `code-${projectId}`,
+      (r) => r.table === "oauth_grants" && r.values.code_hash === sha256Hex(`code-${projectId}`),
     )?.id;
     expect(grants).toContain(ofProject);
-    for (const hash of [`code-${projectId}`, `access-${projectId}`, `refresh-${projectId}`]) {
+    for (const hash of [
+      sha256Hex(`code-${projectId}`),
+      sha256Hex(`access-${projectId}`),
+      sha256Hex(`refresh-${projectId}`),
+    ]) {
       expect(await visibleIds("oauth_grants", { oauthSecretHash: hash })).toEqual([ofProject]);
     }
     expect(await visibleIds("oauth_grants", { oauthSecretHash: "no-such-hash" })).toEqual([]);
     // A replaced refresh token shows its own row alone, never the connection it belonged to.
     const retired = fx.rows.find(
-      (r) => r.table === "oauth_retired_tokens" && r.values.token_hash === `retired-${projectId}`,
+      (r) =>
+        r.table === "oauth_retired_tokens" &&
+        r.values.token_hash === sha256Hex(`retired-${projectId}`),
     )?.id;
     expect(
       await visibleIds("oauth_retired_tokens", {
-        oauthSecretHash: `retired-${projectId}`,
+        oauthSecretHash: sha256Hex(`retired-${projectId}`),
       }),
     ).toEqual([retired]);
-    expect(await visibleIds("oauth_grants", { oauthSecretHash: `retired-${projectId}` })).toEqual(
-      [],
-    );
     expect(
-      await visibleIds("oauth_retired_tokens", { oauthSecretHash: `refresh-${projectId}` }),
+      await visibleIds("oauth_grants", { oauthSecretHash: sha256Hex(`retired-${projectId}`) }),
+    ).toEqual([]);
+    expect(
+      await visibleIds("oauth_retired_tokens", {
+        oauthSecretHash: sha256Hex(`refresh-${projectId}`),
+      }),
     ).toEqual([]);
     // The hash shows the connection alone: never the allowed client, nor anything in another table.
-    expect(await visibleIds("oauth_clients", { oauthSecretHash: `access-${projectId}` })).toEqual(
-      [],
-    );
+    expect(
+      await visibleIds("oauth_clients", { oauthSecretHash: sha256Hex(`access-${projectId}`) }),
+    ).toEqual([]);
     // A bound session in another Organization never sees it, whatever hash it carries.
     expect(
-      await visibleIds("oauth_grants", { ...fx.B.admin, oauthSecretHash: `access-${projectId}` }),
+      await visibleIds("oauth_grants", {
+        ...fx.B.admin,
+        oauthSecretHash: sha256Hex(`access-${projectId}`),
+      }),
     ).not.toContain(ofProject);
   });
 
@@ -1062,20 +1073,24 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       [],
     );
     const token = fx.rows.find(
-      (r) => r.table === "installation_tokens" && r.values.token_hash === `token-${projectId}`,
+      (r) =>
+        r.table === "installation_tokens" &&
+        r.values.token_hash === sha256Hex(`token-${projectId}`),
     )?.id;
     expect(
-      await visibleIds("installation_tokens", { installationTokenHash: `token-${projectId}` }),
+      await visibleIds("installation_tokens", {
+        installationTokenHash: sha256Hex(`token-${projectId}`),
+      }),
     ).toEqual([token]);
     // The hash shows the token alone, never the Installation or anything else.
     expect(
-      await visibleIds("installations", { installationTokenHash: `token-${projectId}` }),
+      await visibleIds("installations", { installationTokenHash: sha256Hex(`token-${projectId}`) }),
     ).toEqual([]);
     // A bound session in another Organization never sees either.
     expect(
       await visibleIds("installation_tokens", {
         ...fx.B.admin,
-        installationTokenHash: `token-${projectId}`,
+        installationTokenHash: sha256Hex(`token-${projectId}`),
       }),
     ).not.toContain(token);
   });
