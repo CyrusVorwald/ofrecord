@@ -720,7 +720,9 @@ function PaletteList({
   };
 
   return (
-    <Command items={groups} value={query} onValueChange={setQuery} hold={hold}>
+    // Nothing that acts is chosen before the reader types or moves: Enter on the list as it opens
+    // does nothing, so it never downloads a file unasked (clarity critique, shell).
+    <Command items={groups} value={query} onValueChange={setQuery} hold={hold} highlight="typed">
       {scoped && target && (
         <div className="flex px-3 pt-3">
           <span

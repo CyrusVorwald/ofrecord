@@ -160,8 +160,9 @@ const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull
 
 /**
  * cmdk's dialog and basic tests: the palette opens from the header's control in a dialog of its
- * own, outside the page, with focus in its field and the first item highlighted, the screen's
- * first. Escape closes it and focus goes back to the control; Ctrl or Cmd with K opens it from
+ * own, outside the page, with focus in its field and nothing highlighted, so Enter on the list as
+ * it opens runs nothing, an export among the screen's first items included (clarity critique,
+ * shell); the first arrow highlights the screen's first. Escape closes it and focus goes back to the control; Ctrl or Cmd with K opens it from
  * anywhere, by the key's place on any layout, once for a key held down, and closes it from its
  * own field.
  */
@@ -171,6 +172,12 @@ export const Opens: Story = {
     const dialog = screen.getByRole("dialog", { name: "Search or go to" });
     await expect(canvasElement.contains(dialog)).toBe(false);
     await expect(field()).toHaveAttribute("placeholder", "Search or go to");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(highlighted()).toBeUndefined();
+    await userEvent.keyboard("{Enter}");
+    await expect(ran).toEqual([]);
+    await expect(screen.getByRole("dialog", { name: "Search or go to" })).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
     await expect(palette().getByRole("group", { name: "Case 12" })).toBeVisible();
     await expect(options()).toEqual([
@@ -319,6 +326,7 @@ export const Filters: Story = {
 export const Keys: Story = {
   play: async ({ userEvent }) => {
     await opened(userEvent);
+    await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
     await userEvent.keyboard("{ArrowUp}");
     await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
@@ -335,6 +343,7 @@ export const Keys: Story = {
     // An item chosen as the palette opens again, while it is still closing, still runs.
     // Open Laptop quote leads it now, under Recent.
     await opened(userEvent);
+    await userEvent.keyboard("{ArrowDown}");
     await userEvent.keyboard("{Enter}");
     await userEvent.keyboard(modK);
     await waitFor(() => expect(ran).toEqual(["Open Laptop quote", "Open Laptop quote"]));
@@ -358,7 +367,7 @@ export const HeldWhileOpen: Story = {
   name: "Held while open",
   play: async ({ userEvent }) => {
     await opened(userEvent);
-    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     await waitFor(() => expect(highlighted()).toBe("Open Legal review"));
     offer(["Case 12", ["Open Approval", "Open Budget review", "Open Legal review"]]);
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -618,7 +627,7 @@ export const FocusAfterAnItem: Story = {
       ]),
     );
     await opened(userEvent);
-    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
     await closed();
     await waitFor(() => expect(document.getElementById("main")).toHaveFocus());
   },
@@ -687,7 +696,7 @@ const openDraft = (n: number): DraftSummary => ({
 
 /**
  * Needs attention leads the palette, above the current row's own actions, as Claude puts a pending
- * approval first: each open Draft by what sending it does, and Enter on the first opens it.
+ * approval first: each open Draft by what sending it does, and the first arrow and Enter open it.
  */
 export const NeedsAttention: Story = {
   name: "Needs attention first",
@@ -700,6 +709,7 @@ export const NeedsAttention: Story = {
     const row = palette().getByRole("group", { name: "Case 12" });
     await expect(palette().getAllByRole("group")[0]).toBe(attention);
     await expect(attention.compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(highlighted()).toContain("Sentinel draft 1."));
     await expect(
       options()
@@ -855,7 +865,7 @@ export const Recents: Story = {
     await expect(
       within(palette().getByRole("group", { name: "Case 12" })).getAllByRole("option"),
     ).toHaveLength(1);
-    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
     await closed();
     await expect(ran).toEqual(["Open Legal review", "Open Budget review", "Open Budget review"]);
 
