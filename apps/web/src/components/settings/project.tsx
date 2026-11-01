@@ -8,7 +8,7 @@ import { PlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
-import { ErrorMessage } from "@/components/error-message";
+import { ErrorMessage, Pending } from "@/components/error-message";
 import { Select, selectOptions } from "@/components/fields";
 import { FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
@@ -172,9 +172,15 @@ function ProjectSettings({ project }: { project: Project }) {
  */
 function People({ project }: { project: Project }) {
   const session = useSession();
-  const grants = useQuery(grantList).data?.items ?? [];
-  const members = (useQuery(memberList).data?.items ?? []).filter((m) => m.status !== "removed");
-  const roles = useQuery(roleList).data?.items ?? [];
+  const grantsRead = useQuery(grantList);
+  const membersRead = useQuery(memberList);
+  const rolesRead = useQuery(roleList);
+  // Nothing is said of who holds a role until all three are read: "No one holds a role" while
+  // they load contradicted Members (clarity critique, settings).
+  const read = grantsRead.data && membersRead.data && rolesRead.data;
+  const grants = grantsRead.data?.items ?? [];
+  const members = (membersRead.data?.items ?? []).filter((m) => m.status !== "removed");
+  const roles = rolesRead.data?.items ?? [];
   const [choosing, setChoosing] = useState(false);
   const [memberId, setMemberId] = useState("");
   const id = useId();
@@ -234,7 +240,13 @@ function People({ project }: { project: Project }) {
         )
       }
     >
-      {byRole.length === 0 ? (
+      {!read ? (
+        <Pending
+          error={grantsRead.error ?? membersRead.error ?? rolesRead.error}
+          what="people in this project"
+          lines={2}
+        />
+      ) : byRole.length === 0 ? (
         <p className="text-muted-foreground">
           No one holds a role in {project.name} itself. Roles granted across the organization apply
           here too.

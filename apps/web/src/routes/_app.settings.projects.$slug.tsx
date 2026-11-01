@@ -5,9 +5,12 @@ import { managesDefinitions, mayRun } from "@/lib/session";
 import {
   definitionSummaries,
   formList,
+  grantList,
+  memberList,
   objectList,
   policyList,
   processList,
+  roleList,
   templateList,
 } from "@/lib/tables";
 
@@ -21,6 +24,10 @@ export const Route = createFileRoute("/_app/settings/projects/$slug")({
     if (!project || project.archived_at) return;
     const definitions = managesDefinitions(session, project.id);
     await Promise.all([
+      // Who holds a role here, read with the page, so its People section opens complete.
+      queryClient.ensureQueryData(grantList),
+      queryClient.ensureQueryData(memberList),
+      queryClient.ensureQueryData(roleList),
       definitions && queryClient.ensureQueryData(processList(project.id)),
       definitions && queryClient.ensureQueryData(objectList(project.id)),
       definitions && queryClient.ensureQueryData(formList(project.id)),
