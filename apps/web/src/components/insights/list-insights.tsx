@@ -10,7 +10,7 @@ import { useWide } from "@/hooks/use-wide";
 import { bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { type CasesSearch, isDrill, type ListDisplay, treeOf, type View } from "@/lib/case-list";
 import { copyLink } from "@/lib/copy-link";
-import { type Reading, useOwnReading } from "@/lib/display";
+import { type Reading, setDefaultLabel, useOwnReading } from "@/lib/display";
 import {
   type csvOf,
   decodeReading,
@@ -294,7 +294,8 @@ function useMenu({
     label: fullscreen ? "Exit fullscreen" : "Fullscreen",
     run: () => onFullscreen(!fullscreen),
   });
-  if (view.row?.may_change) actions.push({ label: "Set default for everyone", run: onSetDefault });
+  if (view.row?.may_change)
+    actions.push({ label: setDefaultLabel(view.row.is_shared), run: onSetDefault });
   if (own.differs) actions.push({ label: "Reset to default", run: own.reset });
   return actions;
 }

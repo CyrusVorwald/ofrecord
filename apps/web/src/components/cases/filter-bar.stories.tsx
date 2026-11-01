@@ -381,6 +381,35 @@ export const Display: Story = {
   },
 };
 
+/**
+ * On a private View the default is the reader's alone, so its button says so, never "for
+ * everyone" above a confirmation that it applies only to them (clarity critique, lists).
+ */
+export const DisplayPrivateView: Story = {
+  name: "Display on a private view",
+  globals: wide,
+  args: {
+    display: {
+      display: listDefaults,
+      onChange: fn(),
+      differs: true,
+      onReset: fn(),
+      onSetDefault: fn(),
+      defaultFor: { whom: "you alone, since Sentinel mine is a private view", shared: false },
+      fields: [],
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /^Display · / }));
+    const panel = within(await screen.findByRole("dialog"));
+    await expect(panel.queryByRole("button", { name: "Set default for everyone" })).toBeNull();
+    await userEvent.click(panel.getByRole("button", { name: "Set as this view's default" }));
+    const asked = await screen.findByRole("alertdialog");
+    await waitFor(() => expect(asked).toBeVisible());
+    await expect(within(asked).getByText(/you alone/)).toBeVisible();
+  },
+};
+
 const amount: ListField = {
   key: "attribute:01a14000-0000-7000-8000-00000000a001",
   name: "Sentinel amount",
