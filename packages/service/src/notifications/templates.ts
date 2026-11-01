@@ -13,6 +13,7 @@ import {
   meetingInvitation,
   memberSubject,
   noticeAction,
+  noticeConcerns,
   noticeFooter,
   noticeLead,
   type ParticipantAsk,
@@ -77,6 +78,8 @@ export interface AssignmentNotice extends Addressed {
     undelivered?: string;
     /** For a Requirement of a Condition (2), its `whyRequired`: who set it, and to the owner the hint. */
     condition?: string;
+    /** The Checks that found a concern on the case, by name, for a notice that asks to decide. */
+    concerns?: string[];
     /** Escalated from a Party with no one invited, the engine's sentence saying so (2). */
     uninvited?: string;
     /** Its deadline as the Case page says it (`dueSentence`). */
@@ -791,6 +794,9 @@ function assignmentParts(
   return {
     subject: subjectOf(c.case, askOf(c), task?.name),
     lead: leadOf(c),
+    list: c.requirement.concerns?.length
+      ? { title: noticeConcerns(c.requirement.concerns.length), items: c.requirement.concerns }
+      : undefined,
     due: due ? { sentence: due, overdue: overdue === true } : undefined,
     heading,
     facts: c.case.facts,

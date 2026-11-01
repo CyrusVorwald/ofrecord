@@ -35,11 +35,14 @@ import {
 import { loadRequirementSpec, RequirementCatalog } from "../cases/catalog.ts";
 import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
+import { evidenceItems } from "../cases/evidence-items.ts";
 import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
 import { dueOf } from "../cases/plain-due.ts";
 import { caseFacts, keyFactsOf, participantHeading, readCaseHeading } from "../cases/summary.ts";
 import { queueCardPost } from "../chat/queue.ts";
 import { returnedTo } from "../checks/asks-standing.ts";
+import { caseChecks, shownConcerns } from "../checks/case-checks.ts";
+import { storedRun } from "../checks/views.ts";
 import { commentNow } from "../comments/reads.ts";
 import { CANT_PREFIX, cantTarget } from "../email/cant-id.ts";
 import { eventFollowers } from "../event-followers.ts";
@@ -652,6 +655,25 @@ async function undeliveredLead(
   return next ? `${recorded} ${next}` : recorded;
 }
 
+/**
+ * The Checks that found a concern the case shows, by name, each once (`shownConcerns`): what a
+ * notice asking someone to decide names, so no one approves from it unaware (clarity critique,
+ * decider). None when no Check found one.
+ */
+async function concernsNamed(
+  ctx: OperationContext,
+  loaded: LoadedCase,
+): Promise<{ concerns?: string[] }> {
+  const checks = await caseChecks(ctx, loaded, null);
+  const shown = await evidenceItems(
+    ctx,
+    { caseId: loaded.row.id, state: loaded.state, asOf: null },
+    checks,
+  );
+  const names = [...new Set(shownConcerns(checks, shown).map((run) => storedRun(run).name))];
+  return names.length ? { concerns: names } : {};
+}
+
 /** Why an Assignment notice no longer applies at send time, or null when it still does. */
 async function assignmentDrop(
   ctx: OperationContext,
@@ -729,6 +751,8 @@ async function assignmentDrop(
       ...(undelivered ? { undelivered } : {}),
       ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
       ...(requirement.noOneInvited ? { uninvited: requirement.noOneInvited.sentence } : {}),
+      // A notice that asks to decide names what the checks found, as the page it opens does.
+      ...(requirement.kind === "submission" ? {} : await concernsNamed(ctx, loaded)),
       ...(requirement.completedBy
         ? {
             task: taskWords(

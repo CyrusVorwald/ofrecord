@@ -45,7 +45,7 @@ import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
 import {
   type CaseChecks,
   caseChecks,
-  onCurrentEvidence,
+  shownConcerns,
   withChecks,
 } from "../checks/case-checks.ts";
 import { heldCheck, mayHold, raised, standing, unique } from "../checks/hold.ts";
@@ -691,23 +691,17 @@ async function namedAsks(
 }
 
 /**
- * What each Check found where the page's conditions show it found a concern: each result on a
- * current item and on a Requirement, as `withChecks` counts them (wave 7, outside O23; service
- * C-5), so the page's concern line says what to look at, in the engine's reviewer sentences: the
- * concern, then what it found. A hidden result is left out.
+ * What each Check found where the page's conditions show it found a concern (`shownConcerns`), so
+ * the page's concern line says what to look at, in the engine's reviewer sentences: the concern,
+ * then what it found.
  */
 function concernsOf(
   checks: Pick<CaseChecks, "runs" | "requirements">,
   evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
 ): { concerns?: string[] } {
-  const shown = new Set(
-    [...onCurrentEvidence(evidence), ...Object.values(checks.requirements).flat()].map(
-      (run) => run.check_run_id,
-    ),
+  const concerns = shownConcerns(checks, evidence).map((run) =>
+    reviewerSentences(storedRun(run)).join(" "),
   );
-  const concerns = checks.runs
-    .filter((run) => shown.has(run.id) && !run.hidden && run.result === "concern")
-    .map((run) => reviewerSentences(storedRun(run)).join(" "));
   return concerns.length ? { concerns } : {};
 }
 

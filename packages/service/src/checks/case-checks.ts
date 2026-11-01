@@ -170,6 +170,23 @@ export const onCurrentEvidence = (
 ) => evidence.filter((item) => item.superseded_by_evidence_id === null).flatMap((i) => i.checks);
 
 /**
+ * The runs whose concern a case shows: each result on a current item and on a Requirement, as
+ * `withChecks` counts them (wave 7, outside O23; service C-5), a hidden result left out. The emailed
+ * page says each, and a notice that asks to decide names their Checks (clarity critique, decider).
+ */
+export function shownConcerns(
+  checks: Pick<CaseChecks, "runs" | "requirements">,
+  evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
+): CaseChecks["runs"] {
+  const shown = new Set(
+    [...onCurrentEvidence(evidence), ...Object.values(checks.requirements).flat()].map(
+      (run) => run.check_run_id,
+    ),
+  );
+  return checks.runs.filter((run) => shown.has(run.id) && !run.hidden && run.result === "concern");
+}
+
+/**
  * The evaluation with each requirement still to be worked given its Checks' line among the
  * conditions of its decision (`checklist`): the newest shown result of each Check on the case's
  * current evidence and on the requirement itself, and each Check still running on a file, which

@@ -222,6 +222,12 @@ export function noticeLead(
 }
 
 /**
+ * Above the Checks that found a concern, on a notice that asks someone to decide, so no one
+ * approves from it unaware (clarity critique, decider): "The checks found 2 concerns:".
+ */
+export const noticeConcerns = (n: number): string => `The checks found ${count(n, "concern")}:`;
+
+/**
  * What a Member's notice of an open Assignment offers as its one button, by what the Requirement
  * asks of them, as DocuSign's "Review document": the Requirement's name is in the lead already.
  * While files are missing the job is to add them: "Add the single audit reporting package", or
