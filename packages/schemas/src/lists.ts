@@ -410,6 +410,8 @@ export const checkUnavailableReasons = [
   "input_missing",
   "unsupported",
   "refused",
+  /** The provider refused the deployment's key or request; final until an administrator acts. */
+  "configuration_error",
 ] as const;
 export type CheckUnavailableReason = (typeof checkUnavailableReasons)[number];
 /** What a Check run is attached to, and when it ran. */

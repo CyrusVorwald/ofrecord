@@ -805,7 +805,7 @@ CREATE TABLE "check_runs" (
 	CONSTRAINT "check_runs_attached_to_check" CHECK ("check_runs"."attached_to" in ('form', 'document_type', 'requirement', 'return_ask')),
 	CONSTRAINT "check_runs_moment_check" CHECK ("check_runs"."moment" in ('filling', 'upload', 'submit', 'return', 'decide')),
 	CONSTRAINT "check_runs_result_check" CHECK ("check_runs"."result" in ('clear', 'concern', 'unsure', 'unavailable')),
-	CONSTRAINT "check_runs_unavailable_reason_check" CHECK ("check_runs"."unavailable_reason" in ('timeout', 'model_error', 'no_text', 'input_missing', 'unsupported', 'refused')),
+	CONSTRAINT "check_runs_unavailable_reason_check" CHECK ("check_runs"."unavailable_reason" in ('timeout', 'model_error', 'no_text', 'input_missing', 'unsupported', 'refused', 'configuration_error')),
 	CONSTRAINT "check_runs_setting_authored_check" CHECK ("check_runs"."setting_authored" in ('advise', 'require', 'decide')),
 	CONSTRAINT "check_runs_setting_in_force_check" CHECK ("check_runs"."setting_in_force" in ('advise', 'require', 'decide')),
 	CONSTRAINT "check_runs_input_hash_check" CHECK ("check_runs"."input_hash" ~ '^[0-9a-f]{64}$'),

@@ -102,14 +102,20 @@ function valueSentence(run: StoredRun): string | null {
 /** What a `require` Check that could not run says, which asks for the reason itself. */
 const ASKS_REASON = "A check could not run. Give a reason to submit without it.";
 
+/** Why a run refused for the deployment's key or request could not run, and who must act. */
+const CONFIGURATION_ERROR =
+  "The model refused this deployment's configuration, so an administrator must fix it before checks can run.";
+
 function couldNotRunSentence(run: StoredRun): string | null {
   if (run.unavailableReason === "no_text")
     return "This file has no readable text, so it could not be checked.";
   // The deterministic rules already say what is missing.
   if (run.unavailableReason === "input_missing") return null;
-  return run.settingInForce === "advise"
-    ? "A check could not run. You can still submit."
-    : ASKS_REASON;
+  const first =
+    run.settingInForce === "advise" ? "A check could not run. You can still submit." : ASKS_REASON;
+  return run.unavailableReason === "configuration_error"
+    ? `${first} ${CONFIGURATION_ERROR}`
+    : first;
 }
 
 /** What a concern found, read alike by the requester and the reviewer: a value, else the advice. */
@@ -168,7 +174,7 @@ export const heldSentence = (run: StoredRun): string => requesterSentence(run) ?
 
 /** The prompt under a held run, or null where its sentence already asks for a reason. */
 export const heldPrompt = (run: StoredRun): string | null =>
-  heldSentence(run) === ASKS_REASON ? null : HELD_PROMPT;
+  heldSentence(run).startsWith(ASKS_REASON) ? null : HELD_PROMPT;
 
 /**
  * What a submit past held Checks does, for its confirmation: one sentence pair per Check, and for
@@ -215,6 +221,7 @@ export function reviewerSentences(run: StoredRun): string[] {
     ...(run.cut ? ["The check read only the first part of this file."] : []),
     resultSentence[run.result](run),
     ...(run.result === "concern" && !run.steering ? [findingSentence(run) ?? []].flat() : []),
+    ...(run.unavailableReason === "configuration_error" ? [CONFIGURATION_ERROR] : []),
     ...overrideSentence(run),
   ];
 }

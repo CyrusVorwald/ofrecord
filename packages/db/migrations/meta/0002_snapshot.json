@@ -1,6 +1,6 @@
 {
-  "id": "4cf2662a-6999-496d-8521-90ee4d695298",
-  "prevId": "6034fa9b-85f5-44ec-b5e9-a830c0c81e32",
+  "id": "68ba4b73-4aea-4930-89a8-75c81a5b680d",
+  "prevId": "39a2ba58-b171-468f-a61e-3ce3dc8bfae9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -8138,7 +8138,7 @@
         },
         "check_runs_unavailable_reason_check": {
           "name": "check_runs_unavailable_reason_check",
-          "value": "\"check_runs\".\"unavailable_reason\" in ('timeout', 'model_error', 'no_text', 'input_missing', 'unsupported', 'refused')"
+          "value": "\"check_runs\".\"unavailable_reason\" in ('timeout', 'model_error', 'no_text', 'input_missing', 'unsupported', 'refused', 'configuration_error')"
         },
         "check_runs_setting_authored_check": {
           "name": "check_runs_setting_authored_check",
