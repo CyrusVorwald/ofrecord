@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   accessCode,
   cantDo,
@@ -287,6 +287,39 @@ export interface Typed {
   asks?: { given: string[]; problem?: string };
   /** A file chosen with an Outcome that takes none, so it was not added. */
   fileNotAdded?: boolean;
+  /**
+   * A press of `outcome` held until the person confirms the checks' concerns, `seen` naming the
+   * concerns shown (`concernsSeen`).
+   */
+  confirm?: { outcome: string; seen: string };
+}
+
+/**
+ * The fingerprint of the concerns a page showed, which a confirmation posts back, so a press
+ * confirms exactly those and a concern found since asks again.
+ */
+export const concernsSeen = (concerns: readonly string[]): string =>
+  createHash("sha256").update(concerns.join("\n")).digest("base64url").slice(0, 22);
+
+/** Why a file chosen with a press held for its confirmation is not there: nothing was recorded. */
+export const CHOOSE_AGAIN = "Choose the file again. Nothing was recorded.";
+
+/**
+ * The checks' concerns, said again with the one press that decides anyway, at the top of the form
+ * a held press came back to: "Approve with 3 concerns?", each concern, "Approve anyway". It posts
+ * the concerns' fingerprint, which every other button of the form posts too, now they were shown.
+ */
+function confirmConcerns(view: LandingView, typed: Typed) {
+  const confirm = typed.confirm;
+  const concerns = view.requirement.concerns ?? [];
+  if (!confirm || !concerns.length) return "";
+  return html`<div id="confirm" role="alert">${alert(
+    "default",
+    `${confirm.outcome} with ${count(concerns.length, "concern")}?`,
+    html`<div class="flex flex-col gap-3"><ul class="flex flex-col gap-1">${concerns.map((c) => html`<li class="text-pretty">${c}</li>`)}</ul>
+<input type="hidden" name="concerns_seen" value="${confirm.seen}">
+<button type="submit" name="outcome" value="${confirm.outcome}" formnovalidate class="${ui.button}">${confirm.outcome} anyway</button></div>`,
+  )}</div>`;
 }
 
 /** A reason given past a held Check on the decision form, by the run it names. */
@@ -637,7 +670,7 @@ function decisionForm(secret: string, view: LandingView, typed: Typed) {
   return decisionShell(
     secret,
     view.evidence,
-    html`${checksList(view, typed)}
+    html`${confirmConcerns(view, typed)}${checksList(view, typed)}
 ${asksFieldset(view, typed)}${reason}`,
     view.upload.allowed,
     typed,

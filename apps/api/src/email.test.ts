@@ -1,4 +1,5 @@
 import type { OutboundEmail } from "@ofrecord/ports";
+import { scriptedModel } from "@ofrecord/ports/testing";
 import {
   COMMENT_MAX,
   EMAIL_UPLOAD_LIMIT,
@@ -8,6 +9,7 @@ import {
 import { CHECK_REASON_FIELD_LABEL } from "@ofrecord/schemas/lists";
 import { linkRejectionMessages, type ResolvedLink, ServiceError } from "@ofrecord/service";
 import {
+  bindQuote,
   escapeHtml,
   type PartyFixture,
   type Person,
@@ -1689,6 +1691,98 @@ describe.skipIf(!hasDatabase())("the emailed page when a check holds the submit"
     expect((await history())[0]?.check_overrides).toEqual([
       expect.objectContaining({ check_run_id: runId, reason_kind: "other", reason: why }),
     ]);
+  });
+});
+
+/**
+ * An approval from the emailed page while the checks found a concern (clarity critique, decider):
+ * one press of Approve records nothing and shows the concerns with one press to approve anyway, as
+ * DocuSign takes the signer through each required field before Finish; Return goes at once.
+ */
+describe.skipIf(!hasDatabase())("the emailed approval while the checks found a concern", () => {
+  let t: TestApp;
+  let caseId: string;
+  let page: string;
+  const approvals = () =>
+    query<{ outcome: string }>(
+      t,
+      sql`SELECT d.outcome FROM decisions d JOIN case_requirements cr ON cr.id = d.case_requirement_id
+           WHERE d.case_id = ${caseId} AND cr.requirement_id = 'approval'`,
+    );
+
+  /** A purchase whose quote has text for its check to read, at its approval, the checks run. */
+  const toApproval = async (item: string) => {
+    const started = await t.harness.startPurchase({
+      amount: "26000",
+      vendor: "Northwind",
+      item,
+      reason: "New chairs",
+    });
+    const id = started.case.id;
+    await bindQuote(t.harness, id, `Quote from Harbor Tyres for ${item}. Total 26,000.`);
+    await t.harness.decide("requester", id, "documents", "Submit");
+    await t.harness.decide("reviewer", id, "budget", "Approve");
+    await t.harness.decide("reviewer", id, "legal", "Approve");
+    await t.harness.drain();
+    return id;
+  };
+
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+    await purchaseWithChecks(t.harness, {
+      quote: [yesNoCheck("vendor-on-quote", [{ document: "quote" }], { name: "Vendor on quote" })],
+    });
+    // The quote's check finds a concern on every case here.
+    t.harness.useModel(
+      scriptedModel({
+        answers: { "vendor-on-quote": { type: "yes_no", yes: 0.05, confidence: 0.95 } },
+      }),
+    );
+    caseId = await toApproval("Concern chairs");
+    const secret = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("Concern chairs")));
+    page = await (await t.app.request(`/email/${secret}`)).text();
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it("holds Approve for one confirmation that names the concerns, then records it", async () => {
+    expect(page).toContain("Vendor on quote");
+    const held = await decideOn(t, page, "Approve");
+    expect(held.status).toBe(409);
+    const shown = await held.text();
+    expect(shown).toContain("Approve with 1 concern?");
+    expect(shown).toContain("The check Vendor on quote found a concern.");
+    expect(await approvals()).toEqual([]);
+
+    const recorded = await decideOn(t, shown, "Approve anyway");
+    expect(recorded.status).toBe(200);
+    expect(await approvals()).toEqual([{ outcome: "Approve" }]);
+  });
+
+  it("asks again when the concerns it was shown are not the ones there now", async () => {
+    await toApproval("Stale chairs");
+    const secret = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("Stale chairs")));
+    const first = await (await t.app.request(`/email/${secret}`)).text();
+    const forged = await decideOn(t, first, "Approve", "", {
+      edit: (entries) => [...entries, ["concerns_seen", "an older set"]],
+    });
+    expect(forged.status).toBe(409);
+    expect(await forged.text()).toContain("Approve with 1 concern?");
+  });
+
+  it("never holds a Return", async () => {
+    const returnedId = await toApproval("Returned chairs");
+    const secret = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("Returned chairs")));
+    const returnPage = await (await t.app.request(`/email/${secret}`)).text();
+    const sent = await decideOn(t, returnPage, "Return", "Get a second quote.");
+    expect(sent.status).toBe(200);
+    const returned = await query<{ outcome: string }>(
+      t,
+      sql`SELECT d.outcome FROM decisions d JOIN case_requirements cr ON cr.id = d.case_requirement_id
+           WHERE d.case_id = ${returnedId} AND cr.requirement_id = 'approval'`,
+    );
+    expect(returned).toEqual([{ outcome: "Return" }]);
   });
 });
 
