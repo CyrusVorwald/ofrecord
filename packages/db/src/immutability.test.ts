@@ -615,6 +615,67 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     },
   );
 
+  describe("a resolved Draft (db C-6)", () => {
+    /** A Draft of A's Admin on the Case, discarded with a reason; its outcome not yet counted. */
+    const discarded = () =>
+      fresh("drafts", {
+        id: uuidv7(),
+        organization_id: fx.A.id,
+        project_id: project().id,
+        case_id: project().caseId,
+        owner_actor_id: fx.A.adminActorId,
+        operation: "create-comment",
+        input: { case_id: project().caseId, body: "Discarded words." },
+        // Its own input, so two of these undone are two open Drafts.
+        input_hash: uuidv7().replaceAll("-", "").padEnd(64, "0"),
+        base_version: 2,
+        drafted_via: "mcp:example",
+        why: ["text"],
+        decision: {
+          effect: "draft",
+          rule: { layer: "builtin", id: "text", version: 1 },
+          matched: [],
+        },
+        confirmation: "Add a comment.",
+        status: "discarded",
+        discard_reason: "Not needed.",
+        resolved_at: new Date(),
+        resolved_by_actor_id: fx.A.adminActorId,
+        created_by_actor_id: fx.A.adminActorId,
+      });
+    const UNDO =
+      "status = 'open', discard_reason = NULL, resolved_at = NULL, resolved_by_actor_id = NULL";
+
+    it("keeps who sent it, when, and through which channel", async () => {
+      const sent = fx.rows.find(
+        (r) => r.table === "drafts" && r.organizationId === fx.A.id && r.values.status === "sent",
+      );
+      if (!sent) throw new Error("no sent Draft of A's");
+      const set = admin().updater("drafts", sent.id);
+      expect(await set("resolved_at = now()")).toBe(REFUSED);
+      expect(await set("resolved_by_actor_id = $2", [fx.A.systemActorId])).toBe(REFUSED);
+      expect(await set("sent_channel = 'api'")).toBe(REFUSED);
+    });
+
+    it("keeps why it was discarded, and is undone only as it was", async () => {
+      const set = admin().updater("drafts", await discarded());
+      expect(await set("discard_reason = 'Rewritten.'")).toBe(REFUSED);
+      expect(await set("resolved_at = now()")).toBe(REFUSED);
+      expect(await set(UNDO)).toBeNull();
+      // Undoing changes nothing else: the Undo's own branch refuses before any constraint does.
+      const other = await discarded();
+      expect(
+        await admin().error(`UPDATE drafts SET ${UNDO}, sent_channel = 'web' WHERE id = $1`, [
+          other,
+        ]),
+      ).toMatch(/discarded draft does not change/);
+      expect(
+        await admin().updater("drafts", other)(`${UNDO}, amended_input = '{"body": "x"}'`),
+      ).toBe(REFUSED);
+      expect(await admin().updater("drafts", other)(UNDO)).toBeNull();
+    });
+  });
+
   it("moves a read marker forward only", async () => {
     const marker = fx.rows.find(
       (r) => r.table === "case_reads" && r.values.actor_id === fx.A.adminActorId,

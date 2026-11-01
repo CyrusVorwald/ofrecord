@@ -552,25 +552,27 @@ BEGIN
 END
 $function$;
 
--- A resolved Draft never changes again (static review A9), but for one: a discard is undone
--- while it is held (wave 7, eow-c C8), its Draft back to open as it was, before its outcome is
+-- A resolved Draft never changes again (static review A9), not who resolved it, when, through which
+-- channel, or why it was discarded, but for one: a discard is undone while it is held (wave 7, eow-c
+-- C8), its Draft back to open as it was, its resolution alone cleared, before its outcome is
 -- written. The service holds the window (`UNDO_HOLD_MS`); the database holds that a Draft whose
--- discard is counted is never open again.
+-- discard is counted is never open again. Whole rows are compared, so a column granted later is held
+-- without a list to keep.
 CREATE OR REPLACE FUNCTION public.drafts_lifecycle()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
+DECLARE
+  resolution text[] := '{status,discard_reason,resolved_at,resolved_by_actor_id,updated_at}';
 BEGIN
   IF OLD.status = 'discarded' AND NEW.status = 'open'
-     AND (NEW.amended_input, NEW.provenance, NEW.base_version, NEW.result)
-         IS NOT DISTINCT FROM (OLD.amended_input, OLD.provenance, OLD.base_version, OLD.result)
-     AND NEW.resolved_at IS NULL AND NEW.resolved_by_actor_id IS NULL
+     AND (to_jsonb(NEW) - resolution) = (to_jsonb(OLD) - resolution)
+     AND NEW.discard_reason IS NULL AND NEW.resolved_at IS NULL AND NEW.resolved_by_actor_id IS NULL
      AND NOT EXISTS (SELECT 1 FROM draft_outcomes o WHERE o.draft_id = OLD.id) THEN
     RETURN NEW;
   END IF;
-  IF OLD.status <> 'open' AND (NEW.status, NEW.amended_input, NEW.provenance, NEW.base_version, NEW.result)
-       IS DISTINCT FROM (OLD.status, OLD.amended_input, OLD.provenance, OLD.base_version, OLD.result) THEN
+  IF OLD.status <> 'open' AND (to_jsonb(NEW) - 'updated_at') IS DISTINCT FROM (to_jsonb(OLD) - 'updated_at') THEN
     RAISE EXCEPTION 'A % draft does not change.', OLD.status USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
