@@ -250,10 +250,17 @@ function InUse({
   process: ProcessListItem;
   current: ProcessVersion;
 }) {
-  const earlier = useSuspenseQuery(versionList(project.id, process.id)).data.items.filter(
-    (v) => v.id !== current.id && v.open_cases > 0,
-  );
+  const versions = useSuspenseQuery(versionList(project.id, process.id)).data.items;
+  const earlier = versions.filter((v) => v.id !== current.id && v.open_cases > 0);
   const cases = (n: number) => (n === 1 ? "1 open case" : `${n} open cases`);
+  // An archived process starts no case, so no version is in use for new ones: only the open cases
+  // still running on each, as its status line says they run on (clarity critique, authoring).
+  if (process.archived_at) {
+    const open = versions.filter((v) => v.open_cases > 0);
+    return open.length ? (
+      <p>{`${open.map((v) => `${cases(v.open_cases)} on version ${v.version_number}`).join(", ")}.`}</p>
+    ) : null;
+  }
   return (
     <p>
       Version {current.version_number} is in use for new cases
