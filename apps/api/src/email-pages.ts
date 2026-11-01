@@ -301,9 +301,6 @@ export interface Typed {
 export const concernsSeen = (concerns: readonly string[]): string =>
   createHash("sha256").update(concerns.join("\n")).digest("base64url").slice(0, 22);
 
-/** Why a file chosen with a press held for its confirmation is not there: nothing was recorded. */
-export const CHOOSE_AGAIN = "Choose the file again. Nothing was recorded.";
-
 /**
  * The checks' concerns, said again with the one press that decides anyway, at the top of the form
  * a held press came back to: "Approve with 3 concerns?", each concern, "Approve anyway". It posts
