@@ -231,8 +231,9 @@ export const OfferedValue: Story = {
     const use = await canvas.findByRole("button", { name: /^Use what the file says/ });
     expect(canvas.getByText("The quote says 1,050.00 USD")).toBeVisible();
     expect(canvas.getByRole("textbox", { name: /^Amount/ })).toHaveValue("");
-    // Typed by elimination among two types, so a guess, said as one (EF-5).
+    // Typed by elimination among two types, so a guess, said as one (EF-5), and confirmed.
     expect(canvas.getByRole("button", { name: "Quote? Type of scan.pdf" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Confirm scan.pdf is Quote" }));
     await userEvent.click(use);
     await waitFor(() =>
       expect(canvas.getByRole("textbox", { name: /^Amount/ })).toHaveValue("1,050.00"),
@@ -261,14 +262,35 @@ export const OfferedValue: Story = {
   },
 };
 
-/** A Check's proposal shows as a guess ("Quote?"), muted; submitting with it shown asserts it. */
+/**
+ * A Check's proposal shows as a guess ("Quote?"), muted, and never binds unconfirmed: Submit asks
+ * for the file's type at the files, naming it, and sends nothing; Confirm, one press, makes it the
+ * type the start binds, as the Check proposed it (clarity review, minor 9).
+ */
 export const Proposed: Story = {
   beforeEach: answering([
     [/POST .*\/check-runs$/, () => read({ slug: "quote", source: "check", check_run_id: RUN })],
   ]),
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvas, canvasElement, userEvent, args }) => {
     drop(surface(canvasElement), [pdf("scan.pdf")]);
     await canvas.findByRole("button", { name: "Quote? Type of scan.pdf" });
+    await userEvent.type(canvas.getByRole("textbox", { name: "Item" }), "Desks");
+    await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
+    const files = within(canvas.getByRole("region", { name: "Files" }));
+    const ask = files.getByRole("alert");
+    await waitFor(() =>
+      expect(ask).toHaveTextContent("Say what scan.pdf is: confirm Quote, or choose its type."),
+    );
+    await waitFor(() => expect(ask).toHaveFocus());
+    expect(sent).toBeUndefined();
+    await userEvent.click(files.getByRole("button", { name: "Confirm scan.pdf is Quote" }));
+    await canvas.findByRole("button", { name: "Quote Type of scan.pdf" });
+    expect(ask).toBeEmptyDOMElement();
+    await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
+    await waitFor(() => expect(args.onStarted).toHaveBeenCalled());
+    expect(sent).toMatchObject({
+      files: [{ document_type_slug: "quote", type_source: "check", check_run_id: RUN }],
+    });
   },
 };
 
@@ -306,7 +328,7 @@ export const Asked: Story = {
 };
 
 type Played = Parameters<NonNullable<Story["play"]>>[0];
-/** A scan dropped and typed as a quote, the item named, and Submit request pressed. */
+/** A scan dropped and guessed a quote, confirmed, the item named, and Submit request pressed. */
 async function submitWithScan(
   canvas: Played["canvas"],
   canvasElement: HTMLElement,
@@ -314,6 +336,7 @@ async function submitWithScan(
 ) {
   drop(surface(canvasElement), [pdf("scan.pdf")]);
   await canvas.findByRole("button", { name: "Quote? Type of scan.pdf" });
+  await userEvent.click(canvas.getByRole("button", { name: "Confirm scan.pdf is Quote" }));
   await userEvent.type(canvas.getByRole("textbox", { name: "Item" }), "Desks");
   await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
 }

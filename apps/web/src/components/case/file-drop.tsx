@@ -161,6 +161,11 @@ export interface ChipActs {
   replace?: (key: string, asNew: boolean) => void;
   /** Adds a file as the type proposed for it, one press (S4); where a press adds, not a submit. */
   accept?: (key: string) => void;
+  /**
+   * Says the type proposed is right, one press ("Quote? · Confirm"), where a later submit binds
+   * the file: a guess never binds unconfirmed (clarity review, minor 9).
+   */
+  confirm?: (key: string) => void;
 }
 
 /** The status line under a chip's name: its size, its progress, why it stopped, or "Adding". */
@@ -325,7 +330,10 @@ function FileChip({
   );
 }
 
-/** Under a chip: Add as its proposed type, one press; or Replace and Add as new for a type here. */
+/**
+ * Under a chip: Add as its proposed type, one press, or Confirm it where a submit binds it later;
+ * or Replace and Add as new for a type here.
+ */
 function ChipPrompt({
   chip,
   acts,
@@ -347,6 +355,20 @@ function ChipPrompt({
             touch
           >
             Add as {typeName.toLowerCase()}
+          </Button>
+        </div>
+      )}
+      {chip.proposed && acts.confirm && chip.status === "ready" && typeName && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => acts.confirm?.(chip.key)}
+            aria-label={`Confirm ${chip.rename ?? chip.name} is ${typeName}`}
+            touch
+          >
+            Confirm
           </Button>
         </div>
       )}
