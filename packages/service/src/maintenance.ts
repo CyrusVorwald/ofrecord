@@ -117,7 +117,9 @@ async function purgeUnsent(
     if (signal?.aborted) break;
     const session = { worker: true, organizationId: o.id, actorId: o.system_actor_id };
     removed += await withSession(db, session, async (tx) => {
-      const deleted = await tx.execute(sql`DELETE FROM unsent_texts WHERE ${stale}`);
+      const deleted = await tx.execute(
+        sql`DELETE FROM unsent_texts WHERE ${stale} AND organization_id = ${o.id}`,
+      );
       return deleted.rowCount ?? 0;
     });
   }

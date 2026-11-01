@@ -563,6 +563,55 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       expect(after.rowCount).toBe(1);
     });
 
+    // Quality sweep (db C-1, T:T-7 case 2): the worker reads every Organization's stale rows.
+    it("leaves another Organization's held unsent text to its own purge", async () => {
+      const b = fx.B.projects[0] as Fixture["B"]["projects"][0];
+      const ofB = as(fx.B.admin);
+      const id = uuidv7();
+      await ok(
+        ofB.insert("unsent_texts", {
+          id,
+          actor_id: fx.B.adminActorId,
+          project_id: b.id,
+          case_id: b.caseId,
+          place: `reply:${id}`,
+          body: "Typed in B and not sent.",
+          updated_at: new Date(Date.now() - 31 * 86_400_000).toISOString(),
+          organization_id: fx.B.id,
+          created_by_actor_id: fx.B.adminActorId,
+        }),
+      );
+      const h = uuidv7();
+      await ok(
+        ofB.insert("legal_holds", {
+          id: h,
+          name: "Hold",
+          kind: "litigation",
+          reason: "A notice of claim.",
+          case_ids: [b.caseId],
+          organization_id: fx.B.id,
+          created_by_actor_id: fx.B.adminActorId,
+        }),
+      );
+      try {
+        const purged = await as({ ...fx.A.system, worker: true }).query(
+          "DELETE FROM unsent_texts WHERE id = $1 AND updated_at < now() - interval '30 days'",
+          [id],
+        );
+        expect(purged.rowCount).toBe(0);
+        expect(await ofB.rows("SELECT id FROM unsent_texts WHERE id = $1", [id])).toEqual([{ id }]);
+        // Under the records role, A's session never judges B's material: it is refused, not unheld.
+        expect(
+          await as(fx.A.admin).state("SELECT material_held('unsent_text', $1)", [id]),
+        ).toBe("42501");
+      } finally {
+        await ofB.query(
+          "UPDATE legal_holds SET released_at = now() - interval '31 days', released_by_actor_id = $2 WHERE id = $1",
+          [h, fx.B.adminActorId],
+        );
+      }
+    });
+
     it("keeps a held note's earlier words when most of them are removed, unread by anyone", async () => {
       const m = await meeting();
       const n = await notes(m.id, "asked about the second quote, and the new finance lead");

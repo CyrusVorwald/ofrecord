@@ -287,13 +287,14 @@ DECLARE
   found uuid[] := '{}';
   words tsvector;
 BEGIN
-  -- The records role sees only the session's Organization, so an unbound session could judge
-  -- nothing held: it is refused instead, and nothing it would delete or change goes.
-  IF public.session_organization_id() IS NULL THEN
+  SELECT * INTO f FROM public.material_facets(p_kind, p_id);
+  -- The records role sees only the session's holds, so a session could judge nothing held of an
+  -- item it cannot bind to its own Organization: unbound, another Organization's (which a worker's
+  -- policy may show), or none it can see. It is refused instead, and nothing it would delete or
+  -- change goes (quality sweep, db C-1): no hold seen never means no hold.
+  IF public.session_organization_id() IS NULL OR f.organization_id IS DISTINCT FROM public.session_organization_id() THEN
     RAISE EXCEPTION 'A legal hold is judged only in a session of its Organization.' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  SELECT * INTO f FROM public.material_facets(p_kind, p_id);
-  IF f.organization_id IS NULL THEN RETURN found; END IF;
   SELECT s.calendar_time_zone INTO zone FROM public.organization_settings s WHERE s.organization_id = f.organization_id;
   day := (f.at AT TIME ZONE COALESCE(zone, 'UTC'))::date;
   -- The item's words, read once and only when a hold of the Organization names terms.
@@ -552,8 +553,11 @@ CREATE OR REPLACE FUNCTION public.unsent_texts_hold_delete()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  -- The purge runs per Organization as its System Actor; an unbound session's delete passes the row over.
-  IF session_organization_id() IS NULL OR material_held('unsent_text', OLD.id) THEN RETURN NULL; END IF;
+  -- The purge runs per Organization as its System Actor: a row of any other Organization, or any
+  -- row in an unbound session, is passed over, since only its own Organization's session judges it.
+  IF OLD.organization_id IS DISTINCT FROM session_organization_id() OR material_held('unsent_text', OLD.id) THEN
+    RETURN NULL;
+  END IF;
   RETURN OLD;
 END
 $function$;
