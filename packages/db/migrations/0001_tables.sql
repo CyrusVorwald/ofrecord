@@ -1879,6 +1879,9 @@ CREATE TABLE "oauth_grants" (
 	"access_expires_at" timestamp with time zone,
 	"refresh_hash" text,
 	"refresh_expires_at" timestamp with time zone,
+	"grace_hash" text,
+	"grace_answer" text,
+	"grace_until" timestamp with time zone,
 	"revoked_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -1888,7 +1891,8 @@ CREATE TABLE "oauth_grants" (
 	CONSTRAINT "oauth_grants_access_hash_unique" UNIQUE("access_hash"),
 	CONSTRAINT "oauth_grants_refresh_hash_unique" UNIQUE("refresh_hash"),
 	CONSTRAINT "oauth_grants_scope_check" CHECK ("oauth_grants"."scope" in ('read', 'read write')),
-	CONSTRAINT "oauth_grants_tokens_check" CHECK (("oauth_grants"."access_hash" is null) = ("oauth_grants"."code_used_at" is null) and ("oauth_grants"."access_hash" is null) = ("oauth_grants"."refresh_hash" is null))
+	CONSTRAINT "oauth_grants_tokens_check" CHECK (("oauth_grants"."access_hash" is null) = ("oauth_grants"."code_used_at" is null) and ("oauth_grants"."access_hash" is null) = ("oauth_grants"."refresh_hash" is null)),
+	CONSTRAINT "oauth_grants_grace_check" CHECK (("oauth_grants"."grace_hash" is null) = ("oauth_grants"."grace_answer" is null) and ("oauth_grants"."grace_hash" is null) = ("oauth_grants"."grace_until" is null))
 );
 --> statement-breakpoint
 CREATE TABLE "oauth_retired_tokens" (

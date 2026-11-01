@@ -17875,6 +17875,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "grace_hash": {
+          "name": "grace_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grace_answer": {
+          "name": "grace_answer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grace_until": {
+          "name": "grace_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "revoked_at": {
           "name": "revoked_at",
           "type": "timestamp with time zone",
@@ -18004,6 +18022,10 @@
         "oauth_grants_tokens_check": {
           "name": "oauth_grants_tokens_check",
           "value": "(\"oauth_grants\".\"access_hash\" is null) = (\"oauth_grants\".\"code_used_at\" is null) and (\"oauth_grants\".\"access_hash\" is null) = (\"oauth_grants\".\"refresh_hash\" is null)"
+        },
+        "oauth_grants_grace_check": {
+          "name": "oauth_grants_grace_check",
+          "value": "(\"oauth_grants\".\"grace_hash\" is null) = (\"oauth_grants\".\"grace_answer\" is null) and (\"oauth_grants\".\"grace_hash\" is null) = (\"oauth_grants\".\"grace_until\" is null)"
         }
       },
       "isRLSEnabled": false

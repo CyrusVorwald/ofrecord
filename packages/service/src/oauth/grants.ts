@@ -7,11 +7,14 @@ import {
   oauthGrants,
   oauthRetiredTokens,
 } from "@ofrecord/db/schema";
+import type { KmsPort } from "@ofrecord/ports";
 import { and, eq, isNotNull, isNull, or, type SQL } from "drizzle-orm";
+import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { hashSecret, newSecret } from "../auth/secrets.ts";
 import { sameBytes, sha256Base64Url } from "../hash.ts";
 import type { ActingActor } from "../registry/definition.ts";
+import { seal, unseal } from "../sealed.ts";
 import { type BoundSession, type Tx, withSession } from "../session/index.ts";
 import { redirectAllowed } from "./clients.ts";
 
@@ -22,10 +25,13 @@ import { redirectAllowed } from "./clients.ts";
  * Organization and one Member, the Member the client acts as. It is one token family (RFC 9700,
  * section 4.14.2): spending the code and each rotation are a conditional update, so of two racing
  * uses one wins and the other ends the connection, and any refresh token it replaced coming back
- * ends it too. A refresh token unused for 30 days lapses, and none renews past 90 days from the
- * sign-in, after which the person connects again.
+ * ends it too, but for one grace: the refresh token a rotation replaced, presented again by the
+ * same client within 30 seconds, as a lost answer or two refreshes at once send it, is given that
+ * rotation's pair again, never a third (DECISIONS.md). A refresh token unused for 30 days lapses,
+ * and none renews past 90 days from the sign-in, after which the person connects again.
  */
 const CODE_SECONDS = 5 * 60;
+const GRACE_SECONDS = 30;
 const ACCESS_SECONDS = 60 * 60;
 const REFRESH_SECONDS = 30 * 24 * 60 * 60;
 const FAMILY_SECONDS = 90 * 24 * 60 * 60;
@@ -146,6 +152,16 @@ const grantColumns = {
   created_at: oauthGrants.createdAt,
 };
 
+/** A rotation's pair as its grace keeps it, sealed to its connection and the token it replaced. */
+const gracePair = z.object({ access_token: z.string(), refresh_token: z.string() });
+const graceContext = (grantId: string, replacedHash: string) => ({
+  purpose: "oauth_grace",
+  oauth_grant: grantId,
+  replaced: replacedHash,
+});
+/** A rotation's grace, cleared: once its 30 seconds pass, and when its connection ends. */
+const noGrace = { graceHash: null, graceAnswer: null, graceUntil: null };
+
 /** The connection a secret's hash names, found before any Actor is bound, as a session is. */
 const grantByHash = (db: Db, hash: string) =>
   withSession(db, { oauthSecretHash: hash }, async (tx) => {
@@ -239,10 +255,11 @@ const familyEnds = (grant: GrantRow) =>
 /**
  * Rotates both tokens of a connection and answers them, provided what was presented is still what
  * the connection holds: its unspent code, or its current refresh token, which is then retired into
- * the family. Null when another use got there first, which the caller treats as a replay.
+ * the family, and the pair kept sealed for its grace. Null when another use got there first.
  */
 async function rotate(
   tx: Tx,
+  kms: KmsPort,
   grant: GrantRow,
   now: Date,
   presented: { kind: "code" } | { kind: "refresh"; hash: string },
@@ -258,6 +275,19 @@ async function rotate(
     presented.kind === "code"
       ? isNull(oauthGrants.codeUsedAt)
       : and(eq(oauthGrants.refreshHash, presented.hash), isNotNull(oauthGrants.codeUsedAt));
+  // A code's exchange keeps no grace: a code presented twice ends the connection.
+  const grace =
+    presented.kind === "code"
+      ? noGrace
+      : {
+          graceHash: presented.hash,
+          graceAnswer: await seal(
+            kms,
+            { access_token: access, refresh_token: refresh },
+            graceContext(grant.id, presented.hash),
+          ),
+          graceUntil: new Date(now.getTime() + GRACE_SECONDS * 1000),
+        };
   const won = await tx
     .update(oauthGrants)
     .set({
@@ -265,6 +295,7 @@ async function rotate(
       accessExpiresAt: accessExpires,
       refreshHash: hashSecret(refresh),
       refreshExpiresAt: refreshExpires,
+      ...grace,
       ...(presented.kind === "code" ? { codeUsedAt: now } : {}),
     })
     .where(and(eq(oauthGrants.id, grant.id), isNull(oauthGrants.revokedAt), still))
@@ -305,7 +336,7 @@ async function revokeReplayed(
   await withSession(db, grant.session, async (tx) => {
     const ended = await tx
       .update(oauthGrants)
-      .set({ revokedAt: now })
+      .set({ revokedAt: now, ...noGrace })
       .where(and(eq(oauthGrants.id, grant.id), isNull(oauthGrants.revokedAt)))
       .returning({ id: oauthGrants.id });
     if (ended.length === 0) return;
@@ -326,9 +357,68 @@ async function revokeReplayed(
 
 const replayed = (grant: GrantRow) => ({ id: grant.id, session: sessionOf(grant) });
 
+/**
+ * The pair the last rotation answered, given again when the refresh token it replaced comes back
+ * from the same client within its grace and the connection still stands; audited as such. Null
+ * otherwise, which the caller treats as a replay.
+ */
+async function inGrace(
+  db: Db,
+  kms: KmsPort,
+  grant: { id: string; session: BoundSession },
+  hash: string,
+  input: { clientId: string; now: Date },
+): Promise<TokenAnswer | null> {
+  return withSession(db, grant.session, async (tx) => {
+    const [row] = await tx
+      .select({
+        ...grantColumns,
+        grace_hash: oauthGrants.graceHash,
+        grace_answer: oauthGrants.graceAnswer,
+        grace_until: oauthGrants.graceUntil,
+      })
+      .from(oauthGrants)
+      .where(eq(oauthGrants.id, grant.id))
+      .for("update");
+    if (!row?.grace_answer || !row.grace_until || !row.access_expires_at) return null;
+    if (row.grace_hash !== hash || row.grace_until.getTime() <= input.now.getTime()) return null;
+    const live = await standing(tx, row, input.now);
+    if (!live || live.client.client_id !== input.clientId) return null;
+    const pair = await unseal(kms, gracePair, row.grace_answer, graceContext(row.id, hash)).catch(
+      () => null,
+    );
+    if (!pair) return null;
+    await audit(
+      tx,
+      { ...grant.session, now: input.now },
+      {
+        kind: "oauth.refresh_reused_in_grace",
+        actorId: null,
+        channel: "api",
+        subjectKind: "oauth_grant",
+        subjectId: row.id,
+        detail: {},
+      },
+    );
+    return {
+      ok: true as const,
+      tokens: {
+        ...pair,
+        token_type: "Bearer" as const,
+        expires_in: Math.max(
+          0,
+          Math.floor((row.access_expires_at.getTime() - input.now.getTime()) / 1000),
+        ),
+        scope: row.scope,
+      },
+    };
+  });
+}
+
 /** The authorization code grant (RFC 6749 section 4.1.3, with PKCE and RFC 8707's resource). */
 export async function exchangeCode(
   db: Db,
+  kms: KmsPort,
   input: {
     code: string;
     codeVerifier: string;
@@ -361,14 +451,18 @@ export async function exchangeCode(
       return refuse("invalid_grant", "That code was issued to another client.");
     if (!redirectAllowed(live.client.redirect_uris, input.redirectUri))
       return refuse("invalid_grant", "The redirect URI is not the client's.");
-    return rotate(tx, grant, input.now, { kind: "code" });
+    return rotate(tx, kms, grant, input.now, { kind: "code" });
   });
   return answer ?? usedTwice();
 }
 
-/** The refresh token grant (RFC 6749 section 6): both tokens rotate; a replaced one used again ends the connection. */
+/**
+ * The refresh token grant (RFC 6749 section 6): both tokens rotate; a replaced one used again ends
+ * the connection, but within its grace from the same client, which is given the same pair again.
+ */
 export async function refreshTokens(
   db: Db,
+  kms: KmsPort,
   input: { refreshToken: string; clientId: string; resource: string | undefined; now: Date },
 ): Promise<TokenAnswer> {
   const hash = hashSecret(input.refreshToken);
@@ -380,10 +474,11 @@ export async function refreshTokens(
   if (!grant) {
     const retired = await retiredByHash(db, hash);
     if (!retired) return refuse("invalid_grant", "That refresh token is not valid.");
-    return usedTwice({
+    const family = {
       id: retired.oauth_grant_id,
       session: { organizationId: retired.organization_id, actorId: retired.created_by_actor_id },
-    });
+    };
+    return (await inGrace(db, kms, family, hash, input)) ?? usedTwice(family);
   }
   if (grant.refresh_hash !== hash)
     return refuse("invalid_grant", "That refresh token is not valid.");
@@ -395,9 +490,12 @@ export async function refreshTokens(
       return refuse("invalid_grant", "This connection is no longer allowed. Sign in again.");
     if (live.client.client_id !== input.clientId)
       return refuse("invalid_grant", "That refresh token was issued to another client.");
-    return rotate(tx, grant, input.now, { kind: "refresh", hash });
+    return rotate(tx, kms, grant, input.now, { kind: "refresh", hash });
   });
-  return answer ?? usedTwice(replayed(grant));
+  // A rotation lost to another use of the same token: the winner's pair, within its grace.
+  return (
+    answer ?? (await inGrace(db, kms, replayed(grant), hash, input)) ?? usedTwice(replayed(grant))
+  );
 }
 
 /** Who an access token acts as, through which client, with what scope; null when it no longer works. */

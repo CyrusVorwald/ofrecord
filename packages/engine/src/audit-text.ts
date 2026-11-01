@@ -262,6 +262,8 @@ const sentences: Record<string, Sentence> = {
   "oauth.connected": () => "Connected a client.",
   "oauth.refused": () => "A client's sign-in was refused.",
   "oauth.replayed": () => "A client's used code was presented again.",
+  "oauth.refresh_reused_in_grace": () =>
+    "A client's refresh was answered again with the same tokens, within 30 seconds.",
   "oauth.disconnected": () => "Disconnected a client.",
   "installation.installed": (_, n) => `Installed ${named(n, "an app")}.`,
   "installation.version_submitted": (_, n) =>

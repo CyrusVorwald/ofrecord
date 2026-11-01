@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { asOwner, createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
   describeClient,
   identifyClient,
@@ -220,6 +220,8 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     expect(second.tokens.refresh_token).not.toBe(first.tokens.refresh_token);
     expect(await h.service.oauth.resolve(first.tokens.access_token)).toBeNull();
     expect(await h.service.oauth.resolve(second.tokens.access_token)).not.toBeNull();
+    // Past the 30 seconds a lost answer is given again in.
+    h.clock.advance(31_000);
     expect(await refresh(first.tokens.refresh_token)).toMatchObject({
       ok: false,
       error: "invalid_grant",
@@ -255,18 +257,116 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     expect(await replays()).toBe(before + 1);
   });
 
-  it("refreshes once when one refresh token is raced twice, and ends the connection", async () => {
-    const first = await exchange(await code());
-    if (!first.ok) throw new Error(first.description);
-    const [a, b] = await Promise.all([
-      refresh(first.tokens.refresh_token),
-      refresh(first.tokens.refresh_token),
-    ]);
-    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
-    const won = a.ok ? a : b.ok ? b : null;
-    if (!won) throw new Error("neither refresh succeeded");
-    expect(await h.service.oauth.resolve(won.tokens.access_token)).toBeNull();
-    expect(await refresh(won.tokens.refresh_token)).toMatchObject({ ok: false });
+  /** The connection's row as the database holds it, read by its Member. */
+  const graceOf = async (accessToken: string) =>
+    (
+      await h.sql("approver", (tx) =>
+        rows<{ grace_hash: string | null; grace_answer: string | null; revoked_at: Date | null }>(
+          tx,
+          sql`SELECT grace_hash, grace_answer, revoked_at FROM oauth_grants
+               WHERE access_hash = ${createHash("sha256").update(accessToken).digest("hex")}`,
+        ),
+      )
+    )[0];
+
+  describe("a refresh token used again within 30 seconds by its own client (runtime R1-7)", () => {
+    it("gives two refreshes at once the same pair, and the connection lives", async () => {
+      const first = await exchange(await code());
+      if (!first.ok) throw new Error(first.description);
+      // The connection held while both refreshes reach its rotation, so they meet there.
+      const [a, b] = await h
+        .sql("approver", async (tx) => {
+          await tx.execute(
+            sql`SELECT 1 FROM oauth_grants WHERE refresh_hash = ${createHash("sha256").update(first.tokens.refresh_token).digest("hex")} FOR UPDATE`,
+          );
+          const both = Promise.all([
+            refresh(first.tokens.refresh_token),
+            refresh(first.tokens.refresh_token),
+          ]);
+          // Until both wait on the row, well inside the five seconds a session waits for a lock.
+          await expect
+            .poll(
+              async () =>
+                (
+                  await h.db.execute<{ n: number }>(
+                    sql`SELECT count(*)::int AS n FROM pg_stat_activity
+                       WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+                  )
+                ).rows[0]?.n,
+              { timeout: 4_000, interval: 20 },
+            )
+            .toBeGreaterThanOrEqual(2);
+          return { both };
+        })
+        .then(({ both }) => both);
+      if (!a.ok || !b.ok) throw new Error("a refresh was refused");
+      expect(b.tokens.access_token).toBe(a.tokens.access_token);
+      expect(b.tokens.refresh_token).toBe(a.tokens.refresh_token);
+      expect(await h.service.oauth.resolve(a.tokens.access_token)).not.toBeNull();
+      const kinds = await h.sql("admin", (tx) =>
+        rows<{ kind: string }>(
+          tx,
+          sql`SELECT kind FROM audit_events WHERE kind = 'oauth.refresh_reused_in_grace'`,
+        ),
+      );
+      expect(kinds.length).toBeGreaterThan(0);
+    });
+
+    it("answers a retry at 29 seconds with the same pair, and ends the connection at 31", async () => {
+      const first = await exchange(await code());
+      if (!first.ok) throw new Error(first.description);
+      const second = await refresh(first.tokens.refresh_token);
+      if (!second.ok) throw new Error(second.description);
+      h.clock.advance(29_000);
+      const retried = await refresh(first.tokens.refresh_token);
+      if (!retried.ok) throw new Error(retried.description);
+      expect(retried.tokens.refresh_token).toBe(second.tokens.refresh_token);
+      expect(retried.tokens.expires_in).toBe(3600 - 29);
+      // Another client presenting it is not the one whose answer was lost.
+      expect(
+        await h.service.oauth.refresh({
+          refreshToken: first.tokens.refresh_token,
+          clientId: "ofr_client_other",
+          resource: undefined,
+        }),
+      ).toMatchObject({ ok: false });
+      expect(await h.service.oauth.resolve(second.tokens.access_token)).toBeNull();
+
+      const again = await exchange(await code());
+      if (!again.ok) throw new Error(again.description);
+      const next = await refresh(again.tokens.refresh_token);
+      if (!next.ok) throw new Error(next.description);
+      h.clock.advance(31_000);
+      expect(await refresh(again.tokens.refresh_token)).toMatchObject({
+        ok: false,
+        error: "invalid_grant",
+      });
+      expect(await h.service.oauth.resolve(next.tokens.access_token)).toBeNull();
+      // The connection ended keeps no sealed token.
+      expect((await graceOf(next.tokens.access_token))?.grace_answer).toBeNull();
+    });
+
+    it("keeps no sealed answer once its 30 seconds pass and the purge runs", async () => {
+      const first = await exchange(await code());
+      if (!first.ok) throw new Error(first.description);
+      const second = await refresh(first.tokens.refresh_token);
+      if (!second.ok) throw new Error(second.description);
+      expect((await graceOf(second.tokens.access_token))?.grace_answer).not.toBeNull();
+      // The purge judges by the database's clock, so the owner moves the slot's end into the past.
+      await asOwner(
+        h,
+        ["oauth_grants"],
+        sql`UPDATE oauth_grants SET grace_until = now() - interval '1 second'
+             WHERE grace_hash = ${createHash("sha256").update(first.tokens.refresh_token).digest("hex")}`,
+      );
+      await h.worker.maintenance();
+      expect(await graceOf(second.tokens.access_token)).toMatchObject({
+        grace_hash: null,
+        grace_answer: null,
+        revoked_at: null,
+      });
+      expect(await h.service.oauth.resolve(second.tokens.access_token)).not.toBeNull();
+    });
   });
 
   it("ends the connection when any earlier refresh token of it comes back, not only the last one replaced", async () => {

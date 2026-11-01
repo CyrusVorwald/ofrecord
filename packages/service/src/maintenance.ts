@@ -30,7 +30,7 @@ const EXPIRED_GRACE_DAYS = 1;
 /**
  * The features' parts of each worker's maintenance run, in order, after the worker's own purges
  * (jobs/worker.ts): expired sessions, emailed links, App tokens a month past their expiry, webhook
- * deliveries last tried 30 days ago, expired uploads with the bytes of those never confirmed, import
+ * deliveries last tried 30 days ago, OAuth refresh graces past their 30 seconds, expired uploads with the bytes of those never confirmed, import
  * drafts untouched for 30 days and applied imports' file copies once their Undo is over, unsent
  * words untouched for 30 days; then, once those purges have committed, callbacks' waits past their
  * expiry, each Organization told of a changed profile ceiling (A), the hourly daily-summary run, the
@@ -46,6 +46,8 @@ export function maintenanceTasks(): readonly MaintenanceTask[] {
     { name: "appTokens", purge: purgeExpired("installation_tokens", APP_TOKEN_KEEP_DAYS) },
     /** Webhook deliveries settled and last tried by then, with their tries (wave 5). */
     { name: "deliveries", purge: purgeDeliveryLog },
+    /** A refresh's sealed pair, kept 30 seconds for its grace and then forgotten (runtime R1-7). */
+    { name: "oauthGrace", run: (deps, signal) => purgeOauthGrace(deps.db, signal) },
     {
       name: "uploads",
       // Already bounded by its own limit; its storage deletes roll its batch back when one fails.
@@ -162,3 +164,33 @@ const purgeExpired =
       "expires_at",
       limit,
     )})`;
+
+/**
+ * Clears the grace of each OAuth connection whose 30 seconds have passed, by the database clock.
+ * The worker finds the Organizations that hold one; each is cleared in a session of its own as its
+ * System Actor, since the row a clearing leaves is no longer one the worker may read.
+ */
+async function purgeOauthGrace(db: Db, signal?: AbortSignal): Promise<number> {
+  const over = sql`grace_until < now()`;
+  const due = await withSession(db, { worker: true }, (tx) =>
+    rows<{ id: string; system_actor_id: string }>(
+      tx,
+      sql`SELECT o.id, o.system_actor_id FROM organizations o
+           WHERE o.id IN (SELECT organization_id FROM oauth_grants WHERE ${over})
+           ORDER BY o.id`,
+    ),
+  );
+  let cleared = 0;
+  for (const o of due) {
+    if (signal?.aborted) break;
+    const session = { worker: true, organizationId: o.id, actorId: o.system_actor_id };
+    cleared += await withSession(db, session, async (tx) => {
+      const updated = await tx.execute(
+        sql`UPDATE oauth_grants SET grace_hash = NULL, grace_answer = NULL, grace_until = NULL
+             WHERE ${over} AND organization_id = ${o.id}`,
+      );
+      return updated.rowCount ?? 0;
+    });
+  }
+  return cleared;
+}

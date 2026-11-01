@@ -228,6 +228,11 @@ const WORKER_DELIVERY_OLD = `${WORKER} AND updated_at < now() - interval '30 day
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 /**
+ * A connection's last rotation, past its grace (runtime R1-7): the worker finds its Organization,
+ * whose own session then clears it (`maintenance.ts`).
+ */
+const WORKER_GRACE_OVER = `${WORKER} AND grace_until < now()`;
+/**
  * The session's Actor holds `permission` across its Organization, or is its System Actor
  * (`holds_organization_permission`, wave 5): the database's own check for what only an
  * administrator may read or change, beside the service's.
@@ -643,7 +648,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   oauth_grants: {
     select: read(
-      `${HOME} OR ${["code_hash", "access_hash", "refresh_hash"].map((c) => byHash(c, "oauthSecretHash")).join(" OR ")}`,
+      `${HOME} OR ${["code_hash", "access_hash", "refresh_hash"].map((c) => byHash(c, "oauthSecretHash")).join(" OR ")} OR (${WORKER_GRACE_OVER})`,
     ),
   },
   /** A replaced refresh token is found by its hash alone, so its return ends its connection. */
