@@ -34,6 +34,12 @@ export interface NormalizedRequirement extends Requirement {
   tables: RuleTable[];
   /** Attribute slugs its applicability reads, a table's inputs included. */
   reads: string[];
+  /**
+   * Takes a file of any type its Process definition asks for, required or not: a Condition's
+   * owner's, set where the Condition adds it, since it is asked for what the decider wrote
+   * (`takesAnyType`; clarity critique, requester).
+   */
+  takesAnyType?: true;
 }
 
 export interface Normalized {
