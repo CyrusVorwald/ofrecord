@@ -517,6 +517,14 @@ export const actorGrants = pgTable(
   },
   (t) => {
     const c = constraints("actor_grants", t);
-    return [...c.scoped(), c.actor(t.actorId), c.index(t.actorId)];
+    return [
+      ...c.scoped(),
+      c.actor(t.actorId),
+      // One grant in force per Actor, Project, and permission, as a Role grant (db A-3); its
+      // leading column serves the reads by Actor.
+      uniqueIndex("actor_grants_live_unique")
+        .on(t.actorId, t.projectId, t.permission)
+        .where(sql`${t.revokedAt} is null`),
+    ];
   },
 );
