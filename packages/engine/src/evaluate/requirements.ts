@@ -23,6 +23,7 @@ import {
   type ConditionLink,
   conditionHolds,
   conditionLink,
+  provideOf,
   withdrawConditions,
 } from "./conditions.ts";
 import { analyzeDecisions, type DecisionAnalysis, decidersOf } from "./decisions.ts";
@@ -144,7 +145,11 @@ function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {
       const condition = conditionLink(c, state);
       set.set(c.requirementId, {
         id: c.requirementId,
-        spec,
+        // A Condition's owner's takes a file of any type (`takesAnyType`), flagged where it is added.
+        spec:
+          condition && c.requirementId === provideOf(condition.id)
+            ? { ...spec, takesAnyType: true }
+            : spec,
         origin: c.byMigration ? "definition" : condition ? "condition" : "added",
         present: true,
         addedBy: c,

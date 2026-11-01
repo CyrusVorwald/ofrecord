@@ -323,13 +323,14 @@ export function requirementEvidence(
  */
 /**
  * Whether a Requirement takes a file of any type its Process definition asks for, naming none: one
- * that counts evidence, and a Condition's owner's ("legal-condition-1-provide"), which is asked for
- * what the decider wrote, so its page always takes the file that asks for, required or not
- * (clarity critique, requester: the condition's page had no upload).
+ * that counts evidence, and one flagged so, as a Condition's owner's is, which is asked for what the
+ * decider wrote, so its page always takes the file that asks for, required or not (clarity
+ * critique, requester: the condition's page had no upload).
  */
-export const takesAnyType = (r: Pick<NormalizedRequirement, "id" | "requires">): boolean =>
-  !r.requires?.documents?.length &&
-  (r.requires?.evidence !== undefined || /-condition-[1-9]\d*-provide$/.test(r.id));
+export const takesAnyType = (
+  r: Pick<NormalizedRequirement, "requires" | "takesAnyType">,
+): boolean =>
+  !r.requires?.documents?.length && (r.requires?.evidence !== undefined || r.takesAnyType === true);
 
 function untypedTypes(requirement: NormalizedRequirement, state: CaseState): string[] {
   if (!takesAnyType(requirement)) return [];

@@ -32,7 +32,7 @@ import {
 } from "./fixtures/state.ts";
 import { definitionNames, expectWritten, name, sampleNames } from "./fixtures/writing.ts";
 import { type HistorySentenceEntry, historySentence } from "./history-sentence.ts";
-import { conditionRequirementsOf } from "./index.ts";
+import { conditionRequirementsOf, requirementSpecOf } from "./index.ts";
 import type { Actor, CaseState } from "./state.ts";
 import { verify, verifyRequirement } from "./verify.ts";
 
@@ -132,6 +132,14 @@ describe("conditions", () => {
     expect(read.actions).toContainEqual(
       expect.objectContaining({ command: "decide", requirementId: provide }),
     );
+  });
+
+  it("flags the owner's Requirement as taking any type where the Condition adds it, never by its id (clarity review)", () => {
+    const { set } = conditioned();
+    const spec = requirementSpecOf(set.state);
+    expect(spec(provide)?.takesAnyType).toBe(true);
+    // Its verifier's takes no file.
+    expect(spec(provide.replace(/-provide$/, "-verify"))?.takesAnyType).toBeUndefined();
   });
 
   it("names a condition by its words in what blocks the case, without the stop they end on (clarity critique)", () => {
