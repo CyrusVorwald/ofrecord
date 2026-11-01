@@ -258,49 +258,33 @@ async function keptIntake(page: Page, requester: SignedIn, run: string, slug: st
   await startButton.hover();
   await expect(startButton).toHaveAccessibleDescription(/Waiting on .+ for Budget review\./);
 
-  // A reload opens the form with what was typed, kept on the server a second after typing.
-  await expect
-    .poll(
-      async () =>
-        (
-          await api(requester.ctx).get<{ items: { body: string }[] }>(
-            `/api/v1/unsent-texts?process_id=${processId}`,
-          )
-        ).items[0]?.body ?? "",
-    )
-    .toContain(`Chairs ${run}`);
-  const keptAt =
+  /** The draft the server keeps for this form, as the next reload reads it. */
+  const keptDraft = async () =>
     (
-      await api(requester.ctx).get<{ items: { updated_at: string }[] }>(
+      await api(requester.ctx).get<{ items: { body: string; updated_at: string }[] }>(
         `/api/v1/unsent-texts?process_id=${processId}`,
       )
-    ).items[0]?.updated_at ?? "";
-  await page.reload();
-  await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveValue(`Northwind ${run}`);
-  await expect(page.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
-    `Chairs ${run}`,
-  );
-  // The file is kept with the draft, its chip shown again.
-  await expect(chip).toBeVisible();
+    ).items[0];
+  /** Reloads, and the form opens with what was typed and the file. */
+  const reloadsKept = async () => {
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveValue(`Northwind ${run}`);
+    await expect(page.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
+      `Chairs ${run}`,
+    );
+    await expect(chip).toBeVisible();
+  };
+  // A reload opens the form with what was typed, kept on the server a second after typing, and
+  // the file kept with the draft, its chip shown again.
+  await expect.poll(async () => (await keptDraft())?.body ?? "").toContain(`Chairs ${run}`);
+  const keptAt = (await keptDraft())?.updated_at ?? "";
+  await reloadsKept();
   // Bringing the file back keeps the draft again, with what was typed, so a second reload, after
   // the person changes nothing but a file, still has it (clarity critique, requester).
   await expect
-    .poll(
-      async () =>
-        (
-          await api(requester.ctx).get<{ items: { body: string; updated_at: string }[] }>(
-            `/api/v1/unsent-texts?process_id=${processId}`,
-          )
-        ).items[0]?.updated_at ?? "",
-      { timeout: 10_000 },
-    )
+    .poll(async () => (await keptDraft())?.updated_at ?? "", { timeout: 10_000 })
     .not.toBe(keptAt);
-  await page.reload();
-  await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveValue(`Northwind ${run}`);
-  await expect(page.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
-    `Chairs ${run}`,
-  );
-  await expect(chip).toBeVisible();
+  await reloadsKept();
 
   await page.getByRole("button", { name: "Submit request" }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases/[0-9a-f-]{36}(\\?.*)?$`), {

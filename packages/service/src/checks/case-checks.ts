@@ -165,7 +165,7 @@ export const checkAdvice = (items: { checks: unknown[] }[], checks: CaseChecks) 
     : null;
 
 /** The Check results shown on a Case's evidence: each current item's, never a superseded one's. */
-export const onCurrentEvidence = (
+const onCurrentEvidence = (
   evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
 ) => evidence.filter((item) => item.superseded_by_evidence_id === null).flatMap((i) => i.checks);
 

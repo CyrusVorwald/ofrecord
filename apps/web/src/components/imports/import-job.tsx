@@ -6,7 +6,7 @@ import { useForm } from "@tanstack/react-form";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -625,20 +625,55 @@ function OutcomeCell({
 }
 
 /**
- * Every skipped row with every reason, as one list; its heading under the plan's, or of the page's
- * own rank once applied, where nothing else heads it.
+ * Rows with what is said of each, as one list under a heading: the skipped with every reason, or
+ * those imported with a value left empty; its heading under the plan's, or of the page's own rank
+ * once applied, where nothing else heads it.
  */
-function Skipped({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
+function RowNotes({
+  title,
+  rows,
+  noteOf,
+  level,
+  children,
+}: {
+  title: string;
+  rows: ImportJob["rows"];
+  noteOf: (row: ImportJob["rows"][number]) => string;
+  level: 2 | 3;
+  children?: ReactNode;
+}) {
   const id = useId();
-  const rows = job.rows.filter((r) => r.outcome === "skip");
-  const total = job.counts.skip;
   if (rows.length === 0) return null;
   const Heading = level === 2 ? "h2" : "h3";
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
       <Heading id={id} className="text-sm font-medium">
-        {total === 1 ? "1 row is skipped" : `${total.toLocaleString("en-GB")} rows are skipped`}
+        {title}
       </Heading>
+      {children}
+      <ul className="flex flex-col gap-1 text-sm">
+        {rows.map((r) => (
+          <li key={r.row} className="flex gap-3">
+            <span className="w-14 shrink-0 text-muted-foreground tabular-nums">Row {r.row}</span>
+            <span className="text-pretty">{noteOf(r)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Every skipped row with every reason. */
+function Skipped({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
+  const rows = job.rows.filter((r) => r.outcome === "skip");
+  const total = job.counts.skip;
+  return (
+    <RowNotes
+      title={total === 1 ? "1 row is skipped" : `${total.toLocaleString("en-GB")} rows are skipped`}
+      rows={rows}
+      noteOf={(r) => r.problems.map((p) => p.message).join(" ")}
+      level={level}
+    >
       {/* Every skipped row is not drawn: the answer lists the first 200 (review N6). */}
       {rows.length < total && (
         <p className="text-sm text-muted-foreground">
@@ -646,15 +681,7 @@ function Skipped({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
           the next.
         </p>
       )}
-      <ul className="flex flex-col gap-1 text-sm">
-        {rows.map((r) => (
-          <li key={r.row} className="flex gap-3">
-            <span className="w-14 shrink-0 text-muted-foreground tabular-nums">Row {r.row}</span>
-            <span className="text-pretty">{r.problems.map((p) => p.message).join(" ")}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    </RowNotes>
   );
 }
 
@@ -663,26 +690,18 @@ function Skipped({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
  * not have keeps its row, and says so here, never dropping the row unsaid (clarity critique, lists).
  */
 function LeftEmpty({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
-  const id = useId();
   const rows = job.rows.filter((r) => r.outcome !== "skip" && r.left_empty.length > 0);
-  if (rows.length === 0) return null;
-  const Heading = level === 2 ? "h2" : "h3";
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <Heading id={id} className="text-sm font-medium">
-        {rows.length === 1
+    <RowNotes
+      title={
+        rows.length === 1
           ? "1 row has a value left empty"
-          : `${rows.length.toLocaleString("en-GB")} rows have a value left empty`}
-      </Heading>
-      <ul className="flex flex-col gap-1 text-sm">
-        {rows.map((r) => (
-          <li key={r.row} className="flex gap-3">
-            <span className="w-14 shrink-0 text-muted-foreground tabular-nums">Row {r.row}</span>
-            <span className="text-pretty">{r.left_empty.map((p) => p.message).join(" ")}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+          : `${rows.length.toLocaleString("en-GB")} rows have a value left empty`
+      }
+      rows={rows}
+      noteOf={(r) => r.left_empty.map((p) => p.message).join(" ")}
+      level={level}
+    />
   );
 }
 
