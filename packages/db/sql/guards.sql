@@ -1,5 +1,5 @@
--- Guards: the generic owner-scope, frozen-columns and updated_at trigger functions the renderer
--- calls (policies.ts, renderTriggers), then each table's own rule triggers (src/triggers.ts declares
+-- Guards: the generic owner-scope, frozen-columns, set-once and updated_at trigger functions the
+-- renderer calls (policies.ts, renderTriggers), then each table's own rule triggers (src/triggers.ts declares
 -- where each fires). Declared source of the baseline's security file; the catalog test holds the
 -- migrations to it.
 
@@ -56,6 +56,27 @@ BEGIN
     END IF;
     RAISE EXCEPTION 'Only % can change on a row of %.', array_to_string(TG_ARGV, ', '), TG_TABLE_NAME USING ERRCODE = 'check_violation';
   END IF;
+  RETURN NEW;
+END
+$function$;
+
+-- A column grants.ts names `setOnce` is set once and kept: once it holds a value, no role, the owner
+-- included, changes or clears it. A revocation, an end, or a link stays as it was first written.
+CREATE OR REPLACE FUNCTION public.guard_set_once()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+  before jsonb := to_jsonb(OLD);
+  after jsonb := to_jsonb(NEW);
+  col text;
+BEGIN
+  FOREACH col IN ARRAY TG_ARGV LOOP
+    IF jsonb_typeof(before -> col) <> 'null' AND (after -> col) IS DISTINCT FROM (before -> col) THEN
+      RAISE EXCEPTION '% is set once on a row of %.', col, TG_TABLE_NAME USING ERRCODE = 'check_violation';
+    END IF;
+  END LOOP;
   RETURN NEW;
 END
 $function$;
@@ -138,7 +159,8 @@ CREATE OR REPLACE FUNCTION public.actor_grants_guard_update()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL THEN
+  -- Revoking is its one change; guard_set_once keeps it revoked.
+  IF NEW.revoked_at IS NULL THEN
     RAISE EXCEPTION 'A grant is revoked once.' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
@@ -295,7 +317,8 @@ CREATE OR REPLACE FUNCTION public.delegations_guard_update()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL OR NEW.revoked_at < OLD.created_at THEN
+  -- Revoking is its one change; guard_set_once keeps it revoked, and a CHECK keeps it after the start.
+  IF NEW.revoked_at IS NULL THEN
     RAISE EXCEPTION 'A delegation is revoked once.' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
@@ -581,22 +604,13 @@ BEGIN
 END
 $function$;
 
--- A link opened stays opened, as a used one stays used.
+-- A link is used only while live; guard_set_once keeps it opened, used and revoked once each.
 CREATE OR REPLACE FUNCTION public.magic_links_guard_update()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF OLD.used_at IS NOT NULL AND NEW.used_at IS DISTINCT FROM OLD.used_at THEN
-    RAISE EXCEPTION 'A used link stays used.' USING ERRCODE = 'check_violation';
-  END IF;
-  IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
-    RAISE EXCEPTION 'A revoked link stays revoked.' USING ERRCODE = 'check_violation';
-  END IF;
-  IF OLD.opened_at IS NOT NULL AND NEW.opened_at IS DISTINCT FROM OLD.opened_at THEN
-    RAISE EXCEPTION 'An opened link stays opened.' USING ERRCODE = 'check_violation';
-  END IF;
   IF OLD.used_at IS NULL AND NEW.used_at IS NOT NULL AND (OLD.revoked_at IS NOT NULL OR NEW.used_at > OLD.expires_at) THEN
     RAISE EXCEPTION 'A revoked or expired link cannot be used.' USING ERRCODE = 'check_violation';
   END IF;
@@ -699,14 +713,15 @@ CREATE OR REPLACE FUNCTION public.role_grants_guard_update()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL THEN
+  -- Revoking is its one change; guard_set_once keeps it revoked.
+  IF NEW.revoked_at IS NULL THEN
     RAISE EXCEPTION 'A grant is revoked once.' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END
 $function$;
 
--- 2. A session is touched forward and revoked once; nothing brings a revoked session back.
+-- 2. A session is touched forward; guard_set_once keeps a revoked session revoked.
 CREATE OR REPLACE FUNCTION public.sessions_guard_update()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -715,9 +730,6 @@ AS $function$
 BEGIN
   IF NEW.last_seen_at < OLD.last_seen_at THEN
     RAISE EXCEPTION 'A session is not seen earlier than before.' USING ERRCODE = 'check_violation';
-  END IF;
-  IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
-    RAISE EXCEPTION 'A revoked session stays revoked.' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END

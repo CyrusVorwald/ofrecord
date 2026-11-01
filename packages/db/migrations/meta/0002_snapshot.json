@@ -5417,6 +5417,10 @@
           "name": "delegations_actors_check",
           "value": "\"delegations\".\"from_actor_id\" <> \"delegations\".\"to_actor_id\""
         },
+        "delegations_revoked_check": {
+          "name": "delegations_revoked_check",
+          "value": "\"delegations\".\"revoked_at\" >= \"delegations\".\"created_at\""
+        },
         "delegations_time_zone_check": {
           "name": "delegations_time_zone_check",
           "value": "length(\"delegations\".\"time_zone\") between 1 and 64"

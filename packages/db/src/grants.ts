@@ -21,6 +21,12 @@ export interface TableGrant {
    * role, the owner included. Lists the columns the owner writes besides `update`.
    */
   freeze?: readonly string[];
+  /**
+   * Present: a `guard_set_once` trigger refuses a change to any of these columns once it holds a
+   * value, whatever the role, the owner included: a revocation, an end, or a link set once and kept.
+   * A column still null may be set; one set is never changed or cleared.
+   */
+  setOnce?: readonly string[];
 }
 
 export const tableGrants = {
@@ -96,9 +102,21 @@ export const tableGrants = {
   /** Added, verified, and removed by whoever manages the Organization (owner, 22 October). */
   join_domains: { policy: "home", update: ["verified_by", "verified_at"], delete: true },
   /** `revoked_at` once, from null, by trigger: a grant is revoked and never restored. */
-  role_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
+  role_grants: {
+    policy: "home",
+    update: ["revoked_at"],
+    delete: false,
+    freeze: [],
+    setOnce: ["revoked_at"],
+  },
   /** The Check Actor's grant in a Project (A); `revoked_at` once, from null, as a Role grant. */
-  actor_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
+  actor_grants: {
+    policy: "home",
+    update: ["revoked_at"],
+    delete: false,
+    freeze: [],
+    setOnce: ["revoked_at"],
+  },
   /** A naming choice is closed when the next is made, and otherwise kept (wave 7). */
   object_namings: { policy: "nullable_project", update: ["active_until"], delete: false },
   /** An archive's period is closed by its restore, once, and otherwise kept (final review M1). */
@@ -285,7 +303,13 @@ export const tableGrants = {
   /** A package's archive timestamps, appended by its renewal job; never changed (wave 5 fix phase). */
   audit_package_renewals: { policy: "project", update: [], delete: false },
   /** `revoked_at` once, from null, by trigger: a delegation is revoked and never restored (2). */
-  delegations: { policy: "project", update: ["revoked_at"], delete: false, freeze: [] },
+  delegations: {
+    policy: "project",
+    update: ["revoked_at"],
+    delete: false,
+    freeze: [],
+    setOnce: ["revoked_at"],
+  },
   /** A Project's single audit watch (2): its Process and `starts_cases` change; deleting it turns it off. */
   project_audit_watches: {
     policy: "project",
@@ -344,6 +368,7 @@ export const tableGrants = {
     update: ["used_at", "revoked_at", "opened_at"],
     delete: true,
     freeze: [],
+    setOnce: ["used_at", "revoked_at", "opened_at"],
   },
   notifications: {
     policy: "nullable_project",
@@ -358,7 +383,13 @@ export const tableGrants = {
     delete: false,
     freeze: [],
   },
-  sessions: { policy: "home", update: ["last_seen_at", "revoked_at"], delete: true, freeze: [] },
+  sessions: {
+    policy: "home",
+    update: ["last_seen_at", "revoked_at"],
+    delete: true,
+    freeze: [],
+    setOnce: ["revoked_at"],
+  },
   audit_events: { policy: "organization", update: [], delete: false },
   events: { policy: "nullable_project", update: [], delete: false },
   jobs: {
@@ -383,6 +414,7 @@ export const tableGrants = {
       "revoked_at",
     ],
     delete: false,
+    setOnce: ["revoked_at"],
   },
   /**
    * A workspace the app was added to (ADR 0014): its name and scopes as a later add says them, its
@@ -392,6 +424,7 @@ export const tableGrants = {
     policy: "home",
     update: ["name", "scopes", "token_sealed", "state_nonce", "revoked_at", "revoked_by_actor_id"],
     delete: false,
+    setOnce: ["revoked_at", "revoked_by_actor_id"],
   },
   /** A card's copy: written by the System Actor as a press, a decision, and each rewrite move it. */
   chat_cards: {
@@ -416,6 +449,7 @@ export const tableGrants = {
     policy: "home",
     update: ["revoked_at", "revoked_by_actor_id"],
     delete: false,
+    setOnce: ["revoked_at", "revoked_by_actor_id"],
   },
   /** A connection's code is used once and its tokens rotate; revoked once and never restored. */
   oauth_grants: {
@@ -429,6 +463,7 @@ export const tableGrants = {
       "revoked_at",
     ],
     delete: false,
+    setOnce: ["code_used_at", "revoked_at"],
   },
   /** The refresh tokens a connection replaced, kept so any one coming back ends it; append-only. */
   oauth_retired_tokens: { policy: "home", update: [], delete: false },
@@ -455,10 +490,16 @@ export const tableGrants = {
       "secret_hash",
     ],
     delete: false,
+    setOnce: ["uninstalled_at", "uninstalled_by_actor_id"],
   },
   /** An Installation's access token, revoked once when the Installation ends. */
   /** An expired token is purged by the worker a month on (static review B17). */
-  installation_tokens: { policy: "home", update: ["revoked_at", "last_used_at"], delete: true },
+  installation_tokens: {
+    policy: "home",
+    update: ["revoked_at", "last_used_at"],
+    delete: true,
+    setOnce: ["revoked_at"],
+  },
   /** A signing secret, given an expiry once when a newer one replaces it. */
   signing_secrets: { policy: "home", update: ["expires_at"], delete: false },
   /** A webhook's address, events, and standing change, and its cursor moves; deleting keeps the row. */
@@ -476,6 +517,7 @@ export const tableGrants = {
       "deleted_by_actor_id",
     ],
     delete: false,
+    setOnce: ["deleted_at", "deleted_by_actor_id"],
   },
   /** A Case's callback (ADR 0014, section 3): its cursor moves, and it ends once. */
   case_callbacks: {
@@ -676,6 +718,7 @@ export const tableGrants = {
     policy: "home",
     update: ["account", "token_sealed", "scopes", "revoked_at"],
     delete: false,
+    setOnce: ["revoked_at"],
   },
   /** A Graph subscription: its renewals and its end. */
   platform_subscriptions: {

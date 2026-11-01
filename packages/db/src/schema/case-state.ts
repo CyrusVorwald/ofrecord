@@ -541,6 +541,7 @@ export const delegations = pgTable(
         sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} <= ${t.startsAt} + interval '5 years'`,
       ),
       c.check("actors", sql`${t.fromActorId} <> ${t.toActorId}`),
+      c.check("revoked", sql`${t.revokedAt} >= ${t.createdAt}`),
       c.index(t.projectId),
       c.index(t.toActorId, t.projectId),
       c.index(t.groupId),

@@ -245,10 +245,14 @@ export async function finishConnect(
   return { provider: state.provider, ...(state.detail ? { detail: state.detail } : {}) };
 }
 
-/** Ends a grant: its token cleared, its row kept. */
+/**
+ * Ends a grant: its token cleared, its row kept. A grant another request already ended keeps its
+ * end, which the database never moves (`guard_set_once`).
+ */
 export async function endConnection(tx: Tx, id: string, now: Date): Promise<void> {
   await tx.execute(
-    sql`UPDATE account_connections SET revoked_at = ${now}, token_sealed = NULL WHERE id = ${id}`,
+    sql`UPDATE account_connections SET revoked_at = ${now}, token_sealed = NULL
+         WHERE id = ${id} AND revoked_at IS NULL`,
   );
 }
 

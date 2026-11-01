@@ -537,6 +537,7 @@ CREATE TABLE "delegations" (
 	CONSTRAINT "delegations_requirement_kinds_check" CHECK (cardinality("delegations"."requirement_kinds") > 0 and "delegations"."requirement_kinds" <@ array['review', 'approval', 'submission']::text[]),
 	CONSTRAINT "delegations_period_check" CHECK ("delegations"."ends_at" > "delegations"."starts_at" and "delegations"."ends_at" <= "delegations"."starts_at" + interval '5 years'),
 	CONSTRAINT "delegations_actors_check" CHECK ("delegations"."from_actor_id" <> "delegations"."to_actor_id"),
+	CONSTRAINT "delegations_revoked_check" CHECK ("delegations"."revoked_at" >= "delegations"."created_at"),
 	CONSTRAINT "delegations_time_zone_check" CHECK (length("delegations"."time_zone") between 1 and 64)
 );
 --> statement-breakpoint

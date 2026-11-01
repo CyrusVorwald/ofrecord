@@ -543,6 +543,56 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     ).toBe(DENIED);
   });
 
+  /** A fixture row of A's in `table`. */
+  const seeded = (table: TableName) => {
+    const row = fx.rows.find((r) => r.table === table && r.organizationId === fx.A.id);
+    if (!row) throw new Error(`no fixture row for ${table}`);
+    return row.id;
+  };
+
+  it("never restores a revoked credential (db C-5)", async () => {
+    const grant = admin().updater("oauth_grants", seeded("oauth_grants"));
+    expect(await grant("code_used_at = now()")).toBe(REFUSED);
+    expect(await grant("revoked_at = now()")).toBeNull();
+    expect(await grant("revoked_at = NULL")).toBe(REFUSED);
+    expect(await grant("revoked_at = now()")).toBe(REFUSED);
+    const token = admin().updater("installation_tokens", seeded("installation_tokens"));
+    expect(await token("revoked_at = now()")).toBeNull();
+    expect(await token("revoked_at = NULL")).toBe(REFUSED);
+  });
+
+  // As the owner, so the guard alone refuses, as `guard_frozen_columns` does above.
+  it.each(tableNames.filter((t) => "setOnce" in tableGrants[t]))(
+    "never changes %s's set-once columns once set, whatever the role",
+    async (table) => {
+      const columns: readonly string[] = (tableGrants[table] as { setOnce: readonly string[] })
+        .setOnce;
+      // An Actor's column is set to the row's author, any other to an instant.
+      const value = (c: string) => (c.endsWith("_actor_id") ? "created_by_actor_id" : "now()");
+      const id = seeded(table);
+      const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
+      const changed = actingAs(client, fx.A.admin, owner).tx(
+        async (c) => {
+          await c.query(`ALTER TABLE "${table}" NO FORCE ROW LEVEL SECURITY`);
+          // The table's own guards stay out of the way, so the refusal is the set-once guard's.
+          await c.query(`ALTER TABLE "${table}" DISABLE TRIGGER USER`);
+          await c.query(`ALTER TABLE "${table}" ENABLE TRIGGER ${table}_set_once`);
+          const set = columns.map((col) => `${col} = COALESCE(${col}, ${value(col)})`).join(", ");
+          await c.query(`UPDATE "${table}" SET ${set} WHERE id = $1`, [id]);
+          await c.query(
+            `UPDATE "${table}" SET ${columns.map((col) => `${col} = NULL`).join(", ")} WHERE id = $1`,
+            [id],
+          );
+        },
+        { commit: false },
+      );
+      await expect(changed).rejects.toMatchObject({
+        code: REFUSED,
+        message: expect.stringMatching(new RegExp(`is set once on a row of ${table}\\b`)),
+      });
+    },
+  );
+
   it("moves a read marker forward only", async () => {
     const marker = fx.rows.find(
       (r) => r.table === "case_reads" && r.values.actor_id === fx.A.adminActorId,

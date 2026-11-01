@@ -197,8 +197,8 @@ AS $function$ BEGIN RETURN member_holds_organization_permission(permission) OR (
   ); END $function$;
 GRANT EXECUTE ON FUNCTION holds_organization_permission(text) TO ofrecord_app;
 
--- Guards: the generic owner-scope, frozen-columns and updated_at trigger functions the renderer
--- calls (policies.ts, renderTriggers), then each table's own rule triggers (src/triggers.ts declares
+-- Guards: the generic owner-scope, frozen-columns, set-once and updated_at trigger functions the
+-- renderer calls (policies.ts, renderTriggers), then each table's own rule triggers (src/triggers.ts declares
 -- where each fires). Declared source of the baseline's security file; the catalog test holds the
 -- migrations to it.
 
@@ -255,6 +255,27 @@ BEGIN
     END IF;
     RAISE EXCEPTION 'Only % can change on a row of %.', array_to_string(TG_ARGV, ', '), TG_TABLE_NAME USING ERRCODE = 'check_violation';
   END IF;
+  RETURN NEW;
+END
+$function$;
+
+-- A column grants.ts names `setOnce` is set once and kept: once it holds a value, no role, the owner
+-- included, changes or clears it. A revocation, an end, or a link stays as it was first written.
+CREATE OR REPLACE FUNCTION public.guard_set_once()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+  before jsonb := to_jsonb(OLD);
+  after jsonb := to_jsonb(NEW);
+  col text;
+BEGIN
+  FOREACH col IN ARRAY TG_ARGV LOOP
+    IF jsonb_typeof(before -> col) <> 'null' AND (after -> col) IS DISTINCT FROM (before -> col) THEN
+      RAISE EXCEPTION '% is set once on a row of %.', col, TG_TABLE_NAME USING ERRCODE = 'check_violation';
+    END IF;
+  END LOOP;
   RETURN NEW;
 END
 $function$;
@@ -337,7 +358,8 @@ CREATE OR REPLACE FUNCTION public.actor_grants_guard_update()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL THEN
+  -- Revoking is its one change; guard_set_once keeps it revoked.
+  IF NEW.revoked_at IS NULL THEN
     RAISE EXCEPTION 'A grant is revoked once.' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
@@ -494,7 +516,8 @@ CREATE OR REPLACE FUNCTION public.delegations_guard_update()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL OR NEW.revoked_at < OLD.created_at THEN
+  -- Revoking is its one change; guard_set_once keeps it revoked, and a CHECK keeps it after the start.
+  IF NEW.revoked_at IS NULL THEN
     RAISE EXCEPTION 'A delegation is revoked once.' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
@@ -780,22 +803,13 @@ BEGIN
 END
 $function$;
 
--- A link opened stays opened, as a used one stays used.
+-- A link is used only while live; guard_set_once keeps it opened, used and revoked once each.
 CREATE OR REPLACE FUNCTION public.magic_links_guard_update()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF OLD.used_at IS NOT NULL AND NEW.used_at IS DISTINCT FROM OLD.used_at THEN
-    RAISE EXCEPTION 'A used link stays used.' USING ERRCODE = 'check_violation';
-  END IF;
-  IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
-    RAISE EXCEPTION 'A revoked link stays revoked.' USING ERRCODE = 'check_violation';
-  END IF;
-  IF OLD.opened_at IS NOT NULL AND NEW.opened_at IS DISTINCT FROM OLD.opened_at THEN
-    RAISE EXCEPTION 'An opened link stays opened.' USING ERRCODE = 'check_violation';
-  END IF;
   IF OLD.used_at IS NULL AND NEW.used_at IS NOT NULL AND (OLD.revoked_at IS NOT NULL OR NEW.used_at > OLD.expires_at) THEN
     RAISE EXCEPTION 'A revoked or expired link cannot be used.' USING ERRCODE = 'check_violation';
   END IF;
@@ -898,14 +912,15 @@ CREATE OR REPLACE FUNCTION public.role_grants_guard_update()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
-  IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL THEN
+  -- Revoking is its one change; guard_set_once keeps it revoked.
+  IF NEW.revoked_at IS NULL THEN
     RAISE EXCEPTION 'A grant is revoked once.' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END
 $function$;
 
--- 2. A session is touched forward and revoked once; nothing brings a revoked session back.
+-- 2. A session is touched forward; guard_set_once keeps a revoked session revoked.
 CREATE OR REPLACE FUNCTION public.sessions_guard_update()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -914,9 +929,6 @@ AS $function$
 BEGIN
   IF NEW.last_seen_at < OLD.last_seen_at THEN
     RAISE EXCEPTION 'A session is not seen earlier than before.' USING ERRCODE = 'check_violation';
-  END IF;
-  IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
-    RAISE EXCEPTION 'A revoked session stays revoked.' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END
@@ -2028,6 +2040,7 @@ GRANT SELECT, INSERT ON "role_grants" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (revoked_at) ON "role_grants" TO ofrecord_app;--> statement-breakpoint
 GRANT SELECT ON "role_grants" TO ofrecord_records;--> statement-breakpoint
 CREATE TRIGGER role_grants_frozen_columns BEFORE UPDATE ON "role_grants" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('revoked_at');--> statement-breakpoint
+CREATE TRIGGER role_grants_set_once BEFORE UPDATE ON "role_grants" FOR EACH ROW EXECUTE FUNCTION guard_set_once('revoked_at');--> statement-breakpoint
 CREATE TRIGGER role_grants_set_updated_at BEFORE UPDATE ON "role_grants" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "actor_grants" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "actor_grants" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2039,6 +2052,7 @@ GRANT SELECT, INSERT ON "actor_grants" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (revoked_at) ON "actor_grants" TO ofrecord_app;--> statement-breakpoint
 GRANT SELECT ON "actor_grants" TO ofrecord_records;--> statement-breakpoint
 CREATE TRIGGER actor_grants_frozen_columns BEFORE UPDATE ON "actor_grants" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('revoked_at');--> statement-breakpoint
+CREATE TRIGGER actor_grants_set_once BEFORE UPDATE ON "actor_grants" FOR EACH ROW EXECUTE FUNCTION guard_set_once('revoked_at');--> statement-breakpoint
 ALTER TABLE "object_namings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "object_namings" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "object_namings_select" ON "object_namings" FOR SELECT USING ((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
@@ -2346,6 +2360,7 @@ REVOKE UPDATE ON "delegations" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "delegations" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (revoked_at) ON "delegations" TO ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER delegations_frozen_columns BEFORE UPDATE ON "delegations" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('revoked_at');--> statement-breakpoint
+CREATE TRIGGER delegations_set_once BEFORE UPDATE ON "delegations" FOR EACH ROW EXECUTE FUNCTION guard_set_once('revoked_at');--> statement-breakpoint
 ALTER TABLE "project_audit_watches" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "project_audit_watches" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "project_audit_watches_select" ON "project_audit_watches" FOR SELECT USING (project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
@@ -2497,6 +2512,7 @@ GRANT SELECT, INSERT, DELETE ON "magic_links" TO ofrecord_app;--> statement-brea
 GRANT UPDATE (used_at, revoked_at, opened_at) ON "magic_links" TO ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER magic_links_owner_scope BEFORE INSERT OR UPDATE ON "magic_links" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('assignment_id', 'assignments', 'assignment');--> statement-breakpoint
 CREATE TRIGGER magic_links_frozen_columns BEFORE UPDATE ON "magic_links" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('used_at', 'revoked_at', 'opened_at');--> statement-breakpoint
+CREATE TRIGGER magic_links_set_once BEFORE UPDATE ON "magic_links" FOR EACH ROW EXECUTE FUNCTION guard_set_once('used_at', 'revoked_at', 'opened_at');--> statement-breakpoint
 CREATE TRIGGER magic_links_set_updated_at BEFORE UPDATE ON "magic_links" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "notifications" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "notifications" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2519,6 +2535,7 @@ REVOKE UPDATE ON "sessions" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT, DELETE ON "sessions" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (last_seen_at, revoked_at) ON "sessions" TO ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER sessions_frozen_columns BEFORE UPDATE ON "sessions" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('last_seen_at', 'revoked_at');--> statement-breakpoint
+CREATE TRIGGER sessions_set_once BEFORE UPDATE ON "sessions" FOR EACH ROW EXECUTE FUNCTION guard_set_once('revoked_at');--> statement-breakpoint
 CREATE TRIGGER sessions_set_updated_at BEFORE UPDATE ON "sessions" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "audit_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "audit_events" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2554,6 +2571,7 @@ REVOKE UPDATE ON "chat_identities" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "chat_identities" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (app_user_id, display_name, basis, service_url, conversation_id, revoked_at) ON "chat_identities" TO ofrecord_app;--> statement-breakpoint
 GRANT SELECT ON "chat_identities" TO ofrecord_records;--> statement-breakpoint
+CREATE TRIGGER chat_identities_set_once BEFORE UPDATE ON "chat_identities" FOR EACH ROW EXECUTE FUNCTION guard_set_once('revoked_at');--> statement-breakpoint
 CREATE TRIGGER chat_identities_set_updated_at BEFORE UPDATE ON "chat_identities" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "chat_workspaces" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "chat_workspaces" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2565,6 +2583,7 @@ REVOKE UPDATE ON "chat_workspaces" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "chat_workspaces" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (name, scopes, token_sealed, state_nonce, revoked_at, revoked_by_actor_id) ON "chat_workspaces" TO ofrecord_app;--> statement-breakpoint
 GRANT SELECT (organization_id, platform, tenant_id, revoked_at) ON "chat_workspaces" TO ofrecord_records;--> statement-breakpoint
+CREATE TRIGGER chat_workspaces_set_once BEFORE UPDATE ON "chat_workspaces" FOR EACH ROW EXECUTE FUNCTION guard_set_once('revoked_at', 'revoked_by_actor_id');--> statement-breakpoint
 CREATE TRIGGER chat_workspaces_set_updated_at BEFORE UPDATE ON "chat_workspaces" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "chat_cards" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "chat_cards" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2591,6 +2610,7 @@ CREATE POLICY "oauth_clients_update" ON "oauth_clients" FOR UPDATE USING (organi
 REVOKE UPDATE ON "oauth_clients" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "oauth_clients" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (revoked_at, revoked_by_actor_id) ON "oauth_clients" TO ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER oauth_clients_set_once BEFORE UPDATE ON "oauth_clients" FOR EACH ROW EXECUTE FUNCTION guard_set_once('revoked_at', 'revoked_by_actor_id');--> statement-breakpoint
 CREATE TRIGGER oauth_clients_set_updated_at BEFORE UPDATE ON "oauth_clients" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "oauth_grants" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "oauth_grants" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2600,6 +2620,7 @@ CREATE POLICY "oauth_grants_update" ON "oauth_grants" FOR UPDATE USING (organiza
 REVOKE UPDATE ON "oauth_grants" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "oauth_grants" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (code_used_at, access_hash, access_expires_at, refresh_hash, refresh_expires_at, revoked_at) ON "oauth_grants" TO ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER oauth_grants_set_once BEFORE UPDATE ON "oauth_grants" FOR EACH ROW EXECUTE FUNCTION guard_set_once('code_used_at', 'revoked_at');--> statement-breakpoint
 CREATE TRIGGER oauth_grants_set_updated_at BEFORE UPDATE ON "oauth_grants" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "oauth_retired_tokens" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "oauth_retired_tokens" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2615,6 +2636,7 @@ CREATE POLICY "installations_update" ON "installations" FOR UPDATE USING (((SELE
 REVOKE UPDATE ON "installations" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "installations" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (name, public_key, api_version, version, manifest, sensitive, project_ids, pending_manifest, pending_at, approved_by_actor_id, approved_at, uninstalled_at, uninstalled_by_actor_id, secret_hash) ON "installations" TO ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER installations_set_once BEFORE UPDATE ON "installations" FOR EACH ROW EXECUTE FUNCTION guard_set_once('uninstalled_at', 'uninstalled_by_actor_id');--> statement-breakpoint
 CREATE TRIGGER installations_set_updated_at BEFORE UPDATE ON "installations" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "installation_tokens" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "installation_tokens" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2625,6 +2647,7 @@ CREATE POLICY "installation_tokens_delete" ON "installation_tokens" FOR DELETE U
 REVOKE UPDATE ON "installation_tokens" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT, DELETE ON "installation_tokens" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (revoked_at, last_used_at) ON "installation_tokens" TO ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER installation_tokens_set_once BEFORE UPDATE ON "installation_tokens" FOR EACH ROW EXECUTE FUNCTION guard_set_once('revoked_at');--> statement-breakpoint
 ALTER TABLE "signing_secrets" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "signing_secrets" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "signing_secrets_select" ON "signing_secrets" FOR SELECT USING ((webhook_id IN (SELECT id FROM webhooks) OR (SELECT holds_organization_permission('org.manage'))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
@@ -2641,6 +2664,7 @@ CREATE POLICY "webhooks_update" ON "webhooks" FOR UPDATE USING ((owner_actor_id 
 REVOKE UPDATE ON "webhooks" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "webhooks" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (url, description, events, status, disabled_reason, disabled_at, cursor, deleted_at, deleted_by_actor_id) ON "webhooks" TO ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER webhooks_set_once BEFORE UPDATE ON "webhooks" FOR EACH ROW EXECUTE FUNCTION guard_set_once('deleted_at', 'deleted_by_actor_id');--> statement-breakpoint
 CREATE TRIGGER webhooks_set_updated_at BEFORE UPDATE ON "webhooks" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "case_callbacks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "case_callbacks" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2898,6 +2922,7 @@ CREATE POLICY "account_connections_update" ON "account_connections" FOR UPDATE U
 REVOKE UPDATE ON "account_connections" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "account_connections" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (account, token_sealed, scopes, revoked_at) ON "account_connections" TO ofrecord_app;--> statement-breakpoint
+CREATE TRIGGER account_connections_set_once BEFORE UPDATE ON "account_connections" FOR EACH ROW EXECUTE FUNCTION guard_set_once('revoked_at');--> statement-breakpoint
 CREATE TRIGGER account_connections_set_updated_at BEFORE UPDATE ON "account_connections" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "platform_subscriptions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "platform_subscriptions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
