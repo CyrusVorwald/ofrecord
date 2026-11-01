@@ -51,6 +51,7 @@ const recordsFunctions = [
   ...Object.keys(reviewedDefiners),
   "material_facets",
   "hold_ids_covering",
+  "hold_spans_organization",
   "material_text",
   "records_uuid",
   "keep_held_copy",
