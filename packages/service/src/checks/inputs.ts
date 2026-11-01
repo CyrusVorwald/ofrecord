@@ -16,7 +16,6 @@ import { invalid, notFound, refused } from "../errors.ts";
 import { checkFormValues, findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
-import { valueCheckOptions } from "../value-era.ts";
 import { planAsks } from "./asks.ts";
 import { DOCUMENT_TYPE_CHECK, type IntakeFiles } from "./intake-answers.ts";
 import {
@@ -82,7 +81,7 @@ async function fillingOf(tx: Tx, input: RunsInput) {
   if (!form?.current_version_id) throw notFound("That form was not found.");
   const version = await loadFormVersion(tx, form.current_version_id);
   const schema = version.schema as FormSchema;
-  const { values } = checkFormValues(schema, input.values ?? {}, "values", valueCheckOptions());
+  const { values } = checkFormValues(schema, input.values ?? {}, "values");
   const field = await bySlug(
     tx,
     "form_field",

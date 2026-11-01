@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { boundedRecord } from "../bounded.ts";
 import { oneFieldSet, optionalInstant, rowId, written } from "../inputs.ts";
 import { COMMENT_MAX, VALUES_MAX } from "../limits.ts";
@@ -36,7 +35,7 @@ const RunInput = z.object({
     rendition_ids: z.array(z.string()).optional(),
     decision_id: z.string().optional(),
     /** The uploads a run on a new case's form read, before any case binds them (wave 7). */
-    file_ids: since(z.array(z.string()).optional(), "2026-10-21"),
+    file_ids: z.array(z.string()).optional(),
   }),
   /** Null when the input has no value. */
   sha256: z.string().nullable(),
@@ -62,7 +61,7 @@ const Compared = z.object({
    * The value compared was taken from the very document read (wave 7), so the run compared it with
    * itself and checked nothing: decided in code, said "Amount was taken from the quote.".
    */
-  taken: since(z.boolean().optional(), "2026-10-21"),
+  taken: z.boolean().optional(),
 });
 
 export const CheckRunView = z
@@ -232,12 +231,13 @@ export const runChecks = contract({
          * With a form's draft (wave 7): the files the form holds, each classified when it has no
          * type and read by its type's checks when it has one, before any case binds them.
          */
-        files: since(z.array(FormFile).max(INTAKE_FILES_MAX).optional(), "2026-10-21"),
+        files: z.array(FormFile).max(INTAKE_FILES_MAX).optional(),
         /** With a form's draft (wave 7): the values the person took from a file, as start-case takes them. */
-        sources: since(
-          boundedRecord(z.string(), z.strictObject({ check_run_id: rowId }), VALUES_MAX).optional(),
-          "2026-10-21",
-        ),
+        sources: boundedRecord(
+          z.string(),
+          z.strictObject({ check_run_id: rowId }),
+          VALUES_MAX,
+        ).optional(),
       })
       .refine(
         oneBody,
@@ -250,17 +250,16 @@ export const runChecks = contract({
     /** The engine's sentence above the submit button. */
     summary: z.string(),
     /** With a form's files (wave 7): each file's type, as the rule, its name, or a Check gives it. */
-    files: since(z.array(FileAnswer).optional(), "2026-10-21"),
+    files: z.array(FileAnswer).optional(),
     /** With a form's files (wave 7): values read in them, offered under the fields they compare. */
-    offers: since(z.array(Offer).optional(), "2026-10-21"),
+    offers: z.array(Offer).optional(),
     /**
      * With a form's files (wave 7): the document types the case takes, the missing first, each a
      * file's type may be set to; a type taken but not asked for is not missing.
      */
-    accepts: since(
-      z.array(z.object({ slug: z.string(), name: z.string(), missing: z.boolean() })).optional(),
-      "2026-10-21",
-    ),
+    accepts: z
+      .array(z.object({ slug: z.string(), name: z.string(), missing: z.boolean() }))
+      .optional(),
   }),
   permissions: ["project.write"],
   errors: [

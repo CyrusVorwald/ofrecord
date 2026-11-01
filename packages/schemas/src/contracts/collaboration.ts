@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { enumSince, since } from "../api-versions.ts";
 import { QueryFilter } from "../case-query.ts";
 import {
   clientId,
@@ -45,9 +44,9 @@ export const CommentRow = z
      * When its thread was resolved, on a thread's first comment while it stands resolved (wave 7,
      * CMP-6); null for an open thread and for a reply.
      */
-    resolved_at: since(z.string().nullable().optional(), "2026-10-21"),
+    resolved_at: z.string().nullable().optional(),
     /** Who resolved its thread; null while it is open and for a reply. */
-    resolved_by_actor_id: since(z.string().nullable().optional(), "2026-10-21"),
+    resolved_by_actor_id: z.string().nullable().optional(),
   })
   .meta({ id: "CommentRow" });
 
@@ -205,7 +204,6 @@ export const resolveComment = contract({
   kind: "write",
   tier: 1,
   idempotent: true,
-  since: "2026-10-21",
   method: "POST",
   path: "/comments/{comment_id}/resolve",
   input: z.strictObject({
@@ -243,7 +241,6 @@ export const listThreadResolutions = contract({
   group: "collaboration",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/comment-resolutions",
   input: oneFieldSet(
@@ -281,9 +278,9 @@ export const markCaseRead = contract({
   output: z.object({
     read_through: z.string(),
     /** Where the marker stood before, null when the caller had read nothing: what an Undo puts back. */
-    was_read_through: since(z.string().nullable(), "2026-10-21"),
+    was_read_through: z.string().nullable(),
     /** Where the case's inbox group was read through before, null for not at all: the Undo's too. */
-    was_inbox_read_through: since(z.string().nullable(), "2026-10-21"),
+    was_inbox_read_through: z.string().nullable(),
   }),
   permissions: ["project.read"],
   // A read marker is the reader's own and changes no record.
@@ -302,7 +299,6 @@ export const markCaseUnread = contract({
   kind: "write",
   tier: 1,
   idempotent: true,
-  since: "2026-10-21",
   method: "POST",
   path: "/projects/{project_id}/cases/{case_id}/unread",
   input: z.strictObject({
@@ -378,19 +374,11 @@ export const NotificationPreferences = z
     checks_ceiling_raised: mode,
     /** A case newly matching a view the caller subscribes to (wave 6). */
     view_matched: mode,
-    always_at_once: z.array(
-      enumSince(z.enum(atOnceNoticeKinds), {
-        no_one_able: "2026-10-21",
-        export_ready: "2026-10-21",
-        import_done: "2026-10-21",
-        delegated: "2026-10-21",
-        delegation_ended: "2026-10-21",
-      }),
-    ),
+    always_at_once: z.array(z.enum(atOnceNoticeKinds)),
     /** The IANA time zone the caller's browser reported, or they chose; null until then, read as UTC. */
     time_zone: z.string().nullable(),
     /** Whether they chose it, so every time shown follows it, rather than their device (wave 7). */
-    time_zone_chosen: since(z.boolean(), "2026-10-21"),
+    time_zone_chosen: z.boolean(),
     /** The hour of the caller's day the daily summary comes at. */
     summary_hour: z.int(),
   })
@@ -430,7 +418,7 @@ export const updateNotificationPreferences = contract({
       view_matched: mode.optional(),
       time_zone: timeZone.optional(),
       /** Sent with `time_zone` when the person chose it; omitted, it is the device's (wave 7). */
-      time_zone_chosen: since(z.boolean().optional(), "2026-10-21"),
+      time_zone_chosen: z.boolean().optional(),
     },
     {
       error: (issue) => (issue.code === "unrecognized_keys" ? ALWAYS_AT_ONCE_REASON : undefined),
@@ -502,7 +490,6 @@ export const getViewReach = contract({
   group: "collaboration",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/projects/{project_id}/views/{view_id}/reach",
   input: z.strictObject({ project_id: rowId, view_id: rowId }),
@@ -618,10 +605,7 @@ const viewKey = z.union([
       "Name a view as view:<id> or builtin:<key>.",
     ),
   // All of an Object's Records (wave 7), since the API version that added the records list's display.
-  since(
-    z.string().regex(/^records:[0-9a-f-]{36}$/, "Name an object's records as records:<object id>."),
-    "2026-10-21",
-  ),
+  z.string().regex(/^records:[0-9a-f-]{36}$/, "Name an object's records as records:<object id>."),
 ]);
 
 export const listViewPreferences = contract({

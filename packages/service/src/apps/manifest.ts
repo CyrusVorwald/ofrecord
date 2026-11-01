@@ -5,6 +5,7 @@ import {
   assistantOf,
   contracts as everyContract,
   type OperationDefinition,
+  servedSentence,
 } from "@ofrecord/schemas";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { invalid } from "../errors.ts";
@@ -188,7 +189,7 @@ export function impliedPermissions(granted: readonly string[]): string[] {
 /**
  * Refuses a manifest the deployment cannot serve (ADR 0015, section 9), in one sentence naming
  * what is missing: "Expense sync needs `list-assignments` and API version 2027-03-31 or later.
- * This deployment serves API versions up to 2026-10-21."
+ * This deployment serves API version 2026-10-11."
  */
 export function checkRequirements(manifest: AppManifest, features: Record<string, boolean>): void {
   const served = apiVersions.map((v) => v.version);
@@ -212,9 +213,7 @@ export function checkRequirements(manifest: AppManifest, features: Record<string
       ];
   const needs = [...missing, ...version];
   if (!needs.length) return;
-  throw invalid(
-    `${manifest.name} needs ${joinNames(needs)}. This deployment serves API versions up to ${newest}.`,
-  );
+  throw invalid(`${manifest.name} needs ${joinNames(needs)}. ${servedSentence()}`);
 }
 
 /** What a newer manifest asks for beyond an older one: Scopes, by their operations, and hosts. */

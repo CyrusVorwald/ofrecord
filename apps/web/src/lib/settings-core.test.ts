@@ -178,7 +178,7 @@ const hook = (fields: Partial<Webhook> = {}): Webhook => ({
   disabled_at: null,
   owner_actor_id: "me",
   installation_id: null,
-  api_version: "2026-10-21",
+  api_version: "2026-10-11",
   secret_hint: "ab12",
   previous_secret_expires_at: null,
   created_at: at,

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { boundedRecord } from "../bounded.ts";
 import { FormSchema, NewFormSchema } from "../form.ts";
 import { named, nullableProject, rowId, slug, versionReason } from "../inputs.ts";
@@ -14,7 +13,7 @@ export const versionedHeader = {
   current_version_id: z.string().nullable(),
   archived_at: z.string().nullable(),
   /** Who archived it, while it is archived (wave 7, AU-4); null otherwise. */
-  archived_by_actor_id: since(z.string().nullable(), "2026-10-21"),
+  archived_by_actor_id: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
 };
@@ -24,7 +23,7 @@ export const versionedHeader = {
  * process's, a form's, and a policy's version rows answer them.
  */
 export const published = {
-  reason: since(z.string().nullable(), "2026-10-21"),
+  reason: z.string().nullable(),
   saved_by_actor_id: z.string(),
   created_at: z.string(),
 };
@@ -42,9 +41,9 @@ export const FormVersionRow = z
     schema: FormSchema,
     schema_version: z.int(),
     /** The earlier version it was restored from, whose fields it copied (wave 7, AU-3); null otherwise. */
-    restored_from_version_id: since(z.string().nullable(), "2026-10-21"),
+    restored_from_version_id: z.string().nullable(),
     /** What it changed from the version it replaced, a sentence each, as rendered when it was saved (wave 7, AU-10). */
-    changes: since(z.array(z.string()), "2026-10-21"),
+    changes: z.array(z.string()),
     ...published,
   })
   .meta({ id: "FormVersionRow" });
@@ -102,7 +101,7 @@ export const getForm = contract({
      * The open processes whose current version takes the form in or asks for it, each with its
      * project, by name (wave 7, AU-10): what archiving it would be refused over.
      */
-    used_by: since(z.array(FormUser), "2026-10-21"),
+    used_by: z.array(FormUser),
   }),
   permissions: ["project.read"],
   description:
@@ -130,7 +129,6 @@ export const compareFormVersions = contract({
   group: "forms",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: `${formPath}/compare`,
   input: z.strictObject({ form_id: rowId, from_version_id: rowId, to_version_id: rowId }),
@@ -148,7 +146,6 @@ export const checkForm = contract({
   group: "forms",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "POST",
   path: `${formPath}/check`,
   input: z.strictObject({
@@ -203,9 +200,9 @@ export const saveFormVersion = contract({
     /** The version the schema was edited from; null for a form with no version. A save after another version is refused. */
     base_version_id: rowId.nullable().optional(),
     /** The earlier version of this form the schema was restored from (wave 7, AU-3). */
-    restored_from_version_id: since(rowId.optional(), "2026-10-21"),
+    restored_from_version_id: rowId.optional(),
     /** Why this version is published, kept with it (wave 7, AU-13); blank or absent is none. */
-    reason: since(versionReason, "2026-10-21"),
+    reason: versionReason,
   }),
   output: FormVersionRow,
   status: 201,
@@ -254,7 +251,6 @@ export const renameForm = contract({
   kind: "write",
   dryRun: true,
   tier: 2,
-  since: "2026-10-21",
   method: "PATCH",
   path: "/forms/{form_id}",
   input: z.strictObject({ form_id: rowId, name: named() }),
@@ -272,7 +268,6 @@ export const archiveForm = contract({
   kind: "write",
   tier: 2,
   sensitive: ["removes"],
-  since: "2026-10-21",
   method: "POST",
   path: "/forms/{form_id}/archive",
   input: z.strictObject({ form_id: rowId }),
@@ -291,7 +286,6 @@ export const restoreForm = contract({
   group: "forms",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: "/forms/{form_id}/restore",
   input: z.strictObject({ form_id: rowId }),

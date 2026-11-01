@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { enumSince, since } from "../api-versions.ts";
 import { eventTypes } from "../events.ts";
 import { rowId } from "../inputs.ts";
 import { pageInput } from "../pagination.ts";
@@ -24,17 +23,9 @@ const webhookUrl = z
   );
 
 /** Every event but a Draft's, which is its owner's alone and never leaves OfRecord. */
-const webhookEvent = enumSince(
-  z
-    .enum(eventTypes)
-    .exclude(["draft.changed", "meeting.changed", "transcript.changed", "context.changed"]),
-  {
-    "case.requirement_unattended": "2026-10-21",
-    "record.archived": "2026-10-21",
-    "comment.resolved": "2026-10-21",
-    "comment.unresolved": "2026-10-21",
-  },
-);
+const webhookEvent = z
+  .enum(eventTypes)
+  .exclude(["draft.changed", "meeting.changed", "transcript.changed", "context.changed"]);
 /** The events chosen, at least one; leaving `events` out sends every event (wave 7: an empty list was read as every event). */
 const events = z
   .array(webhookEvent, { error: "Choose the events to send." })
@@ -80,7 +71,7 @@ export const WebhookRow = z
      * While a delivery is still being tried after failing, when the oldest such was made (wave 7,
      * SA-7): it turns the webhook off once it has failed for about three days. Null otherwise.
      */
-    failing_since: since(z.string().nullable(), "2026-10-21"),
+    failing_since: z.string().nullable(),
   })
   .meta({ id: "Webhook" });
 export type WebhookRow = z.infer<typeof WebhookRow>;

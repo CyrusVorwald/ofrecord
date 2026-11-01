@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { enumSince } from "../api-versions.ts";
 import { eventTypes } from "../events.ts";
 import { limitUpTo } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -25,12 +24,7 @@ const SyncEvent = z
   .object({
     id: z.string(),
     sync_id: syncId,
-    type: enumSince(z.enum(eventTypes), {
-      "case.requirement_unattended": "2026-10-21",
-      "record.archived": "2026-10-21",
-      "comment.resolved": "2026-10-21",
-      "comment.unresolved": "2026-10-21",
-    }),
+    type: z.enum(eventTypes),
     subject_id: z.string(),
     project_id: z.string().nullable(),
     case_id: z.string().nullable(),

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { enumSince, since } from "./api-versions.ts";
 import { attributeKey, caseOrderAndGroups, QueryFilter } from "./case-query.ts";
 import {
   insightBuckets,
@@ -53,7 +52,7 @@ export type CaseDisplay = z.infer<typeof CaseDisplay>;
  */
 export const InsightSetting = z
   .strictObject({
-    measure: enumSince(z.enum(insightMeasures), { time_in_stage: "2026-10-21" }),
+    measure: z.enum(insightMeasures),
     /** A field of the measure's subject to slice by (`attribute:<id>` too), or `none`; the measure's own when absent. */
     slice: z.string().min(1).max(60).optional(),
     /** A field to split each bar by, never a date; the measure's own when absent. */
@@ -69,7 +68,7 @@ export const InsightSetting = z
     /** Whether a duration's hours are drawn on a log scale, as Linear's "Use log scale". */
     log: z.boolean().optional(),
     /** The stages time in stage reads, by id, at least one; no other measure takes any (CMP-9). */
-    stages: since(z.array(z.string().min(1).max(100)).max(50).optional(), "2026-10-21"),
+    stages: z.array(z.string().min(1).max(100)).max(50).optional(),
   })
   .meta({ id: "InsightSetting" });
 export type InsightSetting = z.infer<typeof InsightSetting>;

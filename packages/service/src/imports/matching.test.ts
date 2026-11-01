@@ -282,28 +282,7 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
     });
   });
 
-  describe("email and phone values by API version (review S1)", () => {
-    it("stores any text for a caller pinned to 2026-10-11, and an import's Undo puts such a value back", async () => {
-      // A caller pinned to 2026-10-11, as the router passes the version its request was made at.
-      const pinned = h.caller("admin", { apiVersion: "2026-10-11" });
-      const old = await h.run<{ id: string }>("create-record", pinned, {
-        object_id: vendors,
-        values: { name: "Old Mail Co", email: ["old mail"] },
-      });
-      expect((await valuesOf(old.id)).email).toEqual(["old mail"]);
-      const refused = await failure(
-        h.run("update-record", "admin", { record_id: old.id, values: { email: ["old mail"] } }),
-      );
-      expect(isServiceError(refused, "invalid")).toBe(true);
-      const job = await map(await start("Name,Email\nOld Mail Co,new@example.org"), {
-        on_match: "update",
-      });
-      const applied = await apply(job);
-      const undone = await h.run<Job>("undo-import", "admin", { import_id: applied.id });
-      expect(undone.kept).toMatchObject({ values: 0, problems: [] });
-      expect((await valuesOf(old.id)).email).toEqual(["old mail"]);
-    });
-
+  describe("a default the check refuses (review S1)", () => {
     it("never lets a default the check refuses block a create", async () => {
       // A default set before the check, staged as an administrator, since the check now refuses it.
       const setDefault = (value: unknown) =>
@@ -463,23 +442,19 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
 
     it("applies more cells than the threshold as one job as its importer, refuses changes meanwhile, and tells them in their Inbox", async () => {
       const job = await start(big("Bulk"));
-      const asked = await h.runFull<Job>(
-        "apply-import",
-        "admin",
-        { import_id: job.id, expected: job.counts, plan_version: job.plan_version },
-        { apiVersion: "2026-10-21" },
-      );
+      const asked = await h.runFull<Job>("apply-import", "admin", {
+        import_id: job.id,
+        expected: job.counts,
+        plan_version: job.plan_version,
+      });
       expect(asked.body).toMatchObject({ status: "draft" });
       expect(asked.body.applying_at).not.toBeNull();
-      // The job plans at the version Import was pressed at (R3-N7).
       const queued = await h.sql("system", (tx) =>
         tx.execute(
           sql`SELECT payload FROM jobs WHERE kind = 'apply-import' AND payload->>'import_id' = ${job.id}`,
         ),
       );
-      expect(queued.rows).toEqual([
-        { payload: expect.objectContaining({ api_version: "2026-10-21" }) },
-      ]);
+      expect(queued.rows).toEqual([{ payload: expect.objectContaining({ import_id: job.id }) }]);
       // Nothing is written until the job runs, and the import takes no other change meanwhile.
       const refused = await failure(map(job, { mapping: ["name"] }));
       expect((refused as ServiceError).details.refusal).toMatchObject({ code: "import-done" });

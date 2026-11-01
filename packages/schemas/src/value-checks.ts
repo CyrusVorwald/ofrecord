@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { ApiVersion } from "./api-versions.ts";
 import { minorUnits } from "./currency.ts";
 import type { Issue } from "./envelope.ts";
 import { type FormField, type FormSchema, StoredOptions } from "./form.ts";
@@ -20,22 +19,6 @@ export interface TypedField {
   type: string;
   config: Record<string, unknown>;
 }
-
-/**
- * How a check reads email and phone values: `strict` (API version 2026-10-21, records-lists 5.2)
- * judges them; `lenient` stores any text, as 2026-10-11 did, for a caller pinned to it and for an
- * import's Undo putting back a value stored before the check.
- */
-export interface CheckOptions {
-  contacts?: "strict" | "lenient";
-}
-
-/**
- * The API version email and phone values are checked from (records-lists 5.2): a caller pinned
- * earlier stores any text there, by design, as a version pin keeps the rules it was written
- * against (ADR 0015, section 2).
- */
-export const contactChecksSince: ApiVersion = "2026-10-21";
 
 /** A value as it is stored, or the one problem with it. */
 export type Checked = { ok: true; value: unknown } | { ok: false; message: string };
@@ -132,24 +115,23 @@ export const valueChecks = {
   // An address or a number is judged where every value is (records-lists 5.2): a record's edit, a
   // form's answer, and an import's row read the same sentence.
   // Stored as the address alone, trimmed: "Jane Doe <jane@example.org>" is "jane@example.org".
-  email(value, field, opts = {}) {
+  email(value, field) {
     const checked = text(value, field);
-    if (!checked.ok || opts.contacts === "lenient") return checked;
+    if (!checked.ok) return checked;
     if (isEmailAddress(value as string)) return stored(addressOf(value as string));
     return bad(field, "an email address, such as name@example.org");
   },
-  phone(value, field, opts = {}) {
+  phone(value, field) {
     const said =
       typeof value === "string"
         ? value
         : value && typeof value === "object"
           ? (value as { e164?: unknown }).e164
           : undefined;
-    const lenient = opts.contacts === "lenient";
-    if (typeof said !== "string" || (!lenient && !isPhoneNumber(said)))
+    if (typeof said !== "string" || !isPhoneNumber(said))
       return bad(field, "a phone number, such as +1 202 555 0143");
     if (typeof value !== "string") return stored(only(value as object, phoneParts));
-    return stored(lenient ? value : value.trim());
+    return stored(value.trim());
   },
   number(value, field) {
     return typeof value === "number" && Number.isFinite(value)
@@ -185,16 +167,14 @@ export const valueChecks = {
   },
   record_reference: reference("record_id", "a record"),
   actor_reference: reference("actor_id", "a person"),
-} satisfies Record<string, (value: unknown, field: TypedField, opts?: CheckOptions) => Checked>;
+} satisfies Record<string, (value: unknown, field: TypedField) => Checked>;
 
 export type ValueTypeName = keyof typeof valueChecks;
 
 /** One element of a value, checked by its field's type. */
-export function checkElement(field: TypedField, value: unknown, opts: CheckOptions = {}): Checked {
-  const check = (
-    valueChecks as Record<string, (v: unknown, f: TypedField, o?: CheckOptions) => Checked>
-  )[field.type];
-  return check ? check(value, field, opts) : bad(field, "a supported value");
+export function checkElement(field: TypedField, value: unknown): Checked {
+  const check = (valueChecks as Record<string, (v: unknown, f: TypedField) => Checked>)[field.type];
+  return check ? check(value, field) : bad(field, "a supported value");
 }
 
 /** No answer: nothing, blank text, no option chosen, or an amount without one. */
@@ -215,9 +195,9 @@ const typed = (f: FormField): TypedField => ({
 });
 
 /** A field's value as stored, or its problem; nothing for an empty one the form does not require. */
-function checkField(f: FormField, v: unknown, opts: CheckOptions): Checked | null {
+function checkField(f: FormField, v: unknown): Checked | null {
   if (isEmptyAnswer(v, f.type)) return f.required ? problem(`${f.label} is required.`) : null;
-  if (f.type !== "multi_select") return checkElement(typed(f), v, opts);
+  if (f.type !== "multi_select") return checkElement(typed(f), v);
   if (!Array.isArray(v)) return problem(`${f.label} takes a list of options.`);
   const out: unknown[] = [];
   for (const e of v) {
@@ -237,12 +217,11 @@ export function checkFormValues(
   schema: Pick<FormSchema, "fields">,
   values: Record<string, unknown>,
   prefix: string,
-  opts: CheckOptions = {},
 ): { values: Record<string, unknown>; issues: Issue[] } {
   const out: Record<string, unknown> = {};
   const issues: Issue[] = [];
   for (const f of schema.fields) {
-    const checked = checkField(f, values[f.slug], opts);
+    const checked = checkField(f, values[f.slug]);
     if (checked && !checked.ok) issues.push({ path: [prefix, f.slug], message: checked.message });
     else if (checked) out[f.slug] = checked.value;
   }
@@ -281,7 +260,6 @@ export interface CheckedAttribute extends TypedField {
 export function checkAttributeValue(
   a: CheckedAttribute,
   value: unknown,
-  opts: CheckOptions = {},
 ): { ok: true; value: unknown[] } | { ok: false; message: string } {
   if (a.is_multi_value && value != null && !Array.isArray(value))
     return problem(`${a.name} takes a list of values.`) as { ok: false; message: string };
@@ -289,7 +267,7 @@ export function checkAttributeValue(
   const out: unknown[] = [];
   for (const v of given) {
     if (typeof v === "string" && v.trim() === "") continue;
-    const checked = checkElement(a, v, opts);
+    const checked = checkElement(a, v);
     if (!checked.ok) return checked;
     out.push(checked.value);
   }
@@ -305,7 +283,7 @@ export function checkAttributeValue(
 export function recordValueIssues(
   attributes: readonly CheckedAttribute[],
   values: Readonly<Record<string, unknown>>,
-  { partial = false, ...opts }: { partial?: boolean } & CheckOptions = {},
+  { partial = false }: { partial?: boolean } = {},
 ): Issue[] {
   const bySlug = new Map(attributes.map((a) => [a.slug, a]));
   const required = partial
@@ -313,7 +291,7 @@ export function recordValueIssues(
     : attributes.filter((a) => a.is_required && !a.archived_at).map((a) => a.slug);
   const issues: Issue[] = [];
   for (const slug of new Set([...Object.keys(values), ...required])) {
-    const message = attributeProblem(bySlug.get(slug), slug, values[slug], opts);
+    const message = attributeProblem(bySlug.get(slug), slug, values[slug]);
     if (message) issues.push({ path: ["values", slug], message });
   }
   return issues;
@@ -324,11 +302,10 @@ export function attributeProblem(
   a: CheckedAttribute | undefined,
   slug: string,
   value: unknown,
-  opts: CheckOptions = {},
 ): string | null {
   if (!a) return `There is no attribute named ${slug}.`;
   if (a.archived_at) return `${a.name} is archived.`;
-  const checked = checkAttributeValue(a, value, opts);
+  const checked = checkAttributeValue(a, value);
   return checked.ok ? null : checked.message;
 }
 
@@ -348,9 +325,7 @@ interface Defaulted {
 export function defaultsLeftOut(
   attributes: readonly Defaulted[],
   values: Readonly<Record<string, unknown>>,
-  opts: CheckOptions = {},
 ): { attribute: string; why: string }[] {
-  if (opts.contacts === "lenient") return [];
   return attributes.flatMap((a) => {
     if (a.archived_at || a.default_value == null || values[a.slug] != null || !a.type) return [];
     const flaw = valueFlaw(a.type, a.default_value);
@@ -368,12 +343,11 @@ export function defaultsLeftOut(
 export function withDefaults(
   attributes: readonly Defaulted[],
   values: Readonly<Record<string, unknown>>,
-  opts: CheckOptions = {},
 ): Record<string, unknown> {
   const out = { ...values };
   for (const a of attributes) {
     if (a.archived_at || a.default_value == null || out[a.slug] != null) continue;
-    if (opts.contacts !== "lenient" && a.type && valueFlaw(a.type, a.default_value)) continue;
+    if (a.type && valueFlaw(a.type, a.default_value)) continue;
     out[a.slug] = a.default_value;
   }
   return out;

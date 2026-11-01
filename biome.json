@@ -486,7 +486,6 @@
         "!apps/api/src/demo.ts",
         "!apps/api/src/demo-apps.ts",
         "!apps/api/src/evaluation.ts",
-        "!packages/schemas/src/api-changes.ts",
         "!packages/service/src/assistant/model-text.ts",
         "!packages/service/src/audit-package/csv.ts",
         "!packages/service/src/jobs/worker.ts"

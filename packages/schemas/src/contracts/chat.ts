@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { rowId } from "../inputs.ts";
 import { chatIdentityBases, chatPlatforms } from "../lists.ts";
 import { contract } from "../registry.ts";
@@ -113,12 +112,12 @@ export const ChatWorkspaceRow = z
     name: z.string(),
     created_at: z.string(),
     /** Who added it, by name, as Linear's integration says "Enabled by" (wave 7). */
-    added_by: since(z.string().nullable(), "2026-10-21"),
+    added_by: z.string().nullable(),
     /**
      * Whether it was added before the app asked to preview case links (`links:read` and
      * `links:write`), so an administrator adds it again to grant them; its members stay connected.
      */
-    needs_update: since(z.boolean(), "2026-10-21"),
+    needs_update: z.boolean(),
   })
   .meta({ id: "ChatWorkspace" });
 export type ChatWorkspaceRow = z.infer<typeof ChatWorkspaceRow>;

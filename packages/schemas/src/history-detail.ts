@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "./api-versions.ts";
 import { Difference } from "./difference.ts";
 import { RuleRef } from "./drafts.ts";
 import { chatIdentityBases, chatPlatforms, finalStates, holidaySets } from "./lists.ts";
@@ -104,10 +103,7 @@ export const HistoryDetail = z
      * On a `remind` (wave 7, CL-3): whom it reminded, the people its open Assignments named and the
      * Roles of their pools, never a pool's members.
      */
-    reminded: since(
-      z.object({ actor_ids: z.array(z.string()), roles: z.array(z.string()) }).optional(),
-      "2026-10-21",
-    ),
+    reminded: z.object({ actor_ids: z.array(z.string()), roles: z.array(z.string()) }).optional(),
     changed_attributes: z.array(z.string()).optional(),
     migration: z
       .object({

@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { authorityEnum, identificationMethodEnum } from "./actors.ts";
-import { enumSince } from "./api-versions.ts";
 import { requirementStatuses } from "./evaluation.ts";
 import { HistoryDetail } from "./history-detail.ts";
 import { channels, checkOverrideReasonKinds } from "./lists.ts";
@@ -67,7 +66,7 @@ export const HistoryEntryPublic = z
     id: z.string(),
     case_id: z.string(),
     sequence: z.int(),
-    command: enumSince(z.enum(historyCommands), { remind: "2026-10-21" }),
+    command: z.enum(historyCommands),
     process_version_id: z.string(),
     requirement_id: z.string().nullable(),
     /** The Requirement's name as the version in force at the entry named it. */
@@ -75,7 +74,7 @@ export const HistoryEntryPublic = z
     decision_id: z.string().nullable(),
     attribute_value_id: z.string().nullable(),
     actor_id: z.string(),
-    authority: authorityEnum(),
+    authority: authorityEnum,
     /**
      * Whom the Actor acted for, read with `command`: on `decide` and `reconfirm`, the delegator a
      * delegate decided for (`authority` `delegation`, 2); on `start_case`, the Member an App filed
@@ -102,7 +101,7 @@ export const HistoryEntryPublic = z
      * rests on (docs/security.md, Identification at decision); null for an entry with no Decision.
      */
     identification: z
-      .object({ method: identificationMethodEnum(), provider: z.string().nullable() })
+      .object({ method: identificationMethodEnum, provider: z.string().nullable() })
       .nullable(),
     detail: HistoryDetail,
     /**

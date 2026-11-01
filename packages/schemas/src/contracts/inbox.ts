@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
-import { enumSince, since } from "../api-versions.ts";
 import { instant, queryBoolean, rowId } from "../inputs.ts";
 import { caseStates, inboxNoticeKinds } from "../lists.ts";
 import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
@@ -18,8 +17,7 @@ import { exportKinds } from "./exports.ts";
 
 /**
  * A group of the caller's notices: `case:<case id>`, `notice:<notice id>` for one with no case, or
- * `reminders:<their actor id>` for their automatic reminders together (wave 7, IW-2), which a caller
- * pinned to 2026-10-11 is never shown (`api-changes.ts`).
+ * `reminders:<their actor id>` for their automatic reminders together (wave 7, IW-2).
  */
 const inboxGroupKey = z
   .string()
@@ -47,14 +45,7 @@ export const InboxAskStanding = z
 export const InboxNotice = z
   .object({
     id: z.string(),
-    kind: enumSince(z.enum(inboxNoticeKinds), {
-      no_one_able: "2026-10-21",
-      self_reminder: "2026-10-21",
-      export_ready: "2026-10-21",
-      import_done: "2026-10-21",
-      delegated: "2026-10-21",
-      delegation_ended: "2026-10-21",
-    }),
+    kind: z.enum(inboxNoticeKinds),
     created_at: z.string(),
     /** Newer than the caller's read mark of its group. */
     unread: z.boolean(),
@@ -79,15 +70,12 @@ export const InboxNotice = z
      * The export a ready notice is about, which its row downloads, and its kind, which its row is
      * titled by (wave 7, RL-1; second review S3); else null.
      */
-    export: since(z.object({ id: z.string(), kind: z.enum(exportKinds) }).nullable(), "2026-10-21"),
+    export: z.object({ id: z.string(), kind: z.enum(exportKinds) }).nullable(),
     /**
      * The import a done notice is about, which its row opens, and the file's name; else null
      * (records-lists R2-S4).
      */
-    import: since(
-      z.object({ id: z.string(), file_name: z.string() }).nullable().optional(),
-      "2026-10-21",
-    ),
+    import: z.object({ id: z.string(), file_name: z.string() }).nullable().optional(),
   })
   .meta({ id: "InboxNotice" });
 export type InboxNotice = z.infer<typeof InboxNotice>;
@@ -153,16 +141,7 @@ export const listInbox = contract({
     snoozed: z.enum(snoozedFilters).default("exclude"),
     /** Only groups whose notices include one of these kinds. */
     kinds: z
-      .array(
-        enumSince(z.enum(inboxNoticeKinds), {
-          no_one_able: "2026-10-21",
-          self_reminder: "2026-10-21",
-          export_ready: "2026-10-21",
-          import_done: "2026-10-21",
-          delegated: "2026-10-21",
-          delegation_ended: "2026-10-21",
-        }),
-      )
+      .array(z.enum(inboxNoticeKinds))
       .max(inboxNoticeKinds.length, "Choose each kind once.")
       .optional(),
     /** Only groups with a notice caused by this member. */
@@ -191,7 +170,6 @@ export const listInboxStandings = contract({
   group: "inbox",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/inbox/standings",
   input: z.strictObject({ notice_ids: z.array(rowId).max(200) }),
@@ -223,7 +201,6 @@ export const listInboxReminders = contract({
   group: "inbox",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/inbox/reminders",
   input: z.strictObject({}),
@@ -435,7 +412,6 @@ export const remindMe = contract({
   name: "remind-me",
   idempotent: true,
   group: "inbox",
-  since: "2026-10-21",
   path: "/projects/{project_id}/cases/{case_id}/remind-me",
   input: z.strictObject({ project_id: rowId, case_id: rowId, at: instant }),
   output: CaseReminder,
@@ -449,7 +425,6 @@ export const cancelReminder = contract({
   name: "cancel-reminder",
   idempotent: true,
   group: "inbox",
-  since: "2026-10-21",
   path: "/projects/{project_id}/cases/{case_id}/cancel-reminder",
   input: z.strictObject({ project_id: rowId, case_id: rowId }),
   output: CaseReminder,
@@ -463,7 +438,6 @@ export const listMyReminders = contract({
   group: "inbox",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/reminders",
   input: z.strictObject({}),

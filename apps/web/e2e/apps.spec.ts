@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { newestApiVersion } from "@ofrecord/schemas/api-versions";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 
@@ -110,7 +111,7 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     expect(JSON.parse(received[0] as string)).toMatchObject({
       type: "installation.changed",
       // The webhook's, its owner's newest when made.
-      api_version: "2026-10-21",
+      api_version: newestApiVersion,
     });
 
     // The log hears each try as it is logged (exploratory X-S9), so no reload is needed.
@@ -144,7 +145,7 @@ test("an app's row menu uninstalls it from the list, asked first, sent once conf
     manifest: {
       slug: `row-app-${run.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
       name,
-      api_version: "2026-10-21",
+      api_version: newestApiVersion,
       scopes: [{ operation: "list-cases", purpose: "Read cases." }],
     },
     project_ids: [projects.items.find((p) => p.slug === "purchasing")?.id],

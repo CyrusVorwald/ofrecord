@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { boundedRecord } from "../bounded.ts";
 import { PermissionDecision } from "../drafts.ts";
 import { rowId } from "../inputs.ts";
@@ -89,9 +88,9 @@ const DraftSummary = z
     case_id: z.string().nullable(),
     subject: DraftSubject.nullable(),
     /** What sending makes, as the Draft's heading says it: "New page: Case brief" (wave 7). */
-    title: since(z.string().optional(), "2026-10-21"),
+    title: z.string().optional(),
     /** The act its button names: "Create page", "Post comment", "Decide", "Update", "Send". */
-    act: since(z.string().optional(), "2026-10-21"),
+    act: z.string().optional(),
     url: z.string(),
     created_at: z.string(),
   })
@@ -226,7 +225,7 @@ export const discardDraft = contract({
   archived: "allowed",
   idempotent: true,
   description:
-    "Discards one of the caller's open Drafts, with an optional reason the drafter is told. The Draft is kept, marked discarded, with who and when. For `UNDO_HOLD_MS` (30 seconds) after, its person may restore it (restore-draft); only then is its outcome counted (since 2026-10-21).",
+    "Discards one of the caller's open Drafts, with an optional reason the drafter is told. The Draft is kept, marked discarded, with who and when. For `UNDO_HOLD_MS` (30 seconds) after, its person may restore it (restore-draft); only then is its outcome counted.",
 });
 
 /**
@@ -238,7 +237,6 @@ export const restoreDraft = contract({
   group: "drafts",
   kind: "write",
   tier: 1,
-  since: "2026-10-21",
   ownPagesOnly: true,
   method: "POST",
   path: "/drafts/{draft_id}/restore",

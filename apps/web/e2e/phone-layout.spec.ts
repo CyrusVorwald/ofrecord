@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { newestApiVersion } from "@ofrecord/schemas/api-versions";
 import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
@@ -78,7 +79,7 @@ async function seedOf(ctx: Parameters<typeof api>[0]): Promise<Seed> {
     manifest: {
       slug: `layout-${run}`,
       name: `Layout ${run}`,
-      api_version: "2026-10-21",
+      api_version: newestApiVersion,
       scopes: [{ operation: "list-cases", purpose: "Read cases." }],
     },
     project_ids: [project.id],

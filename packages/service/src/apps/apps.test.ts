@@ -27,7 +27,7 @@ import { checkRequirements, resolveScopes } from "./manifest.ts";
 const manifest = (patch: Partial<AppManifest> = {}): AppManifest => ({
   slug: "expense-sync",
   name: "Expense sync",
-  api_version: "2026-10-21",
+  api_version: "2026-10-11",
   scopes: [
     { operation: "list-cases", purpose: "Find the purchases it filed." },
     { operation: "get-case", purpose: "Read a purchase's standing." },
@@ -88,7 +88,7 @@ describe("what an App may hold, read from its manifest", () => {
         ),
       ),
     ).toBe(
-      "Expense sync needs `list-assignmentz` and API version 2027-03-31 or later. This deployment serves API versions up to 2026-10-21.",
+      "Expense sync needs `list-assignmentz` and API version 2027-03-31 or later. This deployment serves API version 2026-10-11.",
     );
     expect(
       thrown(() =>
@@ -97,7 +97,7 @@ describe("what an App may hold, read from its manifest", () => {
         }),
       ),
     ).toBe(
-      "Expense sync needs the feature inbound_mail. This deployment serves API versions up to 2026-10-21.",
+      "Expense sync needs the feature inbound_mail. This deployment serves API version 2026-10-11.",
     );
     // A version older than any served is not met by a later one (quality H-11), and three needs
     // take the serial comma, as every other list the product writes does.
@@ -112,7 +112,7 @@ describe("what an App may hold, read from its manifest", () => {
         ),
       ),
     ).toBe(
-      "Expense sync needs `list-assignmentz`, `get-assignmentz`, and API version 2026-01-01, which this deployment does not serve. This deployment serves API versions up to 2026-10-21.",
+      "Expense sync needs `list-assignmentz`, `get-assignmentz`, and API version 2026-01-01, which this deployment does not serve. This deployment serves API version 2026-10-11.",
     );
   });
 
@@ -738,7 +738,7 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       expect(first?.json).toEqual({
         id: expect.any(String),
         type: "case.command_applied",
-        api_version: "2026-10-21",
+        api_version: "2026-10-11",
         created_at: expect.any(String),
         data: {
           subject_id: started.case.id,

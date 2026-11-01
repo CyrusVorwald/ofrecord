@@ -268,33 +268,3 @@ export function withLaterFieldsOmitted<T>(snapshot: unknown, current: T, version
   };
   return omit(snapshot, current) as T;
 }
-
-/** A change module as the check reads it: its date and the operations whose answers it converts. */
-export interface DeclaredChange {
-  date: string;
-  title: string;
-  operations: readonly string[];
-}
-
-/**
- * The breaks against the snapshot of `version` that a change module dated after it declares
- * (ADR 0015, section 2): an error on an operation the module converts back for that version is
- * absorbed, said as a warning naming the module, since a caller pinned to it is served the old
- * shape. Every other change keeps its level.
- */
-export function absorbedByModules<C extends { level: string; operation: string; text: string }>(
-  changes: readonly C[],
-  version: string,
-  modules: readonly DeclaredChange[],
-): C[] {
-  return changes.map((c) => {
-    const module = modules.find((m) => m.date > version && m.operations.includes(c.operation));
-    return c.level === "error" && module
-      ? {
-          ...c,
-          level: "warning",
-          text: `${c.text} (absorbed by the change module "${module.title}", ${module.date})`,
-        }
-      : c;
-  });
-}

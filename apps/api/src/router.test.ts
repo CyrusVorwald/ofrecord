@@ -211,23 +211,17 @@ describe("registry binding", async () => {
     expect(bodyOf("create-view", "422")).toBe("#/components/schemas/Error");
   });
 
-  it("adds a later API version's field set as an alternative of its own, the earlier ones as they were", () => {
+  it("makes each subject of save-unsent-text an alternative of its own that excludes every other", () => {
     const saved = documented.find((d) => d.id === "save-unsent-text");
     const body = (
       saved?.op.requestBody as
         | { content: { "application/json": { schema: { oneOf: unknown[] } } } }
         | undefined
     )?.content["application/json"].schema.oneOf;
-    // Each later alternative excludes every other subject of its own version (wave 7: process,
-    // form, policy, and object, review S4).
-    const later = ["process_id", "form_id", "policy_id", "object_id"];
+    const subjects = ["case_id", "record_id", "process_id", "form_id", "policy_id", "object_id"];
     const others = (key: string) =>
-      ["case_id", "record_id", ...later].filter((k) => k !== key).map((k) => ({ required: [k] }));
-    expect(body).toEqual([
-      { required: ["case_id"], not: { anyOf: [{ required: ["record_id"] }] } },
-      { required: ["record_id"], not: { anyOf: [{ required: ["case_id"] }] } },
-      ...later.map((key) => ({ required: [key], not: { anyOf: others(key) } })),
-    ]);
+      subjects.filter((k) => k !== key).map((k) => ({ required: [k] }));
+    expect(body).toEqual(subjects.map((key) => ({ required: [key], not: { anyOf: others(key) } })));
   });
 });
 
@@ -279,7 +273,7 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
   /** As a View stores it: a column no list shows dropped. */
   const stored = { ...definition, columns: ["number", "due"] };
 
-  it("judges an email value by the API version the request was made at (records-lists R2-N1)", async () => {
+  it("refuses a malformed email whatever API version the request names (quality api R-1)", async () => {
     const create = async (version?: string) =>
       t.app.request("/api/v1/records", {
         method: "POST",
@@ -289,17 +283,11 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
         },
         body: JSON.stringify({
           object_id: t.harness.organization.partyObjectId,
-          values: { name: `Pinned ${version ?? "now"}`, email: ["not an address"] },
+          values: { name: `Named ${version ?? "none"}`, email: ["not an address"] },
         }),
       });
-    // Pinned and current at once, so one request's version never reaches another.
-    const answers = await Promise.all([
-      create("2026-10-11"),
-      create(),
-      create("2026-10-11"),
-      create(),
-    ]);
-    expect(answers.map((r) => r.status)).toEqual([201, 400, 201, 400]);
+    const answers = await Promise.all([create("2026-10-11"), create()]);
+    expect(answers.map((r) => r.status)).toEqual([400, 400]);
   });
 
   it("documents each status a document source's failures answer", async () => {

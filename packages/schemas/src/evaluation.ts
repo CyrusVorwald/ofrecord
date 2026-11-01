@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { authorityEnum } from "./actors.ts";
-import { since } from "./api-versions.ts";
 import { finalStates, requirementKinds } from "./lists.ts";
 import {
   ConditionSpec,
@@ -61,7 +60,7 @@ export const EvidenceStatus = z
         name: z.string(),
         missing: z.boolean(),
         /** A Return still in force asks for a new file of it, which is not here yet (wave 7). */
-        returned: since(z.boolean(), "2026-10-21"),
+        returned: z.boolean(),
         replaces: z.object({ id: z.string(), name: z.string(), sentence: z.string() }).nullable(),
       }),
     ),
@@ -93,7 +92,7 @@ export const ChecklistLine = z
      * On the Checks' line, how many Checks stand in the way, each one thing to look at, as the
      * line above counts them (clarity critique: "1 thing" above three concerns).
      */
-    things: since(z.int().optional(), "2026-10-21"),
+    things: z.int().optional(),
   })
   .meta({ id: "ChecklistLine" });
 export type ChecklistLine = z.infer<typeof ChecklistLine>;
@@ -143,12 +142,12 @@ export const RequirementEvaluation = z
      * Since when its deadline is paused, while a Return it made waits for what it returned to come
      * back (owner decision 2026-10-21); absent otherwise. Paused, it is neither overdue nor escalated.
      */
-    pausedSince: since(z.string().optional(), "2026-10-21"),
+    pausedSince: z.string().optional(),
     /**
      * A task an operation completes, never a decision (wave 7): the External Participant whose
      * access code it asks to be set, which the case page opens it on; absent otherwise.
      */
-    completedBy: since(z.object({ setAccessCode: z.string() }).optional(), "2026-10-21"),
+    completedBy: z.object({ setAccessCode: z.string() }).optional(),
     waitingOn: z.array(z.string()),
     eligible: z.array(z.string()),
     barred: z.array(z.object({ actorId: z.string(), reason: z.string() })),
@@ -156,7 +155,7 @@ export const RequirementEvaluation = z
      * The rule it is decided by and who may still decide it, where the decision is made: "Any one of
      * you or Avery Admin can decide." Absent once it needs no decision or no one may decide it.
      */
-    whoDecides: since(z.string().optional(), "2026-10-21"),
+    whoDecides: z.string().optional(),
     evidence: EvidenceStatus,
     outcomes: z.array(
       z.object({
@@ -234,7 +233,7 @@ export const Action = z
     requirementId: z.string().optional(),
     decisionId: z.string().optional(),
     outcomes: z.array(z.string()).optional(),
-    authority: authorityEnum().optional(),
+    authority: authorityEnum.optional(),
     /** The Requirement's name, where the Case does not show it: a discretionary one not yet added. */
     name: z.string().optional(),
     /** On `claim-assignment` (2): giving back the reader's own claim, not taking one. */
@@ -261,7 +260,7 @@ export const Evaluation = z
      * The blockers less what the headline says, the root cause first: what "Where it stands" shows
      * under the headline. Empty when the headline says it all; absent once the Case has ended.
      */
-    whereItStands: since(z.array(z.string()).optional(), "2026-10-21"),
+    whereItStands: z.array(z.string()).optional(),
     /**
      * Who the Case waits on and for what, addressed to the reader: "Waiting on you for Approval."
      * Null once it has ended.

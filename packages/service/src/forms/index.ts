@@ -27,7 +27,6 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { jsonb, orgOrProject } from "../sql.ts";
 import { clearVersionDraft } from "../unsent/index.ts";
-import { valueCheckOptions } from "../value-era.ts";
 import { refuseStaleBase, restoredFrom } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
@@ -389,12 +388,7 @@ const submitForm = implement(contracts.submitForm, {
       throw notFound("That form was not found.");
     if (!form.current_version_id) throw invalid("The form has no version to respond to.");
     const version = await loadFormVersion(ctx.tx, form.current_version_id);
-    const { values, issues } = checkFormValues(
-      version.schema,
-      input.values,
-      "values",
-      valueCheckOptions(),
-    );
+    const { values, issues } = checkFormValues(version.schema, input.values, "values");
     if (issues.length) throw invalidFields(issues);
     return insertFormResponse(ctx, input.project_id, version.id, values);
   },

@@ -30,7 +30,6 @@ import { actorNames } from "../members.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
-import { valueCheckOptions } from "../value-era.ts";
 import { archivedAt, recordNames } from "./display-name.ts";
 
 /**
@@ -238,7 +237,7 @@ export async function attributesOfProcess(
 
 /** One element of a value, checked by type. Returns the stored shape or throws `invalid`. */
 export function checkElement(field: TypedField, value: unknown): unknown {
-  const checked = checkedElement(field, value, valueCheckOptions());
+  const checked = checkedElement(field, value);
   if (!checked.ok) throw invalid(checked.message);
   return checked.value;
 }
@@ -248,7 +247,7 @@ export function checkElement(field: TypedField, value: unknown): unknown {
  * none. Blank text is no value, so it is never stored.
  */
 function checkValue(a: AttributeDef, value: unknown): unknown[] {
-  const checked = checkAttributeValue({ ...a, is_required: false }, value, valueCheckOptions());
+  const checked = checkAttributeValue({ ...a, is_required: false }, value);
   if (!checked.ok) throw invalid(checked.message);
   return checked.value;
 }
@@ -259,7 +258,7 @@ function checkValue(a: AttributeDef, value: unknown): unknown[] {
  */
 export function checkNamed(bySlug: ReadonlyMap<string, AttributeDef>, slug: string, raw: unknown) {
   const a = bySlug.get(slug);
-  const problem = attributeProblem(a, slug, raw, valueCheckOptions());
+  const problem = attributeProblem(a, slug, raw);
   if (problem || !a) throw invalid(problem ?? "");
   const elements = checkValue(a, raw);
   if (a.is_unique && elements.some((e) => (typeof e === "string" ? e : canonical(e)).length > 500))
@@ -607,7 +606,7 @@ export function recordIssues(
   values: Readonly<Record<string, unknown>>,
   { partial = false } = {},
 ): Issue[] {
-  const issues = recordValueIssues(attributes, values, { partial, ...valueCheckOptions() });
+  const issues = recordValueIssues(attributes, values, { partial });
   const bySlug = new Map(attributes.map((a) => [a.slug, a]));
   for (const slug of Object.keys(values)) {
     if (issues.some((i) => i.path[1] === slug)) continue;

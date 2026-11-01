@@ -65,7 +65,7 @@ describe("the floor every App call meets, read from the contracts", () => {
       resolveScopes({
         slug: "x",
         name: "X",
-        api_version: "2026-10-21",
+        api_version: "2026-10-11",
         scopes: [{ group, purpose: "x" }],
         hosts: [],
       } as never)[0]?.operations ?? [];

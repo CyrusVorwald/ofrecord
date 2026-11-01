@@ -15,18 +15,16 @@
  * `node tools/api-compat.ts --update <version> "<reason>"` writes that API version's snapshot from
  * the current document, with the reason, and prints what it absorbs. It refuses while the document
  * breaks the snapshot, unless `--allow-breaking "<reason>"` says why that break may be absorbed,
- * which only an API version not yet released may take; the reason is kept in the snapshot. A
- * snapshot is the contract of a released API version: it is rewritten only before the public API
- * ships, or by a change module's release.
+ * which only an API version not yet released may take; the reason is kept in the snapshot. Until
+ * the public API ships there is one API version, and a contract change rewrites its snapshot this
+ * way; once released, a snapshot is that API version's contract and is never rewritten.
  */
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { changeModules } from "../packages/schemas/src/api-changes.ts";
 import { breakingChanges, type Change } from "./lib/oasdiff.ts";
 import {
-  absorbedByModules,
   unmarkedAdditions,
   withLaterFieldsOmitted,
   withOpenEnumsWidened,
@@ -75,8 +73,7 @@ async function changesSince(file: string, version: string): Promise<Change[]> {
     // Fields a later API version added are judged by `unmarkedAdditions`, not read as new branches.
     const revision = join(dir, "current.json");
     writeFileSync(revision, JSON.stringify(withLaterFieldsOmitted(read(file), current, version)));
-    // A break a change module dated after this version converts back is absorbed (ADR 0015).
-    return absorbedByModules(await breakingChanges(base, revision), version, changeModules);
+    return await breakingChanges(base, revision);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -97,7 +94,7 @@ async function update(version: string | undefined, reason: string | undefined) {
   if (breaking.length > 0 && !allowing) {
     for (const c of changes) console.error(say(version, c));
     console.error(
-      `api-compat: ${breaking.length} breaking change(s) against ${file}; nothing written. A break ships as a change module (ADR 0015); before release, say why it may be absorbed: --allow-breaking "<reason>".`,
+      `api-compat: ${breaking.length} breaking change(s) against ${file}; nothing written. Before the public API ships, say why it may be absorbed: --allow-breaking "<reason>".`,
     );
     process.exit(1);
   }
@@ -155,7 +152,7 @@ if (flags.update !== undefined) {
   await update(flags.update, positionals[0]);
 } else if (await check()) {
   console.error(
-    "A breaking change ships only as a change module (ADR 0015); an addition names the API version it arrives in with `since`.",
+    `Before the public API ships, rewrite the snapshot: node tools/api-compat.ts --update ${served.at(-1)} "<reason>" (with --allow-breaking "<reason>" for a break). After, an addition names the API version it arrives in with \`since\` (ADR 0015).`,
   );
   process.exit(1);
 } else {

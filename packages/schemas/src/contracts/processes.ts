@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { boundedRecord } from "../bounded.ts";
 import { requirementStatuses } from "../evaluation.ts";
 import { FormSchema } from "../form.ts";
@@ -37,7 +36,7 @@ export const ProcessVersionRow = z
     changes: z.array(z.string()),
     source: z.record(z.string(), z.unknown()).nullable(),
     /** The earlier version it was restored from, whose definition it copied (wave 7, AU-3); null otherwise. */
-    restored_from_version_id: since(z.string().nullable(), "2026-10-21"),
+    restored_from_version_id: z.string().nullable(),
     ...published,
   })
   .meta({ id: "ProcessVersionRow" });
@@ -80,7 +79,7 @@ export const listProcesses = contract({
 /** A process as `list-organization-processes` lists it: what New case shows of it (wave 7, CMP-8). */
 export const OrganizationProcessItem = ProcessRow.extend({
   /** Its current version's one line, which New case shows under its name; null without one. */
-  description: since(z.string().nullable(), "2026-10-21"),
+  description: z.string().nullable(),
 }).meta({ id: "OrganizationProcessItem" });
 
 /**
@@ -93,7 +92,6 @@ export const listOrganizationProcesses = contract({
   group: "processes",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/processes",
   input: z.strictObject({ ...pageInput }),
@@ -175,32 +173,29 @@ export const checkProcess = contract({
      * The part each of `changes` is about, by its id, in the same order: a requirement, stage,
      * milestone, or rule table; null for the order of a list, the checks, and the process itself.
      */
-    change_parts: since(z.array(z.string().nullable()), "2026-10-21"),
+    change_parts: z.array(z.string().nullable()),
     /** "Checks are unavailable in this deployment." while no Check would run, else null. */
     checks_unavailable: z.string().nullable(),
     /**
      * Each requirement's outcomes as a decider is offered them, by its id: its own, else its kind's
      * default, each with what it sends back, by requirement id (wave 7, AUT-X2).
      */
-    outcomes: since(
-      z.record(
-        z.string(),
-        z.array(z.object({ name: z.string(), effect: z.string(), returns: z.array(z.string()) })),
-      ),
-      "2026-10-21",
+    outcomes: z.record(
+      z.string(),
+      z.array(z.object({ name: z.string(), effect: z.string(), returns: z.array(z.string()) })),
     ),
     /**
      * Each role of the organization, by name, with the people a role pool on it asks in the project
      * now, by actor id (wave 7, AU-8): who "Who is asked" would reach today.
      */
-    role_holders: since(z.record(z.string(), z.array(z.string())), "2026-10-21"),
+    role_holders: z.record(z.string(), z.array(z.string())),
     /**
      * The attributes, by slug, a case started from the intake form holds, or the single audit watch
      * fills without a person: what the intake's current fields save to and what has a default; null
      * while the intake form has no current version (wave 7, authoring B2). Try it asks for these as
      * a case you start, and for the rest as set during the case.
      */
-    starts_with: since(z.array(z.string()).nullable(), "2026-10-21"),
+    starts_with: z.array(z.string()).nullable(),
   }),
   permissions: ["project.definitions.manage"],
   description:
@@ -220,7 +215,6 @@ export const createProcess = contract({
     /**
      * The object its cases are about. Absent (wave 7, authoring A6), the process makes its own, named
      * after it, with a Name attribute that names its records and an intake form asking for it.
-     * Optional since 2026-10-21, an addition under ADR 0015: before, a request without it was refused.
      */
     object_id: rowId.optional(),
     name: named(),
@@ -228,7 +222,7 @@ export const createProcess = contract({
   }),
   output: ProcessRow.extend({
     /** The intake form made with it when no object was given (wave 7, authoring A6); null otherwise. */
-    intake_form_slug: since(z.string().nullable(), "2026-10-21"),
+    intake_form_slug: z.string().nullable(),
   }),
   status: 201,
   permissions: ["project.definitions.manage"],
@@ -256,9 +250,9 @@ export const saveProcessVersion = contract({
     /** The version the definition was edited from; null for a process with no version. A save after another version is refused. */
     base_version_id: rowId.nullable().optional(),
     /** The earlier version of this process the definition was restored from (wave 7, AU-3). */
-    restored_from_version_id: since(rowId.optional(), "2026-10-21"),
+    restored_from_version_id: rowId.optional(),
     /** Why this version is published, kept with it (wave 7, AU-13); blank or absent is none. */
-    reason: since(versionReason, "2026-10-21"),
+    reason: versionReason,
   }),
   output: ProcessVersionRow,
   status: 201,
@@ -286,7 +280,6 @@ export const renameProcess = contract({
   kind: "write",
   dryRun: true,
   tier: 2,
-  since: "2026-10-21",
   method: "PATCH",
   path: processPath,
   input: z.strictObject({ ...processInput, name: named() }),
@@ -304,7 +297,6 @@ export const archiveProcess = contract({
   kind: "write",
   tier: 2,
   sensitive: ["removes"],
-  since: "2026-10-21",
   method: "POST",
   path: `${processPath}/archive`,
   input: z.strictObject(processInput),
@@ -324,7 +316,6 @@ export const restoreProcess = contract({
   group: "processes",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: `${processPath}/restore`,
   input: z.strictObject(processInput),
@@ -341,7 +332,6 @@ export const duplicateProcess = contract({
   group: "processes",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: `${processPath}/duplicate`,
   input: z.strictObject({ ...processInput, name: named(), slug }),
@@ -359,7 +349,6 @@ export const compareProcessVersions = contract({
   group: "processes",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: `${processPath}/compare`,
   input: z.strictObject({ ...processInput, from_version_id: rowId, to_version_id: rowId }),
@@ -427,7 +416,6 @@ export const replayProcess = contract({
   group: "processes",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "POST",
   path: "/projects/{project_id}/processes/{process_id}/replay",
   input: z.strictObject({
@@ -446,7 +434,6 @@ export const tryProcess = contract({
   group: "processes",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "POST",
   path: "/projects/{project_id}/process-try",
   input: z.strictObject({
@@ -493,15 +480,12 @@ const TemplateSummary = z
     /** The process the template installed in the project `list-templates` named; null otherwise. */
     enabled_process_id: z.string().nullable(),
     /** Each requirement of its process in the engine's sentence, in order, to read before enabling (wave 7, AU-12). */
-    requirement_sentences: since(z.array(z.string()), "2026-10-21"),
+    requirement_sentences: z.array(z.string()),
     /**
      * The reviews and approvals a fallback named at enable would cover, each with the role it asks
      * (wave 7, authoring A2): a role that already decides one leaves its warning in place.
      */
-    fallback_requirements: since(
-      z.array(z.object({ name: z.string(), role: z.string().nullable() })),
-      "2026-10-21",
-    ),
+    fallback_requirements: z.array(z.object({ name: z.string(), role: z.string().nullable() })),
   })
   .meta({ id: "TemplateSummary" });
 
@@ -563,7 +547,7 @@ const RequirementHealth = z.object({
   satisfied: z.int(),
   hours_to_satisfy: z.object({ median: hours, p90: hours }),
   /** Spans from opened to the next Decision a person records on it, whatever its effect (wave 6). */
-  hours_to_decide: since(z.object({ median: hours, p90: hours }), "2026-10-11"),
+  hours_to_decide: z.object({ median: hours, p90: hours }),
   open: z.int(),
   open_hours: z.object({ median: hours, p90: hours, longest: hours }),
   overdue: z.int(),
@@ -624,7 +608,7 @@ const Health = z.object({
     z.object({ stage_id: z.string(), stage_name: z.string(), cases_waiting: z.int() }),
   ),
   /** Over everything by `as_of`. */
-  measures: since(Measures, "2026-10-11"),
+  measures: Measures,
 });
 
 export const getProcessHealth = contract({
@@ -639,7 +623,7 @@ export const getProcessHealth = contract({
     process_id: rowId,
     as_of: optionalInstant,
     /** Where "What changed" starts: four weeks before `as_of` unless named, and before it. */
-    since: since(optionalInstant, "2026-10-11"),
+    since: optionalInstant,
   }),
   output: z.object({
     process_id: z.string(),
@@ -649,7 +633,7 @@ export const getProcessHealth = contract({
     /** In version order, each version with a case under it. */
     by_version: z.array(Health.extend({ process_version_id: z.string(), version_number: z.int() })),
     /** The measures from `since` to `as_of`, beside those of as long a window just before. */
-    changed: since(z.object({ since: z.string(), before: Window, after: Window }), "2026-10-11"),
+    changed: z.object({ since: z.string(), before: Window, after: Window }),
     /**
      * What the measures cover, the case query's coverage sentence (`coverageNote`), then whose
      * Decisions they judge: "Counted over 33 cases you can read now, as of …".
@@ -688,7 +672,6 @@ export const listDefinitionSummaries = contract({
   group: "processes",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/projects/{project_id}/definition-summaries",
   input: z.strictObject({ project_id: rowId }),

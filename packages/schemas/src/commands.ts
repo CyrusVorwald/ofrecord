@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "./api-versions.ts";
 import { boundedRecord } from "./bounded.ts";
 import { documentName, instantOf, named, rowId, written } from "./inputs.ts";
 import {
@@ -139,29 +138,23 @@ export const StartCase = z
      * Files the form took (wave 7), each bound where the engine's `fileTarget` puts it toward the
      * submission the starter is asked, in the same transaction as the start.
      */
-    files: since(
-      z
-        .array(StartFile, { error: "Give the files as a list." })
-        .max(INTAKE_FILES_MAX, `A new case takes at most ${INTAKE_FILES_MAX} files.`)
-        .optional(),
-      "2026-10-21",
-    ),
+    files: z
+      .array(StartFile, { error: "Give the files as a list." })
+      .max(INTAKE_FILES_MAX, `A new case takes at most ${INTAKE_FILES_MAX} files.`)
+      .optional(),
     /**
      * Also submit (wave 7): decide the submission the starter is asked with its satisfying Outcome
      * once the files are bound, all or nothing; refused when the starter is asked none.
      */
-    submit: since(z.boolean({ error: "Choose whether to submit it." }).optional(), "2026-10-21"),
+    submit: z.boolean({ error: "Choose whether to submit it." }).optional(),
     /**
      * Where an intake value came from when the person took it from a document (wave 7): by field
      * slug, the Check run whose reading they accepted. Kept only when the run is the caller's, of
      * a value Check comparing that field, and found that very value.
      */
-    intake_sources: since(
-      boundedRecord(z.string(), z.strictObject({ check_run_id: rowId }), VALUES_MAX, {
-        error: "Give where each taken value came from, by field.",
-      }).optional(),
-      "2026-10-21",
-    ),
+    intake_sources: boundedRecord(z.string(), z.strictObject({ check_run_id: rowId }), VALUES_MAX, {
+      error: "Give where each taken value came from, by field.",
+    }).optional(),
   })
   .refine((b) => !(b.record_id && b.values), {
     path: ["values"],
@@ -198,13 +191,10 @@ export const Decide = z.strictObject({
    * (`checks-running`), each judged under the case's lock. Left out, nothing is held: a caller
    * reads the concerns in `get-case` (DECISIONS.md).
    */
-  concerns_seen: since(
-    z
-      .array(rowId, { error: "Name the check runs you were shown." })
-      .max(EVIDENCE_PER_CASE_MAX, `At most ${EVIDENCE_PER_CASE_MAX} check runs.`)
-      .optional(),
-    "2026-10-21",
-  ),
+  concerns_seen: z
+    .array(rowId, { error: "Name the check runs you were shown." })
+    .max(EVIDENCE_PER_CASE_MAX, `At most ${EVIDENCE_PER_CASE_MAX} check runs.`)
+    .optional(),
 });
 
 const Reconfirm = z.strictObject({ decision_id: rowId, on_behalf_of: rowId.optional() });
@@ -227,16 +217,13 @@ export const AddEvidence = z
     requirement_id: requirementId.optional(),
     role: z.string({ error: "Choose a role." }).optional(),
     /** For an uploaded file: where its document type came from (wave 7). */
-    type_source: since(typeSourceOf.type_source.optional(), "2026-10-21"),
-    check_run_id: since(typeSourceOf.check_run_id, "2026-10-21"),
+    type_source: typeSourceOf.type_source.optional(),
+    check_run_id: typeSourceOf.check_run_id,
     /**
      * For an uploaded file of a type already on the requirement: a new document beside it, where
      * the file would otherwise become its new version (wave 7); the person chooses one or the other.
      */
-    as_new: since(
-      z.boolean({ error: "Choose whether to add it as a new document." }).optional(),
-      "2026-10-21",
-    ),
+    as_new: z.boolean({ error: "Choose whether to add it as a new document." }).optional(),
   })
   .superRefine((b, ctx) => {
     const at = (field: string, message: string) =>
@@ -287,7 +274,7 @@ const ClaimAssignment = z.strictObject({
    * Steps the caller aside (wave 7, outside O25): the Requirement waits on the others it asks, and
    * no longer on the caller, as a reassignment; refused when no one else is asked.
    */
-  aside: since(z.boolean({ error: "Choose whether to step aside." }).optional(), "2026-10-21"),
+  aside: z.boolean({ error: "Choose whether to step aside." }).optional(),
 });
 /** Reminding the people a Requirement waits on (wave 7, CL-3): which Requirement. */
 const Remind = z.strictObject({ requirement_id: requirementId });

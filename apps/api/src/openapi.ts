@@ -19,7 +19,6 @@ import {
   RefusedError,
   SINCE_KEY,
   servedSentence,
-  since,
   sinceOf,
 } from "@ofrecord/schemas";
 import { API_BODY_LIMIT } from "@ofrecord/schemas/limits";
@@ -178,7 +177,7 @@ function requestOf(op: OperationDefinition) {
       ? { dry_run: z.boolean().optional() }
       : op.kind === "write" && op.dryRun
         ? // A write's dry run rehearses it and stores nothing (owner, 24 October).
-          { dry_run: since(z.boolean().optional(), "2026-10-21") }
+          { dry_run: z.boolean().optional() }
         : {};
   return {
     ...(Object.keys(params).length ? { params: z.object(params) } : {}),

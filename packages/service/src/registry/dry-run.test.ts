@@ -43,7 +43,7 @@ describe("which writes take a dry run", () => {
 });
 
 /**
- * A write's dry run (since 2026-10-21; owner, 24 October): rehearsed as its caller and rolled back,
+ * A write's dry run (owner, 24 October): rehearsed as its caller and rolled back,
  * so a form the browser refused hears in the same round what only the server knows.
  */
 describe.skipIf(!hasDatabase())("a write's dry run", () => {

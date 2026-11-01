@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
-import { since } from "../api-versions.ts";
 import { ActorRef } from "../envelope.ts";
 import {
   emailAddress,
@@ -53,25 +52,25 @@ export const MemberRow = z
      * When they joined (wave 7, SA-2): their first sign-in, else when an active member was made;
      * null while invited.
      */
-    joined_at: since(z.string().nullable(), "2026-10-21"),
+    joined_at: z.string().nullable(),
     /**
      * When they were last seen signed in: the newest of their sessions' activity and their last
      * sign-in; null before their first, and to a caller who does not hold `org.members.manage`
      * across the organization.
      */
-    last_seen_at: since(z.string().nullable(), "2026-10-21"),
+    last_seen_at: z.string().nullable(),
     /**
      * While a delegation of theirs is in force, when the last of those ends: they are away and
      * someone decides for them (wave 7, SA-6); null otherwise, and where the caller reads none.
      */
-    away_until: since(z.string().nullable(), "2026-10-21"),
+    away_until: z.string().nullable(),
     /**
      * The time zone that last delegation's days were named in, so its day is said in it wherever
      * it is read (final review I7); null when it named none or they are not away.
      */
-    away_time_zone: since(z.string().nullable(), "2026-10-21"),
+    away_time_zone: z.string().nullable(),
     /** When they were last invited: an invitation sent again or a removed member invited again; null for one never invited. */
-    invited_at: since(z.string().nullable(), "2026-10-21"),
+    invited_at: z.string().nullable(),
   })
   .meta({ id: "MemberRow" });
 
@@ -122,7 +121,7 @@ export const RoleGrantRow = z
  * takes back a grant the write did not create.
  */
 export const RoleGrantWritten = RoleGrantRow.extend({
-  added: since(z.boolean(), "2026-10-21"),
+  added: z.boolean(),
 }).meta({ id: "RoleGrantWritten" });
 
 /** One grant a write asks for: a Role, in one Project or, with null, across the Organization. */
@@ -181,14 +180,14 @@ const WhoamiOutput = z
       id: z.string(),
       name: z.string(),
       /** The short name outside people's emails come from; null when not set (wave 7, outside O1). */
-      short_name: since(z.string().nullable(), "2026-10-21"),
+      short_name: z.string().nullable(),
       slug: z.string(),
       /**
        * The IANA time zone of the Organization's working calendar, which deadline days are counted
        * and named in (wave 7, CMP-3); set when the organization was made, so never null since
        * the owner's decision of 22 October, kept nullable as released.
        */
-      time_zone: since(z.string().nullable(), "2026-10-21"),
+      time_zone: z.string().nullable(),
     }),
     member: z
       .object({
@@ -197,22 +196,22 @@ const WhoamiOutput = z
         /** The IANA time zone their browser reported, or they chose; null until one has. */
         time_zone: z.string().nullable(),
         /** Whether they chose it on Profile, so times show in it, not the device's (wave 7, S6). */
-        time_zone_chosen: since(z.boolean(), "2026-10-21"),
+        time_zone_chosen: z.boolean(),
         /** Their own home view as chosen; null, the Organization's default (wave 7). */
-        home_view: since(HomeView.nullable(), "2026-10-21"),
+        home_view: HomeView.nullable(),
         /**
          * Whether the page's single-character keys act for them; off, only keys held with Ctrl,
          * Cmd, or Alt do (WCAG 2.1.4; wave 7).
          */
-        single_key_shortcuts: since(z.boolean(), "2026-10-21"),
+        single_key_shortcuts: z.boolean(),
         /** How they read times: "24h", 14:05, or "12h", 2:05 pm (wave 7, daily walkthrough D-14). */
-        time_format: since(z.enum(timeFormats), "2026-10-21"),
+        time_format: z.enum(timeFormats),
         /** Their theme: their system's light or dark, or always one (owner, 24 October). */
-        theme: since(z.enum(themes), "2026-10-21"),
+        theme: z.enum(themes),
       })
       .nullable(),
     /** Where they land on opening OfRecord (wave 7, OWN-1). */
-    home: since(ResolvedHome, "2026-10-21"),
+    home: ResolvedHome,
     channel: z.string(),
     permissions: z.object({
       organization: z.array(z.string()),
@@ -239,7 +238,6 @@ export const updateMyPreferences = contract({
   group: "organization",
   kind: "write",
   tier: 1,
-  since: "2026-10-21",
   idempotent: true,
   method: "PATCH",
   path: "/me/preferences",
@@ -247,18 +245,18 @@ export const updateMyPreferences = contract({
     /** Where the caller lands on opening OfRecord; null, the Organization's default. */
     home_view: HomeViewInput.nullable().optional(),
     /** Whether the page's single-character keys act for the caller (wave 7, KB-7). */
-    single_key_shortcuts: since(z.boolean().optional(), "2026-10-21"),
+    single_key_shortcuts: z.boolean().optional(),
     /** How the caller reads times (wave 7, daily walkthrough D-14). */
-    time_format: since(z.enum(timeFormats).optional(), "2026-10-21"),
+    time_format: z.enum(timeFormats).optional(),
     /** The caller's theme (owner, 24 October). */
-    theme: since(z.enum(themes).optional(), "2026-10-21"),
+    theme: z.enum(themes).optional(),
   }),
   output: z.object({
     home_view: HomeView.nullable(),
     home: ResolvedHome,
-    single_key_shortcuts: since(z.boolean(), "2026-10-21"),
-    time_format: since(z.enum(timeFormats), "2026-10-21"),
-    theme: since(z.enum(themes), "2026-10-21"),
+    single_key_shortcuts: z.boolean(),
+    time_format: z.enum(timeFormats),
+    theme: z.enum(themes),
   }),
   permissions: [],
   // A person's own preference changes no record.
@@ -273,7 +271,6 @@ export const markWorkSeen = contract({
   group: "organization",
   kind: "write",
   tier: 1,
-  since: "2026-10-21",
   idempotent: true,
   method: "POST",
   path: "/me/work-seen",
@@ -298,7 +295,6 @@ export const getStartChecklist = contract({
   group: "organization",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/organization/start",
   input: z.strictObject({}),
@@ -373,7 +369,6 @@ export const updateRole = contract({
   group: "organization",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   sensitive: ["access"],
   idempotent: true,
   method: "PATCH",
@@ -505,7 +500,7 @@ export const inviteMember = contract({
   path: "/members",
   input: z.strictObject({
     email: emailAddress,
-    /** Optional since 2026-10-21: left out, the address names them ("jane.doe@" is Jane Doe). */
+    /** Optional: left out, the address names them ("jane.doe@" is Jane Doe). */
     display_name: named().optional(),
     grants: z.array(GrantInput).min(1).max(50),
   }),
@@ -553,7 +548,6 @@ export const inviteMembers = contract({
   kind: "write",
   dryRun: true,
   tier: 2,
-  since: "2026-10-21",
   sensitive: ["access"],
   method: "POST",
   path: "/members/batch",
@@ -588,7 +582,6 @@ export const getMember = contract({
   group: "organization",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/members/{member_id}",
   input: z.strictObject({ member_id: rowId }),
@@ -690,7 +683,7 @@ export const grantRole = contract({
     member_id: idOf("Choose a member."),
     ...GrantInput.shape,
     /** Why, kept in the audit entry (wave 7, SA-1). */
-    reason: since(recordedReason, "2026-10-21"),
+    reason: recordedReason,
   }),
   output: RoleGrantWritten,
   permissions: ["project.manage"],
@@ -713,7 +706,7 @@ export const revokeRole = contract({
   input: z.strictObject({
     role_grant_id: rowId,
     /** Why, kept in the audit entry (wave 7, SA-1). */
-    reason: since(recordedReason, "2026-10-21"),
+    reason: recordedReason,
   }),
   output: RoleGrantRow,
   permissions: ["project.manage"],
@@ -737,7 +730,6 @@ export const changeRole = contract({
   kind: "write",
   dryRun: true,
   tier: 2,
-  since: "2026-10-21",
   sensitive: ["access"],
   method: "POST",
   path: "/role-grants/{role_grant_id}/change",
@@ -773,7 +765,6 @@ export const exportMembers = contract({
   group: "organization",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   // It sends every member's address out of the organization, so an outside client's call is drafted.
   sensitive: ["outside"],
@@ -800,7 +791,6 @@ export const updateMyProfile = contract({
   group: "organization",
   kind: "write",
   tier: 1,
-  since: "2026-10-21",
   idempotent: true,
   method: "PATCH",
   path: "/me",
@@ -824,7 +814,6 @@ export const endOtherSessions = contract({
   group: "organization",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   sensitive: ["access"],
   idempotent: true,
   method: "POST",
@@ -845,7 +834,6 @@ export const listParticipants = contract({
   group: "organization",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/participants",
   input: z.strictObject({
@@ -866,7 +854,6 @@ export const listProjectCounts = contract({
   group: "organization",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/project-counts",
   input: z.strictObject({}),
@@ -934,7 +921,6 @@ export const getJoinDomains = contract({
   group: "organization",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/organization/join-domains",
   input: z.strictObject({}),
@@ -949,7 +935,6 @@ export const addJoinDomain = contract({
   group: "organization",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   // Who may join and with what role is access.
   sensitive: ["access"],
   method: "POST",
@@ -973,7 +958,6 @@ export const verifyJoinDomain = contract({
   group: "organization",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   sensitive: ["access"],
   idempotent: true,
   method: "POST",
@@ -993,7 +977,6 @@ export const removeJoinDomain = contract({
   group: "organization",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   sensitive: ["access"],
   idempotent: true,
   method: "DELETE",
@@ -1012,7 +995,6 @@ export const updateJoinRole = contract({
   group: "organization",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   sensitive: ["access"],
   idempotent: true,
   method: "PATCH",
@@ -1033,7 +1015,6 @@ export const updateOrganization = contract({
   kind: "write",
   dryRun: true,
   tier: 2,
-  since: "2026-10-21",
   // The name every invitation and notice carries: drafted, as the organization's settings are.
   sensitive: ["access"],
   idempotent: true,
@@ -1045,13 +1026,13 @@ export const updateOrganization = contract({
      * A short name for where space is short, such as who an outside participant's email is from,
      * "Kettle Basin via OfRecord"; null clears it, absent keeps it (wave 7, outside O1).
      */
-    short_name: since(named("short name", 40).nullable().optional(), "2026-10-21"),
+    short_name: named("short name", 40).nullable().optional(),
   }),
   output: z
     .object({
       id: z.string(),
       name: z.string(),
-      short_name: since(z.string().nullable(), "2026-10-21"),
+      short_name: z.string().nullable(),
       slug: z.string(),
     })
     .meta({ id: "OrganizationRow" }),
@@ -1220,7 +1201,7 @@ const OrganizationSettings = z
     case_mailbox: z.string().nullable(),
     case_mailbox_available: z.boolean(),
     /** Where a member who chose none lands; null, the Inbox (wave 7, OWN-1). */
-    default_home_view: since(HomeView.nullable(), "2026-10-21"),
+    default_home_view: HomeView.nullable(),
   })
   .meta({ id: "OrganizationSettings" });
 
@@ -1273,7 +1254,7 @@ export const updateOrganizationSettings = contract({
     /** The Case mailbox's address; null, none (wave 6). */
     case_mailbox: caseMailbox.nullable().optional(),
     /** Where a member who chose none lands; null, the Inbox (wave 7). */
-    default_home_view: since(HomeViewInput.nullable().optional(), "2026-10-21"),
+    default_home_view: HomeViewInput.nullable().optional(),
   }),
   output: OrganizationSettings,
   permissions: ["org.manage"],
@@ -1388,7 +1369,6 @@ export const getSignInSettings = contract({
   group: "organization",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/sign-in-settings",
   input: z.strictObject({}),

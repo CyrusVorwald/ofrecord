@@ -1,12 +1,4 @@
-import {
-  type Issue,
-  newestApiVersion,
-  type OperationDefinition,
-  queryBoolean,
-  unwrapped,
-} from "@ofrecord/schemas";
-import { answerAt, requestAt } from "@ofrecord/schemas/api-changes";
-import type { ApiVersion } from "@ofrecord/schemas/api-versions";
+import { type Issue, type OperationDefinition, queryBoolean, unwrapped } from "@ofrecord/schemas";
 import { nestedPast } from "@ofrecord/schemas/bounded";
 import { BODY_NESTING_MAX, BODY_TOO_DEEP } from "@ofrecord/schemas/limits";
 import { type Service, UNKNOWN_FIELD, unknownSummary } from "@ofrecord/service";
@@ -16,9 +8,6 @@ import { apiCallerFrom, badTokenResponse } from "./app-caller.ts";
 import { ApiFailure, errorResponse, meta, notSignedIn } from "./caller.ts";
 
 export const API_BASE = "/api/v1";
-
-/** The API version a write's `dry_run` arrived in (docs/api-surface.md, Dry runs). */
-const WRITE_DRY_RUN_SINCE = "2026-10-21";
 
 /** `{field}` in a registry path is `:field` to Hono. */
 export const honoPath = (path: string) => `${API_BASE}${path.replace(/\{([a-z_]+)\}/g, ":$1")}`;
@@ -123,12 +112,6 @@ async function requestInput(c: Context, op: OperationDefinition) {
   };
 }
 
-/** A write's dry run arrived in 2026-10-21; a caller pinned before it is answered as then. */
-function refuseEarlyDryRun(op: OperationDefinition, run: { dryRun?: boolean }, version: string) {
-  if (run.dryRun && op.kind === "write" && version < WRITE_DRY_RUN_SINCE)
-    throw invalidRequest("Only a command can be previewed.");
-}
-
 /**
  * `get-meta` answers anyone, with the deployment's own facts and no `meta` (docs/security.md). It
  * takes no input, so a query field is refused as a signed-in caller's is (A-9).
@@ -148,8 +131,8 @@ async function deploymentMetaFor(
 /**
  * Every registry entry becomes one route, mechanically (docs/api-surface.md, One registry, three
  * outputs): path fields from the path template, the rest from the query on GET and the JSON body
- * otherwise, `dry_run` from the query (a command's preview, and from API version 2026-10-21 a
- * write's rehearsal where its contract takes one; docs/api-surface.md, Dry runs), and the
+ * otherwise, `dry_run` from the query (a command's preview, and a write's rehearsal where its
+ * contract takes one; docs/api-surface.md, Dry runs), and the
  * `Idempotency-Key` header on writes. Failures thrown here reach `app.onError`, which answers
  * every route in one shape.
  */
@@ -161,18 +144,9 @@ export function bindRegistry(app: Hono<Env>, service: Service, publicUrl: string
       if (!caller && op.anonymous === "deployment-meta") return deploymentMetaFor(c, service, op);
       if (!caller) return errorResponse(c, notSignedIn());
       const { input, run } = await requestInput(c, op);
-      // A caller pinned to an earlier API version may send the request it knew (ADR 0015).
-      const version = c.get("apiVersion") ?? newestApiVersion;
-      refuseEarlyDryRun(op, run, version);
-      const result = await service.execute(
-        op.name,
-        // The version rides with the request, so a rule dated after a pin keeps its earlier form.
-        { ...caller, ...run, apiVersion: version as ApiVersion },
-        requestAt(op.name, input, version),
-      );
+      const result = await service.execute(op.name, { ...caller, ...run }, input);
       if (result.replayed) c.header("Idempotent-Replayed", "true");
-      // A caller pinned to an earlier API version is answered in the shape it knew (ADR 0015).
-      const body = answerAt(op.name, result.body as Record<string, unknown>, version);
+      const body = result.body as Record<string, unknown>;
       return c.json({ ...body, meta: meta(c, caller, result.syncId) }, result.status as 200);
     });
   }
