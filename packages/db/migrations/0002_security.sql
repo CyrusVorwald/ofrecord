@@ -2795,6 +2795,7 @@ GRANT UPDATE (title, head_revision_id, writer_actor_id, writer_until, ready_to_f
 GRANT SELECT ON "pages" TO ofrecord_records;--> statement-breakpoint
 CREATE TRIGGER pages_owner_scope BEFORE INSERT OR UPDATE ON "pages" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
 CREATE TRIGGER pages_frozen_columns BEFORE UPDATE ON "pages" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('title', 'head_revision_id', 'writer_actor_id', 'writer_until', 'ready_to_freeze_at', 'document_id', 'archived_at');--> statement-breakpoint
+CREATE TRIGGER pages_set_once BEFORE UPDATE ON "pages" FOR EACH ROW EXECUTE FUNCTION guard_set_once('document_id');--> statement-breakpoint
 CREATE TRIGGER pages_set_updated_at BEFORE UPDATE ON "pages" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "meetings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "meetings" FORCE ROW LEVEL SECURITY;--> statement-breakpoint

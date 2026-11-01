@@ -613,6 +613,8 @@ export const tableGrants = {
     ],
     delete: false,
     freeze: [],
+    // A frozen page's Document is what the record cites, so it is never replaced or cleared.
+    setOnce: ["document_id"],
   },
   /**
    * A Meeting (wave 6; ADR 0018): its time and title, its platform's state, and its capture's state

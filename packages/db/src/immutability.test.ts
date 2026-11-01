@@ -561,14 +561,36 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await token("revoked_at = NULL")).toBe(REFUSED);
   });
 
+  it("sets a page's Document once and never replaces or clears it (db C-7)", async () => {
+    const { pageId, documentId, id: projectId } = project();
+    const other = await fresh("documents", {
+      id: uuidv7(),
+      organization_id: fx.A.id,
+      project_id: projectId,
+      document_type_slug: fx.A.documentTypeSlug,
+      name: "Another",
+      created_by_actor_id: fx.A.adminActorId,
+    });
+    const set = admin().updater("pages", pageId);
+    expect(await set("document_id = $2", [documentId])).toBeNull();
+    expect(await set("document_id = $2", [other])).toBe(REFUSED);
+    expect(await set("document_id = NULL")).toBe(REFUSED);
+  });
+
   // As the owner, so the guard alone refuses, as `guard_frozen_columns` does above.
   it.each(tableNames.filter((t) => "setOnce" in tableGrants[t]))(
     "never changes %s's set-once columns once set, whatever the role",
     async (table) => {
       const columns: readonly string[] = (tableGrants[table] as { setOnce: readonly string[] })
         .setOnce;
-      // An Actor's column is set to the row's author, any other to an instant.
-      const value = (c: string) => (c.endsWith("_actor_id") ? "created_by_actor_id" : "now()");
+      // An Actor's column is set to the row's author, a page's Document to one of its Project's,
+      // any other to an instant.
+      const value = (c: string) =>
+        c.endsWith("_actor_id")
+          ? "created_by_actor_id"
+          : c === "document_id"
+            ? `(SELECT d.id FROM documents d WHERE d.project_id = "${table}".project_id LIMIT 1)`
+            : "now()";
       const id = seeded(table);
       const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
       const changed = actingAs(client, fx.A.admin, owner).tx(
