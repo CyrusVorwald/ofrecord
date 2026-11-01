@@ -231,7 +231,8 @@ export const OfferedValue: Story = {
     const use = await canvas.findByRole("button", { name: /^Use what the file says/ });
     expect(canvas.getByText("The quote says 1,050.00 USD")).toBeVisible();
     expect(canvas.getByRole("textbox", { name: /^Amount/ })).toHaveValue("");
-    expect(canvas.getByRole("button", { name: "Quote Type of scan.pdf" })).toBeVisible();
+    // Typed by elimination among two types, so a guess, said as one (EF-5).
+    expect(canvas.getByRole("button", { name: "Quote? Type of scan.pdf" })).toBeVisible();
     await userEvent.click(use);
     await waitFor(() =>
       expect(canvas.getByRole("textbox", { name: /^Amount/ })).toHaveValue("1,050.00"),
@@ -271,6 +272,23 @@ export const Proposed: Story = {
   },
 };
 
+/**
+ * The rule's type said as known only where nothing else could be meant: a file whose name names the
+ * missing type is the quote; one whose name names nothing is only guessed to be ("Quote?").
+ */
+export const KnownAndGuessed: Story = {
+  beforeEach: answering([
+    [
+      /POST .*\/check-runs$/,
+      () => read({ slug: "quote", source: "only_type", check_run_id: null }),
+    ],
+  ]),
+  play: async ({ canvas, canvasElement }) => {
+    drop(surface(canvasElement), [pdf("northwind-quote.pdf")]);
+    await canvas.findByRole("button", { name: "Quote Type of northwind-quote.pdf" });
+  },
+};
+
 /** No rule, name, or sure Check: the chip asks, and a choice in its menu is the person's. */
 export const Asked: Story = {
   beforeEach: answering([[/POST .*\/check-runs$/, () => read(null)]]),
@@ -295,7 +313,7 @@ async function submitWithScan(
   userEvent: Played["userEvent"],
 ) {
   drop(surface(canvasElement), [pdf("scan.pdf")]);
-  await canvas.findByRole("button", { name: "Quote Type of scan.pdf" });
+  await canvas.findByRole("button", { name: "Quote? Type of scan.pdf" });
   await userEvent.type(canvas.getByRole("textbox", { name: "Item" }), "Desks");
   await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
 }

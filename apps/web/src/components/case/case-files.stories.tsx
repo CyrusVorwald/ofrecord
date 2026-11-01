@@ -110,23 +110,44 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * One file dropped while one type is missing: the rule types it, it uploads and is added at once,
- * one command, with no question, no Name field, and no Add file press.
+ * One file the requirement's own name gives a type, while that type is missing: it uploads and is
+ * added at once, one command, with no question, no Name field, and no Add file press.
  */
 export const DroppedOnTheDetail: Story = {
   play: async ({ canvas, canvasElement, args }) => {
     const surface = canvasElement.querySelector("section") as HTMLElement;
-    drop(surface, [pdf("scan.pdf")]);
+    drop(surface, [pdf("northwind-quote.pdf")]);
     await waitFor(() => expect(args.onAdded).toHaveBeenCalledTimes(1));
     expect(added).toEqual([
       expect.objectContaining({
         document_type_slug: "quote",
         type_source: "only_type",
-        original_name: "scan.pdf",
+        original_name: "northwind-quote.pdf",
       }),
     ]);
     expect(canvas.queryByRole("textbox", { name: "Name" })).toBeNull();
     expect(canvas.queryByRole("button", { name: /Add file/ })).toBeNull();
+  },
+};
+
+/**
+ * A file whose name names no type, while one of several is missing, is only guessed to be it: the
+ * chip says "Quote?", and nothing is added until the person says so, one press (EF-5; clarity
+ * critique, requester: a memo was added as the quote unseen).
+ */
+export const GuessedWaitsForAPress: Story = {
+  play: async ({ canvas, canvasElement, args, userEvent }) => {
+    const surface = canvasElement.querySelector("section") as HTMLElement;
+    drop(surface, [pdf("chairs-memo.pdf")]);
+    await canvas.findByRole("button", { name: "Quote? Type of chairs-memo.pdf" });
+    const add = await canvas.findByRole("button", { name: "Add chairs-memo.pdf as quote" });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(added).toEqual([]);
+    await userEvent.click(add);
+    await waitFor(() => expect(args.onAdded).toHaveBeenCalledTimes(1));
+    expect(added).toEqual([
+      expect.objectContaining({ document_type_slug: "quote", original_name: "chairs-memo.pdf" }),
+    ]);
   },
 };
 
@@ -193,7 +214,7 @@ export const AsksBeforeReplacing: Story = {
 export const Adding: Story = {
   beforeEach: answering([[/POST .*\/add-evidence$/, () => new Promise<Response>(() => {})]]),
   play: async ({ canvas, canvasElement }) => {
-    drop(canvasElement.querySelector("section") as HTMLElement, [pdf("scan.pdf")]);
+    drop(canvasElement.querySelector("section") as HTMLElement, [pdf("northwind-quote.pdf")]);
     await canvas.findByText("Adding");
   },
 };
@@ -226,7 +247,7 @@ export const Refused: Story = {
     ],
   ]),
   play: async ({ canvas, canvasElement, args }) => {
-    drop(canvasElement.querySelector("section") as HTMLElement, [pdf("scan.pdf")]);
+    drop(canvasElement.querySelector("section") as HTMLElement, [pdf("northwind-quote.pdf")]);
     await canvas.findByText("Quote asks for no budget.");
     expect(args.onAdded).not.toHaveBeenCalled();
   },

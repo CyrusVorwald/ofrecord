@@ -1,4 +1,4 @@
-import { typeByName, typesForFiles } from "@ofrecord/schemas/file-type";
+import { guessedByRule, typeByName, typesForFiles } from "@ofrecord/schemas/file-type";
 import { describe, expect, it } from "vitest";
 import { offerSentence, reviewerSentences, takenSentence } from "./check-sentences.ts";
 import { evaluate } from "./evaluate/index.ts";
@@ -30,6 +30,15 @@ describe("a dropped file's type", () => {
     expect(typesForFiles([quote, justification], [{ name: "Northwind quote.pdf" }])).toEqual([
       { slug: "quote", source: "only_type" },
     ]);
+  });
+
+  it("is a guess when set by elimination among several types and the name does not name it (EF-5)", () => {
+    const both = [quote, { ...justification, name: "Justification" }];
+    // A memo dropped while the quote is missing is only guessed to be the quote.
+    expect(guessedByRule("chairs-memo.pdf", "quote", both)).toBe(true);
+    // Its own name confirms it, or the requirement takes that type alone: known.
+    expect(guessedByRule("Northwind quote.pdf", "quote", both)).toBe(false);
+    expect(guessedByRule("scan.pdf", "quote", [quote])).toBe(false);
   });
 
   it("proposes the type a lone file's name names over the one missing: a justification first", () => {

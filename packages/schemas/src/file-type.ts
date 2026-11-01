@@ -43,10 +43,26 @@ function names(name: string, phrase: string): boolean {
 }
 
 /** The one type a file's name names, by name or slug; none when it names none or several. */
-export function typeByName(fileName: string, accepts: readonly AcceptedType[]): string | null {
+export function typeByName(
+  fileName: string,
+  accepts: readonly Pick<AcceptedType, "slug" | "name">[],
+): string | null {
   const named = accepts.filter((a) => names(fileName, a.name) || names(fileName, a.slug));
   return named.length === 1 ? (named[0]?.slug ?? null) : null;
 }
+
+/**
+ * Whether a type set by rule (`only_type`) is a guess (EF-5): the one type still missing among
+ * several the requirement takes, on a file whose name does not name it, as a memo dropped on a
+ * purchase request is taken for its quote. A guess is shown as proposed ("Quote?"), never as known,
+ * and the case page adds it only once the person says so (clarity critique, requester). A type the
+ * requirement's only type sets, or that the file's own name confirms, is not a guess.
+ */
+export const guessedByRule = (
+  fileName: string,
+  slug: string,
+  accepts: readonly Pick<AcceptedType, "slug" | "name">[],
+): boolean => accepts.length > 1 && typeByName(fileName, accepts) !== slug;
 
 /**
  * Each file's type as read, in order: its own when set, else by rule, else by its name, else null.
