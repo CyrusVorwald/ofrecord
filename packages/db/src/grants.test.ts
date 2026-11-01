@@ -36,6 +36,8 @@ const reviewedDefiners: Record<string, string> = {
     "A redaction that removes a segment's words: by a Member who attended or captured the meeting, refused under a hold.",
   read_held_material:
     "The export under a hold: a records officer's alone, of a hold in force, recording every item before it answers any.",
+  meetings_due_for_disposal:
+    "Which Meetings the disposal job may have something to remove from, their ids alone: the System Actor's alone.",
   case_retention:
     "What the Audit package prints of a Case's holds and removed transcripts, for whoever row security shows the Case.",
   version_draft_authors:

@@ -489,6 +489,39 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       expect(await segmentCount(m.id)).toBe(2);
     });
 
+    // Quality sweep (service B-7): which Meetings the job judges, so it opens nothing for the rest.
+    it("names the meetings with an uncited transcript or deleted notes, for the System alone", async () => {
+      const uncited = await meeting();
+      const cited = await meeting();
+      await ok(
+        admin().insert("text_references", {
+          id: uuidv7(),
+          case_id: project().caseId,
+          source_kind: "page_revision",
+          source_id: project().pageRevisionId,
+          block_id: "b1",
+          source_start: 0,
+          source_end: 4,
+          target_kind: "transcript_segment",
+          target_id: cited.segments[0],
+          quote_hash: "0".repeat(64),
+          ...base(),
+        }),
+      );
+      const emptied = await meeting();
+      await dispose(system(), emptied.id);
+      const deleted = await meeting({ texts: [] });
+      await ok(admin().updater("personal_notes", await notes(deleted.id))("deleted_at = now()"));
+      const kept = await meeting({ texts: [] });
+      await notes(kept.id);
+      const due = (
+        await system().rows<{ id: string }>("SELECT meetings_due_for_disposal() AS id")
+      ).map((r) => r.id);
+      expect(due).toEqual(expect.arrayContaining([uncited.id, deleted.id]));
+      for (const id of [cited.id, emptied.id, kept.id]) expect(due).not.toContain(id);
+      expect(await admin().state("SELECT meetings_due_for_disposal()")).toBe("42501");
+    });
+
     it("removes notes their writer deleted, each unless held", async () => {
       const m = await meeting();
       const n = await notes(m.id);

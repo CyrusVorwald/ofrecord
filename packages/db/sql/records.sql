@@ -211,6 +211,32 @@ $function$;
 REVOKE ALL ON FUNCTION dispose_deleted_notes(uuid,uuid,timestamp with time zone,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION dispose_deleted_notes(uuid,uuid,timestamp with time zone,text,text) TO ofrecord_app;
 
+-- The Meetings the disposal job may have something to remove from (quality sweep, service B-7): an
+-- unadded transcript nothing cites, or notes their writer deleted that were never added. When each
+-- is due is the engine's rule, from the Meeting's Process version, and the job judges it; this
+-- answers only which Meetings to judge, so it opens no transaction for one with nothing left. The
+-- Organization's System Actor's alone, as the removals are.
+CREATE OR REPLACE FUNCTION public.meetings_due_for_disposal()
+ RETURNS SETOF uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  PERFORM records_require_system(session_organization_id());
+  RETURN QUERY
+  SELECT m.id FROM meetings m
+   WHERE m.organization_id = session_organization_id()
+     AND ((EXISTS (SELECT 1 FROM transcript_segments s WHERE s.meeting_id = m.id)
+           AND NOT EXISTS (SELECT 1 FROM text_references r JOIN transcript_segments s ON s.id = r.target_id
+                            WHERE r.target_kind = 'transcript_segment' AND s.meeting_id = m.id))
+       OR EXISTS (SELECT 1 FROM personal_notes n
+                   WHERE n.meeting_id = m.id AND n.deleted_at IS NOT NULL AND n.added_document_version_id IS NULL));
+END
+$function$;
+REVOKE ALL ON FUNCTION meetings_due_for_disposal() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION meetings_due_for_disposal() TO ofrecord_app;
+
 CREATE OR REPLACE FUNCTION public.dispose_transcript(p_disposal_id uuid, p_meeting_id uuid, p_class text, p_citation text)
  RETURNS uuid
  LANGUAGE plpgsql
