@@ -14,6 +14,7 @@ import {
   fileTooLarge,
   isServiceError,
   isStaged,
+  type LandingView,
   type LinkRejection,
   linkRejectionMessages,
   type ResolvedLink,
@@ -32,7 +33,6 @@ import { apiErrorOf, type Caller, callerFrom, emailCaller, logFailure, secure } 
 import { codeProof, type Flash, keepCodeProof, keepFlash, takeFlash } from "./email-flash.ts";
 import {
   accessCodePage,
-  CHOOSE_AGAIN,
   concernsSeen,
   decidedPage,
   type GivenReason,
@@ -733,36 +733,48 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * not confirmed they saw: nothing is recorded, and the page comes back with the concerns and one
    * press to decide anyway (clarity critique, decider: DocuSign takes you through each required
    * field before Finish). A submission, a participant's page, and an Outcome that does not
-   * complete it (Return, Reject) are never held. The confirmation names the concerns it was shown,
-   * by their fingerprint, so one found since asks again. A file chosen with the press is not kept.
+   * complete it (Return, Reject) are never held, nor a press the decision refuses anyway
+   * (`refusedAnyway`). The confirmation names the concerns it was shown, by their fingerprint, so
+   * one found since asks again.
    */
   async function concernsUnseen(c: Context, o: Opened, fields: DecisionFields) {
     if (participating(o)) return undefined;
     const view = await service.emailLanding(o.link, o.secret, o.signedIn?.actor.id);
     const outcome = view.outcomes.find((x) => x.name === fields.outcome);
     const concerns = view.requirement.concerns ?? [];
-    if (!outcome || !isSatisfying(outcome.effect) || view.requirement.kind === "submission")
-      return undefined;
-    if (!concerns.length || fields.concernsSeen === concernsSeen(concerns)) return undefined;
-    // A press the decision would refuse anyway is not held: its refusal comes first, at its field,
-    // and the confirmation is the last thing asked before it records.
-    const refusedAnyway =
-      (outcome.effect === "satisfies_with_condition" && !fields.conditionText.trim()) ||
-      (view.requirement.blocked !== undefined && !fields.files.length);
-    if (refusedAnyway) return undefined;
+    const asked =
+      outcome &&
+      isSatisfying(outcome.effect) &&
+      view.requirement.kind !== "submission" &&
+      concerns.length > 0 &&
+      fields.concernsSeen !== concernsSeen(concerns);
+    if (!asked || refusedAnyway(view, outcome, fields)) return undefined;
     return landingPage(
       c,
       409,
       o.secret,
       view,
-      {
-        ...typedOf(fields),
-        confirm: { outcome: outcome.name, seen: concernsSeen(concerns) },
-        ...(fields.files.length ? { uploadRefusal: CHOOSE_AGAIN } : {}),
-      },
+      { ...typedOf(fields), confirm: { outcome: outcome.name, seen: concernsSeen(concerns) } },
       signedInName(o),
     );
   }
+
+  /**
+   * Whether a press is one the decision refuses, or records past what the concerns were found on,
+   * so the confirmation, the last thing asked before a decision records, is not asked first: the
+   * sign-in the Requirement needs, missing; the evidence shown, no longer the case's; the condition's
+   * text or a missing file, not given; or a file sent with it, new evidence no check has read.
+   */
+  const refusedAnyway = (
+    view: LandingView,
+    outcome: LandingView["outcomes"][number],
+    fields: DecisionFields,
+  ) =>
+    (view.signIn.required && !view.signIn.satisfied) ||
+    fields.evidenceIds.join(" ") !== view.evidence.map((e) => e.id).join(" ") ||
+    (outcome.effect === "satisfies_with_condition" && !fields.conditionText.trim()) ||
+    view.requirement.blocked !== undefined ||
+    fields.files.length > 0;
 
   async function decide(
     c: Context,

@@ -86,14 +86,30 @@ const followed = async (t: TestApp, response: Response) => {
  * A decision pressed on an emailed page as a browser sends it (testing/dom.ts, quality api D-13):
  * the reason typed, what `press` adds, and the button pressed; posted and followed.
  */
-const decideOn = async (t: TestApp, page: string, button: string, reason = "", more: Press = {}) =>
-  followed(
+const decideOn = async (
+  t: TestApp,
+  page: string,
+  button: string,
+  reason = "",
+  more: Press = {},
+  { confirm = true }: { confirm?: boolean } = {},
+) => {
+  const answered = await followed(
     t,
     await submit(t, page, button, {
       ...more,
       fill: [[/^(Reason|Note)$/, reason], ...(more.fill ?? [])],
     }),
   );
+  if (!confirm || answered.status !== 409) return answered;
+  // A press the checks' concerns hold is confirmed once, as the person does (clarity critique,
+  // decider): the harness's quotes hold no text, so the template's quote checks find concerns. The
+  // suite of its own tests the hold itself.
+  const held = await answered.text();
+  if (!held.includes('name="concerns_seen"'))
+    return new Response(held, { status: answered.status, headers: answered.headers });
+  return followed(t, await submit(t, held, `${button} anyway`, {}));
+};
 
 /**
  * Two posts through one link at once, each past the link's first check and waiting on the Case
@@ -563,11 +579,14 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     });
     expect(sent.body).toBeInstanceOf(FormData);
     expect([...(sent.body as FormData).getAll("evidence_id")]).toHaveLength(EVIDENCE_PER_CASE_MAX);
-    const response = await t.app.request(sent.action, {
+    const held = await t.app.request(sent.action, {
       method: "POST",
       headers: { origin: new URL(t.profile.publicUrl).origin, ...sent.headers },
       body: sent.body,
     });
+    // The template's quote checks find concerns on the harness's quotes: confirmed once.
+    expect(held.status).toBe(409);
+    const response = await submit(t, await held.text(), "Approve anyway", {});
     expect(response.status).toBe(303);
     const [decided] = await query<{ n: number }>(
       t,
@@ -1370,6 +1389,15 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       body: sent.body,
     });
   const quoteFile = (text: string) => new File([text], "quote.txt", { type: "text/plain" });
+  /**
+   * `outcome` pressed with no file, and, where the checks' concerns hold it (the template's quote
+   * checks find them on the harness's quotes), confirmed once, as the person does.
+   */
+  const confirmedPress = async (page: string, outcome: string) => {
+    const first = await post(pressWith(page, outcome, undefined).sent);
+    if (first.status !== 409) return first;
+    return post(pressWith(await first.text(), `${outcome} anyway`, undefined).sent);
+  };
 
   it("records a press with no file chosen on a page that takes one, as a browser posts it: multipart, an empty file part (D-13, covering)", async () => {
     const other = await t.harness.purchaseToApproval({ vendor: "No File Chosen" });
@@ -1522,7 +1550,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     // The other press, through the same link, is recorded after this post has opened the link and
     // before its file is stored, so the file's link check finds the link used.
     vi.spyOn(t.service, "emailStageFile").mockImplementationOnce(async (...args) => {
-      won = await post(pressWith(page, "Approve", undefined).sent);
+      won = await confirmedPress(page, "Approve");
       return stage(...args);
     });
     const lost = await post(pressWith(page, "Approve", quoteFile("Sent too late.")).sent);
@@ -1558,8 +1586,8 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(said).toContain(">Not recorded</div>");
     expect(said).toContain(">The second quote.</textarea>");
     expect(await recorded()).toHaveLength(before);
-    // Pressed again with no file, it records.
-    const response = await post(pressWith(said, "Approve", undefined).sent);
+    // Pressed again with no file, it records, the concerns confirmed once.
+    const response = await confirmedPress(said, "Approve");
     expect(response.status).toBe(303);
     expect(await (await followed(t, response)).text()).toContain("Decision recorded");
     expect(await recorded()).toHaveLength(before + 1);
@@ -1755,7 +1783,7 @@ describe.skipIf(!hasDatabase())("the emailed approval while the checks found a c
 
   it("holds Approve for one confirmation that names the concerns, then records it", async () => {
     expect(page).toContain("Vendor on quote");
-    const held = await decideOn(t, page, "Approve");
+    const held = await decideOn(t, page, "Approve", "", {}, { confirm: false });
     expect(held.status).toBe(409);
     const shown = await held.text();
     expect(shown).toContain("Approve with 1 concern?");
@@ -1771,9 +1799,14 @@ describe.skipIf(!hasDatabase())("the emailed approval while the checks found a c
     await toApproval("Stale chairs");
     const secret = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("Stale chairs")));
     const first = await (await t.app.request(`/email/${secret}`)).text();
-    const forged = await decideOn(t, first, "Approve", "", {
-      edit: (entries) => [...entries, ["concerns_seen", "an older set"]],
-    });
+    const forged = await decideOn(
+      t,
+      first,
+      "Approve",
+      "",
+      { edit: (entries) => [...entries, ["concerns_seen", "an older set"]] },
+      { confirm: false },
+    );
     expect(forged.status).toBe(409);
     expect(await forged.text()).toContain("Approve with 1 concern?");
   });
