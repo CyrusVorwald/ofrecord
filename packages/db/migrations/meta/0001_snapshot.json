@@ -11118,6 +11118,10 @@
           "name": "notifications_provider_check",
           "value": "\"notifications\".\"provider_message_id\" is null or \"notifications\".\"sent_at\" is not null"
         },
+        "notifications_sealed_check": {
+          "name": "notifications_sealed_check",
+          "value": "\"notifications\".\"sealed_message\" is null or (\"notifications\".\"sent_at\" is null and \"notifications\".\"dropped_at\" is null)"
+        },
         "notifications_subject_check": {
           "name": "notifications_subject_check",
           "value": "(\"notifications\".\"kind\" in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able', 'export_ready', 'import_done', 'self_reminder', 'delegated', 'delegation_ended')) = (\"notifications\".\"assignment_id\" is null)"
