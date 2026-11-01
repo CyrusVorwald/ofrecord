@@ -749,6 +749,22 @@ CREATE TABLE "chat_workspaces" (
 	CONSTRAINT "chat_workspaces_revoked_by_check" CHECK ("chat_workspaces"."revoked_by_actor_id" is null or "chat_workspaces"."revoked_at" is not null)
 );
 --> statement-breakpoint
+CREATE TABLE "check_run_allowances" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"organization_id" uuid NOT NULL,
+	"actor_id" uuid NOT NULL,
+	"kind" text NOT NULL,
+	"tokens" double precision NOT NULL,
+	"refilled_at" timestamp with time zone NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"created_by_actor_id" uuid NOT NULL,
+	CONSTRAINT "check_run_allowances_organization_id_id_unique" UNIQUE("organization_id","id"),
+	CONSTRAINT "check_run_allowances_organization_id_actor_id_kind_unique" UNIQUE("organization_id","actor_id","kind"),
+	CONSTRAINT "check_run_allowances_kind_check" CHECK ("check_run_allowances"."kind" in ('filling', 'return')),
+	CONSTRAINT "check_run_allowances_owner_check" CHECK ("check_run_allowances"."actor_id" = "check_run_allowances"."created_by_actor_id"),
+	CONSTRAINT "check_run_allowances_tokens_check" CHECK ("check_run_allowances"."tokens" >= 0)
+);
+--> statement-breakpoint
 CREATE TABLE "check_runs" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -2575,6 +2591,9 @@ ALTER TABLE "chat_interactions" ADD CONSTRAINT "chat_interactions_actor_id_fk" F
 ALTER TABLE "chat_workspaces" ADD CONSTRAINT "chat_workspaces_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "chat_workspaces" ADD CONSTRAINT "chat_workspaces_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "chat_workspaces" ADD CONSTRAINT "chat_workspaces_revoked_by_actor_id_fk" FOREIGN KEY ("organization_id","revoked_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "check_run_allowances" ADD CONSTRAINT "check_run_allowances_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "check_run_allowances" ADD CONSTRAINT "check_run_allowances_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "check_run_allowances" ADD CONSTRAINT "check_run_allowances_actor_id_fk" FOREIGN KEY ("organization_id","actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "check_runs" ADD CONSTRAINT "check_runs_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "check_runs" ADD CONSTRAINT "check_runs_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "check_runs" ADD CONSTRAINT "check_runs_project_fk" FOREIGN KEY ("organization_id","project_id") REFERENCES "public"."projects"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

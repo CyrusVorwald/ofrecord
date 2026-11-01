@@ -61,7 +61,10 @@ import {
  * inputs is answered as stored.
  */
 
-/** Runs an Actor may ask for in a minute, which bounds what one caller spends on a model (A). */
+/**
+ * Runs an Actor may ask for in a minute, which bounds what one caller spends on a model (A): the
+ * capacity of their allowance, refilled continuously (`takeAllowance`).
+ */
 export const CHECK_RUNS_PER_MINUTE = 120;
 /** Calls one request has in flight at once. */
 const CONCURRENT_ASKS = 8;
@@ -187,10 +190,38 @@ interface Lookup {
 }
 
 /**
+ * Takes `runs` from the Actor's allowance of `kind` (service C-2), or refuses `checks-limited`: a
+ * token bucket of `CHECK_RUNS_PER_MINUTE`, refilled continuously at that rate, one row per Actor and
+ * kind. The one statement takes the row's lock, so requests made at once take in turn, each seeing
+ * what the one before took, and none passes the limit with another; it runs in the lookup's
+ * transaction, which commits before any call. What it took is not given back when a call fails, as
+ * a provider's meter keeps what a request was charged.
+ */
+async function takeAllowance(ctx: OperationContext, kind: "filling" | "return", runs: number) {
+  const limit = CHECK_RUNS_PER_MINUTE;
+  const refilled = sql`least(${limit}::float8, a.tokens + greatest(0, extract(epoch FROM excluded.refilled_at - a.refilled_at))::float8 * ${limit / 60}::float8)`;
+  const taken =
+    runs <= limit &&
+    (await one(
+      ctx.tx,
+      sql`INSERT INTO check_run_allowances AS a (id, organization_id, actor_id, kind, tokens, refilled_at, created_by_actor_id)
+          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${ctx.actor.id}, ${kind}, ${limit - runs}, ${ctx.now}, ${ctx.actor.id})
+          ON CONFLICT (organization_id, actor_id, kind) DO UPDATE
+            SET tokens = ${refilled} - ${runs}, refilled_at = greatest(a.refilled_at, excluded.refilled_at)
+            WHERE ${refilled} >= ${runs}
+          RETURNING a.tokens`,
+    ));
+  if (!taken)
+    throw refused({
+      code: "checks-limited",
+      message: "Checks ran too often. Try again in a minute.",
+    });
+}
+
+/**
  * `checks-unavailable` without an adapter or at `off`; else the stored run each planned Check may
- * reuse, and, `limited`, `checks-limited` when the Actor's runs in the last minute (a Return's
- * suggestions, or every other run of theirs for a Form's) and those still to ask pass the limit,
- * before any call.
+ * reuse, and, `limited`, the runs still to ask taken from the Actor's allowance of that kind (a
+ * Return's suggestions, or `run-checks`), or `checks-limited`, before any call.
  */
 async function lookup(
   ctx: OperationContext,
@@ -212,22 +243,11 @@ async function lookup(
     ceiling,
     caseOnly,
   });
-  const counted = limited
-    ? await one<{ n: number }>(
-        ctx.tx,
-        sql`SELECT count(*)::int AS n FROM check_runs WHERE created_by_actor_id = ${ctx.actor.id}
-             AND ${limited === "return" ? sql`moment = 'return'` : sql`moment <> 'return'`}
-             AND created_at > ${ctx.now}::timestamptz - interval '60 seconds'`,
-      )
-    : undefined;
-  if (counted && counted.n + stored.filter((id) => id === null).length > CHECK_RUNS_PER_MINUTE)
-    throw refused({
-      code: "checks-limited",
-      message: "Checks ran too often. Try again in a minute.",
-    });
-  const timeoutMs = ctx.defaults.checks_timeout_ms;
   // Proving is read only for a run asked anew, since a reused run keeps the rate it was sampled at.
   const anew = planned.filter((_, i) => stored[i] === null);
+  // Only runs asked anew spend the allowance; a request answered as stored takes nothing.
+  if (limited && anew.length) await takeAllowance(ctx, limited, anew.length);
+  const timeoutMs = ctx.defaults.checks_timeout_ms;
   const proving =
     ceiling === "decide" && anew.length
       ? await provingChecks(ctx, anew, description)

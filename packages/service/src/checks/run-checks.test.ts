@@ -539,19 +539,22 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     );
   });
 
-  it("limits an Actor to 120 runs a minute, counted from the stored runs asked while filling a form", async () => {
-    const m = model();
-    const values = { amount: amount("1250.00"), vendor: "Acme", reason: "Limit 10" };
-    const [first] = (await draft(values)).items;
-    // Copies of that run fill the rest of the minute.
-    await h.sql("requester", (tx) =>
+  /** The requester's allowance of runs while filling a form, with `left` of 120 at the clock's instant. */
+  const allowanceLeft = (left: number) =>
+    h.sql("requester", (tx) =>
       tx.execute(
-        sql`INSERT INTO check_runs (id, organization_id, project_id, process_id, process_version_id, check_id, check_snapshot, attached_to, moment, inputs, input_hash, questions, result, unavailable_reason, setting_authored, setting_in_force, threshold, adapter, channel, created_at, created_by_actor_id)
-            SELECT gen_random_uuid(), organization_id, project_id, process_id, process_version_id, check_id, check_snapshot, attached_to, moment, inputs, input_hash, questions, 'unavailable', 'input_missing', setting_authored, setting_in_force, threshold, adapter, channel, created_at, created_by_actor_id
-              FROM check_runs, generate_series(1, 120 - (SELECT count(*)::int FROM check_runs WHERE created_by_actor_id = ${h.people.requester.id} AND moment = 'filling'))
-             WHERE id = ${first?.id}`,
+        sql`INSERT INTO check_run_allowances (id, organization_id, actor_id, kind, tokens, refilled_at, created_by_actor_id)
+            VALUES (${uuidv7()}, ${h.organization.organizationId}, ${h.people.requester.id}, 'filling', ${left}, ${h.clock.now()}, ${h.people.requester.id})
+            ON CONFLICT (organization_id, actor_id, kind) DO UPDATE SET tokens = excluded.tokens, refilled_at = excluded.refilled_at`,
       ),
     );
+
+  it("limits an Actor to 120 runs a minute from an allowance that refills as the minute passes", async () => {
+    const m = model();
+    const values = { amount: amount("1250.00"), vendor: "Acme", reason: "Limit 10" };
+    expect((await draft(values)).items).toHaveLength(2);
+    // The rest of the minute spent.
+    await allowanceLeft(0);
     const calls = m.calls.length;
     await fails(
       draft({ ...values, reason: "Limit 11" }),
@@ -559,8 +562,44 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       "Checks ran too often. Try again in a minute.",
     );
     expect(m.calls).toHaveLength(calls);
-    h.clock.advance(61_000);
+    // A second refills two runs: one request of two, and no more.
+    h.clock.advance(1_000);
     expect((await draft({ ...values, reason: "Limit 11" })).items).toHaveLength(2);
+    await fails(draft({ ...values, reason: "Limit 12" }), "checks-limited");
+    // A request answered from its stored runs asks nothing and takes nothing.
+    expect((await draft({ ...values, reason: "Limit 11" })).items).toHaveLength(2);
+    h.clock.advance(61_000);
+    expect((await draft({ ...values, reason: "Limit 12" })).items).toHaveLength(2);
+  });
+
+  it("takes the runs from the allowance before asking, so parallel requests at 118 of 120 store at most 120", async () => {
+    h.clock.advance(61_000);
+    model();
+    const values = { amount: amount("1250.00"), vendor: "Acme", reason: "Parallel 0" };
+    const [first] = (await draft(values)).items;
+    // 118 runs asked this minute: that run, its copies, and the allowance they took.
+    await h.sql("requester", (tx) =>
+      tx.execute(
+        sql`INSERT INTO check_runs (id, organization_id, project_id, process_id, process_version_id, check_id, check_snapshot, attached_to, moment, inputs, input_hash, questions, result, unavailable_reason, setting_authored, setting_in_force, threshold, adapter, channel, created_at, created_by_actor_id)
+            SELECT gen_random_uuid(), organization_id, project_id, process_id, process_version_id, check_id, check_snapshot, attached_to, moment, inputs, input_hash, questions, 'unavailable', 'input_missing', setting_authored, setting_in_force, threshold, adapter, channel, created_at, created_by_actor_id
+              FROM check_runs, generate_series(1, 116) WHERE id = ${first?.id}`,
+      ),
+    );
+    await allowanceLeft(2);
+    const since = h.clock.now();
+    // Ten requests of two runs each, at once: only one fits the two runs left.
+    const settled = await Promise.allSettled(
+      Array.from({ length: 10 }, (_, i) => draft({ ...values, reason: `Parallel ${i + 1}` })),
+    );
+    const [{ n }] = (await h.sql("requester", (tx) =>
+      rows<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM check_runs WHERE created_by_actor_id = ${h.people.requester.id}
+             AND moment = 'filling' AND created_at > ${since}::timestamptz - interval '60 seconds'`,
+      ),
+    )) as [{ n: number }];
+    expect(n).toBe(120);
+    expect(settled.filter((s) => s.status === "fulfilled")).toHaveLength(1);
   });
 });
 

@@ -442,6 +442,12 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(`${OWNER} AND ${OF_MEETING} AND (${PROJECTS})`),
     update: both(`${OWNER} AND (${PROJECTS})`),
   },
+  /** An allowance of Check runs is its Actor's alone, taken by their own requests (service C-2). */
+  check_run_allowances: {
+    select: read(OWN_KEY),
+    insert: write(OWN_KEY),
+    update: both(OWN_KEY),
+  },
   /** A person's own calendar, theirs alone. */
   account_connections: {
     select: read(OWN_KEY),

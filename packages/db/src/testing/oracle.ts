@@ -289,6 +289,9 @@ export function expectedVisible(
         return meetingRow(r);
       case "context_items":
         return contextItemRow(r);
+      // An allowance of Check runs is its Actor's alone (service C-2).
+      case "check_run_allowances":
+        return home(r) && value(r, "actor_id") === me;
       case "personal_notes":
       case "account_connections":
       case "platform_subscriptions":

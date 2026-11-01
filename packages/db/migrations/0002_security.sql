@@ -2384,6 +2384,14 @@ GRANT SELECT, INSERT ON "check_runs" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (case_id) ON "check_runs" TO ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER check_runs_owner_scope BEFORE INSERT OR UPDATE ON "check_runs" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case', 'same', 'process_id', 'processes', 'process', 'same');--> statement-breakpoint
 CREATE TRIGGER check_runs_frozen_columns BEFORE UPDATE ON "check_runs" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns('case_id');--> statement-breakpoint
+ALTER TABLE "check_run_allowances" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "check_run_allowances" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE POLICY "check_run_allowances_select" ON "check_run_allowances" FOR SELECT USING (actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "check_run_allowances_insert" ON "check_run_allowances" FOR INSERT WITH CHECK (actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "check_run_allowances_update" ON "check_run_allowances" FOR UPDATE USING (actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id()))) WITH CHECK (actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+REVOKE UPDATE ON "check_run_allowances" FROM ofrecord_app;--> statement-breakpoint
+GRANT SELECT, INSERT ON "check_run_allowances" TO ofrecord_app;--> statement-breakpoint
+GRANT UPDATE (tokens, refilled_at) ON "check_run_allowances" TO ofrecord_app;--> statement-breakpoint
 ALTER TABLE "audit_packages" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "audit_packages" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "audit_packages_select" ON "audit_packages" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))) OR (created_by_actor_id = (SELECT app_actor_id()) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))) OR (((SELECT app_actor_id()) IS NULL AND package_hash = NULLIF(current_setting('app.audit_package_hash', true), '')) AND status = 'ready'));--> statement-breakpoint

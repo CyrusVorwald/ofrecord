@@ -288,6 +288,8 @@ export const tableGrants = {
   decisions: { policy: "case", update: ["superseded_by_history_id"], delete: false, freeze: [] },
   /** `case_id` once, from null, by trigger: a run joins its Case and changes nothing else (A). */
   check_runs: { policy: "project", update: ["case_id"], delete: false, freeze: [] },
+  /** An Actor's own allowance of Check runs: what a request takes, and when it last refilled. */
+  check_run_allowances: { policy: "home", update: ["tokens", "refilled_at"], delete: false },
   audit_packages: {
     policy: "case",
     update: [
