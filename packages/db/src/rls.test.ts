@@ -1224,6 +1224,124 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await as(fx.A.admin).state(insert, outcome(uuidv7()))).toBe("42501");
   });
 
+  describe("administration writes, refused by the database too (db C-4, service H-1)", () => {
+    /** The rows a statement changed as `session`, or the SQLSTATE it failed with; rolled back. */
+    const tried = (session: Session, text: string, values: unknown[] = []) =>
+      as(session).tx(
+        (c) =>
+          c.query(text, values).then(
+            (r) => r.rowCount,
+            (error: { code?: string }) => error.code ?? "unknown",
+          ),
+        { commit: false },
+      );
+    const ofB = (table: TableName, values: Row = {}) => {
+      const row = fx.rows.find(
+        (r) =>
+          r.table === table &&
+          r.organizationId === fx.B.id &&
+          Object.entries(values).every(([k, v]) => r.values[k] === v),
+      );
+      if (!row) throw new Error(`B has no ${table} row like ${JSON.stringify(values)}`);
+      return row;
+    };
+    const projectId = () => fx.B.projects[0].id;
+
+    it("lets only whoever manages a Project rename or archive it, and whoever may start a Case there number one", async () => {
+      const contributor = await memberWith(["project.read", "project.write"]);
+      const viewer = await memberWith(["project.read"]);
+      const manager = await memberWith(["project.read", "project.manage"]);
+      const rename = "UPDATE projects SET name = 'Renamed' WHERE id = $1";
+      const archive = "UPDATE projects SET archived_at = now() WHERE id = $1";
+      const number = "UPDATE projects SET next_case_number = next_case_number + 1 WHERE id = $1";
+      expect(await tried(contributor, rename, [projectId()])).toBe("42501");
+      expect(await tried(contributor, archive, [projectId()])).toBe("42501");
+      expect(await tried(viewer, number, [projectId()])).toBe("42501");
+      // A Contributor's start-case still numbers its Case on the Project it locks.
+      expect(await tried(contributor, number, [projectId()])).toBe(1);
+      expect(await tried(manager, rename, [projectId()])).toBe(1);
+      expect(await tried(manager, archive, [projectId()])).toBe(1);
+      expect(await tried(fx.B.system, rename, [projectId()])).toBe(1);
+    });
+
+    it("lets only an administrator make a Project", async () => {
+      const manager = await memberWith(["project.read", "project.manage"]);
+      const insert =
+        "INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id) VALUES ($1, $2, 'New', $3, $4)";
+      const values = (actorId: string) => [uuidv7(), fx.B.id, `new-${uuidv7()}`, actorId];
+      expect(await tried(manager, insert, values(manager.actorId))).toBe("42501");
+      expect(await tried(fx.B.admin, insert, values(fx.B.adminActorId))).toBe(1);
+    });
+
+    it("lets only an administrator change the Organization's settings and chat workspaces", async () => {
+      const manager = await memberWith(["project.read", "project.manage", "org.members.manage"]);
+      const settings =
+        "UPDATE organization_settings SET case_mailbox = 'cases@b.example' WHERE id = $1";
+      const settingsId = ofB("organization_settings").id;
+      expect(await tried(manager, settings, [settingsId])).toBe("42501");
+      expect(await tried(fx.B.admin, settings, [settingsId])).toBe(1);
+      const workspace = ofB("chat_workspaces").id;
+      const rename = "UPDATE chat_workspaces SET name = 'Renamed' WHERE id = $1";
+      expect(await tried(manager, rename, [workspace])).toBe("42501");
+      expect(await tried(fx.B.admin, rename, [workspace])).toBe(1);
+      const add =
+        "INSERT INTO chat_workspaces (id, organization_id, platform, tenant_id, team_id, name, scopes, token_sealed, created_by_actor_id) VALUES ($1, $2, 'slack', $3, $3, 'Another', '{}', 'sealed', $4)";
+      const added = (actorId: string) => [uuidv7(), fx.B.id, `T${uuidv7()}`, actorId];
+      expect(await tried(manager, add, added(manager.actorId))).toBe("42501");
+      expect(await tried(fx.B.admin, add, added(fx.B.adminActorId))).toBe(1);
+    });
+
+    it("refuses a join role set by a session that no longer manages the Organization, loudly", async () => {
+      // A refusal of no rows would let join.ts report success to an administrator demoted mid-request.
+      const demoted = await memberWith(["project.read", "org.members.manage"]);
+      const role = ofB("roles").id;
+      expect(
+        await tried(demoted, "UPDATE organization_settings SET join_role_id = $1", [role]),
+      ).toBe("42501");
+    });
+
+    it("lets a Member grant the Check Actor only project.assignments.complete, where they manage definitions, and revoke an App's grant only as an administrator or the App", async () => {
+      const member = await memberWith(["project.read", "project.write"]);
+      const definer = await memberWith(["project.read", "project.definitions.manage"]);
+      const check = ofB("actors", { kind: "check" }).id;
+      const grant =
+        "INSERT INTO actor_grants (id, organization_id, actor_id, permission, project_id, created_by_actor_id) VALUES ($1, $2, $3, $4, $5, $6)";
+      const granted = (by: string, permission: string) => [
+        uuidv7(),
+        fx.B.id,
+        check,
+        permission,
+        projectId(),
+        by,
+      ];
+      expect(await tried(member, grant, granted(member.actorId, "org.manage"))).toBe("42501");
+      expect(
+        await tried(member, grant, granted(member.actorId, "project.assignments.complete")),
+      ).toBe("42501");
+      expect(await tried(definer, grant, granted(definer.actorId, "org.manage"))).toBe("42501");
+      expect(
+        await tried(definer, grant, granted(definer.actorId, "project.assignments.complete")),
+      ).toBe(1);
+      const app = ofB("actors", { kind: "app" }).id;
+      const appGrant = ofB("actor_grants", { actor_id: app }).id;
+      const revoke = "UPDATE actor_grants SET revoked_at = now() WHERE id = $1";
+      expect(await tried(member, revoke, [appGrant])).toBe("42501");
+      expect(await tried(fx.B.admin, revoke, [appGrant])).toBe(1);
+      expect(await tried({ actorId: app, organizationId: fx.B.id }, revoke, [appGrant])).toBe(1);
+    });
+
+    it("lets only whoever manages members, or a Project's assignments, correct a participant's address", async () => {
+      const member = await memberWith(["project.read", "project.write"]);
+      const sender = await memberWith(["project.read", "project.assignments.manage"]);
+      const participant = ofB("external_participants").id;
+      const correct =
+        "UPDATE external_participants SET email = 'pat@corrected.example' WHERE id = $1";
+      expect(await tried(member, correct, [participant])).toBe("42501");
+      expect(await tried(sender, correct, [participant])).toBe(1);
+      expect(await tried(fx.B.admin, correct, [participant])).toBe(1);
+    });
+  });
+
   it("lets a rule or a mode be written only at a layer its writer manages: the Organization's with org.manage, a Project's with project.manage, a person's by them (DB1)", async () => {
     const [mine, other] = fx.B.projects;
     const manager = await memberWith(["project.read", "project.manage"]);

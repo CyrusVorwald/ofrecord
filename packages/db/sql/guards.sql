@@ -446,6 +446,31 @@ BEGIN
 END
 $function$;
 
+-- A Project is renamed and archived only by whoever manages it, and its next case number taken only by
+-- whoever may start a Case there; the System passes both (db C-4, service H-1). Every write that
+-- names a Project locks its row, and Postgres applies the update policy to a lock, so the policy
+-- stays at the home Organization and the columns are checked here.
+CREATE OR REPLACE FUNCTION public.guard_project_update()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF current_user <> 'ofrecord_app' THEN
+    RETURN NEW;
+  END IF;
+  IF (NEW.name, NEW.archived_at) IS DISTINCT FROM (OLD.name, OLD.archived_at)
+     AND NOT NEW.id = ANY(permitted_project_ids('project.manage')) THEN
+    RAISE EXCEPTION 'only whoever manages the project renames or archives it' USING ERRCODE = '42501';
+  END IF;
+  IF NEW.next_case_number IS DISTINCT FROM OLD.next_case_number
+     AND NOT NEW.id = ANY(permitted_project_ids('project.write')) THEN
+    RAISE EXCEPTION 'only whoever may start a case in the project numbers it' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$function$;
+
 -- A Role, made or changed, holds each permission once, and exports only where it reads (review N1
 -- and R3-5), so no such Role can be made. A caller who may make no Role is left to the insert
 -- policy's refusal, so they are told they may not, not what is wrong with the Role (R4-4).
