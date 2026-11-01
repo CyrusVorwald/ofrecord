@@ -6,7 +6,7 @@ import { databaseUrl } from "@ofrecord/db/testing";
 import type { AppManifest } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { Client } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isServiceError } from "../errors.ts";
 import type { JobKind } from "../jobs/kind.ts";
 import { enqueue } from "../jobs/queue.ts";
@@ -23,6 +23,7 @@ import {
 } from "../testing/harness.ts";
 import { dispatch } from "./dispatch.ts";
 import { post } from "./send.ts";
+import { endExpiredWaits } from "./waits.ts";
 
 /**
  * Webhooks against the Standard Webhooks spec OfRecord adopted and the leaders' practice (wave 5
@@ -563,12 +564,37 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
 
   it("ends a callback past its expiry in maintenance, though its Case is quiet, and forgets its address", async () => {
     hooks.answer = () => 200;
-    const { wait } = await waitingCase(new Date(h.clock.now().getTime() + 3_600_000));
+    const { started, wait } = await waitingCase(new Date(h.clock.now().getTime() + 3_600_000));
     await h.drain();
     expect(await wait()).toEqual({ end_reason: null, sealed: true });
     h.clock.advance(2 * 3_600_000);
+    // The worker finds expired waits by the database's clock, which a test cannot move.
+    await asOwner(
+      h,
+      // Its owner-scope check reads the case.
+      ["case_callbacks", "cases"],
+      sql`UPDATE case_callbacks SET expires_at = now() - interval '1 minute' WHERE id = ${started.callback.id}`,
+    );
     await h.worker.maintenance();
     expect(await wait()).toEqual({ end_reason: "expired", sealed: false });
+  });
+
+  // svc-infra review O-1: one System transaction for every Organization, each maintenance minute.
+  it("opens no System transaction for an Organization with no expired wait", async () => {
+    await endExpiredWaits(h.db, h.clock.now(), (e) => {
+      throw e;
+    });
+    const connect = vi.spyOn(h.db.$client, "connect");
+    try {
+      const ended = await endExpiredWaits(h.db, h.clock.now(), (e) => {
+        throw e;
+      });
+      expect(ended).toBe(0);
+      // The worker's one read of which Organizations have one, and nothing more.
+      expect(connect).toHaveBeenCalledTimes(1);
+    } finally {
+      connect.mockRestore();
+    }
   });
 
   it("leaves a delivery cancelled when its webhook is deleted while a try that fails is in flight", async () => {
