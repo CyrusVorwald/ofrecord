@@ -483,6 +483,16 @@ export const approvalCard = {
   needsFile: "This still needs a file. Open it in OfRecord to add it.",
   held: "A check holds this decision. Open it in OfRecord to decide.",
   openToDecide: "Open it in OfRecord to decide.",
+  /**
+   * The checks found concerns, so the card decides nothing in one press: they are said, and the
+   * decision is made in OfRecord beside them (clarity critique, decider).
+   */
+  concerns: (n: number): string =>
+    `The checks found ${count(n, "concern")}. Review ${n === 1 ? "it" : "them"} in OfRecord before you decide.`,
+  /** The concerns a card leaves out for length. */
+  moreConcerns: (n: number): string =>
+    `${count(n, "more concern")} ${n === 1 ? "is" : "are"} in OfRecord.`,
+
   /** The decision's conditions a card leaves out for length. */
   moreConditions: (n: number): string =>
     `${count(n, "more condition")} ${n === 1 ? "is" : "are"} in OfRecord.`,

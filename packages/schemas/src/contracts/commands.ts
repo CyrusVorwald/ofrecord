@@ -156,6 +156,8 @@ export const decide = commandContract({
     "case-ended",
     "check-held",
     "check-stale",
+    "concerns-unseen",
+    "checks-running",
   ],
 });
 

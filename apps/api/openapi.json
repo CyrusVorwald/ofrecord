@@ -19483,10 +19483,12 @@
               "check-stale",
               "checks-ceiling-above-profile",
               "checks-limited",
+              "checks-running",
               "checks-unavailable",
               "claim-shared",
               "close-blocked",
               "completed-by-operation",
+              "concerns-unseen",
               "condition-blocks-missing",
               "condition-required",
               "condition-unexpected",
@@ -64700,6 +64702,15 @@
                     "minItems": 1,
                     "type": "array"
                   },
+                  "concerns_seen": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "maxItems": 1000,
+                    "type": "array",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "condition_text": {
                     "maxLength": 200,
                     "minLength": 1,
@@ -64915,6 +64926,8 @@
           "case-ended",
           "check-held",
           "check-stale",
+          "concerns-unseen",
+          "checks-running",
           "project-archived"
         ],
         "x-ofrecord-since": "2026-10-11",

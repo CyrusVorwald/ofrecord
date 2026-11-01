@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
+import { concernAtApproval, purchaseWithChecks } from "../testing/checks.ts";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 import { recordingChat } from "../testing/recording-chat.ts";
 import { sealConnect } from "./identities.ts";
@@ -116,7 +117,8 @@ describeDb("approval cards in Teams", () => {
 
   beforeAll(async () => {
     h = await createHarness({ chat: { teams: chat } });
-    await h.installPurchaseRequest();
+    // Checked by no check, so a card offers its one-press Approve; the card with concerns adds one.
+    await purchaseWithChecks(h, {});
     // Each card test starts its own case for these two approvers, connected from the start.
     await linked(h.caller("approver"), approverUser, conversation.conversationId);
     await linked(await h.addMember("approver-2", "Blair Approver", "Approver"), blair);
@@ -270,23 +272,23 @@ describeDb("approval cards in Teams", () => {
     );
     expect(texts).toContain("Approval");
     expect(texts).toContain(approvalCard.elsewhere(["Return", "Reject"]));
-    // The decision's conditions, short: those not met first when more than three, the rest linked out.
+    // The decision's conditions, short, the rest linked out; with no check on the case, every one
+    // is met (the card with concerns is its own test).
     const conditions = texts.filter((t) => /^[✓○] /.test(t));
     expect(conditions).toEqual([
       "✓ The Reviewed milestone is reached.",
-      "○ 2 checks found a concern.",
       "✓ You did not submit this case or decide Quote.",
+      expect.stringMatching(/^✓ It is due on /),
     ]);
-    expect(texts).toContain(approvalCard.moreConditions(1));
+    expect(texts.filter((t) => /^[✓○] /.test(t))).toHaveLength(3);
     // Headed by the engine's one line, as the page and the emailed page head them.
-    const summary = texts.findIndex((t) => /^\d+ things? to look at before you decide\.$/.test(t));
+    const summary = texts.indexOf("Ready to decide.");
     expect(summary).toBeGreaterThan(-1);
     expect(summary).toBeLessThan(texts.indexOf("✓ The Reviewed milestone is reached."));
     const muted = card.blocks
       .filter((b) => b.kind === "text" && b.muted)
       .map((b) => b.kind === "text" && b.text);
     expect(muted).toContain("✓ The Reviewed milestone is reached.");
-    expect(muted).not.toContain("○ The check Quoted amount found a concern.");
     const facts = card.blocks.find((b) => b.kind === "facts");
     expect(facts).toMatchObject({
       items: expect.arrayContaining([
@@ -299,6 +301,20 @@ describeDb("approval cards in Teams", () => {
         evidence.items.map((i) => new URL(i.url).searchParams.has("file")),
     ).toEqual(expect.arrayContaining([true]));
     expect(card.refresh).toEqual({ o: h.organization.organizationId, c: expect.any(String) });
+  });
+
+  it("decides nothing in one press while the checks found concerns: says them, and opens OfRecord to review and decide (clarity critique)", async () => {
+    const caseId = await concernAtApproval(h, "Teams concerns");
+    const { card } = copyOf(approverUser);
+    expect(card.title).toBe("Teams concerns");
+    expect(card.actions.filter((a) => a.kind === "decide")).toEqual([]);
+    expect(card.actions.at(-1)).toMatchObject({ kind: "open", label: "Review and decide" });
+    const texts = card.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : []));
+    expect(texts).toContain(approvalCard.concerns(1));
+    expect(texts).toContainEqual(
+      expect.stringMatching(/^⚠ The check Vendor on quote found a concern\./),
+    );
+    expect(caseId).toBeTruthy();
   });
 
   it("records a press once, answers Recording your decision… with no button, and decides as the person on channel teams", async () => {

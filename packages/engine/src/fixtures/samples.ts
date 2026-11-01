@@ -319,6 +319,8 @@ export const refusalSamples = {
   ],
   checkHeld: [refusals.checkHeld(1), refusals.checkHeld(2)],
   checkStale: [refusals.checkStale()],
+  concernsUnseen: [refusals.concernsUnseen(1), refusals.concernsUnseen(3)],
+  checksRunning: [refusals.checksRunning()],
   intakeCheckRequired: [refusals.intakeCheckRequired()],
 } satisfies Record<keyof typeof refusals, readonly Refusal[]>;
 

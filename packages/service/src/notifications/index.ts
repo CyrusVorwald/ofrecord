@@ -42,8 +42,8 @@ import { dueOf } from "../cases/plain-due.ts";
 import { caseFacts, keyFactsOf, participantHeading, readCaseHeading } from "../cases/summary.ts";
 import { queueCardPost } from "../chat/queue.ts";
 import { returnedTo } from "../checks/asks-standing.ts";
-import { caseChecks, shownConcerns } from "../checks/case-checks.ts";
-import { storedRun } from "../checks/views.ts";
+import { caseChecks } from "../checks/case-checks.ts";
+import { concernsFrom } from "../checks/concerns.ts";
 import { commentNow } from "../comments/reads.ts";
 import { CANT_PREFIX, cantTarget } from "../email/cant-id.ts";
 import { eventFollowers } from "../event-followers.ts";
@@ -657,9 +657,9 @@ async function undeliveredLead(
 }
 
 /**
- * The Checks that found a concern the case shows, by name, each once (`shownConcerns`): what a
- * notice asking someone to decide names, so no one approves from it unaware (clarity critique,
- * decider). None when no Check found one.
+ * The Checks that found a concern the case shows (`concernsFrom`), each by its name and how often
+ * reviewers agreed with it: what a notice asking someone to decide names, so no one approves from
+ * it unaware (clarity critique, decider). None when no Check found one.
  */
 async function concernsNamed(
   ctx: OperationContext,
@@ -671,8 +671,11 @@ async function concernsNamed(
     { caseId: loaded.row.id, state: loaded.state, asOf: null },
     checks,
   );
-  const names = [...new Set(shownConcerns(checks, shown).map((run) => storedRun(run).name))];
-  return names.length ? { concerns: names } : {};
+  const concerns = concernsFrom(shown, checks.requirements);
+  const named = [
+    ...new Set(concerns.map((c) => (c.trackRecord ? `${c.name}. ${c.trackRecord}` : c.name))),
+  ];
+  return named.length ? { concerns: named } : {};
 }
 
 /** Why an Assignment notice no longer applies at send time, or null when it still does. */

@@ -1,4 +1,4 @@
-import { noticeConcerns } from "@ofrecord/engine";
+import { noticeConcerns, trackRecordSentence } from "@ofrecord/engine";
 import type { OutboundEmail } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import {
@@ -109,6 +109,25 @@ const decideOn = async (
   if (!held.includes('name="concerns_seen"'))
     return new Response(held, { status: answered.status, headers: answered.headers });
   return followed(t, await submit(t, held, `${button} anyway`, {}));
+};
+
+/**
+ * A decision form posted as is; held for the checks' concerns, as the harness's text-less quotes
+ * leave them, confirmed once with the runs the page showed, as the person does.
+ */
+const postConfirmed = async (
+  t: TestApp,
+  path: string,
+  fields: [string, string][],
+  extra: Record<string, string> = {},
+) => {
+  const first = await t.postForm(path, fields, extra);
+  if (first.status !== 409) return first;
+  const page = await first.text();
+  const seen = /name="concerns_seen" value="([^"]*)"/.exec(page)?.[1];
+  if (seen === undefined)
+    return new Response(page, { status: first.status, headers: first.headers });
+  return t.postForm(path, [...fields, ["concerns_seen", seen]], extra);
 };
 
 /**
@@ -822,9 +841,14 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(signedIn.status).toBe(200);
     const signedInPage = await signedIn.text();
     expect(signedInPage).toContain('name="outcome" value="Acknowledge"');
-    const posted = await t.postForm(`/email/${signOff}/decide`, [["outcome", "Acknowledge"]], {
-      cookie: approver,
-    });
+    const posted = await postConfirmed(
+      t,
+      `/email/${signOff}/decide`,
+      [["outcome", "Acknowledge"]],
+      {
+        cookie: approver,
+      },
+    );
     expect(posted.status).toBe(303);
     const decided = await followed(t, posted);
     expect(decided.status).toBe(200);
@@ -1028,7 +1052,7 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
       "a recorded decision, the page it redirects to",
       200,
       async () =>
-        followed(t, await t.postForm(`/email/${secret}/decide`, [["outcome", "Approve"]])),
+        followed(t, await postConfirmed(t, `/email/${secret}/decide`, [["outcome", "Approve"]])),
     ],
     [
       "a post on a used link",
@@ -1787,7 +1811,16 @@ describe.skipIf(!hasDatabase())("the emailed approval while the checks found a c
     expect(held.status).toBe(409);
     const shown = await held.text();
     expect(shown).toContain("Approve with 1 concern?");
-    expect(shown).toContain("The check Vendor on quote found a concern.");
+    // Each concern beside how often reviewers agreed with its check, on the page and the question.
+    const sentence = `The check Vendor on quote found a concern. ${trackRecordSentence({ hits: 0, scored: 0 })}`;
+    expect(page).toContain(sentence);
+    expect(shown).toContain(sentence);
+    // The question is where the form's action lands, its heading focused (clarity review, 13).
+    const heading = screenOf(shown).getByRole("heading", { name: "Approve with 1 concern?" });
+    const action = heading.ownerDocument.querySelector("form#decision")?.getAttribute("action");
+    expect(heading.closest('[role="alert"]')?.id).toBe(action?.split("#")[1]);
+    expect(heading).toHaveAttribute("autofocus");
+    expect(heading).toHaveAttribute("tabindex", "-1");
     expect(await approvals()).toEqual([]);
 
     const recorded = await decideOn(t, shown, "Approve anyway");

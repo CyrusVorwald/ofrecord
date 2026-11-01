@@ -191,6 +191,20 @@ export const Decide = z.strictObject({
     .array(NewReturnAsk, { error: "Choose what to ask." })
     .max(ASKS_MAX, `A return carries at most ${ASKS_MAX} asks.`)
     .optional(),
+  /**
+   * The check runs whose concerns the caller was shown beside this decision (clarity critique,
+   * decider). Given, an Outcome that completes a step other than a submission is refused while the
+   * case holds a concern not among them (`concerns-unseen`) or a check on its files still runs
+   * (`checks-running`), each judged under the case's lock. Left out, nothing is held: a caller
+   * reads the concerns in `get-case` (DECISIONS.md).
+   */
+  concerns_seen: since(
+    z
+      .array(rowId, { error: "Name the check runs you were shown." })
+      .max(EVIDENCE_PER_CASE_MAX, `At most ${EVIDENCE_PER_CASE_MAX} check runs.`)
+      .optional(),
+    "2026-10-21",
+  ),
 });
 
 const Reconfirm = z.strictObject({ decision_id: rowId, on_behalf_of: rowId.optional() });

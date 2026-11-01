@@ -298,3 +298,43 @@ export const answersOnTerms = (
     },
   });
 };
+
+/**
+ * A purchase at its Approval, or at Legal review, whose quote's check found a concern (clarity critique, decider): the
+ * quote checked by "Vendor on quote", which a model answers no, then the process put back to no
+ * check, so what follows is checked by none. The case's id.
+ */
+export async function concernAtApproval(
+  h: Harness,
+  item: string,
+  { at = "approval" }: { at?: "legal" | "approval" } = {},
+): Promise<string> {
+  const before = h.deps.ports.model;
+  await purchaseWithChecks(h, {
+    quote: [yesNoCheck("vendor-on-quote", [{ document: "quote" }], { name: "Vendor on quote" })],
+  });
+  h.useModel(
+    scriptedModel({
+      answers: { "vendor-on-quote": { type: "yes_no", yes: 0.05, confidence: 0.95 } },
+    }),
+  );
+  try {
+    const started = await h.startPurchase({
+      amount: "30000",
+      vendor: "Northwind",
+      item,
+      reason: "Chairs",
+    });
+    const id = started.case.id;
+    await bindQuote(h, id, `Quote from Harbor Tyres for ${item}. Total 30,000.`);
+    await h.drain();
+    await h.decide("requester", id, "documents", "Submit");
+    await h.decide("reviewer", id, "budget", "Approve");
+    if (at === "approval") await h.decide("reviewer", id, "legal", "Approve");
+    await h.drain();
+    return id;
+  } finally {
+    h.useModel(before);
+    await purchaseWithChecks(h, {});
+  }
+}

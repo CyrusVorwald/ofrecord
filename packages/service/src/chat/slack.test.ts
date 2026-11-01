@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
+import { concernAtApproval, purchaseWithChecks } from "../testing/checks.ts";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 import { recordingChat } from "../testing/recording-chat.ts";
 import { accessFor } from "./workspaces.ts";
@@ -89,7 +90,8 @@ describeDb("approval cards in Slack", () => {
 
   beforeAll(async () => {
     h = await createHarness({ chat: { slack: chat } });
-    await h.installPurchaseRequest();
+    // Checked by no check, so a card offers its one-press Approve; the card with concerns adds one.
+    await purchaseWithChecks(h, {});
   });
   afterAll(async () => {
     await h?.close();
@@ -281,6 +283,19 @@ describeDb("approval cards in Slack", () => {
     await h.drain();
     expect(copyOf(approverUser).cards).toHaveLength(drawn + 1);
     expect(status(copyOf(approverUser).card)).toMatch(/^You chose Approve on .+\.$/);
+  });
+
+  it("decides nothing in one press while the checks found concerns: says them, and opens OfRecord to review and decide (clarity critique)", async () => {
+    await concernAtApproval(h, "Slack concerns");
+    const { card } = copyOf(approverUser);
+    expect(card.title).toBe("Slack concerns");
+    expect(card.actions.filter((a) => a.kind === "decide")).toEqual([]);
+    expect(card.actions.at(-1)).toMatchObject({ kind: "open", label: "Review and decide" });
+    const texts = card.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : []));
+    expect(texts).toContain(approvalCard.concerns(1));
+    expect(texts).toContainEqual(
+      expect.stringMatching(/^⚠ The check Vendor on quote found a concern\./),
+    );
   });
 
   it("rewrites a card drawn while a decision that could not yet see it closed its Assignment", async () => {
