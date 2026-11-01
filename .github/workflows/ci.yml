@@ -60,6 +60,8 @@ jobs:
       - run: pnpm turbo-graph
       # Every citation of an ADR names a record, a section, and a title that exist (docs/adr/README.md).
       - run: pnpm adr-citations
+      # Every file path the client architecture docs name exists (docs/client-architecture.md).
+      - run: pnpm doc-paths
       - run: pnpm licenses:check
       - run: pnpm audit --prod --audit-level=high
       # The generated DDL must match the table definitions: no migration missing. The hand-written parts are held by the schema suite.
