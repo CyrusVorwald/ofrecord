@@ -440,6 +440,57 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     expect(undone.kept?.records).toBe(1);
   });
 
+  it("keeps a cell's known options and leaves out only one it has not, saying what it sets (clarity review, minor 12)", async () => {
+    await h.run("create-attribute", "admin", {
+      object_id: objectId,
+      name: "Labels",
+      slug: "labels",
+      type: "multi_select",
+      is_multi_value: true,
+      config: {
+        options: [
+          { id: "red", label: "Red" },
+          { id: "blue", label: "Blue" },
+          { id: "green", label: "Green" },
+        ],
+      },
+    });
+    const painted = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: objectId,
+      values: { name: "Painted", code: "P-0", labels: [{ option_id: "green" }] },
+    });
+    const job = await start("Name,Code,Labels\nPainted,P-0,Red;Teal;Blue\nFresh,P-1,Blue;Mauve");
+    expect(job.counts).toMatchObject({ create: 1, update: 1, skip: 0, left_empty: 2 });
+    expect(job.rows.map((r) => [r.row, r.left_empty])).toEqual([
+      [
+        2,
+        [
+          {
+            column: 2,
+            message:
+              "Labels is set to Red, Blue: it has no option Teal. Its options are Red, Blue, Green.",
+          },
+        ],
+      ],
+      [
+        3,
+        [
+          {
+            column: 2,
+            message: "Labels is set to Blue: it has no option Mauve. Its options are Red, Blue, Green.",
+          },
+        ],
+      ],
+    ]);
+    await apply(job);
+    const read = await h.run<{ items: { values: Record<string, unknown> }[] }>(
+      "get-records-by-ids",
+      "admin",
+      { ids: [painted.id] },
+    );
+    expect(read.items[0]?.values.labels).toEqual([{ option_id: "red" }, { option_id: "blue" }]);
+  });
+
   it("skips a value a record the importer cannot read holds, as already in use, and never names it", async () => {
     const job = await start("Name,Code\nSecret twin,A-1\nFresh,F-1", "requester");
     expect(job.counts).toEqual({ create: 1, update: 0, skip: 1, left_empty: 0 });

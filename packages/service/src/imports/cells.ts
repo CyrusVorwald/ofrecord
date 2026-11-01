@@ -29,8 +29,12 @@ export interface CellLookups {
 /**
  * A cell read: its value, a problem, or blank. `unknown` marks a value the attribute does not know,
  * as an option it has not, which an optional attribute's row imports left empty (clarity critique).
+ * `leftOut` says which of a cell of several values were left out, its known ones kept (minor 12).
  */
-export type Cell = { value: unknown } | { problem: string; unknown?: true } | { blank: true };
+export type Cell =
+  | { value: unknown; leftOut?: string }
+  | { problem: string; unknown?: true }
+  | { blank: true };
 
 /** A person's choice for a value in the review (Attio's override): a value, or the cell left blank. */
 export type Override = { value: unknown } | { skip: true };
@@ -60,18 +64,32 @@ const number: Reader = (a, text) =>
     ? { value: Number(text.replaceAll(",", "")) }
     : fail(`${a.name} must be a number, such as 1,250.`);
 
+/** "Its options are Gold, Silver.": what a cell naming another option is told. */
+const optionsSaid = (a: ImportAttribute) =>
+  `Its options are ${optionsOf(a.config)
+    .map((o) => o.label)
+    .join(", ")}.`;
+
 const choice: Reader = (a, text) => {
-  const options = optionsOf(a.config);
-  const option = options.find((o) => o.label.toLowerCase() === text.toLowerCase());
+  const option = optionsOf(a.config).find((o) => o.label.toLowerCase() === text.toLowerCase());
   return option
     ? { value: { option_id: option.id } }
-    : {
-        ...fail(
-          `${a.name} has no option ${text}. Its options are ${options.map((o) => o.label).join(", ")}.`,
-        ),
-        unknown: true,
-      };
+    : { ...fail(`${a.name} has no option ${text}. ${optionsSaid(a)}`), unknown: true };
 };
+
+/**
+ * A cell of several values some of which name no option: the known ones kept, and what it is set
+ * to said with what was left out, so a row creating or updating its record says exactly what it
+ * writes (clarity review, minor 12).
+ */
+function someKnown(a: ImportAttribute, values: unknown[], unknown: string[]): Cell {
+  const set = readsAs(a, values, "");
+  const missing = `${unknown.length === 1 ? "option" : "options"} ${unknown.join(", ")}`;
+  return {
+    value: values,
+    leftOut: `${a.name} is set to ${set}: it has no ${missing}. ${optionsSaid(a)}`,
+  };
+}
 
 /**
  * An address or a number judged as a record's edit judges it (records-lists 5.2), so a bad one is
@@ -155,14 +173,30 @@ export function cellValue(
   const why = notImportable(a);
   if (why) return { problem: why };
   const several = a.is_multi_value;
-  const parts = several ? splitValues(text) : [text];
+  return several ? severalValues(a, splitValues(text), lookups) : element(a, text, lookups);
+}
+
+/**
+ * A cell of several values, each element read by its type: an option the attribute has not is
+ * left out and the rest kept (`someKnown`); none known, the cell's first such problem stands, as
+ * one value's does; any other problem is the cell's.
+ */
+function severalValues(a: ImportAttribute, parts: string[], lookups: CellLookups): Cell {
   const values: unknown[] = [];
+  const unknown: { part: string; read: Cell }[] = [];
   for (const part of parts) {
     const read = element(a, part, lookups);
-    if (!("value" in read)) return read;
-    values.push(read.value);
+    if ("value" in read) values.push(read.value);
+    else if ("unknown" in read) unknown.push({ part, read });
+    else return read;
   }
-  return { value: several ? values : values[0] };
+  if (!unknown.length) return { value: values };
+  if (!values.length) return unknown[0]?.read as Cell;
+  return someKnown(
+    a,
+    values,
+    unknown.map((u) => u.part),
+  );
 }
 
 /** Whether the review lists a column's values: those a lookup reads, or whose cells it cannot read. */
