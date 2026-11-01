@@ -275,6 +275,19 @@ export const sectionsFor = (session: Session, native = false) => {
 export const opensNow = (section: SettingsSection, native: boolean): boolean =>
   native || !("native" in SETTINGS_SECTIONS[section]);
 
+/**
+ * Whether a section's address goes elsewhere: only once the deployment's own description is read
+ * and says its feature is paused. A description that cannot be read leaves the page to open, which
+ * says what failed itself, never the address erroring (clarity review, nit).
+ */
+export async function closedNow(
+  section: SettingsSection,
+  readNative: () => Promise<boolean>,
+): Promise<boolean> {
+  const native = await readNative().catch(() => null);
+  return native !== null && !opensNow(section, native);
+}
+
 /** Who a section is for, as a reader who may not open it is told: administrators unless it says. */
 export const audienceOf = (section: SettingsSection): string => {
   const entry = SETTINGS_SECTIONS[section];
