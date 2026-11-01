@@ -198,7 +198,8 @@ export const auditPackageCases = pgTable(
 
 /**
  * The archive timestamps of a package's PDF (PAdES B-LTA; docs/audit-package.md, The seal), in
- * order: 0 is the document timestamp the PDF was sealed with, inside the package; each later one a
+ * order: 0 is the document timestamp the PDF was sealed with, the PDF inside the package and kept
+ * as a File of its own too; each later one a
  * renewal, made before the last one's authority certificate ends, stored as a copy of the PDF that
  * begins with the package's own byte for byte and adds the last timestamp's validation data and a
  * new document timestamp. `chain` is that timestamp's certificates, base64 DER, its signer first;
@@ -213,8 +214,11 @@ export const auditPackageRenewals = pgTable(
     projectId: uuid("project_id").notNull(),
     auditPackageId: uuid("audit_package_id").notNull(),
     sequence: integer("sequence").notNull(),
-    /** The renewed copy of the PDF; null for 0, the PDF inside the package. */
-    fileId: uuid("file_id"),
+    /**
+     * The PDF that ends with this timestamp: for 0, the package's own, kept as a File of its own
+     * beside the ZIP, so a renewal reads it alone (service B-4); after, the renewed copy.
+     */
+    fileId: uuid("file_id").notNull(),
     timestampedAt: timestamptz("timestamped_at").notNull(),
     validUntil: timestamptz("valid_until").notNull(),
     authority: text("authority").notNull(),
@@ -229,7 +233,7 @@ export const auditPackageRenewals = pgTable(
       c.ref(t.auditPackageId, () => auditPackages),
       c.ref(t.fileId, () => files),
       c.unique(t.auditPackageId, t.sequence),
-      c.check("sequence", sql`${t.sequence} >= 0 and (${t.sequence} = 0) = (${t.fileId} is null)`),
+      c.check("sequence", sql`${t.sequence} >= 0`),
       c.check("chain", sql`cardinality(${t.chain}) > 0`),
       c.index(t.validUntil),
       c.index(t.fileId),

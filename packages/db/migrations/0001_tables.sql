@@ -289,7 +289,7 @@ CREATE TABLE "audit_package_renewals" (
 	"project_id" uuid NOT NULL,
 	"audit_package_id" uuid NOT NULL,
 	"sequence" integer NOT NULL,
-	"file_id" uuid,
+	"file_id" uuid NOT NULL,
 	"timestamped_at" timestamp with time zone NOT NULL,
 	"valid_until" timestamp with time zone NOT NULL,
 	"authority" text NOT NULL,
@@ -298,7 +298,7 @@ CREATE TABLE "audit_package_renewals" (
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "audit_package_renewals_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "audit_package_renewals_audit_package_id_sequence_unique" UNIQUE("audit_package_id","sequence"),
-	CONSTRAINT "audit_package_renewals_sequence_check" CHECK ("audit_package_renewals"."sequence" >= 0 and ("audit_package_renewals"."sequence" = 0) = ("audit_package_renewals"."file_id" is null)),
+	CONSTRAINT "audit_package_renewals_sequence_check" CHECK ("audit_package_renewals"."sequence" >= 0),
 	CONSTRAINT "audit_package_renewals_chain_check" CHECK (cardinality("audit_package_renewals"."chain") > 0)
 );
 --> statement-breakpoint

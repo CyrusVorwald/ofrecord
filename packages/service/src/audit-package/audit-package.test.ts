@@ -959,11 +959,12 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
                WHERE audit_package_id = ${asked.id} ORDER BY sequence`,
         ),
       );
-    // 0: the document timestamp the package's own PDF ends with, until its signer's certificate ends.
+    // 0: the document timestamp the package's own PDF ends with, until its signer's certificate
+    // ends, naming that PDF as a File of its own.
     expect(await renewals()).toEqual([
       {
         sequence: 0,
-        file_id: null,
+        file_id: expect.any(String),
         valid_until: new Date("2036-01-01T00:00:00Z"),
         authority: "timestamp.test",
       },
@@ -1045,7 +1046,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     await settle();
     const ready = await get(asked.id);
     expect(ready.status).toBe("ready");
-    expect(keys()).toHaveLength(before.length + 1);
+    // The ZIP, and its sealed PDF kept apart (B-4).
+    expect(keys()).toHaveLength(before.length + 2);
   });
 
   it("meets a deadline decided at its instant, misses one after, and names the roles of this project alone", async () => {
@@ -1192,7 +1194,7 @@ describe.skipIf(!hasDatabase())("audit packages of a case with check runs", () =
 /**
  * Quality B-3: a package's cited files go from storage into its stored ZIP a chunk at a time, so
  * no file is held whole and no size of file is left out; past the 4 GiB a ZIP without ZIP64 holds
- * the package fails at once; and a renewal reads the stored ZIP only up to its PDF.
+ * the package fails at once; and a renewal reads the package's PDF from its own File, never the ZIP (B-4).
  */
 describe.skipIf(!hasDatabase())("an audit package streamed to storage", () => {
   let h: Harness;
@@ -1344,24 +1346,33 @@ describe.skipIf(!hasDatabase())("an audit package streamed to storage", () => {
     expect(packaged.row.file?.sha256).toBe(sha256Hex(zip));
   });
 
-  it("renews a package's archive timestamp reading its stored ZIP only up to the PDF", async () => {
-    // Fails on main, which read the whole ZIP to find the PDF in its central directory.
+  it("keeps a package's PDF as a File of its own, which sequence 0 names, and renews from it without reading the stored ZIP", async () => {
     const { caseId } = await largeCase("Renewed", 3 * 1024 * 1024);
     const { row } = await packageOf<PackageRow>(h, "generate-audit-package", "admin", {
       project_id: projectId,
       case_id: caseId,
     });
-    const streamed = {
-      id: row.id,
-      fileId: row.file_id ?? "",
-      size: (await storedPackage(h, row.file_id)).byteLength,
-    };
+    const streamed = { id: row.id, fileId: row.file_id ?? "" };
     const [file] = await h.sql("system", (tx) =>
       rows<{ storage_key: string }>(
         tx,
         sql`SELECT storage_key FROM files WHERE id = ${streamed.fileId}`,
       ),
     );
+    // Sequence 0 names the sealed PDF, stored apart, byte for byte the ZIP's package.pdf.
+    const [first] = await h.sql("system", (tx) =>
+      rows<{ file_id: string | null }>(
+        tx,
+        sql`SELECT file_id FROM audit_package_renewals WHERE audit_package_id = ${streamed.id} AND sequence = 0`,
+      ),
+    );
+    expect(first?.file_id).toEqual(expect.any(String));
+    const inZip = readZip(await storedPackage(h, row.file_id)).find(
+      (e) => e.path === "package.pdf",
+    )?.data;
+    expect(
+      Buffer.from(await storedPackage(h, first?.file_id ?? null)).equals(Buffer.from(inZip ?? [])),
+    ).toBe(true);
     await nearExpiry(h, streamed.id);
     expect((await h.worker.maintenance())?.renewals).toBe(1);
     let pulled = 0;
@@ -1380,8 +1391,8 @@ describe.skipIf(!hasDatabase())("an audit package streamed to storage", () => {
       ),
     );
     expect(renewed.map((r) => r.sequence)).toEqual([0, 1]);
-    expect(pulled).toBeGreaterThan(0);
-    expect(pulled).toBeLessThan(streamed.size / 4);
+    // The renewal read the PDF's File alone: not a byte of the ZIP.
+    expect(pulled).toBe(0);
   });
 
   it("fails a package past the 4 GiB a ZIP holds at once, saying what to ask for, and keeps none of it", async () => {

@@ -9,7 +9,7 @@ import type {
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { putStreamed, storeReserved } from "../documents/stored.ts";
+import { putReserved, putStreamed, storeReserved } from "../documents/stored.ts";
 import { ASSEMBLE_EXPORT_JOB, assembleKey } from "../exports/names.ts";
 import { sha256Bytes, sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
@@ -455,6 +455,15 @@ async function generateAuditPackageJob(
     return;
   }
   const { reserved, stored: zipped } = streamed;
+  // The sealed PDF, kept as a File of its own beside the ZIP, which its archive timestamp names, so
+  // a renewal reads the PDF alone (B-4); stored only where it carries one.
+  const sealedPdf = assembled.archive ? assembled.pdf : null;
+  const pdfReserved = sealedPdf
+    ? await putReserved(worker.transaction, read.storage, sealedPdf, {
+        projectId: row.project_id,
+        contentType: "application/pdf",
+      })
+    : null;
 
   await worker.transaction(async (ctx) => {
     const again = await loadForUpdate(ctx, id);
@@ -463,6 +472,13 @@ async function generateAuditPackageJob(
     const stored = await storeReserved(ctx, reserved, zipped, {
       originalName: packageFileName(stem, row.as_of),
     });
+    // Recorded before the row changes, so a failure after removes these bytes with the ZIP's.
+    const pdf =
+      sealedPdf && pdfReserved
+        ? await storeReserved(ctx, pdfReserved, sealedPdf, {
+            originalName: packageFileName(stem, row.as_of).replace(/\.zip$/, ".pdf"),
+          })
+        : null;
     await ctx.tx.execute(
       sql`UPDATE audit_packages SET status = 'ready', file_id = ${stored.id}, package_hash = ${packageHash}, manifest_hash = ${manifestHash},
             generator_version = ${AUDIT_PACKAGE_GENERATOR_VERSION}, generated_at = ${read.now},
@@ -472,15 +488,16 @@ async function generateAuditPackageJob(
             case_numbers = ${integerArray(caseNumbers)}
            WHERE id = ${row.id}`,
     );
-    // The archive timestamp the PDF ends with, which its renewals follow (renewal.ts).
-    if (assembled.archive)
+    // The archive timestamp the PDF ends with, which its renewals follow (renewal.ts), naming the PDF.
+    if (assembled.archive && pdf) {
       await recordArchive(ctx, {
         projectId: row.project_id,
         auditPackageId: row.id,
         sequence: 0,
-        fileId: null,
+        fileId: pdf.id,
         archive: assembled.archive,
       });
+    }
     const detail = {
       audit_package_id: row.id,
       case_id: row.case_id,

@@ -10,7 +10,6 @@ import { readZipEntry, zipEntries } from "./testing/zip-entries.ts";
 import {
   dosDateTime,
   FILE_ATTRIBUTES,
-  leadingEntry,
   MAX_ENTRIES,
   validZipPath,
   writeZip,
@@ -57,43 +56,6 @@ describe("writeZip", () => {
       { modifiedAt },
     );
     expect(Buffer.from(zip).toString("hex")).toBe(golden);
-  });
-
-  it("reads one entry from the front, stored or deflated, stops there, and refuses one whose bytes changed", async () => {
-    // Quality B-3: a renewal reads the package's PDF without downloading the files after it.
-    const pdf = new Uint8Array(Buffer.from("%PDF-1.7 ".repeat(200)));
-    const tail = new Uint8Array(randomBytes(512 * 1024));
-    const zip = writeZip(
-      [
-        { path: "a.txt", data: new Uint8Array([1]) },
-        { path: "package.pdf", data: pdf },
-        { path: "files/scan.bin", data: tail },
-      ],
-      { modifiedAt: new Date("2026-05-03T14:05:07Z") },
-    );
-    let pulled = 0;
-    /** The ZIP in 4 KiB chunks, counting what is read. */
-    const chunked = (bytes: Uint8Array) =>
-      new ReadableStream<Uint8Array>({
-        pull(controller) {
-          if (pulled >= bytes.byteLength) return controller.close();
-          const chunk = bytes.subarray(pulled, pulled + 4096);
-          pulled += chunk.byteLength;
-          controller.enqueue(chunk);
-        },
-      });
-    expect(await leadingEntry(chunked(zip), "package.pdf")).toEqual(pdf);
-    expect(pulled).toBeLessThan(16 * 1024);
-    pulled = 0;
-    expect(await leadingEntry(chunked(zip), "a.txt")).toEqual(new Uint8Array([1]));
-    pulled = 0;
-    expect(await leadingEntry(chunked(zip), "missing")).toBeNull();
-    const tampered = new Uint8Array(zip);
-    // A byte of the PDF's deflated data, which follows its local header and name.
-    const inside = Buffer.from(zip).indexOf("package.pdf") + "package.pdf".length + 2;
-    tampered[inside] = (tampered[inside] ?? 0) ^ 0xff;
-    pulled = 0;
-    await expect(leadingEntry(chunked(tampered), "package.pdf")).rejects.toThrow();
   });
 
   it("round trips names and contents, deflating only when it is smaller", () => {
