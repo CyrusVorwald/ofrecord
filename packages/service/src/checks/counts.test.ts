@@ -82,7 +82,7 @@ describe.skipIf(!hasDatabase())("what the checks found, on My work's rows", () =
     expect(link.caseId).toBe(c.id);
     const { concerns } = (await h.service.emailLanding(link, secret)).requirement;
     expect(concerns).toHaveLength(1);
-    expect(concerns?.[0]).toContain("Quote signed");
+    expect(concerns?.[0]?.name).toContain("Quote signed");
   });
 
   it("is a model that could not answer, not a concern", async () => {
