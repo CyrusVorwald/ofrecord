@@ -1179,6 +1179,44 @@ const meetingDrop = async (ctx: OperationContext, notice: NoticeRow) => {
 };
 
 /**
+ * An export ready, through sign-in, never the file: only the requester's session downloads it. A
+ * list's export opens its own download, which a requester without the exports page reads (wave 7,
+ * RL-1); its days and times on the recipient's clock.
+ */
+async function exportContent(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  recipient: Recipient,
+  addressed: Addressed,
+): Promise<ExportNotice> {
+  const { what, until, said, export_id, read_at } = notice.detail as {
+    what: ExportNotice["what"];
+    until: string;
+    said?: string;
+    export_id: string;
+    read_at?: string;
+  };
+  const list = what === "case_list" || what === "record_list";
+  const clock = await recipientClock(ctx.tx, recipient.actor_id);
+  const url = signInLink(
+    ctx.publicUrl,
+    recipient,
+    list ? `/exports/${export_id}` : "/settings/exports",
+  );
+  return {
+    kind: "export_ready",
+    ...addressed,
+    what,
+    ...(said ? { said } : {}),
+    ...(read_at ? { readAt: new Date(read_at) } : {}),
+    until: new Date(until),
+    ...(clock?.time_zone ? { zone: clock.time_zone } : {}),
+    ...(clock ? { timeFormat: clock.time_format } : {}),
+    link: { url },
+  };
+}
+
+/**
  * A notice to an Organization's Member about no Case, which opens through sign-in: an invitation,
  * from whoever sent it; the raised check ceiling, opening the Organization's settings (A); an
  * export ready, opening the exports (wave 7); or a delegation to the recipient, opening My work
@@ -1200,35 +1238,7 @@ async function organizationContent(
 > {
   if (notice.kind === "meeting_invited")
     return meetingInvitationContent(ctx, notice, recipient, addressed);
-  if (notice.kind === "export_ready") {
-    // Through sign-in, never the file: only the requester's session downloads it. A list's export
-    // opens its own download, which a requester without the exports page reads (wave 7, RL-1).
-    const { what, until, said, export_id, read_at } = notice.detail as {
-      what: ExportNotice["what"];
-      until: string;
-      said?: string;
-      export_id: string;
-      read_at?: string;
-    };
-    const list = what === "case_list" || what === "record_list";
-    const clock = await recipientClock(ctx.tx, recipient.actor_id);
-    const url = signInLink(
-      ctx.publicUrl,
-      recipient,
-      list ? `/exports/${export_id}` : "/settings/exports",
-    );
-    return {
-      kind: notice.kind,
-      ...addressed,
-      what,
-      ...(said ? { said } : {}),
-      ...(read_at ? { readAt: new Date(read_at) } : {}),
-      until: new Date(until),
-      ...(clock?.time_zone ? { zone: clock.time_zone } : {}),
-      ...(clock ? { timeFormat: clock.time_format } : {}),
-      link: { url },
-    };
-  }
+  if (notice.kind === "export_ready") return exportContent(ctx, notice, recipient, addressed);
   if (notice.kind === "import_done") {
     // Through sign-in to the import's page, where its rows and its Undo are (R2-S4).
     const { import_id, said, file_name, applied } = notice.detail as {
