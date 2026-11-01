@@ -66,19 +66,21 @@ type Sources = Record<string, { check_run_id: string }>;
 /** With Create more, the case the last start made, and whom it went to (N1). */
 type Made = { number: number; caseId: string; sent: string | null };
 
-/** A file as its chip shows it in the form. */
-const chipOf = (f: IntakeFile): Chip => ({
-  key: f.key,
-  name: f.name,
-  rename: f.rename,
-  size: f.size,
-  status: f.status,
-  progress: f.progress,
-  problem: f.problem,
-  type: f.type,
-  proposed: proposed(f),
-  sentence: f.sentence,
-});
+/** A file as its chip shows it in the form, its type proposed by the types `accepts` (EF-5). */
+const chipOf =
+  (accepts: IntakeFiles["accepts"]) =>
+  (f: IntakeFile): Chip => ({
+    key: f.key,
+    name: f.name,
+    rename: f.rename,
+    size: f.size,
+    status: f.status,
+    progress: f.progress,
+    problem: f.problem,
+    type: f.type,
+    proposed: proposed(f, accepts),
+    sentence: f.sentence,
+  });
 
 /** What a start sends beyond its values: its files, `submit`, and where taken values came from. */
 const startExtras = (
@@ -448,7 +450,7 @@ function IntakeFilesSection({ files }: { files: IntakeFiles }) {
     <section aria-label="Files" className="flex flex-col gap-2">
       <FileChips
         label="Files"
-        chips={files.files.map(chipOf)}
+        chips={files.files.map(chipOf(files.accepts))}
         accepts={files.accepts}
         acts={{
           choose: files.choose,
@@ -699,7 +701,16 @@ function useKeptIntake(processId: string, idOf: (slug: string) => string) {
     // Its files too, into a form that holds none yet.
     if (!other && kept.files.length) setArrivedFiles(kept.files);
     if (!redraw.length) return;
-    setValues((was) => ({ ...was, ...Object.fromEntries(redraw.map((s) => [s, kept.values[s]])) }));
+    const drawn = Object.fromEntries(redraw.map((s) => [s, kept.values[s]]));
+    const taken = Object.fromEntries(
+      redraw.flatMap((s) => (kept.sources[s] ? [[s, kept.sources[s]]] : [])),
+    );
+    setValues((was) => ({ ...was, ...drawn }));
+    setSources((was) => ({ ...was, ...taken }));
+    // What is drawn is what the next save keeps: restoring the kept files saves at once, and a
+    // save from the values the form opened with, before this read came, wrote the fields away.
+    now.current.values = { ...now.current.values, ...drawn };
+    now.current.sources = { ...now.current.sources, ...taken };
     const focused = (document.activeElement as HTMLInputElement | null)?.name?.split(".")[0];
     refocus.current = focused && redraw.includes(focused) ? focused : undefined;
     setDraws((was) => ({
