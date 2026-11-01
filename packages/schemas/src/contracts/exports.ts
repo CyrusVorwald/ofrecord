@@ -126,7 +126,7 @@ export const getExport = contract({
   // made (wave 7, RL-1), which the handler checks.
   permissions: [],
   description:
-    "One export: who asked for it and when, how it stands, and its file's size and SHA-256. Read by whoever holds org.audit.read, and a case list's or a records list's export also by the person who asked for it while they still read where it was made; anyone else finds no such export.",
+    "One export: who asked for it and when, how it stands, and its file's size and SHA-256. Read by whoever holds org.audit.read, and a case list's or a records list's export also by the person who asked for it while they still read where it was made; anyone else is told they cannot open it.",
 });
 
 /**

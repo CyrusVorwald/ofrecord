@@ -222,6 +222,25 @@ describe.skipIf(!hasDatabase())("the project.export permission", () => {
     });
   });
 
+  it("tells someone holding another's export link they cannot open it, never that there is none (clarity critique)", async () => {
+    const big = await seats(LIST_EXPORT_SYNC_ROWS + 1);
+    const asked = await h.run<Background>("export-records", "reviewer", {
+      object_id: big,
+      project_id: h.organization.projectId,
+    });
+    await h.drain();
+    await expect(
+      h.run("get-export", "requester", { export_id: asked.export.id }),
+    ).rejects.toSatisfy(
+      (e: unknown) =>
+        isServiceError(e, "not_permitted") &&
+        (e as Error).message === "Only the person who asked for this export can open it.",
+    );
+    await expect(h.run("get-export", "requester", { export_id: uuidv7() })).rejects.toSatisfy(
+      (e: unknown) => isServiceError(e, "not_found"),
+    );
+  });
+
   it("refuses get and download of a ready export once its requester lost it", async () => {
     const big = await seats(LIST_EXPORT_SYNC_ROWS + 1);
     const asked = await h.run<Background>("export-records", "reviewer", {

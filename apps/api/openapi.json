@@ -38415,7 +38415,7 @@
     },
     "/api/v1/exports/{export_id}": {
       "get": {
-        "description": "One export: who asked for it and when, how it stands, and its file's size and SHA-256. Read by whoever holds org.audit.read, and a case list's or a records list's export also by the person who asked for it while they still read where it was made; anyone else finds no such export.",
+        "description": "One export: who asked for it and when, how it stands, and its file's size and SHA-256. Read by whoever holds org.audit.read, and a case list's or a records list's export also by the person who asked for it while they still read where it was made; anyone else is told they cannot open it.",
         "operationId": "get-export",
         "parameters": [
           {
