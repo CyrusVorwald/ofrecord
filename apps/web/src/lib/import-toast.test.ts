@@ -39,7 +39,6 @@ const job = (patch: Partial<ImportJob>): ImportJob => ({
   values: [],
   value_totals: [],
   kept: null,
-  defaults_left_out: [],
   too_large: null,
   ...patch,
 });

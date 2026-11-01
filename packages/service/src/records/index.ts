@@ -9,7 +9,6 @@ import {
   type ValueRow,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/data";
-import { defaultsLeftOut } from "@ofrecord/schemas/value-checks";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -1308,11 +1307,7 @@ const createRecord = implement(contracts.createRecord, {
       },
     ]);
     const [row] = await withValues(ctx, [await loadRecord(ctx, id)], null);
-    const leftOut = defaultsLeftOut(attributes, input.values);
-    return {
-      ...(row as z.input<typeof RecordRow>),
-      ...(leftOut.length ? { defaults_left_out: leftOut } : {}),
-    };
+    return row as z.input<typeof RecordRow>;
   },
 });
 

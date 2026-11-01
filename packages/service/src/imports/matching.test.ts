@@ -26,7 +26,6 @@ interface Job {
   applying_at: string | null;
   apply_error: string | null;
   kept: { records: number; values: number; problems: unknown[] } | null;
-  defaults_left_out: { attribute: string; why: string; records: number }[];
   too_large: string | null;
 }
 
@@ -282,26 +281,6 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
     });
   });
 
-  describe("a default the check refuses (review S1)", () => {
-    it("never lets a default the check refuses block a create", async () => {
-      // A default set before the check, staged as an administrator, since the check now refuses it.
-      const setDefault = (value: unknown) =>
-        h.sql("admin", (tx) =>
-          tx.execute(
-            sql`UPDATE attributes SET default_value = ${value === null ? null : JSON.stringify(value)}::jsonb
-                 WHERE object_id = ${vendors} AND slug = 'email'`,
-          ),
-        );
-      await setDefault(["not an address"]);
-      try {
-        const made = await make({ name: "Defaulted Co" });
-        expect((await valuesOf(made.id)).email ?? []).toEqual([]);
-      } finally {
-        await setDefault(null);
-      }
-    });
-  });
-
   describe("after the re-check", () => {
     it("lets the corrected row under a bad one update the record (R2-S1, the reviewer's probe)", async () => {
       const prob = await make({ name: "Prob Co", email: ["was@example.org"] });
@@ -350,28 +329,6 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       });
     });
 
-    it("says in its result each default its new records left out, once for the import (R3-N5)", async () => {
-      await h.sql("admin", (tx) =>
-        tx.execute(
-          sql`UPDATE attributes SET default_value = '["not an address"]'::jsonb
-               WHERE object_id = ${vendors} AND slug = 'email'`,
-        ),
-      );
-      try {
-        const applied = await apply(await start("Name\nLeft One\nLeft Two"));
-        expect(applied.defaults_left_out).toEqual([
-          { attribute: "email", why: expect.any(String), records: 2 },
-        ]);
-        expect((await valuesOf(applied.rows[0]?.record_id as string)).email ?? []).toEqual([]);
-      } finally {
-        await h.sql("admin", (tx) =>
-          tx.execute(
-            sql`UPDATE attributes SET default_value = NULL WHERE object_id = ${vendors} AND slug = 'email'`,
-          ),
-        );
-      }
-    });
-
     it("gives the records an import makes their attributes' defaults, a required one too (R2-S3)", async () => {
       const object = await h.run<{ id: string }>("create-object", "admin", {
         project_id: h.organization.projectId,
@@ -401,29 +358,6 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       expect(job.counts).toEqual({ create: 1, update: 0, skip: 0, left_empty: 0 });
       const applied = await apply(job);
       expect((await valuesOf(applied.rows[0]?.record_id as string)).floor).toBe("Ground");
-    });
-
-    it("tells create-record's caller a default the check left out (R2-N8)", async () => {
-      await h.sql("admin", (tx) =>
-        tx.execute(
-          sql`UPDATE attributes SET default_value = '["not an address"]'::jsonb
-               WHERE object_id = ${vendors} AND slug = 'email'`,
-        ),
-      );
-      try {
-        const made = await h.run<{ defaults_left_out?: { attribute: string }[] }>(
-          "create-record",
-          "admin",
-          { object_id: vendors, values: { name: "Told Co" } },
-        );
-        expect(made.defaults_left_out?.map((d) => d.attribute)).toEqual(["email"]);
-      } finally {
-        await h.sql("admin", (tx) =>
-          tx.execute(
-            sql`UPDATE attributes SET default_value = NULL WHERE object_id = ${vendors} AND slug = 'email'`,
-          ),
-        );
-      }
     });
   });
 

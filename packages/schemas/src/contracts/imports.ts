@@ -247,19 +247,12 @@ export const ImportJob = z
       })
       .nullable(),
     /**
-     * The defaults its new records left out because the check refuses them, each with why and of
-     * how many records, as `create-record` answers `defaults_left_out` (R3-N5); empty for a draft.
-     */
-    /**
      * Why a draft is too large to apply: what applying it would write against `IMPORT_MAX_CELLS`
      * (each value written once, each replaced once more, one left as it is nothing) and the rows of
      * a part a split keeps under it, as `apply-import` refuses it; null when it is not, and once applied
      * (records-lists R4-N2).
      */
     too_large: z.string().nullable(),
-    defaults_left_out: z.array(
-      z.object({ attribute: z.string(), why: z.string(), records: z.int() }),
-    ),
   })
   .meta({ id: "ImportJob" });
 
@@ -363,7 +356,7 @@ export const applyImport = contract({
   confirmation: "Import the rows as the plan says.",
   errors: ["project-archived", "import-done", "import-empty", "import-too-large"],
   description:
-    "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One counting more than `IMPORT_MAX_CELLS` (300,000: each value it writes once, each value it replaces once more, a value it leaves as it is nothing; under a minute in one transaction) is refused `import-too-large`, saying how many rows each part may hold. The answer names each default its new records left out (`defaults_left_out`). It may be undone as one batch for a day.",
+    "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One counting more than `IMPORT_MAX_CELLS` (300,000: each value it writes once, each value it replaces once more, a value it leaves as it is nothing; under a minute in one transaction) is refused `import-too-large`, saying how many rows each part may hold. It may be undone as one batch for a day.",
 });
 
 export const undoImport = contract({
@@ -387,7 +380,7 @@ export const undoImport = contract({
     "Undo the import: archive the records it created and put back the values it changed.",
   errors: ["project-archived", "import-done", "undo-closed", "undo-unconfirmed"],
   description:
-    "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). Its importer undoes it, or an administrator of where it lives (`project.manage`, or `org.manage` for an Organization's object); anyone else is refused 403. A record someone changed since, that a case or another record names now, or that someone commented on is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`; a value stored before email and phone were checked is put back as it was. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it. An Undo writing more values than `IMPORT_APPLY_AT_ONCE_CELLS` (each record it archives by the columns mapped, and each value it puts back) is made in the background, in one transaction as whoever pressed it: the answer reads `undoing_at`, and they are told by an `import_done` notice when it is undone or why it could not be (`undo_error`).",
+    "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). Its importer undoes it, or an administrator of where it lives (`project.manage`, or `org.manage` for an Organization's object); anyone else is refused 403. A record someone changed since, that a case or another record names now, or that someone commented on is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it. An Undo writing more values than `IMPORT_APPLY_AT_ONCE_CELLS` (each record it archives by the columns mapped, and each value it puts back) is made in the background, in one transaction as whoever pressed it: the answer reads `undoing_at`, and they are told by an `import_done` notice when it is undone or why it could not be (`undo_error`).",
 });
 
 export const reviewImport = contract({

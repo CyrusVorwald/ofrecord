@@ -98,32 +98,6 @@ export const List: Story = {
 };
 
 /**
- * A default set before email values were checked is no address: its row says new records leave
- * it out, so it never blocks one (records-lists review S1).
- */
-export const DefaultNotAnAddress: Story = {
-  name: "A default the check refuses",
-  parameters: {
-    queries: [
-      [keys.session(), definitionManager()],
-      [
-        attributeList({ object_id: OBJECT_ID }).queryKey,
-        {
-          items: [attributeRow(8, "contact", "email", {}, { default_value: "not an address" })],
-          next_cursor: null,
-        },
-      ],
-      [objectList(PROJECT_ID).queryKey, { items: [objectRow(), partyObject], next_cursor: null }],
-    ],
-  },
-  play: async () => {
-    await expect(
-      canvas.getByText("Its default is not an email address, so new records leave it out"),
-    ).toBeVisible();
-  },
-};
-
-/**
  * A row opens a dialog over the list, which never moves (CT-3), focus on its name, the key the API uses under
  * More; the arrows move between rows; Escape closes it with focus back on the row.
  */

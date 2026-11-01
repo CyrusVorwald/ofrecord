@@ -558,14 +558,7 @@ export const createRecord = contract({
     object_id: rowId,
     values: valuesByName().prefault({}),
   }),
-  output: RecordRow.extend({
-    /**
-     * The defaults the new record was made without because the check refuses them (an email
-     * default set before email values were checked), each the attribute's key and why; absent when
-     * none was (records-lists review R2-N8).
-     */
-    defaults_left_out: z.array(z.object({ attribute: z.string(), why: z.string() })).optional(),
-  }).meta({ id: "CreatedRecord" }),
+  output: RecordRow,
   status: 201,
   permissions: ["project.write"],
   confirmation: "Create the record.",

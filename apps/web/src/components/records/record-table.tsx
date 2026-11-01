@@ -22,7 +22,6 @@ import { caseStateLabels, countedNames } from "@/lib/format";
 import { columnKey, ordersBy, type RecordDisplay } from "@/lib/record-display";
 import type { RecordListPlace } from "@/lib/record-steps";
 import type { Attribute, RecordRow } from "@/lib/tables";
-import { ValueFlaw } from "./value-flaw";
 
 /** A reference value's link, by the record holding it, then the Attribute's key (`links`). */
 export type Links = Map<string, Map<string, { record_id: string; object_slug: string }>>;
@@ -304,10 +303,7 @@ function Value({
       {fact.text}
     </RecordLink>
   ) : (
-    <>
-      <span title={fact.text}>{fact.text}</span>{" "}
-      <ValueFlaw type={attribute.type} value={record.values[attribute.slug]} compact />
-    </>
+    <span title={fact.text}>{fact.text}</span>
   );
 }
 

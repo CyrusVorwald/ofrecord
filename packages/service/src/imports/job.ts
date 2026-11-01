@@ -43,8 +43,6 @@ export interface Outcome {
   /** Each updated Record's changed Attributes and their literals before, for its cases. */
   changed: Record<string, Record<string, Fact>>;
   kept?: z.infer<typeof contracts.ImportJob>["kept"];
-  /** The defaults its new Records left out, each with why and of how many (R3-N5). */
-  defaults_left_out?: { attribute: string; why: string; records: number }[];
 }
 
 export interface JobRow {
@@ -351,7 +349,5 @@ export async function jobOut(
           rows: counts.create + counts.update,
         })
       : null,
-    defaults_left_out:
-      job.status === "draft" ? [] : ((job.outcome as Outcome).defaults_left_out ?? []),
   };
 }

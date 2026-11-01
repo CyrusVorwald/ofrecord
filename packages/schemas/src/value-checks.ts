@@ -4,7 +4,7 @@ import type { Issue } from "./envelope.ts";
 import { type FormField, type FormSchema, StoredOptions } from "./form.ts";
 import { currencyCode, instant, isoDate } from "./inputs.ts";
 import { addressParts } from "./lists.ts";
-import { addressOf, isEmailAddress, isPhoneNumber, valueFlaw } from "./value-flaws.ts";
+import { addressOf, isEmailAddress, isPhoneNumber } from "./value-flaws.ts";
 
 /**
  * How a value of each Attribute type is checked before it is stored (docs/data-model.md, Attribute
@@ -312,34 +312,11 @@ export function attributeProblem(
 /** An Attribute as its default is read for a new Record. */
 interface Defaulted {
   slug: string;
-  name?: string;
-  type?: string;
   archived_at: Date | string | null;
   default_value: unknown;
 }
 
-/**
- * The defaults a new Record leaves out because the check refuses them (review R2-N8): each
- * Attribute's key and why, as `create-record` tells its caller and the web app says in a sentence.
- */
-export function defaultsLeftOut(
-  attributes: readonly Defaulted[],
-  values: Readonly<Record<string, unknown>>,
-): { attribute: string; why: string }[] {
-  return attributes.flatMap((a) => {
-    if (a.archived_at || a.default_value == null || values[a.slug] != null || !a.type) return [];
-    const flaw = valueFlaw(a.type, a.default_value);
-    return flaw
-      ? [{ attribute: a.slug, why: `The default of ${a.name ?? a.slug} is ${flaw.toLowerCase()}.` }]
-      : [];
-  });
-}
-
-/**
- * A new Record's values, each Attribute not archived and given none taking its default. A default
- * its own check refuses, set before the check (an email default that is no address), is left out,
- * so it never blocks a create; the Attributes page marks it (review S1).
- */
+/** A new Record's values, each Attribute not archived and given none taking its default. */
 export function withDefaults(
   attributes: readonly Defaulted[],
   values: Readonly<Record<string, unknown>>,
@@ -347,7 +324,6 @@ export function withDefaults(
   const out = { ...values };
   for (const a of attributes) {
     if (a.archived_at || a.default_value == null || out[a.slug] != null) continue;
-    if (a.type && valueFlaw(a.type, a.default_value)) continue;
     out[a.slug] = a.default_value;
   }
   return out;

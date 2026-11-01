@@ -753,14 +753,6 @@ function DoneImport({
           <RelativeTime at={(job.undone_at ?? job.applied_at) as string} />
           {job.status === "applied" && ` · ${doneSentence(job.counts)}`}
         </p>
-        {/* A default the check refuses, left out of the new records, said once (R3-N5). */}
-        {job.status === "applied" &&
-          job.defaults_left_out.map((d) => (
-            <p key={d.attribute} className="text-sm text-muted-foreground">
-              {countedNames(d.records, names)} {d.records === 1 ? "was" : "were"} made without a
-              default. {d.why}
-            </p>
-          ))}
       </div>
       {job.status === "undone" ? (
         <Undone job={job} names={names} />
