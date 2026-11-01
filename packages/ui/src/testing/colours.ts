@@ -37,3 +37,19 @@ export function coloursOutsideTheme(source: string): string[] {
 /** Classes whose value is written in brackets, `h-[42px]` or `[color:red]`, rather than a token. */
 export const arbitraryValues = (source: string): string[] =>
   classNames(source).filter((c) => /^-?[\w-]*\[[^\]]+\]!?$/.test(c));
+
+/**
+ * Focus rings a reader can miss (AX-3): any class naming the `ring` token with an opacity, whatever
+ * its prefix, and any other ring colour with an opacity under a focus variant (`focus-visible:`,
+ * `focus-within:`, `has-[:focus-visible]:`). A ring that is not focus, such as an invalid field's at
+ * rest or a card's edge (`ring-foreground/10`), may stay faint.
+ */
+export const faintFocusRings = (source: string): string[] =>
+  source.split(/[\s"'`]+/).filter((word) => {
+    const at = /(?:^|:)(?:ring|outline)-[a-z][\w-]*\/[\w.]+!?$/.exec(word);
+    if (!at || word.includes("ring-offset-")) return false;
+    const named = at[0].replace(/^:/, "");
+    return named.startsWith("ring-ring/") || named.startsWith("outline-ring/")
+      ? true
+      : word.slice(0, at.index).includes("focus");
+  });

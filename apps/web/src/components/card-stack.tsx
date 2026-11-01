@@ -211,7 +211,7 @@ export function ClosedCard({
       // Its card open in the side panel, the row stays and says it is the one open.
       aria-current={stack.openId === id || undefined}
       className={cn(
-        "text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
         !bare &&
           cn(
             cardClass,

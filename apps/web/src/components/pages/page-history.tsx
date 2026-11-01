@@ -109,7 +109,7 @@ function RevisionRow({
       onClick={onChoose}
       className={cn(
         "flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left text-sm outline-none max-md:min-h-11",
-        "hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:bg-accent",
+        "hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent",
       )}
     >
       <span className="flex w-full justify-between gap-2">

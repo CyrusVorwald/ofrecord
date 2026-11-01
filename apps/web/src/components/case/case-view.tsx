@@ -245,7 +245,7 @@ export const HEADING_FACTS = 4;
 /** A tab's panel takes focus from its tab, so it shows the ring every control does. */
 const noComments: Comment[] = [];
 
-const panel = "rounded-md focus-visible:ring-3 focus-visible:ring-ring/50";
+const panel = "rounded-md focus-visible:ring-2 focus-visible:ring-ring";
 
 /** The case's actions in the command palette, and its lead key. */
 function useCasePalette(
@@ -468,7 +468,7 @@ function Standing({ detail }: { detail: CaseDetail }) {
           <Link
             to="."
             search={({ tab: _tab, ...prev }) => ({ ...prev, requirement: first })}
-            className="w-fit rounded-sm text-base text-pretty underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="w-fit rounded-sm text-base text-pretty underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             {headline}
           </Link>
@@ -871,7 +871,7 @@ function CaseComments({
           <Link
             to="."
             search={fullHistory}
-            className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+            className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring max-md:inline-flex max-md:min-h-11 max-md:items-center"
           >
             Show the full history
           </Link>

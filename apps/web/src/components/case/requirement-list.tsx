@@ -136,7 +136,7 @@ function RequirementRow({
       id={requirementRowId(requirement.id)}
       {...props}
       className={cn(
-        "flex flex-col gap-0.5 rounded-md px-3 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-[status=active]:bg-muted data-[active]:bg-muted",
+        "flex flex-col gap-0.5 rounded-md px-3 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[status=active]:bg-muted data-[active]:bg-muted",
         quiet && "text-muted-foreground",
       )}
     >

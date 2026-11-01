@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { arbitraryValues, coloursOutsideTheme } from "@ofrecord/ui/testing/colours";
+import {
+  arbitraryValues,
+  coloursOutsideTheme,
+  faintFocusRings,
+} from "@ofrecord/ui/testing/colours";
 import { describe, expect, it } from "vitest";
 
 /** Product code styles with the design tokens alone: no palette colour, no bracketed value. */
@@ -22,6 +26,16 @@ describe("the web app's classes", () => {
   it.each(sources)("%s names only tokens", (_path, source) => {
     expect(coloursOutsideTheme(source)).toEqual([]);
     expect(arbitraryValues(source)).toEqual([]);
+  });
+
+  // Its own list, `.ts` too: `tab-link.ts` draws rings, and `files()` would read every string in a
+  // `.ts` file as a class for the checks above.
+  it.each(
+    readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx?$/.test(f) && !f.includes(".stories.") && !f.includes(".test."))
+      .map((f) => [f, readFileSync(join(import.meta.dirname, f), "utf8")] as const),
+  )("%s draws every focus ring solid", (_path, source) => {
+    expect(faintFocusRings(source)).toEqual([]);
   });
 
   it("would catch a palette colour or a bracketed value", () => {

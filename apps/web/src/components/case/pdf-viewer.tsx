@@ -369,7 +369,7 @@ function Document({
             tabIndex={0}
             role="group"
             aria-label={`Pages of ${name}`}
-            className="bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+            className="bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             {/* Pinch, or Ctrl or Cmd with the wheel, zooms the document rather than the page. */}
             <ZoomGestureWrapper documentId={documentId}>
@@ -543,7 +543,7 @@ function PagePosition({ documentId }: { documentId: string }) {
             event.currentTarget.blur();
           }
         }}
-        className="field-sizing-content h-7 min-w-6 rounded-md border border-transparent bg-transparent px-1 text-center text-foreground outline-none hover:border-input focus:border-ring focus:ring-3 focus:ring-ring/50"
+        className="field-sizing-content h-7 min-w-6 rounded-md border border-transparent bg-transparent px-1 text-center text-foreground outline-none hover:border-input focus:border-ring focus:ring-2 focus:ring-ring"
       />
       <span aria-hidden>/ {state.totalPages}</span>
       <span className="sr-only">of {state.totalPages}</span>

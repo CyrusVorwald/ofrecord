@@ -210,3 +210,25 @@ test("a process page with a kept draft fits the phone", async ({ page, signedIn 
     await cleanUp(admin.ctx, undefined, slug);
   }
 });
+
+test("a dialog's Close is at least 44 by 44", async ({ page, signedIn }) => {
+  test.skip(test.info().project.name !== "phone", "The phone's target (PH-3).");
+  await signedIn("admin");
+  await page.goto("/settings/projects/purchasing");
+  await page.getByRole("button", { name: "New object" }).click();
+  const dialog = page.getByRole("dialog", { name: "New object" });
+  const close = await dialog.getByRole("button", { name: "Close" }).boundingBox();
+  expect(close?.width).toBeGreaterThanOrEqual(44);
+  expect(close?.height).toBeGreaterThanOrEqual(44);
+});
+
+test("a menu sheet's items read at 16 px", async ({ page, signedIn }) => {
+  test.skip(test.info().project.name !== "phone", "The phone's type (VS-2).");
+  await signedIn("admin");
+  await page.goto("/projects/purchasing/cases");
+  await page.getByRole("button", { name: "Case list actions" }).click();
+  const items = page.getByRole("menuitem");
+  await expect(items.first()).toBeVisible();
+  const sizes = await items.evaluateAll((all) => all.map((el) => getComputedStyle(el).fontSize));
+  expect(new Set(sizes)).toEqual(new Set(["16px"]));
+});

@@ -294,3 +294,28 @@ export const NextSubject: Story = {
     await expect(await screen.findByLabelText("Name")).toHaveValue("");
   },
 };
+
+/** A title long enough to reach Close on a phone stops short of it (PH-3). */
+export const LongTitleClearsClose: StoryObj = {
+  globals: { viewport: { value: "phone" } },
+  render: () => (
+    <FormDialog
+      open
+      onOpenChange={() => {}}
+      title="Purchase request for the regional office's replacement network equipment"
+    >
+      <p>Body</p>
+    </FormDialog>
+  ),
+  play: async () => {
+    const dialog = await screen.findByRole("dialog");
+    const title = within(dialog).getByRole("heading").getBoundingClientRect();
+    const close = within(dialog).getByRole("button", { name: "Close" }).getBoundingClientRect();
+    const apart =
+      title.right <= close.left ||
+      close.right <= title.left ||
+      title.bottom <= close.top ||
+      close.bottom <= title.top;
+    await expect(apart).toBe(true);
+  },
+};

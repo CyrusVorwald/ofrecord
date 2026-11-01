@@ -435,7 +435,7 @@ function RuleRow({
           <button
             id={edit}
             type="button"
-            className="min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
+            className="min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11"
             onClick={() => setEditing(true)}
           >
             <span className="sr-only">Edit </span>

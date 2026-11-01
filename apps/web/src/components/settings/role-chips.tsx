@@ -406,7 +406,7 @@ function RoleChip({
 }
 
 const item =
-  "flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 aria-disabled:opacity-60 max-md:min-h-11";
+  "flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-60 max-md:min-h-11";
 
 /**
  * A place's roles as a picker that applies on choice (CT-1): each with its one-line meaning, the

@@ -303,7 +303,7 @@ function PaneCase({
               <Link {...caseLink} search={requirement ? { requirement: requirement.id } : {}} />
             ),
             className:
-              "rounded-sm text-foreground tabular-nums outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
+              "rounded-sm text-foreground tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
           },
           { label: row.case.title },
         ]}

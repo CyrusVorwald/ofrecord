@@ -139,7 +139,7 @@ function Quoting({
         onKeyUp={(event) => pick(event.currentTarget)}
         onMouseUp={(event) => pick(event.currentTarget)}
         rows={12}
-        className="w-full resize-none rounded-md border bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="w-full resize-none rounded-md border bg-muted/40 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       <p aria-live="polite" className="text-sm text-muted-foreground">
         {span ? `Quoting ${span.end - span.start} characters.` : "Nothing selected."}

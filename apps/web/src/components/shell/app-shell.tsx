@@ -166,7 +166,7 @@ export function AppShell({
         />
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-3 focus:ring-ring/50"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring"
         >
           Skip to main content
         </a>
@@ -582,7 +582,7 @@ function TabBar({ unread }: { unread: number | undefined }) {
   const matchRoute = useMatchRoute();
   if (!shown) return null;
   const tab =
-    "relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:text-foreground";
+    "relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:text-foreground";
   const count = (n: number | undefined, words: string, brand: boolean) =>
     n !== undefined &&
     n > 0 && (

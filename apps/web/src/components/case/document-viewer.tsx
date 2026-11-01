@@ -640,7 +640,7 @@ function Text({ item, pdf }: { item: Openable; pdf: boolean }) {
       aria-label={`Text of ${item.document_name}`}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls is reached by keyboard.
       tabIndex={0}
-      className="absolute inset-0 overflow-y-auto bg-background outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+      className="absolute inset-0 overflow-y-auto bg-background outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       <div className="mx-auto flex max-w-prose flex-col gap-4 px-4 py-6">
         {pdf && (

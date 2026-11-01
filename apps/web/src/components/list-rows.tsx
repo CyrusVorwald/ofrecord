@@ -19,7 +19,7 @@ import { formatAge, formatAgo, formatDateTime, formatShortDate } from "@/lib/for
 
 /** A list row drawn as a link, divided: the cases and the records; the keys' row marked `data-active`. */
 export const rowLink =
-  "rounded-none px-4 py-2 outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-active:bg-muted";
+  "rounded-none px-4 py-2 outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-active:bg-muted";
 
 /**
  * A row as `ListRow` draws it, over shadcn's `Item`, whose border and hover it replaces here rather
@@ -31,7 +31,7 @@ export const rowLink =
  * row stands in its run, so the run reads as one block, rounded only at its ends.
  */
 const listRowVariants = cva(
-  "relative min-w-0 border-0 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+  "relative min-w-0 border-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
   {
     variants: {
       layout: {

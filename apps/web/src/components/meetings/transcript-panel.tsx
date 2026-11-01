@@ -259,7 +259,7 @@ function TranscriptLine({
           "max-w-5/6 rounded-md px-2.5 py-1.5 text-sm wrap-anywhere",
           line.mine ? "bg-secondary" : "bg-muted",
           line.gap && "text-muted-foreground italic",
-          found && "ring-1 ring-ring/50",
+          found && "ring-2 ring-ring",
           line.live && "opacity-80",
         )}
       >

@@ -241,7 +241,7 @@ export function InviteForm({
         <FieldLabel htmlFor={`${id}-email`}>Email addresses</FieldLabel>
         <div
           className={cn(
-            "flex min-h-9 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
+            "flex min-h-9 flex-wrap items-center gap-1 rounded-lg border border-input px-1.5 py-1 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring",
             (fieldProblem || refused.length > 0) && "border-destructive",
           )}
         >
@@ -264,7 +264,7 @@ export function InviteForm({
                     aria-label={`Remove ${email}`}
                     aria-describedby={problem ? `${control}-why` : undefined}
                     onClick={() => removeChip(at)}
-                    className="inline-flex size-6 items-center justify-center rounded-md outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/50"
+                    className="inline-flex size-6 items-center justify-center rounded-md outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <XIcon aria-hidden className="size-3" />
                   </button>

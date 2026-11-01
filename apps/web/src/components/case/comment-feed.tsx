@@ -322,7 +322,7 @@ function ResolutionRow({
         <button
           type="button"
           onClick={onShow}
-          className="rounded-xs text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+          className="rounded-xs text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring max-md:inline-flex max-md:min-h-11 max-md:items-center"
         >
           Show thread
         </button>
@@ -483,7 +483,7 @@ function CommentRow({
           tabIndex={-1}
           aria-label={`Comment by ${name}`}
           className={cn(
-            "group/comment -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 outline-none transition-colors duration-1000 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
+            "group/comment -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 outline-none transition-colors duration-1000 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
             { "bg-muted": highlighted, "-mx-3 px-3 py-2 ring-1 ring-brand": outlined },
           )}
         />
@@ -499,7 +499,7 @@ function CommentRow({
           <TimeTip at={comment.created_at}>
             <a
               href={`#${rowId(comment.id)}`}
-              className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+              className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring max-md:inline-flex max-md:min-h-11 max-md:items-center"
             >
               <RelativeTime at={comment.created_at} inside />
             </a>
@@ -604,7 +604,7 @@ function ResolvedThread({
       <CollapsibleTrigger
         id={rowId(id)}
         onClick={onOpen}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11"
       >
         <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success" />
         {resolvedLine((resolver && nameOf(resolver)) || "someone", comments)}
@@ -618,7 +618,7 @@ function CollapseThread({ id }: { id: string }) {
   return (
     <CollapsibleTrigger
       onClick={() => requestAnimationFrame(() => focusShown(document.getElementById(rowId(id))))}
-      className="flex w-fit items-center gap-2 rounded-xs text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
+      className="flex w-fit items-center gap-2 rounded-xs text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11"
     >
       <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success" />
       Resolved · Collapse

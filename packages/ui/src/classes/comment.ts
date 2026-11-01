@@ -9,7 +9,7 @@ export const commentClasses = {
   blockquote: "border-l-2 pl-3 text-muted-foreground",
   pre: "overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap",
   code: "rounded-sm bg-muted px-1 py-0.5 font-mono text-xs",
-  a: "rounded-xs underline underline-offset-4 outline-none hover:text-foreground/80 focus-visible:ring-3 focus-visible:ring-ring/50",
+  a: "rounded-xs underline underline-offset-4 outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring",
   strong: "font-semibold",
   mention: "font-medium text-primary",
   /** A mention of the reader, marked as Linear marks one. */

@@ -299,7 +299,7 @@ function RenameHeading({
         }}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? "definition-name-error" : undefined}
-        className="min-w-0 flex-1 rounded-sm border-0 bg-transparent p-0 text-lg leading-7 font-semibold tracking-tight outline-none ring-1 ring-ring/50 ring-offset-2 ring-offset-background focus-visible:ring-3"
+        className="min-w-0 flex-1 rounded-sm border-0 bg-transparent p-0 text-lg leading-7 font-semibold tracking-tight outline-none ring-2 ring-ring ring-offset-2 ring-offset-background focus-visible:ring-3"
       />
       <div className="max-w-1/2 shrink-0 truncate empty:hidden">
         <FieldProblem id="definition-name" problem={problem} />
