@@ -20,12 +20,12 @@ Repo paths are relative to the OfRecord repo root. `CA` means `docs/client-archi
 
 | What the owner hit | Cause in the code or spec | Rule it fails |
 |---|---|---|
-| An inline invite form pushes the members table down | `CA:215`: "opens an invite form above the list". The same pattern is used for New project (`CA:219`). Code: `apps/web/src/components/settings/members.tsx:167-178` | CT-2, ST-1 |
+| An inline invite form pushes the members table down | client-architecture.md at 2c38c575, line 215: "opens an invite form above the list". The same pattern is used for New project (client-architecture.md at 2c38c575, line 219). Code: `apps/web/src/components/settings/members.tsx:167-178` | CT-2, ST-1 |
 | The Return button moves when hovered | Hovering or focusing an Outcome sets it as intended (`decision-panel.tsx:339-340`). An intended Return then renders `ReturnAsks` **above** the row of Outcomes (`decision-panel.tsx:432`; `lib/return-asks.ts:50`; `return-asks.tsx:22`), which pushes the row down under the pointer | ST-1, ST-2, AX-1 |
-| Fourteen presses to attach two files | `CA:42-48`: one file at a time. Each file needs "What is it?", Choose file, the OS chooser, then a second press on "Add file". "Choosing a file uploads nothing" | EF-1, EF-2, IN-1 |
-| Opening a document collapses the sidebar | `CA:93`: "The app's sidebar folds away while a document is open". Code: `apps/web/src/components/shell/app-shell.tsx:79-118` | ST-6, NV-3 |
+| Fourteen presses to attach two files | client-architecture.md at 2c38c575, lines 42-48: one file at a time. Each file needs "What is it?", Choose file, the OS chooser, then a second press on "Add file". "Choosing a file uploads nothing" | EF-1, EF-2, IN-1 |
+| Opening a document collapses the sidebar | client-architecture.md at 2c38c575, line 93: "The app's sidebar folds away while a document is open". Code: `apps/web/src/components/shell/app-shell.tsx:79-118` | ST-6, NV-3 |
 | A false "draft changed" error on Submit | Confirmed: the assistant's Draft is compared whole, `expected_version` included, so an unedited Draft is refused with "This draft changed since the page showed it." (`packages/service/src/drafts/send.ts:71-78`; `drafts/operations.ts:129`; `apps/web/src/lib/draft-decision.ts:46-49`). The process editor's "This draft changed on another device" (`version-editor.tsx:223-233, 558-561`) is a second, unconfirmed path to the same kind of false notice | IN-3 |
-| A settings page asks to confirm something nobody did | `CA:227` and `components/settings/calendar.tsx:77`. The calendar is prefilled from the browser's time zone, then the page says "Until you confirm it, deadlines count in UTC" and offers Confirm | FB-4, CP-3, EF-6 |
+| A settings page asks to confirm something nobody did | client-architecture.md at 2c38c575, line 227, and `components/settings/calendar.tsx:77`. The calendar is prefilled from the browser's time zone, then the page says "Until you confirm it, deadlines count in UTC" and offers Confirm | FB-4, CP-3, EF-6 |
 
 ---
 
@@ -37,7 +37,7 @@ Each kind of work has one container. Choose it by what the work is, not by what 
 - No edit mode and no Save.
 - A property is a button. It opens the same picker its key opens.
 - Single-value pickers apply on choice. Multi-value pickers stay open until Escape.
-- **OfRecord exception (the record).** A value whose change is a command (`set-fact`), or that re-checks other cases (a Record value that open cases use), is still edited in place, but it is not applied on choice. The line under the field states the consequence from the dry run ("Changing Category requires Legal review to reconfirm."), and the change is sent by one more press once that line shows (`CA:36`). Linear has no value whose change reopens someone else's sign-off, so it has nothing to copy here.
+- **OfRecord exception (the record).** A value whose change is a command (`set-fact`), or that re-checks other cases (a Record value that open cases use), is still edited in place, but it is not applied on choice. The line under the field states the consequence from the dry run ("Changing Category requires Legal review to reconfirm."), and the change is sent by one more press once that line shows (client/case-page.md, The Case page). Linear has no value whose change reopens someone else's sign-off, so it has nothing to copy here.
 - *Why:* the value stays where it is read, and one picker serves keys, menus and pointers.
 - *Evidence:*
   - each property chip opens the picker that S, P, A, L and ⇧C open;
@@ -155,20 +155,20 @@ Each kind of work has one container. Choose it by what the work is, not by what 
 - Results that arrive, live updates and newly loaded rows go below the current row, or replace a placeholder of the same size.
 - A row added above the current row keeps the scroll anchored (`overflow-anchor`, or adjusting `scrollTop` by hand).
 - The highlighted item in a list never changes because data arrived.
-- *Evidence:* the repo's palette already keeps "results that arrive never move the highlight" (`CA:124`). Linear's lists render from the local store with no loaders.
+- *Evidence:* the repo's palette already keeps "results that arrive never move the highlight" (client/command-palette.md, The command palette). Linear's lists render from the local store with no loaders.
 - *Check:* e2e (deliver a live event while a row is current; the row's box and the focus stay put). *Enforced by:* test helper.
 
 **ST-4. Layout shift on load stays within budget.**
 - Cumulative Layout Shift (CLS) is at most **0.02** per route load at 1440×900 and at 390×844.
 - It is measured from navigation start until 2 s after the route is ready: focus has arrived (`focusArrival`) and no route loader or query is pending. "Network idle" cannot end the window, because the signed-in app holds one event stream open for as long as the page lives.
-- On a cold load OfRecord reads everything from the server, since it persists nothing to browser storage (`CA:21`). Linear draws from a local database. The budget is the same, but meeting it means sizing what arrives late (ST-3, ST-5), not hiding it.
+- On a cold load OfRecord reads everything from the server, since it persists nothing to browser storage (client-architecture.md at 2c38c575, line 21). Linear draws from a local database. The budget is the same, but meeting it means sizing what arrives late (ST-3, ST-5), not hiding it.
 - Web Vitals calls 0.1 "good". The tighter budget follows from Linear drawing every page from local data, without a loader.
 - CLS ignores shifts within 500 ms of an input. ST-1 covers those.
 - *Evidence:* no loader was shown on any of 33 Linear navigations, even on Fast 3G.
 - *Check:* e2e with `measureCls` on each main route (section 13). *Enforced by:* test.
 
 **ST-5. Loading never resizes the page.**
-- **No page draws an outline of what is coming** (already `CA:10`). A route keeps the previous page until the next one is ready, and shows the loading bar only after 1000 ms (router `defaultPendingMs` 1000, `defaultPendingMinMs` 500). A route with its own frame keeps its header and crumbs above the bar.
+- **No page draws an outline of what is coming** (already client-architecture.md, Read path). A route keeps the previous page until the next one is ready, and shows the loading bar only after 1000 ms (router `defaultPendingMs` 1000, `defaultPendingMinMs` 500). A route with its own frame keeps its header and crumbs above the bar.
 - **A part that loads after its page has shown** (a pane, a feed, a section's list) holds a placeholder of the exact size of what replaces it, so its arrival shifts nothing (ST-4). It shows nothing for the first 350 ms, then one quiet static block or a spinner, for at least 500 ms. It never shimmers, and under reduced motion it never pulses (VS-8, which needs quality finding A-13's `animation-iteration-count: 1`). `Skeleton` from `packages/ui` may serve as that block, as shadcn ships it, only where its size matches the arriving content. Today it is used this way in `components/work/work-pane.tsx:367-375` and `components/case/comments.tsx:52-53`; each keeps its place only if its box equals what replaces it.
 - *Why the deviation from "no skeletons":* Linear can show nothing because it reads from a local store. OfRecord reads from the network on a phone on a slow connection, so a part that is empty for a second or more must hold its space, or ST-4 fails.
 - *Evidence:*
@@ -185,7 +185,7 @@ Each kind of work has one container. Choose it by what the work is, not by what 
 - *Evidence:*
   - Linear's sidebar changes only at a viewport breakpoint (884 to 880 px) or with `[`;
   - its issue page folds the properties on the content width instead, keeping the sidebar.
-  - Claude does collapse its sidebar when an artifact panel opens. The reference is Linear, and the case page already has a layout for a document beside the decision (`CA:93`).
+  - Claude does collapse its sidebar when an artifact panel opens. The reference is Linear, and the case page already has a layout for a document beside the decision (client/case-page.md, Opening a document).
 - *Decided (owner, 22 October):* the sidebar never folds. In the queue panes at 1440 the document takes the list's column (the list hides behind it, its row kept for Escape) and the decision stays fixed at the pane's foot. The content changes; the shell does not. This supersedes the core-loop design's fold while the viewer is mounted.
 - *Check:* e2e (the sidebar's width is the same before and after a document opens). *Enforced by:* test, plus `noRestrictedImports` refusing `useSidebar` from `@ofrecord/ui/components/sidebar` outside `components/shell/` (a lint on a bare `setOpen` would match every dialog).
 
@@ -200,7 +200,7 @@ A **press** is one pointer press, one key or chord (⌘K counts as one), one dro
 **EF-1. One action is one press.**
 - A reversible act never asks for a second press to confirm or "add" what the first press chose.
 - Choosing a file adds it. Choosing a value sets it.
-- A decision is one press once its confirmation is in view (FB-2). **A press sends exactly when the confirmation for that body was on screen when the pointer went down or the key was pressed.** Otherwise the button reads "Checking…", disabled, and the press is not queued. The dry run is asked for when the panel opens, and for Return and Reject when their popover opens. It is keyed on the Outcome, the asks and the condition, never on the reason's words, so typing never invalidates it. This replaces the repo's "Press Approve again to send it" (`CA:38`).
+- A decision is one press once its confirmation is in view (FB-2). **A press sends exactly when the confirmation for that body was on screen when the pointer went down or the key was pressed.** Otherwise the button reads "Checking…", disabled, and the press is not queued. The dry run is asked for when the panel opens, and for Return and Reject when their popover opens. It is keyed on the Outcome, the asks and the condition, never on the reason's words, so typing never invalidates it. This replaces the repo's "Press Approve again to send it" (client-architecture.md at 2c38c575, line 38).
 - *Evidence:*
   - in a Linear form's file field, files upload as soon as they are chosen, with no second step;
   - P then 2 sets a priority.
@@ -298,7 +298,7 @@ Show the inferred value on the result with one-press correction: a chip with a m
 - "Changed on another device" shows only when the arrival comes from another tab or device, and that writer changed the draft since this tab's last confirmed revision.
 - Text from two writers merges where it can.
 - A comparison that decides "changed" covers only what a person can change. Bookkeeping fields (`expected_version`, timestamps, ids) are left out through one shared helper, on the server and in the browser alike (the confirmed cause of incident 5).
-- A real conflict on a decision or a version is the server's 409, with its `changes` (`CA:28`).
+- A real conflict on a decision or a version is the server's 409, with its `changes` (client-architecture.md, Write paths).
 - *Why:* a false conflict teaches people to ignore real ones (incident 5).
 - *Evidence:*
   - Linear matches the server's echo of its own transactions and rebases pending edits on incoming changes, with no notice;
@@ -337,9 +337,9 @@ Show the inferred value on the result with one-press correction: a chip with a m
 The class decides the feedback. The repo's lint already requires every write to be classed soft or command (`CLAUDE.md`, "Rules lint enforces").
 
 **FB-1. A soft write is optimistic.**
-- It is painted at once, with no pending sign. One exception: words other people will read (a comment, a reply) show a quiet "Sending" on the item until the server has it (`CA:81`, as Slack does).
+- It is painted at once, with no pending sign. One exception: words other people will read (a comment, a reply) show a quiet "Sending" on the item until the server has it (client/case-page.md, Comments, as Slack does).
 - **It is said in a toast only when the person might not see it happen**: the item leaves the view (Done, snooze, delete, move), the act was made by a key on a row or from the palette, or it changed several rows. A value changed in place, where the person is looking, gets no toast. ⌘Z still undoes it, and says so in a toast ("Undone: set Category to Equipment").
-- A toast names the act and its object (CP-5), offers Undo where the act can be undone, stays 8 s at the bottom right, and pauses while hovered, focused, or the window is in the background (`CA:103`).
+- A toast names the act and its object (CP-5), offers Undo where the act can be undone, stays 8 s at the bottom right, and pauses while hovered, focused, or the window is in the background (client-architecture.md, Toasts and undo).
 - ⌘Z presses the newest Undo, and undoes the newest soft write of this tab even when it showed no toast.
 - **Undo is a new write, recorded as one.** It never removes the history entry it reverses ("Undone by Riley Requester").
 - **The toast is never the only way back** (WCAG 2.2.1, Timing Adjustable): what its Undo reverses can also be reversed after it closes, by the opposite act (Release, Restore, Unfollow) or from the item's history. A held delete (`useHeldWrite`) that is sent when its toast closes leaves the item restorable afterwards, or it does not use a toast.
@@ -359,8 +359,8 @@ The class decides the feedback. The repo's lint already requires every write to 
 - "Sending" shows at once, with a spinner after 300 ms. The control is disabled against a second send.
 - The result shown is the server's.
 - **A decision has no Undo.** Reversing one is a reopen and a new decision.
-- **Another command may offer Undo only as the opposite command**, sent afresh, judged by the engine as any command is, and recorded as its own entry: Assign to me and its Unassign, a reassignment and its reverse (`CA:106`). It shows "Sending" like the first. An act with an outside effect that has already left (an email sent, an export downloaded) offers no Undo.
-- The same applies to settings that change who may act or what the record keeps: a role, a grant, a permission, retention, a legal hold, the working calendar. They are never painted before the server confirms them: the control says "Saving…" until it answers, and the change may be undone by the opposite write. Decided by the owner on 22 October, narrowing `CA:27`'s "administration" and principle 4's soft-write line.
+- **Another command may offer Undo only as the opposite command**, sent afresh, judged by the engine as any command is, and recorded as its own entry: Assign to me and its Unassign, a reassignment and its reverse (client-architecture.md, Toasts and undo). It shows "Sending" like the first. An act with an outside effect that has already left (an email sent, an export downloaded) offers no Undo.
+- The same applies to settings that change who may act or what the record keeps: a role, a grant, a permission, retention, a legal hold, the working calendar. They are never painted before the server confirms them: the control says "Saving…" until it answers, and the change may be undone by the opposite write. Decided by the owner on 22 October, narrowing "administration" in client-architecture.md, Write paths, and principle 4's soft-write line.
 - *Evidence:*
   - Slack never applies approvals from another system optimistically: the pressed button shows busy, then becomes a disabled button that states the outcome;
   - DocuSign dims the page with a spinner until the server confirms;
@@ -368,7 +368,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - *Check:* story (pending state on the pressed control; nothing else changes until the answer). *Enforced by:* existing `useCommand` and `CommandButton`, and the soft-or-command lint.
 
 **FB-3. Errors appear where they happened**: at the field, beside the control, or in its section, in the server's sentence. A toast never carries a problem, except for an Undo the server refused or a write whose control is gone.
-- *Evidence:* Linear's rejected writes and failed undos are silent, and its settings say a refused value in a toast. Both are gaps OfRecord does better on, and `CA:32, 103` already require it.
+- *Evidence:* Linear's rejected writes and failed undos are silent, and its settings say a refused value in a toast. Both are gaps OfRecord does better on, and client-architecture.md, Write paths and Toasts and undo already require it.
 - *Check:* story. *Enforced by:* `say` has no error kind (`apps/web/src/lib/toasts.ts`), so the lint is `noRestrictedImports` refusing `@ofrecord/ui/components/toast` outside `lib/toasts.ts` and `components/toaster.tsx`, so every toast goes through `say`, plus review of what each `say` says.
 
 **FB-4. Ask for confirmation only for a destructive act that cannot be undone, or one with an outside effect, and never about something the person did not do.**
@@ -386,8 +386,8 @@ The class decides the feedback. The repo's lint already requires every write to 
   - Brex's confirmations state the consequence.
 - *Check:* review, using the checklist line "every confirmation names an irreversible or outside effect the person just asked for". *Enforced by:* review. A lint can ban `window.confirm`.
 
-**FB-5. Every state has one message, in one place.** A fact about a case is said once, in the engine's sentence (`CA:36`). The same state is never said both in a banner and at the control.
-- *Evidence:* Linear's single offline pill; `CA:32`.
+**FB-5. Every state has one message, in one place.** A fact about a case is said once, in the engine's sentence (client/case-page.md, The Case page). The same state is never said both in a banner and at the control.
+- *Evidence:* Linear's single offline pill; client-architecture.md, Write paths.
 - *Check:* review. *Enforced by:* review.
 
 ---
@@ -402,7 +402,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - *Check:* e2e (open, then Back; the same row is focused). *Enforced by:* test.
 
 **NV-2. Escape climbs one layer at a time**: menu, then dialog, then document, then selection, then pane, then requirement, then Back to the list.
-- *Evidence:* Linear's Escape climbs one layer at a time, and "Back: Esc". Already `CA:115`.
+- *Evidence:* Linear's Escape climbs one layer at a time, and "Back: Esc". Already client-architecture.md, Keys, row menus, and the action registry.
 - *Check:* e2e. *Enforced by:* test.
 
 **NV-3. A document opens in place, beside what the person is deciding, without changing the shell (ST-6).**
@@ -416,7 +416,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - *Check:* e2e (open a document at 1280 and 1440: the sidebar's width is unchanged and the decision is visible). *Enforced by:* test.
 
 **NV-4. Anything a person would share or come back to is in the address**: the tab, the requirement, the document, filters, the order, the open form. A link restores it exactly, and focus lands where the person would act.
-- *Evidence:* the repo already does this (`CA:36`). Linear's tabs keep `location.search` and `state`.
+- *Evidence:* the repo already does this (client/case-page.md, The Case page). Linear's tabs keep `location.search` and `state`.
 - *Check:* e2e (deep link to `?requirement=…&file=…` opens both, with focus on the document's name). *Enforced by:* test.
 
 **NV-5. Emailed links open the exact act.** In the app, the requirement opens with focus on its decision. On the emailed page, the case summary and required evidence sit above the buttons, with no sign-in where the requirement allows it.
@@ -431,7 +431,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - *Evidence:* Linear's one action object feeds its key, its palette entry and its menus.
 - *Check:* review, plus a registry unit test (every action has a palette label; every row menu item is a registry action). *Enforced by:* test.
 
-**KB-2. "?" and ⌘ or Ctrl with "/" open the list of keys that work on this page now.** Linear's ⌘/ panel lists all 922 lines whatever the page, and its "?" opens a help menu. OfRecord keeps the shorter list on purpose (`CA:116`).
+**KB-2. "?" and ⌘ or Ctrl with "/" open the list of keys that work on this page now.** Linear's ⌘/ panel lists all 922 lines whatever the page, and its "?" opens a help menu. OfRecord keeps the shorter list on purpose (client-architecture.md, Keys, row menus, and the action registry).
 - *Check:* story. *Enforced by:* story.
 
 **KB-3. One key has one meaning in each scope, and Linear's meaning wins where both apps have the act.**
@@ -450,7 +450,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - A closed layer returns focus to its opener, or to the row.
 - Focus never falls to `body`.
 - Tab order follows reading order. There is no positive `tabindex`.
-- *Evidence:* focus in "Issue title" on create; Linear and OfRecord both return focus to the row after the palette or help closes, OfRecord's the better of the two. Already `CA:93` (`focusShown`).
+- *Evidence:* focus in "Issue title" on create; Linear and OfRecord both return focus to the row after the palette or help closes, OfRecord's the better of the two. Already client/case-page.md, Opening a document (`focusShown`).
 - *Check:* story and e2e. *Enforced by:* test, plus a lint banning `tabIndex` greater than 0.
 
 **KB-5. A held key sends once.** j repeats, x selects once, and a command fires once.
@@ -486,15 +486,15 @@ The class decides the feedback. The repo's lint already requires every write to 
 **CP-3. A suggestion is never shown as the setting.**
 - A value that is in force is shown as set.
 - A value the system or the assistant proposes is labelled as a suggestion, such as "Suggested: Eastern time", with Use. It changes nothing until Use is pressed.
-- The calendar page fails this rule: it shows the browser's zone in the setting's sentence while UTC is in force (`CA:227`).
+- The calendar page fails this rule: it shows the browser's zone in the setting's sentence while UTC is in force (client-architecture.md at 2c38c575, line 227).
 - Apply the creator's zone when the organization is made, and show it as set with Change (EF-6).
 - *Evidence:* Linear's AI-suggested view name is offered in the form, not applied. An Agent's proposal sits below the evidence (`PP` 12).
 - *Check:* review. *Enforced by:* review.
 
 **CP-4. Hide what the person can never do; disable, with the reason, what they cannot do now.**
-- An act the reader's role never allows here is absent, with nothing explaining the absence (`CA:52`).
-- An act they could take but not now (offline, sending, a prerequisite missing, a file still uploading) is shown disabled. It stays focusable (`aria-disabled="true"`, not the `disabled` attribute), and its reason is a sentence that is its description (`aria-describedby`) and shows beside it when it has focus or is pressed (`OfflineNote`, `CA:32`).
-- In the palette and menus, a disabled item is listed with its reason in place of its detail (`CA:127`).
+- An act the reader's role never allows here is absent, with nothing explaining the absence (client/case-page.md, Changing a case's route).
+- An act they could take but not now (offline, sending, a prerequisite missing, a file still uploading) is shown disabled. It stays focusable (`aria-disabled="true"`, not the `disabled` attribute), and its reason is a sentence that is its description (`aria-describedby`) and shows beside it when it has focus or is pressed (`OfflineNote`, client-architecture.md, Write paths).
+- In the palette and menus, a disabled item is listed with its reason in place of its detail (client/command-palette.md, The command palette).
 - *Evidence:* Linear lists an action it cannot run with its reason, such as "You don't have access to this team's settings".
 - *Check:* story (every control with `aria-disabled` has a non-empty `aria-describedby`; no `disabled` attribute on a button that has a reason). *Enforced by:* story.
 
@@ -520,7 +520,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - **VS-1a. Two-line rows.** A row whose title stands over a line of meta (the Inbox, My work, Drafts, a settings row with its standing line: an app, a webhook, a member, an export) is 56 px from 768 px: 12 px above and below two 16 px lines that touch, and a whole 16 px line more for each line more it says (a snoozed notice's "Snoozed until"). On a phone it is at least 44 px.
 - **VS-1b. Rows that hold controls.** A row's own controls (a member's role chips, Download, a row's menu) sit within its lines, drawn into the line by a negative margin where they are taller; where they wrap, as a member's many role chips do, each row of 24 px controls (WCAG 2.5.8's least target) adds its own row, and the row is held to its base height at the least. A row that is a form, with fields and its own sentences (a legal hold, a connection, a permission rule, a version with its facts), is no dense list row and keeps its own height.
 - *Evidence:* rows 44 px; type by use; header 43.5 px and sidebar 220 px token; Linear's Inbox rows are two lines, 55 px (owner's measure, 31 October), which VS-1a rounds to whole 16 px lines with OfRecord's 12 px padding.
-- *Conflict:* `CA:143` made a wide case-list row 36 px. Section 12 supersedes it; the case row measured 37 px with 14 px titles until the eow-f lane (owner, 31 October).
+- *Conflict:* client-architecture.md at 2c38c575, line 143, made a wide case-list row 36 px. Section 12 supersedes it; the case row measured 37 px with 14 px titles until the eow-f lane (owner, 31 October).
 - *Check:* story. *Enforced by:* test: `expectRows` and `rowStandardStories` (`apps/web/src/testing/rows.ts`) hold each dense list's rows to VS-1, VS-1a and VS-2 at 1440 and 390 in its stories: the case list, the records table, My work, the Inbox, Drafts, the audit log, imports, exports, members and outside participants, apps, webhooks, projects, delegations, roles, the processes, forms and policies lists, the Requirements and Decisions lists, and New case's process choice.
 
 **VS-2. Type scale.** Only the named steps:
@@ -550,7 +550,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - Colours are tokens only. Neutrals lean toward the accent's hue at a chroma too low to read as colour.
 - There is one accent, `brand`. It marks what waits on the reader, the lead turn, focus and selection.
 - The sidebar frame is darker than the content panel in both themes.
-- *Evidence:* LCH neutrals at chroma 0 to 1.5 on the accent's hue, one indigo accent for focus, selection and primary buttons, and a frame darker than the panel. Already `CA:409` and `packages/ui/src/styles/theme.css:60-99`.
+- *Evidence:* LCH neutrals at chroma 0 to 1.5 on the accent's hue, one indigo accent for focus, selection and primary buttons, and a frame darker than the panel. Already client-architecture.md, Design system and `packages/ui/src/styles/theme.css:60-99`.
 - *Check:* the existing contrast and token tests. *Enforced by:* test.
 
 **VS-5. Status colour means one thing each**:
@@ -561,7 +561,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - quiet for blocked or not applicable;
 - the accent for what waits on you.
 
-A status is always a glyph and its word, never colour alone (WCAG 1.4.1) and never a badge. This is already `CA:409` (`src/components/status.tsx`).
+A status is always a glyph and its word, never colour alone (WCAG 1.4.1) and never a badge. This is already client-architecture.md, Design system (`src/components/status.tsx`).
 - *Check:* story. *Enforced by:* story.
 
 **VS-6. Icons** are lucide at 16 px, one per navigation place.
@@ -596,18 +596,18 @@ A status is always a glyph and its word, never colour alone (WCAG 1.4.1) and nev
 
 **PH-1.** Below 768 px:
 - dialogs and popovers become sheets (CT-7);
-- the palette is full screen with Cancel (already `CA:122`);
+- the palette is full screen with Cancel (already client/command-palette.md, The command palette);
 - the sidebar is a drawer;
 - columns drop in a fixed order and never wrap.
 - *Evidence:* Linear's sidebar becomes a drawer at 880 px, the date column drops at 768 px, and identifier and labels drop at 640 px.
 - *Check:* e2e `phone`. *Enforced by:* test.
 
 **PH-2.** The page's lead action is a bottom bar held in the page's flow: full width, 44 px, clearing the home indicator. It never covers the focused element (WCAG 2.4.11).
-- This is already `CA:36`.
+- This is already client/case-page.md, The Case page.
 - The places a person goes to and from (the Inbox, My work, a list of cases or records; not search, whose own field has focus) hold the tab bar there instead: Inbox and My work with their counts, and Search, as Linear Mobile's and GitHub's. It is navigation, not a lead action, so a page with its own bottom bar (a case, a record, a draft) has no tab bar, and it steps aside while rows are selected and while the on-screen keyboard is up.
 - *Check:* e2e (the focused field is not covered by the bar or a toast). *Enforced by:* test.
 
-**PH-3.** A control used on a phone is at least 44 by 44 px (already `CA:409`). The WCAG 2.5.8 minimum is 24 px. Sizing moves to `pointer-coarse:` in the quality sweep's phase 2.
+**PH-3.** A control used on a phone is at least 44 by 44 px (already client-architecture.md, Design system). The WCAG 2.5.8 minimum is 24 px. Sizing moves to `pointer-coarse:` in the quality sweep's phase 2.
 - What counts: every `button`, `[role=button]`, `input` (not hidden), `select`, `[role=menuitem]`, `[role=option]`, `[role=tab]`, and every link that is not inside running text. A link inside a sentence keeps WCAG 2.5.8's inline exception.
 - *Check:* e2e (`boundingBox` of each of those in the phone project is at least 44 by 44, or its hit area is, through padding or a pseudo-element). *Enforced by:* test.
 
@@ -654,12 +654,12 @@ The existing axe runs on stories and e2e keep running, wrapped in `expect(await 
 ## 12. Against the repo's current docs
 
 **Agrees, and stays:**
-- write classes and pending state (`CA:25-32`, `PP` 4), narrowed by FB-2 for administration;
-- Undo, the toast's place, length and pausing (`CA:103-107`), with FB-1's narrower rule for when a toast shows;
-- the key registry, the Escape ladder and the palette (`CA:111-129`, `PP` 6);
-- one fact stated once (`CA:36`);
-- loading: the previous page held, the bar after 1000 ms, no outline of a page (`CA:10`);
-- the design tokens, the status glyphs and touch sizes (`CA:409`);
+- write classes and pending state (client-architecture.md, Write paths, `PP` 4), narrowed by FB-2 for administration;
+- Undo, the toast's place, length and pausing (client-architecture.md, Toasts and undo), with FB-1's narrower rule for when a toast shows;
+- the key registry, the Escape ladder and the palette (client-architecture.md, Keys, row menus, and the action registry; client/command-palette.md, The command palette, `PP` 6);
+- one fact stated once (client/case-page.md, The Case page);
+- loading: the previous page held, the bar after 1000 ms, no outline of a page (client-architecture.md, Read path);
+- the design tokens, the status glyphs and touch sizes (client-architecture.md, Design system);
 - the forms rule.
 
 The standard cites these instead of restating them.
@@ -668,17 +668,17 @@ The standard cites these instead of restating them.
 
 | Where | Says now | Superseded by | Verdict |
 |---|---|---|---|
-| `CA:93`, `app-shell.tsx:79-118` | The sidebar folds while a document is open | ST-6, NV-3: the shell does not change | Supersede (owner, 22 October): the sidebar never folds. The code follows in the core-loop work |
-| `CA:215, 219` | The invite and New project forms open above the list | CT-3: a dialog | Supersede. New project has two fields, invite three or four; both are one group |
-| `CA:42-48` | One file at a time; choosing uploads nothing; a second "Add file" press; type asked first | IN-1, EF-1, EF-5: several files, upload on choice, type applied by rule or *proposed*, a press to replace a bound document | Supersede, with the proposal and source rules of EF-5. "Add file" stays the glossary's word, not "attach" |
-| `CA:227`, `calendar.tsx:77` | The calendar is prefilled from the browser but in force only after Confirm | EF-6, CP-3: apply the zone when the organization is made, show it as set with Change, and record its source | Supersede |
-| `CA:38` and `decision-panel.tsx:432` | Return asks render above the Outcomes when Return is intended by hover or focus; "Press Approve again" | ST-1, CT-2, EF-1: Return and Reject open popovers holding the asks; a press sends only when its confirmation was on screen | Supersede; the code follows in the core-loop work |
+| client-architecture.md at 2c38c575, line 93; `app-shell.tsx:79-118` | The sidebar folds while a document is open | ST-6, NV-3: the shell does not change | Supersede (owner, 22 October): the sidebar never folds. The code follows in the core-loop work |
+| client-architecture.md at 2c38c575, lines 215 and 219 | The invite and New project forms open above the list | CT-3: a dialog | Supersede. New project has two fields, invite three or four; both are one group |
+| client-architecture.md at 2c38c575, lines 42-48 | One file at a time; choosing uploads nothing; a second "Add file" press; type asked first | IN-1, EF-1, EF-5: several files, upload on choice, type applied by rule or *proposed*, a press to replace a bound document | Supersede, with the proposal and source rules of EF-5. "Add file" stays the glossary's word, not "attach" |
+| client-architecture.md at 2c38c575, line 227; `calendar.tsx:77` | The calendar is prefilled from the browser but in force only after Confirm | EF-6, CP-3: apply the zone when the organization is made, show it as set with Change, and record its source | Supersede |
+| client-architecture.md at 2c38c575, line 38, and `decision-panel.tsx:432` | Return asks render above the Outcomes when Return is intended by hover or focus; "Press Approve again" | ST-1, CT-2, EF-1: Return and Reject open popovers holding the asks; a press sends only when its confirmation was on screen | Supersede; the code follows in the core-loop work |
 | `drafts/send.ts:71-78`, `drafts/operations.ts:129`, `version-editor.tsx:223-233` | A draft compared whole reports a change nobody made | IN-3 | Supersede |
-| `CA:143` | A wide case-list row is 36 px | VS-1: 44 px | Supersede. Linear's rows are 44 at every width |
-| `CA:409` | "The app reads at 14 px (`text-sm` on the body)" | VS-2: dense list titles 13 px from 768 px; body 14; reading text and everything on a phone 16 | Supersede in part. 14 stays the body |
-| `CA:27` | "Administration" is a soft write | FB-2: roles, grants, retention, holds and the calendar are server-confirmed, undone by the opposite write | Supersede |
-| `PP` 11, `CA:103` | Every reversible change is said in a toast with Undo, "as Linear … say[s] one" | FB-1: a toast only when the change may not be seen; ⌘Z always works | Supersede (owner, 22 October): principle 11 and `CA:103` are amended |
-| `CA:106`, `CA:111` | Take and Release, Undo sends the other; keys t and Shift T | FB-2 allows it as the opposite command; CP-1 and KB-3 rename it Assign to me, on I | Supersede (owner, 22 October, with the core-loop work) |
+| client-architecture.md at 2c38c575, line 143 | A wide case-list row is 36 px | VS-1: 44 px | Supersede. Linear's rows are 44 at every width |
+| client-architecture.md at 2c38c575, line 409 | "The app reads at 14 px (`text-sm` on the body)" | VS-2: dense list titles 13 px from 768 px; body 14; reading text and everything on a phone 16 | Supersede in part. 14 stays the body |
+| client-architecture.md, Write paths | "Administration" is a soft write | FB-2: roles, grants, retention, holds and the calendar are server-confirmed, undone by the opposite write | Supersede |
+| `PP` 11, client-architecture.md, Toasts and undo | Every reversible change is said in a toast with Undo, "as Linear … say[s] one" | FB-1: a toast only when the change may not be seen; ⌘Z always works | Supersede (owner, 22 October): principle 11 and client-architecture.md, Toasts and undo are amended |
+| client-architecture.md, Toasts and undo, and Keys, row menus, and the action registry | Take and Release, Undo sends the other; keys t and Shift T | FB-2 allows it as the opposite command; CP-1 and KB-3 rename it Assign to me, on I | Supersede (owner, 22 October, with the core-loop work) |
 | `docs/glossary.md` | "take (a requirement from its pool)" is the UI word; "assign to myself" is banned | CP-1: "Assign to me", "Unassign me" | Supersede: the glossary row changes with the code, in the core-loop work |
 | `PP` 11 | "No confirmations for reversible actions" | FB-4 adds "and never for something the person did not do", and confirms bulk acts over 15 items | Extend. Linear confirms its bulk Assign to me over 15 |
 | `src/components/inline-confirm.tsx` | Confirms in place by replacing the control | FB-4 allows this only if it keeps the control's box (ST-1). Otherwise use an anchored popover | Done: every use is a `ConfirmDialog` or a layer, and the file is deleted (wave 7, inline-reveal-2) |
@@ -813,34 +813,34 @@ Each follows the same shape. Leaders beyond Linear are cited where Linear has no
 - On a phone a list drops columns in a fixed order (PH-1). A table that must keep its columns (the records table) scrolls sideways inside its own frame, with the first column fixed; the page never scrolls sideways.
 - Order, filter and grouping are in the address (NV-4). Changing the order keeps the current row current.
 - A list says how many it holds and how many it shows ("50 of 312"), and loads more with Show more at the end, never by scrolling alone, so the current row and the end of the list can always be reached by keys.
-- j and k, x and Shift with F10 work on every primary list (`CA:13`).
-- *Evidence:* Linear's lists; `CA:143`.
+- j and k, x and Shift with F10 work on every primary list (client-architecture.md, Read path).
+- *Evidence:* Linear's lists; client/lists.md, The case list, Views, and My work.
 - *Check:* e2e (390 px: no `document.scrollingElement.scrollWidth` above the viewport; the records table scrolls inside its frame). *Enforced by:* test.
 
 ### Search
 
 **SR-1. Search answers as you type and never strands the person.**
-- It asks a moment after the last key (the palette's rule, `CA:124`). Results that arrive never move the highlight (ST-3).
+- It asks a moment after the last key (the palette's rule, client/command-palette.md, The command palette). Results that arrive never move the highlight (ST-3).
 - While a new search runs, the old results cannot be chosen ("Searching").
-- No result says so in a sentence and offers the way forward: widen the scope, clear the filters, or search everything (Linear's "Go to advanced search", `CA:124`).
+- No result says so in a sentence and offers the way forward: widen the scope, clear the filters, or search everything (Linear's "Go to advanced search", client/command-palette.md, The command palette).
 - The query is in the address on the search page.
 - Results from connected sources (Graph, Drive, Slack) are labelled with their source and are leads, never evidence, until someone adds them (owner doctrine, aggregator).
 - *Check:* e2e (type, then type more before the answer: the first answer is never shown as the second's). *Enforced by:* test.
 
 ### Notifications and toasts
 
-**NT-1. At most three toasts show at once.** The newest is in front; the stack spreads while hovered or focused. A fourth pushes the oldest out, and an Undo pushed out is still reachable by ⌘Z and by the item's opposite act (FB-1). One act makes one toast: a bulk act says its count in one, and an Undo says "Undone: …" in place of the toast it undid. Toasts sit above the phone's bottom bar and never cover the focused element (PH-2). F6 reaches them. Nothing but toasts floats; there are no banners (`PP` 11), except the shell's session notice (`CA:12`).
+**NT-1. At most three toasts show at once.** The newest is in front; the stack spreads while hovered or focused. A fourth pushes the oldest out, and an Undo pushed out is still reachable by ⌘Z and by the item's opposite act (FB-1). One act makes one toast: a bulk act says its count in one, and an Undo says "Undone: …" in place of the toast it undid. Toasts sit above the phone's bottom bar and never cover the focused element (PH-2). F6 reaches them. Nothing but toasts floats; there are no banners (`PP` 11), except the shell's session notice (client-architecture.md, Read path).
 - *Evidence:* Linear's stack; Base UI's toast `limit`, which the shared toast honours (`packages/ui/src/components/toast.tsx:47`, `data-limited`).
 - *Check:* story (four toasts: three show; ⌘Z still undoes the first). *Enforced by:* story.
 
 ### Offline
 
 **OF-1. Offline is said once, and nothing that counts is sent later.**
-- One pill beside the Organization's name, and one sentence at the control just used (`CA:32`).
+- One pill beside the Organization's name, and one sentence at the control just used (client-architecture.md, Write paths).
 - Decisions, commands, and any soft write that changes what a case reads (a Record value) are disabled with their reason, never queued.
 - Other soft writes wait in the tab's queue and say how many ("2 changes will be sent when you reconnect"). A queued write sent later carries the time it was made (`client_at`) as well as the time the server received it, so the record never shows a later act as earlier.
 - Typed text is never lost (IN-2).
-- *Evidence:* Linear's single pill; Slack refuses a message offline (`CA:81`).
+- *Evidence:* Linear's single pill; Slack refuses a message offline (client/case-page.md, Comments).
 - *Check:* e2e (`context.setOffline(true)`: decide is disabled with its reason, a comment's text stays). *Enforced by:* test.
 
 ### Outside participants and pages with no script
@@ -875,18 +875,18 @@ Each follows the same shape. Leaders beyond Linear are cited where Linear has no
 **MT-1. Tabs agree, and each owns only its own acts.**
 - A write in one tab shows in the others through the event stream, with no notice (IN-3).
 - A toast and its Undo show only in the tab that made the change.
-- Signing out in one tab signs out every tab. A session that ended is said once per tab (`CA:12`).
-- Two tabs deciding the same requirement: the second gets the server's 409 with what changed, at its panel (`CA:38`).
+- Signing out in one tab signs out every tab. A session that ended is said once per tab (client-architecture.md, Read path).
+- Two tabs deciding the same requirement: the second gets the server's 409 with what changed, at its panel (client/case-page.md, The Case page).
 - *Check:* e2e with two pages in one context. *Enforced by:* test.
 
 ### States of every surface
 
-**SS-1. Every surface that shows data has its states designed and written as stories**: loading (ST-5), empty, empty because of a filter (with Clear filters, as Linear's "No matching notifications"), error with Try again where it can help (`CA:16`), offline (OF-1), no permission (CP-4), and partial (some rows refused). The empty and filtered-empty states are different sentences (VS-9).
+**SS-1. Every surface that shows data has its states designed and written as stories**: loading (ST-5), empty, empty because of a filter (with Clear filters, as Linear's "No matching notifications"), error with Try again where it can help (client-architecture.md, Read path), offline (OF-1), no permission (CP-4), and partial (some rows refused). The empty and filtered-empty states are different sentences (VS-9).
 - *Check:* review: each component with a list has a story per state. *Enforced by:* review.
 
 ### Dates, money and language
 
-**I18-1. Dates and times** come only from `src/lib/format.ts`: a written month, never 10/06/2026, which an American and a European read as different days; the reader's zone, named where a time is exact; deadlines in the calendar's zone (`CA:8`).
+**I18-1. Dates and times** come only from `src/lib/format.ts`: a written month, never 10/06/2026, which an American and a European read as different days; the reader's zone, named where a time is exact; deadlines in the calendar's zone (client-architecture.md, Read path).
 
 **I18-2. Money** is shown with its currency's code or sign and its minor units from `Intl.NumberFormat`, in tabular figures, right-aligned in tables, never rounded for display in a decision's sentence. Amounts are never stored or compared as floating point.
 
@@ -898,7 +898,7 @@ Each follows the same shape. Leaders beyond Linear are cited where Linear has no
 
 ### Dark mode
 
-**DK-1. Both themes are first class, and the reader chooses: System, Light, or Dark** (owner, 24 October), in Preferences, saved on the server and kept in the browser so the first paint is already in it, with no flash; more contrast follows the system with any of them. Every story is checked by axe and the contrast test in both (`packages/ui`, CLAUDE.md, Tests). Nothing uses a colour outside the tokens. A document's pages stay as the document draws them, on a neutral frame. Shadows that do not read in dark are replaced by the border token. The emailed pages follow `prefers-color-scheme` with no script (`CA:409`).
+**DK-1. Both themes are first class, and the reader chooses: System, Light, or Dark** (owner, 24 October), in Preferences, saved on the server and kept in the browser so the first paint is already in it, with no flash; more contrast follows the system with any of them. Every story is checked by axe and the contrast test in both (`packages/ui`, CLAUDE.md, Tests). Nothing uses a colour outside the tokens. A document's pages stay as the document draws them, on a neutral frame. Shadows that do not read in dark are replaced by the border token. The emailed pages follow `prefers-color-scheme` with no script (client-architecture.md, Design system).
 - *Check:* story in both themes. *Enforced by:* test.
 
 ### Zoom
