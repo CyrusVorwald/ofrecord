@@ -881,16 +881,6 @@ export function pagedRecords(all: RecordRow[]) {
   return { routes, reads };
 }
 
-/** More Parties than a page holds, each with an id the query's references accept. */
-export const manyParties = Array.from({ length: 120 }, (_, i) =>
-  recordRow(i + 1, {
-    id: `0190a000-0000-7000-8000-00000000${String(4000 + i)}`,
-    object_id: partyObject.id,
-    project_id: null,
-    title: `Sentinel party ${i + 1}`,
-  }),
-);
-
 /** A story's viewport, as the stories' globals name it: wide, 1440 px, or a phone, 390 px. */
 export const wide = { viewport: { value: "wide" } };
 export const phone = { viewport: { value: "phone" } };
@@ -1688,6 +1678,16 @@ export const recordRow = (n: number, fields: Partial<RecordRow> = {}): RecordRow
   ],
   ...fields,
 });
+
+/** More Parties than a page holds, each with an id the query's references accept. */
+export const manyParties = Array.from({ length: 120 }, (_, i) =>
+  recordRow(i + 1, {
+    id: `0190a000-0000-7000-8000-00000000${String(4000 + i)}`,
+    object_id: partyObject.id,
+    project_id: null,
+    title: `Sentinel party ${i + 1}`,
+  }),
+);
 
 /** A value the story record held, the `n`th, set on the record by Rowan Reviewer through the web. */
 export const valueRow = (n: number, fields: Partial<ValueRow> = {}): ValueRow => ({
