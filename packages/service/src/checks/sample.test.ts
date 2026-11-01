@@ -272,7 +272,7 @@ describe.skipIf(!hasDatabase())("sampling", () => {
     const caseId = (await h.startPurchase({ amount: "100" })).case.id;
     const documentId = await bindTerms(caseId, sampledText(caseId, "An unsigned quote.", false));
     await h.drain();
-    expect((await concernsOnPage(caseId)).join(" ")).toContain("Terms signed");
+    expect((await concernsOnPage(caseId)).map((c) => c.name)).toContain("Terms signed");
     await bindTerms(caseId, sampledText(caseId, "A signed and dated quote.", true), documentId);
     await h.drain();
     expect(await concernsOnPage(caseId)).toEqual([]);
