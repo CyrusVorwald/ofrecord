@@ -288,6 +288,33 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await admin().state(`DELETE FROM "${table}" WHERE id = $1`, [row.id])).toBe(DENIED);
   });
 
+  // The owner, whom privileges do not bind, meets the append-only guard too (db C-13).
+  it.each(appendOnlyTables)(
+    "refuses the owner an update, delete or truncate of %s",
+    async (table) => {
+      const row = fx.rows.find((r) => r.table === table && r.organizationId === fx.A.id);
+      if (!row) throw new Error(`no fixture row for ${table}`);
+      const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
+      const asOwner = (statement: string, values: unknown[] = []) =>
+        actingAs(client, fx.A.admin, owner).tx(
+          async (c) => {
+            await c.query(`ALTER TABLE "${table}" NO FORCE ROW LEVEL SECURITY`);
+            await c.query(statement, values);
+          },
+          { commit: false },
+        );
+      const refused = { code: REFUSED, message: `A row of ${table} is never changed or removed.` };
+      await expect(
+        asOwner(`UPDATE "${table}" SET created_at = created_at WHERE id = $1`, [row.id]),
+      ).rejects.toMatchObject(refused);
+      await expect(asOwner(`DELETE FROM "${table}" WHERE id = $1`, [row.id])).rejects.toMatchObject(
+        refused,
+      );
+      // CASCADE, so a table another references reaches its guard rather than the reference check.
+      await expect(asOwner(`TRUNCATE "${table}" CASCADE`)).rejects.toMatchObject(refused);
+    },
+  );
+
   it("supersedes a decision once and changes nothing else on it", async () => {
     const { decisionId, decideHistoryId } = project();
     const set = admin().updater("decisions", decisionId);

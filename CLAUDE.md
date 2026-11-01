@@ -47,7 +47,7 @@ Toolchain: Node 24, pnpm 11 (versions in the `pnpm-workspace.yaml` catalog), Typ
 - Every GitHub action is pinned to a full commit SHA and the workflows pass `pnpm zizmor`.
 - Every write is classified soft or command. Commands go through the engine under the Case row lock and are never optimistic.
 - Every new table carries `organization_id` (and `project_id` if Project-owned), an RLS policy, and an RLS test.
-- Append-only tables get `REVOKE UPDATE, DELETE` for `ofrecord_app` and a line in the immutability test.
+- Append-only tables get `REVOKE UPDATE, DELETE` for `ofrecord_app`, the append-only guard every role but the records role meets, the owner included (rendered for every table `grants.ts` grants no update or delete), and a line in the immutability test.
 
 ## Tests
 

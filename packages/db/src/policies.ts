@@ -1438,8 +1438,9 @@ const ownerScopeColumns: Partial<Record<TableName, readonly string[]>> = {
 const statementScoped: readonly TableName[] = ["attribute_values"];
 
 /**
- * Standard triggers: the owner scope when the table has an owner, the frozen columns when grants.ts
- * freezes it, the set-once columns when it names them, `updated_at` when it has the column.
+ * Standard triggers: the owner scope when the table has an owner, the append-only guard when it is
+ * append-only, the frozen columns when grants.ts freezes it, the set-once columns when it names
+ * them, `updated_at` when it has the column.
  */
 function renderTriggers(table: TableName): string[] {
   const out: string[] = [];
@@ -1452,6 +1453,12 @@ function renderTriggers(table: TableName): string[] {
     const on = of ? `INSERT OR UPDATE OF ${of.join(", ")}` : "INSERT OR UPDATE";
     out.push(
       `CREATE TRIGGER ${table}_owner_scope BEFORE ${on} ON "${table}" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope(${quoted(scopes.flat())});`,
+    );
+  }
+  if (appendOnlyTables.includes(table)) {
+    out.push(
+      `CREATE TRIGGER ${table}_append_only BEFORE UPDATE OR DELETE ON "${table}" FOR EACH ROW EXECUTE FUNCTION guard_append_only();`,
+      `CREATE TRIGGER ${table}_no_truncate BEFORE TRUNCATE ON "${table}" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();`,
     );
   }
   const { freeze, setOnce }: TableGrant = tableGrants[table];

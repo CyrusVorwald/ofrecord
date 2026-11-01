@@ -69,6 +69,20 @@ type PackageRow = z.infer<typeof getAuditPackage.output>;
 
 const HOUR = 3_600_000;
 
+/**
+ * Brings a package's archive timestamp within its renewal: staged by the owner, the append-only
+ * guard on the renewals lifted around the one update.
+ */
+const nearExpiry = (h: Harness, packageId: string) =>
+  asOwner(
+    h,
+    ["audit_package_renewals"],
+    sql.raw(`ALTER TABLE audit_package_renewals DISABLE TRIGGER USER;
+      UPDATE audit_package_renewals SET valid_until = now() + interval '30 days'
+       WHERE audit_package_id = '${packageId}';
+      ALTER TABLE audit_package_renewals ENABLE TRIGGER USER`),
+  );
+
 describe.skipIf(!hasDatabase())("audit packages", () => {
   let h: Harness;
   let s: AuditScenario;
@@ -957,11 +971,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     // Nothing is due while the certificate has years left.
     expect((await h.worker.maintenance())?.renewals).toBe(0);
     // Half a year before it ends, the worker renews it.
-    await asOwner(
-      h,
-      ["audit_package_renewals"],
-      sql`UPDATE audit_package_renewals SET valid_until = now() + interval '30 days' WHERE audit_package_id = ${asked.id}`,
-    );
+    await nearExpiry(h, asked.id);
     expect((await h.worker.maintenance())?.renewals).toBe(1);
     // Queued once a day at most, however often maintenance runs.
     expect((await h.worker.maintenance())?.renewals).toBe(0);
@@ -1352,11 +1362,7 @@ describe.skipIf(!hasDatabase())("an audit package streamed to storage", () => {
         sql`SELECT storage_key FROM files WHERE id = ${streamed.fileId}`,
       ),
     );
-    await asOwner(
-      h,
-      ["audit_package_renewals"],
-      sql`UPDATE audit_package_renewals SET valid_until = now() + interval '30 days' WHERE audit_package_id = ${streamed.id}`,
-    );
+    await nearExpiry(h, streamed.id);
     expect((await h.worker.maintenance())?.renewals).toBe(1);
     let pulled = 0;
     const restore = chunkedReads((key, at) => {
