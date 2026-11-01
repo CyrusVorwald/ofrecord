@@ -125,6 +125,14 @@ type Base = Pick<
   "id" | "spec" | "origin" | "present" | "addedBy" | "removedBy" | "condition"
 >;
 
+/** A Condition's owner's takes a file of any type (`takesAnyType`), flagged where it is added. */
+const flagged = (
+  spec: NormalizedRequirement,
+  id: string,
+  condition: ConditionLink | undefined,
+): NormalizedRequirement =>
+  condition && id === provideOf(condition.id) ? { ...spec, takesAnyType: true } : spec;
+
 /**
  * The Requirement set: definition Requirements that are not discretionary, plus additions, minus
  * removals. A Requirement added by command, even one the definition knows, has origin `added` and
@@ -145,11 +153,7 @@ function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {
       const condition = conditionLink(c, state);
       set.set(c.requirementId, {
         id: c.requirementId,
-        // A Condition's owner's takes a file of any type (`takesAnyType`), flagged where it is added.
-        spec:
-          condition && c.requirementId === provideOf(condition.id)
-            ? { ...spec, takesAnyType: true }
-            : spec,
+        spec: flagged(spec, c.requirementId, condition),
         origin: c.byMigration ? "definition" : condition ? "condition" : "added",
         present: true,
         addedBy: c,

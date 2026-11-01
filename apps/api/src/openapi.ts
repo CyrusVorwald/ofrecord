@@ -85,6 +85,14 @@ function conflictOf(op: OperationDefinition): ErrorResponse {
   };
 }
 
+/** Why the operation answers 403, each a sentence: a permission, its own refusal, a person only, a cross-site post. */
+const forbiddenOf = (op: OperationDefinition, hasBody: boolean): string[] => [
+  ...(op.permissions.length ? ["The caller does not hold the permission this needs."] : []),
+  ...(op.forbidden ? [op.forbidden] : []),
+  ...(personOnly(op) ? [personOnlyMessage(op)] : []),
+  ...(hasBody ? ["A form post came from another site."] : []),
+];
+
 /**
  * The statuses one operation can answer, from its contract: every operation can be invalid,
  * unsigned, or not found; a body can be too large, not JSON, or a form post from another site; a
@@ -93,7 +101,6 @@ function conflictOf(op: OperationDefinition): ErrorResponse {
  * operation that declares refusals, read or write, answers 422 with `refusal`; and one that reaches
  * a port that can be away answers 503.
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {
   const hasBody = op.method !== "GET";
   const writes = op.kind !== "read";
@@ -101,12 +108,7 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
     400: sharedErrors.Invalid,
     401: sharedErrors.NotSignedIn,
   };
-  const forbidden = [
-    ...(op.permissions.length ? ["The caller does not hold the permission this needs."] : []),
-    ...(op.forbidden ? [op.forbidden] : []),
-    ...(personOnly(op) ? [personOnlyMessage(op)] : []),
-    ...(hasBody ? ["A form post came from another site."] : []),
-  ];
+  const forbidden = forbiddenOf(op, hasBody);
   if (forbidden.length) out[403] = { description: forbidden.join(" "), body: ErrorBody };
   out[404] = sharedErrors.NotFound;
   if (writes) out[409] = conflictOf(op);

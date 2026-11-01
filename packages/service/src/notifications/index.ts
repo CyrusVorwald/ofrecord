@@ -35,14 +35,14 @@ import {
 } from "../cases/access-codes.ts";
 import { loadRequirementSpec, RequirementCatalog } from "../cases/catalog.ts";
 import { caseReaders } from "../cases/eligibility.ts";
-import { evidenceItems } from "../cases/evidence-items.ts";
+import { currentEvidence } from "../cases/evidence-items.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
 import { dueOf } from "../cases/plain-due.ts";
 import { caseFacts, keyFactsOf, participantHeading, readCaseHeading } from "../cases/summary.ts";
 import { queueCardPost } from "../chat/queue.ts";
 import { returnedTo } from "../checks/asks-standing.ts";
-import { caseChecks } from "../checks/case-checks.ts";
+
 import { concernsFrom } from "../checks/concerns.ts";
 import { commentNow } from "../comments/reads.ts";
 import { CANT_PREFIX, cantTarget } from "../email/cant-id.ts";
@@ -665,12 +665,7 @@ async function concernsNamed(
   ctx: OperationContext,
   loaded: LoadedCase,
 ): Promise<{ concerns?: string[] }> {
-  const checks = await caseChecks(ctx, loaded, null);
-  const shown = await evidenceItems(
-    ctx,
-    { caseId: loaded.row.id, state: loaded.state, asOf: null },
-    checks,
-  );
+  const { checks, shown } = await currentEvidence(ctx, loaded);
   const concerns = concernsFrom(shown, checks.requirements);
   const named = [
     ...new Set(concerns.map((c) => (c.trackRecord ? `${c.name}. ${c.trackRecord}` : c.name))),

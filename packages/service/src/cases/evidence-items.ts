@@ -2,9 +2,10 @@ import { type CaseState, evidenceStanding, typeSourceSentence } from "@ofrecord/
 import type { EvidenceItem } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
-import type { CaseChecks } from "../checks/case-checks.ts";
+import { type CaseChecks, caseChecks } from "../checks/case-checks.ts";
 import { fileText, versionText } from "../documents/files.ts";
 import type { EffectivePermissions } from "../permissions.ts";
+import type { OperationContext } from "../registry/definition.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { currentVersionAt } from "./load-state.ts";
 import { evidenceColumns } from "./rows.ts";
@@ -126,4 +127,22 @@ export async function evidenceItems(
          ORDER BY e.id`,
   );
   return asShown(found, input.state, checks);
+}
+
+/**
+ * A case's Checks' views and the Evidence it shows now with their results, read once for what a
+ * person reads of both: the emailed page's conditions, a notice's concerns, and the decision held
+ * to them (`concernsFrom`).
+ */
+export async function currentEvidence(
+  ctx: OperationContext,
+  loaded: { row: { id: string }; state: CaseState },
+): Promise<{ checks: CaseChecks; shown: z.input<typeof EvidenceItem>[] }> {
+  const checks = await caseChecks(ctx, loaded, null);
+  const shown = await evidenceItems(
+    ctx,
+    { caseId: loaded.row.id, state: loaded.state, asOf: null },
+    checks,
+  );
+  return { checks, shown };
 }
