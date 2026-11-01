@@ -452,6 +452,8 @@ export const ArchivedProcess: Story = {
       "Archived by Ada Approver on 20 October 2026. No new case starts under it; open cases run on.",
     );
     await expect(canvas.getByRole("button", { name: "Restore" })).toBeVisible();
+    // It starts no case, so no version is said to be in use for new ones.
+    await expect(canvas.queryByText(/in use for new cases/)).toBeNull();
     await expect(canvas.queryByRole("link", { name: "Edit" })).toBeNull();
     await expect(
       canvas.queryByRole("button", { name: "More actions for Purchase request" }),
