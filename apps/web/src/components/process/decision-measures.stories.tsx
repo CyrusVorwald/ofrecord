@@ -146,5 +146,9 @@ export const Loading: Story = {
   beforeEach: () => mockApi([[/GET .*\/health/, never]]),
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelectorAll('[aria-busy="true"]')).toHaveLength(1);
+    // Said as a person says it: a noun after "Loading the", never a clause (clarity critique).
+    await expect(canvasElement.querySelector('[aria-busy="true"] .sr-only')).toHaveTextContent(
+      "Loading the decision figures",
+    );
   },
 };

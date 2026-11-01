@@ -41,7 +41,7 @@ export function DecisionMeasures({
     <div id={DECISIONS_ANCHOR} className="scroll-mt-4">
       <Group level={2} title="How decisions are going">
         {!data ? (
-          <Pending error={error} what="how decisions are going" lines={4} />
+          <Pending error={error} what="decision figures" lines={4} />
         ) : (
           <MeasuresTable data={data} projectSlug={projectSlug} processId={processId} />
         )}
