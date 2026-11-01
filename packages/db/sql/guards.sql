@@ -11,26 +11,34 @@ CREATE OR REPLACE FUNCTION public.enforce_owner_scope()
 AS $function$
 DECLARE
   -- Arguments come in triples: the column naming the owner, the owner's table, and a label for messages.
-  -- The first non-null owner column decides; the row's organization_id and project_id must equal the owner's.
+  -- Every non-null owner column is checked: the row's organization_id and project_id must equal the
+  -- owner's, and so must the Case and the Record it copies, where the owner carries one too.
   -- The owner is read under the session's own policies, so an owner the session cannot see is not found.
   i int := 0;
   owner_id uuid;
-  owner_organization_id uuid;
-  owner_project_id uuid;
-  owner_found boolean;
+  owner_row jsonb;
+  this_row jsonb;
+  copied text;
 BEGIN
   WHILE i < TG_NARGS LOOP
     EXECUTE format('SELECT ($1).%I', TG_ARGV[i]) INTO owner_id USING NEW;
     IF owner_id IS NOT NULL THEN
-      EXECUTE format('SELECT true, organization_id, project_id FROM %I WHERE id = $1', TG_ARGV[i + 1])
-        INTO owner_found, owner_organization_id, owner_project_id USING owner_id;
-      IF owner_found IS NOT TRUE THEN
+      EXECUTE format('SELECT to_jsonb(o) FROM %I o WHERE id = $1', TG_ARGV[i + 1])
+        INTO owner_row USING owner_id;
+      IF owner_row IS NULL THEN
         RAISE EXCEPTION 'The % this row belongs to cannot be found.', TG_ARGV[i + 2] USING ERRCODE = 'foreign_key_violation';
       END IF;
-      IF NEW.organization_id IS DISTINCT FROM owner_organization_id OR NEW.project_id IS DISTINCT FROM owner_project_id THEN
+      IF NEW.organization_id IS DISTINCT FROM (owner_row ->> 'organization_id')::uuid
+         OR NEW.project_id IS DISTINCT FROM (owner_row ->> 'project_id')::uuid THEN
         RAISE EXCEPTION 'This row must be in the same organization and project as its %.', TG_ARGV[i + 2] USING ERRCODE = 'check_violation';
       END IF;
-      RETURN NEW;
+      this_row := COALESCE(this_row, to_jsonb(NEW));
+      FOREACH copied IN ARRAY ARRAY['case_id', 'record_id'] LOOP
+        IF this_row ->> copied IS DISTINCT FROM owner_row ->> copied
+           AND this_row ->> copied IS NOT NULL AND owner_row ->> copied IS NOT NULL THEN
+          RAISE EXCEPTION 'This row must be about the same % as its %.', replace(copied, '_id', ''), TG_ARGV[i + 2] USING ERRCODE = 'check_violation';
+        END IF;
+      END LOOP;
     END IF;
     i := i + 3;
   END LOOP;

@@ -104,6 +104,64 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await upload(other.id, null)).toBeNull();
   });
 
+  describe("every owner of a row, and the Case and Record it copies (db C-8)", () => {
+    it("refuses a Meeting's tie to a Case of another Project", async () => {
+      const [p, other] = fx.B.projects;
+      const meeting = fx.rows.find((r) => r.table === "meetings" && r.projectId === p.id);
+      if (!meeting) throw new Error("no Meeting in B's first Project");
+      const tie = (caseId: string) =>
+        actingAs(client, fx.B.system).insert("meeting_cases", {
+          id: uuidv7(),
+          organization_id: fx.B.id,
+          project_id: p.id,
+          meeting_id: meeting.id,
+          case_id: caseId,
+          created_by_actor_id: fx.B.systemActorId,
+        });
+      expect(await tie(other.caseId)).toBe("23514");
+    });
+
+    it("refuses a delivery failure naming another Case's Assignment", async () => {
+      const [p, other] = fx.B.projects;
+      const failure = (caseId: string) =>
+        actingAs(client, fx.B.system).insert("delivery_failures", {
+          id: uuidv7(),
+          organization_id: fx.B.id,
+          project_id: p.id,
+          case_id: caseId,
+          assignment_id: p.assignmentId,
+          // An unopened link, which names no notice, of someone with no other.
+          actor_id: fx.B.systemActorId,
+          failure: "unopened",
+          permanent: false,
+          occurred_at: new Date(),
+          created_by_actor_id: fx.B.systemActorId,
+        });
+      const elsewhere = fx.rows.find(
+        (r) => r.table === "cases" && r.projectId === p.id && r.id !== p.caseId,
+      );
+      if (!elsewhere) throw new Error("no second Case in B's first Project");
+      expect(await failure(elsewhere.id)).toBe("23514");
+      expect(await failure(other.caseId)).toBe("23514");
+      expect(await failure(p.caseId)).toBeNull();
+    });
+
+    it("refuses a notice whose Case is not its Assignment's", async () => {
+      const [p] = fx.B.projects;
+      const elsewhere = fx.rows.find(
+        (r) => r.table === "cases" && r.projectId === p.id && r.id !== p.caseId,
+      );
+      if (!elsewhere) throw new Error("no second Case in B's first Project");
+      const notice = (caseId: string) =>
+        actingAs(client, fx.B.system).insert(
+          "notifications",
+          rowOf.notification(fx.B, p, { case_id: caseId }),
+        );
+      expect(await notice(elsewhere.id)).toBe("23514");
+      expect(await notice(p.caseId)).toBeNull();
+    });
+  });
+
   it("treats an owner the session cannot see as not found", async () => {
     const [a] = fx.A.projects;
     const [b] = fx.B.projects;
