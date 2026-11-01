@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { noOneInvitedSentence } from "@ofrecord/engine";
+import { noOneInvitedSentence, stepSubject } from "@ofrecord/engine";
 import type { CaseDetail } from "@ofrecord/schemas";
 import { auditYearToStart } from "@ofrecord/service";
 import { readZip } from "@ofrecord/service/testing";
@@ -343,8 +343,11 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
     const marrow = "Marrow Hill Senior Services";
     const quillon = "Quillon County Youth Works";
     const ferncliff = "Ferncliff Housing Alliance";
-    const condition =
-      "Confirm the condition was met: Send the general ledger detail behind each drawdown since 1 May 2026";
+    // A condition's verification is named by the step it was set on, its words after the lead
+    // (clarity critique, requester).
+    const condition = stepSubject("enforcement-condition-1-verify", "", (id) =>
+      id === "enforcement" ? "Enforcement review" : undefined,
+    );
     // Marrow Hill's year, its single audit in the FAC but not yet obtained, is overdue and
     // escalated; its next year, which the System started, waits on the grants manager; so do
     // Marrow Hill's Quarter 1 reports, escalated with no one invited. The Admin starts each case,
