@@ -1995,7 +1995,7 @@ ALTER TABLE "external_participants" ENABLE ROW LEVEL SECURITY;--> statement-brea
 ALTER TABLE "external_participants" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "external_participants_select" ON "external_participants" FOR SELECT USING (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
 CREATE POLICY "external_participants_insert" ON "external_participants" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
-CREATE POLICY "external_participants_update" ON "external_participants" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (((SELECT holds_organization_permission('org.members.manage')) OR (SELECT cardinality(permitted_project_ids('project.assignments.manage')) > 0)) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "external_participants_update" ON "external_participants" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (((SELECT holds_organization_permission('org.members.manage')) OR EXISTS (SELECT 1 FROM projects p WHERE p.id = ANY((SELECT permitted_project_ids('project.assignments.manage'))::uuid[]) AND p.organization_id = (SELECT session_organization_id()))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 REVOKE UPDATE ON "external_participants" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "external_participants" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (email) ON "external_participants" TO ofrecord_app;--> statement-breakpoint

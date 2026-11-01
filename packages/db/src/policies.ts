@@ -534,12 +534,13 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * A participant's address, where their links are sent, is corrected by whoever manages members,
-   * or by whoever manages a Project's assignments, as sending a notice again does (db C-4, H-1).
+   * or by whoever manages assignments in one of the Organization's own Projects, as sending a
+   * notice again does (db C-4, H-1; PR 3 review N2).
    */
   external_participants: {
     update: both(
       HOME,
-      `(${MANAGES_MEMBERS} OR (SELECT cardinality(permitted_project_ids('project.assignments.manage')) > 0)) AND (${HOME})`,
+      `(${MANAGES_MEMBERS} OR EXISTS (SELECT 1 FROM projects p WHERE p.id = ANY((SELECT permitted_project_ids('project.assignments.manage'))::uuid[]) AND p.organization_id = (SELECT session_organization_id()))) AND (${HOME})`,
     ),
   },
   /**
