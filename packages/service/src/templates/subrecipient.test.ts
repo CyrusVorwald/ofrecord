@@ -1,4 +1,4 @@
-import { askText, noOneInvitedSentence, noticeLead, refusals } from "@ofrecord/engine";
+import { askText, noOneInvitedSentence, noticeLead, refusals, stepSubject } from "@ofrecord/engine";
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -304,7 +304,14 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       [h.people.reviewer.id],
     );
     expect((await h.mailTo("reviewer")).map((m) => m.text.split("\n")[0])).toContain(
-      escalatedLead("Send monthly financial reports"),
+      // A condition's part is named by the step it was set on, never by its words (clarity critique).
+      escalatedLead(
+        stepSubject(
+          "specific-conditions-condition-1-provide",
+          "Send monthly financial reports",
+          (id) => (id === "specific-conditions" ? "Specific conditions" : undefined),
+        ),
+      ),
     );
     h.clock.set(decided);
   });
