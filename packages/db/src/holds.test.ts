@@ -726,6 +726,39 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     });
   });
 
+  // Owner decision 3 (2026-10-31): the record lists every hold that may reach the Case's material.
+  describe("a case's retention record", () => {
+    const applies = async (caseId: string) =>
+      Object.fromEntries(
+        (
+          await admin().one<{ r: { holds: { id: string; applies: string }[] } }>(
+            "SELECT case_retention($1, now() + interval '1 day') AS r",
+            [caseId],
+          )
+        ).r.holds.map((h) => [h.id, h.applies]),
+      );
+
+    it("lists each hold that may reach the case's material, marked with how it applies", async () => {
+      const caseId = project().caseId;
+      // The Admin attends a Meeting of the case, so took part in it.
+      const m = await meeting({ caseId });
+      const placed = {
+        case: await hold({ case_ids: [caseId] }),
+        meeting: await hold({ meeting_ids: [m.id] }),
+        organization: await hold({ whole_organization: true }),
+        words: await hold({ search_terms: "pallet" }),
+        custodian: await hold({ custodian_actor_ids: [fx.A.adminActorId] }),
+      };
+      const elsewhere = await hold({ custodian_actor_ids: [fx.A.checkActorId] });
+      const marks = await applies(caseId);
+      expect(marks).toMatchObject(
+        Object.fromEntries(Object.entries(placed).map(([how, id]) => [id, how])),
+      );
+      expect(marks[elsewhere]).toBeUndefined();
+      for (const id of [...Object.values(placed), elsewhere]) await release(id);
+    });
+  });
+
   describe("the export under a hold", () => {
     const read = (s: ReturnType<typeof as>, holdId: string, exportId = uuidv7()) =>
       s.tx(async (c: Queryable) => {

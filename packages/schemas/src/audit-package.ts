@@ -280,8 +280,15 @@ const AuditMeeting = z.strictObject({
 export type AuditMeeting = z.infer<typeof AuditMeeting>;
 
 /**
- * A legal hold that named the Case or one of its Meetings by the instant (wave 6, slice F; ADR
- * 0018, section 8): who placed it and when, and its release once released by then.
+ * How a legal hold reaches a Case's material (owner decision 3, 2026-10-31): it names the Case, or
+ * one of its Meetings, holds the whole Organization, holds by words alone (matching words anywhere
+ * in the Organization), or holds a person who took part in the Case.
+ */
+const legalHoldApplies = ["case", "meeting", "organization", "words", "custodian"] as const;
+
+/**
+ * A legal hold placed by the instant that may reach the Case's material (wave 6, slice F; ADR
+ * 0018, section 8): who placed it and when, its release once released by then, and how it applies.
  */
 const AuditLegalHold = z.strictObject({
   id: z.string(),
@@ -292,7 +299,7 @@ const AuditLegalHold = z.strictObject({
   placed_by_actor_id: z.string(),
   released_at: z.string().nullable(),
   released_by_actor_id: z.string().nullable(),
-  whole_organization: z.boolean(),
+  applies: z.enum(legalHoldApplies),
 });
 export type AuditLegalHold = z.infer<typeof AuditLegalHold>;
 
@@ -347,7 +354,7 @@ export const AuditCase = z.strictObject({
   returned_asks: z.record(z.string(), ReturnedAsks).optional(),
   /** Its Meetings by `as_of` (wave 6), by start; absent when it has none, so such a package keeps its bytes. */
   meetings: z.array(AuditMeeting).optional(),
-  /** The holds that named it or its Meetings by `as_of` (wave 6), oldest first; absent when none. */
+  /** The holds that may reach its material by `as_of` (wave 6), oldest first; absent when none. */
   legal_holds: z.array(AuditLegalHold).optional(),
   /** Its Meetings' transcripts removed by `as_of` (wave 6), oldest first; absent when none. */
   disposals: z.array(AuditDisposal).optional(),
