@@ -545,6 +545,30 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     await h.decide("approver", c.id, "approval", "Approve", { asks: [] });
   });
 
+  it("reads the same quote added again as no new quote, as the engine does (clarity critique, requester)", async () => {
+    model();
+    const c = (await h.startPurchase({ amount: "900", vendor: "Northwind", item: "Same quote" }))
+      .case;
+    await addFile(h, c.id, { text: "Quote from Northwind, unsigned.", projectId });
+    await h.decide("requester", c.id, "documents", "Submit");
+    await h.decide("reviewer", c.id, "budget", "Approve");
+    await returnWith(c.id, [{ about: { document: "quote" }, origin: "named" }]);
+    // The very bytes sent back, added again as a new version.
+    await newQuote(c.id, "Quote from Northwind, unsigned.");
+    const same = await asksOn(c.id, "requester");
+    expect(same?.asks.map((a) => a.standing)).toEqual(["to_do"]);
+    const detail = await h.run<CaseDetail>("get-case", "requester", {
+      project_id: projectId,
+      case_id: c.id,
+    });
+    // The ask and the evidence say the same: the new quote is still missing.
+    expect(
+      detail.evaluation.requirements.find((r) => r.id === "documents")?.evidence.missing,
+    ).toHaveLength(1);
+    await newQuote(c.id, "Quote from Northwind, signed.");
+    expect((await asksOn(c.id, "requester"))?.asks.map((a) => a.standing)).toEqual(["done"]);
+  });
+
   it("reads each ask still to do, then done as the requester fixes it, as of any instant", async () => {
     const caseId = await returned();
     const lead = returnedLead("Ada Approver", false, 3);

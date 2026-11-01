@@ -3,6 +3,7 @@ import {
   type CaseState,
   type CommandInput,
   decisionEvidenceIds,
+  fileIdentity,
   requirementSpecOf,
   run,
 } from "@ofrecord/engine";
@@ -127,15 +128,34 @@ interface Bound {
   type: string;
   role?: string | null | undefined;
   sequence: number;
+  /**
+   * When its bytes were first bound toward the Requirement (`fileIdentity`, the engine's): the same
+   * file sent back and added again is no new file, as the engine's evidence reads it.
+   */
+  firstSequence?: number;
   at: Date;
 }
 
-/** The current files bound toward `requirementIds`. */
+/** The current files bound toward `requirementIds`, each with when its bytes were first bound. */
 export const filesOf = (state: CaseState, requirementIds: string[]): Bound[] => {
   const current = new Set(decisionEvidenceIds(state));
-  return state.evidence.flatMap((e) =>
-    current.has(e.id) && e.kind === "document" && requirementIds.includes(e.requirementId ?? "")
-      ? [{ type: e.documentTypeSlug ?? "", role: e.role, sequence: e.sequence, at: e.at }]
+  const toward = state.evidence.filter(
+    (e) => e.kind === "document" && requirementIds.includes(e.requirementId ?? ""),
+  );
+  const first = new Map<string, number>();
+  for (const e of toward)
+    first.set(fileIdentity(e), Math.min(first.get(fileIdentity(e)) ?? e.sequence, e.sequence));
+  return toward.flatMap((e) =>
+    current.has(e.id)
+      ? [
+          {
+            type: e.documentTypeSlug ?? "",
+            role: e.role,
+            sequence: e.sequence,
+            firstSequence: first.get(fileIdentity(e)) ?? e.sequence,
+            at: e.at,
+          },
+        ]
       : [],
   );
 };
@@ -292,7 +312,11 @@ export async function changesSince<F extends Bound>(
 ): Promise<Changes<F>> {
   const { row, ret } = at;
   return {
-    files: at.files.filter((f) => f.sequence > ret.sequence),
+    // A file whose bytes were there at the Return answers nothing, as the engine reads it: the
+    // same quote added again is not the new one asked for (clarity critique, requester).
+    files: at.files.filter(
+      (f) => f.sequence > ret.sequence && (f.firstSequence ?? f.sequence) > ret.sequence,
+    ),
     facts: await rows<{ attribute: string; at: Date }>(
       tx,
       sql`SELECT a.slug AS attribute, max(t.at) AS at
