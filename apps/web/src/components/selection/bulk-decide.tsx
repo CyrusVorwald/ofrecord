@@ -5,9 +5,9 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm, useStore } from "@tanstack/react-form";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Unattended } from "@/components/case/route-command";
-import { TextareaField } from "@/components/fields";
+import { Check, TextareaField } from "@/components/fields";
 import { DialogForm, FormDialog, LayerFooter } from "@/components/form-dialog";
 import { RadioChoice } from "@/components/radio-choice";
 import { useRested } from "@/hooks/use-rested";
@@ -20,6 +20,7 @@ import {
   type Judged,
   judge,
   needsReason,
+  readiness,
 } from "@/lib/bulk-decide";
 import { caseOptions, casePreviewOptions, type Preview } from "@/lib/case";
 import type { Body } from "@/lib/command";
@@ -126,11 +127,18 @@ function useJudged(rows: BulkRow[], open: boolean) {
   });
   const judged = rows.map((row, index) => judge(row, details[index]?.data, nameOf));
   const known = judged.filter((j): j is Judged => j !== undefined);
+  const { ready, flagged } = readiness(
+    rows.flatMap((row, index) => {
+      const j = judged[index];
+      return j?.ok ? [{ row, concerns: j.concerns }] : [];
+    }),
+  );
   return {
     detailOf: (row: BulkRow) => details[rows.indexOf(row)]?.data,
     reading: known.length < judged.length,
     known,
-    included: rows.filter((_, index) => judged[index]?.ok),
+    ready: ready.map((r) => r.row),
+    flagged,
     left: rows.flatMap((row, index) => {
       const j = judged[index];
       return j && !j.ok ? [{ row, reason: j.reason }] : [];
@@ -204,7 +212,10 @@ function Panel({
 }) {
   const id = useId();
   const online = useOnline();
-  const { detailOf, reading, known, included, left, outcomes } = useJudged(rows, open);
+  const { detailOf, reading, known, ready: clean, flagged, left, outcomes } = useJudged(rows, open);
+  // A case a Check found a concern on is decided with the others only once the reader includes it.
+  const [taken, setTaken] = useState<ReadonlySet<string>>(new Set());
+  const included = [...clean, ...flagged.flatMap((f) => (taken.has(f.row.id) ? [f.row] : []))];
   const sending = useSending();
   useEffect(() => {
     if (sending.sent) onSent();
@@ -242,7 +253,16 @@ function Panel({
   }
   const needingALook = () =>
     rows.filter((row) => sending.statuses.get(row.id)?.state !== "done").map((row) => row.id);
-  const why = whyWaiting({ reading, outcome, outcomes, reasonNeeded, reason, rested, waiting });
+  const why = whyWaiting({
+    reading,
+    outcome,
+    outcomes,
+    reasonNeeded,
+    reason,
+    rested,
+    waiting,
+    none: included.length === 0 && flagged.length > 0,
+  });
   const count = counted(shown.length, "case");
   const footer = footerOf(sending, why);
   const line = (
@@ -264,7 +284,7 @@ function Panel({
       )}
       <section aria-label="Cases to decide on">
         <ul className="flex flex-col divide-y rounded-lg border empty:hidden">
-          {included.map((row) => (
+          {clean.map((row) => (
             <CaseLine
               key={row.id}
               row={{ ...row, fact: row.fact ?? detailOf(row)?.facts[0] }}
@@ -274,6 +294,43 @@ function Panel({
           ))}
         </ul>
       </section>
+      {flagged.length > 0 && (
+        <section aria-labelledby={`${id}-flagged`} className="flex flex-col gap-1.5">
+          <h3 id={`${id}-flagged`} className="text-sm font-medium">
+            {`${counted(flagged.length, "case")} with concerns`}
+          </h3>
+          <p className="text-sm text-pretty text-muted-foreground">
+            Not decided with the others unless you include them.
+          </p>
+          <ul className="flex flex-col divide-y rounded-lg border">
+            {flagged.map(({ row, concerns }) => (
+              <CaseLine
+                key={row.id}
+                row={{ ...row, fact: row.fact ?? detailOf(row)?.facts[0] }}
+                confirmation={confirmations.of(row)}
+                status={sending.statuses.get(row.id)}
+                concerns={concerns}
+                include={
+                  <Check
+                    id={`${id}-include-${row.id}`}
+                    label={`Include Case ${row.caseNumber}`}
+                    checked={taken.has(row.id)}
+                    disabled={!idle}
+                    onChange={(checked) =>
+                      setTaken((was) => {
+                        const next = new Set(was);
+                        if (checked) next.add(row.id);
+                        else next.delete(row.id);
+                        return next;
+                      })
+                    }
+                  />
+                }
+              />
+            ))}
+          </ul>
+        </section>
+      )}
       <LeftOut id={`${id}-left`} left={left} />
     </div>
   );
@@ -398,8 +455,11 @@ function whyWaiting(state: {
   reason: string;
   rested: string;
   waiting: BulkRow[];
+  /** Every case it could decide on has concerns, and none is included. */
+  none: boolean;
 }): string {
   if (state.reading) return "Reading the cases.";
+  if (state.none) return "Include a case with concerns to decide on it.";
   if (state.outcomes.length === 0)
     return "These cases share no outcome to decide on together. Decide on them one at a time.";
   if (state.reasonNeeded && !state.reason.trim()) return `Enter a reason to ${state.outcome}.`;
@@ -418,10 +478,15 @@ function CaseLine({
   row,
   confirmation,
   status,
+  concerns,
+  include,
 }: {
   row: BulkRow;
   confirmation: Confirmation;
   status: DecideStatus | undefined;
+  /** How many Checks found a concern on it, for a case decided only once included. */
+  concerns?: number;
+  include?: ReactNode;
 }) {
   return (
     <li className="flex flex-col gap-1.5 px-3 py-2.5 text-sm">
@@ -436,6 +501,8 @@ function CaseLine({
         )}
       </div>
       {row.requirementName && <p className="text-muted-foreground">{row.requirementName}</p>}
+      {concerns !== undefined && <p className="text-warning">{counted(concerns, "concern")}</p>}
+      {include}
       <ConfirmationLines confirmation={confirmation} />
       <StatusLine status={status} />
     </li>

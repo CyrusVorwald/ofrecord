@@ -23,10 +23,36 @@ export interface BulkRow {
 
 type Outcome = RequirementEvaluation["outcomes"][number];
 
-/** Whether a row may be decided on with the others, and on what; else why not. */
+/**
+ * Whether a row may be decided on with the others, and on what, with how many Checks found a
+ * concern on it; else why not.
+ */
 export type Judged =
-  | { ok: true; requirement: RequirementEvaluation; outcomes: Outcome[] }
+  | { ok: true; requirement: RequirementEvaluation; outcomes: Outcome[]; concerns: number }
   | { ok: false; reason: string };
+
+/**
+ * How many Checks found a concern that the case shows beside `requirementId`: over its current
+ * files and the requirement itself, each Check once, as My work counts them (list-work-signals).
+ */
+export function concernsOf(detail: CaseDetail, requirementId: string): number {
+  const shown = [
+    ...detail.evidence.filter((e) => e.superseded_by_evidence_id === null).flatMap((e) => e.checks),
+    ...(detail.requirement_checks[requirementId] ?? []),
+  ];
+  return new Set(shown.filter((c) => c.result === "concern").map((c) => c.check_id)).size;
+}
+
+/**
+ * The rows the panel decides on, split as Ramp splits "ready to approve" from "needs review": those
+ * no Check found a concern on, and those it did, which go only when the reader includes each.
+ */
+export function readiness<T extends { concerns: number }>(judged: readonly T[]) {
+  return {
+    ready: judged.filter((j) => j.concerns === 0),
+    flagged: judged.filter((j) => j.concerns > 0),
+  };
+}
 
 /** Outcomes the panel never offers: a veto, and one that sets a condition, which needs its own text. */
 const alone = new Set<string>(["vetoes", "satisfies_with_condition"]);
@@ -73,7 +99,12 @@ export function judge(
   const allowed = requirement.outcomes.filter((o) => own.outcomes?.includes(o.name));
   if (requirement.vetoedBy || allowed.some((o) => o.effect === "vetoes"))
     return { ok: false, reason: `${name} may be vetoed. Decide on it on its own.` };
-  return { ok: true, requirement, outcomes: allowed.filter((o) => !alone.has(o.effect)) };
+  return {
+    ok: true,
+    requirement,
+    outcomes: allowed.filter((o) => !alone.has(o.effect)),
+    concerns: concernsOf(detail, requirement.id),
+  };
 }
 
 /**
