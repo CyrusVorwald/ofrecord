@@ -655,6 +655,48 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     expect(isServiceError(gone, "not_found")).toBe(true);
   });
 
+  it("keeps the value an import wrote when the one its Undo would put back is no email address, saying why (quality api R-1)", async () => {
+    const email = await h.run<{ id: string }>("create-attribute", "admin", {
+      object_id: objectId,
+      name: "Email",
+      slug: "email",
+      type: "email",
+    });
+    const kept = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: objectId,
+      values: { name: "Mailed Co", code: "M-1", email: "old@example.org" },
+    });
+    // A value today's check refuses, which no write stores: staged as the table's owner.
+    await asOwner(
+      h,
+      ["attribute_values"],
+      sql.raw(
+        `ALTER TABLE attribute_values DISABLE TRIGGER USER;
+         UPDATE attribute_values SET value = '"not an address"'::jsonb
+          WHERE record_id = '${kept.id}' AND attribute_id = '${email.id}' AND active_until IS NULL;
+         ALTER TABLE attribute_values ENABLE TRIGGER USER;`,
+      ),
+    );
+    const job = await start("Name,Code,Email\nMailed Co,M-1,new@example.org");
+    expect(job.counts).toMatchObject({ create: 0, update: 1 });
+    await apply(job);
+    const undone = await h.run<Job>("undo-import", "reviewer", { import_id: job.id });
+    expect(undone.kept?.problems).toEqual([
+      {
+        record_id: kept.id,
+        attribute: "Email",
+        message: "Email must be an email address, such as name@example.org.",
+      },
+    ]);
+    const now = await h.run<{ items: { values: Record<string, unknown> }[] }>(
+      "get-records-by-ids",
+      "reviewer",
+      { ids: [kept.id] },
+    );
+    expect(now.items[0]?.values.email).toBe("new@example.org");
+    await h.run("archive-attribute", "admin", { attribute_id: email.id });
+  });
+
   it("keeps the name an import gave a Party that had none, since a Party's name is required (review S7)", async () => {
     const party = h.organization.partyObjectId;
     await h.run("create-attribute", "admin", {
