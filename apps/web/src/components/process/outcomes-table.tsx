@@ -34,7 +34,7 @@ const effectLabels: Record<Outcome["effect"], string> = {
 
 /** A cell's label: for a screen reader beside the header row from 768 px, shown above it on a phone. */
 const PhoneLabel = ({ children }: { children: ReactNode }) => (
-  <span aria-hidden className="text-xs font-medium md:hidden">
+  <span aria-hidden className="text-xs font-medium @2xl:hidden">
     {children}
   </span>
 );
@@ -161,14 +161,16 @@ function OutcomesTable({
     ? `Sends back to what it waits for: ${defaultReturns.join(", ")}`
     : "Sends back to what it waits for";
   return (
-    <div className="flex flex-col gap-2 md:col-span-2">
+    // Laid out by its own width, not the screen's: in the editor's side panel a row of four
+    // columns cut its select's options short ("Complet"), so there it stacks (clarity critique).
+    <div className="@container flex flex-col gap-2 md:col-span-2">
       <div
         aria-hidden
-        className="grid grid-cols-12 gap-2 text-xs font-medium text-muted-foreground max-md:hidden"
+        className="grid grid-cols-12 gap-2 text-xs font-medium text-muted-foreground @max-2xl:hidden"
       >
         <span className="col-span-3">Name</span>
-        <span className="col-span-3">What it does</span>
-        <span className="col-span-5">Sends back</span>
+        <span className="col-span-4">What it does</span>
+        <span className="col-span-4">Sends back</span>
       </div>
       <ul aria-label="Outcomes" className="flex flex-col gap-2">
         {outcomes.map((o, i) => {
@@ -179,10 +181,10 @@ function OutcomesTable({
               key={keys[i]}
               aria-label={o.name || `Outcome ${i + 1}`}
               onKeyDown={onRowKey(i)}
-              className="flex flex-col gap-2 max-md:rounded-md max-md:border max-md:p-3"
+              className="flex flex-col gap-2 @max-2xl:rounded-md @max-2xl:border @max-2xl:p-3"
             >
-              <div className="grid gap-2 md:grid-cols-12 md:items-start">
-                <div className="flex min-w-0 flex-col gap-1 md:col-span-3">
+              <div className="grid gap-2 @2xl:grid-cols-12 @2xl:items-start">
+                <div className="flex min-w-0 flex-col gap-1 @2xl:col-span-3">
                   <PhoneLabel>Name</PhoneLabel>
                   <TextField
                     id={fieldId(id, `${at}.name`)}
@@ -193,7 +195,7 @@ function OutcomesTable({
                     problem={problems[`${at}.name`]}
                   />
                 </div>
-                <div className="flex min-w-0 flex-col gap-1 md:col-span-3">
+                <div className="flex min-w-0 flex-col gap-1 @2xl:col-span-4">
                   <PhoneLabel>What it does</PhoneLabel>
                   <Select
                     id={fieldId(id, `${at}.effect`)}
@@ -213,7 +215,7 @@ function OutcomesTable({
                     {selectOptions(Object.entries(effectLabels))}
                   </Select>
                 </div>
-                <div className="flex min-w-0 flex-col gap-1 md:col-span-5">
+                <div className="flex min-w-0 flex-col gap-1 @2xl:col-span-4">
                   {o.effect === "returns" && (
                     <>
                       <PhoneLabel>Sends back</PhoneLabel>
@@ -327,7 +329,7 @@ function RowMenu({
             size="icon-sm"
             touch
             aria-label={`Actions for ${name}`}
-            className="max-md:self-end md:col-span-1"
+            className="@max-2xl:self-end @2xl:col-span-1"
           >
             <EllipsisIcon aria-hidden />
           </Button>

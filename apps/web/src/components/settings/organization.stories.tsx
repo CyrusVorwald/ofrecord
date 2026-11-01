@@ -3,6 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { documentTypeList } from "@/lib/tables";
+import { fitsItsChoice } from "@/testing/fits";
 import { failure, json } from "@/testing/fixtures";
 import { layerShown } from "@/testing/stability";
 import {
@@ -290,6 +291,9 @@ export const DocumentTypes: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText("Outside participants never send it.")).toBeVisible();
+    // Each choice read whole, never cut short ("Only this organizatio"; clarity critique).
+    const choice = canvas.getByRole("combobox", { name: "Site visit report" }) as HTMLSelectElement;
+    await expect(fitsItsChoice(choice)).toBe(true);
     await userEvent.selectOptions(
       canvas.getByRole("combobox", { name: "Site visit report" }),
       "yes",
