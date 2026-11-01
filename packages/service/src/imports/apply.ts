@@ -3,7 +3,6 @@ import { canonical, count, type Fact, groupDigits, jobFailure, joinNames } from 
 import type { ActorKind } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/imports";
 import { type ImportSize, importTooLarge } from "@ofrecord/schemas/limits";
-import { defaultsLeftOut } from "@ofrecord/schemas/value-checks";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { isServiceError, notPermitted, refused, ServiceError } from "../errors.ts";
@@ -156,20 +155,6 @@ async function insertRecords(
 }
 
 /**
- * The defaults the new Records leave out because the check refuses them (R3-N5), each once for the
- * import with how many Records it left it out of, so the result says it as `create-record` does.
- */
-function defaultsLeftOutOf(attributes: readonly AttributeDef[], created: readonly PlannedRow[]) {
-  const said = new Map<string, { attribute: string; why: string; records: number }>();
-  for (const row of created)
-    for (const left of defaultsLeftOut(attributes, row.values)) {
-      const was = said.get(left.attribute);
-      said.set(left.attribute, { ...left, records: (was?.records ?? 0) + 1 });
-    }
-  return [...said.values()];
-}
-
-/**
  * Writes every planned row in a few statements whatever the count (records-lists R3-S1): the new
  * Records, one read of the matched Records' values, then every value through `setManyValues`, one
  * read of their Cases, and their events. Each new Record takes its attributes' defaults, as
@@ -240,7 +225,6 @@ async function writeRows(
       ];
     }),
   );
-  at.outcome.defaults_left_out = defaultsLeftOutOf(attributes, created);
   return idOf;
 }
 

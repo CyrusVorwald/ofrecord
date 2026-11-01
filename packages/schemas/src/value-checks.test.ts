@@ -5,7 +5,6 @@ import {
   checkFormValues,
   formValuesSchema,
   recordValueIssues,
-  withDefaults,
 } from "./value-checks.ts";
 
 const field = (f: Partial<FormField> & Pick<FormField, "slug" | "type">): FormField =>
@@ -113,20 +112,6 @@ describe("an email or phone value (records-lists 5.2)", () => {
     expect(checkElement(phone, " +1 202 555 0143 ")).toEqual({
       ok: true,
       value: "+1 202 555 0143",
-    });
-  });
-
-  it("never lets a default the check refuses block a new record", () => {
-    const attribute = {
-      ...email,
-      slug: "email",
-      is_required: false,
-      is_multi_value: false,
-      archived_at: null,
-    };
-    expect(withDefaults([{ ...attribute, default_value: "not-an-email" }], {})).toEqual({});
-    expect(withDefaults([{ ...attribute, default_value: "a@example.org" }], {})).toEqual({
-      email: "a@example.org",
     });
   });
 });

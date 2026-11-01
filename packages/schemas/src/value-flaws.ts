@@ -1,7 +1,7 @@
 /**
  * Whether text is an email address or a phone number (wave 7, records-lists 5.2): the one test the
- * server judges a value by before it stores it (`value-checks.ts`) and the web marks a value kept
- * from before the test by. No zod, so the web imports it.
+ * server judges a value by before it stores it (`value-checks.ts`). No zod, so a browser may
+ * import it.
  */
 
 /**
@@ -68,22 +68,4 @@ export function isPhoneNumber(text: string) {
   const digits = number.replace(/\D/g, "").length;
   const letters = number.replace(/[^A-Za-z]/g, "").length;
   return DIALLED.test(number) && digits >= 3 && digits + letters <= 15 && letters <= 10;
-}
-
-/** What a stored phone value's text is: the text itself, or its E.164 form. */
-const phoneText = (value: unknown) =>
-  typeof value === "string" ? value : String((value as { e164?: unknown } | null)?.e164 ?? "");
-
-/**
- * Why a value an Attribute holds is not what its type says, for a value kept from before the test
- * or a default set before it, or null: "Not an email address", "Not a phone number". A list is
- * flawed when any element is.
- */
-export function valueFlaw(type: string, value: unknown): string | null {
-  const elements = Array.isArray(value) ? value : value == null ? [] : [value];
-  if (type === "email" && elements.some((v) => typeof v === "string" && !isEmailAddress(v)))
-    return "Not an email address";
-  if (type === "phone" && elements.some((v) => !isPhoneNumber(phoneText(v))))
-    return "Not a phone number";
-  return null;
 }

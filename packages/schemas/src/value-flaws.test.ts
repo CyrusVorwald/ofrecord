@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressOf, isEmailAddress, isPhoneNumber, valueFlaw } from "./value-flaws.ts";
+import { addressOf, isEmailAddress, isPhoneNumber } from "./value-flaws.ts";
 
 describe("isEmailAddress", () => {
   it.each([
@@ -54,16 +54,4 @@ describe("isPhoneNumber", () => {
   it.each(["call me", "n/a", "12", "1234567890123456", "202+555", ""])("refuses %s", (t) =>
     expect(isPhoneNumber(t)).toBe(false),
   );
-});
-
-describe("valueFlaw", () => {
-  it("names a list's flaw when any element has it", () => {
-    expect(valueFlaw("email", ["ada@example.org", "not-an-email"])).toBe("Not an email address");
-    expect(valueFlaw("phone", [{ e164: "+12025550143" }, "nope"])).toBe("Not a phone number");
-  });
-  it("is null for a sound value, nothing, and another type", () => {
-    expect(valueFlaw("email", ["ada@example.org"])).toBeNull();
-    expect(valueFlaw("phone", null)).toBeNull();
-    expect(valueFlaw("text", "not-an-email")).toBeNull();
-  });
 });

@@ -137,7 +137,6 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   values: [],
   value_totals: [],
   kept: null,
-  defaults_left_out: [],
   too_large: null,
   ...patch,
 });
@@ -772,30 +771,6 @@ export const SomeoneElsesDraft: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/who started this import, can import it\./)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /^Import / })).toBeNull();
-  },
-};
-
-/** Applied, its new records made without a default the check refuses, said once (R3-N5). */
-export const AppliedWithoutADefault: Story = {
-  parameters: {
-    queries: seeded(
-      applied({
-        defaults_left_out: [
-          {
-            attribute: "email",
-            why: "The default of Email is not an email address.",
-            records: 2,
-          },
-        ],
-      }),
-    ),
-  },
-  play: async ({ canvas }) => {
-    await expect(
-      canvas.getByText(
-        "2 vendors were made without a default. The default of Email is not an email address.",
-      ),
-    ).toBeVisible();
   },
 };
 
