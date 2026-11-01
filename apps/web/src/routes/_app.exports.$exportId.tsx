@@ -31,7 +31,10 @@ function ExportPage() {
     refetchInterval: (query) =>
       stillBuilding(query.state.data?.status) && !query.state.error ? 5_000 : false,
   });
-  const gone = error instanceof ApiError && error.status === 404 ? error : null;
+  // Gone, or someone else's: each said for what it is, never "No such export" of one that is
+  // there but not the reader's (clarity critique, lists).
+  const gone =
+    error instanceof ApiError && (error.status === 404 || error.status === 403) ? error : null;
   const row = useHeld(read);
   // An auditor reads anyone's export here; only its requester downloads it (second review N8).
   const mine = row?.requested_by_actor_id === session.actor.id;
@@ -40,7 +43,10 @@ function ExportPage() {
       <PageHeader crumbs={[{ label: "Export" }]} />
       <div className="flex max-w-2xl flex-col gap-4 px-6 py-6 text-sm">
         {gone ? (
-          <NotHere title="No such export" description={gone.message} />
+          <NotHere
+            title={gone.status === 403 ? "You cannot open this export" : "No such export"}
+            description={gone.message}
+          />
         ) : !row ? (
           <Pending error={error} what="export" lines={3} />
         ) : (

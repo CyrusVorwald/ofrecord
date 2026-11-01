@@ -664,7 +664,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       counts: { records: LIST_EXPORT_SYNC_ROWS + 2 },
       read_at: h.clock.now().toISOString(),
     });
-    // Its requester downloads it; anyone else finds no such export.
+    // Its requester downloads it; anyone else is told it is not theirs to open.
     expect(
       await h.run<{ download_url: string }>("download-export", "admin", {
         export_id: asked.export.id,
@@ -672,7 +672,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     ).toHaveProperty("download_url");
     await expect(
       h.run("get-export", "requester", { export_id: asked.export.id }),
-    ).rejects.toSatisfy(isNotFound);
+    ).rejects.toSatisfy(isNotPermitted);
     await expect(
       h.run("download-export", "requester", { export_id: asked.export.id }),
     ).rejects.toSatisfy(isNotFound);

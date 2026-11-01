@@ -5,8 +5,9 @@ import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { requestProjectPackages } from "../audit-package/index.ts";
 import { signedFile } from "../documents/files.ts";
-import { databaseCode, notFound, refused } from "../errors.ts";
+import { databaseCode, notFound, notPermitted, refused } from "../errors.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
+import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
@@ -112,18 +113,20 @@ const listExports = implement(contracts.listExports, {
 
 /**
  * Whether the caller may read an export: an auditor, any; a list export's requester, their own
- * while they still read what it holds (wave 7, RL-1; second review S1). Anyone else finds no
- * such export.
+ * while they still read what it holds (wave 7, RL-1; second review S1). Anyone else holding its
+ * link is told they cannot open it, never that there is no such export (clarity critique, lists).
  */
 async function readable(ctx: OperationContext, id: string) {
   const row = await one<Stored & { created_by_actor_id: string; read_scope: ReadScope | null }>(
     ctx.tx,
     sql`SELECT ${exportColumns}, created_by_actor_id, read_scope FROM exports WHERE id = ${id}`,
   );
-  if (!row) return null;
+  // One its reader may not see is there all the same: said as not theirs, which tells someone
+  // holding its link only that it exists, never what it holds.
+  if (!row) return (await existsAtAll(ctx, id)) ? notYours() : null;
   const { read_scope: _s, ...answered } = row;
   if (ctx.permissions.organization.has("org.audit.read")) return answered;
-  if (row.created_by_actor_id !== ctx.actor.id || !isListExport(row.kind)) return null;
+  if (row.created_by_actor_id !== ctx.actor.id || !isListExport(row.kind)) return notYours();
   // Their own: told why it is no longer theirs, which says nothing they did not ask for.
   if (!(await stillHolds(ctx, row))) throw notFound(NO_LONGER_READ);
   return answered;
@@ -154,6 +157,17 @@ async function stillHolds(
  */
 const holdsItsPackages = (ctx: OperationContext, scope: ReadScope | null) =>
   (scope?.project_ids ?? []).every((id) => holdsPackages(ctx.permissions, id));
+
+/** What someone opening an export that is not theirs, and who reads no audit log, is told. */
+const notYours = (): never => {
+  throw notPermitted("Only the person who asked for this export can open it.");
+};
+
+/** Whether an export by this id is in the caller's Organization, whoever may read it. */
+const existsAtAll = (ctx: OperationContext, id: string) =>
+  asSystem(ctx.tx, ctx.session, async (tx) =>
+    Boolean(await one<{ x: number }>(tx, sql`SELECT 1 AS x FROM exports WHERE id = ${id}`)),
+  );
 
 /** What a requester who no longer reads what their export holds is told. */
 const NO_LONGER_READ =
