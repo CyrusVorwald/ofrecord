@@ -21,6 +21,7 @@ interface Job {
     record_id: string | null;
     cells: string[];
     problems: { column: number | null; message: string }[];
+    left_empty: { column: number; message: string }[];
   }[];
   values: {
     column: number;
