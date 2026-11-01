@@ -101,6 +101,47 @@ export const Tabs: Story = {
   },
 };
 
+const AMOUNT = "attribute:0190a000-0000-7000-8000-00000000a0a1";
+const withAmount = viewRow({
+  ...shared,
+  definition: { ...shared.definition, columns: ["number", "open_requirements", AMOUNT] },
+});
+
+/**
+ * A pinned View's attribute column shows each case's value, as the case list does, never an empty
+ * "Value:" (clarity critique, lists).
+ */
+export const AttributeColumn: Story = {
+  globals: wide,
+  parameters: { queries: listQueries([withAmount, other]) },
+  beforeEach: () =>
+    mockApi([
+      [/GET .*\/view-tabs/, () => json(200, { items: [tab] })],
+      [
+        /GET .*\/cases\?/,
+        () =>
+          json(200, {
+            items: [caseRow(7)],
+            next_cursor: null,
+            total: 1,
+            coverage: null,
+            group_totals: null,
+            sub_group_totals: null,
+            group_keys: null,
+            sub_group_keys: null,
+            placements: null,
+            column_values: { [caseRow(7).id]: { [AMOUNT]: "Sentinel 4,200.00 USD" } },
+          }),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const nav = within(canvas.getByRole("navigation", { name: "Case views" }));
+    await userEvent.click(await nav.findByRole("button", { name: "Sentinel team overdue" }));
+    const list = await canvas.findByRole("list", { name: "Sentinel team overdue" });
+    await expect(await within(list).findByText("Sentinel 4,200.00 USD")).toBeInTheDocument();
+  },
+};
+
 /** Whoever may share a View pins another, or removes the tab shown, from one quiet menu. */
 export const PinAndRemove: Story = {
   name: "Pin and remove",

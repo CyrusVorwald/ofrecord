@@ -111,6 +111,10 @@ function TabLink({
   const props = {
     params,
     "aria-current": current ? ("page" as const) : undefined,
+    // Only the tab it names is current: the Process tab's address begins every other tab's, which
+    // TanStack would mark current too, two tabs selected at once (clarity critique, lists).
+    activeOptions: { exact: true },
+    activeProps: { "aria-current": current ? ("page" as const) : undefined },
     className: `${tabLink} shrink-0`,
     children: tabNames[tab],
   };
