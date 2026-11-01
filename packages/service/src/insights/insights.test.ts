@@ -562,5 +562,10 @@ describe.skipIf(!hasDatabase())("insights", () => {
     );
     expect(list.items.map((r) => r.requirement_name)).toEqual(["Expedited sign-off"]);
     expect(list.items[0]?.waiting_on_short).toBe("Approver role");
+    // An Insight's group of it says its name too, never its key (clarity critique, lists).
+    const insight = await read("admin", { measure: "requirements" });
+    expect(insight.groups.find((g) => g.key === "expedited-sign-off")?.name).toBe(
+      "Expedited sign-off",
+    );
   });
 });
