@@ -1,6 +1,7 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { uuidv7 } from "./ids.ts";
+import { serverPoolLimits } from "./index.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import {
@@ -608,9 +609,9 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         expect(purged.rowCount).toBe(0);
         expect(await ofB.rows("SELECT id FROM unsent_texts WHERE id = $1", [id])).toEqual([{ id }]);
         // Under the records role, A's session never judges B's material: it is refused, not unheld.
-        expect(
-          await as(fx.A.admin).state("SELECT material_held('unsent_text', $1)", [id]),
-        ).toBe("42501");
+        expect(await as(fx.A.admin).state("SELECT material_held('unsent_text', $1)", [id])).toBe(
+          "42501",
+        );
       } finally {
         await ofB.query(
           "UPDATE legal_holds SET released_at = now() - interval '31 days', released_by_actor_id = $2 WHERE id = $1",
@@ -900,6 +901,101 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       expect(ids).toContain(m.segments[1]);
       expect(ids).not.toContain(m.segments[0]);
       await release(h);
+    });
+
+    // Quality sweep (db C-19): held_items judges the one hold over its candidates in one statement,
+    // and must cover exactly what the hold check covers, item by item.
+    it("lists exactly what the one hold check covers, item by item, for every kind of scope", async () => {
+      const caseId = project().caseId;
+      const dated = await meeting({
+        caseId,
+        startsAt: "2026-03-15T12:00:00Z",
+        texts: ["The pallet order."],
+      });
+      await notes(dated.id, "pallet notes");
+      // Another person attended, so a hold on them covers the transcript, never the Admin's notes.
+      await ok(
+        admin().insert("meeting_attendees", {
+          id: uuidv7(),
+          meeting_id: dated.id,
+          actor_id: fx.A.checkActorId,
+          name: "Check",
+          kind: "member",
+          ...base(),
+        }),
+      );
+      await unsent({ caseId });
+      const scopes = [
+        { whole_organization: true },
+        { case_ids: [caseId] },
+        { meeting_ids: [dated.id] },
+        { custodian_actor_ids: [fx.A.checkActorId] },
+        { custodian_actor_ids: [fx.A.adminActorId] },
+        { search_terms: "pallet" },
+        { case_ids: [caseId], search_terms: "pallet" },
+        // The Meeting's day decides, never when its segments were written.
+        { meeting_ids: [dated.id], starts_on: "2026-03-16" },
+        { meeting_ids: [dated.id], starts_on: "2026-03-15", ends_on: "2026-03-15" },
+        { whole_organization: true, ends_on: "2026-03-14" },
+      ];
+      for (const scope of scopes) {
+        const h = await hold(scope);
+        const [listed, covered] = await actingAs(client, fx.A.admin, "ofrecord_records").tx(
+          async (c) => {
+            const items = async (text: string) =>
+              (await c.query<{ kind: string; id: string }>(text, [h])).rows.map(
+                (r) => `${r.kind} ${r.id}`,
+              );
+            return [
+              await items(
+                "SELECT kind, id FROM held_items($1) WHERE kind <> 'held_copy' ORDER BY kind, id",
+              ),
+              await items(
+                `SELECT kind, id FROM (
+                   SELECT 'transcript_segment' AS kind, id FROM transcript_segments
+                   UNION ALL SELECT 'personal_notes', id FROM personal_notes
+                   UNION ALL SELECT 'unsent_text', id FROM unsent_texts
+                   UNION ALL SELECT 'context_item', id FROM context_items
+                   UNION ALL SELECT 'page_revision', id FROM page_revisions) u
+                  WHERE $1 = ANY(hold_ids_covering(kind, id)) ORDER BY kind, id`,
+              ),
+            ];
+          },
+          { commit: false },
+        );
+        expect({ scope, listed }).toEqual({ scope, listed: covered });
+        await release(h);
+      }
+    });
+
+    // Quality sweep (db C-19): held_items judges each candidate with the full hold check, so the
+    // largest export, a whole organization's year of transcripts, must still end within a statement.
+    it("exports a whole organization's 20,000 transcript segments within the server's statement timeout", {
+      timeout: 180_000,
+    }, async () => {
+      const m = await meeting({ texts: [] });
+      await system().query(
+        `INSERT INTO transcript_segments (id, meeting_id, sequence, starts_ms, ends_ms, text, speaker_label,
+             speaker_source, adapter, model_name, model_version, organization_id, project_id, created_by_actor_id)
+           SELECT uuidv7(), $1, n, n * 1000, n * 1000 + 900, 'Segment ' || n || ' of the year.', 'Admin',
+                  'platform', 'platform', 'teams', 'webvtt', $2, $3, $4
+             FROM generate_series(1, 20000) n`,
+        [m.id, fx.A.id, project().id, fx.A.systemActorId],
+      );
+      const h = await hold({ whole_organization: true });
+      try {
+        const segments = await admin().tx(async (c) => {
+          await c.query(`SET LOCAL statement_timeout = ${serverPoolLimits.statementTimeoutMs}`);
+          const { rows } = await c.query<{ n: number }>(
+            "SELECT count(*)::int AS n FROM read_held_material($1, $2) WHERE kind = 'transcript_segment' AND (content->>'meeting_id')::uuid = $3",
+            [h, uuidv7(), m.id],
+          );
+          return rows[0]?.n;
+        });
+        expect(segments).toBe(20000);
+      } finally {
+        await release(h);
+      }
     });
 
     it("refuses someone who is not a records officer, and a released hold", async () => {

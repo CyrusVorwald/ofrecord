@@ -1383,6 +1383,11 @@ END
 $function$;
 REVOKE ALL ON FUNCTION hold_spans_organization(legal_holds) FROM PUBLIC;
 
+-- What a hold covers, for its export: the hold check's rule (`hold_ids_covering`) applied once,
+-- over the candidates of every kind, rather than called for each (quality sweep, db C-19), so a
+-- whole organization's year of transcripts exports within one statement. Each kind's facets are
+-- material_facets': a segment's and a note's day is its Meeting's start; a note's person is its
+-- writer alone; words are material_text's. holds.test.ts holds the two equal, item by item.
 CREATE OR REPLACE FUNCTION public.held_items(p_hold_id uuid)
  RETURNS TABLE(kind text, id uuid, content jsonb, at timestamp with time zone)
  LANGUAGE plpgsql
@@ -1392,10 +1397,17 @@ AS $function$
 DECLARE
   h legal_holds;
   everywhere boolean;
+  in_force boolean;
+  zone text;
+  terms tsquery;
 BEGIN
   SELECT * INTO h FROM legal_holds lh WHERE lh.id = p_hold_id;
   IF h.id IS NULL THEN RETURN; END IF;
   everywhere := hold_spans_organization(h);
+  in_force := h.released_at IS NULL OR (h.released_at > now() - interval '30 days' AND h.protection_ended_at IS NULL);
+  SELECT s.calendar_time_zone INTO zone FROM organization_settings s WHERE s.organization_id = h.organization_id;
+  zone := COALESCE(zone, 'UTC');
+  IF h.search_terms IS NOT NULL THEN terms := websearch_to_tsquery('english'::regconfig, h.search_terms); END IF;
   RETURN QUERY
   WITH scoped_meetings AS (
     SELECT m.id FROM meetings m
@@ -1408,20 +1420,25 @@ BEGIN
     SELECT 'transcript_segment'::text AS kind, s.id,
            jsonb_build_object('meeting_id', s.meeting_id, 'sequence', s.sequence, 'starts_ms', s.starts_ms,
              'ends_ms', s.ends_ms, 'speaker_label', s.speaker_label, 'speaker_actor_id', s.speaker_actor_id,
-             'text', s.text, 'redacted_at', s.redacted_at) AS content, s.created_at AS at
-      FROM transcript_segments s WHERE s.meeting_id IN (SELECT sm.id FROM scoped_meetings sm)
+             'text', s.text, 'redacted_at', s.redacted_at) AS content, s.created_at AS at,
+           mt.starts_at AS day_at, s.text AS words
+      FROM transcript_segments s JOIN meetings mt ON mt.id = s.meeting_id
+     WHERE s.meeting_id IN (SELECT sm.id FROM scoped_meetings sm)
     UNION ALL
     SELECT 'personal_notes', n.id,
            jsonb_build_object('meeting_id', n.meeting_id, 'owner_actor_id', n.owner_actor_id, 'content', n.content,
-             'deleted_at', n.deleted_at), n.updated_at
-      FROM personal_notes n
+             'deleted_at', n.deleted_at), n.updated_at,
+           mt.starts_at, jsonb_path_query_array(n.content, 'strict $.**.text')::text
+      FROM personal_notes n JOIN meetings mt ON mt.id = n.meeting_id
      WHERE n.organization_id = h.organization_id
-       AND (everywhere OR n.meeting_id IN (SELECT sm.id FROM scoped_meetings sm)
+       AND (everywhere OR n.meeting_id = ANY(h.meeting_ids)
+         OR n.meeting_id IN (SELECT mc.meeting_id FROM meeting_cases mc WHERE mc.case_id = ANY(h.case_ids))
          OR n.owner_actor_id = ANY(h.custodian_actor_ids))
     UNION ALL
     SELECT 'unsent_text', u.id,
            jsonb_build_object('actor_id', u.actor_id, 'place', u.place, 'case_id', u.case_id, 'record_id', u.record_id,
-             'process_id', u.process_id, 'form_id', u.form_id, 'policy_id', u.policy_id, 'object_id', u.object_id, 'project_id', u.project_id, 'body', u.body), u.updated_at
+             'process_id', u.process_id, 'form_id', u.form_id, 'policy_id', u.policy_id, 'object_id', u.object_id, 'project_id', u.project_id, 'body', u.body), u.updated_at,
+           u.updated_at, u.body
       FROM unsent_texts u
      WHERE u.organization_id = h.organization_id
        AND (everywhere OR u.case_id = ANY(h.case_ids) OR u.actor_id = ANY(h.custodian_actor_ids))
@@ -1429,7 +1446,7 @@ BEGIN
     SELECT 'context_item', ci.id,
            jsonb_build_object('source', ci.source, 'kind', ci.kind, 'url', ci.url, 'title', ci.title, 'excerpt', ci.excerpt,
              'body', ci.body, 'author_name', ci.author_name, 'occurred_at', ci.occurred_at, 'content_hash', ci.content_hash),
-           ci.occurred_at
+           ci.occurred_at, ci.occurred_at, ci.title || ' ' || coalesce(ci.body, '')
       FROM context_items ci
      WHERE ci.organization_id = h.organization_id
        AND (everywhere OR ci.id IN (SELECT cl.context_item_id FROM context_links cl
@@ -1437,13 +1454,18 @@ BEGIN
          OR ci.author_actor_id = ANY(h.custodian_actor_ids) OR ci.created_by_actor_id = ANY(h.custodian_actor_ids))
     UNION ALL
     SELECT 'page_revision', r.id,
-           jsonb_build_object('page_id', r.page_id, 'number', r.number, 'content', r.content, 'hash', r.hash), r.created_at
+           jsonb_build_object('page_id', r.page_id, 'number', r.number, 'content', r.content, 'hash', r.hash), r.created_at,
+           r.created_at, jsonb_path_query_array(r.content, 'strict $.**.text')::text
       FROM page_revisions r JOIN pages p ON p.id = r.page_id
      WHERE p.organization_id = h.organization_id
        AND (everywhere OR p.case_id = ANY(h.case_ids) OR p.meeting_id = ANY(h.meeting_ids)
          OR r.created_by_actor_id = ANY(h.custodian_actor_ids))
   ), covered AS (
-    SELECT c.* FROM candidates c WHERE p_hold_id = ANY(hold_ids_covering(c.kind, c.id))
+    SELECT c.kind, c.id, c.content, c.at FROM candidates c
+     WHERE in_force
+       AND (h.starts_on IS NULL OR (c.day_at AT TIME ZONE zone)::date >= h.starts_on)
+       AND (h.ends_on IS NULL OR (c.day_at AT TIME ZONE zone)::date <= h.ends_on)
+       AND (terms IS NULL OR to_tsvector('english'::regconfig, coalesce(c.words, '')) @@ terms)
   )
   SELECT c.kind, c.id, c.content, c.at FROM covered c
   UNION ALL
