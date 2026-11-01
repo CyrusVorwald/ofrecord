@@ -25,8 +25,11 @@ import { planWeight } from "./writes.ts";
 
 /** How many rows a plan shows before the skipped ones, as Airtable's and Attio's previews do. */
 const PREVIEW_ROWS = 20;
-/** The most skipped rows an answer lists; `counts.skip` says how many there are (review N6). */
-const SKIPPED_SHOWN = 200;
+/**
+ * The most skipped rows an answer lists, and the most left with a value empty; `counts.skip` and
+ * `counts.left_empty` say how many there are (review N6, clarity review).
+ */
+const SHOWN_EACH = 200;
 
 /** What became of each row once applied, and what an Undo needs to put it back. */
 export interface Outcome {
@@ -175,14 +178,30 @@ export const countsOf = (planned: readonly { outcome: PlannedRow["outcome"] }[])
   skip: planned.filter((r) => r.outcome === "skip").length,
 });
 
-/** The first rows, then the skipped rows after them, at most `SKIPPED_SHOWN`, in the file's order. */
-function shown<T extends { outcome: string }>(planned: readonly T[]) {
+/** Whether a row is imported with a value left empty; one applied before rows said so is not. */
+const leavesEmpty = (r: { outcome: string; left_empty?: readonly unknown[] }) =>
+  r.outcome !== "skip" && (r.left_empty?.length ?? 0) > 0;
+
+/**
+ * The first rows, then the skipped rows after them and those imported with a value left empty, at
+ * most `SHOWN_EACH` of each, in the file's order.
+ */
+function shown<T extends { outcome: string; left_empty?: readonly unknown[] }>(
+  planned: readonly T[],
+) {
   let skipped = 0;
+  let empty = 0;
   return planned.filter((r, i) => {
     if (i < PREVIEW_ROWS) return true;
-    if (r.outcome !== "skip" || skipped >= SKIPPED_SHOWN) return false;
-    skipped += 1;
-    return true;
+    if (r.outcome === "skip" && skipped < SHOWN_EACH) {
+      skipped += 1;
+      return true;
+    }
+    if (leavesEmpty(r) && empty < SHOWN_EACH) {
+      empty += 1;
+      return true;
+    }
+    return false;
   });
 }
 
@@ -252,7 +271,7 @@ export async function jobOut(
     naming,
   );
   const listed = shown(planned);
-  const counts = countsOf(planned);
+  const counts = { ...countsOf(planned), left_empty: planned.filter(leavesEmpty).length };
   const readable = await readableRecords(
     ctx,
     listed.map((r) => r.record_id),

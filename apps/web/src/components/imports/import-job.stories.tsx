@@ -88,7 +88,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   on_match: "skip",
   plan_version: 1,
   possible_duplicates: null,
-  counts: { create: 1, update: 1, skip: 1 },
+  counts: { create: 1, update: 1, skip: 1, left_empty: 0 },
   rows: [
     {
       row: 2,
@@ -263,7 +263,7 @@ export const Replans: Story = {
               columns: job().columns.map((c, n) =>
                 n === 2 ? { ...c, attribute: "site.city" } : c,
               ),
-              counts: { create: 2, update: 1, skip: 0 },
+              counts: { create: 2, update: 1, skip: 0, left_empty: 0 },
             }),
           );
         },
@@ -330,7 +330,7 @@ export const Duplicates: Story = {
       job({
         match_attribute: null,
         possible_duplicates: { attribute: "name", count: 1, names: ["Acme"] },
-        counts: { create: 1, update: 0, skip: 2 },
+        counts: { create: 1, update: 0, skip: 2, left_empty: 0 },
       }),
     ),
   },
@@ -345,7 +345,7 @@ export const Duplicates: Story = {
               match_attribute: null,
               on_match: body.on_match as ImportJob["on_match"],
               possible_duplicates: { attribute: "name", count: 1, names: ["Acme"] },
-              counts: { create: 2, update: 0, skip: 1 },
+              counts: { create: 2, update: 0, skip: 1, left_empty: 0 },
             }),
           ),
       ],
@@ -405,7 +405,7 @@ export const AppliedOnAPhone: Story = {
 export const UndoAsksFirst: Story = {
   name: "Undo of many asks first",
   parameters: {
-    queries: seeded(applied({ counts: { create: 18, update: 2, skip: 0 } })),
+    queries: seeded(applied({ counts: { create: 18, update: 2, skip: 0, left_empty: 0 } })),
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Undo import" }));
@@ -609,7 +609,7 @@ export const ValueLeftEmpty: Story = {
   parameters: {
     queries: seeded(
       job({
-        counts: { create: 1, update: 0, skip: 0 },
+        counts: { create: 1, update: 0, skip: 0, left_empty: 1 },
         rows: [
           {
             row: 2,
@@ -636,6 +636,38 @@ export const ValueLeftEmpty: Story = {
       left.getByText("Kind has no option Org. Its options are Person, Organization."),
     ).toBeVisible();
     await expect(canvas.queryByRole("region", { name: /skipped/ })).toBeNull();
+  },
+};
+
+/**
+ * The rows left with a value empty are counted over the whole file, not the rows listed, and say
+ * when only the first are (clarity review, major 3).
+ */
+export const ValueLeftEmptyPastTheList: Story = {
+  parameters: {
+    queries: seeded(
+      job({
+        row_count: 450,
+        counts: { create: 450, update: 0, skip: 0, left_empty: 250 },
+        rows: [2, 23].map((row) => ({
+          row,
+          outcome: "create" as const,
+          record_id: null,
+          cells: ["Party C", "C-9", "Org"],
+          problems: [],
+          left_empty: [
+            { column: 2, message: "Kind has no option Org. Its options are Person, Organization." },
+          ],
+          skip_reason: null,
+          matched_by: null,
+        })),
+      }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    const left = within(canvas.getByRole("region", { name: "250 rows have a value left empty" }));
+    await expect(left.getByText("The first 2 are listed.")).toBeVisible();
+    await expect(left.getByText("Row 23")).toBeVisible();
   },
 };
 
@@ -704,7 +736,10 @@ export const Discarded: Story = {
 export const Applying: Story = {
   parameters: {
     queries: seeded(
-      job({ applying_at: "2026-10-28T12:00:00.000Z", counts: { create: 300, update: 0, skip: 2 } }),
+      job({
+        applying_at: "2026-10-28T12:00:00.000Z",
+        counts: { create: 300, update: 0, skip: 2, left_empty: 0 },
+      }),
     ),
   },
   play: async ({ canvas }) => {
@@ -770,7 +805,7 @@ export const TooLarge: Story = {
     queries: seeded(
       job({
         row_count: 5_000,
-        counts: { create: 5_000, update: 0, skip: 0 },
+        counts: { create: 5_000, update: 0, skip: 0, left_empty: 0 },
         too_large:
           "This import counts 305,000 against the 300,000 one import writes at most: each value it writes counts once. Split the file into parts of 4,918 rows or fewer, or map fewer columns.",
       }),

@@ -187,11 +187,20 @@ export const ImportJob = z
       z.object({ attribute: z.string(), count: z.int(), names: z.array(z.string()) }).nullable(),
       "2026-10-21",
     ),
-    /** How many rows will be, or were, created, updated, and skipped. */
-    counts: z.object({ create: z.int(), update: z.int(), skip: z.int() }),
     /**
-     * The first rows, then skipped rows with their problems, in the file's order, at most 200 of
-     * them; `counts.skip` says how many there are.
+     * How many rows will be, or were, created, updated, and skipped, and how many of those
+     * imported leave a value empty (`left_empty` of a row), however many rows `rows` lists.
+     */
+    counts: z.object({
+      create: z.int(),
+      update: z.int(),
+      skip: z.int(),
+      left_empty: since(z.int(), "2026-10-21"),
+    }),
+    /**
+     * The first rows, then skipped rows with their problems and then imported rows that leave a
+     * value empty, in the file's order, at most 200 of each; `counts.skip` and
+     * `counts.left_empty` say how many there are.
      */
     rows: z.array(ImportRow),
     /**
@@ -339,9 +348,16 @@ export const applyImport = contract({
     import_id: rowId,
     /**
      * How many rows the plan the person saw creates, updates, and skips: a plan that differs now,
-     * since someone changed the records it matches, answers 409 with the new one.
+     * since someone changed the records it matches, answers 409 with the new one. The plan's
+     * `left_empty` may come back with them, as `counts` answers it, and is not compared: a row
+     * that leaves a value empty still creates or updates its record as counted.
      */
-    expected: z.strictObject({ create: z.int(), update: z.int(), skip: z.int() }),
+    expected: z.strictObject({
+      create: z.int(),
+      update: z.int(),
+      skip: z.int(),
+      left_empty: since(z.int().optional(), "2026-10-21"),
+    }),
     /**
      * The plan version the person saw, which every caller sends, so the plan applied is the one
      * shown on every surface: a mapping or a review changed since answers 409 with the plan as it

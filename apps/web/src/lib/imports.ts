@@ -19,20 +19,22 @@ export const importOptions = (id: string) =>
 /** An object's imports, newest first, page by page (records-lists RL-6). */
 export const importList = defineCollection("imports", "list-imports");
 export type ImportSummary = Output<"list-imports">["items"][number];
+/** How many rows an import creates, updates and skips, as a plan and a summary both count them. */
+export type RowCounts = NonNullable<ImportSummary["counts"]>;
 
 /**
  * An Undo that changes more than this many records asks first, with what it does (interaction
  * standard FB-4: a confirmation is for an act that changes more than 15 items).
  */
 const UNDO_ASKS_OVER = 15;
-export const undoAsks = (counts: ImportJob["counts"] | null) =>
+export const undoAsks = (counts: RowCounts | null) =>
   !!counts && counts.create + counts.update > UNDO_ASKS_OVER;
 
 /**
  * What an Undo does, as its confirmation says it: "The 18 parties it created are archived, and
  * the values it changed on 2 parties are put back. Records someone changed since are kept."
  */
-export function undoConsequence({ create, update }: ImportJob["counts"], names: Names) {
+export function undoConsequence({ create, update }: RowCounts, names: Names) {
   const parts = [
     create &&
       `The ${countedNames(create, names)} it created ${create === 1 ? "is" : "are"} archived`,
@@ -68,7 +70,7 @@ const n = (count: number) => count.toLocaleString("en-GB");
  * What the plan will do, as Attio's preview counts it: "196 vendors will be created · 3 will be
  * updated · 1 will be skipped", each part only where it counts something, nothing said as "0".
  */
-export function planSentence({ create, update, skip }: ImportJob["counts"], names: Names) {
+export function planSentence({ create, update, skip }: RowCounts, names: Names) {
   const first = create || (!update && !skip) ? "create" : update ? "update" : "skip";
   const parts: string[] = [];
   const say = (count: number, what: string, kind: string) => {
@@ -82,7 +84,7 @@ export function planSentence({ create, update, skip }: ImportJob["counts"], name
 }
 
 /** What the import did, in the past: "196 created · 3 updated · 1 skipped". */
-export const doneSentence = ({ create, update, skip }: ImportJob["counts"]) =>
+export const doneSentence = ({ create, update, skip }: RowCounts) =>
   [
     [create, "created"],
     [update, "updated"],
@@ -117,7 +119,7 @@ export const matchChoices = (count: number, { one, many }: Names) =>
   ] as const;
 
 /** The button that applies the plan: "Import 196 vendors", counting the rows that write. */
-export const applyLabel = (counts: ImportJob["counts"], names: Names) =>
+export const applyLabel = (counts: RowCounts, names: Names) =>
   `Import ${countedNames(counts.create + counts.update, names)}`;
 
 /** "You can undo it until 23 October 2026, 14:32 EDT.", in the reader's zone. */

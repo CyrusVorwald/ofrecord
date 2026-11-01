@@ -48,7 +48,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   on_match: "skip",
   plan_version: 0,
   possible_duplicates: null,
-  counts: { create: 0, update: 0, skip: 0 },
+  counts: { create: 0, update: 0, skip: 0, left_empty: 0 },
   rows: [],
   created_at: "2026-10-22T12:00:00Z",
   created_by_actor_id: "a",

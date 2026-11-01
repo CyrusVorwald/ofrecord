@@ -43,7 +43,7 @@ const answered = (item: ImportSummary): ImportJob => ({
   ...item,
   project_id: object.project_id,
   object_id: object.id,
-  counts: item.counts ?? { create: 0, update: 0, skip: 0 },
+  counts: { ...(item.counts ?? { create: 0, update: 0, skip: 0 }), left_empty: 0 },
   columns: [],
   attributes: [],
   match_attribute: null,

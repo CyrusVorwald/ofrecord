@@ -10244,12 +10244,17 @@
               },
               "update": {
                 "type": "integer"
+              },
+              "left_empty": {
+                "type": "integer",
+                "x-ofrecord-since": "2026-10-21"
               }
             },
             "required": [
               "create",
               "update",
-              "skip"
+              "skip",
+              "left_empty"
             ],
             "type": "object"
           },
@@ -24963,7 +24968,8 @@
         "clarity fixes 7 (2026-11-01): an import row's left_empty, the optional values it could not read and imports left empty, added by hand at that one schema, since --update drops this record",
         "clarity fixes 16 (2026-11-01): a checklist line's things, how many Checks the Checks' line stands for, added by hand at that one schema, since --update drops this record",
         "clarity fixes 30 (2026-11-01): a refusal's ask, what the person does about a refusal they fix themselves, added by hand at that one schema, since --update drops this record",
-        "clarity review fixes (2026-11-01): decide's concerns_seen and its refusals concerns-unseen and checks-running, added by hand at those fields, since --update drops this record"
+        "clarity review fixes (2026-11-01): decide's concerns_seen and its refusals concerns-unseen and checks-running, added by hand at those fields, since --update drops this record",
+        "clarity review fixes, major 3 (2026-11-01): an import's counts.left_empty, how many imported rows leave a value empty over the whole file, and apply-import's expected.left_empty, sent back and not compared, added by hand at those fields, since --update drops this record"
       ]
     }
   },
@@ -41631,6 +41637,10 @@
                       },
                       "update": {
                         "type": "integer"
+                      },
+                      "left_empty": {
+                        "type": "integer",
+                        "x-ofrecord-since": "2026-10-21"
                       }
                     },
                     "required": [

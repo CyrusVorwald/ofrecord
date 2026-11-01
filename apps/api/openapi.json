@@ -10239,6 +10239,10 @@
               "create": {
                 "type": "integer"
               },
+              "left_empty": {
+                "type": "integer",
+                "x-ofrecord-since": "2026-10-21"
+              },
               "skip": {
                 "type": "integer"
               },
@@ -10249,7 +10253,8 @@
             "required": [
               "create",
               "update",
-              "skip"
+              "skip",
+              "left_empty"
             ],
             "type": "object"
           },
@@ -41606,6 +41611,10 @@
                     "properties": {
                       "create": {
                         "type": "integer"
+                      },
+                      "left_empty": {
+                        "type": "integer",
+                        "x-ofrecord-since": "2026-10-21"
                       },
                       "skip": {
                         "type": "integer"

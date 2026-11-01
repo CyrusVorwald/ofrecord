@@ -147,7 +147,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       parts: expect.arrayContaining([{ key: "site.city", name: "City" }]),
     });
     expect(job.match_attribute).toBe("code");
-    expect(job.counts).toEqual({ create: 1, update: 1, skip: 3 });
+    expect(job.counts).toEqual({ create: 1, update: 1, skip: 3, left_empty: 0 });
     const [acme, beta, gamma, nameless, empty] = job.rows;
     expect(acme).toMatchObject({ row: 2, outcome: "update", record_id: acmeId });
     expect(beta).toMatchObject({ row: 3, outcome: "create", record_id: null });
@@ -184,7 +184,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
         ",E-9,Gold,yes",
       ].join("\n"),
     );
-    expect(job.counts).toEqual({ create: 2, update: 0, skip: 1 });
+    expect(job.counts).toEqual({ create: 2, update: 0, skip: 1, left_empty: 2 });
     const [c, d, nameless] = job.rows;
     expect(c).toMatchObject({
       outcome: "create",
@@ -216,6 +216,18 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     expect(applied.rows.find((r) => r.row === 2)?.left_empty).toEqual(c?.left_empty);
   });
 
+  it("counts and lists a value left empty past the rows the plan shows first (clarity review, major 3)", async () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `Party ${i},P-${i},Gold,yes`);
+    lines[25] = "Party 25,P-25,Org,yes";
+    const job = await start(["Name,Code,Tier,Active", ...lines].join("\n"));
+    expect(job.counts).toEqual({ create: 30, update: 0, skip: 0, left_empty: 1 });
+    // The file's 27th line, the 26th row, past the 20 the plan lists first.
+    expect(job.rows.map((r) => r.row).slice(20)).toEqual([27]);
+    expect(job.rows.at(-1)?.left_empty).toEqual([
+      { column: 2, message: "Tier has no option Org. Its options are Gold, Silver." },
+    ]);
+  });
+
   it("refuses a file it cannot read, and a mapping's every problem in one reply", async () => {
     const bad = await failure(
       h.run("create-import", "reviewer", {
@@ -245,7 +257,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       mapping: ["name", null, "spend", null, null, null, null],
     });
     expect(unmatched.match_attribute).toBeNull();
-    expect(unmatched.counts).toEqual({ create: 3, update: 0, skip: 2 });
+    expect(unmatched.counts).toEqual({ create: 3, update: 0, skip: 2, left_empty: 0 });
   });
 
   it("imports a value as the review chooses for every row holding it, checked as create-record checks it", async () => {
@@ -279,7 +291,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
 
   it("refuses an apply whose plan moved since the preview, naming what moved", async () => {
     const job = await start("Name,Code\nAcme,A-1\nNew,N-1");
-    expect(job.counts).toEqual({ create: 1, update: 1, skip: 0 });
+    expect(job.counts).toEqual({ create: 1, update: 1, skip: 0, left_empty: 0 });
     await h.run("update-record", "admin", { record_id: acmeId, values: { code: "A-9" } });
     const moved = await failure(apply(job));
     expect(moved).toMatchObject({ code: "conflict" });
@@ -331,7 +343,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       done,
     );
     const read = await h.run<Job>("get-import", "admin", { import_id: job.id });
-    expect(read.counts).toEqual({ create: 1, update: 1, skip: 3 });
+    expect(read.counts).toEqual({ create: 1, update: 1, skip: 3, left_empty: 0 });
   });
 
   it("undoes as one compensating change: archives what it made, puts back what it changed, keeps what changed or was cleared since, and names what cannot go back", async () => {
@@ -430,10 +442,10 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
 
   it("skips a value a record the importer cannot read holds, as already in use, and never names it", async () => {
     const job = await start("Name,Code\nSecret twin,A-1\nFresh,F-1", "requester");
-    expect(job.counts).toEqual({ create: 1, update: 0, skip: 1 });
+    expect(job.counts).toEqual({ create: 1, update: 0, skip: 1, left_empty: 0 });
     expect(job.rows[0]?.problems).toEqual([{ column: 1, message: "This Code is already in use." }]);
     const applied = await apply(job, "requester");
-    expect(applied.counts).toEqual({ create: 1, update: 0, skip: 1 });
+    expect(applied.counts).toEqual({ create: 1, update: 0, skip: 1, left_empty: 0 });
   });
 
   it("shows an import only to its importer and to who may import and read every record", async () => {
@@ -620,7 +632,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       file_name: "parties.csv",
       text: ["Name,Import code", "Now named,N-1"].join("\n"),
     });
-    expect(job.counts).toEqual({ create: 0, update: 1, skip: 0 });
+    expect(job.counts).toEqual({ create: 0, update: 1, skip: 0, left_empty: 0 });
     await apply(job, "admin");
     const undone = await h.run<Job>("undo-import", "admin", { import_id: job.id });
     expect(undone.kept?.problems).toEqual([
