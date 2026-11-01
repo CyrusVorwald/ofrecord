@@ -5,7 +5,7 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { Maximize2Icon, Minimize2Icon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { IntakeForm } from "@/components/case/intake-form";
-import { FormDialog } from "@/components/form-dialog";
+import { FormDialog, headerActionPlace } from "@/components/form-dialog";
 import { textLink } from "@/components/tab-link";
 import { intakeContainer, processOptions, processToStart, startableProcesses } from "@/lib/intake";
 import { newCasePage, newTitle, rememberLastProcess, useStartsElsewhere } from "@/lib/new-case";
@@ -95,7 +95,7 @@ export function NewCaseDialog({
           aria-keyshortcuts={EXPAND_KEYS}
           aria-pressed={expanded}
           onClick={() => setExpanded((was) => !was)}
-          className="absolute top-2 right-10"
+          className={headerActionPlace}
         >
           {expanded ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
         </Button>

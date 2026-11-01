@@ -83,3 +83,20 @@ export async function openSheet(
   );
   return sheet;
 }
+
+/**
+ * Asserts that a layer's title keeps clear of its Close, however it wraps: neither the words as they
+ * fell nor the box they may fill reaches it.
+ */
+export async function expectTitleClearOf(heading: HTMLElement, control: HTMLElement) {
+  const range = document.createRange();
+  range.selectNodeContents(heading);
+  const close = control.getBoundingClientRect();
+  const clear = (box: DOMRect) =>
+    box.right <= close.left ||
+    close.right <= box.left ||
+    box.bottom <= close.top ||
+    close.bottom <= box.top;
+  await expect([...range.getClientRects()].every(clear)).toBe(true);
+  await expect(clear(heading.getBoundingClientRect())).toBe(true);
+}

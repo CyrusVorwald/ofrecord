@@ -159,7 +159,7 @@ export function FormDialog({
         {...(onKeyDown ? { onKeyDown } : {})}
         {...stray}
       >
-        <DialogHeader className={cn(headerAction && "pr-20")}>
+        <DialogHeader className={cn(headerAction && "pe-20 max-md:pe-20")}>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
@@ -171,6 +171,9 @@ export function FormDialog({
     </Dialog>
   );
 }
+
+/** Where a `FormDialog`'s `headerAction` stands, beside Close, which is wider on a phone. */
+export const headerActionPlace = "absolute top-2 right-10 max-md:right-14";
 
 /**
  * A `FormDialog`'s footer for a body that is past its form, such as a bulk act's results with only

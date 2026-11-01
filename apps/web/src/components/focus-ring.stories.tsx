@@ -1,6 +1,16 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import {
+  Combobox,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+} from "@ofrecord/ui/components/combobox";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -10,7 +20,7 @@ import { Input } from "@ofrecord/ui/components/input";
 import { InputGroup, InputGroupInput } from "@ofrecord/ui/components/input-group";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, userEvent } from "storybook/test";
+import { expect, screen, userEvent, waitFor } from "storybook/test";
 import { rowLink } from "./list-rows";
 
 /**
@@ -35,6 +45,11 @@ function Controls() {
       <InputGroup data-testid="invalid-group">
         <InputGroupInput aria-label="Wrong grouped field" aria-invalid />
       </InputGroup>
+      <Combobox multiple items={[]}>
+        <ComboboxChips data-testid="invalid-chips">
+          <ComboboxChipsInput aria-label="Wrong chips" aria-invalid />
+        </ComboboxChips>
+      </Combobox>
       <a data-testid="plain" href="#plain">
         Plain link
       </a>
@@ -121,10 +136,21 @@ const expectRings = async (canvas: HTMLElement) => {
   rings.push(["invalid-group", contrast(painted(grouped.colour, beside), beside)] as const);
   for (const id of ["button", "input", "select", "checkbox", "row", "invalid"])
     rings.push(await measure(id, ringOf));
+  const chips = canvas.querySelector('[data-testid="invalid-chips"]') as HTMLElement;
+  (chips.querySelector("input") as HTMLElement).focus();
+  const chipRing = ringOf(chips);
+  const chipBeside = surfaceOf(chips, chipRing.inset);
+  rings.push([
+    "invalid-chips",
+    contrast(painted(chipRing.colour, chipBeside), chipBeside),
+  ] as const);
   // A plain link draws the browser's outline, in the colour theme.css's base layer sets.
   rings.push(
     await measure("plain", (el) => ({ colour: getComputedStyle(el).outlineColor, inset: false })),
   );
+  await expect(
+    getComputedStyle(canvas.querySelector('[data-testid="plain"]') as Element).outlineStyle,
+  ).not.toBe("none");
   await expect(rings.filter(([, ratio]) => ratio < 3)).toEqual([]);
 };
 
@@ -147,5 +173,34 @@ export const SmallButtonAndMenuSizes: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Menu" }));
     const menu = await screen.findByRole("menu");
     await expect(getComputedStyle(menu).borderTopLeftRadius).toBe("12px");
+  },
+};
+
+/**
+ * A menu's own search opens focused every time, by pointer too, so a ring there says nothing the
+ * caret and the highlighted row do not: it draws none, as Linear's and as upstream's `ring-0` means.
+ */
+export const MenuSearchDrawsNoRing: StoryObj = {
+  render: () => (
+    <Combobox items={["One"]}>
+      <ComboboxTrigger aria-label="Filter" render={<Button variant="outline">Filter</Button>} />
+      <ComboboxContent aria-label="Filter">
+        <ComboboxInput showTrigger={false} aria-label="Filter by" />
+        <ComboboxList aria-label="Filters">
+          {(item: string) => (
+            <ComboboxItem key={item} value={item}>
+              {item}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("combobox"));
+    const search = await screen.findByRole("combobox", { name: "Filter by" });
+    await waitFor(() => expect(search).toHaveFocus());
+    const group = search.closest('[data-slot="input-group"]') as Element;
+    await expect(() => ringOf(group)).toThrow("draws no ring");
   },
 };

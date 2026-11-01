@@ -1,8 +1,9 @@
 import { Button } from "@ofrecord/ui/components/button";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, screen, userEvent, waitFor } from "storybook/test";
-import { SidePanel } from "./layers";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import { expectTitleClearOf } from "@/testing/stability";
+import { ReadDialog, SidePanel } from "./layers";
 
 /** A page with a side panel, as the assistant's on a phone, whose link moves the page. */
 function Page() {
@@ -50,4 +51,53 @@ export const LinkClosesIt: Story = {
     window.history.back();
     await waitFor(() => expect(window.location.search).toBe(start));
   },
+};
+
+const LONG = "Ask about Purchase request for the regional office's replacement network equipment";
+
+const titleClearsClose = async () => {
+  const layer = await screen.findByRole("dialog");
+  await expectTitleClearOf(
+    within(layer).getByRole("heading"),
+    within(layer).getByRole("button", { name: "Close" }),
+  );
+};
+
+/** A panel titled by a long case, as the assistant's is, stops its title short of Close. */
+export const LongTitleOnAPhone: Story = {
+  render: () => (
+    <SidePanel open onOpenChange={() => {}} title={LONG}>
+      <p>Body</p>
+    </SidePanel>
+  ),
+  play: titleClearsClose,
+};
+
+export const LongTitleAtTheFootOfAPhone: Story = {
+  render: () => (
+    <SidePanel open onOpenChange={() => {}} title={LONG} side="bottom">
+      <p>Body</p>
+    </SidePanel>
+  ),
+  play: titleClearsClose,
+};
+
+export const LongTitleOnADesktop: Story = {
+  globals: { viewport: { value: "wide" } },
+  render: () => (
+    <SidePanel open onOpenChange={() => {}} title={LONG}>
+      <p>Body</p>
+    </SidePanel>
+  ),
+  play: titleClearsClose,
+};
+
+export const ReadDialogLongTitleOnADesktop: Story = {
+  globals: { viewport: { value: "wide" } },
+  render: () => (
+    <ReadDialog open onOpenChange={() => {}} title={LONG}>
+      <p>Body</p>
+    </ReadDialog>
+  ),
+  play: titleClearsClose,
 };

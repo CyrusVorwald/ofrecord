@@ -5,9 +5,9 @@ import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { TextField } from "@/components/fields";
 import { ApiError } from "@/lib/api";
-import { expectStill, openSheet } from "@/testing/stability";
+import { expectStill, expectTitleClearOf, openSheet } from "@/testing/stability";
 import { offline } from "@/testing/stories";
-import { DialogForm, FormDialog } from "./form-dialog";
+import { DialogForm, FormDialog, headerActionPlace } from "./form-dialog";
 
 /** A list with its page action above it, as a settings section has: the action opens the dialog. */
 function Section({
@@ -295,27 +295,71 @@ export const NextSubject: Story = {
   },
 };
 
-/** A title long enough to reach Close on a phone stops short of it (PH-3). */
-export const LongTitleClearsClose: StoryObj = {
-  globals: { viewport: { value: "phone" } },
-  render: () => (
+const LONG_TITLE = "Purchase request for the regional office's replacement network equipment";
+
+function LongTitle({ action }: { action?: boolean }) {
+  return (
     <FormDialog
       open
       onOpenChange={() => {}}
-      title="Purchase request for the regional office's replacement network equipment"
+      title={LONG_TITLE}
+      headerAction={
+        action && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Expand"
+            className={headerActionPlace}
+          />
+        )
+      }
     >
       <p>Body</p>
     </FormDialog>
-  ),
-  play: async () => {
-    const dialog = await screen.findByRole("dialog");
-    const title = within(dialog).getByRole("heading").getBoundingClientRect();
-    const close = within(dialog).getByRole("button", { name: "Close" }).getBoundingClientRect();
-    const apart =
-      title.right <= close.left ||
-      close.right <= title.left ||
-      title.bottom <= close.top ||
-      close.bottom <= title.top;
-    await expect(apart).toBe(true);
-  },
+  );
+}
+
+const titleClearsClose = async () => {
+  const dialog = await screen.findByRole("dialog");
+  await expectTitleClearOf(
+    within(dialog).getByRole("heading"),
+    within(dialog).getByRole("button", { name: "Close" }),
+  );
+};
+
+/** A title long enough to reach Close stops short of it, on a phone (PH-3) and from 768 px. */
+export const LongTitleClearsClose: StoryObj = {
+  globals: { viewport: { value: "phone" } },
+  render: () => <LongTitle />,
+  play: titleClearsClose,
+};
+
+export const LongTitleClearsCloseFromATablet: StoryObj = {
+  globals: { viewport: { value: "wide" } },
+  render: () => <LongTitle />,
+  play: titleClearsClose,
+};
+
+const actionClearsClose = async () => {
+  const dialog = await screen.findByRole("dialog");
+  const heading = within(dialog).getByRole("heading");
+  const close = within(dialog).getByRole("button", { name: "Close" });
+  const action = within(dialog).getByRole("button", { name: "Expand" });
+  await expectTitleClearOf(heading, close);
+  await expectTitleClearOf(heading, action);
+  // A button beside Close, neither on the other: Expand's own check of Close's box.
+  await expectTitleClearOf(action, close);
+};
+
+/** A header's action stands beside Close, and the title stops short of both, at either width. */
+export const HeaderActionClearsCloseOnAPhone: StoryObj = {
+  globals: { viewport: { value: "phone" } },
+  render: () => <LongTitle action />,
+  play: actionClearsClose,
+};
+
+export const HeaderActionClearsCloseFromATablet: StoryObj = {
+  globals: { viewport: { value: "wide" } },
+  render: () => <LongTitle action />,
+  play: actionClearsClose,
 };
