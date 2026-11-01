@@ -77,7 +77,7 @@ export async function migrate(
         const { unknown, skipped } = await journalMismatch(client);
         if (unknown > 0)
           throw new Error(
-            `This database applied ${plural(unknown, "migration")} this checkout does not hold, such as one numbered again since. Reset it (drop and create the database, then migrate).`,
+            `This database applied ${plural(unknown, "migration")} this checkout does not hold, such as one a renumbering or the 2026-10-31 baseline replaced. Reset it (drop and create the database, then migrate).`,
           );
         if (skipped > 0)
           throw new Error(

@@ -14,8 +14,9 @@ import { connectOwner, databaseUrl, templateUrl, testRun } from "./testing/conne
  * compared, object by object, with the file's migrated clone, so a schema change fails here until
  * its migration matches, and a migration fails until its source does. Each table's policies, grants
  * and triggers, the functions, the view and the indexes are all held this way. Roles belong to the
- * cluster, so both databases see the same ones; their proof is that the prelude makes them on a
- * fresh cluster, as CI's is.
+ * cluster, so both databases see the same ones, and the suites' setup makes them before migrating;
+ * the squash's proof compared the roles the prelude makes on fresh clusters. What the declarations
+ * themselves ask, read without the renderer, policies.test.ts and grants.test.ts hold.
  *
  * Before narrowing a policy: an UPDATE policy's USING also filters `FOR UPDATE`, `FOR NO KEY
  * UPDATE`, `FOR SHARE` and `FOR KEY SHARE` locks, so on a table the service locks as the caller a
