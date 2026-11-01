@@ -1,7 +1,7 @@
 import { expectChatDecision } from "./support/chat.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { pollOptions } from "./support/poll.ts";
-import { driveToApproval } from "./support/purchase.ts";
+import { cleanQuote, driveToApproval } from "./support/purchase.ts";
 
 /**
  * Approving from Teams (ADR 0014), the whole loop without a tenant: the dev profile's local fake
@@ -120,13 +120,15 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
     ).toBeVisible();
   });
 
-  const vendor = `Teams ${run}`;
+  // A quote the checks find nothing on, so the card offers Approve (clarity review, major 1).
+  const vendor = `Acme Teams ${run}`;
   const driven = await driveToApproval({
     requester: requester.ctx,
     reviewer: reviewer.ctx,
     marker: run,
     baseURL: origin,
     vendor,
+    quote: cleanQuote(vendor),
   });
 
   const sent =
