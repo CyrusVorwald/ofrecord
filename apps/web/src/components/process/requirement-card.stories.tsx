@@ -3,6 +3,7 @@ import type { StoryObj } from "@storybook/react-vite";
 import { StrictMode } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { attributeList } from "@/lib/tables";
+import { fitsItsChoice } from "@/testing/fits";
 import { failure, json } from "@/testing/fixtures";
 import {
   editorApi as api,
@@ -474,6 +475,22 @@ export const Outcomes: Story = {
     );
     await userEvent.click(canvas.getByRole("button", { name: "Use the default outcomes" }));
     await waitFor(() => expect(legal()?.outcomes).toBeUndefined());
+  },
+};
+
+/**
+ * What an outcome does is read whole, its longest choice included: the table lays itself out by its
+ * own width, so in the editor's narrow card its row stacks rather than cut the choice short
+ * (clarity critique, authoring: "Complet").
+ */
+export const OutcomeChoiceReadWhole: Story = {
+  beforeEach: checking,
+  play: async ({ canvas }) => {
+    await openOutcomes(canvas);
+    const table = within(canvas.getByRole("list", { name: "Outcomes" }));
+    const does = table.getByRole("combobox", { name: "What Approve does" }) as HTMLSelectElement;
+    await userEvent.selectOptions(does, "satisfies_with_condition");
+    await waitFor(() => expect(fitsItsChoice(does)).toBe(true));
   },
 };
 

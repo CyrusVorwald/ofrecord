@@ -64,7 +64,10 @@ export function SettingRow({
             {line}
           </span>
         </div>
-        {control && <div className="flex shrink-0 md:w-44 md:justify-end">{control}</div>}
+        {/* As wide as its widest choice, never cutting one short ("Only this organizatio"). */}
+        {control && (
+          <div className="flex shrink-0 md:w-auto md:min-w-44 md:justify-end">{control}</div>
+        )}
       </div>
       {children}
       <ConfirmDialog
