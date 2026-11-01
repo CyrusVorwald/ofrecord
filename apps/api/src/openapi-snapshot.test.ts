@@ -13,7 +13,7 @@ describe("OpenAPI snapshot", () => {
   // A status a handler answers that no permission names is documented by the contract's own
   // sentence (clarity review, minor 10): get-export refuses another's export with 403.
   it("documents the 403 a contract's handler answers beyond its permissions", () => {
-    const paths = contractsDocument().paths as Record<
+    const paths = (contractsDocument() as { paths: unknown }).paths as Record<
       string,
       Record<string, { responses: Record<string, { description?: string }> }>
     >;

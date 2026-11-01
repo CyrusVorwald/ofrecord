@@ -272,6 +272,11 @@ export interface Typed {
   refusal?: { code: string; message: string };
   /** Why the file was not added. */
   uploadRefusal?: string;
+  /**
+   * What a decision refused for a file missing asks ("Add the quote."), said at the page's file
+   * field where it has one, else under the decision's own "Not recorded" (clarity review, 11).
+   */
+  missingAsk?: string;
   /** What the post before this page did, as its redirect names it. */
   done?: "comment" | "file" | "cant" | "aside";
   /** A comment not posted: what was typed, and why. */
@@ -395,9 +400,10 @@ const uploadSection = (typed: Typed, ...parts: (Markup | string)[]) =>
  */
 function uploadForm(secret: string, view: LandingView, typed: Typed, owner: Owner) {
   const { upload } = view;
-  const problem = typed.uploadRefusal;
-  // Nothing more can be added now, but the reason the last file was not still shows.
-  if (!upload.allowed) return problem ? refusal("Not added", problem) : "";
+  const problem = fileProblem(typed);
+  // Nothing more can be added now, but the reason the last file was not still shows; what a
+  // decision asks for shows under its "Not recorded" (`actions`).
+  if (!upload.allowed) return typed.uploadRefusal ? refusal("Not added", typed.uploadRefusal) : "";
   const replaces = upload.accepts.map((t) =>
     t.replaces
       ? html`<p class="text-sm text-pretty text-muted-foreground">${t.replaces.sentence}</p>`
@@ -591,19 +597,32 @@ const decisionShell = (
   secret: string,
   evidence: { id: string }[],
   inner: Markup,
-  takesFile: boolean,
+  at: Anchors,
   typed: Typed,
 ) =>
-  html`<form method="post" action="${base(secret)}/decide#problems" id="decision"${takesFile ? html` enctype="multipart/form-data"` : ""} class="flex flex-col gap-3">
-${confirmsAlone(typed) ? "" : errorSummary(decisionProblems(typed))}
+  html`<form method="post" action="${base(secret)}/decide#problems" id="decision"${at.file ? html` enctype="multipart/form-data"` : ""} class="flex flex-col gap-3">
+${confirmsAlone(typed, at) ? "" : errorSummary(decisionProblems(typed, at))}
 <button type="submit" formmethod="dialog" formnovalidate hidden></button>
 ${evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
 ${inner}
 </form>`;
 
 /** Whether a held press's confirmation is all the form says, so it is where the action lands. */
-const confirmsAlone = (typed: Typed) =>
-  typed.confirm !== undefined && decisionProblems(typed).length === 0;
+const confirmsAlone = (typed: Typed, at: Anchors) =>
+  typed.confirm !== undefined && decisionProblems(typed, at).length === 0;
+
+/**
+ * The fields a refused decision's page has, which the summary links its problems to: the id of
+ * its file field, null where it takes none, and whether it shows the asks, so no link leads
+ * nowhere (clarity review, minor 11).
+ */
+interface Anchors {
+  file: string | null;
+  asks: boolean;
+}
+
+/** The problem at the page's file field: the file refused, else the file a decision asks for. */
+const fileProblem = (typed: Typed) => typed.uploadRefusal ?? typed.missingAsk;
 
 /** The decision's reason, `label`led, its help under the label and a missing one said between. */
 function reasonField(label: string, help: string, typed: Typed) {
@@ -626,24 +645,28 @@ function notRecorded(typed: Typed, saidAtField: (code: string) => boolean, more?
  * (`errorSummary`; owner, 24 October), each linked to its field. A refusal no field shows is said
  * once, in "Not recorded" above the form, and not again here (interaction standard FB-5).
  */
-function decisionProblems(typed: Typed): PageProblem[] {
+function decisionProblems(typed: Typed, at: Anchors): PageProblem[] {
+  const file = fileProblem(typed);
   const code = typed.refusal?.code ?? "";
-  const at = code === "rationale-required" ? "reason" : atCondition(code) ? "condition" : null;
+  const field = code === "rationale-required" ? "reason" : atCondition(code) ? "condition" : null;
   const checks = Object.entries(typed.checks?.problems ?? {}).map(([id, text]) => ({
     field: `check-reason-${id}`,
     text,
   }));
   return [
-    ...(typed.refusal && at ? [{ field: at, text: typed.refusal.message }] : []),
+    ...(typed.refusal && field ? [{ field, text: typed.refusal.message }] : []),
     ...checks,
-    ...(typed.asks?.problem ? [{ field: "asks-first", text: typed.asks.problem }] : []),
-    ...(typed.uploadRefusal ? [{ field: "upload-file", text: typed.uploadRefusal }] : []),
+    ...(typed.asks?.problem && at.asks ? [{ field: "asks-first", text: typed.asks.problem }] : []),
+    ...(file && at.file ? [{ field: at.file, text: file }] : []),
   ];
 }
 
 /** Every problem on the page, which its title says first ("Error: "). */
-const pageProblems = (typed: Typed): PageProblem[] => [
-  ...decisionProblems(typed),
+const pageProblems = (typed: Typed, at: Anchors): PageProblem[] => [
+  ...decisionProblems(typed, at),
+  // Said under "Not recorded" or "Not added" where the page has no field for them.
+  ...(!at.file && fileProblem(typed) ? [{ text: fileProblem(typed) as string }] : []),
+  ...(!at.asks && typed.asks?.problem ? [{ text: typed.asks.problem }] : []),
   ...(typed.refusal ? [{ text: typed.refusal.message }] : []),
   ...(typed.comment?.problem ? [{ field: "comment-body", text: typed.comment.problem }] : []),
   ...(typed.cant?.problem ? [{ field: "cant-reason", text: typed.cant.problem }] : []),
@@ -666,9 +689,9 @@ function decisionForm(secret: string, view: LandingView, typed: Typed) {
   return decisionShell(
     secret,
     view.evidence,
-    html`${confirmConcerns(view, typed, confirmsAlone(typed) ? "problems" : "confirm")}${checksList(view, typed)}
+    html`${confirmConcerns(view, typed, confirmsAlone(typed, landingAnchors(view)) ? "problems" : "confirm")}${checksList(view, typed)}
 ${asksFieldset(view, typed)}${reason}`,
-    view.upload.allowed,
+    landingAnchors(view),
     typed,
   );
 }
@@ -753,7 +776,12 @@ function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: s
   const refused = notRecorded(
     typed,
     (code) => code === "rationale-required" || atCondition(code),
-    view.asks ? undefined : typed.asks?.problem,
+    [
+      view.asks ? undefined : typed.asks?.problem,
+      landingAnchors(view).file ? undefined : typed.missingAsk,
+    ]
+      .filter(Boolean)
+      .join(" "),
   );
   // A task an operation completes is done on the case page, through sign-in (wave 7).
   if (view.task)
@@ -933,7 +961,7 @@ export function landingPage(
   return page(
     c,
     status,
-    titleOf(view.case.title, pageProblems(typed)),
+    titleOf(view.case.title, pageProblems(typed, landingAnchors(view))),
     html`${header(view.organization.name, view.recipient.name)}
 ${caseHeading(view.case)}
 ${view.case.ended ? alert("default", view.case.ended) : ""}
@@ -1033,7 +1061,7 @@ function neededList(secret: string, view: ParticipantView) {
  */
 function askedRows(secret: string, view: ParticipantView, typed: Typed) {
   const { upload } = view;
-  const problem = typed.uploadRefusal;
+  const problem = fileProblem(typed);
   const files = (slug: string | null) => view.evidence.filter((e) => e.typeSlug === slug);
   const needed = view.needed.filter((t) => upload.accepts.some((a) => a.slug === t.slug));
   // A type taken but not asked for, as a condition's are, keeps "What is it?" on a row of its own.
@@ -1076,21 +1104,34 @@ ${needed.length ? html`<p class="text-sm text-muted-foreground">Each file up to 
  * of the note shows at it, any other above the form.
  */
 function participantDecision(secret: string, view: ParticipantView, typed: Typed) {
-  const takesFiles = view.upload.allowed && view.upload.accepts.length > 0;
+  const takesFiles = participantAnchors(view).file !== null;
   if (!view.outcomes.length) return "";
   const line = view.blocked?.sentence ?? view.ready;
-  return html`${notRecorded(typed, (code) => code === "rationale-required")}${decisionShell(
+  const unsaid = takesFiles ? undefined : typed.missingAsk;
+  return html`${notRecorded(typed, (code) => code === "rationale-required", unsaid)}${decisionShell(
     secret,
     view.evidence,
     html`${takesFiles ? askedRows(secret, view, typed) : ""}
-${line ? html`<p id="decide-line" class="text-pretty">${view.blocked?.here ? html`<a href="#upload" class="${textLink}">${line}</a>` : line}</p>` : ""}
+${line ? html`<p id="decide-line" class="text-pretty">${view.blocked?.here && takesFiles ? html`<a href="#upload" class="${textLink}">${line}</a>` : line}</p>` : ""}
 ${reasonField("Note", view.noteHelp, typed)}
 <div class="mt-3 flex flex-col gap-3">${view.outcomes.filter((o) => o.effect === "satisfies").map((o) => outcomeButton(o, view.blocked))}
 ${view.outcomes.filter((o) => o.effect !== "satisfies").map((o) => outcomeButton(o, view.blocked))}</div>`,
-    view.upload.allowed && view.upload.accepts.length > 0,
+    participantAnchors(view),
     typed,
   )}`;
 }
+
+/** The landing page's fields: its upload form's file, while it may add one, and its asks. */
+const landingAnchors = (view: LandingView): Anchors => ({
+  file: view.upload.allowed ? "upload-file" : null,
+  asks: !!view.asks,
+});
+
+/** A participant's page's fields: the rows of what is asked for, while it may add one; no asks. */
+const participantAnchors = (view: ParticipantView): Anchors => ({
+  file: view.upload.allowed && view.upload.accepts.length > 0 ? "upload" : null,
+  asks: false,
+});
 
 /**
  * An External Participant's page (2; docs/api-surface.md, Emailed pages; `ParticipantView`): who
@@ -1110,7 +1151,7 @@ export function participantPage(
   return page(
     c,
     status,
-    titleOf(r.name, pageProblems(typed)),
+    titleOf(r.name, pageProblems(typed, participantAnchors(view))),
     html`${header(view.organization.name, view.recipient.name, true)}
 ${headed(view.ask, view.caseLine)}
 ${view.condition ? html`<blockquote class="border-l-2 pl-4 text-pretty wrap-anywhere">${view.condition}</blockquote>` : ""}

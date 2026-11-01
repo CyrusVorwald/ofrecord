@@ -399,6 +399,16 @@ app.get("/landing/refused", (c) =>
     rationale: 'Over <b>"budget"</b> & late.',
   }),
 );
+// A decision refused for a file missing on a page that takes none: said as not recorded (minor 11).
+app.get("/landing/missing-no-upload", (c) =>
+  landingPage(
+    c,
+    422,
+    "s",
+    { ...view, upload: { ...view.upload, allowed: false } },
+    { missingAsk: "Add the quote." },
+  ),
+);
 app.get("/landing/done", (c) => landingPage(c, 200, "s", view, { done: "file" }));
 // "Can't do this?": with the way to reassign, sent, and refused with the reason kept.
 const reassigning = {
@@ -735,6 +745,15 @@ app.get("/participant/refused", (c) =>
     uploadRefusal: "Choose a file to add.",
   }),
 );
+app.get("/participant/missing-no-upload", (c) =>
+  participantPage(
+    c,
+    422,
+    "s",
+    { ...participant, upload: { ...participant.upload, accepts: [], allowed: false } },
+    { missingAsk: "Add the financial report." },
+  ),
+);
 app.get("/participant/acknowledge", (c) =>
   participantPage(c, 200, "s", {
     ...participant,
@@ -885,6 +904,13 @@ describe.each(paths)("the page at %s", (path) => {
     expect(undefinedClasses(page)).toEqual([]);
     expect(page).not.toMatch(/\sstyle=/);
     expect(page).not.toContain("<script");
+  });
+
+  it("links only to the anchors it has (clarity review, minor 11)", async () => {
+    const page = await text(path);
+    const ids = new Set([...page.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+    const targets = [...page.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+    expect(targets.filter((t) => !ids.has(t))).toEqual([]);
   });
 
   it("is allowed its one style element by that element's hash", async () => {
@@ -1695,6 +1721,18 @@ describe("an External Participant's page", () => {
       "file[performance-report]",
     );
     expect(shown.getByText("performance.pdf").closest("del")).not.toBeNull();
+  });
+
+  it("says a file a decision asks for under Not recorded where the page takes no file (minor 11)", async () => {
+    for (const [path, ask] of [
+      ["/landing/missing-no-upload", "Add the quote."],
+      ["/participant/missing-no-upload", "Add the financial report."],
+    ] as const) {
+      const page = await text(path);
+      expect(page, path).not.toContain("Not added");
+      inOrder(page, ["Not recorded", ask]);
+      expect(page, path).not.toContain(`href="#upload-file"`);
+    }
   });
 
   it("says why a file was not added at the file, and why nothing was recorded above the form", async () => {
