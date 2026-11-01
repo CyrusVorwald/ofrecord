@@ -1,7 +1,15 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { requirement, storyCase } from "../testing/stories";
-import { type BulkRow, commonOutcomes, decidedSentence, judge, needsReason } from "./bulk-decide";
+import {
+  type BulkRow,
+  commonOutcomes,
+  concernsOf,
+  decidedSentence,
+  judge,
+  needsReason,
+  readiness,
+} from "./bulk-decide";
 
 const row = (fields: Partial<BulkRow> = {}): BulkRow => ({
   id: "row-12",
@@ -122,5 +130,50 @@ describe("what the panel says once every decision has answered", () => {
     // The Outcome's name as its author gave it, never put in the past: no "Denyed".
     expect(decidedSentence("Deny", [done])).toBe("Chose Deny on 1.");
     expect(decidedSentence("Return", [refused, refused])).toBe("2 need a look.");
+  });
+});
+
+describe("which rows have concerns", () => {
+  const check = (id: string, result: "concern" | "clear" | null) => ({
+    check_run_id: `run-${id}-${result}`,
+    check_id: id,
+    check_name: id,
+    result,
+    requester_sentence: null,
+    reviewer_sentences: [],
+    track_record: null,
+    taken: null,
+  });
+  const withChecks = (fields: Partial<CaseDetail>): CaseDetail => ({ ...caseWith(), ...fields });
+
+  it("counts each Check that found a concern once, over current files and the requirement", () => {
+    const file = caseWith().evidence[0];
+    if (!file) throw new Error("The story case has a file.");
+    const detail = withChecks({
+      evidence: [
+        { ...file, checks: [check("vendor", "concern"), check("signed", "clear")] },
+        // A superseded file's concern is not the case's any more.
+        {
+          ...file,
+          id: "old",
+          superseded_by_evidence_id: file.id,
+          checks: [check("old", "concern")],
+        },
+      ],
+      requirement_checks: {
+        budget: [check("vendor", "concern"), check("amount", "concern"), check("hidden", null)],
+        other: [check("elsewhere", "concern")],
+      },
+    });
+    expect(concernsOf(detail, "budget")).toBe(2);
+    expect(judge(row(), detail, nameOf)).toMatchObject({ ok: true, concerns: 2 });
+  });
+
+  it("keeps rows with concerns apart from the ready ones", () => {
+    const rows = [{ concerns: 0 }, { concerns: 3 }, { concerns: 0 }];
+    expect(readiness(rows)).toEqual({
+      ready: [{ concerns: 0 }, { concerns: 0 }],
+      flagged: [{ concerns: 3 }],
+    });
   });
 });
