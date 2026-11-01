@@ -4,6 +4,7 @@ import { bindSession } from "./bind.ts";
 import { type TableName, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { grantShape, tableConfig } from "./policies.ts";
+import { renderSecurity } from "./render.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { expectedVisible, type OracleSession } from "./testing/oracle.ts";
@@ -1788,6 +1789,41 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
           "SELECT permitted_project_ids('project.cases.read_all') <@ visible_project_ids() AS inside",
         );
         expect(row?.inside, JSON.stringify(s)).toBe(true);
+      }
+    });
+
+    it("finds, for every fixture session, every Project it is permitted anything in among its visible ones (review N4)", async () => {
+      // Every permission a policy or function asks of permitted_project_ids, and every one the
+      // fixture grants by a Role or to an Actor.
+      const asked = [...renderSecurity().matchAll(/permitted_project_ids\('([a-z_.]+)'\)/g)].map(
+        (m) => m[1] as string,
+      );
+      const granted = fx.rows.flatMap((r) =>
+        r.table === "roles"
+          ? ((r.values.permissions as string[] | undefined) ?? [])
+          : r.table === "actor_grants"
+            ? [r.values.permission as string]
+            : [],
+      );
+      const permissions = [...new Set([...asked, ...granted])].sort();
+      expect(permissions).toContain("project.assignments.manage");
+      const sessions = [
+        fx.A.admin,
+        fx.A.system,
+        fx.B.admin,
+        fx.B.system,
+        fx.B.limited.session,
+        { actorId: fx.A.checkActorId, organizationId: fx.A.id },
+        { actorId: fx.A.participantActorId, organizationId: fx.A.id },
+        { actorId: fx.B.participantActorId, organizationId: fx.B.id },
+      ];
+      for (const s of sessions) {
+        const outside = await as(s).rows<{ permission: string }>(
+          `SELECT permission FROM unnest($1::text[]) AS permission
+            WHERE NOT (permitted_project_ids(permission) <@ visible_project_ids())`,
+          [permissions],
+        );
+        expect(outside, JSON.stringify(s)).toEqual([]);
       }
     });
 
