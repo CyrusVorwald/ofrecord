@@ -1,3 +1,0 @@
--- A reference may name a Record (a Party) or a Case: what an unlinked mention links (ADR 0016, section 2).
-ALTER TABLE "text_references" DROP CONSTRAINT "text_references_target_kind_check";--> statement-breakpoint
-ALTER TABLE "text_references" ADD CONSTRAINT "text_references_target_kind_check" CHECK ("text_references"."target_kind" in ('policy_version', 'document_version', 'decision', 'case_requirement', 'transcript_segment', 'page_block', 'record', 'case'));

@@ -91,7 +91,7 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
       }
       await admin.query(`GRANT ofrecord_app, ofrecord_sql TO ${OWNER_ROLE}`);
       // The owner gives the records functions to the records role, so it may become it, but never
-      // holds its policies itself (migration 0114).
+      // holds its policies itself (`sql/roles.sql`).
       await admin.query(`GRANT ofrecord_records TO ${OWNER_ROLE} WITH INHERIT FALSE, SET TRUE`);
     } finally {
       await admin.query("SELECT pg_advisory_unlock(hashtext('ofrecord_test_roles'))");

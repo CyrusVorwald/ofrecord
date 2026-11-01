@@ -1,2 +1,0 @@
-ALTER TABLE "oauth_clients" DROP CONSTRAINT "oauth_clients_organization_id_slug_unique";--> statement-breakpoint
-CREATE UNIQUE INDEX "oauth_clients_live_slug_unique" ON "oauth_clients" USING btree ("organization_id","slug") WHERE "oauth_clients"."revoked_at" is null;

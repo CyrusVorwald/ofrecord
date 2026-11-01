@@ -40,7 +40,7 @@ type Queryable = Pick<PoolClient, "query">;
 
 /**
  * The oldest PostgreSQL the schema runs on and CI proves: the records role is granted `WITH INHERIT
- * FALSE, SET TRUE` (migration 0114), which is PostgreSQL 16's syntax.
+ * FALSE, SET TRUE` (`sql/roles.sql`), which is PostgreSQL 16's syntax.
  */
 const MIN_SERVER_VERSION = 160000;
 /**

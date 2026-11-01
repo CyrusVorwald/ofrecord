@@ -4,7 +4,7 @@ import type { PolicyClass } from "./policies.ts";
  * What `ofrecord_app` may do to each table (docs/data-model.md, "Grants for the application role")
  * and which row-level policy class each table carries; policies.ts states each class's SQL and
  * renders both into the statements a custom migration pastes
- * (`pnpm --filter @ofrecord/db render <table>...`). policies.test.ts asserts the database equals
+ * (`pnpm --filter @ofrecord/db render <table>...`). catalog.test.ts asserts the database equals
  * that rendering for every table.
  */
 
@@ -190,7 +190,7 @@ export const tableGrants = {
       "due_at",
       "paused_at",
       "closed_by_history_id",
-      // Its name and whether no one can act on it, as the evaluation reads them (wave 7, 0126).
+      // Its name and whether no one can act on it, as the evaluation reads them (wave 7).
       "name",
       "unattended_since",
       "unattended_cause",
