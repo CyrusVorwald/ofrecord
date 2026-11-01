@@ -86,12 +86,12 @@ describe("archived projects", () => {
  * another operation can draw it. Each entry must still be raised in that module and listed by
  * `send-draft`, so a stale one fails.
  */
-const listedElsewhere: Record<string, { code: RefusalCode; by: string; why: string }[]> = {
+const listedElsewhere: Record<string, { code: RefusalCode; by: "send-draft"; why: string }[]> = {
   "pages/operations.ts": [
     {
       code: "page-merge-conflict",
       by: "send-draft",
-      why: "A save on a stale base merges only as a sent Draft's act (ctx.draft); called directly it answers 409 conflict, so send-draft lists it (ADR 0016, section 4).",
+      why: "A save on a stale base merges only as a sent Draft's act (ctx.draft); called directly it answers 409 conflict, so send-draft lists it (ADR 0013, sections 4 and 6: a sent Draft's act runs as the person's; ADR 0016, section 4: the merge).",
     },
   ],
 };
