@@ -46,7 +46,7 @@ import {
   textKey,
 } from "../pagination.ts";
 import { caseIn } from "../projects.ts";
-import { assignmentOpenAt, endedAt, overdueAt } from "../query/case-fields.ts";
+import { assignmentOpenAt, endedAt, overdueAt, stagesAt } from "../query/case-fields.ts";
 import type { QueryTime } from "../query/compile.ts";
 import { coverageOf, queryWhere } from "../query/index.ts";
 import { displayNameOf, mayBeNamed } from "../records/display-name.ts";
@@ -213,19 +213,18 @@ interface ListedCase {
   following: boolean;
 }
 
-// A Stage is active when its entry Milestone is reached (or it has none), its completion Milestone
-// is not, and the Case has not ended; the last history row at the list's instant says which.
+// The active Stages are the engine's (`stagesAt`): the row's now, the last history entry's at an
+// earlier instant, named by the version in force then.
 const lastEntryJoin = (env: ListEnv) => sql`LEFT JOIN LATERAL (
-           SELECT h.milestones_after, h.process_version_id FROM case_history h
+           SELECT h.stages_after, h.process_version_id FROM case_history h
             WHERE h.case_id = c.id${env.asOf ? sql` AND h.occurred_at <= ${env.at}::timestamptz` : sql``}
             ORDER BY h.sequence DESC LIMIT 1
          ) last ON true`;
 const activeStages = (env: ListEnv) => sql`LEFT JOIN LATERAL (
            SELECT jsonb_agg(jsonb_build_object('id', st.stage->>'id', 'name', st.stage->>'name') ORDER BY st.ordinality) AS active_stages
              FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) WITH ORDINALITY AS st(stage, ordinality)
-            WHERE pv.id = ${env.asOf ? sql`COALESCE(last.process_version_id, c.process_version_id)` : sql`c.process_version_id`} AND NOT ${endedAt(env)}
-              AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(COALESCE(last.milestones_after, '{}')))
-              AND NOT ((st.stage->>'completesAt') = ANY(COALESCE(last.milestones_after, '{}')))
+            WHERE pv.id = ${env.asOf ? sql`COALESCE(last.process_version_id, c.process_version_id)` : sql`c.process_version_id`}
+              AND (st.stage->>'id') = ANY(${stagesAt(env, sql`last.stages_after`)})
          ) s ON true`;
 
 /** The instant a case list reads: now, or `as_of`. */

@@ -197,7 +197,8 @@ export const tableGrants = {
     // `version` is written only by the case_history numbering trigger, which runs as the owner;
     // `title` is the Record's display name, kept by `insertCase` and `afterRecordChange`.
     // `calendar` is moved to the Organization's only by recomputing open deadlines (wave 4).
-    update: ["process_version_id", "final_state", "ended_at", "title", "calendar"],
+    // `stage_ids` is the evaluation's active Stages, kept with each entry and by a repair.
+    update: ["process_version_id", "final_state", "ended_at", "title", "calendar", "stage_ids"],
     delete: false,
   },
   case_participants: { policy: "home", update: [], delete: false },

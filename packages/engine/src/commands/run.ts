@@ -15,7 +15,7 @@ import { difference } from "../difference.ts";
 import { commandAuthority } from "../evaluate/actions.ts";
 import { render } from "../evaluate/index.ts";
 import { analyze, type CaseAnalysis, type RequirementAnalysis } from "../evaluate/requirements.ts";
-import { reachedMilestones } from "../milestones.ts";
+import { activeStages, reachedMilestones } from "../milestones.ts";
 import {
   type Assignment,
   assignments,
@@ -83,6 +83,8 @@ export interface HistoryEntry {
   requirementStatusesAfter: Record<string, RequirementStatus>;
   milestonesBefore: string[];
   milestonesAfter: string[];
+  /** The Stages active after the command (`activeStages`), which `case_history.stages_after` records. */
+  stagesAfter: string[];
   evidenceIds: string[];
   policyVersionIds: string[];
   /** What the state needs on reload: the changes this command recorded and the rest of `HistoryDetail`. */
@@ -317,6 +319,7 @@ const transition = (before: Evaluation, after: Evaluation) => ({
   requirementStatusesAfter: statuses(after),
   milestonesBefore: reachedMilestones(before),
   milestonesAfter: reachedMilestones(after),
+  stagesAfter: activeStages(after),
 });
 
 /** What the history row's detail records of an applied command. */

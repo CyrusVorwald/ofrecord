@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
+  activeStages,
   type ClosedReason,
   closedReason,
   type Assignment as DesiredAssignment,
@@ -23,7 +24,7 @@ import { activeGrants, asSystem } from "../permissions.ts";
 import { caseUpdated, retitleCases } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
-import { rows, type Tx } from "../session/index.ts";
+import { exactlyOne, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { repairInstant } from "./instant.ts";
@@ -63,6 +64,8 @@ export interface ProjectionReport {
   assignments: Reconciled;
   case: {
     final_state: { stored: string | null; expected: string | null; endedAt: Date | null } | null;
+    /** The active Stages stored on the row against the evaluation's, when they differ. */
+    stage_ids: { stored: string[]; expected: string[] } | null;
   };
 }
 
@@ -341,6 +344,12 @@ async function reportFor(
     historyId: null,
   };
   const expectedFinal = evaluation.ended?.state ?? null;
+  const expectedStages = activeStages(evaluation);
+  const { stage_ids: storedStages } = await exactlyOne<{ stage_ids: string[] }>(
+    tx,
+    sql`SELECT stage_ids FROM cases WHERE id = ${loaded.row.id}`,
+    "case",
+  );
   const report: ProjectionReport = {
     requirements,
     assignments: await planAssignments(tx, reconcile, now),
@@ -357,6 +366,10 @@ async function reportFor(
                   : now
                 : null,
             },
+      stage_ids:
+        storedStages.join("\n") === expectedStages.join("\n")
+          ? null
+          : { stored: storedStages, expected: expectedStages },
     },
   };
   return { report, reconcile, evaluation };
@@ -406,6 +419,12 @@ export async function repairProjections(
   if (report.case.final_state) {
     await tx.execute(
       sql`UPDATE cases SET final_state = ${report.case.final_state.expected}, ended_at = ${report.case.final_state.endedAt} WHERE id = ${loaded.row.id}`,
+    );
+  }
+  // The Stages active now: a move to a version without an entry may enter or leave one.
+  if (report.case.stage_ids) {
+    await tx.execute(
+      sql`UPDATE cases SET stage_ids = ${textArray(report.case.stage_ids.expected)} WHERE id = ${loaded.row.id}`,
     );
   }
   const opened = report.assignments.opened;

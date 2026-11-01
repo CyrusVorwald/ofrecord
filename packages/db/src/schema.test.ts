@@ -542,6 +542,7 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
         channel: "system",
         requirement_statuses_before: {},
         requirement_statuses_after: {},
+        stages_after: [],
         created_by_actor_id: fx.A.adminActorId,
         occurred_at: new Date(),
         ...extra,
@@ -687,6 +688,7 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
         idempotency_key: "same-key",
         requirement_statuses_before: {},
         requirement_statuses_after: {},
+        stages_after: [],
         created_by_actor_id: fx.B.adminActorId,
         occurred_at: new Date(),
       });

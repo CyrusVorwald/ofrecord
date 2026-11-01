@@ -32,6 +32,7 @@ function history(...parts: Partial<ScanEntry>[]): ScanEntry[] {
     check_overrides: [],
     milestones_before: [],
     milestones_after: [],
+    stages_after: [],
     requirement_statuses_before: {},
     requirement_statuses_after: {},
     detail: { changes: [] },

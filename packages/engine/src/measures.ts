@@ -36,6 +36,8 @@ export interface ScanEntry {
   check_overrides: StoredCheckOverride[];
   milestones_before: string[];
   milestones_after: string[];
+  /** The Stages active after the entry, as the engine decided them (`case_history.stages_after`). */
+  stages_after: string[];
   requirement_statuses_before: Record<string, RequirementStatus>;
   requirement_statuses_after: Record<string, RequirementStatus>;
   detail: HistoryDetail;
@@ -170,27 +172,9 @@ export function satisfySpans(entries: ScanEntry[], id: string) {
   return { closed, open };
 }
 
-/** Whether a Case ended in `e`, or, reopened in it, no longer has (docs/case-model.md, Case lifecycle). */
-const endsIn = (e: ScanEntry, ended: boolean) =>
-  e.detail.changes.reduce(
-    (now, c) => (c.kind === "ended" ? true : c.kind === "case_reopened" ? false : now),
-    ended,
-  );
-
-/**
- * Whether any stage of `ids` is active after `e`: the version in force there defines it, and it is
- * active from its entry Milestone (from the start when it names none) until its completing one, so
- * a Return that loses a Milestone puts the Case back in the stage (glossary, Stage).
- */
-function inStages(e: ScanEntry, versions: Map<string, ScanVersion>, ids: readonly string[]) {
-  const reached = new Set(e.milestones_after);
-  return (versions.get(e.process_version_id)?.definition.stages ?? []).some(
-    (st) =>
-      ids.includes(st.id) &&
-      (st.entersWhen === undefined || reached.has(st.entersWhen)) &&
-      !reached.has(st.completesAt),
-  );
-}
+/** Whether any stage of `ids` is active after `e`, as the engine stored it with the entry. */
+const inStages = (e: ScanEntry, ids: readonly string[]) =>
+  e.stages_after.some((id) => ids.includes(id));
 
 /**
  * How long one Case spent in any of the stages `ids` up to `at`, from its history (wave 7, CMP-9; as
@@ -201,7 +185,6 @@ function inStages(e: ScanEntry, versions: Map<string, ScanVersion>, ids: readonl
  */
 export function stageTime(
   entries: ScanEntry[],
-  versions: Map<string, ScanVersion>,
   ids: readonly string[],
   at: Date,
 ): { ms: number; left: number | null } | null {
@@ -209,10 +192,8 @@ export function stageTime(
   let start: number | null = null;
   let left: number | null = null;
   let entered = false;
-  let ended = false;
   for (const e of entries) {
-    ended = endsIn(e, ended);
-    const active = !ended && inStages(e, versions, ids);
+    const active = inStages(e, ids);
     const t = time(e.occurred_at);
     if (active && start === null) {
       start = t;

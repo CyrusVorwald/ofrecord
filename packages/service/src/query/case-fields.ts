@@ -39,6 +39,13 @@ export const endedAt = (env: QueryTime) =>
 
 const milestonesAt = (env: QueryTime) =>
   sql`COALESCE(${lastAt(env, sql`h.milestones_after`)}, '{}')`;
+/**
+ * The ids of Case `c`'s active Stages at the query's instant, as the engine decided them: now the
+ * row's `stage_ids`; as of an earlier instant, the last entry's `stages_after`, read from `stored`
+ * when the query joins that entry already.
+ */
+export const stagesAt = (env: QueryTime, stored = lastAt(env, sql`h.stages_after`)) =>
+  env.asOf ? sql`COALESCE(${stored}, '{}')` : sql`c.stage_ids`;
 const versionAt = (env: QueryTime) =>
   env.asOf
     ? sql`COALESCE(${lastAt(env, sql`h.process_version_id`)}, c.process_version_id)`
@@ -176,11 +183,8 @@ const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
   },
   stage: {
     valueSet: (env) => ({
-      from: sql`FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) AS st(stage)
-                 WHERE pv.id = ${versionAt(env)} AND NOT ${endedAt(env)}
-                   AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(${milestonesAt(env)}))
-                   AND NOT COALESCE((st.stage->>'completesAt') = ANY(${milestonesAt(env)}), false)`,
-      value: sql`(st.stage->>'id')`,
+      from: sql`FROM unnest(${stagesAt(env)}) AS st(id) WHERE true`,
+      value: sql`st.id`,
     }),
   },
   open_requirement: {

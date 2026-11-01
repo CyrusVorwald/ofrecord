@@ -444,7 +444,6 @@ async function measured(
   const empty = {
     runs: new Map(),
     kindOf: () => undefined,
-    versions: new Map(),
     stages: input.stages ?? [],
     window,
     at,
@@ -456,7 +455,6 @@ async function measured(
     ...empty,
     runs: new Map(runs.map((r) => [r.entries[0]?.case_id as string, r])),
     kindOf: kindsOf(scan.versions),
-    versions: scan.versions,
   };
 }
 

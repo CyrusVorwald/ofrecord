@@ -519,6 +519,8 @@ describe("decide", () => {
     expect(r.ended).toEqual({ state: "approved" });
     expect(r.entry.detail.changes.map((c) => c.kind)).toEqual(["ended"]);
     expect(r.entry.milestonesAfter).toEqual(["reviewed", "approved"]);
+    // The entry records the Stages active after it: none, once the Case has ended.
+    expect(r.entry.stagesAfter).toEqual([]);
     expect(r.assignments).toEqual([]);
   });
 
@@ -2558,6 +2560,7 @@ describe("start-case", () => {
       command: "start_case",
       authority: "project.write",
       milestonesAfter: [],
+      stagesAfter: ["review"],
     });
     expect(s.entry.detail.opened).toHaveLength(4);
     // The deadlines it set, which process health reads, and the wake-up calls they need.

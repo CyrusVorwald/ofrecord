@@ -1120,4 +1120,65 @@ describe.skipIf(!hasDatabase())("cases", () => {
     expect(status(migrated.evaluation, "requirement-2")).toBe("withdrawn");
     expect(status(migrated.evaluation, "requirement-3")).toBe("open");
   });
+
+  it("lists a case in the stages the engine says are active, after a move to a version that writes no entry", async () => {
+    const { objectId } = await h.installPurchaseRequest();
+    const process = await h.run<{ id: string }>("create-process", "admin", {
+      project_id: projectId,
+      object_id: objectId,
+      name: "Staged purchase",
+      slug: "staged-purchase",
+    });
+    const save = (definition: Record<string, unknown>) =>
+      h.run<{ id: string }>("save-process-version", "admin", {
+        project_id: projectId,
+        process_id: process.id,
+        definition,
+      });
+    await save(purchaseRequest);
+    const started = await h.startPurchase({ amount: "1000", processId: process.id });
+    // A version that adds a Milestone needing nothing and a Stage it opens adds, removes, and
+    // tightens no Requirement, so the move records no entry (DECISIONS.md).
+    const v2 = await save({
+      ...purchaseRequest,
+      milestones: [...purchaseRequest.milestones, { id: "logged", name: "Logged", requires: [] }],
+      stages: [
+        ...(purchaseRequest.stages ?? []),
+        {
+          id: "triage",
+          name: "Triage",
+          requirements: [],
+          entersWhen: "logged",
+          completesAt: "approved",
+        },
+      ],
+    });
+    const moved = await h.run<CommandResult>("migrate-case", "admin", {
+      project_id: projectId,
+      case_id: started.case.id,
+      process_version_id: v2.id,
+    });
+    expect(moved.history_id).toBeNull();
+    const active = moved.evaluation.stages.filter((s) => s.status === "active").map((s) => s.id);
+    expect(active).toEqual(["review", "triage"]);
+    type Listed = { items: { id: string; summary: { active_stages: { id: string }[] } }[] };
+    const listed = await h.run<Listed>("list-cases", "admin", {
+      project_id: projectId,
+      process_id: process.id,
+      limit: 200,
+    });
+    const row = listed.items.find((i) => i.id === started.case.id);
+    expect(row?.summary.active_stages.map((s) => s.id)).toEqual(active);
+    const filtered = await h.run<Listed>("list-cases", "admin", {
+      project_id: projectId,
+      process_id: process.id,
+      limit: 200,
+      filter: { field: "stage", op: "any_of", value: ["triage"] },
+    });
+    expect(filtered.items.map((i) => i.id)).toEqual([started.case.id]);
+    const clean = await h.sql("admin", (tx) =>
+      projectionReport(tx, { caseId: started.case.id, now: h.clock.now() }),
+    );
+    expect(isClean(clean)).toBe(true);
+  });
 });
