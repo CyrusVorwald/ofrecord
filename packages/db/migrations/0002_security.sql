@@ -2574,7 +2574,7 @@ GRANT UPDATE (url, description, events, status, disabled_reason, disabled_at, cu
 CREATE TRIGGER webhooks_set_updated_at BEFORE UPDATE ON "webhooks" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "case_callbacks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "case_callbacks" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY "case_callbacks_select" ON "case_callbacks" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))));--> statement-breakpoint
+CREATE POLICY "case_callbacks_select" ON "case_callbacks" FOR SELECT USING (project_id = ANY((SELECT permitted_project_ids('project.cases.read_all'))::uuid[]) OR ((case_id = ANY((SELECT own_case_ids())::uuid[])) AND (project_id = ANY((SELECT visible_project_ids())::uuid[]))) OR ((SELECT app_is_worker()) AND ended_at IS NULL AND expires_at < now()));--> statement-breakpoint
 CREATE POLICY "case_callbacks_insert" ON "case_callbacks" FOR INSERT WITH CHECK (project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
 CREATE POLICY "case_callbacks_update" ON "case_callbacks" FOR UPDATE USING (project_id = ANY((SELECT visible_project_ids())::uuid[])) WITH CHECK (project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
 REVOKE UPDATE ON "case_callbacks" FROM ofrecord_app;--> statement-breakpoint

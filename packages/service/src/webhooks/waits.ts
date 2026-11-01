@@ -39,9 +39,11 @@ export async function forgetIfDone(tx: Tx, callbackId: string): Promise<void> {
 }
 
 /**
- * Ends every wait past its expiry, as the System of each Organization, which alone may change a
- * callback: run by the worker's maintenance, so a quiet Case's expired wait ends and forgets its
- * address without waiting for an event (service D-1). Answers how many it ended.
+ * Ends every wait past its expiry, as the System of each Organization that has one, which alone
+ * may change a callback: run by the worker's maintenance, so a quiet Case's expired wait ends and
+ * forgets its address without waiting for an event (service D-1). The worker reads which
+ * Organizations have a wait expired by the database's clock, so an Organization with none opens
+ * no transaction (svc-infra review O-1). Answers how many it ended.
  */
 export async function endExpiredWaits(
   db: Db,
@@ -53,7 +55,10 @@ export async function endExpiredWaits(
   const organizations = await withSession(db, { worker: true }, (tx) =>
     rows<{ id: string; system_actor_id: string }>(
       tx,
-      sql`SELECT id, system_actor_id FROM organizations ORDER BY id`,
+      sql`SELECT o.id, o.system_actor_id FROM organizations o
+           WHERE o.id IN (SELECT c.organization_id FROM case_callbacks c
+                           WHERE c.ended_at IS NULL AND c.expires_at <= ${now})
+           ORDER BY o.id`,
     ),
   );
   let ended = 0;

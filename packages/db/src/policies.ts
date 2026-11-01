@@ -425,6 +425,16 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
    * The worker reads every Organization; a request with no Actor and no Organization bound reads
    * those where the identity it names is an active Member, for the MCP consent page's chooser.
    */
+  /**
+   * A Case's callback, read by its Case's readers; and by the worker once it is past its expiry
+   * and not ended, so maintenance opens a System transaction only in an Organization with an
+   * expired wait to end (svc-infra review O-1).
+   */
+  case_callbacks: {
+    select: read(
+      `${classPolicies.case.select.using} OR (${WORKER} AND ended_at IS NULL AND expires_at < now())`,
+    ),
+  },
   organizations: {
     select: read(`${classPolicies.self.select.using} OR ${WORKER} OR (${IDENTITY_ORGANIZATIONS})`),
     /** Renamed in the home Organization by whoever manages it (wave 7, SA-8). */
