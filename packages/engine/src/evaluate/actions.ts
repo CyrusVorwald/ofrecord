@@ -15,6 +15,7 @@ import {
 import { conditionHolds, provideOf } from "./conditions.ts";
 import { SUBMITTED } from "./decisions.ts";
 import { delegatorsOf } from "./delegations.ts";
+import { takesAnyType } from "./evidence.ts";
 import { actorName, heldBy, requirementName, waitsFor } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import { type CaseAnalysis, type RequirementAnalysis, waitingOn } from "./requirements.ts";
@@ -504,7 +505,7 @@ function requirementActions(
     out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
   if (
     isWorkable(a.status) &&
-    (a.spec.requires?.documents?.length || a.spec.requires?.evidence) &&
+    (a.spec.requires?.documents?.length || takesAnyType(a.spec)) &&
     commandAuthority({ actor, state }, "add-evidence") === null &&
     addEvidenceRefusal(a, actor, state) === null
   )

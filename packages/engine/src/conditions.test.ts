@@ -119,6 +119,21 @@ describe("conditions", () => {
     expect(verified.after.conditions?.[0]?.status).toBe("met");
   });
 
+  it("the owner may add a file toward a condition that names no evidence, which it does not need (clarity critique)", () => {
+    const { set } = conditioned();
+    const read = evaluate(set.state, at(11), actors.sam);
+    expect(read.actions).toContainEqual({ command: "add-evidence", requirementId: provide });
+    const owner = read.requirements.find((r) => r.id === provide);
+    // Any type the process asks for, none of them missing, so Submit still needs no file.
+    expect(owner?.evidence.accepts.map((a) => [a.slug, a.missing])).toEqual(
+      expect.arrayContaining([["quote", false]]),
+    );
+    expect(owner?.evidence.missing).toEqual([]);
+    expect(read.actions).toContainEqual(
+      expect.objectContaining({ command: "decide", requirementId: provide }),
+    );
+  });
+
   it("a condition on a milestone that is not final leaves the final one alone", () => {
     const set = ok(
       ready(conditional(condition({ milestone: "reviewed" }))),
