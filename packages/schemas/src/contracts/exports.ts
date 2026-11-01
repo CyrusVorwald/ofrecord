@@ -125,6 +125,8 @@ export const getExport = contract({
   // An auditor reads any; a list export's requester reads their own while they read where it was
   // made (wave 7, RL-1), which the handler checks.
   permissions: [],
+  forbidden:
+    "The export is in the organization but is neither a list export the caller asked for nor read with org.audit.read.",
   description:
     "One export: who asked for it and when, how it stands, and its file's size and SHA-256. Read by whoever holds org.audit.read, and a case list's or a records list's export also by the person who asked for it while they still read where it was made; anyone else is told they cannot open it.",
 });

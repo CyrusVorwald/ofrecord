@@ -10,6 +10,18 @@ describe("OpenAPI snapshot", () => {
     ).toMatchFileSnapshot(OPENAPI_FILE);
   });
 
+  // A status a handler answers that no permission names is documented by the contract's own
+  // sentence (clarity review, minor 10): get-export refuses another's export with 403.
+  it("documents the 403 a contract's handler answers beyond its permissions", () => {
+    const paths = contractsDocument().paths as Record<
+      string,
+      Record<string, { responses: Record<string, { description?: string }> }>
+    >;
+    expect(paths["/api/v1/exports/{export_id}"]?.get?.responses["403"]?.description).toBe(
+      "The export is in the organization but is neither a list export the caller asked for nor read with org.audit.read.",
+    );
+  });
+
   it("resolves every reference it makes", () => {
     const doc = contractsDocument();
     const refs = new Set<string>();
