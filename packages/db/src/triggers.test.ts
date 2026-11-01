@@ -245,6 +245,7 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
             requirement_statuses_before: {},
             requirement_statuses_after: { budget: "open" },
             occurred_at: new Date(),
+            stages_after: [],
           },
         ],
         [
@@ -305,6 +306,7 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
               requirement_statuses_before: { budget: "open" },
               requirement_statuses_after: { budget: "satisfied" },
               occurred_at: new Date(),
+              stages_after: [],
             },
           ],
           [
