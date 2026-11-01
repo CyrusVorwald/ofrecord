@@ -14,6 +14,21 @@ const refusal = (code: RefusalCode, message: string): Refusal => ({ code, messag
 
 /** Every reason a command is refused, as a sentence a non-technical admin understands (docs/case-model.md, Commands). */
 export const refusals = {
+  /**
+   * A decision that completes a step while the checks found a concern its caller was not shown
+   * (clarity critique, decider): it is shown them, and decides again.
+   */
+  concernsUnseen: (n: number) =>
+    refusal(
+      "concerns-unseen",
+      `The checks found ${count(n, "concern")} on this case you have not seen. Look at ${n === 1 ? "it" : "them"}, then decide.`,
+    ),
+  /** The same while a check on the case's files is still running, so a concern may yet arrive. */
+  checksRunning: () =>
+    refusal(
+      "checks-running",
+      "A check on this case is still running. Decide once it has finished.",
+    ),
   /** A submit that `require` Checks hold (A; docs/assisted-submission.md, Holding a submission). */
   checkHeld: (n: number) =>
     refusal(

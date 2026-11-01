@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   accessCode,
   cantDo,
@@ -288,35 +288,30 @@ export interface Typed {
   /** A file chosen with an Outcome that takes none, so it was not added. */
   fileNotAdded?: boolean;
   /**
-   * A press of `outcome` held until the person confirms the checks' concerns, `seen` naming the
-   * concerns shown (`concernsSeen`).
+   * A press of `outcome` the service held until the person confirms the checks' concerns, `seen`
+   * the check runs shown, space-separated, which the confirmation posts back.
    */
   confirm?: { outcome: string; seen: string };
 }
 
-/**
- * The fingerprint of the concerns a page showed, which a confirmation posts back, so a press
- * confirms exactly those and a concern found since asks again.
- */
-export const concernsSeen = (concerns: readonly string[]): string =>
-  createHash("sha256").update(concerns.join("\n")).digest("base64url").slice(0, 22);
+/** Why a file chosen with a press held for its confirmation is not there: nothing was recorded. */
+export const CHOOSE_AGAIN = "Choose the file again. Nothing was recorded.";
 
 /**
  * The checks' concerns, said again with the one press that decides anyway, at the top of the form
- * a held press came back to: "Approve with 3 concerns?", each concern, "Approve anyway". It posts
- * the concerns' fingerprint, which every other button of the form posts too, now they were shown.
+ * a held press came back to: "Approve with 3 concerns?", each concern with how often reviewers
+ * agreed with its check, "Approve anyway". It posts the runs shown, which every other button of the
+ * form posts too, now they were shown. It is where the form's action lands (`#problems`, `id`)
+ * when nothing else is wrong, its heading taking focus, so a phone opens on it and a screen
+ * reader reads the question first, the block an alert besides (clarity review, minor 13).
  */
-function confirmConcerns(view: LandingView, typed: Typed) {
+function confirmConcerns(view: LandingView, typed: Typed, id: string) {
   const confirm = typed.confirm;
   const concerns = view.requirement.concerns ?? [];
   if (!confirm || !concerns.length) return "";
-  return html`<div id="confirm" role="alert">${alert(
-    "default",
-    `${confirm.outcome} with ${count(concerns.length, "concern")}?`,
-    html`<div class="flex flex-col gap-3"><ul class="flex flex-col gap-1">${concerns.map((c) => html`<li class="text-pretty">${c}</li>`)}</ul>
+  return html`<div id="${id}" role="alert" aria-labelledby="confirm-title" class="${ui.alert}">${raw(ui.iconConcern)}<h2 id="confirm-title" tabindex="-1" autofocus data-slot="alert-title" class="${ui.alertTitle}">${confirm.outcome} with ${count(concerns.length, "concern")}?</h2><div data-slot="alert-description" class="${ui.alertDescription}"><div class="flex flex-col gap-3"><ul class="flex flex-col gap-1">${concerns.map((c) => html`<li class="text-pretty">${c.sentence}</li>`)}</ul>
 <input type="hidden" name="concerns_seen" value="${confirm.seen}">
-<button type="submit" name="outcome" value="${confirm.outcome}" formnovalidate class="${ui.button}">${confirm.outcome} anyway</button></div>`,
-  )}</div>`;
+<button type="submit" name="outcome" value="${confirm.outcome}" formnovalidate class="${ui.button}">${confirm.outcome} anyway</button></div></div></div>`;
 }
 
 /** A reason given past a held Check on the decision form, by the run it names. */
@@ -496,7 +491,7 @@ function conditionsList(view: LandingView) {
   const concerns = view.requirement.concerns ?? [];
   const shown = open.flatMap((l) =>
     l.kind === "checks" && concerns.length
-      ? concerns.map((c) => item(l, c))
+      ? concerns.map((c) => item(l, c.sentence))
       : [item(l, l.sentence)],
   );
   return html`<div id="conditions" class="flex flex-col gap-2">${summary ? html`<p id="conditions-summary" class="font-medium text-pretty">${summary}</p>` : ""}<ul aria-label="Before you decide"${summary ? html` aria-describedby="conditions-summary"` : ""} class="flex flex-col gap-2">${shown}${
@@ -600,11 +595,15 @@ const decisionShell = (
   typed: Typed,
 ) =>
   html`<form method="post" action="${base(secret)}/decide#problems" id="decision"${takesFile ? html` enctype="multipart/form-data"` : ""} class="flex flex-col gap-3">
-${errorSummary(decisionProblems(typed))}
+${confirmsAlone(typed) ? "" : errorSummary(decisionProblems(typed))}
 <button type="submit" formmethod="dialog" formnovalidate hidden></button>
 ${evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
 ${inner}
 </form>`;
+
+/** Whether a held press's confirmation is all the form says, so it is where the action lands. */
+const confirmsAlone = (typed: Typed) =>
+  typed.confirm !== undefined && decisionProblems(typed).length === 0;
 
 /** The decision's reason, `label`led, its help under the label and a missing one said between. */
 function reasonField(label: string, help: string, typed: Typed) {
@@ -667,7 +666,7 @@ function decisionForm(secret: string, view: LandingView, typed: Typed) {
   return decisionShell(
     secret,
     view.evidence,
-    html`${confirmConcerns(view, typed)}${checksList(view, typed)}
+    html`${confirmConcerns(view, typed, confirmsAlone(typed) ? "problems" : "confirm")}${checksList(view, typed)}
 ${asksFieldset(view, typed)}${reason}`,
     view.upload.allowed,
     typed,

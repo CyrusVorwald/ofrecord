@@ -102,11 +102,15 @@ const panelApi =
 
 const three = { 31: caseNumbered(31), 32: caseNumbered(32), 33: caseNumbered(33) };
 
+/** The run of case `n`'s `i`th Check that found a concern. */
+const concernRun = (n: number, i: number) =>
+  `0190a000-0000-7000-8000-0000000d${String(n).padStart(2, "0")}${i}0`;
+
 /** Case `n` with `found` Checks that found a concern on its approval. */
 function withConcerns(n: number, found: number): CaseDetail {
   const base = caseNumbered(n);
   const concern = (i: number) => ({
-    check_run_id: `0190a000-0000-7000-8000-0000000d${String(n).padStart(2, "0")}${i}0`,
+    check_run_id: concernRun(n, i),
     check_id: `sentinel-check-${i}`,
     check_name: `Sentinel check ${i}`,
     result: "concern" as const,
@@ -168,22 +172,36 @@ export const BulkDecidePreviews: Story = {
 };
 
 /**
+ * The panel once it is open and settled past its opening fade, found by its own title, never a
+ * closing one another story left.
+ */
+const settledPanel = async (title: string) => {
+  const box = await screen.findByRole("dialog", { name: title });
+  await waitFor(() => expect(box).toBeVisible());
+  return within(box);
+};
+
+/**
  * Cases a Check found a concern on are listed apart, each with how many, and are not approved
  * with the others until the reader includes one (Ramp's "ready to approve" and "needs review").
+ * Their cases are their own numbers, so no story's read of a case is another's.
  */
 export const BulkDecideConcernsApart: Story = {
   name: "Bulk decide keeps cases with concerns apart",
-  beforeEach: panelApi({ 31: caseNumbered(31), 32: withConcerns(32, 3), 33: caseNumbered(33) }),
+  args: { rows: [41, 42, 43].map((n) => rowOf(n)) },
+  beforeEach: panelApi({ 41: caseNumbered(41), 42: withConcerns(42, 3), 43: caseNumbered(43) }),
   play: async ({ userEvent }) => {
-    const dialog = panel();
-    const flagged = await dialog.findByRole("region", { name: "1 case with concerns" });
-    await expect(within(flagged).getByText("Sentinel case title 32")).toBeVisible();
-    await expect(within(flagged).getByText("3 concerns")).toBeVisible();
+    const dialog = await settledPanel("Decide on 3 cases");
+    const flagged = within(await dialog.findByRole("region", { name: "1 case with concerns" }));
+    await waitFor(() => expect(flagged.getByText("Sentinel case title 42")).toBeVisible());
+    await expect(flagged.getByText("3 concerns")).toBeVisible();
     const approve = await dialog.findByRole("button", { name: "Approve 2 cases" });
     await waitFor(() => expect(approve).not.toHaveAttribute("aria-disabled", "true"));
-    await expect(dialog.queryByText("Sentinel confirm Approve on Case 32.")).toBeNull();
+    await expect(dialog.queryByText("Sentinel confirm Approve on Case 42.")).toBeNull();
     await userEvent.click(approve);
     await waitFor(() => expect(posted).toHaveLength(2));
+    // Each decision names the concerns it was judged beside: none on the cases sent.
+    await expect(posted.map((body) => body.concerns_seen)).toEqual([[], []]);
     await waitFor(() => expect(dialog.getAllByText("Done", { selector: "p" })).toHaveLength(2));
   },
 };
@@ -191,29 +209,34 @@ export const BulkDecideConcernsApart: Story = {
 /** Including a case with concerns puts it in the batch, its own decision confirmed with the rest. */
 export const BulkDecideConcernsIncluded: Story = {
   name: "Bulk decide includes a case with concerns once ticked",
-  beforeEach: panelApi({ 31: caseNumbered(31), 32: withConcerns(32, 1), 33: caseNumbered(33) }),
+  args: { rows: [44, 45, 46].map((n) => rowOf(n)) },
+  beforeEach: panelApi({ 44: caseNumbered(44), 45: withConcerns(45, 1), 46: caseNumbered(46) }),
   play: async ({ userEvent }) => {
-    const dialog = panel();
-    const one = await dialog.findByText("1 concern");
-    await waitFor(() => expect(one).toBeVisible());
-    await userEvent.click(await dialog.findByRole("checkbox", { name: "Include Case 32" }));
-    await expect(await dialog.findByText("Sentinel confirm Approve on Case 32.")).toBeVisible();
+    const dialog = await settledPanel("Decide on 3 cases");
+    await waitFor(() => expect(dialog.getByText("1 concern")).toBeVisible());
+    await userEvent.click(await dialog.findByRole("checkbox", { name: "Include Case 45" }));
+    await waitFor(() =>
+      expect(dialog.getByText("Sentinel confirm Approve on Case 45.")).toBeVisible(),
+    );
     const approve = dialog.getByRole("button", { name: "Approve 3 cases" });
     await waitFor(() => expect(approve).not.toHaveAttribute("aria-disabled", "true"));
     await userEvent.click(approve);
     await waitFor(() => expect(posted).toHaveLength(3));
+    // The case included names the concern it was decided beside, so a new one refuses it.
+    await expect(posted.map((body) => body.concerns_seen)).toContainEqual([concernRun(45, 1)]);
   },
 };
 
 /** With every case flagged and none included, nothing can be sent, and the line says why. */
 export const BulkDecideOnlyConcerns: Story = {
   name: "Bulk decide with only cases with concerns",
-  args: { rows: [rowOf(32)] },
-  beforeEach: panelApi({ 32: withConcerns(32, 2) }),
+  args: { rows: [rowOf(47)] },
+  beforeEach: panelApi({ 47: withConcerns(47, 2) }),
   play: async () => {
-    const dialog = panel();
-    const why = await dialog.findByText("Include a case with concerns to decide on it.");
-    await waitFor(() => expect(why).toBeVisible());
+    const dialog = await settledPanel("Decide on 1 case");
+    await waitFor(() =>
+      expect(dialog.getByText("Include a case with concerns to decide on it.")).toBeVisible(),
+    );
     await expect(dialog.getByRole("button", { name: "Approve 0 cases" })).toHaveAttribute(
       "aria-disabled",
       "true",

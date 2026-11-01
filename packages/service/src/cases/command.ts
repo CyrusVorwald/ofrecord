@@ -17,6 +17,7 @@ import {
   fileTarget,
   historyCommand,
   historyLabels,
+  isSatisfying,
   preview,
   refusals,
   remindedWhom,
@@ -46,6 +47,8 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { asksForDecide } from "../checks/asks.ts";
+import { caseChecks, checksRunning } from "../checks/case-checks.ts";
+import { concernsFrom } from "../checks/concerns.ts";
 import {
   type Held,
   holdUnderLock,
@@ -100,6 +103,7 @@ import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { caseDetail } from "./detail.ts";
 import { resolveEligibility } from "./eligibility.ts";
+import { evidenceItems } from "./evidence-items.ts";
 import { changesSince } from "./history-names.ts";
 import { entryInstant } from "./instant.ts";
 import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
@@ -985,6 +989,38 @@ const mapRemind: Mapper<z.output<typeof commandBodies.remind>> = async (ctx, loa
   };
 };
 
+/**
+ * A decision that completes a step other than a submission, made beside the concerns its caller
+ * names (`concerns_seen`), is refused while the case holds a concern not among them, or a check on a
+ * file it held before this still runs (clarity critique, decider). Left out, nothing is held.
+ */
+async function holdForConcerns(
+  ctx: OperationContext,
+  request: { projectId: string; caseId: string; body: DecideBody },
+  state: CaseState,
+  refuse: Refuse,
+) {
+  const seen = request.body.concerns_seen;
+  if (seen === undefined) return;
+  const spec = requirementSpecOf(state)(request.body.requirement_id);
+  const outcome = spec?.outcomes?.find((o) => o.name === request.body.outcome);
+  if (!spec || spec.kind === "submission" || !outcome || !isSatisfying(outcome.effect)) return;
+  const loaded = await loadCase(ctx, { caseId: request.caseId, projectId: request.projectId });
+  const checks = await caseChecks(ctx, loaded, null);
+  const shown = await evidenceItems(
+    ctx,
+    { caseId: loaded.row.id, state: loaded.state, asOf: null },
+    checks,
+  );
+  const concerns = concernsFrom(shown, checks.requirements);
+  const unseen = concerns.filter((c) => !seen.includes(c.id));
+  if (unseen.length)
+    throw refuse(refusals.concernsUnseen(unseen.length), {
+      concerns: concerns.map((c) => ({ check_run_id: c.id, sentence: c.sentence })),
+    });
+  if (await checksRunning(ctx, loaded.row.id)) throw refuse(refusals.checksRunning());
+}
+
 /** Every command, declared once each. */
 export const caseCommands = {
   decide: commandOperation(
@@ -1027,10 +1063,14 @@ export const caseCommands = {
           return accepted ? submitScope(input, loaded.state) : null;
         });
       },
-      hold: (ctx, { projectId, caseId, body }, state, refuse) => {
+      hold: async (ctx, { projectId, caseId, body }, state, refuse) => {
         const b = body as DecideBody;
         const scope = submitScope({ project_id: projectId, case_id: caseId, ...b }, state);
-        return holdUnderLock(ctx, scope, b.check_overrides, refuse);
+        const held = await holdUnderLock(ctx, scope, b.check_overrides, refuse);
+        // Last, once the engine and the Checks that hold a submit have accepted it: the concerns
+        // the caller was shown, judged under the lock, so one found since is never decided past.
+        await holdForConcerns(ctx, { projectId, caseId, body: b }, state, refuse);
+        return held;
       },
     },
   ),

@@ -11,7 +11,6 @@ import {
   isSatisfying,
   joinExplanation,
   requesterSummary,
-  reviewerSentences,
   SOMEONE,
   stillNeeded,
   withSummary,
@@ -42,7 +41,8 @@ import { dueOf } from "../cases/plain-due.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { type CaseHeading, caseFacts, keyFactsOf, readCaseHeading } from "../cases/summary.ts";
 import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
-import { type CaseChecks, caseChecks, shownConcerns, withChecks } from "../checks/case-checks.ts";
+import { type CaseChecks, caseChecks, withChecks } from "../checks/case-checks.ts";
+import { type Concern, concernsFrom } from "../checks/concerns.ts";
 import { heldCheck, mayHold, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
@@ -117,7 +117,7 @@ export interface LandingView {
      */
     blocked?: Blocked;
     /** What each Check that found a concern found, which the concern line says (wave 7, outside O23). */
-    concerns?: string[];
+    concerns?: Concern[];
   };
   /**
    * The Evidence a decision cites, as `get-case` gives it (`decision_evidence_ids`), in that order:
@@ -609,7 +609,7 @@ export async function landingFor(
           { now, zone: loaded.state.calendar?.timeZone },
         ),
         ...(blocked ? { blocked } : {}),
-        ...concernsOf(checks, shown),
+        ...concernsOn(shown, checks),
       },
       evidence: evidence.map((e) =>
         landingEvidence(e, requirementNames, loaded.row.intake_form_response_id),
@@ -685,18 +685,12 @@ async function namedAsks(
   return found.size ? { candidates: [...found.values()] } : null;
 }
 
-/**
- * What each Check found where the page's conditions show it found a concern (`shownConcerns`), so
- * the page's concern line says what to look at, in the engine's reviewer sentences: the concern,
- * then what it found.
- */
-function concernsOf(
-  checks: Pick<CaseChecks, "runs" | "requirements">,
+/** What each Check found where the page's conditions show it found a concern (`concernsFrom`). */
+function concernsOn(
   evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
-): { concerns?: string[] } {
-  const concerns = shownConcerns(checks, evidence).map((run) =>
-    reviewerSentences(storedRun(run)).join(" "),
-  );
+  checks: Pick<CaseChecks, "requirements">,
+): { concerns?: Concern[] } {
+  const concerns = concernsFrom(evidence, checks.requirements);
   return concerns.length ? { concerns } : {};
 }
 

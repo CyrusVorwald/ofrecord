@@ -1,5 +1,6 @@
-import { approvalCard, noticeLead } from "@ofrecord/engine";
+import { approvalCard, noticeAction, noticeLead } from "@ofrecord/engine";
 import type { ChatAction, ChatBlock, ChatCard, ChatPlatform } from "@ofrecord/ports";
+import type { RequirementKind } from "@ofrecord/schemas";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
 import type { LandingView } from "../email/landing.ts";
 
@@ -49,6 +50,9 @@ function offerOf(view: CardView): { outcomes: Outcome[]; line?: string } {
     return { outcomes: [], line: approvalCard.signIn };
   if (view.requirement.missing.length) return { outcomes: [], line: approvalCard.needsFile };
   if (view.checks?.items.some((i) => i.held)) return { outcomes: [], line: approvalCard.held };
+  // Concerns the checks found are read beside the decision, in OfRecord, never past in one press.
+  const concerns = concernsOf(view);
+  if (concerns.length) return { outcomes: [], line: approvalCard.concerns(concerns.length) };
   const outcomes = view.outcomes.filter(
     (o) => o.effect === "satisfies" && !o.rationaleRequired && !o.conditionHint,
   );
@@ -81,7 +85,32 @@ const top = (f: CardFrame) => ({
   subtitle: startedSentence(f.heading),
 });
 
-const open = (url: string): ChatAction => ({ kind: "open", label: "Open in OfRecord", url });
+const open = (url: string, label = "Open in OfRecord"): ChatAction => ({
+  kind: "open",
+  label,
+  url,
+});
+
+/** The concerns a decision is made beside, on a step other than a submission (`concernsFrom`). */
+const concernsOf = (view: CardView) =>
+  view.requirement.kind === "submission" ? [] : (view.requirement.concerns ?? []);
+
+/** How many concerns a card says; the rest are in OfRecord. */
+const CARD_CONCERNS = 3;
+
+/** The concerns, each as the emailed page says it, up to three, then how many more are in OfRecord. */
+function concernBlocks(view: CardView): ChatBlock[] {
+  const concerns = concernsOf(view);
+  const rest = concerns.length - CARD_CONCERNS;
+  return [
+    ...concerns
+      .slice(0, CARD_CONCERNS)
+      .map((c) => ({ kind: "text" as const, text: `⚠ ${c.sentence}` })),
+    ...(rest > 0
+      ? [{ kind: "text" as const, text: approvalCard.moreConcerns(rest), muted: true }]
+      : []),
+  ];
+}
 
 /** The Evidence the decision cites, each a link to it in OfRecord, the intake left to the facts. */
 function evidenceBlock(view: CardView, caseUrl: string): ChatBlock[] {
@@ -184,11 +213,17 @@ export function openCard(
     blocks: [
       ...askedBlocks(view),
       ...conditionBlocks(view),
+      ...concernBlocks(view),
       ...(view.case.facts.length ? [{ kind: "facts" as const, items: view.case.facts }] : []),
       ...evidenceBlock(view, frame.caseUrl),
       ...lines.map((text) => ({ kind: "text" as const, text })),
     ],
-    actions: [...decide, open(frame.caseUrl)],
+    actions: [
+      ...decide,
+      concernsOf(view).length
+        ? open(frame.caseUrl, noticeAction(view.requirement.kind as RequirementKind, 2))
+        : open(frame.caseUrl),
+    ],
     refresh: data,
   };
 }

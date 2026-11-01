@@ -374,6 +374,9 @@ describe("how External Participants are said", () => {
     sentences.push(
       ...Object.values(cardLines).filter((v): v is string => typeof v === "string"),
       approvalCard.elsewhere(["Return", "Reject"]),
+      approvalCard.concerns(1),
+      approvalCard.concerns(3),
+      approvalCard.moreConcerns(2),
       approvalCard.connected("teams", "Avery Admin"),
       approvalCard.connected("slack", "Avery Admin"),
       approvalCard.notConnected("slack"),

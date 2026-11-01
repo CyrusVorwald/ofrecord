@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { accessCode, isSatisfying, noticeFooter, stepAside } from "@ofrecord/engine";
+import { accessCode, noticeFooter, stepAside } from "@ofrecord/engine";
 import type { KmsPort } from "@ofrecord/ports";
 import {
   EMAIL_COMMENT_LIMIT,
@@ -14,7 +14,6 @@ import {
   fileTooLarge,
   isServiceError,
   isStaged,
-  type LandingView,
   type LinkRejection,
   linkRejectionMessages,
   type ResolvedLink,
@@ -33,7 +32,7 @@ import { apiErrorOf, type Caller, callerFrom, emailCaller, logFailure, secure } 
 import { codeProof, type Flash, keepCodeProof, keepFlash, takeFlash } from "./email-flash.ts";
 import {
   accessCodePage,
-  concernsSeen,
+  CHOOSE_AGAIN,
   decidedPage,
   type GivenReason,
   landingPage,
@@ -143,8 +142,8 @@ function fieldsOf(form: FormData, posted: PostedFile[] = []) {
   return {
     uploadKey: text(at("upload_key")) ?? "",
     outcome: text(at("outcome"))?.trim() ?? "",
-    /** The concerns the person confirmed they saw, by their fingerprint (`concernsSeen`). */
-    concernsSeen: text(at("concerns_seen")) ?? "",
+    /** The check runs whose concerns the page showed with its confirmation; none before it. */
+    concernsSeen: (text(at("concerns_seen")) ?? "").split(/\s+/).filter(isUuid),
     /** The file chosen on a page that takes one, stored as it arrived; none when nothing was chosen. */
     file,
     /** Every file chosen, each with the type of its row, or of the card's "What is it?". */
@@ -211,8 +210,19 @@ function decideBody(link: ResolvedLink, fields: DecisionFields, overrides: unkno
     ...(fields.evidenceIds.length ? { evidence_ids: fields.evidenceIds } : {}),
     ...(overrides.length ? { check_overrides: overrides } : {}),
     ...(asks.length ? { asks } : {}),
+    // Every press names the concerns it was made beside, none before the page shows them: the
+    // service holds one that completes a step while the checks found others (clarity critique).
+    concerns_seen: fields.concernsSeen,
   };
 }
+
+/** A service refusal's code, or "" for any other failure. */
+const refusalCodeOf = (error: ServiceError) =>
+  (error.details.refusal as { code?: string } | undefined)?.code ?? "";
+
+/** Whether a posted value is a row id, as a confirmation's runs are. */
+const isUuid = (v: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 
 /**
  * What a refused decision shows again: the reason typed and why; and for a submit the Checks held,
@@ -650,7 +660,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * less what a file replaced, plus each file; the files only with an Outcome that satisfies (D-4).
    */
   const submitPosted = (o: Opened, fields: DecisionFields, overrides: unknown[]) => {
-    const { rationale, condition_text, check_overrides, asks, outcome } = decideBody(
+    const { rationale, condition_text, check_overrides, asks, outcome, concerns_seen } = decideBody(
       o.link,
       fields,
       overrides,
@@ -662,6 +672,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       files: fields.files,
       decide: {
         outcome,
+        concerns_seen,
         ...(rationale ? { rationale } : {}),
         ...(condition_text ? { condition_text } : {}),
         ...(check_overrides ? { check_overrides: check_overrides as never } : {}),
@@ -739,52 +750,28 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   });
 
   /**
-   * A decision that would complete the Requirement while the checks found concerns the person has
-   * not confirmed they saw: nothing is recorded, and the page comes back with the concerns and one
-   * press to decide anyway (clarity critique, decider: DocuSign takes you through each required
-   * field before Finish). A submission, a participant's page, and an Outcome that does not
-   * complete it (Return, Reject) are never held, nor a press the decision refuses anyway
-   * (`refusedAnyway`). The confirmation names the concerns it was shown, by their fingerprint, so
-   * one found since asks again.
+   * A decision the service held for concerns the person was not shown (`concerns-unseen`; clarity
+   * critique, decider): the page again, nothing recorded, with the concerns and one press to decide
+   * anyway, which names the runs it showed, so one found since asks again. The service judges it
+   * under the case's lock once everything else has accepted the press, so a missing reason or a
+   * held check is refused first. The browser lands on it (`#confirm`).
    */
-  async function concernsUnseen(c: Context, o: Opened, fields: DecisionFields) {
-    if (participating(o)) return undefined;
+  async function concernsToConfirm(c: Context, o: Opened, fields: DecisionFields) {
     const view = await service.emailLanding(o.link, o.secret, o.signedIn?.actor.id);
-    const outcome = view.outcomes.find((x) => x.name === fields.outcome);
     const concerns = view.requirement.concerns ?? [];
-    const asked =
-      outcome &&
-      isSatisfying(outcome.effect) &&
-      view.requirement.kind !== "submission" &&
-      concerns.length > 0 &&
-      fields.concernsSeen !== concernsSeen(concerns);
-    if (!asked || refusedAnyway(view, outcome, fields)) return undefined;
     return landingPage(
       c,
       409,
       o.secret,
       view,
-      { ...typedOf(fields), confirm: { outcome: outcome.name, seen: concernsSeen(concerns) } },
+      {
+        ...typedOf(fields),
+        confirm: { outcome: fields.outcome, seen: concerns.map((x) => x.id).join(" ") },
+        ...(fields.files.length ? { uploadRefusal: CHOOSE_AGAIN } : {}),
+      },
       signedInName(o),
     );
   }
-
-  /**
-   * Whether a press is one the decision refuses, or records past what the concerns were found on,
-   * so the confirmation, the last thing asked before a decision records, is not asked first: the
-   * sign-in the Requirement needs, missing; the evidence shown, no longer the case's; the condition's
-   * text or a missing file, not given; or a file sent with it, new evidence no check has read.
-   */
-  const refusedAnyway = (
-    view: LandingView,
-    outcome: LandingView["outcomes"][number],
-    fields: DecisionFields,
-  ) =>
-    (view.signIn.required && !view.signIn.satisfied) ||
-    fields.evidenceIds.join(" ") !== view.evidence.map((e) => e.id).join(" ") ||
-    (outcome.effect === "satisfies_with_condition" && !fields.conditionText.trim()) ||
-    view.requirement.blocked !== undefined ||
-    fields.files.length > 0;
 
   async function decide(
     c: Context,
@@ -802,8 +789,6 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       );
     }
     const fields = posted;
-    const unseen = await concernsUnseen(c, o, fields);
-    if (unseen) return unseen;
     const overrides = reasonsSent(fields);
     // Files chosen go with the decision only when its Outcome satisfies, which the service decides.
     let fileNotAdded = false;
@@ -830,6 +815,8 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * added (D-1). Anything else is the page again with why.
    */
   function decideRefused(c: Context, o: Opened, fields: DecisionFields, error: unknown) {
+    if (isServiceError(error) && refusalCodeOf(error) === "concerns-unseen")
+      return concernsToConfirm(c, o, fields);
     if (!isServiceError(error) || error.details.link_rejection !== "used")
       return notDecided(c, o, error, { fields, overrides: reasonsSent(fields) });
     return decided(c, o, false);

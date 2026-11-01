@@ -1,7 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { notificationDropReasons } from "@ofrecord/db/schema";
-import { formatDate, noticeConcerns, noticeFooter, noticeLead } from "@ofrecord/engine";
+import {
+  formatDate,
+  noticeConcerns,
+  noticeFooter,
+  noticeLead,
+  trackRecordSentence,
+} from "@ofrecord/engine";
 import type { OutboundEmail } from "@ofrecord/ports";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
@@ -110,10 +116,12 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(budget.to).toEqual([{ address: "reviewer@example.com", name: "Rowan Reviewer" }]);
     expect(budget.subject).toBe("Review: Northwind Traders, 30,000.00 USD");
     // The template's quote checks find a concern on a quote with no text, and the notice that
-    // asks to decide names each (clarity critique, decider).
+    // asks to decide names each beside how often reviewers agreed with it (clarity critique,
+    // decider).
+    const none = trackRecordSentence({ hits: 0, scored: 0 });
     expect(
       budget.text.startsWith(
-        `${noticeLead("assigned", { requirement: "Budget review", caseNumber: 1 })[0]}\n${due}\n\n${noticeConcerns(2)}\n- Quoted vendor\n- Quoted amount\n\nNorthwind Traders\n`,
+        `${noticeLead("assigned", { requirement: "Budget review", caseNumber: 1 })[0]}\n${due}\n\n${noticeConcerns(2)}\n- Quoted vendor. ${none}\n- Quoted amount. ${none}\n\nNorthwind Traders\n`,
       ),
     ).toBe(true);
     // Item titles the case, so its fact is not repeated; the vendor's is (OWN-4).

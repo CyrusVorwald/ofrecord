@@ -31,11 +31,21 @@ import { useActorNames } from "@/lib/tables";
 /** How long the reason rests before the confirmations are asked for again with it. */
 const REASON_REST_MS = 400;
 
-/** The body each row's decision sends: its requirement, the Outcome, and the reason, if any. */
-const bodyOf = (row: BulkRow, outcome: string, reason: string): Body<"decide"> => ({
+/**
+ * The body each row's decision sends: its requirement, the Outcome, the reason, if any, and the
+ * check runs whose concerns it was judged beside, so the server refuses it should one be found since,
+ * or a check still runs (clarity critique, decider).
+ */
+const bodyOf = (
+  row: BulkRow,
+  outcome: string,
+  reason: string,
+  seen: readonly string[],
+): Body<"decide"> => ({
   requirement_id: row.requirementId ?? "",
   outcome,
   ...(reason.trim() ? { rationale: reason } : {}),
+  concerns_seen: [...seen],
 });
 
 /** Where a row's confirmation stands: asked for, shown, refused, or not to be asked yet. */
@@ -135,6 +145,11 @@ function useJudged(rows: BulkRow[], open: boolean) {
   );
   return {
     detailOf: (row: BulkRow) => details[rows.indexOf(row)]?.data,
+    /** The concerns a row was judged beside, which its decision names. */
+    seenOf: (row: BulkRow) => {
+      const j = judged[rows.indexOf(row)];
+      return j?.ok ? j.concerns : [];
+    },
     reading: known.length < judged.length,
     known,
     ready: ready.map((r) => r.row),
@@ -212,7 +227,16 @@ function Panel({
 }) {
   const id = useId();
   const online = useOnline();
-  const { detailOf, reading, known, ready: clean, flagged, left, outcomes } = useJudged(rows, open);
+  const {
+    detailOf,
+    seenOf,
+    reading,
+    known,
+    ready: clean,
+    flagged,
+    left,
+    outcomes,
+  } = useJudged(rows, open);
   // A case a Check found a concern on is decided with the others only once the reader includes it.
   const [taken, setTaken] = useState<ReadonlySet<string>>(new Set());
   const included = [...clean, ...flagged.flatMap((f) => (taken.has(f.row.id) ? [f.row] : []))];
@@ -231,7 +255,7 @@ function Panel({
   const asked = open && idle && outcome !== undefined && (!reasonNeeded || rested.trim() !== "");
   const confirmations = useConfirmations(
     included,
-    (row) => bodyOf(row, outcome ?? "", rested),
+    (row) => bodyOf(row, outcome ?? "", rested, seenOf(row)),
     asked,
   );
   const { shown, waiting } = confirmations;
@@ -245,7 +269,7 @@ function Panel({
         id: row.id,
         projectId: row.projectId,
         caseId: row.caseId,
-        body: bodyOf(row, decided, typed),
+        body: bodyOf(row, decided, typed, seenOf(row)),
         // The case as the reader last saw it, its read kept current by every command's answer.
         expectedVersion: detailOf(row)?.case.version,
       })),
@@ -310,7 +334,7 @@ function Panel({
               <CaseLine
                 key={row.id}
                 {...lineOf(row)}
-                concerns={concerns}
+                concerns={concerns.length}
                 include={
                   <Check
                     id={`${id}-include-${row.id}`}

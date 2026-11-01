@@ -464,7 +464,13 @@ app.get("/landing/conditions-found", (c) =>
     requirement: {
       ...view.requirement,
       concerns: [
-        "The check Vendor on quote found a concern. The quote names Kestrel Networks Ltd, the request Kestrel Networks.",
+        {
+          id: "0190a000-0000-7000-8000-0000000c0de1",
+          name: "Vendor on quote",
+          sentence:
+            "The check Vendor on quote found a concern. The quote names Kestrel Networks Ltd, the request Kestrel Networks.",
+          trackRecord: null,
+        },
       ],
       checklist: [
         { kind: "checks", met: false, sentence: "The check Vendor on quote found a concern." },

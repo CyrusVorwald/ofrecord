@@ -215,6 +215,15 @@ describe("the refusals the engine writes", () => {
       ["check-held", "This cannot be submitted yet. 2 checks need a fix or a reason."],
       ["check-stale", "This changed after it was checked. Check it again."],
       [
+        "concerns-unseen",
+        "The checks found 1 concern on this case you have not seen. Look at it, then decide.",
+      ],
+      [
+        "concerns-unseen",
+        "The checks found 3 concerns on this case you have not seen. Look at them, then decide.",
+      ],
+      ["checks-running", "A check on this case is still running. Decide once it has finished."],
+      [
         "intake-check-required",
         "Only a person can start a case of this process, since its intake form has a check set to require.",
       ],

@@ -1,4 +1,5 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
+import { shownConcerns } from "@ofrecord/schemas/concerns";
 import type { DecideStatus } from "./bulk";
 
 // Deciding on many cases at once (docs/client-architecture.md, Selection and bulk actions): which
@@ -28,29 +29,30 @@ type Outcome = RequirementEvaluation["outcomes"][number];
  * concern on it; else why not.
  */
 export type Judged =
-  | { ok: true; requirement: RequirementEvaluation; outcomes: Outcome[]; concerns: number }
+  | {
+      ok: true;
+      requirement: RequirementEvaluation;
+      outcomes: Outcome[];
+      /** The check runs whose concerns it was judged beside, which its decision names. */
+      concerns: string[];
+    }
   | { ok: false; reason: string };
 
 /**
- * How many Checks found a concern that the case shows beside `requirementId`: over its current
- * files and the requirement itself, each Check once, as My work counts them (list-work-signals).
+ * The check runs whose concerns the case shows, counted as the emailed page and the decide notice
+ * count them (`shownConcerns`): on its current files and every step's own runs, each run once.
  */
-export function concernsOf(detail: CaseDetail, requirementId: string): number {
-  const shown = [
-    ...detail.evidence.filter((e) => e.superseded_by_evidence_id === null).flatMap((e) => e.checks),
-    ...(detail.requirement_checks[requirementId] ?? []),
-  ];
-  return new Set(shown.filter((c) => c.result === "concern").map((c) => c.check_id)).size;
-}
+export const concernsOf = (detail: CaseDetail): string[] =>
+  shownConcerns(detail.evidence, detail.requirement_checks).map((c) => c.check_run_id);
 
 /**
  * The rows the panel decides on, split as Ramp splits "ready to approve" from "needs review": those
  * no Check found a concern on, and those it did, which go only when the reader includes each.
  */
-export function readiness<T extends { concerns: number }>(judged: readonly T[]) {
+export function readiness<T extends { concerns: readonly string[] }>(judged: readonly T[]) {
   return {
-    ready: judged.filter((j) => j.concerns === 0),
-    flagged: judged.filter((j) => j.concerns > 0),
+    ready: judged.filter((j) => j.concerns.length === 0),
+    flagged: judged.filter((j) => j.concerns.length > 0),
   };
 }
 
@@ -103,7 +105,7 @@ export function judge(
     ok: true,
     requirement,
     outcomes: allowed.filter((o) => !alone.has(o.effect)),
-    concerns: concernsOf(detail, requirement.id),
+    concerns: concernsOf(detail),
   };
 }
 

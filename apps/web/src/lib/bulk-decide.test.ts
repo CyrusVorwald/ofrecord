@@ -146,7 +146,7 @@ describe("which rows have concerns", () => {
   });
   const withChecks = (fields: Partial<CaseDetail>): CaseDetail => ({ ...caseWith(), ...fields });
 
-  it("counts each Check that found a concern once, over current files and the requirement", () => {
+  it("names the runs that found a concern, as the emailed page counts them: current files and every step", () => {
     const file = caseWith().evidence[0];
     if (!file) throw new Error("The story case has a file.");
     const detail = withChecks({
@@ -165,15 +165,16 @@ describe("which rows have concerns", () => {
         other: [check("elsewhere", "concern")],
       },
     });
-    expect(concernsOf(detail, "budget")).toBe(2);
-    expect(judge(row(), detail, nameOf)).toMatchObject({ ok: true, concerns: 2 });
+    const runs = ["run-vendor-concern", "run-amount-concern", "run-elsewhere-concern"];
+    expect(concernsOf(detail)).toEqual(runs);
+    expect(judge(row(), detail, nameOf)).toMatchObject({ ok: true, concerns: runs });
   });
 
   it("keeps rows with concerns apart from the ready ones", () => {
-    const rows = [{ concerns: 0 }, { concerns: 3 }, { concerns: 0 }];
+    const rows = [{ concerns: [] }, { concerns: ["a", "b"] }, { concerns: [] }];
     expect(readiness(rows)).toEqual({
-      ready: [{ concerns: 0 }, { concerns: 0 }],
-      flagged: [{ concerns: 3 }],
+      ready: [{ concerns: [] }, { concerns: [] }],
+      flagged: [{ concerns: ["a", "b"] }],
     });
   });
 });
