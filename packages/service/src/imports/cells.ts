@@ -26,7 +26,11 @@ export interface CellLookups {
   actors(said: string): string[];
 }
 
-export type Cell = { value: unknown } | { problem: string } | { blank: true };
+/**
+ * A cell read: its value, a problem, or blank. `unknown` marks a value the attribute does not know,
+ * as an option it has not, which an optional attribute's row imports left empty (clarity critique).
+ */
+export type Cell = { value: unknown } | { problem: string; unknown?: true } | { blank: true };
 
 /** A person's choice for a value in the review (Attio's override): a value, or the cell left blank. */
 export type Override = { value: unknown } | { skip: true };
@@ -61,9 +65,12 @@ const choice: Reader = (a, text) => {
   const option = options.find((o) => o.label.toLowerCase() === text.toLowerCase());
   return option
     ? { value: { option_id: option.id } }
-    : fail(
-        `${a.name} has no option ${text}. Its options are ${options.map((o) => o.label).join(", ")}.`,
-      );
+    : {
+        ...fail(
+          `${a.name} has no option ${text}. Its options are ${options.map((o) => o.label).join(", ")}.`,
+        ),
+        unknown: true,
+      };
 };
 
 /**

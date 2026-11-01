@@ -10538,6 +10538,25 @@
             },
             "type": "array"
           },
+          "left_empty": {
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "column",
+                "message"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "matched_by": {
             "enum": [
               "record_id",
@@ -10615,6 +10634,7 @@
           "record_id",
           "cells",
           "problems",
+          "left_empty",
           "skip_reason",
           "matched_by"
         ],

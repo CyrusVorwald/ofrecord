@@ -304,14 +304,17 @@ const cellsOf = (plan: Awaited<ReturnType<typeof planRows>>, job: JobRow) => {
 const pendingOutcome = (plan: Awaited<ReturnType<typeof planRows>>): Outcome => ({
   match: plan.match?.slug ?? null,
   match_by: plan.match_by,
-  rows: plan.rows.map(({ row, outcome, record_id, problems, skip_reason, matched_by }) => ({
-    row,
-    outcome,
-    record_id,
-    problems,
-    skip_reason,
-    matched_by,
-  })),
+  rows: plan.rows.map(
+    ({ row, outcome, record_id, problems, left_empty, skip_reason, matched_by }) => ({
+      row,
+      outcome,
+      record_id,
+      problems,
+      left_empty,
+      skip_reason,
+      matched_by,
+    }),
+  ),
   before: {},
   changed: {},
 });
@@ -342,6 +345,7 @@ async function applyPlan(
     outcome: r.outcome,
     record_id: idOf.get(r) ?? null,
     problems: r.problems,
+    left_empty: r.left_empty,
     skip_reason: r.skip_reason,
     matched_by: r.matched_by,
   }));

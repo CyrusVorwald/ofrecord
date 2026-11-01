@@ -150,8 +150,8 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     const [acme, beta, gamma, nameless, empty] = job.rows;
     expect(acme).toMatchObject({ row: 2, outcome: "update", record_id: acmeId });
     expect(beta).toMatchObject({ row: 3, outcome: "create", record_id: null });
+    // An option the optional Tier does not have never skips a row; the bad yes or no and date do.
     expect(gamma?.problems).toEqual([
-      { column: 3, message: "Tier has no option Bronze. Its options are Gold, Silver." },
       { column: 4, message: "Active must be yes or no." },
       { column: 5, message: "Since must be a date, such as 2026-10-21 or 10/21/2026." },
       { column: 1, message: "Row 3 has the same Code, and it must be unique." },
@@ -172,6 +172,47 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       ["Gold", "Gold", null],
       ["silver", "Silver", null],
     ]);
+  });
+
+  it("imports a row whose optional value it cannot read, that value left empty and said (clarity critique, lists)", async () => {
+    const job = await start(
+      [
+        "Name,Code,Tier,Active",
+        "Party C,C-9,Org,yes",
+        "Party D,D-9,Individual,no",
+        ",E-9,Gold,yes",
+      ].join("\n"),
+    );
+    expect(job.counts).toEqual({ create: 2, update: 0, skip: 1 });
+    const [c, d, nameless] = job.rows;
+    expect(c).toMatchObject({
+      outcome: "create",
+      problems: [],
+      left_empty: [{ column: 2, message: "Tier has no option Org. Its options are Gold, Silver." }],
+    });
+    expect(d?.left_empty).toEqual([
+      { column: 2, message: "Tier has no option Individual. Its options are Gold, Silver." },
+    ]);
+    // A required value still skips its row, as before.
+    expect(nameless).toMatchObject({
+      outcome: "skip",
+      problems: [{ column: 0, message: "Name is required." }],
+      left_empty: [],
+    });
+    const applied = await apply(job);
+    const made = applied.rows.find((r) => r.row === 2)?.record_id as string;
+    const read = await h.run<{ items: { facts: { slug: string; text: string | null }[] }[] }>(
+      "get-records-by-ids",
+      "reviewer",
+      { ids: [made] },
+    );
+    const facts = new Map(read.items[0]?.facts.map((f) => [f.slug, f.text]));
+    expect([facts.get("name"), facts.get("code"), facts.get("tier") ?? null]).toEqual([
+      "Party C",
+      "C-9",
+      null,
+    ]);
+    expect(applied.rows.find((r) => r.row === 2)?.left_empty).toEqual(c?.left_empty);
   });
 
   it("refuses a file it cannot read, and a mapping's every problem in one reply", async () => {

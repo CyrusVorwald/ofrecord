@@ -25,6 +25,11 @@ export interface PlannedRow {
   record_id: string | null;
   cells: string[];
   problems: { column: number | null; message: string }[];
+  /**
+   * The cells of optional Attributes it could not read, each at its column with why: the row is
+   * imported with them left empty, never skipped for them (clarity critique, lists).
+   */
+  left_empty: { column: number; message: string }[];
   /** The values the row writes, by Attribute key: those its cells give. */
   values: Record<string, unknown>;
   /** For a skipped row, whether a problem, the importer's choice, or a merge skips it. */
@@ -221,6 +226,7 @@ function readRow(
 ) {
   const values: Record<string, unknown> = {};
   const problems: PlannedRow["problems"] = [];
+  const left: PlannedRow["left_empty"] = [];
   mapped.forEach((a, n) => {
     if (!a) return;
     const cell = cells[n] ?? "";
@@ -238,11 +244,14 @@ function readRow(
       overrides[String(n)]?.[cell.trim()],
     );
     if ("value" in read) values[a.slug] = read.value;
-    else if ("problem" in read) problems.push({ column: n, message: read.problem });
+    // An option an optional attribute does not have is left empty and said, the row kept; any
+    // other problem, or one of a required attribute, skips the row.
+    else if ("problem" in read)
+      (read.unknown && !a.is_required ? left : problems).push({ column: n, message: read.problem });
   });
   if (cells.slice(mapped.length).some((c) => c.trim() !== ""))
     problems.push({ column: null, message: "This row has more cells than the header names." });
-  return { values, problems };
+  return { values, problems, left };
 }
 
 type Problems = PlannedRow["problems"];
@@ -347,6 +356,7 @@ export async function planRows(
         into: merged.get(i),
         seen,
       }),
+      left_empty: r.left,
       cells: [...(job.rows[i] ?? [])],
     }),
   );
@@ -502,7 +512,7 @@ function judgeRow(
   { values, problems }: { values: Record<string, unknown>; problems: Problems },
   found: Found,
   at: { row: number; into: number | undefined; seen: Map<string, Map<string, number>> },
-): Omit<PlannedRow, "cells"> {
+): Omit<PlannedRow, "cells" | "left_empty"> {
   const { record_id } = found;
   let reason = found.reason;
   if (at.into !== undefined) {
