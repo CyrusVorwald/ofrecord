@@ -101,6 +101,10 @@ const queries = (
   } = {},
 ) => [
   [projectList.queryKey, page([purchasing(options.archived)])],
+  // No one holds a role here unless a story says so.
+  [memberList.queryKey, page([])],
+  [roleList.queryKey, page([])],
+  [grantList.queryKey, page([])],
   [keys.session(), options.reader ?? administrator()],
   directoryQuery,
   [
@@ -969,6 +973,21 @@ export const People: Story = {
     await expect(
       await within(document.body).findByText("Granted Approver in Purchasing to Lee Park"),
     ).toBeVisible();
+  },
+};
+
+/**
+ * While who holds a role here is still being read, People says nothing of it: never "No one holds
+ * a role" beside Members, which lists them (clarity critique, settings).
+ */
+export const PeopleWhileRead: Story = {
+  name: "People while read",
+  parameters: { queries: peopleQueries.filter(([key]) => key !== grantList.queryKey) },
+  beforeEach: api([[/GET \/api\/v1\/role-grants/, never]]),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("heading", { name: "People" })).toBeVisible();
+    await expect(canvas.queryByText(/No one holds a role/)).toBeNull();
+    await expect(canvas.getByText("Loading the people in this project")).toBeInTheDocument();
   },
 };
 
