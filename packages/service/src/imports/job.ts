@@ -32,7 +32,9 @@ const SKIPPED_SHOWN = 200;
 export interface Outcome {
   match: string | null;
   match_by?: Plan["match_by"];
-  rows: Omit<PlannedRow, "cells" | "values">[];
+  /** Each row as planned; one applied before rows said what they left empty has no `left_empty`. */
+  rows: (Omit<PlannedRow, "cells" | "values" | "left_empty"> &
+    Partial<Pick<PlannedRow, "left_empty">>)[];
   /** Each updated Record's values before, as stored, by Attribute key, for an Undo to put back. */
   before: Record<string, Record<string, unknown>>;
   /** Each updated Record's changed Attributes and their literals before, for its cases. */
@@ -295,14 +297,16 @@ export async function jobOut(
     plan_version: job.plan_version,
     possible_duplicates: duplicates,
     counts,
-    rows: listed.map(({ row, outcome, record_id, cells, problems, skip_reason, matched_by }) => ({
-      row,
-      outcome,
-      record_id: record_id && readable.has(record_id) ? record_id : null,
-      cells,
-      problems,
-      skip_reason,
-      matched_by,
+    rows: listed.map((r) => ({
+      row: r.row,
+      outcome: r.outcome,
+      record_id: r.record_id && readable.has(r.record_id) ? r.record_id : null,
+      cells: r.cells,
+      problems: r.problems,
+      // An import applied before rows said what they left empty says nothing of it.
+      left_empty: r.outcome === "skip" ? [] : (r.left_empty ?? []),
+      skip_reason: r.skip_reason,
+      matched_by: r.matched_by,
     })),
     values: review.values,
     value_totals: review.totals,

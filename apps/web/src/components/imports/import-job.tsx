@@ -523,6 +523,7 @@ function Plan({ job, names }: { job: ImportJob; names: Names }) {
       {missing && <p className="text-sm text-destructive">{missing}</p>}
       <RowsTable job={job} />
       <Skipped job={job} />
+      <LeftEmpty job={job} />
     </>
   );
 }
@@ -657,6 +658,34 @@ function Skipped({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
   );
 }
 
+/**
+ * The rows imported with a value left empty, each with why: an option the optional attribute does
+ * not have keeps its row, and says so here, never dropping the row unsaid (clarity critique, lists).
+ */
+function LeftEmpty({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
+  const id = useId();
+  const rows = job.rows.filter((r) => r.outcome !== "skip" && r.left_empty.length > 0);
+  if (rows.length === 0) return null;
+  const Heading = level === 2 ? "h2" : "h3";
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <Heading id={id} className="text-sm font-medium">
+        {rows.length === 1
+          ? "1 row has a value left empty"
+          : `${rows.length.toLocaleString("en-GB")} rows have a value left empty`}
+      </Heading>
+      <ul className="flex flex-col gap-1 text-sm">
+        {rows.map((r) => (
+          <li key={r.row} className="flex gap-3">
+            <span className="w-14 shrink-0 text-muted-foreground tabular-nums">Row {r.row}</span>
+            <span className="text-pretty">{r.left_empty.map((p) => p.message).join(" ")}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** An applied or undone import: what it did, who confirmed it and when, and Undo while it may. */
 function DoneImport({
   job,
@@ -739,6 +768,7 @@ function DoneImport({
         <>
           <RowsTable job={job} records={records} />
           <Skipped job={job} level={2} />
+          <LeftEmpty job={job} level={2} />
         </>
       )}
       <Link

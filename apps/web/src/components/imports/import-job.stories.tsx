@@ -96,6 +96,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       record_id: "r1",
       cells: ["Acme", "A-1", "call first"],
       problems: [],
+      left_empty: [],
       skip_reason: null,
       matched_by: "unique",
     },
@@ -105,6 +106,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       record_id: null,
       cells: ["Beta", "B-2", ""],
       problems: [],
+      left_empty: [],
       skip_reason: null,
       matched_by: null,
     },
@@ -114,6 +116,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       record_id: null,
       cells: ["Gamma", "B-2", ""],
       problems: [{ column: 1, message: "Row 3 has the same Code, and it must be unique." }],
+      left_empty: [],
       skip_reason: "problem",
       matched_by: null,
     },
@@ -599,6 +602,44 @@ export const ReplansInOrder: Story = {
 };
 
 /**
+ * A row whose optional value names an option the attribute does not have is imported with it left
+ * empty, and the plan says so by row, never skipping it (clarity critique, lists).
+ */
+export const ValueLeftEmpty: Story = {
+  parameters: {
+    queries: seeded(
+      job({
+        counts: { create: 1, update: 0, skip: 0 },
+        rows: [
+          {
+            row: 2,
+            outcome: "create",
+            record_id: null,
+            cells: ["Party C", "C-9", "Org"],
+            problems: [],
+            left_empty: [
+              {
+                column: 2,
+                message: "Kind has no option Org. Its options are Person, Organization.",
+              },
+            ],
+            skip_reason: null,
+            matched_by: null,
+          },
+        ],
+      }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    const left = within(canvas.getByRole("region", { name: "1 row has a value left empty" }));
+    await expect(
+      left.getByText("Kind has no option Org. Its options are Person, Organization."),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("region", { name: /skipped/ })).toBeNull();
+  },
+};
+
+/**
  * A row skipped by the person's choice, or merged into another, reads neutral; one skipped by a
  * problem reads as an error (review S9).
  */
@@ -616,6 +657,7 @@ export const SkippedByChoice: Story = {
             record_id: null,
             cells: ["Acme", "A-1", ""],
             problems: [{ column: 0, message: "Already here, skipped as chosen above." }],
+            left_empty: [],
             skip_reason: "chosen",
             matched_by: null,
           },
@@ -625,6 +667,7 @@ export const SkippedByChoice: Story = {
             record_id: null,
             cells: ["Beta", "", ""],
             problems: [{ column: 1, message: "Code is required." }],
+            left_empty: [],
             skip_reason: "problem",
             matched_by: null,
           },

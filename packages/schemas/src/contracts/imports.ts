@@ -139,6 +139,11 @@ const ImportRow = z
     cells: z.array(z.string()),
     /** Why it is skipped, each at the column it is about where it is about one. */
     problems: z.array(z.object({ column: z.int().nullable(), message: z.string() })),
+    /**
+     * The cells of optional attributes it could not read, each at its column with why: the row
+     * is imported with them left empty, not skipped for them (clarity critique, lists).
+     */
+    left_empty: since(z.array(z.object({ column: z.int(), message: z.string() })), "2026-10-21"),
     /** For a skipped row, whether a problem, the importer's choice, or a merge skips it; else null. */
     skip_reason: since(z.enum(skipReasons).nullable(), "2026-10-21"),
     /**
