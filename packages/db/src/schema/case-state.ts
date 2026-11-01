@@ -463,8 +463,8 @@ export const attributeValues = pgTable(
     /** Set when a command wrote the value. */
     historyId: uuid("history_id"),
     /**
-     * The Attribute's `is_unique`, written by the writer; a statement-level check refuses a value
-     * that differs from its Attribute's, and a writer that leaves it out has it copied by trigger.
+     * The Attribute's `is_unique`, which every writer states (runtime R1-5); a statement-level check
+     * refuses a value that differs from its Attribute's, and one left out is refused as null.
      */
     enforcedUnique: boolean("enforced_unique").notNull(),
     createdAt: createdAt(),

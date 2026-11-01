@@ -63,7 +63,7 @@ attribute_values
   active_until     timestamptz -- null = current
   created_by_actor_id, channel
   history_id        uuid        -- set when a command wrote the value
-  enforced_unique   boolean     -- the Attribute's is_unique: written by the writer, held to it by a check each statement, copied only when left out
+  enforced_unique   boolean     -- the Attribute's is_unique: stated by every writer, held to it by a check each statement
   reference_record_id uuid      -- generated and stored: value->>'record_id'
 ```
 

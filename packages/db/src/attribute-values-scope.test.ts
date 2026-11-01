@@ -93,6 +93,8 @@ describe.skipIf(!databaseUrl())("the scope of an attribute value", () => {
     ...owner,
     value: JSON.stringify("x"),
     channel: "web",
+    // No fixture Attribute is unique; every writer states it (runtime R1-5).
+    enforced_unique: false,
     created_by_actor_id: by,
   });
   const byLimited = (owner: { record_id: string } | { case_id: string }, attributeId = partyName) =>
@@ -204,27 +206,6 @@ describe.skipIf(!databaseUrl())("the scope of an attribute value", () => {
       foreignKey("attribute_id"),
       foreignKey("attribute_id"),
     ]);
-  });
-
-  it("copies uniqueness from the Attribute when the writer leaves it out", async () => {
-    const id = uuidv7();
-    await adminA().tx(
-      async (c) => {
-        await c.query(
-          `INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, record_id, value, channel, created_by_actor_id)
-           VALUES ($1, $2, NULL, $3, $4, '"y"', 'web', $5)`,
-          [id, fx.A.id, fx.A.partyNameAttributeId, fx.A.partyRecordId, fx.A.adminActorId],
-        );
-        const { rows } = await c.query<{ enforced_unique: boolean; is_unique: boolean }>(
-          `SELECT v.enforced_unique, a.is_unique FROM attribute_values v
-             JOIN attributes a ON a.id = v.attribute_id WHERE v.id = $1`,
-          [id],
-        );
-        expect(rows).toHaveLength(1);
-        expect(rows[0]?.enforced_unique).toBe(rows[0]?.is_unique);
-      },
-      { commit: false },
-    );
   });
 
   it("refuses a value whose uniqueness is not its Attribute's, which only a writer that sets it can send", async () => {

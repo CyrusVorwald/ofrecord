@@ -262,8 +262,8 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     });
     await h.sql("admin", (tx) =>
       tx.execute(
-        sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, case_id, value, channel, active_from, created_by_actor_id)
-            SELECT gen_random_uuid(), ${h.organization.organizationId}, ${purchase.projectId}, ${note.id}, c, '"Rush"'::jsonb, 'api', ${h.clock.now()}, ${h.people.admin.id}
+        sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, case_id, value, channel, active_from, enforced_unique, created_by_actor_id)
+            SELECT gen_random_uuid(), ${h.organization.organizationId}, ${purchase.projectId}, ${note.id}, c, '"Rush"'::jsonb, 'api', ${h.clock.now()}, false, ${h.people.admin.id}
               FROM unnest(${uuidArray(ids.slice(0, 2))}) AS c`,
       ),
     );
