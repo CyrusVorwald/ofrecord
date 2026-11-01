@@ -15,6 +15,7 @@ import { operationWords } from "@ofrecord/schemas/operation-text";
 import { z } from "zod";
 import { ServiceError } from "../errors.ts";
 import { IN_FLIGHT_TAKEOVER_MS } from "../registry/idempotency.ts";
+import { plainAnswer } from "./answer-words.ts";
 import {
   call,
   listCasesFor,
@@ -445,6 +446,10 @@ async function opening(run: TurnRun, input: TurnInput): Promise<CompletionMessag
   ];
 }
 
+/** An answer as a person reads it, no tool's name nor id in its words (`plainAnswer`). */
+const plainOutput = (out: CompletionOutput | Ended): CompletionOutput | Ended =>
+  "how" in out ? out : { ...out, ...plainAnswer(out.text, out.citations) };
+
 /**
  * Works one turn. Whatever ends it early, a Stop, a failed round, or any error once it has started,
  * comes back as `ended` with what the turn did, never thrown, so the caller decides what is kept.
@@ -470,7 +475,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   const usage = { inputUnits: 0, outputUnits: 0, cachedInputUnits: 0 };
   let output: CompletionOutput | Ended;
   try {
-    output = await converse(run, input, await opening(run, input), usage, ends);
+    output = plainOutput(await converse(run, input, await opening(run, input), usage, ends));
     if (!("how" in output)) await input.task?.finish(run, output.text, output.citations);
   } catch (error) {
     output = { how: "failed", error };
@@ -484,7 +489,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   const counts = [...run.ledger.counts.entries()].map(([kind, n]) => ({ kind, count: n }));
   return {
     text: ended
-      ? [run.streamed.trim(), endings[ended.how]].filter(Boolean).join("\n\n")
+      ? [plainAnswer(run.streamed.trim(), []).text, endings[ended.how]].filter(Boolean).join("\n\n")
       : (output as CompletionOutput).text,
     citations: kept,
     refusedCitations: refused,
