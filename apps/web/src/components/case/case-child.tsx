@@ -10,7 +10,7 @@ import { within } from "@/lib/title";
 /**
  * A page under a case, a meeting or a page, framed as the case is: its header, with Ask, and the
  * assistant's pane beside it about the case, kept open as the reader moves within the case
- * (docs/client-architecture.md, The assistant), as Granola's chat sits on every note.
+ * (docs/client/assistant.md, The assistant), as Granola's chat sits on every note.
  */
 export function CaseChildFrame({
   caseId,

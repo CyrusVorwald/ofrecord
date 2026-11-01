@@ -9,7 +9,7 @@ import type { ProjectKey } from "./project-key";
 import { useUndoableWrite } from "./writes";
 
 // A Draft the assistant or an outside client prepared for the reader (ADR 0013, section 4;
-// docs/client-architecture.md, Drafts): its reads, and the pure rules its page follows, the label,
+// docs/client/drafts.md, Drafts): its reads, and the pure rules its page follows, the label,
 // the staleness line, the send button's words, and who wrote which part of each text.
 
 export type DraftDetail = Output<"get-draft">;

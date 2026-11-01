@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { type CasesSearch, sameTree, treeOf, type View, viewKeyOf, withTree } from "./case-list";
 import { useRememberedFilter } from "./display";
 
-// A reader's last filter of a list (docs/client-architecture.md, Filter memory), as Linear brings
+// A reader's last filter of a list (docs/client/lists.md, Filter memory), as Linear brings
 // a view's last filter back when its plain address is opened again: kept on the server, theirs
 // alone (DECISIONS.md: no browser storage for state). Clear filters goes back to the View's own,
 // which forgets it.

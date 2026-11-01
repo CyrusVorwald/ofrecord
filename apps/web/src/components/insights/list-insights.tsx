@@ -34,7 +34,7 @@ import { InsightsPane } from "./insights-pane";
 import type { QueryRun } from "./kept-run";
 
 /**
- * Insights on the case list (docs/client-architecture.md, Insights): the reading is the address's
+ * Insights on the case list (docs/client/lists.md, Insights): the reading is the address's
  * when a link carries one (Linear's `?insights=`, applied without saving), else the reader's own
  * over the View's default; a change is the reader's own. A number that leaves the screen (a copied
  * link, an export, Keep this run) is kept as a query run first (owner, 2026-10-15).

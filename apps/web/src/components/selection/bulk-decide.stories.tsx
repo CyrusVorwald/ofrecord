@@ -16,7 +16,7 @@ import {
 } from "@/testing/stories";
 import { BulkDecide } from "./bulk-decide";
 
-// Deciding on many cases at once (docs/client-architecture.md, Selection and bulk actions).
+// Deciding on many cases at once (docs/client/lists.md, Selection and bulk actions).
 
 const caseIdOf = (n: number) => `0190a000-0000-7000-8000-0000000c0${String(n).padStart(3, "0")}`;
 const approveReturnReject = [

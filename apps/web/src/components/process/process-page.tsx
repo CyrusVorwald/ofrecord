@@ -130,7 +130,7 @@ function TabLink({
 type ProcessParams = { projectSlug: string; processSlug: string };
 
 /**
- * A process (docs/client-architecture.md, The process editor; wave 7, AU-6), as Attio splits a
+ * A process (docs/client/process-editor.md, The process editor; wave 7, AU-6), as Attio splits a
  * workflow from its runs: one row of tabs under its name, each its own address. Process, the
  * default, is the current version read-only, its description, stages and requirements, milestones,
  * report by level, and the process's attributes; Cases, its open cases and the Views pinned on it;

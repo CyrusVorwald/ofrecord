@@ -42,7 +42,7 @@ import { InboxList, type InboxRowLink, inboxRowId } from "./inbox-list";
 import { InboxPane } from "./inbox-pane";
 import { InboxHeader } from "./inbox-tools";
 
-/** The Inbox's keys, as Linear's (docs/client-architecture.md, The Inbox). */
+/** The Inbox's keys, as Linear's (docs/client/inbox.md, The Inbox). */
 const INBOX_KEYS = {
   done: bind("e"),
   doneBack: bind("Backspace"),

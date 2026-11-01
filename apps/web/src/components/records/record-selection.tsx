@@ -23,7 +23,7 @@ const editControl = {
 
 /**
  * The records selected on a list and what may be done to all of them (records-lists RL-7), on the
- * case list's primitives (docs/client-architecture.md, Selection and bulk actions): the bar's Edit,
+ * case list's primitives (docs/client/lists.md, Selection and bulk actions): the bar's Edit,
  * which sets one attribute on all of them, and Export CSV of them; in the palette on the rows
  * selected, as Linear's plural actions are, "Set Urgent…" for each attribute, which opens the same
  * edit on it, and Copy links. Records carry no decision, so the bar has no Decide on N.

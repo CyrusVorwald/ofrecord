@@ -43,7 +43,7 @@ const fromSegment = (s: Segment, me: string): Line => ({
 });
 
 /**
- * The transcript beside the notes (docs/client-architecture.md, Meetings), as Granola's drawer
+ * The transcript beside the notes (docs/client/meetings.md, Meetings), as Granola's drawer
  * lays it: the reader's own channel on the right, everyone else on the left, each line with its
  * speaker, how the speaker is known ("from Microsoft Teams", "not confirmed"), and its moment, a
  * speaker's consecutive lines under one name; the line being heard now at the foot, never stored;

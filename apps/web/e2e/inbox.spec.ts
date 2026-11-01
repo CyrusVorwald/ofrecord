@@ -12,7 +12,7 @@ import {
   paneScroller,
 } from "./support/work.ts";
 
-// The Inbox against the running app (docs/client-architecture.md, The Inbox): what happened that
+// The Inbox against the running app (docs/client/inbox.md, The Inbox): what happened that
 // involves the approver, one row per case, beside the case it is about.
 
 const unreadDot = (row: ReturnType<typeof noticeRow>) => row.getByRole("img", { name: "Unread" });

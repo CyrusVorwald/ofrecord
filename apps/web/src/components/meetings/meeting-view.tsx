@@ -38,7 +38,7 @@ interface OnMeeting {
 }
 
 /**
- * A meeting (docs/client-architecture.md, Meetings), as Granola's note page is laid out and with
+ * A meeting (docs/client/meetings.md, Meetings), as Granola's note page is laid out and with
  * Linear's restraint: its title, time, source, and who attends at the head; Your notes in the
  * middle, private to the reader; the transcript at the side (a sheet on a phone); and the capture
  * bar at the foot. A platform's own summary sits in a tab of its own, never in Your notes' place.

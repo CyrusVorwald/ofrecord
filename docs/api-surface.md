@@ -117,7 +117,7 @@ When the Requirement needs sign-in, the page links to `/auth/sign-in?organizatio
 
 ## Safety tiers
 
-Tiers govern MCP tool annotations and API client confirmation. The web app confirms tier 4, and shows a preview only when its difference is non-empty; of tier 2 it confirms only `delete-view` and `remove-member`, with the registry's text, and sends `archive-project` at once with Undo in its toast, since `restore-project` reverses it (interaction standard FB-4), and shows `enable-template`'s text beside its button, unconfirmed (docs/client-architecture.md, Settings). `generate-audit-package` is a write at tier 1: it records a request, changes nothing on the record, and needs no confirmation; like every write it takes `Idempotency-Key`. `run-checks` and `suggest-return-asks` (A) are writes at tier 1 for the same reason: they record Check runs and change nothing on a Case.
+Tiers govern MCP tool annotations and API client confirmation. The web app confirms tier 4, and shows a preview only when its difference is non-empty; of tier 2 it confirms only `delete-view` and `remove-member`, with the registry's text, and sends `archive-project` at once with Undo in its toast, since `restore-project` reverses it (interaction standard FB-4), and shows `enable-template`'s text beside its button, unconfirmed (docs/client/settings.md, Settings). `generate-audit-package` is a write at tier 1: it records a request, changes nothing on the record, and needs no confirmation; like every write it takes `Idempotency-Key`. `run-checks` and `suggest-return-asks` (A) are writes at tier 1 for the same reason: they record Check runs and change nothing on a Case.
 
 | Tier | Applies to | Rule |
 |---|---|---|

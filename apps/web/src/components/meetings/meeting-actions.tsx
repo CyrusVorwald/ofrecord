@@ -11,7 +11,7 @@ interface OnCase {
 export type MeetingAct = "schedule" | "link";
 
 /**
- * What a person may do to a case's meetings (docs/client-architecture.md, Context), as the Context
+ * What a person may do to a case's meetings (docs/client/case-page.md, Context), as the Context
  * tab's "+" menu offers it: Add meeting (Schedule meeting, with an invitation carrying the notice,
  * where OfRecord's own meetings are on), and Link meeting, which takes a Teams link. None for a
  * reader who may not create one.

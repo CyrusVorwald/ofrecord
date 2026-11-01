@@ -75,7 +75,7 @@ function useHistory(recordId: string, asOf: string | undefined, attribute?: stri
 const SHOWN = 2;
 
 /**
- * A record's history as acts (docs/client-architecture.md, Objects and records; wave 7): each line
+ * A record's history as acts (docs/client/objects-and-records.md, Objects and records; wave 7): each line
  * one person's change, "Avery Admin created this record through the API" or "Riley Requester
  * changed Amount and Category", with how long ago, the exact instant a link to the record as it
  * stood then; each opens to the values it set, so nothing in between is hidden. The latest two

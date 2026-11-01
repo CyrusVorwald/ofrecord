@@ -24,7 +24,7 @@ const returnWords: Record<string, string> = {
 };
 
 /**
- * Your calendar (ADR 0018, section 9; docs/client-architecture.md, Settings for meetings): connect
+ * Your calendar (ADR 0018, section 9; docs/client/settings.md, Settings for meetings): connect
  * or disconnect your own calendar, read only, so a case can offer the meeting coming up about it.
  * OfRecord reads only the events you link to a case and keeps none of the rest.
  */

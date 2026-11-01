@@ -8,7 +8,7 @@ import { useNewest } from "./newest";
 import { isSignedOut, setSessionEnded } from "./session";
 import { putFile } from "./upload";
 
-// The files a new case's form holds (wave 7; docs/client-architecture.md, Starting a case;
+// The files a new case's form holds (wave 7; docs/client/starting-a-case.md, Starting a case;
 // docs/interaction-standard.md, IN-1, EF-3, EF-5). Each file uploads the moment it lands, a soft
 // write: reserved as `intake`, sent to its signed link, and read once there (`read-upload`), so its
 // text is in hand before the submit. The server then answers each file's type (the only type, its

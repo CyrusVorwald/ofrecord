@@ -79,7 +79,7 @@ export function EditPolicy({
 }
 
 /**
- * A policy's next version (docs/client-architecture.md, Policies; wave 7, AUT-X3) in the shared
+ * A policy's next version (docs/client/policies.md, Policies; wave 7, AUT-X3) in the shared
  * version editor, as a process's and a form's are: its text, prefilled with the version in force
  * today, else the latest to start; the day it is in force from, today unless changed; the first day
  * it no longer is, if any; and its source. The draft is kept on the server for its writer (AU-11);

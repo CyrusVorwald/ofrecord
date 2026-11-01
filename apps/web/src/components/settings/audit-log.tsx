@@ -67,7 +67,7 @@ const col = {
 const thisMinute = () => Math.floor(Date.now() / 60_000) * 60_000;
 
 /**
- * The organization's audit log (wave 7, SA-3; docs/client-architecture.md, Settings), as GitHub's,
+ * The organization's audit log (wave 7, SA-3; docs/client/settings.md, Settings), as GitHub's,
  * Ramp's, and Klaviyo's read: newest first, each row when, who, what in a sentence, and how it
  * came, searchable by words and filtered by person, kind, time, and "Acted on their own item",
  * all in the address. Enter opens a row's every field. Export CSV is one press: the server builds

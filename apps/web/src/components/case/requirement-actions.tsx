@@ -58,7 +58,7 @@ const menuAnchor = {
 /**
  * The form `act` opens on the requirement, when the engine offers it as the form's round begins:
  * Reassign in a popover on the requirement's "..." control, the others in a dialog over the page
- * (docs/client-architecture.md, Changing a case's route). It stays mounted while closed, so
+ * (docs/client/case-page.md, Changing a case's route). It stays mounted while closed, so
  * Escape and Back keep what was typed, and while open, so a conflict or refusal that ends the offer
  * keeps its message. Once the command is applied it closes and `onDone` hears the case as it now
  * stands; Escape, Back, and Cancel return focus to the menu.

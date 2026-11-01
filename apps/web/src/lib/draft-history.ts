@@ -1,4 +1,4 @@
-// Undo and redo over an editor's draft (wave 7, AU-2; docs/client-architecture.md, The process
+// Undo and redo over an editor's draft (wave 7, AU-2; docs/client/process-editor.md, The process
 // editor): the values the draft held before each change and after each undo, local to the editing
 // session, so an undo changes the draft and never a saved version. Linear keeps 100 (its
 // `recover-undo` flow); so does this.

@@ -32,7 +32,7 @@ const failureOf = (error: unknown, otherwise: string) =>
   error instanceof Error ? error.message : otherwise;
 
 /**
- * Saving a page as it is typed (ADR 0016, section 4; docs/client-architecture.md, Pages and
+ * Saving a page as it is typed (ADR 0016, section 4; docs/client/pages.md, Pages and
  * references): a revision a moment after typing stops and when focus leaves, from the head the
  * editor shows. While someone else holds the writer's place the edits wait as a suggestion the
  * reader sends; a save the server turns back for a newer head shows the newer text and keeps the

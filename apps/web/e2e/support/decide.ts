@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-// Deciding through the decision bar (docs/client-architecture.md, The Case page): Approve on one
+// Deciding through the decision bar (docs/client/case-page.md, The Case page): Approve on one
 // press once confirmed; an Outcome that takes words opens its layer, a popover above its button
 // or a phone's sheet, holding the reason, the asks, its confirmation, and its send.
 

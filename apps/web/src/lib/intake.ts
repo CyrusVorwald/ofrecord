@@ -12,7 +12,7 @@ import { useOnline } from "./online";
 import { mayStartCase, useSession } from "./session";
 import { type Attribute, organizationProcessList, type Project, processes } from "./tables";
 
-// Starting a case from its process's intake form (docs/client-architecture.md, starting a case).
+// Starting a case from its process's intake form (docs/client/starting-a-case.md, starting a case).
 
 /** The most asked fields a form shows as a dialog: what fits at 1440x900 with its files and footer. */
 const DIALOG_FIELDS_MAX = 8;

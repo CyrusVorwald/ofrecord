@@ -30,7 +30,7 @@ const basisLine = (identity: Identity) =>
 const CARDS = "you can approve. Return, reject, and anything that needs a reason open here.";
 
 /**
- * A chat platform's section of the notification settings (docs/client-architecture.md, Settings;
+ * A chat platform's section of the notification settings (docs/client/settings.md, Settings;
  * ADR 0014): what approval cards there do, and the reader's accounts they reach, each with
  * Disconnect, as Linear lists a connected Slack account in its notification settings. An account
  * the organization's Microsoft sign-in made the reader's has no Disconnect, since the next sign-in

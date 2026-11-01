@@ -51,7 +51,7 @@ function useTargets(at: OnCase, query: string | null) {
 }
 
 /**
- * Choosing what to quote (docs/client-architecture.md, Pages and references): the target's text is
+ * Choosing what to quote (docs/client/pages.md, Pages and references): the target's text is
  * shown, the writer selects a passage, and the quote is that passage exactly, never typed. Citing
  * the whole target quotes nothing. A `FormDialog` whose act is Quote passage, with Cite whole
  * beside Cancel.
@@ -156,7 +156,7 @@ interface Picking {
 }
 
 /**
- * Citing from an editor (docs/client-architecture.md, Pages and references): "[[" as Obsidian links,
+ * Citing from an editor (docs/client/pages.md, Pages and references): "[[" as Obsidian links,
  * or "@" where it mentions no one, opens a menu of what the writer may read, grouped by kind; Up
  * and Down move, Enter or Tab chooses, Escape closes. The menu reads the targets (`CitePopover`),
  * so an editor that cites nothing reads nothing. `onChoose` must read only refs and state setters,

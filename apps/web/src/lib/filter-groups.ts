@@ -9,7 +9,7 @@ import {
   type QueryFilter,
 } from "@ofrecord/schemas/query";
 
-// The Advanced filter's model (docs/client-architecture.md, Advanced filter): the case query's
+// The Advanced filter's model (docs/client/lists.md, Advanced filter): the case query's
 // tree as groups of rows, as Linear's and Attio's advanced filters show it, each group matching
 // all, any, or none of its rows, a row a condition or a group of its own. Pure, so the editor and
 // its tests share one reading of the tree.

@@ -25,7 +25,7 @@ export const viewTargets = ["cases", "records"] as const;
 const processFields = ["stage", "open_requirement", "milestone"] as const;
 
 /**
- * How a case list is shown (docs/client-architecture.md, Display): its order, grouping and
+ * How a case list is shown (docs/client/lists.md, Display): its order, grouping and
  * sub-grouping, the columns beside the title, and which finished Cases it keeps. A View's
  * definition holds everyone's default; a reader's own preference overrides it for them.
  */
@@ -41,7 +41,7 @@ const caseDisplay = {
 
 /**
  * A reader's own display of a list, each part they changed; the rest is the View's, or the list's
- * default (docs/client-architecture.md, Display).
+ * default (docs/client/lists.md, Display).
  */
 export const CaseDisplay = z.strictObject(caseDisplay).partial().meta({ id: "CaseDisplay" });
 export type CaseDisplay = z.infer<typeof CaseDisplay>;

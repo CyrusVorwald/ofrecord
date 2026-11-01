@@ -48,7 +48,7 @@ function Sentences({
 }
 
 /**
- * A Return's asks on a requirement (docs/client-architecture.md, Checks (A)), as the read words
+ * A Return's asks on a requirement (docs/client/checks.md, Checks (A)), as the read words
  * them: on the requirement it reopened, a message, who sent it back, the reason as they wrote it,
  * and where each ask stands; on the requirement that returned it, once submitted again, each
  * requirement it reopened by name, the tally, and the asks not done.

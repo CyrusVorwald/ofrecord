@@ -8,7 +8,7 @@ import { readSubjectSearch } from "@/lib/subject-search";
 import { useProject } from "@/lib/tables";
 
 /**
- * The Decisions list (docs/client-architecture.md, The Decisions list; wave 6): where a drill on
+ * The Decisions list (docs/client/lists.md, The Decisions list; wave 6): where a drill on
  * decisions lands, and how a supervisor reads how decisions were made, a list a person works in
  * (wave 7, CL-2, CL-6). Its filter is the case query over decisions, in the address, set through the
  * Filter menu (evidence opened among its fields); a list's cases come as `case matches` their

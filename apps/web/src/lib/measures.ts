@@ -3,7 +3,7 @@ import type { Output } from "@/lib/api";
 import { formatHours, formatShare } from "@/lib/format";
 
 /**
- * The rows of "How decisions are going" (docs/client-architecture.md, Accuracy and health): each
+ * The rows of "How decisions are going" (docs/client/checks.md, Accuracy and health): each
  * measure over the last four weeks and the four before, and the change, as text with no colour.
  */
 export type Window = Output<"get-process-health">["changed"]["after"];

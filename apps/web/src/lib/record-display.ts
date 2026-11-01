@@ -2,7 +2,7 @@ import type { ViewRow } from "@ofrecord/schemas";
 import type { recordSorts, sortDirections } from "@ofrecord/schemas/lists";
 import type { Attribute, DataObject } from "./tables";
 
-// How an Object's Records are shown (docs/client-architecture.md, Objects and records; wave 7):
+// How an Object's Records are shown (docs/client/objects-and-records.md, Objects and records; wave 7):
 // the order and the columns, as Attio's table view keeps them, each reader's own over the View's
 // default for everyone (`useKeyedDisplay` in display.ts), never a shared change at once.
 

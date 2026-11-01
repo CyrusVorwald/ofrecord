@@ -25,7 +25,7 @@ type Settings = Output<"get-organization-settings">;
 const NOT_SET = "";
 
 /**
- * The Organization's settings (docs/client-architecture.md, Settings; wave 7, SA-8), as Linear's
+ * The Organization's settings (docs/client/settings.md, Settings; wave 7, SA-8), as Linear's
  * Workspace page: General first, its name and address name, then one row per setting with what is
  * in force in a line and its control at the row's end; the working calendar, the reminders, the
  * meetings, and Slack after. A reader who may not change them reads the lines alone.

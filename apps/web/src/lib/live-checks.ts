@@ -6,7 +6,7 @@ import { useNewest } from "./newest";
 import { useOnline } from "./online";
 import { usePendingIndicator } from "./pending";
 
-// The Checks of a form being filled (docs/client-architecture.md, Checks (A)).
+// The Checks of a form being filled (docs/client/checks.md, Checks (A)).
 
 type Values = Record<string, unknown>;
 

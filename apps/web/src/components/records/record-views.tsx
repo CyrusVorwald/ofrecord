@@ -35,7 +35,7 @@ const same = (a: QueryFilter | undefined, b: QueryFilter | undefined) =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
- * Views over an Object's Records (docs/client-architecture.md, Views), as Linear keeps views over
+ * Views over an Object's Records (docs/client/lists.md, Views), as Linear keeps views over
  * projects beside its views over issues: All and each saved View as tabs, a Filter of the Object's
  * Attributes with its chips, and, once the filter differs from the View's, Save as new view and,
  * for whoever may change it, Save changes.

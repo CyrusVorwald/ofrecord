@@ -7,7 +7,7 @@ import { countPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
 
 /**
- * The assistant (ADR 0013, section 2; docs/client-architecture.md, The assistant) against the
+ * The assistant (ADR 0013, section 2; docs/client/assistant.md, The assistant) against the
  * running app, served by the committed replies (`fixture`): asked on a case, it answers with what
  * it cites by id, the coverage note the server wrote, and its folded work log; "Draft my reason"
  * comes back as the reader's own Draft of the decision, prefilled in the panel and labelled, and

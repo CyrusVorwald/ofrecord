@@ -45,7 +45,7 @@ import { InsightTable } from "./insight-table";
 import { KeptRun, type RunActions } from "./kept-run";
 
 /**
- * The Insights pane beside a list (docs/client-architecture.md, Insights), as Linear's Insights tab
+ * The Insights pane beside a list (docs/client/lists.md, Insights), as Linear's Insights tab
  * of the details pane: the list's own filter is its data set, so it has no filter of its own. At
  * rest: the three choices (measure, slice, segment), the display (graph, table, or number), the
  * reading, and one coverage line; the rest is in its "⋯" menu, and nothing shows only on hover.

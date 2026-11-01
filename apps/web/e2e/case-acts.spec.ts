@@ -5,7 +5,7 @@ import { driveToReviews } from "./support/purchase.ts";
 
 /**
  * A case's own act forms (Add step, Close case, Reassign) are layers whose open state is the
- * address's `act` (docs/client-architecture.md, Changing a case's route). Two promises they keep
+ * address's `act` (docs/client/case-page.md, Changing a case's route). Two promises they keep
  * (eow-d review M1, M4): what was typed on one case never opens on another the page moves to,
  * and Back while the command is out leaves the form open, its act back in the address.
  */

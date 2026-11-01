@@ -2,7 +2,7 @@ import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { shownConcerns } from "@ofrecord/schemas/concerns";
 import type { DecideStatus } from "./bulk";
 
-// Deciding on many cases at once (docs/client-architecture.md, Selection and bulk actions): which
+// Deciding on many cases at once (docs/client/lists.md, Selection and bulk actions): which
 // rows one panel may decide on, the Outcomes they share, and what it says once done. Each decision
 // is still its own, previewed, confirmed, and attributed (product principle 4).
 

@@ -3,7 +3,7 @@ import { apiFetch } from "./api";
 import { keys } from "./keys";
 import { useWrite } from "./writes";
 
-// A reader's favourite Views and subscriptions to Views (docs/client-architecture.md, Favorites
+// A reader's favourite Views and subscriptions to Views (docs/client/lists.md, Favorites
 // and subscriptions), as Linear's favorites and view notifications: their own, read from the
 // server, and written as soft writes that read the lists again.
 

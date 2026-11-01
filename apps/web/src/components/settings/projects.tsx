@@ -44,7 +44,7 @@ export const countsLine = (c: Counts | undefined): string =>
     : "";
 
 /**
- * The projects the reader configures (docs/client-architecture.md, Settings): New project in the
+ * The projects the reader configures (docs/client/settings.md, Settings): New project in the
  * header, which opens its dialog over the list, then the open projects by name and, under Archived,
  * the rest, each a link to its own page; the keys move through both lists as one.
  */

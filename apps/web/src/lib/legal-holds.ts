@@ -2,7 +2,7 @@ import type { LegalHold } from "@ofrecord/schemas";
 import { counted } from "@/lib/format";
 import { formatDate } from "./format";
 
-// Legal holds as the Holds page says them (docs/client-architecture.md, Legal holds).
+// Legal holds as the Holds page says them (docs/client/settings.md, Legal holds).
 
 /** "Legal hold" or "Records request". */
 export const holdKindLabels: Record<LegalHold["kind"], string> = {

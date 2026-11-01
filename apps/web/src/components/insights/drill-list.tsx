@@ -8,7 +8,7 @@ import { drillOf, type Insight, type Mark, pointsOf } from "@/lib/insights";
 const SHOWN = 50;
 
 /**
- * The rows behind a mark (docs/client-architecture.md, Insights), as Linear lists a drilled bar's
+ * The rows behind a mark (docs/client/lists.md, Insights), as Linear lists a drilled bar's
  * issues under its chart: each row's case, its requirement, and its hours for a duration. Shown for
  * a measure of decisions or requirements, a mark with no condition, and in fullscreen, where the
  * list is hidden; there "Show in the list" narrows the list as a bar does and leaves fullscreen

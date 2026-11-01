@@ -14,7 +14,7 @@ import { copiedWords, copyText } from "./copy-link";
 import { uuidv7 } from "./ids";
 import { applyEdit, type StoreEdit, sendWrite } from "./writes";
 
-// Acting on many rows at once (docs/client-architecture.md, Selection and bulk actions): one
+// Acting on many rows at once (docs/client/lists.md, Selection and bulk actions): one
 // request per row, a few at a time, each with its own idempotency key, as Linear's and Gmail's
 // bulk actions are per item; then the lists and counts read again once for all of them.
 

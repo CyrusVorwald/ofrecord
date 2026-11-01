@@ -27,7 +27,7 @@ function notes(r: Revision): string[] {
 }
 
 /**
- * A page's history (docs/client-architecture.md, Pages and references), as Obsidian's file recovery
+ * A page's history (docs/client/pages.md, Pages and references), as Obsidian's file recovery
  * and Linear's document history show it: every revision with who saved it and when, under its day
  * ("Today", "Yesterday", "14 October 2026") as Linear's history groups; one chosen shows
  * what it changed from the one before, and Restore brings it back as a new revision.

@@ -32,7 +32,7 @@ const wide = (field: ValueField) =>
   field.long === true || field.type === "location" || field.type === "multi_select";
 
 /**
- * A record's Details, each value edited where it stands (docs/client-architecture.md, Objects and
+ * A record's Details, each value edited where it stands (docs/client/objects-and-records.md, Objects and
  * records; wave 7), as Linear's and Attio's details are, with no edit mode: a press or Enter on a
  * value opens its field in place, and Escape leaves it as it was. While no open case uses the
  * record, Enter or leaving the field saves that value alone, as Attio's do. While one does, a change

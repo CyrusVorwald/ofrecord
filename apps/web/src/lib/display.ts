@@ -16,7 +16,7 @@ import { useSession } from "./session";
 import { useViewWrites } from "./views";
 import { useWrite } from "./writes";
 
-// A reader's own display of a list (docs/client-architecture.md, Display): their order, groupings,
+// A reader's own display of a list (docs/client/lists.md, Display): their order, groupings,
 // columns, and finished Cases, kept on the server for them alone, over the View's default for
 // everyone, as Linear keeps a ViewPreferences row per reader; and the filter they last used on it,
 // which the list's plain address brings back. Changing either never changes the View, and the
@@ -204,7 +204,7 @@ export const setDefaultLabel = (shared: boolean | undefined): string =>
   shared === false ? "Set as this view's default" : "Set default for everyone";
 
 /**
- * Set default for everyone, the one owner for every list (docs/client-architecture.md, Display):
+ * Set default for everyone, the one owner for every list (docs/client/lists.md, Display):
  * the reader's display made the View's for everyone with `update-view`, and their own put back to
  * it only once the server confirms, so a refusal (the View changed since, or no connection) keeps
  * what they chose; and whom it changes, as the confirmation names it. Absent where the reader may

@@ -28,7 +28,7 @@ type Mode = Preferences["mentioned"];
 const AT_ONCE = "notifications-at-once";
 
 /**
- * Notifications (docs/client-architecture.md, Settings), as Linear's and GitHub's notification
+ * Notifications (docs/client/settings.md, Settings), as Linear's and GitHub's notification
  * settings are: a row for each kind the reader may change and is ever told of, with At once, Daily summary, and Off,
  * which saves as it is chosen; the kinds always sent at once, with why; and when the summary comes,
  * by the time zone the reader's browser reported or they chose. A choice shows as made while it is

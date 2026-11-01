@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ApiError } from "./api";
 import type { Body } from "./command";
 
-// A submit a Check holds, and the reasons to submit past it (docs/client-architecture.md, Checks (A)).
+// A submit a Check holds, and the reasons to submit past it (docs/client/checks.md, Checks (A)).
 
 /** A reason as typed: its kind, once chosen, and the text for more. */
 export interface Reason {

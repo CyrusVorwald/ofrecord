@@ -267,7 +267,7 @@ function useCommentCiting(cite: { project_id: string; case_id: string } | undefi
   return { editor, menu, extensions: cite ? [menu.trigger("[[")] : [] };
 }
 
-/** The comment field (docs/client-architecture.md, Comments), stored as markdown. */
+/** The comment field (docs/client/case-page.md, Comments), stored as markdown. */
 export function CommentEditor({
   id,
   label,

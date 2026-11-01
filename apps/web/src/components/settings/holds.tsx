@@ -41,7 +41,7 @@ const rowId = (id: string) => `hold-${id}`;
 const invalidates = [keys.lists("legal-holds")];
 
 /**
- * Legal holds (docs/client-architecture.md, Legal holds; ADR 0018, section 8), for records
+ * Legal holds (docs/client/settings.md, Legal holds; ADR 0018, section 8), for records
  * officers: each hold in a row, what it covers in a sentence and where it stands, with Export and
  * Release while it is in force; Place hold in the header opens the form. Placing, releasing, and
  * exporting are each recorded in the audit log.

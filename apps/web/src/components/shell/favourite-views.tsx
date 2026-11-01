@@ -35,7 +35,7 @@ const favouriteId = (viewId: string) => `favourite-${viewId}`;
 const folderId = (name: string) => `favourite-folder-${encodeURIComponent(name)}`;
 
 /**
- * The reader's favourite Views in the sidebar (docs/client-architecture.md, Favorites and
+ * The reader's favourite Views in the sidebar (docs/client/lists.md, Favorites and
  * subscriptions), as Linear's Favorites section: each by name, with its Project's where the reader
  * has several, opening its list; those filed in a folder under it, which folds, as Linear's
  * favorite folders. A favourite's menu (a right press) files it in a folder or out of one; a

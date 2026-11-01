@@ -65,7 +65,7 @@ function CheckRow({ check }: { check: CheckFigures }) {
 
 /**
  * Each Check's figures from `get-check-accuracy`, read at now, under the sentence that says what
- * they count (docs/client-architecture.md, Checks (A), accuracy and health).
+ * they count (docs/client/checks.md, Checks (A), accuracy and health).
  */
 export function CheckAccuracy({ projectId, processId }: Process) {
   const { data: read, error } = useQuery(checkAccuracy(projectId, processId));

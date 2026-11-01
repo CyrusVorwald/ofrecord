@@ -92,7 +92,7 @@ function useFreeze(
 }
 
 /**
- * One page of a case (docs/client-architecture.md, Pages and references): its kind and title, where
+ * One page of a case (docs/client/pages.md, Pages and references): its kind and title, where
  * it stands, the editor, the suggestions waiting for its writer, and its history at the side; Freeze
  * in its row of actions, never showing a Version before the server answers.
  */

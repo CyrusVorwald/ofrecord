@@ -3,7 +3,7 @@ import { type Insight, scaleOf } from "@/lib/insights";
 import { toneOf } from "./tones";
 
 /**
- * History, as a burn-up (docs/client-architecture.md, Insights): how many requirements had opened
+ * History, as a burn-up (docs/client/lists.md, Insights): how many requirements had opened
  * and how many had closed by the end of each bucket, counted from the start, every bucket drawn,
  * as Linear's cycle graph draws scope and completed. No target or prediction: decisions have no
  * scope to finish. The table under it holds every number.

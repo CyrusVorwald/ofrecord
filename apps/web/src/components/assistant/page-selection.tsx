@@ -44,7 +44,7 @@ function resultOf(action: Action, turn: Turn | undefined): Result {
 
 /**
  * The assistant's actions on the part of a page the cursor is in (ADR 0016, section 3;
- * docs/client-architecture.md, Pages and references): shorten it, draft the section under a
+ * docs/client/pages.md, Pages and references): shorten it, draft the section under a
  * heading, or find what in the case supports it. Each asks `ask-assistant` with
  * `task: page_selection`; a change comes back as the reader's own suggestion Draft of the page,
  * listed with the page's suggestions for them to accept or discard, never saved for them. "Asking"

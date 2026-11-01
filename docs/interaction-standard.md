@@ -317,7 +317,7 @@ Show the inferred value on the result with one-press correction: a chip with a m
   - Linear and Attio check a form by its schema in the browser and block the send while it fails.
 - *Check:* review and story. *Enforced by:* story.
 
-**IN-5. Forms are validated as the forms rule says** (client-architecture.md, Forms).
+**IN-5. Forms are validated as the forms rule says** (client/forms.md, Forms).
 - TanStack Form holds every form with more than one field.
 - The server's zod contract is the one full validator, and it returns every problem in one reply.
 - The browser checks the request by the same contract schema before sending it, and refuses it at once when the contract does (owner, 24 October, superseding "checks before submit never block the send"). In the same moment a dry run asks the server for what only it can find, and those problems merge in, so every problem still shows in one round. zod reaches the browser only in a chunk loaded once the page is idle, never in a first load, and no contract text ships (client-architecture.md, Checking a form).

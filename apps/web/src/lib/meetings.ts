@@ -5,7 +5,7 @@ import { formatWeekdayTime } from "./format";
 import { keys } from "./keys";
 
 /**
- * A case's meetings (ADR 0018; docs/client-architecture.md, Meetings): soft data read from the
+ * A case's meetings (ADR 0018; docs/client/meetings.md, Meetings): soft data read from the
  * server; capture starts only once the server recorded the gate's answer.
  */
 export type Meeting = Output<"get-meeting">;

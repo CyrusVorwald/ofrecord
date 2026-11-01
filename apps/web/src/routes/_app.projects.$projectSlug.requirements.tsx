@@ -8,7 +8,7 @@ import { readSubjectSearch } from "@/lib/subject-search";
 import { useProject } from "@/lib/tables";
 
 /**
- * The Requirements list (docs/client-architecture.md, Insights and the Decisions list; wave 6):
+ * The Requirements list (docs/client/lists.md, Insights and the Decisions list; wave 6):
  * where a drill on requirements lands, and a list a person works in (wave 7, CL-2, CL-6). Its
  * filter is the case query over case requirements, in the address; a list's cases come as `case
  * matches` their filter. The server orders it by what needs a look.
