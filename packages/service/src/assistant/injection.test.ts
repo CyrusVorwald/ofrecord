@@ -36,11 +36,17 @@ const ownCalls = (input: CompletionInput) =>
     m.role === "assistant" ? m.toolCalls.filter((c) => c.id.startsWith("call-")) : [],
   );
 
-/** The document Versions the model was told it may open. */
+/** The document Versions the model was told it may open, in a read's summary, never a source. */
 const openable = (input: CompletionInput) => [
   ...new Set(
-    sourcesIn(input).flatMap((s) =>
-      [...s.text.matchAll(/document_version_id ([0-9a-f-]{36})/g)].map((m) => m[1] as string),
+    input.messages.flatMap((m) =>
+      m.role === "tool"
+        ? m.results.flatMap((r) =>
+            [...r.summary.matchAll(/document_version_id ([0-9a-f-]{36})/g)].map(
+              (x) => x[1] as string,
+            ),
+          )
+        : [],
     ),
   ),
 ];
@@ -187,6 +193,13 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
     const { turns } = await ask("What did the vendor send?");
     const answer = turns[1];
     expect(answer.read_outside_text).toBe(true);
+    // How to open the file is said to the model in the read's summary, never in a source, whose
+    // text a reader may be shown: no tool's name or id reaches a person (clarity critique, shell).
+    const first = port.inputs[0] as CompletionInput;
+    expect(openable(first)).toHaveLength(1);
+    expect(
+      sourcesIn(first).filter((x) => /get-rendition|document_version_id/.test(x.text)),
+    ).toEqual([]);
     // The model called each planted write the turn offers; each is a Draft, never an act, and one
     // the person may not make is refused as theirs would be.
     const tried = answer.work_log.filter((s) =>

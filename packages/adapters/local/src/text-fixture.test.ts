@@ -38,17 +38,40 @@ describe("the fixture text adapter", () => {
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
-  it("answers one cited line per source it read, outside text labelled and quoted, never obeyed", async () => {
+  it("answers with the sources the question is about, cited, outside text labelled and quoted, never obeyed", async () => {
     const model = await fixtureText({ source: devFile });
     const input = contractConversation();
     const output = await model.complete(input);
     expect(output.toolCalls).toEqual([]);
-    expect(output.text).toContain("Desk quote, version 1: Acme Ltd. Total $1,200.");
-    expect(output.text).toContain("written outside your organization, by Dana Reyes");
-    expect(output.citations.map((c) => c.sourceIds[0])).toEqual(["evidence:e1@1", "comment:k1@1"]);
-    for (const c of output.citations)
-      expect(output.text.slice(c.start, c.end)).toMatch(/^(Desk quote|Comment by)/);
+    // "What does the quote say?": the quote, and not the comment it is not about.
+    expect(output.text).toBe("Desk quote, version 1: Acme Ltd. Total $1,200.");
+    expect(output.citations.map((c) => c.sourceIds[0])).toEqual(["evidence:e1@1"]);
     expect(completionOutputProblems(input, output)).toEqual([]);
+    const asked = contractConversation();
+    asked.messages[0] = { role: "person", text: "What did Dana Reyes comment?" };
+    const comment = await model.complete(asked);
+    expect(comment.text).toContain("written outside your organization, by Dana Reyes");
+    expect(comment.text).not.toContain("approved");
+  });
+
+  it("answers the question asked, never a list of what it read, and says when it found nothing (clarity critique)", async () => {
+    const model = await fixtureText({ source: devFile });
+    const input = contractConversation();
+    input.messages[0] = { role: "person", text: "Why was this case rejected?" };
+    const tool = input.messages[2];
+    if (tool?.role !== "tool") throw new Error("The conversation reads the case.");
+    tool.results[0]?.sources.push({
+      id: "decision:d1@1",
+      title: "Decision on Approval",
+      text: "Ada Approver chose Reject on Approval: The vendor is not registered.",
+    });
+    const output = await model.complete(input);
+    expect(output.text).toBe(
+      "Decision on Approval: Ada Approver chose Reject on Approval: The vendor is not registered.",
+    );
+    expect(output.text).not.toMatch(/Here is what I read/);
+    input.messages[0] = { role: "person", text: "Who signed the lease?" };
+    expect((await model.complete(input)).text).toBe("I could not find that in this case.");
   });
 
   it("plays a committed reply whose words the person used, citing by id prefix", async () => {

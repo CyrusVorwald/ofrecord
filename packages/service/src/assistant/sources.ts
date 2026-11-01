@@ -245,13 +245,33 @@ export const DOCUMENT_AUTHOR = "the document's author";
 export const opensText = (e: Json): boolean =>
   e.kind === "document" && e.has_text === true && typeof e.document_version_id === "string";
 
-/** What an Evidence item says before its text is opened: its file, and how to open it. */
+/**
+ * What an Evidence item says before its text is opened: its file, and that its text is not read.
+ * How to open it is said to the model in the read's summary (`openable`), never in a source, whose
+ * text a reader may be shown: no tool's name or id reaches a person (clarity critique, shell).
+ */
 function unopened(e: Json): string {
   if (e.kind === "form_response") return "Its answers are the case's facts.";
   const file = `${str(e.file_text) || "No text was read from it"}.`;
-  return opensText(e)
-    ? `${file} Its text is not read yet. Open it with get-rendition, document_version_id ${str(e.document_version_id)}.`
-    : file;
+  return opensText(e) ? `${file} Its text is not read yet.` : file;
+}
+
+/**
+ * For the model alone, in a read's summary: how to open each document whose text is not read yet,
+ * by the id `get-rendition` takes. Empty when none is.
+ */
+export function openable(evidence: Json[]): string {
+  const docs = evidence.filter(opensText).map(
+    (e) =>
+      `${evidenceLabel({
+        document_name: str(e.document_name) || null,
+        version_number: typeof e.version_number === "number" ? e.version_number : null,
+        form_name: null,
+      })}: document_version_id ${str(e.document_version_id)}`,
+  );
+  return docs.length
+    ? ` To read a document's text, open it with get-rendition: ${docs.join("; ")}.`
+    : "";
 }
 
 /**

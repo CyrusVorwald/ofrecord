@@ -72,6 +72,60 @@ function lineOf(source: CompletionSource): string {
   return `${source.title}${from}: ${excerpt}`;
 }
 
+/** Words too common in a question to say what it is about. */
+const COMMON = new Set([
+  "about",
+  "after",
+  "again",
+  "before",
+  "case",
+  "could",
+  "does",
+  "from",
+  "have",
+  "should",
+  "still",
+  "that",
+  "their",
+  "there",
+  "these",
+  "they",
+  "this",
+  "what",
+  "when",
+  "where",
+  "which",
+  "while",
+  "with",
+  "would",
+  "your",
+]);
+
+/** A text's words worth matching, each cut to five letters, so "rejected" meets "Reject". */
+const stems = (text: string): Set<string> =>
+  new Set(
+    text
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length >= 4 && !COMMON.has(w))
+      .map((w) => w.slice(0, 5)),
+  );
+
+/**
+ * The sources a question is about, the most of its words first: what a reply answers the question
+ * with, never a list of everything read (clarity critique, shell: "Here is what I read").
+ */
+function about(question: string, sources: CompletionSource[]): CompletionSource[] {
+  const asked = stems(question);
+  const score = (s: CompletionSource) =>
+    [...stems(`${s.title} ${s.text}`)].filter((w) => asked.has(w)).length;
+  return sources
+    .map((s) => ({ s, n: score(s) }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n)
+    .map((x) => x.s);
+}
+
 /** Sentences joined by a space, each cited sentence's span recorded. */
 function compose(sentences: { text: string; sourceId?: string | undefined }[]) {
   let text = "";
@@ -118,12 +172,11 @@ function reply(file: TextFixtureFile, input: CompletionInput) {
       })),
     );
   }
-  const sources = freshSources(input.messages).slice(0, 5);
-  if (sources.length === 0) return compose([{ text: "I found nothing to read for that." }]);
-  return compose([
-    { text: "Here is what I read." },
-    ...sources.map((s) => ({ text: lineOf(s), sourceId: s.id })),
-  ]);
+  const read = freshSources(input.messages);
+  if (read.length === 0) return compose([{ text: "I found nothing to read for that." }]);
+  const sources = about(lastPersonText(input.messages), read).slice(0, 3);
+  if (sources.length === 0) return compose([{ text: "I could not find that in this case." }]);
+  return compose(sources.map((s) => ({ text: lineOf(s), sourceId: s.id })));
 }
 
 /**
