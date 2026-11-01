@@ -1817,8 +1817,8 @@ describe.skipIf(!hasDatabase())("the emailed approval while the checks found a c
     expect(shown).toContain(sentence);
     // The question is where the form's action lands, its heading focused (clarity review, 13).
     const heading = screenOf(shown).getByRole("heading", { name: "Approve with 1 concern?" });
-    const action = heading.ownerDocument.querySelector("form#decision")?.getAttribute("action");
-    expect(heading.closest('[role="alert"]')?.id).toBe(action?.split("#")[1]);
+    const landing = /id="decision"/.test(shown) && /\/decide#([a-z-]+)"/.exec(shown)?.[1];
+    expect(heading.closest('[role="alert"]')?.getAttribute("id")).toBe(landing);
     expect(heading).toHaveAttribute("autofocus");
     expect(heading).toHaveAttribute("tabindex", "-1");
     expect(await approvals()).toEqual([]);

@@ -243,7 +243,7 @@ function refusedDecision(
       rationale: fields.rationale,
       conditionText: fields.conditionText,
       asks: { given: fields.asks },
-      uploadRefusal: refused.ask,
+      missingAsk: refused.ask,
     };
   const issues = (error.details.issues as { path: unknown[]; message: string }[] | undefined) ?? [];
   const problems: Record<string, string> = {};
