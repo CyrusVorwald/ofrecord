@@ -48,7 +48,7 @@ export type Scoped = { organizationId: AnyPgColumn; id: AnyPgColumn };
 
 /**
  * `created_by_actor_id` on organizations and actors, and `organizations.system_actor_id`, reference
- * actors through deferrable keys added in the custom migration, so an Organization and its system
+ * actors through deferrable keys declared in `sql/constraints.sql`, so an Organization and its system
  * Actor are created in one transaction. drizzle-orm 0.45 cannot express deferrable keys.
  */
 export const organizations = pgTable(
@@ -491,8 +491,8 @@ export const roleGrants = pgTable(
       ...c.scoped(),
       c.ref(t.memberId, (): Scoped => members),
       c.ref(t.roleId, (): Scoped => roles),
-      // One grant in force per Member, Role, and Project; 0018 adds NULLS NOT DISTINCT, which Drizzle cannot say.
-      c.uniqueIndex(t.memberId, t.roleId, t.projectId).where(sql`${t.revokedAt} is null`),
+      // One grant in force per Member, Role, and Project: a partial unique index with NULLS NOT
+      // DISTINCT, which Drizzle cannot say, so sql/constraints.sql declares it.
       c.index(t.roleId),
     ];
   },
