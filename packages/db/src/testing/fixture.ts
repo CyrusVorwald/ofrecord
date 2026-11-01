@@ -964,6 +964,8 @@ async function seedOrganization(
       record_id: partyRecordId,
       value: JSON.stringify("Acme"),
       channel: "web",
+      // No fixture Attribute is unique; every writer of a value states it (runtime R1-5).
+      enforced_unique: false,
       ...base,
     });
     const participantActorId = await s.insert("actors", {
@@ -986,6 +988,7 @@ async function seedOrganization(
       record_id: partyRecordId,
       value: JSON.stringify("Acme Holdings"),
       channel: "web",
+      enforced_unique: false,
       ...base,
     });
     await c.query("UPDATE attribute_values SET active_until = now() WHERE id = $1", [
@@ -1287,6 +1290,7 @@ async function seedProject(
     record_id: recordId,
     value: JSON.stringify(1200),
     channel: "web",
+    enforced_unique: false,
     ...base,
   });
   const formResponseId = await s.insert("form_responses", {
@@ -1345,6 +1349,7 @@ async function seedProject(
     value: JSON.stringify("routine"),
     channel: "web",
     history_id: startHistoryId,
+    enforced_unique: false,
     ...base,
   });
   const assignmentId = await s.insert("assignments", {

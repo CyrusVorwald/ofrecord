@@ -32,8 +32,10 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
     return id;
   }
 
-  const newAttribute = (isUnique = false) =>
-    fresh("attributes", {
+  /** Each new Attribute's uniqueness, which every writer of its values states (runtime R1-5). */
+  const uniqueness = new Map<string, boolean>();
+  const newAttribute = async (isUnique = false) => {
+    const id = await fresh("attributes", {
       owner_kind: "object",
       object_id: fx.A.partyObjectId,
       name: "Code",
@@ -41,6 +43,9 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
       type: "text",
       is_unique: isUnique,
     });
+    uniqueness.set(id, isUnique);
+    return id;
+  };
 
   const newRecord = () => fresh("records", { object_id: fx.A.partyObjectId });
 
@@ -52,6 +57,7 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
     record_id: recordId,
     value: JSON.stringify(value),
     channel: "web",
+    enforced_unique: uniqueness.get(attributeId) ?? false,
     created_by_actor_id: fx.A.adminActorId,
   });
 
@@ -69,14 +75,12 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
       [attributeId],
     );
 
-  it("copies uniqueness from the Attribute on insert", async () => {
-    const plain = await newAttribute(false);
+  it("refuses a value whose writer leaves its uniqueness out, rather than filling it in (runtime R1-5)", async () => {
     const unique = await newAttribute(true);
     const record = await newRecord();
-    expect((await insertValue(plain, record, "x")).state).toBeNull();
-    expect((await insertValue(unique, record, "x")).state).toBeNull();
-    expect((await flags(plain)).map((r) => r.enforced_unique)).toEqual([false]);
-    expect((await flags(unique)).map((r) => r.enforced_unique)).toEqual([true]);
+    const { enforced_unique: _left, ...row } = valueRow(unique, record, "x");
+    expect(await admin().insert("attribute_values", row)).toBe("23502");
+    expect(await flags(unique)).toEqual([]);
   });
 
   it("refuses a duplicate current value on a unique Attribute and allows it once closed", async () => {
@@ -97,8 +101,11 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
     const r2 = await newRecord();
     const a = await insertValue(attribute, r1, "same");
     await insertValue(attribute, r2, "same");
-    const setUnique = (on: boolean) =>
-      admin().updater("attributes", attribute)("is_unique = $2", [on]);
+    const setUnique = async (on: boolean) => {
+      const state = await admin().updater("attributes", attribute)("is_unique = $2", [on]);
+      if (state === null) uniqueness.set(attribute, on);
+      return state;
+    };
     expect(await setUnique(true)).toBe("23505");
     await close(a.id);
     expect(await setUnique(true)).toBeNull();

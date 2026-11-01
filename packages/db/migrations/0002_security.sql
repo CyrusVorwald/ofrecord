@@ -1036,19 +1036,6 @@ BEGIN
 END
 $function$;
 
--- The copy for a writer that leaves the flag out refuses nothing itself: a row refused here, before
--- the statement's earlier rows were checked, would be named before them.
-CREATE OR REPLACE FUNCTION public.attribute_values_set_enforced_unique()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-BEGIN
-  NEW.enforced_unique := COALESCE((SELECT is_unique FROM attributes WHERE id = NEW.attribute_id), false);
-  RETURN NEW;
-END
-$function$;
-
 CREATE OR REPLACE FUNCTION public.attributes_apply_uniqueness()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3104,7 +3091,6 @@ CREATE TRIGGER assignments_participants AFTER INSERT ON "assignments" FOR EACH R
 CREATE TRIGGER attribute_values_check_scope AFTER INSERT ON "attribute_values" REFERENCING NEW TABLE AS new_values FOR EACH STATEMENT EXECUTE FUNCTION attribute_values_check_scope();
 CREATE TRIGGER attribute_values_check_scope_update AFTER UPDATE ON "attribute_values" REFERENCING NEW TABLE AS new_values FOR EACH STATEMENT EXECUTE FUNCTION attribute_values_check_scope();
 CREATE TRIGGER attribute_values_guard_update BEFORE UPDATE ON "attribute_values" FOR EACH ROW EXECUTE FUNCTION attribute_values_guard_update();
-CREATE TRIGGER attribute_values_set_enforced_unique BEFORE INSERT ON "attribute_values" FOR EACH ROW WHEN ((new.enforced_unique IS NULL)) EXECUTE FUNCTION attribute_values_set_enforced_unique();
 CREATE TRIGGER attribute_values_touch_record_closed AFTER UPDATE ON "attribute_values" REFERENCING OLD TABLE AS before NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION records_touch_closed();
 CREATE TRIGGER attribute_values_touch_record_set AFTER INSERT ON "attribute_values" REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION records_touch_changed();
 CREATE TRIGGER attributes_apply_uniqueness AFTER UPDATE OF is_unique ON "attributes" FOR EACH ROW WHEN ((old.is_unique IS DISTINCT FROM new.is_unique)) EXECUTE FUNCTION attributes_apply_uniqueness();

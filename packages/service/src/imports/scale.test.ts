@@ -50,9 +50,9 @@ describe.skipIf(!hasDatabase())("planning the largest import", () => {
               FROM records r, generate_series(1, ${RECORDS}) g WHERE r.id = ${seed.id}`,
       );
       await tx.execute(
-        sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, record_id, value, ordinal, active_from, channel, created_by_actor_id)
+        sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, record_id, value, ordinal, active_from, channel, enforced_unique, created_by_actor_id)
             SELECT gen_random_uuid(), v.organization_id, v.project_id, v.attribute_id, md5('seat' || g)::uuid,
-                   to_jsonb('Seat ' || g), 0, v.active_from, v.channel, v.created_by_actor_id
+                   to_jsonb('Seat ' || g), 0, v.active_from, v.channel, v.enforced_unique, v.created_by_actor_id
               FROM attribute_values v, generate_series(1, ${RECORDS}) g WHERE v.record_id = ${seed.id}`,
       );
     });

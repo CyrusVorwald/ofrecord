@@ -100,15 +100,6 @@ export const declaredTriggers: readonly DeclaredTrigger[] = [
   },
   {
     table: "attribute_values",
-    name: "attribute_values_set_enforced_unique",
-    timing: "BEFORE",
-    events: "INSERT",
-    level: "ROW",
-    when: "(new.enforced_unique IS NULL)",
-    execute: "attribute_values_set_enforced_unique()",
-  },
-  {
-    table: "attribute_values",
     name: "attribute_values_touch_record_closed",
     timing: "AFTER",
     events: "UPDATE",

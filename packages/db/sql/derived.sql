@@ -71,19 +71,6 @@ BEGIN
 END
 $function$;
 
--- The copy for a writer that leaves the flag out refuses nothing itself: a row refused here, before
--- the statement's earlier rows were checked, would be named before them.
-CREATE OR REPLACE FUNCTION public.attribute_values_set_enforced_unique()
- RETURNS trigger
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$
-BEGIN
-  NEW.enforced_unique := COALESCE((SELECT is_unique FROM attributes WHERE id = NEW.attribute_id), false);
-  RETURN NEW;
-END
-$function$;
-
 CREATE OR REPLACE FUNCTION public.attributes_apply_uniqueness()
  RETURNS trigger
  LANGUAGE plpgsql
