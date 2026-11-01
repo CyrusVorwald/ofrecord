@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import type { ListField } from "@/lib/query-fields";
 import { QueryWhenContext } from "@/lib/query-when";
 import type { RecordRow } from "@/lib/tables";
-import { json } from "@/testing/fixtures";
 import {
   attributeRow,
   caseQueries,
@@ -11,6 +10,7 @@ import {
   mockApi,
   pagedRecords,
   partyObject,
+  refused,
 } from "@/testing/stories";
 import { ConditionEditor } from "./condition-editor";
 
@@ -357,24 +357,38 @@ export const ApplyHoldsStillAsTheListChanges: Story = {
   name: "Apply holds still as the list changes",
   args: { field: supplier },
   beforeEach: manyPartiesApi,
-  play: async ({ canvas, userEvent }) => {
-    const apply = canvas.getByRole("button", { name: "Apply" });
-    await canvas.findByRole("checkbox", { name: nameOf(1) });
-    const before = apply.getBoundingClientRect().top;
-    await userEvent.type(canvas.getByRole("searchbox", { name: "Find a value" }), "no such name");
-    await canvas.findByText("No record matches.");
-    await expect(apply.getBoundingClientRect().top).toBe(before);
+  play: async ({ canvas }) => {
+    await expect(await applyMovedBy(canvas, "no such name", "No record matches.")).toBe(0);
   },
 };
+
+/** The reference with a value past the page already chosen. */
+const withChosen = {
+  args: {
+    field: supplier,
+    initial: {
+      field: supplier.key,
+      op: "any_of" as const,
+      value: [(manyParties[109] as RecordRow).id],
+    },
+  },
+  beforeEach: manyPartiesApi,
+};
+
+/** Apply's place, then what it is after typing `typed` until `said` shows. */
+async function applyMovedBy(canvas: ReturnType<typeof within>, typed: string, said: string) {
+  const apply = canvas.getByRole("button", { name: "Apply" });
+  await canvas.findByRole("checkbox", { name: nameOf(1) });
+  const before = apply.getBoundingClientRect().top;
+  await userEvent.type(canvas.getByRole("searchbox", { name: "Find a value" }), typed);
+  await canvas.findByText(said, {}, { timeout: 20_000 });
+  return apply.getBoundingClientRect().top - before;
+}
 
 /** The box's first row is Enter's only with words typed; Cmd or Ctrl with Enter always applies. */
 export const ModEnterApplies: Story = {
   name: "Cmd Enter applies",
-  args: {
-    field: supplier,
-    initial: { field: supplier.key, op: "any_of", value: [(manyParties[109] as RecordRow).id] },
-  },
-  beforeEach: manyPartiesApi,
+  ...withChosen,
   play: async ({ canvas, args, userEvent }) => {
     const box = await canvas.findByRole("searchbox", { name: "Find a value" });
     await canvas.findByRole("checkbox", { name: nameOf(110) });
@@ -391,11 +405,7 @@ export const ModEnterApplies: Story = {
 /** A reopened chip: Enter in the empty box applies, keeping what is ticked. */
 export const EnterOnAnEmptyBoxAppliesAndKeepsValues: Story = {
   name: "Enter on an empty box applies and keeps values",
-  args: {
-    field: supplier,
-    initial: { field: supplier.key, op: "any_of", value: [(manyParties[109] as RecordRow).id] },
-  },
-  beforeEach: manyPartiesApi,
+  ...withChosen,
   play: async ({ canvas, args, userEvent }) => {
     await canvas.findByRole("checkbox", { name: nameOf(110) });
     await userEvent.keyboard("{Enter}");
@@ -433,21 +443,9 @@ export const ChosenValueStaysInViewWhileSearching: Story = {
 export const ApplyHoldsStillWhenTheSearchFails: Story = {
   name: "Apply holds still when the search fails",
   args: { field: supplier },
-  beforeEach: () =>
-    mockApi([
-      [
-        /GET .*\/records\?.*q=/,
-        () => json(400, { error: { code: "bad", message: "Bad.", request_id: "r" } }),
-      ],
-      ...reads.routes,
-    ]),
-  play: async ({ canvas, userEvent }) => {
-    const apply = canvas.getByRole("button", { name: "Apply" });
-    await canvas.findByRole("checkbox", { name: nameOf(1) });
-    const before = apply.getBoundingClientRect().top;
-    await userEvent.type(canvas.getByRole("searchbox", { name: "Find a value" }), "x");
-    await canvas.findByText("Could not search", {}, { timeout: 20_000 });
-    await expect(apply.getBoundingClientRect().top).toBe(before);
+  beforeEach: () => mockApi([refused(/GET .*\/records\?.*q=/), ...reads.routes]),
+  play: async ({ canvas }) => {
+    await expect(await applyMovedBy(canvas, "x", "Could not search")).toBe(0);
   },
 };
 

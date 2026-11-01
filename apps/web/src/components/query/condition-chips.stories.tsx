@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import type { ListField } from "@/lib/query-fields";
-import { json } from "@/testing/fixtures";
 import {
   attributeRow,
   caseQueries,
@@ -10,6 +9,7 @@ import {
   partyObject,
   people,
   recordRow,
+  refused,
 } from "@/testing/stories";
 import { ConditionChips } from "./condition-chips";
 
@@ -85,13 +85,7 @@ export const SaysAnotherRecordWhenHidden: Story = {
 export const SaysNotLoadedWhenTheReadFails: Story = {
   name: "Says not loaded when the read fails",
   args: { tree: { field: supplier.key, op: "any_of", value: [acme.id] } },
-  beforeEach: () =>
-    mockApi([
-      [
-        /POST .*\/records\/by-ids/,
-        () => json(400, { error: { code: "bad", message: "Bad.", request_id: "r" } }),
-      ],
-    ]),
+  beforeEach: () => mockApi([refused(/POST .*\/records\/by-ids/)]),
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole(

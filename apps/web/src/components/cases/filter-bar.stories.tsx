@@ -21,6 +21,7 @@ import {
   partyObject,
   people,
   recordRow,
+  refused,
   wide,
 } from "@/testing/stories";
 import { FilterBar } from "./filter-bar";
@@ -373,13 +374,7 @@ export const MenuSaysWhenSearchFails: Story = {
   name: "The menu says when a search fails",
   ...overManyParties,
   beforeEach: () =>
-    mockApi([
-      [
-        /GET .*\/records\?.*q=/,
-        () => json(400, { error: { code: "bad", message: "Bad.", request_id: "r" } }),
-      ],
-      ...pagedRecords(manyParties).routes,
-    ]),
+    mockApi([refused(/GET .*\/records\?.*q=/), ...pagedRecords(manyParties).routes]),
   play: async ({ canvas, userEvent }) => {
     const trigger = await openFilter(canvas, userEvent);
     await userEvent.keyboard("zzzz");
@@ -397,13 +392,7 @@ export const PartyNameNotLoaded: Story = {
   name: "A party's name not loaded",
   globals: wide,
   args: { search: { party_record_id: acme.id } },
-  beforeEach: () =>
-    mockApi([
-      [
-        /POST .*\/records\/by-ids/,
-        () => json(400, { error: { code: "bad", message: "Bad.", request_id: "r" } }),
-      ],
-    ]),
+  beforeEach: () => mockApi([refused(/POST .*\/records\/by-ids/)]),
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText("Party: Name not loaded", {}, { timeout: 20_000 }),

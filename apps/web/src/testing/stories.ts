@@ -881,6 +881,12 @@ export function pagedRecords(all: RecordRow[]) {
   return { routes, reads };
 }
 
+/** A read the server refuses, not one tried again. */
+export const refused = (pattern: RegExp): Route => [
+  pattern,
+  () => json(400, { error: { code: "bad", message: "Bad.", request_id: "r" } }),
+];
+
 /** A story's viewport, as the stories' globals name it: wide, 1440 px, or a phone, 390 px. */
 export const wide = { viewport: { value: "wide" } };
 export const phone = { viewport: { value: "phone" } };
