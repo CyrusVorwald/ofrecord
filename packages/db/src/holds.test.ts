@@ -705,6 +705,47 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     });
   });
 
+  // Quality sweep (db C-15): one generator for the ids the database mints.
+  describe("uuidv7()", () => {
+    const v7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    it("mints a version 7 id, from the database's clock, that rises", async () => {
+      const first = await admin().one<{ id: string; ms: string }>(
+        "SELECT uuidv7()::text AS id, (extract(epoch FROM clock_timestamp()) * 1000)::bigint::text AS ms",
+      );
+      await new Promise((r) => setTimeout(r, 5));
+      const second = await admin().one<{ id: string }>("SELECT uuidv7()::text AS id");
+      expect(first.id).toMatch(v7);
+      expect(second.id).toMatch(v7);
+      expect(second.id > first.id).toBe(true);
+      const minted = Number.parseInt(first.id.replace(/-/g, "").slice(0, 12), 16);
+      expect(Math.abs(minted - Number(first.ms))).toBeLessThan(1000);
+    });
+
+    it("gives a held copy a version 7 id", async () => {
+      const m = await meeting();
+      const n = await notes(m.id, "words a hold keeps, and more of them");
+      const h = await hold({ meeting_ids: [m.id] });
+      await ok(
+        admin().updater("personal_notes", n)("content = $2::jsonb", [
+          JSON.stringify({ type: "doc", text: "" }),
+        ]),
+      );
+      const ids = await actingAs(client, fx.A.admin, "ofrecord_records").tx(
+        async (c) =>
+          (
+            await c.query<{ id: string }>(
+              "SELECT id::text FROM held_copies WHERE subject_id = $1",
+              [n],
+            )
+          ).rows.map((r) => r.id),
+        { commit: false },
+      );
+      expect(ids).toHaveLength(1);
+      expect(ids[0]).toMatch(v7);
+      await release(h);
+    });
+  });
+
   describe("a held intake form", () => {
     it("keeps its process and project with its earlier words, and lists them under the hold", async () => {
       const u = await unsent({ processId: project().processId });
