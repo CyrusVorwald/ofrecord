@@ -219,7 +219,8 @@ export const ReturnInItsLayer: Story = {
     const box = await openLayer(context, "Return");
     const reason = within(box).getByRole("textbox", { name: "Reason" });
     await waitFor(() => expect(reason).toHaveFocus());
-    await expect(reason).toHaveAccessibleDescription("Sentinel Budget review reason help.");
+    // The hint is the chosen Outcome's, never the set's.
+    await expect(reason).toHaveAccessibleDescription("Required.");
     const shown = await within(box).findByText("Sentinel confirm Return.");
     await waitFor(() => expect(shown).toBeVisible());
     const send = within(box).getByRole("button", { name: "Return" });
@@ -352,6 +353,7 @@ export const AddANote: Story = {
     const { userEvent } = context;
     const box = await openLayer(context, "Add a note", "Approve");
     const note = within(box).getByRole("textbox", { name: "Reason" });
+    await expect(note).toHaveAccessibleDescription("Optional.");
     await userEvent.type(note, "Within budget.");
     const shown = await within(box).findByText("Sentinel confirm Approve.");
     await waitFor(() => expect(shown).toBeVisible());
