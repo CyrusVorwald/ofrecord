@@ -274,11 +274,9 @@ test("an external participant adds her reports and submits from her emailed page
       }
       // Submit with nothing new is refused: the file sent back cannot answer its own ask (O8).
       await page.getByRole("button", { name: "Submit" }).click();
-      await expect(
-        page.getByText(
-          "Quarter 1 reports is not ready for Submit. A new performance report is missing, since the last one was sent back.",
-        ),
-      ).toBeVisible();
+      // Said as what to add, at the files, never the step's "not ready for Submit" (clarity critique).
+      await expect(page.getByText("Add a new performance report.").first()).toBeVisible();
+      await expect(page.getByText(/is not ready for Submit/)).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Sent");
       await expect(needed.getByText("Performance report, still needed")).toHaveCount(1);
       await judged(page);
