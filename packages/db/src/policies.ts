@@ -1439,7 +1439,7 @@ const statementScoped: readonly TableName[] = ["attribute_values"];
 
 /**
  * Standard triggers: the owner scope when the table has an owner, the frozen columns when grants.ts
- * freezes it, `updated_at` when it has the column.
+ * freezes it, the set-once columns when it names them, `updated_at` when it has the column.
  */
 function renderTriggers(table: TableName): string[] {
   const out: string[] = [];
@@ -1454,10 +1454,15 @@ function renderTriggers(table: TableName): string[] {
       `CREATE TRIGGER ${table}_owner_scope BEFORE ${on} ON "${table}" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope(${quoted(scopes.flat())});`,
     );
   }
-  const { freeze }: TableGrant = tableGrants[table];
+  const { freeze, setOnce }: TableGrant = tableGrants[table];
   if (freeze) {
     out.push(
       `CREATE TRIGGER ${table}_frozen_columns BEFORE UPDATE ON "${table}" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns(${quoted([...grantShape(table).updateColumns, ...freeze])});`,
+    );
+  }
+  if (setOnce) {
+    out.push(
+      `CREATE TRIGGER ${table}_set_once BEFORE UPDATE ON "${table}" FOR EACH ROW EXECUTE FUNCTION guard_set_once(${quoted(setOnce)});`,
     );
   }
   if (hasUpdatedAt(table)) {

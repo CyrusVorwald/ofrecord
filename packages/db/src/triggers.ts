@@ -1,8 +1,8 @@
 import type { TableName } from "./grants.ts";
 
 /**
- * A hand-written trigger: where one of the functions in `sql/` fires. The owner-scope, frozen-columns
- * and `updated_at` triggers are rendered from grants.ts and policies.ts (`renderTriggers`); every
+ * A hand-written trigger: where one of the functions in `sql/` fires. The owner-scope, frozen-columns,
+ * set-once and `updated_at` triggers are rendered from grants.ts and policies.ts (`renderTriggers`); every
  * other trigger is declared here, so the baseline's security file renders it rather than pastes it
  * (`pnpm --filter @ofrecord/db render --all`), and the catalog test holds the migrations to it.
  * A name is kept as written, since Postgres fires a table's triggers for one event in name order.
