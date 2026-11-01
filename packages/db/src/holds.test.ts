@@ -45,6 +45,7 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     meeting_ids?: string[];
     custodian_actor_ids?: string[];
     whole_organization?: boolean;
+    search_terms?: string;
     starts_on?: string;
     ends_on?: string;
     released_at?: string;
@@ -755,6 +756,17 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         text: "private words",
       });
       expect(exports[0]?.items.map((i) => i.id).sort()).toEqual(rows.map((r) => r.id).sort());
+      await release(h);
+    });
+
+    // Quality sweep (db C-2, T:T-7 case 3): held_items lacked the hold check's words-only scope.
+    it("exports what a hold by words alone covers, anywhere in the Organization", async () => {
+      const m = await meeting({ texts: ["Welcome.", "The pallet invoice is late."] });
+      const h = await hold({ search_terms: "pallet" });
+      const { rows } = await read(admin(), h);
+      const ids = rows.map((r) => r.id);
+      expect(ids).toContain(m.segments[1]);
+      expect(ids).not.toContain(m.segments[0]);
       await release(h);
     });
 

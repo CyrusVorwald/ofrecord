@@ -1316,6 +1316,23 @@ $function$;
 REVOKE ALL ON FUNCTION dispose_transcript(uuid,uuid,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION dispose_transcript(uuid,uuid,text,text) TO ofrecord_app;
 
+-- Where a hold reaches across its Organization (quality sweep, db C-2): a whole-organization hold,
+-- and a hold by words alone, which names no Case, Meeting, or person and so matches its words
+-- anywhere. The one statement of that scope, read by the hold check, the export, and a Case's
+-- retention record.
+CREATE OR REPLACE FUNCTION public.hold_spans_organization(h legal_holds)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ IMMUTABLE PARALLEL SAFE
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  RETURN h.whole_organization
+      OR (h.search_terms IS NOT NULL AND cardinality(h.case_ids) + cardinality(h.meeting_ids) + cardinality(h.custodian_actor_ids) = 0);
+END
+$function$;
+REVOKE ALL ON FUNCTION hold_spans_organization(legal_holds) FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION public.held_items(p_hold_id uuid)
  RETURNS TABLE(kind text, id uuid, content jsonb, at timestamp with time zone)
  LANGUAGE plpgsql
@@ -1323,15 +1340,17 @@ CREATE OR REPLACE FUNCTION public.held_items(p_hold_id uuid)
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-  h record;
+  h legal_holds;
+  everywhere boolean;
 BEGIN
   SELECT * INTO h FROM legal_holds lh WHERE lh.id = p_hold_id;
   IF h.id IS NULL THEN RETURN; END IF;
+  everywhere := hold_spans_organization(h);
   RETURN QUERY
   WITH scoped_meetings AS (
     SELECT m.id FROM meetings m
      WHERE m.organization_id = h.organization_id
-       AND (h.whole_organization OR m.id = ANY(h.meeting_ids)
+       AND (everywhere OR m.id = ANY(h.meeting_ids)
          OR m.id IN (SELECT mc.meeting_id FROM meeting_cases mc WHERE mc.case_id = ANY(h.case_ids))
          OR m.id IN (SELECT a.meeting_id FROM meeting_attendees a WHERE a.actor_id = ANY(h.custodian_actor_ids))
          OR m.capture_actor_id = ANY(h.custodian_actor_ids) OR m.created_by_actor_id = ANY(h.custodian_actor_ids))
@@ -1347,7 +1366,7 @@ BEGIN
              'deleted_at', n.deleted_at), n.updated_at
       FROM personal_notes n
      WHERE n.organization_id = h.organization_id
-       AND (h.whole_organization OR n.meeting_id IN (SELECT sm.id FROM scoped_meetings sm)
+       AND (everywhere OR n.meeting_id IN (SELECT sm.id FROM scoped_meetings sm)
          OR n.owner_actor_id = ANY(h.custodian_actor_ids))
     UNION ALL
     SELECT 'unsent_text', u.id,
@@ -1355,7 +1374,7 @@ BEGIN
              'process_id', u.process_id, 'form_id', u.form_id, 'policy_id', u.policy_id, 'object_id', u.object_id, 'project_id', u.project_id, 'body', u.body), u.updated_at
       FROM unsent_texts u
      WHERE u.organization_id = h.organization_id
-       AND (h.whole_organization OR u.case_id = ANY(h.case_ids) OR u.actor_id = ANY(h.custodian_actor_ids))
+       AND (everywhere OR u.case_id = ANY(h.case_ids) OR u.actor_id = ANY(h.custodian_actor_ids))
     UNION ALL
     SELECT 'context_item', ci.id,
            jsonb_build_object('source', ci.source, 'kind', ci.kind, 'url', ci.url, 'title', ci.title, 'excerpt', ci.excerpt,
@@ -1363,7 +1382,7 @@ BEGIN
            ci.occurred_at
       FROM context_items ci
      WHERE ci.organization_id = h.organization_id
-       AND (h.whole_organization OR ci.id IN (SELECT cl.context_item_id FROM context_links cl
+       AND (everywhere OR ci.id IN (SELECT cl.context_item_id FROM context_links cl
                        WHERE cl.case_id = ANY(h.case_ids) OR cl.linked_by_actor_id = ANY(h.custodian_actor_ids))
          OR ci.author_actor_id = ANY(h.custodian_actor_ids) OR ci.created_by_actor_id = ANY(h.custodian_actor_ids))
     UNION ALL
@@ -1371,7 +1390,7 @@ BEGIN
            jsonb_build_object('page_id', r.page_id, 'number', r.number, 'content', r.content, 'hash', r.hash), r.created_at
       FROM page_revisions r JOIN pages p ON p.id = r.page_id
      WHERE p.organization_id = h.organization_id
-       AND (h.whole_organization OR p.case_id = ANY(h.case_ids) OR p.meeting_id = ANY(h.meeting_ids)
+       AND (everywhere OR p.case_id = ANY(h.case_ids) OR p.meeting_id = ANY(h.meeting_ids)
          OR r.created_by_actor_id = ANY(h.custodian_actor_ids))
   ), covered AS (
     SELECT c.* FROM candidates c WHERE p_hold_id = ANY(hold_ids_covering(c.kind, c.id))
@@ -1419,10 +1438,8 @@ BEGIN
     SELECT h.id FROM public.legal_holds h
      WHERE h.organization_id = f.organization_id
        AND (h.released_at IS NULL OR (h.released_at > now() - interval '30 days' AND h.protection_ended_at IS NULL))
-       AND (h.whole_organization OR h.case_ids && f.case_ids OR h.meeting_ids && f.meeting_ids
-            OR h.custodian_actor_ids && f.people
-            -- Words alone hold across the Organization.
-            OR (h.search_terms IS NOT NULL AND cardinality(h.case_ids) + cardinality(h.meeting_ids) + cardinality(h.custodian_actor_ids) = 0))
+       AND (public.hold_spans_organization(h) OR h.case_ids && f.case_ids OR h.meeting_ids && f.meeting_ids
+            OR h.custodian_actor_ids && f.people)
        AND (h.search_terms IS NULL OR words @@ websearch_to_tsquery('english'::regconfig, h.search_terms))
        AND (h.starts_on IS NULL OR day >= h.starts_on)
        AND (h.ends_on IS NULL OR day <= h.ends_on)
