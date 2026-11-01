@@ -16,6 +16,7 @@ import {
   recordsAccess,
   recordsReads,
   tableConfig,
+  tablePolicies,
 } from "./policies.ts";
 import { connectOwner, databaseUrl } from "./testing/connect.ts";
 
@@ -293,6 +294,23 @@ describe("policy extras", () => {
   it("reviews only widenings that exist", () => {
     const names = new Set<string>(extras.map(([name]) => name));
     expect(Object.keys(reviewedWidenings).filter((n) => !names.has(n))).toEqual([]);
+  });
+});
+
+describe("policy text", () => {
+  /** Every policy for everyone, as rendered, by `{table}.{command}`. */
+  const rendered = tableNames.flatMap((table) =>
+    Object.entries(tablePolicies(table)).map(
+      ([command, spec]) =>
+        [`${table}.${command}`, `${spec.using ?? ""} ${spec.check ?? ""}`] as const,
+    ),
+  );
+
+  it("reads the grant tables only through the session functions", () => {
+    // Who holds what is decided once, in sql/session.sql, so a fix there reaches every policy.
+    expect(
+      rendered.filter(([, text]) => /\brole_grants\b/.test(text)).map(([name]) => name),
+    ).toEqual([]);
   });
 });
 
