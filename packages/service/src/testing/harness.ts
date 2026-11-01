@@ -331,7 +331,8 @@ export const isClean = (r: ProjectionReport) =>
   r.assignments.opened.length === 0 &&
   r.assignments.updated.length === 0 &&
   r.assignments.closed.length === 0 &&
-  r.case.final_state === null;
+  r.case.final_state === null &&
+  r.case.stage_ids === null;
 
 /** A refusal with `code`. */
 export const refusedWith =

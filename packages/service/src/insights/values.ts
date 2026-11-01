@@ -5,7 +5,6 @@ import {
   judgedIn,
   type KindOf,
   returnedIn,
-  type ScanVersion,
   satisfySpans,
   stageTime,
   time,
@@ -26,8 +25,6 @@ import type { InsightRow } from "./rows.ts";
 export interface Measured {
   runs: Map<string, CaseRun>;
   kindOf: KindOf;
-  /** Every version of the Process, which time in stage reads each entry's stages from. */
-  versions: Map<string, ScanVersion>;
   /** The stages time in stage reads. */
   stages: readonly string[];
   window: Window;
@@ -84,7 +81,7 @@ function openHours(row: InsightRow, m: Measured): number | null {
 function stageItems(rows: InsightRow[], m: Measured): Valued[] {
   return rows.flatMap((r) => {
     const run = m.runs.get(r.case_id);
-    const spent = run && stageTime(run.entries, m.versions, m.stages, m.at);
+    const spent = run && stageTime(run.entries, m.stages, m.at);
     if (!spent) return [];
     const at = spent.left === null ? m.at : new Date(spent.left);
     if (time(at) <= m.window.from) return [];

@@ -37,6 +37,7 @@ function entry(hours: number, before: Statuses, after: Statuses, patch: Partial<
     check_overrides: [],
     milestones_before: [],
     milestones_after: [],
+    stages_after: [],
     requirement_statuses_before: before,
     requirement_statuses_after: after,
     detail: { changes: [] },
@@ -340,128 +341,59 @@ describe("satisfySpans", () => {
 });
 
 describe("time in stage (CMP-9)", () => {
-  // Review from the start until Reviewed; Decision from Reviewed until Approved.
-  const staged = new Map<string, ScanVersion>([
-    [
-      "v1",
-      {
-        id: "v1",
-        version_number: 1,
-        definition: {
-          stages: [
-            { id: "review", name: "Review", requirements: [], completesAt: "reviewed" },
-            {
-              id: "decision",
-              name: "Decision",
-              requirements: [],
-              entersWhen: "reviewed",
-              completesAt: "approved",
-            },
-          ],
-        } as unknown as ProcessDefinition,
-      },
-    ],
-  ]);
-  const reached = (hours: number, milestones: string[], patch: Partial<ScanEntry> = {}) =>
-    entry(hours, {}, {}, { milestones_after: milestones, ...patch });
-  const ended = (hours: number, milestones: string[]) =>
-    reached(hours, milestones, {
-      detail: {
-        changes: [
-          {
-            kind: "ended",
-            state: "closed",
-            sequence: 0,
-            at: "1970-01-01T00:00:00.000Z",
-            by: "a",
-          },
-        ],
-      },
-    });
+  // Each entry carries the Stages the engine found active after it (`activeStages`), so the spans
+  // read only those: a Return that loses a Milestone, a migration to other Stage ids, and an end
+  // each show as the stored ids changing.
+  const after = (hours: number, stages: string[]) => entry(hours, {}, {}, { stages_after: stages });
   const inStage = (entries: ScanEntry[], ids: string[], now = 100) => {
-    const found = stageTime(entries, staged, ids, at(now));
+    const found = stageTime(entries, ids, at(now));
     return (
       found && { hours: found.ms / HOUR, left: found.left === null ? null : found.left / HOUR }
     );
   };
 
-  it("counts from the start to the milestone that completes the stage, and when it left", () => {
-    expect(inStage([reached(0, []), reached(5, ["reviewed"])], ["review"])).toEqual({
+  it("counts from the entry that enters the stage to the one that leaves it, and when it left", () => {
+    expect(inStage([after(0, ["review"]), after(5, ["decision"])], ["review"])).toEqual({
       hours: 5,
       left: 5,
     });
   });
 
   it("counts a stage still in force to now, with no time it left", () => {
-    expect(inStage([reached(0, []), reached(5, ["reviewed"])], ["decision"], 12)).toEqual({
+    expect(inStage([after(0, ["review"]), after(5, ["decision"])], ["decision"], 12)).toEqual({
       hours: 7,
       left: null,
     });
   });
 
   it("is null for a case never in the stages chosen", () => {
-    expect(inStage([reached(0, [])], ["decision"])).toBeNull();
+    expect(inStage([after(0, ["review"])], ["decision"])).toBeNull();
   });
 
-  it("sums the time again in a stage after a return loses its milestone", () => {
+  it("sums the time again in a stage the case returns to", () => {
     const entries = [
-      reached(0, []),
-      reached(4, ["reviewed"]),
-      reached(6, []),
-      reached(9, ["reviewed"]),
+      after(0, ["review"]),
+      after(4, ["decision"]),
+      after(6, ["review"]),
+      after(9, ["decision"]),
     ];
     expect(inStage(entries, ["review"])).toEqual({ hours: 7, left: 9 });
     expect(inStage(entries, ["decision"], 10)).toEqual({ hours: 3, left: null });
   });
 
   it("counts time in two stages chosen once, through the move from one to the next", () => {
-    const entries = [
-      reached(0, []),
-      reached(4, ["reviewed"]),
-      reached(10, ["reviewed", "approved"]),
-    ];
+    const entries = [after(0, ["review"]), after(4, ["decision"]), after(10, [])];
     expect(inStage(entries, ["review", "decision"])).toEqual({ hours: 10, left: 10 });
   });
 
-  it("reads each entry's stages from its own version, across a migration whose stage ids differ (review N7)", () => {
-    const migrated = new Map(staged);
-    migrated.set("v2", {
-      id: "v2",
-      version_number: 2,
-      definition: {
-        stages: [{ id: "triage", name: "Triage", requirements: [], completesAt: "reviewed" }],
-      } as unknown as ProcessDefinition,
+  it("stops when no stage chosen is active, as at the case's end, and counts again once one is", () => {
+    expect(inStage([after(0, ["review"]), after(3, [])], ["review"])).toEqual({
+      hours: 3,
+      left: 3,
     });
-    const entries = [
-      reached(0, []),
-      reached(3, [], { process_version_id: "v2" }),
-      reached(8, ["reviewed"], { process_version_id: "v2" }),
-    ];
-    const hoursIn = (ids: string[]) => {
-      const found = stageTime(entries, migrated, ids, at(20));
-      return found && found.ms / HOUR;
-    };
-    expect(hoursIn(["review"])).toBe(3);
-    expect(hoursIn(["triage"])).toBe(5);
-    expect(hoursIn(["review", "triage"])).toBe(8);
-  });
-
-  it("stops at the case's end, and counts again once it is reopened", () => {
-    expect(inStage([reached(0, []), ended(3, [])], ["review"])).toEqual({ hours: 3, left: 3 });
-    const reopened = reached(8, [], {
-      detail: {
-        changes: [
-          {
-            kind: "case_reopened",
-            reason: "Wrong vendor.",
-            sequence: 0,
-            at: "1970-01-01T00:00:00.000Z",
-            by: "a",
-          },
-        ],
-      },
-    });
-    expect(inStage([reached(0, []), ended(3, []), reopened], ["review"], 10)).toEqual({
+    expect(
+      inStage([after(0, ["review"]), after(3, []), after(8, ["review"])], ["review"], 10),
+    ).toEqual({
       hours: 5,
       left: null,
     });

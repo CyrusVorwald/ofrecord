@@ -436,13 +436,13 @@ async function insertHistory(
     w.tx,
     sql`INSERT INTO case_history (id, organization_id, project_id, case_id, process_version_id, sequence, command, case_requirement_id, attribute_value_id,
           actor_id, authority, on_behalf_of_actor_id, channel, reason, enforcement, requirement_statuses_before, requirement_statuses_after,
-          milestones_before, milestones_after, evidence_ids, policy_version_ids, occurred_at, idempotency_key, detail,
+          milestones_before, milestones_after, stages_after, evidence_ids, policy_version_ids, occurred_at, idempotency_key, detail,
           check_run_ids, check_overrides, subject_actor_id, created_by_actor_id)
         VALUES (${w.historyId}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${input.processVersionId}, ${sequence}, ${input.command},
           ${w.rowIdOf(entry.requirementId)}, ${input.attributeValueId ?? null},
           ${w.scope.actorId}, ${entry.authority}, ${entry.onBehalfOf ?? null}, ${w.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
           ${jsonb(entry.requirementStatusesBefore)}, ${jsonb(entry.requirementStatusesAfter)},
-          ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
+          ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${textArray(entry.stagesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
           ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(detailOf(entry.detail, input.ctx))},
           ${uuidArray(input.checks?.counted ?? [])}, ${jsonb(input.checks?.overrides ?? [])}, ${input.ctx.session.actorId}, ${w.scope.actorId})
         RETURNING xid`,
@@ -567,11 +567,12 @@ async function updateCaseRow(
   processVersionId: string,
   { ended, entry }: Pick<Result, "ended" | "entry">,
 ): Promise<void> {
-  if (processVersionId !== currentVersionId) {
-    await w.tx.execute(
-      sql`UPDATE cases SET process_version_id = ${processVersionId} WHERE id = ${w.caseId}`,
-    );
-  }
+  // The Stages active now, as the entry records them, and the version, when the command moved it.
+  const moved =
+    processVersionId === currentVersionId ? sql`` : sql`, process_version_id = ${processVersionId}`;
+  await w.tx.execute(
+    sql`UPDATE cases SET stage_ids = ${textArray(entry.stagesAfter)}${moved} WHERE id = ${w.caseId}`,
+  );
   if (ended) {
     await w.tx.execute(
       sql`UPDATE cases SET final_state = ${ended.state}, ended_at = ${w.scope.now} WHERE id = ${w.caseId} AND final_state IS NULL`,

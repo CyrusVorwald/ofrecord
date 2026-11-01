@@ -677,6 +677,7 @@ async function seedCase(
     requirement_statuses_before: {},
     requirement_statuses_after: { budget: "open" },
     occurred_at: new Date(),
+    stages_after: [],
     ...history,
   });
   const caseRequirementId = await s.insert("case_requirements", {
@@ -772,6 +773,7 @@ async function seedCase(
       requirement_statuses_before: { budget: "open" },
       requirement_statuses_after: { budget: "satisfied" },
       occurred_at: new Date(),
+      stages_after: [],
       ...history,
     });
     await s.insert("decisions", {
@@ -1346,6 +1348,7 @@ async function seedProject(
     channel: "web",
     requirement_statuses_before: {},
     requirement_statuses_after: { budget: "open" },
+    stages_after: [],
   };
   const startHistoryId = await s.insert("case_history", {
     id: uuidv7(),

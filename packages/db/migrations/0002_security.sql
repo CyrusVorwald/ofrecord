@@ -2180,7 +2180,7 @@ CREATE POLICY "cases_insert" ON "cases" FOR INSERT WITH CHECK (project_id = ANY(
 CREATE POLICY "cases_update" ON "cases" FOR UPDATE USING (project_id = ANY((SELECT visible_project_ids())::uuid[])) WITH CHECK (project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
 REVOKE UPDATE ON "cases" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "cases" TO ofrecord_app;--> statement-breakpoint
-GRANT UPDATE (process_version_id, final_state, ended_at, title, calendar) ON "cases" TO ofrecord_app;--> statement-breakpoint
+GRANT UPDATE (process_version_id, final_state, ended_at, title, calendar, stage_ids) ON "cases" TO ofrecord_app;--> statement-breakpoint
 GRANT SELECT ON "cases" TO ofrecord_records;--> statement-breakpoint
 CREATE TRIGGER cases_owner_scope BEFORE INSERT OR UPDATE ON "cases" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('process_id', 'processes', 'process', 'same');--> statement-breakpoint
 CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON "cases" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint

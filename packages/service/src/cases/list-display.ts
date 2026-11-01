@@ -21,6 +21,7 @@ import {
   dueTimeliness,
   endedAt,
   requirementOpenAt,
+  stagesAt,
 } from "../query/case-fields.ts";
 import type { QueryTime } from "../query/compile.ts";
 import type { QueryCatalog } from "../query/index.ts";
@@ -79,9 +80,8 @@ const rankedGroup = (key: SQL, order: readonly string[], names: SQL): Grouping =
 const everyStage = (time: QueryTime, alias: SQL) =>
   sql`LEFT JOIN LATERAL (SELECT st.stage->>'id' AS key, st.stage->>'name' AS name
         FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) WITH ORDINALITY AS st(stage, n)
-        WHERE pv.id = ${time.asOf ? sql`COALESCE(last.process_version_id, c.process_version_id)` : sql`c.process_version_id`} AND NOT ${endedAt(time)}
-          AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(COALESCE(last.milestones_after, '{}')))
-          AND NOT COALESCE((st.stage->>'completesAt') = ANY(COALESCE(last.milestones_after, '{}')), false)) ${alias} ON true`;
+        WHERE pv.id = ${time.asOf ? sql`COALESCE(last.process_version_id, c.process_version_id)` : sql`c.process_version_id`}
+          AND (st.stage->>'id') = ANY(${stagesAt(time, sql`last.stages_after`)})) ${alias} ON true`;
 
 /**
  * Whom Case `c` waits on at the list's instant, one row each, as `alias` (CL-4): each Role a pool

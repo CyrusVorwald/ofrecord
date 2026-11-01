@@ -86,6 +86,7 @@ export {
   TRANSCRIPT_FIRST_ASK_MS,
   teamsJoinLink,
 } from "./meeting-sources.ts";
+export { activeStages } from "./milestones.ts";
 export * from "./notices.ts";
 export * from "./pages.ts";
 export type { Assignment, ClosedReason } from "./projections.ts";

@@ -3,7 +3,6 @@ import {
   type CaseRun,
   coverageNote,
   type DraftFate,
-  endOf,
   hours,
   type KindOf,
   kindsOf,
@@ -182,15 +181,9 @@ function requirementHealth(t: RequirementTally, id: string, name: string, return
   };
 }
 
-/** Whether a Case waits in `stage` after its last entry: entered, not complete, and not ended by the engine's rule. */
-function waitsIn(c: CaseRun, stage: Stage) {
-  const reached = c.entries.at(-1)?.milestones_after ?? [];
-  return (
-    (!stage.entersWhen || reached.includes(stage.entersWhen)) &&
-    !reached.includes(stage.completesAt) &&
-    !endOf(c.entries.flatMap((e) => e.detail.changes))
-  );
-}
+/** Whether a Case waits in `stage` after its last entry: active there, as the engine stored it. */
+const waitsIn = (c: CaseRun, stage: Stage) =>
+  c.entries.at(-1)?.stages_after.includes(stage.id) ?? false;
 
 /**
  * What one set of Cases' health is made of over the pages read so far: how many, each

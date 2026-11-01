@@ -73,6 +73,12 @@ export const cases = pgTable(
      */
     calendar: jsonb("calendar"),
     /**
+     * The ids of the Stages active now, as the engine's evaluation decides them (a projection):
+     * written with each history entry and by a repair, which a move to a version without an entry
+     * runs, so a list reads them rather than restating the engine's rule.
+     */
+    stageIds: text("stage_ids").array().notNull().default(emptyTextArray),
+    /**
      * The request in the system that sent it (ADR 0014, section 3), and the slug of the App that
      * sent it, or null for a person; one Case per reference and sender in an Organization.
      */
@@ -196,6 +202,11 @@ export const caseHistory = pgTable(
       .notNull(),
     milestonesBefore: text("milestones_before").array().notNull().default(emptyTextArray),
     milestonesAfter: text("milestones_after").array().notNull().default(emptyTextArray),
+    /**
+     * The ids of the Stages active after the entry, from the engine's evaluation, which a read as of
+     * an instant takes from the last entry by then. No default: only the engine computes it.
+     */
+    stagesAfter: text("stages_after").array().notNull(),
     evidenceIds: uuid("evidence_ids").array().notNull().default(emptyUuidArray),
     policyVersionIds: uuid("policy_version_ids").array().notNull().default(emptyUuidArray),
     /** Postgres transaction id, returned to the client. */

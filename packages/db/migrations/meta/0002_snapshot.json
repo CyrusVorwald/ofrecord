@@ -1,6 +1,6 @@
 {
-  "id": "d45867d1-fe7d-4e69-9f7e-7ec16c4446a1",
-  "prevId": "e9e2ac0b-9528-47ff-8495-1e7d5b876602",
+  "id": "e73e7890-d039-4db7-a871-5dbf9db40d31",
+  "prevId": "e6e90643-f545-4587-ba8a-712d062b507b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5921,6 +5921,12 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
+        "stages_after": {
+          "name": "stages_after",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
         "evidence_ids": {
           "name": "evidence_ids",
           "type": "uuid[]",
@@ -6422,6 +6428,13 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "stage_ids": {
+          "name": "stage_ids",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "external_source": {
           "name": "external_source",

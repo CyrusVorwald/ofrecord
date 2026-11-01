@@ -38,7 +38,7 @@ export async function scanProcess(
   const entries = await rows<ScanEntry>(
     tx,
     sql`SELECT h.id AS history_id, h.case_id, h.sequence::int AS sequence, h.occurred_at, h.command, h.process_version_id, cr.requirement_id,
-               a.kind AS actor_kind, h.authority, h.check_run_ids, h.check_overrides, h.milestones_before, h.milestones_after,
+               a.kind AS actor_kind, h.authority, h.check_run_ids, h.check_overrides, h.milestones_before, h.milestones_after, h.stages_after,
                h.requirement_statuses_before, h.requirement_statuses_after, h.detail, d.effect, d.asks,
                ${namesDocument()} AS names_document, ${openedEvidence()} AS opened_evidence,
                EXISTS (SELECT 1 FROM evidence e JOIN document_versions v ON v.id = e.document_version_id
