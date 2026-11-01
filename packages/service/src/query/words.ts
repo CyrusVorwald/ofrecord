@@ -123,6 +123,19 @@ async function namesFor(
     ),
   );
   for (const p of parts) names.set(p.id, p.name);
+  // A step added to a case by command is in no version: named as its case names it (clarity
+  // critique, lists: "expedited-sign-off" shown for its name).
+  const unnamed = new Set([...ids.part].filter((id) => !names.has(id)));
+  const added = await read("projectId" in place ? unnamed : new Set(), () =>
+    rows<{ id: string; name: string }>(
+      ctx.tx,
+      sql`SELECT DISTINCT ON (requirement_id) requirement_id AS id, name FROM case_requirements
+           WHERE project_id = ${"projectId" in place ? place.projectId : null}::uuid
+             AND requirement_id = ANY(${textArray([...unnamed])}) AND name IS NOT NULL
+           ORDER BY requirement_id, id DESC`,
+    ),
+  );
+  for (const p of added) names.set(p.id, p.name);
   // A policy version by its policy's name and its number: "Delegation of authority, version 2".
   const versions = await read(ids.policy_version, () =>
     rows<{ id: string; name: string }>(
@@ -146,8 +159,9 @@ const labelOf = (names: Map<string, string>) => (v: string) =>
   timelinessWords[v as keyof typeof timelinessWords] ??
   evidenceWords[v as keyof typeof evidenceWords] ??
   (contextShapes.includes(v) ? contextShapeWords(v) : undefined) ??
-  // A code's key in words where nothing names it: `signed_in` is "Signed in"; an id stays as it is.
-  (/^[a-z][a-z_]*$/.test(v) ? humanizeKey(v) : v);
+  // A key in words where nothing names it: `signed_in` is "Signed in", `expedited-sign-off`
+  // "Expedited sign off"; an id stays as it is.
+  (/^[a-z][a-z_-]*$/.test(v) ? humanizeKey(v) : v);
 
 /**
  * Each value of a field by the name a reader knows it by, as a chip naming it would say it: what
