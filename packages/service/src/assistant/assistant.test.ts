@@ -510,6 +510,15 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     });
   });
 
+  it("answers in words, never a tool's name nor an id, whatever the model wrote (clarity review)", async () => {
+    script(() => ({
+      text: `I used \`get-rendition\` on the quote (id ${at.case_id}).`,
+      cite: [],
+    }));
+    const { turns } = await ask("approver", {});
+    expect(turns[1].text).toBe("I used get rendition on the quote.");
+  });
+
   it("drops a citation naming a row the turn did not read, so no answer cites model text or a guess", async () => {
     script(() => ({
       text: "It was approved already.",
