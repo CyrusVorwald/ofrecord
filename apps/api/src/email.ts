@@ -224,7 +224,17 @@ function refusedDecision(
   message: string,
   error: ServiceError,
 ): Typed {
-  const code = (error.details.refusal as { code?: string } | undefined)?.code ?? "";
+  const refused = error.details.refusal as { code?: string; ask?: string } | undefined;
+  const code = refused?.code ?? "";
+  // Evidence missing is said as what to do, at the file, never the step's "not ready for Submit"
+  // (clarity critique, requester): the person adds it there.
+  if (code === "evidence-missing" && refused?.ask)
+    return {
+      rationale: fields.rationale,
+      conditionText: fields.conditionText,
+      asks: { given: fields.asks },
+      uploadRefusal: refused.ask,
+    };
   const issues = (error.details.issues as { path: unknown[]; message: string }[] | undefined) ?? [];
   const problems: Record<string, string> = {};
   const asked = issues.filter((i) => i.path[0] === "asks").map((i) => i.message);

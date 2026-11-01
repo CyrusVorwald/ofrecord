@@ -144,8 +144,22 @@ export const refusals = {
       "submit-not-asked",
       `A case under ${process} asks you to submit nothing when it starts. Add its files once it has started.`,
     ),
-  evidenceMissing: (requirement: string, outcome: string, missing: string[]) =>
-    refusal("evidence-missing", `${requirement} is not ready for ${outcome}. ${missing.join(" ")}`),
+  /**
+   * "Quote is not ready for Submit. The quote is missing.", and what the person does about it,
+   * said at the files where they add them: "Add the quote." (clarity critique, requester).
+   */
+  evidenceMissing: (
+    requirement: string,
+    outcome: string,
+    missing: string[],
+    short: string[] = [],
+  ) => ({
+    ...refusal(
+      "evidence-missing",
+      `${requirement} is not ready for ${outcome}. ${missing.join(" ")}`,
+    ),
+    ...(short.length ? { ask: `Add ${joinNames(short)}.` } : {}),
+  }),
   /** "The quote is already added to Budget review.", or "... to this case." toward none. */
   evidenceAlreadyAdded: (item: string, requirement?: string) =>
     refusal("evidence-already-added", `${item} is already added to ${requirement ?? "this case"}.`),

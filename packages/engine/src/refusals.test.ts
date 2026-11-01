@@ -221,6 +221,26 @@ describe("the refusals the engine writes", () => {
     ]);
   });
 
+  it("says what to do of evidence missing, in the person's words, beside why in the step's", () => {
+    const refused = refusals.evidenceMissing(
+      "Quote",
+      "Submit",
+      ["The quote is missing."],
+      ["the quote"],
+    );
+    expect(refused).toEqual({
+      code: "evidence-missing",
+      message: "Quote is not ready for Submit. The quote is missing.",
+      ask: "Add the quote.",
+    });
+    expect(
+      refusals.evidenceMissing("Quote", "Submit", ["A new quote is missing."], ["a new quote"]).ask,
+    ).toBe("Add a new quote.");
+    expect(
+      refusals.evidenceMissing("Quote", "Submit", ["The quote is missing."]),
+    ).not.toHaveProperty("ask");
+  });
+
   it("says each status inside a refusal", () => {
     const statuses = (Object.keys(statusPhrase) as RequirementStatus[]).map(
       (status) => refusals.notOpen(r, "waived", status).message,

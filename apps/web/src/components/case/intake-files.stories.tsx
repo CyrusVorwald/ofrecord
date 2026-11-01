@@ -384,6 +384,36 @@ export const RefusedAtFiles: Story = {
   },
 };
 
+const missingQuote = () =>
+  json(
+    422,
+    failure("refused", "Quote is not ready for Submit. The quote is missing.", {
+      refusal: {
+        code: "evidence-missing",
+        message: "Quote is not ready for Submit. The quote is missing.",
+        ask: "Add the quote.",
+      },
+    }),
+  );
+
+/**
+ * Submitted with no quote: what to do is said at the files, in the person's words, never the
+ * step's "not ready for Submit" under the fields (clarity critique, requester).
+ */
+export const MissingQuote: Story = {
+  beforeEach: answering([
+    [/\?dry_run=true$/, missingQuote],
+    [/POST .*\/projects\/[^/]+\/cases$/, missingQuote],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Item" }), "Desks");
+    await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
+    const files = within(canvas.getByRole("region", { name: "Files" }));
+    await expect(await files.findByRole("alert")).toHaveTextContent("Add the quote.");
+    expect(canvas.queryByText(/is not ready for Submit/)).toBeNull();
+  },
+};
+
 /** In a dialog, Create more keeps the form open after a start, empties it, and says whom it went to. */
 export const CreateMore: Story = {
   args: { offersCreateMore: true },

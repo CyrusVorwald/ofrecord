@@ -19456,6 +19456,10 @@
       },
       "Refusal": {
         "properties": {
+          "ask": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "code": {
             "enum": [
               "already-assigned",
