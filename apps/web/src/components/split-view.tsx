@@ -8,7 +8,7 @@ import { focusShown } from "@/lib/focus";
 import { around } from "@/lib/work";
 
 // My work and the Inbox from 1280 px: the list in a column of its own and the row chosen beside it,
-// as Linear's Inbox (docs/client-architecture.md, My work and The Inbox).
+// as Linear's Inbox (docs/client/lists.md, My work, and docs/client/inbox.md).
 
 /**
  * Where a document opened from the pane shows: the list's column, which it takes while open, the

@@ -15,7 +15,7 @@ import { processOptions } from "./intake";
 import { namingAttribute } from "./record-display";
 import { type Attribute, attributeList, processList } from "./tables";
 
-// The fields a filter of a list may name (docs/client-architecture.md, Filters): a subject's
+// The fields a filter of a list may name (docs/client/lists.md, The case list, Views, and My work, the filter bar): a subject's
 // built-in fields and the Attributes of its Records, each with what it holds, so the Filter menu,
 // a chip, and a refusal word one field the same way the server does (`@ofrecord/schemas/query`).
 

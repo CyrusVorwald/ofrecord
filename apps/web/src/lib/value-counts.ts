@@ -5,7 +5,7 @@ import { type CasesSearch, type ListDisplay, listInput, treeOf, withTree } from 
 import { partsOf, treeOfParts } from "./filter-groups";
 import { keys } from "./keys";
 
-// Per-value counts in a Filter menu (docs/client-architecture.md, Filters), as Linear's filter
+// Per-value counts in a Filter menu (docs/client/lists.md, The case list, Views, and My work, the filter bar), as Linear's filter
 // search says "Status › Backlog · 1 issue": each field's values counted by the server over the
 // list's other filters, at its instant, among the rows the reader can read (`count-case-values`,
 // `count-record-values`).

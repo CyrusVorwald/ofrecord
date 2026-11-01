@@ -611,7 +611,7 @@ function Opens({ id, requirement: r, editing, problems, update }: FieldsProps) {
 }
 
 /**
- * When a requirement falls due, and whom it then escalates to (docs/client-architecture.md, The
+ * When a requirement falls due, and whom it then escalates to (docs/client/process-editor.md, The
  * process editor). The kind is held here, so an hours field emptied to retype stays.
  */
 function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps) {

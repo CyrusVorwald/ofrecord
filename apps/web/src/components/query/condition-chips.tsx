@@ -20,7 +20,7 @@ import { useValueNames } from "@/lib/value-names";
 import { ConditionEditor, useValueFocus } from "./condition-editor";
 
 /**
- * The filter's conditions as chips (docs/client-architecture.md, Filters), as Linear's filter bar
+ * The filter's conditions as chips (docs/client/lists.md, The case list, Views, and My work, the filter bar), as Linear's filter bar
  * shows them: "Amount more than 10,000", which opens its editor, and a control that clears it. A
  * group of conditions is named by how it joins them ("Any of 2 conditions") and opens the Advanced
  * filter, where it is edited.
