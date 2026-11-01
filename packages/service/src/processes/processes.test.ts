@@ -251,7 +251,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     const project = await h.run<{ id: string }>("create-project", "admin", {
       name: `Refers ${slug}${made ? ` beside ${made}` : ""}`,
     });
-    // An Object made first, so the reference finds its own by slug rather than by order.
+    // An Object made in the Project first, which the reference must not bind, whatever its slug.
     if (made)
       await h.run("create-object", "admin", {
         project_id: project.id,
