@@ -89,6 +89,11 @@ export const ChecklistLine = z
     sentence: z.string(),
     /** On the Checks' line, true when all it waits for is a Check still running. */
     running: z.boolean().optional(),
+    /**
+     * On the Checks' line, how many Checks stand in the way, each one thing to look at, as the
+     * line above counts them (clarity critique: "1 thing" above three concerns).
+     */
+    things: since(z.int().optional(), "2026-10-21"),
   })
   .meta({ id: "ChecklistLine" });
 export type ChecklistLine = z.infer<typeof ChecklistLine>;

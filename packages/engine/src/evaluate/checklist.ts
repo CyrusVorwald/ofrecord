@@ -42,7 +42,8 @@ export function checklistOf(
  */
 export function checklistSummary(lines: readonly ChecklistLine[]): string | undefined {
   if (lines.length === 0) return undefined;
-  const unmet = lines.filter((l) => !l.met).length;
+  // The Checks' line stands for each Check in the way, one thing each, as its list says them.
+  const unmet = lines.filter((l) => !l.met).reduce((n, l) => n + (l.things ?? 1), 0);
   return unmet === 0
     ? "Ready to decide."
     : `${count(unmet, "thing")} to look at before you decide.`;

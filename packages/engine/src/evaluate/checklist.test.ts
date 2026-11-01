@@ -150,6 +150,12 @@ describe("how a decision's conditions are headed", () => {
       "2 things to look at before you decide.",
     ]);
     expect(withSummary([])).toEqual({ checklist: [] });
+    // The Checks' line counts each Check in the way, as its list says them: never "1 thing" above
+    // three concerns (clarity critique, decider).
+    const checks = { kind: "checks" as const, met: false, sentence: "Sentinel.", things: 3 };
+    expect(withSummary([checks, line(false)]).checklistSummary).toBe(
+      "4 things to look at before you decide.",
+    );
     expectWritten(summaries as string[], sampleNames);
   });
 });
