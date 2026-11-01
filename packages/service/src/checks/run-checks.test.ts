@@ -6,6 +6,7 @@ import {
   reviewerSentences,
   type StoredRun,
 } from "@ofrecord/engine";
+import { PortError } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { CaseDetail, CheckRunView } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -537,6 +538,28 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     expect((await one("requester", ran.items[0]?.id as string, at.toISOString())).id).toBe(
       ran.items[0]?.id,
     );
+  });
+
+  it("stores a run the provider refused for a revoked key as a configuration error, and does not ask again (ports C-2)", async () => {
+    h.clock.advance(61_000);
+    const m = model({
+      answers: {
+        "reason-clear": () => {
+          throw new PortError("access_revoked", "The model's key was revoked.");
+        },
+      },
+    });
+    const values = { amount: amount("1250.00"), vendor: "Acme", reason: "Revoked key" };
+    const first = await draft(values);
+    const refused = first.items.find((r) => r.check_id === "reason-clear");
+    expect(refused).toMatchObject({
+      result: "unavailable",
+      unavailable_reason: "configuration_error",
+    });
+    const calls = m.calls.length;
+    const again = await draft(values);
+    expect(again.items.find((r) => r.check_id === "reason-clear")?.id).toBe(refused?.id);
+    expect(m.calls).toHaveLength(calls);
   });
 
   /** The requester's allowance of runs while filling a form, with `left` of 120 at the clock's instant. */

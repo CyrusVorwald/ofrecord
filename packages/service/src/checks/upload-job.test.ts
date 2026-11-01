@@ -205,7 +205,7 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
     h.clock.advance(HOUR);
     await h.drain();
     expect((await runsOn(caseId)).map((r) => [r.check_id, r.unavailable_reason])).toEqual([
-      ["quote-signed", "model_error"],
+      ["quote-signed", "configuration_error"],
       ["quote-dated", null],
     ]);
     expect(m.calls.map((c) => c.questions[0]?.id)).toEqual(["quote-signed", "quote-dated"]);

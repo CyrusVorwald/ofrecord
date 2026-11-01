@@ -3,7 +3,7 @@ import { scriptedModel } from "@ofrecord/ports/testing";
 import type { Check } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { yesNoCheck } from "../testing/checks.ts";
-import { ask } from "./run.ts";
+import { ask, askAgain } from "./run.ts";
 import type { Planned } from "./sources.ts";
 
 /** One Check over one field, asked of a model that answers it `body` and the probe `probe`. */
@@ -77,6 +77,16 @@ describe("a run the model did not answer", () => {
     });
     expect(run.unavailable_reason).toBe("model_error");
     expect(run.refusal).toBe(said);
+  });
+
+  it("stores a revoked key or a request the provider refuses as a configuration error, which is final (ports C-2)", async () => {
+    for (const code of ["access_revoked", "invalid_request"] as const) {
+      const run = await asked({ type: "yes_no", expect: "yes" }, () => {
+        throw new PortError(code, "The provider refused.");
+      });
+      expect(run.unavailable_reason).toBe("configuration_error");
+      expect(askAgain(run.unavailable_reason)).toBe(false);
+    }
   });
 });
 

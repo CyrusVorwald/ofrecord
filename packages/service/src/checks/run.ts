@@ -351,7 +351,13 @@ function couldNotRun(error: unknown, timeoutMs: number, started: number) {
   // Input outside the port's limits is the service's own fault, and is never stored.
   if (!isPortError(error) || isPortError(error, "invalid_input")) throw error;
   const reason: NewRun["unavailable_reason"] =
-    error.code === "timeout" || error.code === "refused" ? error.code : "model_error";
+    error.code === "timeout" || error.code === "refused"
+      ? error.code
+      : // A revoked key or a request the provider rejects fails the same way on every call, so the
+        // run is final and names who must act (DECISIONS.md, ADR 0009).
+        error.code === "access_revoked" || error.code === "invalid_request"
+        ? "configuration_error"
+        : "model_error";
   // A call cut at the limit took the limit; a timer can read a millisecond short of it.
   const latency_ms = reason === "timeout" ? timeoutMs : Math.round(performance.now() - started);
   return { unavailable_reason: reason, latency_ms };

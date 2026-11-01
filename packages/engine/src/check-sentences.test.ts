@@ -57,6 +57,23 @@ describe("what the requester is told of a run", () => {
     );
   });
 
+  it("says an administrator must act when the model refused the deployment's configuration (ports C-2)", () => {
+    const refused = { result: "unavailable", unavailableReason: "configuration_error" } as const;
+    expect(requesterSentence(run(refused))).toBe(
+      "A check could not run. You can still submit. The model refused this deployment's configuration, so an administrator must fix it before checks can run.",
+    );
+    const held = run({ ...refused, settingInForce: "require" });
+    expect(requesterSentence(held)).toBe(
+      "A check could not run. Give a reason to submit without it. The model refused this deployment's configuration, so an administrator must fix it before checks can run.",
+    );
+    // The sentence asks for the reason itself, so no prompt repeats it.
+    expect(heldPrompt(held)).toBeNull();
+    expect(reviewerSentences(run(refused))).toEqual([
+      "The check Vendor on the quote could not run when this was submitted.",
+      "The model refused this deployment's configuration, so an administrator must fix it before checks can run.",
+    ]);
+  });
+
   it("asks for a person on a file written to steer the check, and gives the concern otherwise", () => {
     const steered = { result: "concern", steering: true } as const;
     expect(requesterSentence(run({ ...steered, document: "Quote" }))).toBe(

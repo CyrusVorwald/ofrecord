@@ -16,6 +16,7 @@ export const checkUnavailableReasons = [
   "input_missing",
   "unsupported",
   "refused",
+  "configuration_error",
 ] as const;
 export const checkSettings = ["advise", "require", "decide"] as const;
 /** What an allowance limits: the runs `run-checks` asks, or a reviewer's Return suggestions. */
