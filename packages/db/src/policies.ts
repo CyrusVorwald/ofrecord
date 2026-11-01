@@ -7,7 +7,7 @@ import { type Session, settingNames } from "./session.ts";
 /**
  * The row-level policies, grants, and standard triggers of each table, rendered from grants.ts.
  * A custom migration pastes `renderSql` for its new tables (`pnpm --filter @ofrecord/db render`),
- * and policies.test.ts asserts the database equals this rendering for every table, so the
+ * and catalog.test.ts asserts the database equals this rendering for every table, so the
  * migrations and this file cannot drift. Of the guards, only the frozen columns are rendered.
  */
 
@@ -84,8 +84,8 @@ const NULLABLE_WRITE = `(project_id IS NULL AND ${HOME}) OR ${PROJECTS}`;
 const CREATED = `created_by_actor_id = ${ACTOR}`;
 const CREATOR = `${HOME} AND ${CREATED}`;
 /**
- * The row's Project is one where the session's Actor holds `permission` (migration 0012,
- * `permitted_project_ids`), evaluated once per statement as `visible_project_ids()` is.
+ * The row's Project is one where the session's Actor holds `permission` (`permitted_project_ids`,
+ * `sql/session.sql`), evaluated once per statement as `visible_project_ids()` is.
  */
 /**
  * The session's Member holds `permission` across the Organization, by a Role granted with no
@@ -134,8 +134,8 @@ const DELEGATOR = `(from_actor_id = ${ACTOR} OR ${permitted("project.assignments
 const DELEGATION_MAKER = `(from_actor_id = ${ACTOR} OR (${permitted("project.assignments.manage")} AND to_actor_id <> ${ACTOR})) AND (${PROJECTS})`;
 /**
  * Who writes a permission rule or mode at its layer: the person their own; whoever manages the
- * Project its Project's; and a holder of `org.manage` the Organization's (migration 0082,
- * `holds_organization_permission`).
+ * Project its Project's; and a holder of `org.manage` the Organization's (`holds_organization_permission`,
+ * `sql/session.sql`).
  */
 const RULE_WRITER = `(layer = 'person' AND owner_actor_id = ${ACTOR}) OR (layer = 'project' AND ${permitted("project.manage")}) OR (layer = 'organization' AND (SELECT holds_organization_permission('org.manage')))`;
 /** Whoever manages the row's Project, in a visible Project. */
@@ -1014,10 +1014,10 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = ownExtras
  * deletion path then refuses or skips (the hold check fails closed). It reads every table under
  * the caller's own policies besides, since a policy's subqueries run with the reader's privileges.
  */
-export const RECORDS_ROLE = "ofrecord_records";
+const RECORDS_ROLE = "ofrecord_records";
 const RECORDS_BOUND = "organization_id = (SELECT session_organization_id())";
 
-export interface RecordsAccess {
+interface RecordsAccess {
   commands: readonly Command[];
   /** The columns its UPDATE may change. */
   updateColumns?: readonly string[];
@@ -1034,7 +1034,7 @@ const recordsSetting = (name: string) => `NULLIF(current_setting('app.records_${
  */
 const CHAT_LOOKUP = `revoked_at IS NULL AND platform = ${recordsSetting("chat_platform")} AND tenant_id = ${recordsSetting("chat_tenant")}`;
 
-export const recordsAccess: Partial<Record<TableName, RecordsAccess>> = {
+const recordsAccess: Partial<Record<TableName, RecordsAccess>> = {
   legal_holds: { commands: ["select"] },
   organization_settings: { commands: ["select"] },
   meetings: { commands: ["select"] },
@@ -1066,7 +1066,7 @@ export const recordsAccess: Partial<Record<TableName, RecordsAccess>> = {
 };
 
 /** The records role's policy for one command: the session's Organization, whatever the command. */
-export function recordsPolicy(command: Command, table?: TableName): PolicySpec {
+function recordsPolicy(command: Command, table?: TableName): PolicySpec {
   if (command === "insert") return write(RECORDS_BOUND);
   if (command === "update") return both(RECORDS_BOUND);
   return read((table && recordsAccess[table]?.using) ?? RECORDS_BOUND);
@@ -1128,7 +1128,7 @@ export function tablePolicies(table: TableName): TablePolicies {
 }
 
 /** One CREATE POLICY per command, named `{table}_{command}`, for everyone unless a role is named. */
-export function renderPolicy(
+function renderPolicy(
   table: string,
   name: string,
   command: Command,
@@ -1297,7 +1297,7 @@ const ownerScopeColumns: Partial<Record<TableName, readonly string[]>> = {
 /**
  * Tables whose owner scope is checked once a statement by a hand-written trigger, over the
  * statement's new rows, not once a row by `enforce_owner_scope`: `attribute_values`, which an
- * import writes by the hundred thousand (migration 0150, `attribute_values_check_scope`).
+ * import writes by the hundred thousand (`attribute_values_check_scope`, `sql/guards.sql`).
  */
 const statementScoped: readonly TableName[] = ["attribute_values"];
 
@@ -1305,7 +1305,7 @@ const statementScoped: readonly TableName[] = ["attribute_values"];
  * Standard triggers: the owner scope when the table has an owner, the frozen columns when grants.ts
  * freezes it, `updated_at` when it has the column.
  */
-export function renderTriggers(table: TableName): string[] {
+function renderTriggers(table: TableName): string[] {
   const out: string[] = [];
   const quoted = (args: readonly string[]) => args.map((a) => `'${a}'`).join(", ");
   const scopes = ownerScopes[table];
