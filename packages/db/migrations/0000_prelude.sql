@@ -5,6 +5,8 @@
 --
 -- ofrecord_app is the application's role and ofrecord_sql the reporting role. The migrating role
 -- is granted both where it can, so tests can SET ROLE; elsewhere the grant is made out of band.
+-- Each check asks for SET, not membership: a role's creator holds ADMIN on it from PostgreSQL 16,
+-- a membership with neither SET nor INHERIT (PR 1 diff review N1).
 DO $do$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ofrecord_app') THEN
@@ -14,10 +16,10 @@ BEGIN
     CREATE ROLE ofrecord_sql NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
   END IF;
   BEGIN
-    IF NOT pg_has_role(current_user, 'ofrecord_app', 'MEMBER') THEN
+    IF NOT pg_has_role(current_user, 'ofrecord_app', 'SET') THEN
       EXECUTE format('GRANT ofrecord_app TO %I', current_user);
     END IF;
-    IF NOT pg_has_role(current_user, 'ofrecord_sql', 'MEMBER') THEN
+    IF NOT pg_has_role(current_user, 'ofrecord_sql', 'SET') THEN
       EXECUTE format('GRANT ofrecord_sql TO %I', current_user);
     END IF;
   EXCEPTION WHEN insufficient_privilege THEN
@@ -35,7 +37,7 @@ BEGIN
     CREATE ROLE ofrecord_records NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
   END IF;
   BEGIN
-    IF NOT pg_has_role(current_user, 'ofrecord_records', 'MEMBER') THEN
+    IF NOT pg_has_role(current_user, 'ofrecord_records', 'SET') THEN
       EXECUTE format('GRANT ofrecord_records TO %I WITH INHERIT FALSE, SET TRUE', current_user);
     END IF;
   EXCEPTION WHEN insufficient_privilege THEN

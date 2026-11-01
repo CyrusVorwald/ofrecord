@@ -1,6 +1,7 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tableNames } from "./grants.ts";
+import { renderPrelude } from "./render.ts";
 import { connectOwner, databaseUrl, templateUrl } from "./testing/connect.ts";
 
 async function privilege(client: Client, role: string, table: string, priv: string) {
@@ -122,6 +123,38 @@ describe.skipIf(!databaseUrl())("grants", () => {
       "attributes_apply_uniqueness",
       "case_history_number",
     ]);
+  });
+
+  // PR 1 diff review N1: a role's creator holds ADMIN on it, never SET, so MEMBER asked nothing.
+  it("lets a migrating role that creates the roles itself become each of them, the records role without inheritance", async () => {
+    // The prelude's role blocks, run under fresh names by a creator with CREATEROLE alone, all
+    // rolled back: roles are the cluster's, and these must outlive no test.
+    const tag = `t${Date.now().toString(36)}`;
+    const blocks = renderPrelude()
+      .slice(0, renderPrelude().indexOf("GRANT USAGE ON SCHEMA"))
+      .replaceAll(/ofrecord_(app|sql|records)/g, `ofrecord_$1_${tag}`);
+    const creator = `ofrecord_creator_${tag}`;
+    await client.query("BEGIN");
+    try {
+      await client.query(`CREATE ROLE ${creator} NOLOGIN CREATEROLE`);
+      await client.query(`GRANT ${creator} TO CURRENT_USER WITH SET TRUE`);
+      await client.query(`SET LOCAL ROLE ${creator}`);
+      await client.query(blocks);
+      const { rows } = await client.query<{ role: string; set: boolean; inherit: boolean }>(
+        `SELECT r.rolname AS role, pg_has_role($1, r.oid, 'SET') AS set, m.inherit_option AS inherit
+           FROM pg_roles r JOIN pg_auth_members m ON m.roleid = r.oid AND m.member = $1::regrole
+                AND m.grantor <> 'pg_database_owner'::regrole
+          WHERE r.rolname LIKE $2 AND (m.set_option OR m.inherit_option) ORDER BY 1`,
+        [creator, `%_${tag}`],
+      );
+      expect(rows).toEqual([
+        { role: `ofrecord_app_${tag}`, set: true, inherit: true },
+        { role: `ofrecord_records_${tag}`, set: true, inherit: false },
+        { role: `ofrecord_sql_${tag}`, set: true, inherit: true },
+      ]);
+    } finally {
+      await client.query("ROLLBACK");
+    }
   });
 
   // Quality sweep (db C-14): least privilege for the role every hold check runs as.
