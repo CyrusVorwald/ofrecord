@@ -21,6 +21,7 @@ import { useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { managesDefinitions, managesProject, mayRun, useSession } from "@/lib/session";
 import { grantList, memberList, type Project, projectList, roleList } from "@/lib/tables";
+import { say } from "@/lib/toasts";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
 import { Forms, Objects, Policies } from "./definitions";
 import { GrantForm } from "./member-forms";
@@ -67,9 +68,14 @@ function ProjectSettings({ project }: { project: Project }) {
     undo: () => ({
       title: `Archived ${project.name}`,
       revert: (send) => send("restore-project", { project_id: project.id }),
+      key: `project:${project.id}`,
     }),
   });
-  const restore = useWrite("restore-project", { invalidates });
+  // Restored, it says so, in place of the archive's toast and its Undo (clarity critique).
+  const restore = useWrite("restore-project", {
+    invalidates,
+    onSuccess: () => say(`Restored ${project.name}`, { key: `project:${project.id}` }),
+  });
   const focusOn = useFocusOn();
   const offline = useOfflineReason();
   const refusedOverCases =

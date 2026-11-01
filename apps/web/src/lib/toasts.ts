@@ -10,6 +10,8 @@ export const UNDO_MS = 8_000;
 
 /** Every toast `say` has open, by id. */
 const open = new Set<string>();
+/** The open toast about each subject (`key`), which the next about it replaces. */
+const bySubject = new Map<string, string>();
 
 /** Closes every toast `say` has open, as a story does before it starts. */
 export const closeEveryToast = () => {
@@ -45,9 +47,16 @@ export function say(
      * its timer, so Undo never outlives the hold (review R2-S2).
      */
     deadline?: number;
+    /**
+     * What the toast is about, "process:<id>": the next toast about it replaces this one, so
+     * "Archived X · Undo" never stays beside X restored another way (clarity critique).
+     */
+    key?: string;
   } = {},
 ) {
-  const { undo, onClose, until, action, deadline } = options;
+  const { undo, onClose, until, action, deadline, key } = options;
+  const before = key === undefined ? undefined : bySubject.get(key);
+  if (before !== undefined) toast.close(before);
   let undone = false;
   let expired = false;
   const press = async () => {
@@ -67,6 +76,7 @@ export function say(
         : {}),
     onClose: () => {
       open.delete(id);
+      if (key !== undefined && bySubject.get(key) === id) bySubject.delete(key);
       stop();
       undoable = undoable.filter((entry) => entry.id !== id);
       changed();
@@ -74,6 +84,7 @@ export function say(
     },
   });
   open.add(id);
+  if (key !== undefined) bySubject.set(key, id);
   if (undo) {
     undoable = [...undoable, { id, undo: () => void press() }];
     changed();

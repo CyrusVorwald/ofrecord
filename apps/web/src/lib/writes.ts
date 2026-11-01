@@ -336,6 +336,8 @@ export interface Undo {
   subject?: { model: SoftModel; id: string } | undefined;
   /** For a write whose effect the server holds: the toast's hard limit (`say`'s `deadline`). */
   deadline?: number | undefined;
+  /** What the toast is about, which the next toast about it replaces (`say`'s `key`). */
+  key?: string | undefined;
 }
 
 /** Calls `gone` once the store no longer holds `subject`'s row, or holds it emptied by the delta. */
@@ -368,6 +370,8 @@ export interface UndoAtOnce<N extends OperationName> {
   revert: (send: Send, output: Output<N>) => unknown;
   /** Ms within which Undo closes however long a pause held it, for an effect the server holds. */
   deadline?: number;
+  /** What the toast is about, which the next toast about it replaces (`say`'s `key`). */
+  key?: string;
 }
 
 /**
@@ -393,11 +397,12 @@ export function useUndoableWrite<N extends OperationName>(
     onSuccess: (output, input, context) => {
       const toast = undo?.(input, output, context);
       if (!toast) return;
-      const { revert, subject, deadline } = toast;
+      const { revert, subject, deadline, key } = toast;
       say(toast.title, {
         ...(revert ? { undo: runUndo(() => revert(send)) } : {}),
         ...(subject ? { until: watchSubject(queryClient, subject) } : {}),
         ...(deadline !== undefined ? { deadline } : {}),
+        ...(key !== undefined ? { key } : {}),
       });
     },
   });
@@ -414,6 +419,7 @@ export function useUndoableWrite<N extends OperationName>(
         return runUndo(() => toast.revert(send, output.out))();
       },
       ...(toast.deadline !== undefined ? { deadline: toast.deadline } : {}),
+      ...(toast.key !== undefined ? { key: toast.key } : {}),
     });
     answered.catch(() => unsay(id));
     // The answer, for a caller that says a refusal where it was made.

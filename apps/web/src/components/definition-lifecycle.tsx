@@ -14,6 +14,7 @@ import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { focusShown } from "@/lib/focus";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import { say } from "@/lib/toasts";
 import { keepsDraft, keptDraftList } from "@/lib/version-drafts";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
 
@@ -140,9 +141,14 @@ export function useDefinitionLifecycle({
     undo: () => ({
       title: `Archived ${row.name}`,
       revert: (send) => send(`restore-${kind}`, input as never),
+      key: `${kind}:${row.id}`,
     }),
   });
-  const restore = useWrite(`restore-${kind}`, { invalidates });
+  // Restored, it says so, in place of the archive's toast and its Undo (clarity critique).
+  const restore = useWrite(`restore-${kind}`, {
+    invalidates,
+    onSuccess: () => say(`Restored ${row.name}`, { key: `${kind}:${row.id}` }),
+  });
   const focusMenu = () => focusShown(document.getElementById("definition-more"));
   const close = () => {
     setOpened(null);

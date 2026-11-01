@@ -365,6 +365,31 @@ export const Restored: Story = {
   },
 };
 
+/**
+ * Archived, then restored from the page rather than from the toast: the restore says so, in place
+ * of "Archived Purchasing" and its Undo, which never stays beside the project restored (clarity
+ * critique, authoring).
+ */
+export const RestoredAfterArchive: Story = {
+  name: "Restored after archive",
+  decorators: [withToaster],
+  beforeEach: api(
+    [
+      [archiving, () => json(200, purchasing(true))],
+      [restoring, () => json(200, purchasing())],
+    ],
+    { archived: true },
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
+    await expect(await screen.findByText("Archived Purchasing")).toBeVisible();
+    await userEvent.click(await canvas.findByRole("button", { name: "Restore project" }));
+    await expect(await screen.findByText("Restored Purchasing")).toBeVisible();
+    await waitFor(() => expect(screen.queryByText("Archived Purchasing")).toBeNull());
+    await expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  },
+};
+
 /** A refused restore: the server's message under Restore project. */
 export const RestoreRefused: Story = {
   parameters: { queries: queries({ archived: true }) },

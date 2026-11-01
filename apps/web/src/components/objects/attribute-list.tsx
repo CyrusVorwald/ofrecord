@@ -37,6 +37,7 @@ import {
   type DataObject,
   objectList,
 } from "@/lib/tables";
+import { say } from "@/lib/toasts";
 import { useRoundKey, useUndoableWrite, useWrite } from "@/lib/writes";
 import { OptionsEditor, optionsOf } from "./options-editor";
 import { TypePicker } from "./type-picker";
@@ -345,7 +346,11 @@ export function AttributeList({
  * values as they were; the row moves to the list above once the server has it.
  */
 function RestoreAttribute({ attribute }: { attribute: Attribute }) {
-  const restore = useWrite("restore-attribute", { invalidates });
+  // Restored, it says so, in place of the archive's toast and its Undo (clarity critique).
+  const restore = useWrite("restore-attribute", {
+    invalidates,
+    onSuccess: () => say(`Restored ${attribute.name}`, { key: `attribute:${attribute.id}` }),
+  });
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
       <CommandButton
@@ -557,6 +562,7 @@ function AttributeForm({
         {
           title: `Archived ${attribute.name}`,
           revert: (send) => send("restore-attribute", { attribute_id: attribute.id }),
+          key: `attribute:${attribute.id}`,
         },
       )
       .catch(() => {});
