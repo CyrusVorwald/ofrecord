@@ -5,7 +5,7 @@ import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-
 import { metaOptions } from "@/lib/assistant";
 import { calendarConnections } from "@/lib/meetings";
 import { isMember } from "@/lib/session";
-import { opensNow } from "@/lib/settings-sections";
+import { closedNow } from "@/lib/settings-sections";
 
 /**
  * The reader's own calendars, read only (ADR 0018, section 9); a provider's return lands here with
@@ -14,11 +14,12 @@ import { opensNow } from "@/lib/settings-sections";
 export const Route = createFileRoute("/_app/settings/calendar")({
   validateSearch: (search: Record<string, unknown>): { calendar?: string } =>
     typeof search.calendar === "string" ? { calendar: search.calendar } : {},
-  // While OfRecord's own meetings are paused, the address goes to Settings, as nothing lists it.
+  // While OfRecord's own meetings are paused, the address goes to Settings, as nothing lists it;
+  // a description that cannot be read leaves the page to open (`closedNow`).
   beforeLoad: async ({ context: { queryClient } }) => {
-    const meta = await queryClient.ensureQueryData(metaOptions());
-    if (!opensNow("Calendar", meta.features.native_meetings === true))
-      throw redirect({ to: "/settings", replace: true });
+    const native = async () =>
+      (await queryClient.ensureQueryData(metaOptions())).features.native_meetings === true;
+    if (await closedNow("Calendar", native)) throw redirect({ to: "/settings", replace: true });
   },
   loader: async ({ context: { queryClient, session } }) => {
     if (isMember(session)) await queryClient.ensureQueryData(calendarConnections());

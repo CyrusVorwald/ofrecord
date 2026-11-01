@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { opensNow, SETTINGS_SECTIONS } from "./settings-sections";
+import { closedNow, opensNow, SETTINGS_SECTIONS } from "./settings-sections";
 
 const components = join(import.meta.dirname, "../components");
 /** Every component's source, its whitespace folded so a sentence wrapped across lines still reads whole. */
@@ -27,5 +27,12 @@ describe("a settings section that opens only with a feature", () => {
     expect(opensNow("Calendar", false)).toBe(false);
     expect(opensNow("Calendar", true)).toBe(true);
     expect(opensNow("Notifications", false)).toBe(true);
+  });
+
+  it("sends a paused section's address elsewhere only once the description says it is paused", async () => {
+    expect(await closedNow("Calendar", async () => false)).toBe(true);
+    expect(await closedNow("Calendar", async () => true)).toBe(false);
+    // The description unread: the page opens and says what failed, never an error at the address.
+    expect(await closedNow("Calendar", () => Promise.reject(new Error("offline")))).toBe(false);
   });
 });

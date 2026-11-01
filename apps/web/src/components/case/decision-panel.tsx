@@ -11,7 +11,7 @@ import { TextareaField, TextField } from "@/components/fields";
 import type { DraftDetail } from "@/lib/act-drafts";
 import { type Action, bind, singleKeysOn, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
-import { casePreviewOptions } from "@/lib/case";
+import { casePreviewOptions, waitsForFiles } from "@/lib/case";
 import type { Body } from "@/lib/command";
 import { consequenceOf, sameConsequence } from "@/lib/decide-body";
 import {
@@ -834,7 +834,7 @@ const labelOf = (o: Outcome, count: number, returns: boolean) =>
  * file, the add-file control beside it does.
  */
 const offWhile = (o: Outcome, pending: boolean, missing: string[]) =>
-  pending || (missing.length > 0 && o.effect.startsWith("satisfies"));
+  pending || waitsForFiles(o, missing);
 
 /**
  * The line under the satisfying Outcome: its confirmation or refusal; while a file leads, the

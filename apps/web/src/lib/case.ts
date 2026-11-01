@@ -234,3 +234,10 @@ export async function loadOrNotFound(reads: Promise<unknown>[]): Promise<void> {
     throw error;
   }
 }
+
+/**
+ * Whether an Outcome waits for files: a satisfying one while Evidence is missing, which the server
+ * refuses for certain, so its button is off and its reason is not drafted (clarity fixes 8).
+ */
+export const waitsForFiles = (o: { effect: string }, missing: readonly string[]) =>
+  missing.length > 0 && o.effect.startsWith("satisfies");
