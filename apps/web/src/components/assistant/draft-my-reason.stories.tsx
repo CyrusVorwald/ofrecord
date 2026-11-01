@@ -30,16 +30,20 @@ async function chooseApprove(canvasElement: HTMLElement) {
   return canvas;
 }
 
+/** Opens the menu and reads what it offers. */
+async function offered(canvasElement: HTMLElement) {
+  await userEvent.click(
+    await within(canvasElement).findByRole("button", { name: "Draft my reason" }),
+  );
+  return within(await openMenu())
+    .getAllByRole("menuitem")
+    .map((i) => i.textContent);
+}
+
 /** Offered for each Outcome the reader may choose: the reader picks it, the assistant writes why. */
 export const Offered: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(
-      await within(canvasElement).findByRole("button", { name: "Draft my reason" }),
-    );
-    const items = within(await openMenu())
-      .getAllByRole("menuitem")
-      .map((i) => i.textContent);
-    expect(items).toEqual(["For Approve", "For Return", "For Reject"]);
+    expect(await offered(canvasElement)).toEqual(["For Approve", "For Return", "For Reject"]);
   },
 };
 
@@ -58,13 +62,7 @@ export const NotForABlockedOutcome: Story = {
     },
   },
   play: async ({ canvasElement }) => {
-    await userEvent.click(
-      await within(canvasElement).findByRole("button", { name: "Draft my reason" }),
-    );
-    const items = within(await openMenu())
-      .getAllByRole("menuitem")
-      .map((i) => i.textContent);
-    expect(items).toEqual(["For Return", "For Reject"]);
+    expect(await offered(canvasElement)).toEqual(["For Return", "For Reject"]);
   },
 };
 

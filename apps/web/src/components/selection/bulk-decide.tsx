@@ -270,6 +270,12 @@ function Panel({
       {footer.line}
     </p>
   );
+  /** A case's line: its lead fact as read, its confirmation, and where its decision stands. */
+  const lineOf = (row: BulkRow) => ({
+    row: { ...row, fact: row.fact ?? detailOf(row)?.facts[0] },
+    confirmation: confirmations.of(row),
+    status: sending.statuses.get(row.id),
+  });
   const body = (
     <div className="flex flex-col gap-4">
       {outcomes.length > 0 && (
@@ -286,12 +292,7 @@ function Panel({
         <section aria-label="Cases to decide on">
           <ul className="flex flex-col divide-y rounded-lg border">
             {clean.map((row) => (
-              <CaseLine
-                key={row.id}
-                row={{ ...row, fact: row.fact ?? detailOf(row)?.facts[0] }}
-                confirmation={confirmations.of(row)}
-                status={sending.statuses.get(row.id)}
-              />
+              <CaseLine key={row.id} {...lineOf(row)} />
             ))}
           </ul>
         </section>
@@ -308,9 +309,7 @@ function Panel({
             {flagged.map(({ row, concerns }) => (
               <CaseLine
                 key={row.id}
-                row={{ ...row, fact: row.fact ?? detailOf(row)?.facts[0] }}
-                confirmation={confirmations.of(row)}
-                status={sending.statuses.get(row.id)}
+                {...lineOf(row)}
                 concerns={concerns}
                 include={
                   <Check

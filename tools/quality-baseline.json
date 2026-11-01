@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-31",
-  "reason": "eow-d lowered it: the layers' headings share one DialogHeading, the case stories share their header and menu, and two clones of main's no longer occur once the phone's list menu became the shared menu and SettingsForm went; engine-2 lowered it: verify's referenceFindings is one missing() over each reference set (engine E-7) and definitionChangesByPart is pure functions, one per field (engine C-8), so neither keeps its complexity suppression; eow-f lowered it: the case lists' step lines are read by one helper in their spec",
+  "date": "2026-11-01",
+  "reason": "clarity-fixes lowered it: the kept New case draft's browser test reads the server's draft through one helper, which took a clone of that spec with it",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
