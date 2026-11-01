@@ -5,7 +5,6 @@ import {
   ConflictError,
   Drafted,
   ErrorBody,
-  FIRST_API_VERSION,
   fieldSets,
   InvalidError,
   Meta,
@@ -17,7 +16,6 @@ import {
   queryBoolean,
   RELEASE_HEADER,
   RefusedError,
-  SINCE_KEY,
   servedSentence,
   sinceOf,
 } from "@ofrecord/schemas";
@@ -199,20 +197,12 @@ function requestOf(op: OperationDefinition) {
 
 /**
  * The field sets an input names exactly one of (`fieldSets`), as JSON Schema says it: each set
- * required and none of the others' fields present. A set whose fields arrived in a later API
- * version than another's (`since`) is excluded by its own alternative alone, so each earlier
- * alternative stays as an earlier client read it, and a body naming the later set matches only its
- * own (ADR 0015: an addition breaks no earlier client).
+ * required and none of the others' fields present.
  */
-function exactlyOneOf(
-  sets: readonly (readonly string[])[],
-  since: (field: string) => string = () => FIRST_API_VERSION,
-) {
+function exactlyOneOf(sets: readonly (readonly string[])[]) {
   const all = [...new Set(sets.flat())];
-  const arrived = (set: readonly string[]) =>
-    set.map(since).reduce((a, b) => (b > a ? b : a), FIRST_API_VERSION);
   return sets.map((set) => {
-    const others = all.filter((f) => !set.includes(f) && since(f) <= arrived(set));
+    const others = all.filter((f) => !set.includes(f));
     return {
       required: [...set],
       ...(others.length ? { not: { anyOf: others.map((f) => ({ required: [f] })) } } : {}),
@@ -220,18 +210,11 @@ function exactlyOneOf(
   });
 }
 
-/** A field's API version as `since` marks it; the first for one unmarked. */
-const fieldSince = (fields: Record<string, z.ZodType>) => (field: string) =>
-  String(
-    (fields[field]?.meta() as Record<string, unknown> | undefined)?.[SINCE_KEY] ??
-      FIRST_API_VERSION,
-  );
-
 /** A body's schema, saying which fields it names exactly one of; the input's own stays plain for MCP. */
 function bodyOf(op: OperationDefinition, fields: Record<string, z.ZodType>) {
   const sets = fieldSets.get(op.input)?.sets;
   const body = z.strictObject(fields);
-  return sets ? body.meta({ oneOf: exactlyOneOf(sets, fieldSince(fields)) }) : body;
+  return sets ? body.meta({ oneOf: exactlyOneOf(sets) }) : body;
 }
 
 const responseOf = ({ description, body }: ErrorResponse) => ({
