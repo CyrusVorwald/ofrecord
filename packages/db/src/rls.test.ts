@@ -2669,8 +2669,9 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(
       await as(writer).insert("comment_versions", version({ created_by_actor_id: writer.actorId })),
     ).toBe("42501");
+    // On another case than its Comment's: the owner scope refuses it before the policy does (db C-8).
     const elsewhere = { case_id: fx.B.limited.shared.caseId };
-    expect(await as(fx.B.admin).insert("comment_versions", version(elsewhere))).toBe("42501");
+    expect(await as(fx.B.admin).insert("comment_versions", version(elsewhere))).toBe("23514");
     expect(await as(fx.B.admin).insert("comment_versions", version())).toBeNull();
     // Deleted, a Comment takes no more versions.
     const row = rowOf.comment(fx.B, mine);
@@ -2697,7 +2698,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       ...overrides,
     });
     expect(await as(fx.B.admin).insert("comment_resolutions", resolution())).toBeNull();
-    // Recorded as someone else, or on another case, refused.
+    // Recorded as someone else, refused.
     const writer = await memberWith(["project.read", "project.cases.read_all", "project.write"]);
     expect(await as(writer).insert("comment_resolutions", resolution())).toBe("42501");
     expect(
@@ -2706,8 +2707,9 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         resolution({ created_by_actor_id: writer.actorId }),
       ),
     ).toBeNull();
+    // On another case than its Comment's: the owner scope refuses it before the policy does (db C-8).
     const elsewhere = { case_id: fx.B.limited.shared.caseId };
-    expect(await as(fx.B.admin).insert("comment_resolutions", resolution(elsewhere))).toBe("42501");
+    expect(await as(fx.B.admin).insert("comment_resolutions", resolution(elsewhere))).toBe("23514");
     // A reply is no thread's first comment.
     const reply = rowOf.comment(fx.B, mine, { parent_comment_id: mine.commentId });
     expect(await as(fx.B.admin).insert("comments", reply)).toBeNull();

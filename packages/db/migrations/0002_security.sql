@@ -210,26 +210,34 @@ CREATE OR REPLACE FUNCTION public.enforce_owner_scope()
 AS $function$
 DECLARE
   -- Arguments come in triples: the column naming the owner, the owner's table, and a label for messages.
-  -- The first non-null owner column decides; the row's organization_id and project_id must equal the owner's.
+  -- Every non-null owner column is checked: the row's organization_id and project_id must equal the
+  -- owner's, and so must the Case and the Record it copies, where the owner carries one too.
   -- The owner is read under the session's own policies, so an owner the session cannot see is not found.
   i int := 0;
   owner_id uuid;
-  owner_organization_id uuid;
-  owner_project_id uuid;
-  owner_found boolean;
+  owner_row jsonb;
+  this_row jsonb;
+  copied text;
 BEGIN
   WHILE i < TG_NARGS LOOP
     EXECUTE format('SELECT ($1).%I', TG_ARGV[i]) INTO owner_id USING NEW;
     IF owner_id IS NOT NULL THEN
-      EXECUTE format('SELECT true, organization_id, project_id FROM %I WHERE id = $1', TG_ARGV[i + 1])
-        INTO owner_found, owner_organization_id, owner_project_id USING owner_id;
-      IF owner_found IS NOT TRUE THEN
+      EXECUTE format('SELECT to_jsonb(o) FROM %I o WHERE id = $1', TG_ARGV[i + 1])
+        INTO owner_row USING owner_id;
+      IF owner_row IS NULL THEN
         RAISE EXCEPTION 'The % this row belongs to cannot be found.', TG_ARGV[i + 2] USING ERRCODE = 'foreign_key_violation';
       END IF;
-      IF NEW.organization_id IS DISTINCT FROM owner_organization_id OR NEW.project_id IS DISTINCT FROM owner_project_id THEN
+      IF NEW.organization_id IS DISTINCT FROM (owner_row ->> 'organization_id')::uuid
+         OR NEW.project_id IS DISTINCT FROM (owner_row ->> 'project_id')::uuid THEN
         RAISE EXCEPTION 'This row must be in the same organization and project as its %.', TG_ARGV[i + 2] USING ERRCODE = 'check_violation';
       END IF;
-      RETURN NEW;
+      this_row := COALESCE(this_row, to_jsonb(NEW));
+      FOREACH copied IN ARRAY ARRAY['case_id', 'record_id'] LOOP
+        IF this_row ->> copied IS DISTINCT FROM owner_row ->> copied
+           AND this_row ->> copied IS NOT NULL AND owner_row ->> copied IS NOT NULL THEN
+          RAISE EXCEPTION 'This row must be about the same % as its %.', replace(copied, '_id', ''), TG_ARGV[i + 2] USING ERRCODE = 'check_violation';
+        END IF;
+      END LOOP;
     END IF;
     i := i + 3;
   END LOOP;
@@ -2641,7 +2649,7 @@ CREATE POLICY "chat_cards_update" ON "chat_cards" FOR UPDATE USING (project_id =
 REVOKE UPDATE ON "chat_cards" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "chat_cards" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (state, line, shown_version, evidence_ids, service_url, conversation_id, message_id, revision, rendered_revision) ON "chat_cards" TO ofrecord_app;--> statement-breakpoint
-CREATE TRIGGER chat_cards_owner_scope BEFORE INSERT OR UPDATE ON "chat_cards" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER chat_cards_owner_scope BEFORE INSERT OR UPDATE ON "chat_cards" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case', 'assignment_id', 'assignments', 'assignment');--> statement-breakpoint
 CREATE TRIGGER chat_cards_set_updated_at BEFORE UPDATE ON "chat_cards" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "chat_interactions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "chat_interactions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2649,7 +2657,7 @@ CREATE POLICY "chat_interactions_select" ON "chat_interactions" FOR SELECT USING
 CREATE POLICY "chat_interactions_insert" ON "chat_interactions" FOR INSERT WITH CHECK (project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
 GRANT SELECT, INSERT ON "chat_interactions" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "chat_interactions" FROM ofrecord_app;--> statement-breakpoint
-CREATE TRIGGER chat_interactions_owner_scope BEFORE INSERT OR UPDATE ON "chat_interactions" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER chat_interactions_owner_scope BEFORE INSERT OR UPDATE ON "chat_interactions" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case', 'chat_card_id', 'chat_cards', 'card');--> statement-breakpoint
 CREATE TRIGGER chat_interactions_append_only BEFORE UPDATE OR DELETE ON "chat_interactions" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 CREATE TRIGGER chat_interactions_no_truncate BEFORE TRUNCATE ON "chat_interactions" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "oauth_clients" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -2848,7 +2856,7 @@ CREATE POLICY "assignment_notices_select" ON "assignment_notices" FOR SELECT USI
 CREATE POLICY "assignment_notices_insert" ON "assignment_notices" FOR INSERT WITH CHECK (((id, assignment_id, channel, sent_at) IN (SELECT n.id, n.assignment_id, 'email', n.sent_at FROM notifications n WHERE n.sent_at IS NOT NULL) OR (id, assignment_id, channel, sent_at) IN (SELECT k.id, k.assignment_id, k.platform, k.updated_at FROM chat_cards k WHERE k.message_id IS NOT NULL)) AND (project_id = ANY((SELECT visible_project_ids())::uuid[])));--> statement-breakpoint
 GRANT SELECT, INSERT ON "assignment_notices" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "assignment_notices" FROM ofrecord_app;--> statement-breakpoint
-CREATE TRIGGER assignment_notices_owner_scope BEFORE INSERT OR UPDATE ON "assignment_notices" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
+CREATE TRIGGER assignment_notices_owner_scope BEFORE INSERT OR UPDATE ON "assignment_notices" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case', 'assignment_id', 'assignments', 'assignment');--> statement-breakpoint
 CREATE TRIGGER assignment_notices_append_only BEFORE UPDATE OR DELETE ON "assignment_notices" FOR EACH ROW EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 CREATE TRIGGER assignment_notices_no_truncate BEFORE TRUNCATE ON "assignment_notices" FOR EACH STATEMENT EXECUTE FUNCTION guard_append_only();--> statement-breakpoint
 ALTER TABLE "pages" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

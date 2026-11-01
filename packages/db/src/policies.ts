@@ -1330,7 +1330,9 @@ function renderGrants(table: TableName): string[] {
 
 /**
  * The owner-scope trigger arguments: triples of the column naming the owner, the owner's table,
- * and the label its messages use. The first non-null owner column decides; all null passes.
+ * and the label its messages use. Every non-null owner column is checked: the row's Organization
+ * and Project must be its owner's, and so must the Case and the Record it copies (`case_id`,
+ * `record_id`) where the owner has one too; all null passes.
  */
 export const ownerScopes: Partial<
   Record<TableName, readonly (readonly [string, string, string])[]>
@@ -1405,12 +1407,21 @@ export const ownerScopes: Partial<
     ["process_id", "processes", "process"],
   ],
   events: [["case_id", "cases", "case"]],
-  chat_cards: [["case_id", "cases", "case"]],
-  chat_interactions: [["case_id", "cases", "case"]],
+  chat_cards: [
+    ["case_id", "cases", "case"],
+    ["assignment_id", "assignments", "assignment"],
+  ],
+  chat_interactions: [
+    ["case_id", "cases", "case"],
+    ["chat_card_id", "chat_cards", "card"],
+  ],
   case_callbacks: [["case_id", "cases", "case"]],
   case_opens: [["case_id", "cases", "case"]],
   draft_outcomes: [["case_id", "cases", "case"]],
-  assignment_notices: [["case_id", "cases", "case"]],
+  assignment_notices: [
+    ["case_id", "cases", "case"],
+    ["assignment_id", "assignments", "assignment"],
+  ],
   meeting_cases: [
     ["meeting_id", "meetings", "meeting"],
     ["case_id", "cases", "case"],
