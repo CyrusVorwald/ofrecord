@@ -2,7 +2,7 @@ import type { QueryWhen } from "@ofrecord/schemas/query-check";
 import { createContext, useContext } from "react";
 
 // The instant and zone a list's relative dates count from (docs/client/lists.md, The case
-// list's filter bar): the list's `as_of` or now, in the Organization calendar's zone its answer names, so a
+// list, Views, and My work: the filter bar): the list's `as_of` or now, in the Organization calendar's zone its answer names, so a
 // chip says the days "last 4 weeks" covers as the server counted them.
 
 export const QueryWhenContext = createContext<QueryWhen | undefined>(undefined);
