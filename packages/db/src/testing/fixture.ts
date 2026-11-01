@@ -1764,11 +1764,20 @@ async function seedProject(
     position: 0,
     ...base,
   });
-  // The archive timestamp a package's PDF was sealed with (wave 5 fix phase).
+  // The archive timestamp a package's PDF was sealed with (wave 5 fix phase), naming that PDF,
+  // kept as a File of its own (service B-4).
+  const sealedPdfId = await seedFile(s, admin, {
+    sha256: "4".repeat(64),
+    size_bytes: 1024,
+    content_type: "application/pdf",
+    original_name: "project-audit-2026-05-03-140500.pdf",
+    channel: "system",
+  });
   await s.insert("audit_package_renewals", {
     id: uuidv7(),
     audit_package_id: severalPackageId,
     sequence: 0,
+    file_id: sealedPdfId,
     timestamped_at: new Date(),
     valid_until: new Date(Date.now() + 365 * 86_400_000),
     authority: "timestamp.test",

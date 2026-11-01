@@ -164,7 +164,7 @@ const generateCasesAuditPackage = implement(contracts.generateCasesAuditPackage,
 async function archiveOf(ctx: OperationContext, auditPackageId: string) {
   const last = await one<{
     sequence: number;
-    file_id: string | null;
+    file_id: string;
     timestamped_at: Date;
     valid_until: Date;
   }>(
@@ -173,7 +173,9 @@ async function archiveOf(ctx: OperationContext, auditPackageId: string) {
          WHERE audit_package_id = ${auditPackageId} ORDER BY sequence DESC LIMIT 1`,
   );
   if (!last) return null;
-  const copy = last.file_id ? await signedFile(ctx, last.file_id) : null;
+  // 0 names the package's own PDF, which the package's download already carries: a copy is offered
+  // only once renewed.
+  const copy = last.sequence > 0 ? await signedFile(ctx, last.file_id) : null;
   return {
     timestamped_at: last.timestamped_at.toISOString(),
     valid_until: last.valid_until.toISOString(),

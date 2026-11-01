@@ -14,7 +14,6 @@ import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, withSession } from "../session/index.ts";
 import { textArray } from "../sql.ts";
-import { leadingEntry } from "../zip.ts";
 import { readAll } from "./files.ts";
 import { type ArchiveStamp, renewArchive } from "./seal.ts";
 
@@ -51,7 +50,8 @@ export async function recordArchive(
     projectId: string;
     auditPackageId: string;
     sequence: number;
-    fileId: string | null;
+    /** The PDF that ends with it: the package's own for 0, a renewed copy after. */
+    fileId: string;
     archive: ArchiveStamp;
   },
 ): Promise<void> {
@@ -69,7 +69,7 @@ interface Latest {
   authority: string;
   timestamped_at: Date;
   chain: string[];
-  /** Where the PDF it ends is: the package's ZIP for 0, the renewed copy after. */
+  /** Where the PDF that ends with it is stored: the package's own for 0, the renewed copy after. */
   storage_key: string;
   /** The package's Case, for one Case's package; null for one of several. */
   case_id: string | null;
@@ -82,7 +82,7 @@ const latestArchive = (ctx: OperationContext, auditPackageId: string) =>
     sql`SELECT r.sequence, r.project_id, r.authority, r.timestamped_at, r.chain, f.storage_key, p.case_id
           FROM audit_package_renewals r
           JOIN audit_packages p ON p.id = r.audit_package_id
-          JOIN files f ON f.id = COALESCE(r.file_id, p.file_id)
+          JOIN files f ON f.id = r.file_id
          WHERE r.audit_package_id = ${auditPackageId}
          ORDER BY r.sequence DESC LIMIT 1`,
   );
@@ -102,10 +102,7 @@ async function renew(worker: WorkerView, payload: { audit_package_id: string; se
   const { latest } = read;
   const stored = await read.storage.read(latest.storage_key);
   if (!stored) throw new Error("The stored PDF to renew is missing.");
-  // The package's own PDF is read from the front of its ZIP, the files after it never downloaded.
-  const pdf =
-    latest.sequence === 0 ? await leadingEntry(stored, "package.pdf") : await readAll(stored);
-  if (!pdf) throw new Error("The package holds no PDF to renew.");
+  const pdf = await readAll(stored);
   const renewed = await renewArchive(
     pdf,
     {

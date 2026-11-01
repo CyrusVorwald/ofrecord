@@ -1,6 +1,6 @@
 {
-  "id": "423d0c65-82c0-448c-9ab4-b5aaf898ca84",
-  "prevId": "ba3dd364-03bb-4f86-8c42-47a4ca53f7c4",
+  "id": "6034fa9b-85f5-44ec-b5e9-a830c0c81e32",
+  "prevId": "66837fea-99a2-44f3-8dbf-4c4a471f18ae",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2767,7 +2767,7 @@
           "name": "file_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "timestamped_at": {
           "name": "timestamped_at",
@@ -2903,7 +2903,7 @@
       "checkConstraints": {
         "audit_package_renewals_sequence_check": {
           "name": "audit_package_renewals_sequence_check",
-          "value": "\"audit_package_renewals\".\"sequence\" >= 0 and (\"audit_package_renewals\".\"sequence\" = 0) = (\"audit_package_renewals\".\"file_id\" is null)"
+          "value": "\"audit_package_renewals\".\"sequence\" >= 0"
         },
         "audit_package_renewals_chain_check": {
           "name": "audit_package_renewals_chain_check",

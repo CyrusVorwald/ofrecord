@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { crc32, createDeflateRaw, deflateRawSync, inflateRawSync } from "node:zlib";
+import { crc32, createDeflateRaw, deflateRawSync } from "node:zlib";
 
 /**
  * A bounded ZIP writer for the Audit package and the exports (ADR 0007: in-house, following yazl's
@@ -407,57 +407,4 @@ export async function measure(
     }
   const leading = Buffer.concat(chunks).subarray(0, keep);
   return { size: read.seen.size, crc: read.seen.crc, sha256: read.digest(), leading };
-}
-
-/**
- * One entry of a ZIP, by its path, read from the front through the local headers before it, the
- * stream cancelled once it is read: what a package's renewal reads its PDF from (renewal.ts), so
- * the files after the PDF are never downloaded (quality B-3). Every entry before `package.pdf` is
- * written in hand, its CRC and sizes in its local header; a described entry ends the search, as
- * only streamed files, after the PDF, are described. Null when no such entry comes first. Checks
- * the CRC, so a stored package that changed is never renewed.
- */
-export async function leadingEntry(
-  source: ReadableStream<Uint8Array>,
-  path: string,
-): Promise<Uint8Array | null> {
-  const reader = source.getReader();
-  const chunks: Buffer[] = [];
-  let held = 0;
-  /** The next `n` bytes, or null when the stream ends first. */
-  const take = async (n: number): Promise<Buffer | null> => {
-    while (held < n) {
-      const { done, value } = await reader.read();
-      if (done) return null;
-      chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
-      held += value.byteLength;
-    }
-    const all = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks);
-    chunks.length = 0;
-    if (all.byteLength > n) chunks.push(all.subarray(n));
-    held -= n;
-    return all.subarray(0, n);
-  };
-  const wanted = Buffer.from(path, "utf8");
-  try {
-    for (;;) {
-      const header = await take(LOCAL_HEADER_SIZE);
-      if (header?.readUInt32LE(0) !== LOCAL_FILE_HEADER) return null;
-      const flags = header.readUInt16LE(6);
-      const method = header.readUInt16LE(8);
-      const crc = header.readUInt32LE(14);
-      const compressed = header.readUInt32LE(18);
-      const nameLength = header.readUInt16LE(26);
-      const named = await take(nameLength + header.readUInt16LE(28));
-      if (!named || flags & DESCRIBED) return null;
-      const body = await take(compressed);
-      if (!body) throw new Error("The ZIP does not parse.");
-      if (!named.subarray(0, nameLength).equals(wanted)) continue;
-      const data = method === DEFLATE ? inflateRawSync(body) : body;
-      if (crc32(data) !== crc) throw new Error("The ZIP entry does not match its CRC.");
-      return new Uint8Array(data);
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
 }
