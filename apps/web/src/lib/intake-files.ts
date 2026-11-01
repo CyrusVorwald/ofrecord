@@ -1,4 +1,5 @@
 import type { CheckRunView, TypeSource } from "@ofrecord/schemas";
+import { guessedByRule } from "@ofrecord/schemas/file-type";
 import { INTAKE_FILES_MAX, INTAKE_FILES_TOTAL_BYTES } from "@ofrecord/schemas/lists";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiError, apiFetch, type Output } from "./api";
@@ -124,9 +125,15 @@ const fromKept = (k: KeptFile): IntakeFile => ({
   sentence: null,
 });
 
-/** Whether a chip shows its type as proposed ("Quote?"): set by a name or a Check, not asserted. */
-export const proposed = (f: IntakeFile) =>
-  f.type !== null && (f.source === "file_name" || f.source === "check");
+/**
+ * Whether a chip shows its type as proposed ("Quote?"): set by a name or a Check, or guessed by
+ * elimination among the `accepts` (`guessedByRule`), not asserted.
+ */
+export const proposed = (f: IntakeFile, accepts: readonly Pick<Accepted, "slug" | "name">[]) =>
+  f.type !== null &&
+  (f.source === "file_name" ||
+    f.source === "check" ||
+    (f.source === "only_type" && guessedByRule(f.name, f.type, accepts)));
 
 /** The sentence a refused upload shows at its chip: the server's, or that it stopped. */
 const problemOf = (error: unknown) =>

@@ -1,5 +1,5 @@
 import type { CaseDetail, RequirementEvaluation, TypeSource } from "@ofrecord/schemas";
-import { typesForFiles } from "@ofrecord/schemas/file-type";
+import { guessedByRule, typesForFiles } from "@ofrecord/schemas/file-type";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { OfflineNote } from "@/components/command-button";
@@ -200,7 +200,11 @@ export function useCaseFiles({
           problem: null,
           type: typed[i]?.slug ?? null,
           source: typed[i]?.source ?? null,
-          proposed: typed[i]?.source === "file_name",
+          // A guess is added only once the person says so (EF-5), never unseen.
+          proposed:
+            typed[i]?.source === "file_name" ||
+            (typed[i]?.source === "only_type" &&
+              guessedByRule(file.name, typed[i]?.slug ?? "", accepts)),
           asNew: null,
         }),
       );
