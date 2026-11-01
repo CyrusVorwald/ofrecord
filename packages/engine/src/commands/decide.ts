@@ -176,7 +176,12 @@ export const decide: Handler<Input<"decide">> = {
     const cited = citedRefusal(ctx, a);
     if (cited) return cited;
     if (isSatisfying(outcome.effect) && !a.evidence.complete)
-      return refusals.evidenceMissing(a.spec.name, outcome.name, a.evidence.missing);
+      return refusals.evidenceMissing(
+        a.spec.name,
+        outcome.name,
+        a.evidence.missing,
+        a.evidence.short,
+      );
     return null;
   },
   apply(ctx) {

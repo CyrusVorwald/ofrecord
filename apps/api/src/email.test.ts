@@ -2026,7 +2026,7 @@ describe.skipIf(!hasDatabase())("an External Participant's emailed page", () => 
     expect(await documents()).toBe(before + 2);
   });
 
-  it("refuses Submit with no new file after a Return, in the engine's words, the file still needed (O8)", async () => {
+  it("refuses Submit with no new file after a Return, saying what to add at the file, the file still needed (O8)", async () => {
     const returnedCase = (await f.start(f.ferncliff)).id;
     await submitReports(t.harness, (await f.linkTo("dana@ferncliff.example")).link);
     await t.harness.decide("reviewer", returnedCase, REVIEW, "Return", {
@@ -2045,9 +2045,9 @@ describe.skipIf(!hasDatabase())("an External Participant's emailed page", () => 
     const posted = await t.postForm(`/email/${again}/decide`, [...fields, ["outcome", "Submit"]]);
     expect(posted.status).toBe(422);
     const refused = await posted.text();
-    expect(refused).toContain(
-      "Quarter 2 reports is not ready for Submit. A new performance report is missing, since the last one was sent back.",
-    );
+    // What to do, said at the file, never the step's "not ready for Submit" (clarity critique).
+    expect(refused).toContain("Add a new performance report.");
+    expect(refused).not.toContain("is not ready for Submit");
     expect(refused.match(/, still needed</g)).toHaveLength(1);
     const [latest] = await query<{ effect: string }>(
       t,

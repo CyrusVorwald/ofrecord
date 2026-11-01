@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "./api-versions.ts";
 
 /**
  * Every code a refusal carries: the engine's and the service's, each listed in the `errors` of an
@@ -140,6 +141,14 @@ export type RefusalCode = (typeof refusalCodes)[number];
 
 /** Why a command was refused, in plain language (docs/api-surface.md: refusals return 422 with the reason). */
 export const Refusal = z
-  .object({ code: z.enum(refusalCodes), message: z.string() })
+  .object({
+    code: z.enum(refusalCodes),
+    message: z.string(),
+    /**
+     * For a refusal the person fixes themselves, what to do, in their words, said where they do
+     * it: "Add the quote." beside the files, where `message` says why in the step's terms.
+     */
+    ask: since(z.string().optional(), "2026-10-21"),
+  })
   .meta({ id: "Refusal" });
 export type Refusal = z.infer<typeof Refusal>;

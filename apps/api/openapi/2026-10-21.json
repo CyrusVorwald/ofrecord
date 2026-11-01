@@ -19456,6 +19456,10 @@
       },
       "Refusal": {
         "properties": {
+          "ask": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "code": {
             "enum": [
               "already-assigned",
@@ -24955,7 +24959,8 @@
         "quality sweep engine E-5 (2026-10-31): a finding's code lists the open enum of finding codes, edited by hand at that one field, since --update would call it a break; every code counts from this version, as the field always served any of them",
         "quality refusals lane PR 2 (2026-10-31, applied after w7-eow-f merged): the refusals no caller could draw leave the 5 lists that hold them, suggest-return-asks' not-permitted, enable-template's unknown-object, save-page-revision's page-merge-conflict (send-draft still lists it), connect-microsoft-tenant's microsoft-tenant-taken (a conflict at the browser's return now), and start-case's not-eligible. unknown-object and microsoft-tenant-taken leave the refusal codes, which no response ever carried. Edited by hand at those lists and that enum so the snapshot keeps its reason and allowed_breaking record, which --update drops; --update itself runs clean.",
         "clarity fixes 7 (2026-11-01): an import row's left_empty, the optional values it could not read and imports left empty, added by hand at that one schema, since --update drops this record",
-        "clarity fixes 16 (2026-11-01): a checklist line's things, how many Checks the Checks' line stands for, added by hand at that one schema, since --update drops this record"
+        "clarity fixes 16 (2026-11-01): a checklist line's things, how many Checks the Checks' line stands for, added by hand at that one schema, since --update drops this record",
+        "clarity fixes 30 (2026-11-01): a refusal's ask, what the person does about a refusal they fix themselves, added by hand at that one schema, since --update drops this record"
       ]
     }
   },

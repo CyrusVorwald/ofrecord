@@ -182,10 +182,12 @@ describe("decide", () => {
     expect(
       refused(caseWith({ definition: bothDocuments }), decideOn("documents", "Submit"), actors.ana),
     ).toEqual(
-      refusals.evidenceMissing("Quote", "Submit", [
-        "The quote is missing.",
-        "The justification is missing.",
-      ]),
+      refusals.evidenceMissing(
+        "Quote",
+        "Submit",
+        ["The quote is missing.", "The justification is missing."],
+        ["the quote", "the justification"],
+      ),
     );
     const removed = ok(
       s,
@@ -2816,9 +2818,12 @@ describe("requires.forms and plannableBy", () => {
       "The Vendor questionnaire response is missing.",
     ]);
     expect(refused(s, decideOn("documents", "Submit"), actors.ana)).toEqual(
-      refusals.evidenceMissing("Quote", "Submit", [
-        "The Vendor questionnaire response is missing.",
-      ]),
+      refusals.evidenceMissing(
+        "Quote",
+        "Submit",
+        ["The Vendor questionnaire response is missing."],
+        ["the Vendor questionnaire response"],
+      ),
     );
     const answered = ok(
       s,

@@ -294,6 +294,7 @@ export function IntakeForm({
   };
   const compared = new Set(files.files.length ? comparedFields(definition) : []);
 
+  const shownRefusal = refusalShown(answer, issues.length > 0, stale && !!live.list);
   return (
     // The browser's own checks would be a second copy of the server's rules.
     <form
@@ -329,11 +330,11 @@ export function IntakeForm({
             ) : undefined
           }
         />
-        {submits && <IntakeFilesSection files={files} />}
+        {submits && <IntakeFilesSection files={files} missing={missingAsk(shownRefusal)} />}
       </FileSurface>
       <IntakeMessages
         id={id}
-        error={refusalShown(answer, issues.length > 0, stale && !!live.list)}
+        error={missingAsk(shownRefusal) ? null : shownRefusal}
         issues={unshown}
         live={live}
         held={held}
@@ -375,6 +376,16 @@ const offerText = (files: IntakeFiles, offer: Offer) =>
   (offer.differs
     ? files.runs.find((r) => r.id === offer.check_run_id)?.requester_sentence
     : undefined) ?? offer.sentence;
+
+/**
+ * What to add, where the start was refused for files missing: the refusal's own words for the
+ * person ("Add the quote."), said at the files, never the step's "not ready for Submit" under the
+ * fields (clarity critique, requester).
+ */
+const missingAsk = (refused: unknown) =>
+  refused instanceof ApiError && refused.refusal?.code === "evidence-missing"
+    ? refused.refusal.ask
+    : undefined;
 
 /**
  * The refusal said whole under the fields: what the server's dry run refused beside the fields'
@@ -445,9 +456,20 @@ function MadeLine({ made, projectSlug }: { made: Made | null; projectSlug?: stri
 }
 
 /** The form's files: a chip each, and what a drop takes; Choose files is in the footer (S1). */
-function IntakeFilesSection({ files }: { files: IntakeFiles }) {
+function IntakeFilesSection({
+  files,
+  missing,
+}: {
+  files: IntakeFiles;
+  missing?: string | undefined;
+}) {
   return (
     <section aria-label="Files" className="flex flex-col gap-2">
+      {missing && (
+        <p role="alert" className="text-sm text-destructive">
+          {missing}
+        </p>
+      )}
       <FileChips
         label="Files"
         chips={files.files.map(chipOf(files.accepts))}
