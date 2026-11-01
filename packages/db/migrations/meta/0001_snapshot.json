@@ -20745,17 +20745,30 @@
         }
       },
       "indexes": {
-        "actor_grants_actor_id_idx": {
-          "name": "actor_grants_actor_id_idx",
+        "actor_grants_live_unique": {
+          "name": "actor_grants_live_unique",
           "columns": [
             {
               "expression": "actor_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "permission",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
             }
           ],
-          "isUnique": false,
+          "isUnique": true,
+          "where": "\"actor_grants\".\"revoked_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

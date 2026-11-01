@@ -1331,6 +1331,11 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         await tried(member, grant, granted(member.actorId, "project.assignments.complete")),
       ).toBe("42501");
       expect(await tried(definer, grant, granted(definer.actorId, "org.manage"))).toBe("42501");
+      // One grant is in force per Actor, Project, and permission (db A-3), so the fixture's goes first.
+      await as(fx.B.system).query(
+        "UPDATE actor_grants SET revoked_at = now() WHERE actor_id = $1 AND project_id = $2 AND revoked_at IS NULL",
+        [check, projectId()],
+      );
       expect(
         await tried(definer, grant, granted(definer.actorId, "project.assignments.complete")),
       ).toBe(1);

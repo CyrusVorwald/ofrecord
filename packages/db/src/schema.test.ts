@@ -292,6 +292,24 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     ).toBe("23505");
   });
 
+  it("keeps one actor grant in force per Actor, Project, and permission (db A-3)", async () => {
+    const [, other] = fx.B.projects;
+    const system = actingAs(client, fx.B.system);
+    const grant = () => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      actor_id: fx.B.checkActorId,
+      permission: "project.assignments.complete",
+      project_id: other.id,
+      created_by_actor_id: fx.B.systemActorId,
+    });
+    const first = grant();
+    expect(await system.insert("actor_grants", first)).toBeNull();
+    expect(await system.insert("actor_grants", grant())).toBe("23505");
+    expect(await system.updater("actor_grants", first.id)("revoked_at = now()")).toBeNull();
+    expect(await system.insert("actor_grants", grant())).toBeNull();
+  });
+
   it("keeps one Member per identity and one grant in force per Member, Role, and Project", async () => {
     const idp = await adminA().one<{ idp_issuer: string; idp_subject: string }>(
       "SELECT idp_issuer, idp_subject FROM members WHERE id = $1",

@@ -356,14 +356,15 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
     });
 
     it("refuses an actor grant to any actor but the check actor", async () => {
-      // As the System, which may grant the Check Actor what deciding needs in any Project.
+      // As the System, which may grant the Check Actor what deciding needs in any Project; in the
+      // second, where the Check Actor holds no grant yet, since one is held in force at a time.
       const grant = (actorId: string) =>
         actingAs(client, fx.B.system).insert("actor_grants", {
           id: uuidv7(),
           organization_id: fx.B.id,
           actor_id: actorId,
           permission: "project.assignments.complete",
-          project_id: fx.B.projects[0].id,
+          project_id: fx.B.projects[1].id,
           created_by_actor_id: fx.B.adminActorId,
         });
       expect(await grant(fx.B.adminActorId)).not.toBeNull();

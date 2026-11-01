@@ -3091,7 +3091,7 @@ CREATE INDEX "processes_object_id_idx" ON "processes" USING btree ("object_id");
 CREATE INDEX "disposals_meeting_id_idx" ON "disposals" USING btree ("meeting_id");--> statement-breakpoint
 CREATE INDEX "held_copies_subject_kind_subject_id_idx" ON "held_copies" USING btree ("subject_kind","subject_id");--> statement-breakpoint
 CREATE INDEX "hold_exports_legal_hold_id_idx" ON "hold_exports" USING btree ("legal_hold_id");--> statement-breakpoint
-CREATE INDEX "actor_grants_actor_id_idx" ON "actor_grants" USING btree ("actor_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "actor_grants_live_unique" ON "actor_grants" USING btree ("actor_id","project_id","permission") WHERE "actor_grants"."revoked_at" is null;--> statement-breakpoint
 CREATE UNIQUE INDEX "actors_one_system_per_organization" ON "actors" USING btree ("organization_id") WHERE "actors"."kind" = 'system';--> statement-breakpoint
 CREATE UNIQUE INDEX "actors_one_check_per_organization" ON "actors" USING btree ("organization_id") WHERE "actors"."kind" = 'check';--> statement-breakpoint
 CREATE INDEX "actors_display_name_trgm_idx" ON "actors" USING gin ("organization_id","display_name" gin_trgm_ops);--> statement-breakpoint

@@ -247,7 +247,7 @@ async function checkProjects(tx: Tx, ids: readonly string[]): Promise<string[]> 
 
 /**
  * Brings the App Actor's actor grants to `permissions` in each of `projects`: revokes the rest and
- * adds what is missing, by the acting Actor.
+ * adds what is missing, by the acting Actor; a grant another write added meanwhile is kept.
  */
 async function regrant(
   ctx: OperationContext,
@@ -271,7 +271,8 @@ async function regrant(
     const [projectId, permission] = key.split(":") as [string, string];
     await ctx.tx.execute(
       sql`INSERT INTO actor_grants (id, organization_id, actor_id, permission, project_id, created_at, created_by_actor_id)
-          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${actorId}, ${permission}, ${projectId}, ${ctx.now}, ${ctx.actor.id})`,
+          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${actorId}, ${permission}, ${projectId}, ${ctx.now}, ${ctx.actor.id})
+          ON CONFLICT (actor_id, project_id, permission) WHERE revoked_at IS NULL DO NOTHING`,
     );
   }
 }
