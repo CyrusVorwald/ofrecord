@@ -196,6 +196,14 @@ export function useOwnReading(projectId: string, view: View, fallback: Reading) 
 }
 
 /**
+ * The control that makes the reader's display the View's, named for whom it changes, as its
+ * confirmation names them: everyone, on a shared View; on a private one the reader alone, so never
+ * "for everyone" (clarity critique, lists).
+ */
+export const setDefaultLabel = (shared: boolean | undefined): string =>
+  shared === false ? "Set as this view's default" : "Set default for everyone";
+
+/**
  * Set default for everyone, the one owner for every list (docs/client-architecture.md, Display):
  * the reader's display made the View's for everyone with `update-view`, and their own put back to
  * it only once the server confirms, so a refusal (the View changed since, or no connection) keeps

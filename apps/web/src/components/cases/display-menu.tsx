@@ -10,6 +10,7 @@ import { AnchoredLayer } from "@/components/anchored-form";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import { bind } from "@/lib/actions";
 import { type ListDisplay, orders, orderWords } from "@/lib/case-list";
+import { setDefaultLabel } from "@/lib/display";
 import type { ListField } from "@/lib/query-fields";
 
 /**
@@ -297,7 +298,7 @@ function SetDefault({
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)} touch>
-        Set default for everyone
+        {setDefaultLabel(whom?.shared)}
       </Button>
       <ConfirmDefault
         open={open}
