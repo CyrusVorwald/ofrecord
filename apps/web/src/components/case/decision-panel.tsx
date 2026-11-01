@@ -580,7 +580,9 @@ export function DecisionPanel({
       <TextareaField
         id={ids.reason}
         label="Reason"
-        description={requirement.reasonHelp}
+        // The Outcome this layer sends, not the Requirement's whole set: approving never reads
+        // "Needed for Return." (clarity critique, decider).
+        description={o.rationaleRequired ? "Required." : "Optional."}
         problem={missingReason}
         value={reason}
         onChange={(event) => {
