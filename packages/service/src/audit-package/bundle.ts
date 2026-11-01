@@ -796,9 +796,9 @@ async function bundleMeetings(tx: Tx, caseId: string, asOf: Date) {
 const instantOf = (at: string | null) => (at === null ? null : new Date(at).toISOString());
 
 /**
- * The legal holds that named the Case or its Meetings, and its Meetings' transcripts the disposal
- * job removed, by the instant (wave 6, slice F), read through the owner's `case_retention`, so the
- * package prints them whoever generates it.
+ * The legal holds that may reach the Case's material, each with how it applies, and its Meetings'
+ * transcripts the disposal job removed, by the instant (wave 6, slice F), read through the records
+ * role's `case_retention`, so the package prints them whoever generates it.
  */
 async function bundleRetention(tx: Tx, caseId: string, asOf: Date) {
   const [found] = await rows<{

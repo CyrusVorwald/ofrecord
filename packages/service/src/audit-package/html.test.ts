@@ -762,6 +762,48 @@ describe("the package HTML", () => {
     expect(shown).toContain("Budget: Return\nSay who signs. Named by the reviewer\n");
   });
 
+  // Owner decision 3 (2026-10-31): each hold says how it reaches the case.
+  it("prints each legal hold with how it applies to the case", () => {
+    const base = syntheticBundle();
+    const [c] = base.cases;
+    if (!c) throw new Error("no case");
+    const hold = (n: number, name: string, applies: string) => ({
+      id: id(60 + n),
+      name,
+      kind: "litigation",
+      reason: "A notice of claim.",
+      placed_at: "2026-05-01T12:00:00.000Z",
+      placed_by_actor_id: ANA,
+      released_at: null,
+      released_by_actor_id: null,
+      applies,
+    });
+    const held = AuditBundle.parse({
+      ...base,
+      cases: [
+        {
+          ...c,
+          legal_holds: [
+            hold(1, "Claim", "case"),
+            hold(2, "Board meeting", "meeting"),
+            hold(3, "Everything", "organization"),
+            hold(4, "Pallets", "words"),
+            hold(5, "Sam's material", "custodian"),
+          ],
+        },
+      ],
+    });
+    const shown = htmlText(renderPackageHtml(held, metaOf(held))).join("\n");
+    for (const name of [
+      "Claim",
+      "Board meeting",
+      "Everything (the whole organization)",
+      "Pallets (covers matching words anywhere in the organization)",
+      "Sam's material (a hold on a person who took part in the case)",
+    ])
+      expect(shown).toContain(`\n${name} Legal hold A notice of claim.`);
+  });
+
   it("finds a gap, a repeat, and a history that does not start at 1", () => {
     expect(sequenceIntegrity([1, 2, 3])).toEqual({
       first_sequence: 1,

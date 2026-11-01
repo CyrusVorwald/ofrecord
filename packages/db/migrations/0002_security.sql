@@ -1153,6 +1153,15 @@ AS $function$ BEGIN RETURN COALESCE((SELECT string_agg(t #>> '{}', ' ') FROM jso
 GRANT CREATE ON SCHEMA public TO ofrecord_records;
 SET ROLE ofrecord_records;
 
+-- What the Audit package prints of a Case's retention (wave 6, slice F): every hold placed by the
+-- instant that may reach the Case's material, each marked with how it applies, and its Meetings'
+-- transcripts the disposal job removed. A hold applies to the whole `organization`, by `words`
+-- alone (covering matching words anywhere in the Organization), by the `case`, by one of its
+-- Meetings (`meeting`), or by a `custodian`: a person who took part in the Case, whose material of
+-- it the hold check would reach (an attendee, capturer, or creator of one of its Meetings, the
+-- writer of notes on one, of unsent words about it, or of one of its pages' revisions, and the
+-- author, adder, or linker of its context). Whether a hold's words match anything is not judged
+-- here, since it changes with every edit (owner decision 3, 2026-10-31; review ruling 9).
 CREATE OR REPLACE FUNCTION public.case_retention(p_case_id uuid, p_as_of timestamp with time zone)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -1162,12 +1171,25 @@ AS $function$
 DECLARE
   org uuid;
   met uuid[];
+  people uuid[];
   result jsonb;
 BEGIN
   SELECT c.organization_id INTO org FROM cases c
    WHERE c.id = p_case_id AND c.organization_id = session_organization_id();
   IF org IS NULL THEN RETURN NULL; END IF;
   met := ARRAY(SELECT mc.meeting_id FROM meeting_cases mc WHERE mc.case_id = p_case_id);
+  people := ARRAY(
+    SELECT x FROM (
+      SELECT a.actor_id AS x FROM meeting_attendees a WHERE a.meeting_id = ANY(met)
+      UNION SELECT m.capture_actor_id FROM meetings m WHERE m.id = ANY(met)
+      UNION SELECT m.created_by_actor_id FROM meetings m WHERE m.id = ANY(met)
+      UNION SELECT n.owner_actor_id FROM personal_notes n WHERE n.meeting_id = ANY(met)
+      UNION SELECT u.actor_id FROM unsent_texts u WHERE u.case_id = p_case_id
+      UNION SELECT r.created_by_actor_id FROM page_revisions r JOIN pages p ON p.id = r.page_id WHERE p.case_id = p_case_id
+      UNION SELECT cl.linked_by_actor_id FROM context_links cl WHERE cl.case_id = p_case_id
+      UNION SELECT ci.author_actor_id FROM context_items ci JOIN context_links cl ON cl.context_item_id = ci.id WHERE cl.case_id = p_case_id
+      UNION SELECT ci.created_by_actor_id FROM context_items ci JOIN context_links cl ON cl.context_item_id = ci.id WHERE cl.case_id = p_case_id) q
+    WHERE x IS NOT NULL);
   SELECT jsonb_build_object(
     'holds', COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
@@ -1175,11 +1197,16 @@ BEGIN
                'placed_at', h.created_at, 'placed_by_actor_id', h.created_by_actor_id,
                'released_at', CASE WHEN h.released_at <= p_as_of THEN h.released_at END,
                'released_by_actor_id', CASE WHEN h.released_at <= p_as_of THEN h.released_by_actor_id END,
-               'whole_organization', h.whole_organization)
+               'applies', CASE WHEN h.whole_organization THEN 'organization'
+                               WHEN hold_spans_organization(h) THEN 'words'
+                               WHEN p_case_id = ANY(h.case_ids) THEN 'case'
+                               WHEN h.meeting_ids && met THEN 'meeting'
+                               ELSE 'custodian' END)
              ORDER BY h.created_at, h.id)
         FROM legal_holds h
        WHERE h.organization_id = org AND h.created_at <= p_as_of
-         AND (h.whole_organization OR p_case_id = ANY(h.case_ids) OR h.meeting_ids && met)), '[]'::jsonb),
+         AND (hold_spans_organization(h) OR p_case_id = ANY(h.case_ids) OR h.meeting_ids && met
+              OR h.custodian_actor_ids && people)), '[]'::jsonb),
     'disposals', COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
                'id', d.id, 'meeting_id', d.meeting_id, 'retention_class', d.retention_class,

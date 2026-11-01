@@ -673,15 +673,26 @@ const holdKindWords: Record<AuditLegalHold["kind"], string> = {
 };
 
 /**
- * The legal holds that named the Case or its Meetings (wave 6, slice F): what each was, who placed
- * it and when, and who released it, so the package shows nothing was removed while one stood.
+ * How a hold reaches the Case, beside its name, where its name alone does not say (owner decision
+ * 3, 2026-10-31): one that names the Case or one of its Meetings needs no words.
+ */
+const holdAppliesWords: Partial<Record<AuditLegalHold["applies"], string>> = {
+  organization: "the whole organization",
+  words: "covers matching words anywhere in the organization",
+  custodian: "a hold on a person who took part in the case",
+};
+
+/**
+ * The legal holds that may reach the Case's material (wave 6, slice F): what each was and how it
+ * applies, who placed it and when, and who released it, so the package shows nothing was removed
+ * while one stood.
  */
 function holdsBlock({ actorName }: CaseView, holds: AuditLegalHold[]): string {
   return `<h3>Legal holds</h3>\n${table(
     ["Hold", "Kind", "Reason", "Placed", "Released"],
     holds.map((h) =>
       row([
-        e(h.whole_organization ? `${h.name} (the whole organization)` : h.name),
+        e(holdAppliesWords[h.applies] ? `${h.name} (${holdAppliesWords[h.applies]})` : h.name),
         e(holdKindWords[h.kind]),
         e(h.reason),
         e(`${actorName(h.placed_by_actor_id)} at ${when(h.placed_at)}`),
