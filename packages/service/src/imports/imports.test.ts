@@ -477,7 +477,8 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
         [
           {
             column: 2,
-            message: "Labels is set to Blue: it has no option Mauve. Its options are Red, Blue, Green.",
+            message:
+              "Labels is set to Blue: it has no option Mauve. Its options are Red, Blue, Green.",
           },
         ],
       ],
