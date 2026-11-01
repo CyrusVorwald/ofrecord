@@ -47,7 +47,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { asksForDecide } from "../checks/asks.ts";
-import { caseChecks, checksRunning } from "../checks/case-checks.ts";
+import { checksRunning } from "../checks/case-checks.ts";
 import { concernsFrom } from "../checks/concerns.ts";
 import {
   type Held,
@@ -103,7 +103,7 @@ import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { caseDetail } from "./detail.ts";
 import { resolveEligibility } from "./eligibility.ts";
-import { evidenceItems } from "./evidence-items.ts";
+import { currentEvidence } from "./evidence-items.ts";
 import { changesSince } from "./history-names.ts";
 import { entryInstant } from "./instant.ts";
 import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
@@ -1006,12 +1006,7 @@ async function holdForConcerns(
   const outcome = spec?.outcomes?.find((o) => o.name === request.body.outcome);
   if (!spec || spec.kind === "submission" || !outcome || !isSatisfying(outcome.effect)) return;
   const loaded = await loadCase(ctx, { caseId: request.caseId, projectId: request.projectId });
-  const checks = await caseChecks(ctx, loaded, null);
-  const shown = await evidenceItems(
-    ctx,
-    { caseId: loaded.row.id, state: loaded.state, asOf: null },
-    checks,
-  );
+  const { checks, shown } = await currentEvidence(ctx, loaded);
   const concerns = concernsFrom(shown, checks.requirements);
   const unseen = concerns.filter((c) => !seen.includes(c.id));
   if (unseen.length)

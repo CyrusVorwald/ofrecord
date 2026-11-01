@@ -1,10 +1,9 @@
 {
   "date": "2026-11-01",
-  "reason": "clarity-fixes lowered it: the kept New case draft's browser test reads the server's draft through one helper, which took a clone of that spec with it",
+  "reason": "lowered",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
-    "apps/api/src/openapi.ts: function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {",
     "apps/api/src/router.test.ts: it(\"places every field where the router reads it, and documents the status, headers, and tier\", () => {",
     "apps/web/src/components/case/decision-panel.tsx: export function DecisionPanel({",
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({",
@@ -28,7 +27,6 @@
   "scores": {
     "apps/api/src/events.test.ts: void (async () => {": 24,
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {": 28,
-    "apps/api/src/openapi.ts: function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {": 16,
     "apps/api/src/router.test.ts: it(\"places every field where the router reads it, and documents the status, headers, and tier\", () => {": 21,
     "apps/web/src/components/case/decision-panel.tsx: export function DecisionPanel({": 19,
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({": 18,

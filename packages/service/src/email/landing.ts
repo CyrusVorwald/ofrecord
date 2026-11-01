@@ -34,14 +34,14 @@ import { linkLife, type ResolvedLink } from "../auth/magic-links.ts";
 import { participantName } from "../cases/access-codes.ts";
 import { actorFor } from "../cases/actor.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
-import { evidenceItems } from "../cases/evidence-items.ts";
+import { currentEvidence, type evidenceItems } from "../cases/evidence-items.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { type Opener, recordAssignmentOpens, recordEvidenceOpen } from "../cases/opens.ts";
 import { dueOf } from "../cases/plain-due.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { type CaseHeading, caseFacts, keyFactsOf, readCaseHeading } from "../cases/summary.ts";
 import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
-import { type CaseChecks, caseChecks, withChecks } from "../checks/case-checks.ts";
+import { type CaseChecks, withChecks } from "../checks/case-checks.ts";
 import { type Concern, concernsFrom } from "../checks/concerns.ts";
 import { heldCheck, mayHold, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
@@ -548,12 +548,7 @@ export async function landingFor(
     const actor = actorFor(ctx, link.projectId);
     const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
     // The conditions of the decision carry the Checks' line, as the web app's do (`get-case`).
-    const checks = await caseChecks(ctx, loaded, null);
-    const shown = await evidenceItems(
-      ctx,
-      { caseId: link.caseId, state: loaded.state, asOf: null },
-      checks,
-    );
+    const { checks, shown } = await currentEvidence(ctx, loaded);
     const evaluation = withChecks(evaluate(loaded.state, now, actor, link.actor.id), shown, checks);
     const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
     if (!requirement) throw new Error("The link's requirement is not on its case.");
