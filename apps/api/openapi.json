@@ -4623,6 +4623,10 @@
           },
           "sentence": {
             "type": "string"
+          },
+          "things": {
+            "type": "integer",
+            "x-ofrecord-since": "2026-10-21"
           }
         },
         "required": [

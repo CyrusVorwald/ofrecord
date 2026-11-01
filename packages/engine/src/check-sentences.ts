@@ -302,6 +302,13 @@ function checksLine(results: readonly ShownResult[]): ChecklistLine | null {
     ["unavailable", "could not run", "could not run"],
     ["running", "is still running", "are still running"],
   ] as const;
+  // Each Check that found something is a thing to look at; one still running is not, but a line
+  // that waits on running ones alone is one thing still.
+  const found = new Set(
+    results
+      .filter((r) => r.result === "concern" || r.result === "unsure" || r.result === "unavailable")
+      .map((r) => r.name),
+  );
   const said = parts.flatMap(([result, one, many]) => {
     const names = [...new Set(results.filter((r) => r.result === result).map((r) => r.name))];
     if (names.length === 0) return [];
@@ -326,6 +333,7 @@ function checksLine(results: readonly ShownResult[]): ChecklistLine | null {
     met: false,
     sentence: said.join(" "),
     ...(onlyRunning ? { running: true } : {}),
+    things: Math.max(found.size, 1),
   };
 }
 

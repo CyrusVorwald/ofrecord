@@ -386,6 +386,8 @@ describe("withChecksLine", () => {
         kind: "checks",
         met: false,
         sentence: "The check Vendor found a concern. 2 checks could not run.",
+        // Three things to look at, as the line above counts them.
+        things: 3,
       },
       due,
     ]);
@@ -402,7 +404,13 @@ describe("withChecksLine", () => {
         ],
       ),
     ).toEqual([
-      { kind: "checks", met: false, sentence: "The check Dates is still running.", running: true },
+      {
+        kind: "checks",
+        met: false,
+        sentence: "The check Dates is still running.",
+        running: true,
+        things: 1,
+      },
       due,
     ]);
     expect(
@@ -419,6 +427,7 @@ describe("withChecksLine", () => {
         kind: "checks",
         met: false,
         sentence: "The check Vendor on quote found a concern. 2 checks are still running.",
+        things: 1,
       },
     ]);
   });
