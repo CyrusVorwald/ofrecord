@@ -89,7 +89,8 @@ test("an administrator creates an object, then adds a choice with two options, r
 
     await row("Priority").click();
     await page.getByRole("button", { name: "Archive", exact: true }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Archive attribute" }).click();
+    // Sent at once, with Undo in its toast, not asked first (final review S15).
+    await expect(page.getByText("Archived Priority")).toBeVisible();
     await expect(row("Priority")).toHaveCount(0);
     await expect(page.getByText("Archived (1)")).toBeVisible();
   } finally {
