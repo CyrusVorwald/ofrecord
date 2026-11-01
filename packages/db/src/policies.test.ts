@@ -188,6 +188,29 @@ const unboundOrWorker = (branch: string) =>
       c === "false" || c === "(SELECT app_actor_id()) IS NULL" || c === "SELECT app_is_worker()",
   );
 
+/**
+ * The top-level branches of `extra` that do not narrow `original`, its class's condition: a branch
+ * kept, a kept branch narrowed as `(...) AND (kept)`, the read_all branch beside the Project
+ * branch, whose Projects are among the visible ones, or a branch with a conjunct whose own branches
+ * each narrow, as a rule written once before its scopes is, all narrow.
+ */
+function addedBranches(extra: string, original: string | undefined): string[] {
+  const branches = split(extra, " OR ");
+  // The whole extra narrowed as `(...) AND (class)`; AND binds tighter than OR, so only when it is
+  // one branch: `WIDE OR x AND (class)` ends the same way and widens.
+  if (original !== undefined && branches.length === 1 && extra.endsWith(` AND (${original})`))
+    return [];
+  const kept = original === undefined ? [] : split(original, " OR ");
+  const narrows = (b: string): boolean =>
+    kept.some((k) => b === k || b.endsWith(` AND (${k})`)) ||
+    (b === READ_ALL && kept.includes(PROJECTS_BRANCH)) ||
+    split(b, " AND ").some((c) => {
+      const inner = split(c, " OR ");
+      return inner.length > 1 && inner.every(narrows);
+    });
+  return branches.filter((b) => !narrows(b));
+}
+
 /** Extras that widen access for a bound session, each reviewed. */
 const reviewedWidenings: Record<string, string> = {
   "organizations.update":
@@ -256,6 +279,15 @@ describe("policy extras", () => {
     expect(unboundOrWorker("organization_id = (SELECT session_organization_id())")).toBe(false);
   });
 
+  it("tells a narrowing from a widening that ends as one does (db B-10)", () => {
+    expect(addedBranches("x AND (HOME)", "HOME")).toEqual([]);
+    expect(addedBranches("(x) AND (a OR b)", "a OR b")).toEqual([]);
+    expect(addedBranches("(s) AND ((a) OR (y AND (b)))", "a OR b")).toEqual([]);
+    // AND binds tighter than OR: this is WIDE, or x at home.
+    expect(addedBranches("WIDE OR x AND (HOME)", "HOME")).toEqual(["WIDE"]);
+    expect(addedBranches("(s) AND (a OR WIDE)", "a OR b")).toEqual(["(s) AND (a OR WIDE)"]);
+  });
+
   it.each(extras)(
     "%s narrows its class or adds branches for unbound or worker sessions only",
     (name, table, command, spec) => {
@@ -263,23 +295,9 @@ describe("policy extras", () => {
       const base: PolicySpec = classPolicy(table)[command as Command] ?? {};
       for (const key of ["using", "check"] as const) {
         const extra = spec[key];
-        const original = base[key];
         if (extra === undefined) continue;
-        if (original !== undefined && extra.endsWith(` AND (${original})`)) continue;
-        const kept = original === undefined ? [] : split(original, " OR ");
-        // A branch kept, a kept branch narrowed as `(...) AND (kept)`, the read_all branch beside
-        // the Project branch, whose Projects are among the visible ones, or a branch with a
-        // conjunct whose own branches each narrow, as a rule written once before its scopes is.
-        const narrows = (b: string): boolean =>
-          kept.some((k) => b === k || b.endsWith(` AND (${k})`)) ||
-          (b === READ_ALL && kept.includes(PROJECTS_BRANCH)) ||
-          split(b, " AND ").some((c) => {
-            const branches = split(c, " OR ");
-            return branches.length > 1 && branches.every(narrows);
-          });
-        const added = split(extra, " OR ").filter((b) => !narrows(b));
         expect(
-          added.filter((b) => !unboundOrWorker(b)),
+          addedBranches(extra, base[key]).filter((b) => !unboundOrWorker(b)),
           `${name} ${key}`,
         ).toEqual([]);
       }
