@@ -336,7 +336,11 @@ test("an audit year starts from the choice of process, its management decision r
       await expect(hers.locator("blockquote")).toHaveText(condition);
       // The condition names no type: she may send any type the process takes that an outside
       // party sends, by default every one (review B2), never one only the organization holds.
-      const offered = await hers.locator("#upload-type option").allTextContents();
+      // One type alone is said, not offered as a list of one (ET-10).
+      const type = hers.locator("#upload-type");
+      const offered = (await type.locator("option").count())
+        ? await type.locator("option").allTextContents()
+        : [(await type.textContent()) ?? ""];
       expect(offered).toContain("Single audit reporting package");
       expect(offered).not.toContain("Site visit report");
       expect(offered).not.toContain("Management decision letter");
