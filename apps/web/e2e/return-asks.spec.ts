@@ -100,12 +100,14 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   expect((await submitted).status()).toBe(200);
   await requesting.close();
 
-  // The approver reads the tally, then the one ask not done, and no other.
+  // The approver reads the tally, then the asks not done: the one still to do, and the one in
+  // their own words, which a new file does not do, left to them to judge.
   await page.goto(casePage(atApproval.caseId, "approval"));
-  const tally = page.getByText("2 of 3 things you asked for were done.");
+  const tally = page.getByText("1 of 3 things you asked for were done.");
   await expect(tally).toBeVisible();
   await expect(tally.locator("xpath=..").getByRole("listitem")).toHaveText([
     "Still to do: Change Vendor.",
+    "For the reviewer to judge: Sign the second page.",
   ]);
 });
 

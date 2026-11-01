@@ -352,6 +352,8 @@ describe("where a return's ask stands", () => {
     expect(stands("document", true, "unavailable")).toBe("done");
     expect(stands("document", true, null)).toBe("done");
     expect(stands("other", true, "unsure")).toBe("judge");
+    // A model's yes never marks the reviewer's own words done: nobody may have done them.
+    expect(stands("other", true, "clear", true)).toBe("judge");
     expect(stands("other", true, null)).toBe("to_do");
     expect(stands("other", true, null, true)).toBe("judge");
   });

@@ -64,10 +64,11 @@ export function askStanding(a: {
     return result === "concern" || !a.resubmitted ? "to_do" : "judge";
   }
   if (!a.passed) return "to_do";
-  if (result === "clear") return "done";
   if (result === "concern") return a.run?.answered ? "doubt" : "to_do";
-  if (a.kind !== "other") return "done";
-  return a.run || a.resubmitted ? "judge" : "to_do";
+  // An ask in the reviewer's own words is never done by a model's yes over whatever changed: the
+  // reviewer judges it (clarity critique, requester: "Done" though nobody did it).
+  if (a.kind === "other") return a.run || a.resubmitted ? "judge" : "to_do";
+  return "done";
 }
 
 /** What a stored run says of its ask, or null for a suggestion, or for one done unless `done`. */
