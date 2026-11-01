@@ -321,8 +321,18 @@ export function requirementEvidence(
  * The types a Requirement that counts evidence and names none takes, as a Condition's does: each
  * its Process definition asks for anywhere, by name; none for one that names a type.
  */
+/**
+ * Whether a Requirement takes a file of any type its Process definition asks for, naming none: one
+ * that counts evidence, and a Condition's owner's ("legal-condition-1-provide"), which is asked for
+ * what the decider wrote, so its page always takes the file that asks for, required or not
+ * (clarity critique, requester: the condition's page had no upload).
+ */
+export const takesAnyType = (r: Pick<NormalizedRequirement, "id" | "requires">): boolean =>
+  !r.requires?.documents?.length &&
+  (r.requires?.evidence !== undefined || /-condition-[1-9]\d*-provide$/.test(r.id));
+
 function untypedTypes(requirement: NormalizedRequirement, state: CaseState): string[] {
-  if (!requirement.requires?.evidence || requirement.requires.documents?.length) return [];
+  if (!takesAnyType(requirement)) return [];
   const key = (slug: string) => typeName(state.names.documentTypes, slug).toLowerCase();
   const types = state.definition.requirements.flatMap((r) => r.requires?.documents ?? []);
   return [...new Set(types.map((d) => d.type))].sort((a, b) => byCodeUnit(key(a), key(b)));
