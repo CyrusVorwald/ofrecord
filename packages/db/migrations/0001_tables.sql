@@ -402,7 +402,8 @@ CREATE TABLE "assignments" (
 	CONSTRAINT "assignments_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "assignments_status_check" CHECK ("assignments"."status" in ('open', 'completed', 'no_longer_needed', 'cancelled')),
 	CONSTRAINT "assignments_assignee_check" CHECK ("assignments"."assignee_actor_id" is null or "assignments"."assignee_role" is null),
-	CONSTRAINT "assignments_reminders_check" CHECK ("assignments"."reminders_sent" >= 0 and "assignments"."reminders_max" >= 0)
+	CONSTRAINT "assignments_reminders_check" CHECK ("assignments"."reminders_sent" >= 0 and "assignments"."reminders_max" >= 0),
+	CONSTRAINT "assignments_closed_check" CHECK (("assignments"."status" = 'open') = ("assignments"."closed_at" is null))
 );
 --> statement-breakpoint
 CREATE TABLE "attribute_values" (
