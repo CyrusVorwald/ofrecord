@@ -1023,6 +1023,8 @@ export interface RecordsAccess {
   commands: readonly Command[];
   /** The columns its UPDATE may change. */
   updateColumns?: readonly string[];
+  /** The columns it may read, where it reads a lookup and not the row (`recordsReads`). */
+  readColumns?: readonly string[];
   /** Its read, where it is not the session's Organization: a lookup a records function scopes itself. */
   using?: string;
 }
@@ -1058,14 +1060,58 @@ export const recordsAccess: Partial<Record<TableName, RecordsAccess>> = {
   hold_exports: { commands: ["insert"] },
   disposals: { commands: ["select", "insert"] },
   held_copies: { commands: ["select", "insert"] },
-  /** A pasted case link's Organization, by its workspace (CMP-7). */
-  chat_workspaces: { commands: ["select"], using: CHAT_LOOKUP },
+  /** A pasted case link's Organization, by its workspace (CMP-7); never its sealed token. */
+  chat_workspaces: {
+    commands: ["select"],
+    using: CHAT_LOOKUP,
+    readColumns: ["organization_id", "platform", "tenant_id", "revoked_at"],
+  },
   /** A pasted case link's Members, by the account that pasted it (CMP-7). */
   chat_identities: {
     commands: ["select"],
     using: `${CHAT_LOOKUP} AND user_id = ${recordsSetting("chat_user")}`,
   },
 };
+
+/**
+ * The tables the records role reads (quality sweep, db C-14), and nothing else: what the records
+ * functions read; what the session functions their policies call read, as that role; and every
+ * table a policy that applies to it reads in turn, for the commands it runs, since a policy's
+ * subqueries run with the reader's privileges. grants.test.ts fails a policy that reads past it.
+ * So the role every hold check runs as never reads a session, a token, or a secret.
+ */
+export const recordsReads: readonly TableName[] = [
+  // The records functions'.
+  "cases",
+  "chat_identities",
+  "chat_workspaces",
+  "context_items",
+  "context_links",
+  "disposals",
+  "held_copies",
+  "legal_holds",
+  "meeting_attendees",
+  "meeting_cases",
+  "meetings",
+  "organization_settings",
+  "organizations",
+  "page_revisions",
+  "pages",
+  "personal_notes",
+  "text_references",
+  "transcript_segments",
+  "unsent_texts",
+  // The session functions'.
+  "actor_grants",
+  "actors",
+  "case_participants",
+  "members",
+  "projects",
+  "role_grants",
+  "roles",
+  // Their policies'.
+  "records",
+];
 
 /** The records role's policy for one command: the session's Organization, whatever the command. */
 function recordsPolicy(command: Command, table?: TableName): PolicySpec {
@@ -1087,13 +1133,21 @@ function renderRecordsPolicies(table: TableName): string[] {
   );
 }
 
-/** What the records role holds on a table: SELECT on every one, and what `recordsAccess` names. */
+/**
+ * What the records role holds on a table: SELECT on what `recordsReads` lists, only its lookup's
+ * columns where `readColumns` names them, and the writes `recordsAccess` names.
+ */
 function renderRecordsGrants(table: TableName): string[] {
   const access = recordsAccess[table];
-  const writes = (access?.commands ?? []).filter((c) => c === "insert" || c === "delete");
-  const out = [
-    `GRANT ${["SELECT", ...writes.map((c) => c.toUpperCase())].join(", ")} ON "${table}" TO ${RECORDS_ROLE};`,
-  ];
+  const reads = recordsReads.includes(table);
+  const writes = (access?.commands ?? [])
+    .filter((c) => c === "insert" || c === "delete")
+    .map((c) => c.toUpperCase());
+  const out: string[] = [];
+  if (reads && access?.readColumns)
+    out.push(`GRANT SELECT (${access.readColumns.join(", ")}) ON "${table}" TO ${RECORDS_ROLE};`);
+  const whole = [...(reads && !access?.readColumns ? ["SELECT"] : []), ...writes];
+  if (whole.length) out.push(`GRANT ${whole.join(", ")} ON "${table}" TO ${RECORDS_ROLE};`);
   if (access?.updateColumns?.length)
     out.push(`GRANT UPDATE (${access.updateColumns.join(", ")}) ON "${table}" TO ${RECORDS_ROLE};`);
   return out;
