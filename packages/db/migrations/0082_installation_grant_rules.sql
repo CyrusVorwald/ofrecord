@@ -1,6 +1,0 @@
-ALTER TABLE "permission_modes" DROP CONSTRAINT "permission_modes_channel_kind_check";--> statement-breakpoint
-ALTER TABLE "permission_rules" ADD COLUMN "installation_id" uuid;--> statement-breakpoint
-ALTER TABLE "permission_rules" ADD CONSTRAINT "permission_rules_installation_id_fk" FOREIGN KEY ("organization_id","installation_id") REFERENCES "public"."installations"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "permission_rules_installation_id_idx" ON "permission_rules" USING btree ("installation_id");--> statement-breakpoint
-ALTER TABLE "permission_modes" ADD CONSTRAINT "permission_modes_channel_kind_check" CHECK ("permission_modes"."channel_kind" in ('assistant', 'mcp', 'api', 'app'));--> statement-breakpoint
-ALTER TABLE "permission_rules" ADD CONSTRAINT "permission_rules_installation_check" CHECK ("permission_rules"."installation_id" is null or ("permission_rules"."layer" = 'organization' and "permission_rules"."effect" = 'act'));

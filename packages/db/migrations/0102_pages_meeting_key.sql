@@ -1,1 +1,0 @@
-ALTER TABLE "pages" ADD CONSTRAINT "pages_meeting_id_fk" FOREIGN KEY ("organization_id","meeting_id") REFERENCES "public"."meetings"("organization_id","id") ON DELETE no action ON UPDATE no action;

@@ -59,7 +59,7 @@ export const records = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.objectId, (): Scoped => objects),
-      // An object's records in id order, as `list-records` pages them (0070).
+      // An object's records in id order, as `list-records` pages them.
       c.index(t.objectId, t.id),
       // An object's records last changed first, as the records list opens (wave 7, records-lists 5.5).
       c.index(t.objectId, t.updatedAt, t.id),
@@ -73,7 +73,7 @@ export const records = pgTable(
  * An External Participant (2): a person at a Party, invited by email, whose Actor of kind
  * `external_participant` carries the display name, as a Member's does. Inserted once and never
  * changed; inviting the address again enables the Actor and disabling sets `actors.disabled_at`. A
- * trigger in 0054 refuses any other kind of Actor and any Record but one of the Organization's
+ * trigger (`external_participants_guard_insert`) refuses any other kind of Actor and any Record but one of the Organization's
  * built-in Party Object.
  */
 export const externalParticipants = pgTable(

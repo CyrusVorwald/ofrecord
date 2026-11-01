@@ -1,2 +1,0 @@
--- Wave 7 eow-f: a new document type is not offered to outside participants until marked so (final review ET-10); the types the templates name for an outside party say so themselves.
-ALTER TABLE "document_types" ALTER COLUMN "outside" SET DEFAULT false;

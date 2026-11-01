@@ -1,3 +1,0 @@
-ALTER TABLE "draft_events" DROP CONSTRAINT "draft_events_kind_check";--> statement-breakpoint
-CREATE UNIQUE INDEX "drafts_open_retry_unique" ON "drafts" USING btree ("organization_id","owner_actor_id","drafted_via","operation","input_hash") WHERE "drafts"."status" = 'open';--> statement-breakpoint
-ALTER TABLE "draft_events" ADD CONSTRAINT "draft_events_kind_check" CHECK ("draft_events"."kind" in ('made', 'edited', 'reviewed_again', 'sent', 'discarded', 'superseded'));

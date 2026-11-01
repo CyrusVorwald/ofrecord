@@ -1,4 +1,0 @@
-ALTER TABLE "notification_preferences" DROP CONSTRAINT "notification_preferences_kind_check";--> statement-breakpoint
-ALTER TABLE "notifications" DROP CONSTRAINT "notifications_held_check";--> statement-breakpoint
-ALTER TABLE "notification_preferences" ADD CONSTRAINT "notification_preferences_kind_check" CHECK ("notification_preferences"."kind" in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised'));--> statement-breakpoint
-ALTER TABLE "notifications" ADD CONSTRAINT "notifications_held_check" CHECK (not "notifications"."held" or "notifications"."kind" in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised'));
