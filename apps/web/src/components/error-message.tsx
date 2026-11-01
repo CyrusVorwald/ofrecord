@@ -54,6 +54,7 @@ export function Pending({
   text = false,
 }: {
   error: unknown;
+  /** What loads, a noun read after "Loading the": "audit log", never a clause. */
   what: string;
   /** Rows of a list it stands for. */
   lines?: number;
