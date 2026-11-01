@@ -128,7 +128,8 @@ interface ReturnedDocument {
  * Which file an item binds: its bytes' SHA-256, so the same bytes uploaded again are the same file,
  * else its Version.
  */
-const fileIdentity = (e: EvidenceItem): string => e.fileSha256 ?? e.documentVersionId ?? e.id;
+export const fileIdentity = (e: EvidenceItem): string =>
+  e.fileSha256 ?? e.documentVersionId ?? e.id;
 
 /**
  * Whether the Requirement that returned it is satisfied again since the Return: as many people as

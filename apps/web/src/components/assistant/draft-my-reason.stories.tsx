@@ -43,6 +43,31 @@ export const Offered: Story = {
   },
 };
 
+/**
+ * While files are missing, an Outcome that would complete it cannot record, so its reason is not
+ * offered; the others are (clarity critique, requester: "Could not: Quote is not ready").
+ */
+export const NotForABlockedOutcome: Story = {
+  args: {
+    requirement: {
+      ...requirementOf(detail, "budget"),
+      evidence: {
+        ...requirementOf(detail, "budget").evidence,
+        missing: ["Sentinel the quote is missing."],
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: "Draft my reason" }),
+    );
+    const items = within(await openMenu())
+      .getAllByRole("menuitem")
+      .map((i) => i.textContent);
+    expect(items).toEqual(["For Return", "For Reject"]);
+  },
+};
+
 /** "Drafting" until the server answers; nothing is decided or prefilled before then. */
 export const Drafting: Story = {
   beforeEach: () =>

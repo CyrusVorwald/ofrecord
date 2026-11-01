@@ -34,6 +34,7 @@ export {
 } from "./evaluate/delegations.ts";
 export {
   documentMissing,
+  fileIdentity,
   replacesSentence,
   returnedMissing,
   staleWords,

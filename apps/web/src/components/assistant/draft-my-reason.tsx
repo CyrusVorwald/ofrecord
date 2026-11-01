@@ -35,7 +35,12 @@ export function DraftMyReason({
   const allowed = detail.evaluation.actions.find(
     (a) => a.command === "decide" && a.requirementId === requirement.id && !a.onBehalfOf,
   )?.outcomes;
-  const outcomes = requirement.outcomes.filter((o) => allowed?.includes(o.name));
+  // Not for an Outcome that cannot record while files are missing, as its button is off: drafting
+  // its reason would only answer the refusal (clarity critique, requester).
+  const blocked = requirement.evidence.missing.length > 0;
+  const outcomes = requirement.outcomes.filter(
+    (o) => allowed?.includes(o.name) && !(blocked && o.effect.startsWith("satisfies")),
+  );
   if (!available || outcomes.length === 0) return null;
   const draft = (outcome: string) => {
     setNothing(null);
