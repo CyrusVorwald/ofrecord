@@ -79,6 +79,7 @@ export const auditKinds = [
   "oauth.connected",
   "oauth.refused",
   "oauth.replayed",
+  "oauth.refresh_reused_in_grace",
   "installation.installed",
   "installation.version_submitted",
   "installation.changed",

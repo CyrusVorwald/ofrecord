@@ -452,7 +452,10 @@ export const tableGrants = {
     delete: false,
     setOnce: ["revoked_at", "revoked_by_actor_id"],
   },
-  /** A connection's code is used once and its tokens rotate; revoked once and never restored. */
+  /**
+   * A connection's code is used once and its tokens rotate, each rotation keeping its 30 seconds of
+   * grace, which the worker clears once past; revoked once and never restored.
+   */
   oauth_grants: {
     policy: "home",
     update: [
@@ -461,6 +464,9 @@ export const tableGrants = {
       "access_expires_at",
       "refresh_hash",
       "refresh_expires_at",
+      "grace_hash",
+      "grace_answer",
+      "grace_until",
       "revoked_at",
     ],
     delete: false,

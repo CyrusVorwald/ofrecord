@@ -559,10 +559,10 @@ export function createService(given: Omit<ServiceDeps, Composed>) {
         (await withSession(db, session, (tx) => allowedClient(tx, clientId))) ?? null,
       issueCode: (session: BoundSession, input: Omit<Parameters<typeof issueCode>[2], "now">) =>
         issueCode(db, session, { ...input, now: clock.now() }),
-      exchangeCode: (input: Omit<Parameters<typeof exchangeCode>[1], "now">) =>
-        exchangeCode(db, { ...input, now: clock.now() }),
-      refresh: (input: Omit<Parameters<typeof refreshTokens>[1], "now">) =>
-        refreshTokens(db, { ...input, now: clock.now() }),
+      exchangeCode: (input: Omit<Parameters<typeof exchangeCode>[2], "now">) =>
+        exchangeCode(db, options.ports.kms, { ...input, now: clock.now() }),
+      refresh: (input: Omit<Parameters<typeof refreshTokens>[2], "now">) =>
+        refreshTokens(db, options.ports.kms, { ...input, now: clock.now() }),
       resolve: (token: string) => resolveAccessToken(db, token, clock.now()),
       revoke: (input: { token: string; clientId: string }) =>
         revokeToken(db, { ...input, now: clock.now() }),

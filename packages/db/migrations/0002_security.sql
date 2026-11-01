@@ -2677,12 +2677,12 @@ CREATE TRIGGER oauth_clients_set_once BEFORE UPDATE ON "oauth_clients" FOR EACH 
 CREATE TRIGGER oauth_clients_set_updated_at BEFORE UPDATE ON "oauth_clients" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "oauth_grants" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "oauth_grants" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY "oauth_grants_select" ON "oauth_grants" FOR SELECT USING (organization_id = (SELECT session_organization_id()) OR ((SELECT app_actor_id()) IS NULL AND code_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')) OR ((SELECT app_actor_id()) IS NULL AND access_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')) OR ((SELECT app_actor_id()) IS NULL AND refresh_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')));--> statement-breakpoint
+CREATE POLICY "oauth_grants_select" ON "oauth_grants" FOR SELECT USING (organization_id = (SELECT session_organization_id()) OR ((SELECT app_actor_id()) IS NULL AND code_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')) OR ((SELECT app_actor_id()) IS NULL AND access_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')) OR ((SELECT app_actor_id()) IS NULL AND refresh_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')) OR ((SELECT app_is_worker()) AND grace_until < now()));--> statement-breakpoint
 CREATE POLICY "oauth_grants_insert" ON "oauth_grants" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
 CREATE POLICY "oauth_grants_update" ON "oauth_grants" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
 REVOKE UPDATE ON "oauth_grants" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "oauth_grants" TO ofrecord_app;--> statement-breakpoint
-GRANT UPDATE (code_used_at, access_hash, access_expires_at, refresh_hash, refresh_expires_at, revoked_at) ON "oauth_grants" TO ofrecord_app;--> statement-breakpoint
+GRANT UPDATE (code_used_at, access_hash, access_expires_at, refresh_hash, refresh_expires_at, grace_hash, grace_answer, grace_until, revoked_at) ON "oauth_grants" TO ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER oauth_grants_set_once BEFORE UPDATE ON "oauth_grants" FOR EACH ROW EXECUTE FUNCTION guard_set_once('code_used_at', 'revoked_at');--> statement-breakpoint
 CREATE TRIGGER oauth_grants_set_updated_at BEFORE UPDATE ON "oauth_grants" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "oauth_retired_tokens" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

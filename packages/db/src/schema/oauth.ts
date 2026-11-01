@@ -82,6 +82,16 @@ export const oauthGrants = pgTable(
     accessExpiresAt: timestamptz("access_expires_at"),
     refreshHash: text("refresh_hash"),
     refreshExpiresAt: timestamptz("refresh_expires_at"),
+    /**
+     * The grace of the last rotation (runtime R1-7): the hash of the refresh token it replaced, the
+     * pair it answered, sealed through the KMS port to this connection and that hash, and until when
+     * the same client presenting the replaced token again gets that pair rather than ending the
+     * connection, as a lost answer or two refreshes at once would. One slot, overwritten by the next
+     * rotation, so no third pair is ever given; cleared once its 30 seconds pass.
+     */
+    graceHash: text("grace_hash"),
+    graceAnswer: text("grace_answer"),
+    graceUntil: timestamptz("grace_until"),
     revokedAt: timestamptz("revoked_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -97,6 +107,10 @@ export const oauthGrants = pgTable(
       c.check(
         "tokens",
         sql`(${t.accessHash} is null) = (${t.codeUsedAt} is null) and (${t.accessHash} is null) = (${t.refreshHash} is null)`,
+      ),
+      c.check(
+        "grace",
+        sql`(${t.graceHash} is null) = (${t.graceAnswer} is null) and (${t.graceHash} is null) = (${t.graceUntil} is null)`,
       ),
       c.unique(t.codeHash),
       c.unique(t.accessHash),
