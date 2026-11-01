@@ -357,6 +357,24 @@ export const Phone: Story = {
   },
 };
 
+/**
+ * On a tab's own address only that tab is current: the Process tab's address begins the others',
+ * which never marks it current too (clarity critique, lists: two tabs selected at once).
+ */
+export const OneTabCurrent: Story = {
+  args: { tab: "versions" },
+  parameters: { url: "/projects/purchasing/processes/purchase-request/versions" },
+  play: async ({ canvas }) => {
+    const tabs = within(canvas.getByRole("navigation", { name: "Process" }));
+    await expect(tabs.getByRole("link", { name: "Versions" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    for (const name of ["Process", "Cases", "Health"])
+      await expect(tabs.getByRole("link", { name })).not.toHaveAttribute("aria-current");
+  },
+};
+
 /** The Health tab: how decisions are going, the checks' figures, and the process's health. */
 export const Health: Story = {
   args: { tab: "health" },

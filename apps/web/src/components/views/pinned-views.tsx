@@ -30,6 +30,7 @@ import {
   withTree,
 } from "@/lib/case-list";
 import { keys } from "@/lib/keys";
+import { useCaseFields } from "@/lib/query-fields";
 import { useStoredRows } from "@/lib/replica";
 import { heldIn, useSession } from "@/lib/session";
 import { cases, recordCases } from "@/lib/tables";
@@ -211,6 +212,11 @@ function TabCases({ project, page, tab }: { project: InProject; page: TabPage; t
     cases.infiniteListOptions({ ...listInput(project.id, search, display), limit: SHOWN }),
   );
   const items = query.data?.pages[0]?.items ?? [];
+  // An attribute column's values and names, as the list draws them: never an empty "Value:".
+  const values = query.data?.pages[0]?.column_values ?? {};
+  const columnNames = Object.fromEntries(
+    useCaseFields(project.id, true).fields.map((f) => [f.key, f.name]),
+  );
   const rows = useStoredRows("case", items).rows;
   const total = query.data?.pages[0]?.total;
   const held = useHeld(query.data);
@@ -229,6 +235,8 @@ function TabCases({ project, page, tab }: { project: InProject; page: TabPage; t
                 projectSlug={project.slug}
                 showProcess={showProcess}
                 columns={display.columns}
+                values={values[row.id]}
+                columnNames={columnNames}
               />
             </li>
           ))}
