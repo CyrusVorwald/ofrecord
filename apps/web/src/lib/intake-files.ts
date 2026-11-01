@@ -80,6 +80,11 @@ export interface IntakeFile {
   type: string | null;
   source: TypeSource | null;
   checkRunId: string | null;
+  /**
+   * Whether the person said the type proposed is right ("Quote? · Confirm"), so it binds as
+   * proposed; a type they chose is theirs already (clarity review, minor 9).
+   */
+  confirmed: boolean;
   /** The engine's sentence when the file seems written to steer its Check. */
   sentence: string | null;
 }
@@ -93,6 +98,8 @@ export interface KeptFile {
   type_source: TypeSource | null;
   check_run_id: string | null;
   rename: string | null;
+  /** Whether its proposed type was confirmed; a draft kept before this has none. */
+  confirmed?: boolean;
 }
 
 /** A file as the form keeps it. */
@@ -106,6 +113,7 @@ const keptFile = (f: IntakeFile): KeptFile | null =>
         type_source: f.source,
         check_run_id: f.checkRunId,
         rename: f.rename,
+        confirmed: f.confirmed,
       }
     : null;
 
@@ -122,15 +130,17 @@ const fromKept = (k: KeptFile): IntakeFile => ({
   type: k.type,
   source: k.type_source,
   checkRunId: k.check_run_id,
+  confirmed: k.confirmed ?? false,
   sentence: null,
 });
 
 /**
  * Whether a chip shows its type as proposed ("Quote?"): set by a name or a Check, or guessed by
- * elimination among the `accepts` (`guessedByRule`), not asserted.
+ * elimination among the `accepts` (`guessedByRule`), not asserted, nor yet confirmed.
  */
 export const proposed = (f: IntakeFile, accepts: readonly Pick<Accepted, "slug" | "name">[]) =>
   f.type !== null &&
+  !f.confirmed &&
   (f.source === "file_name" ||
     f.source === "check" ||
     (f.source === "only_type" && guessedByRule(f.name, f.type, accepts)));
@@ -327,6 +337,7 @@ export function useIntakeFiles({
           type: null,
           source: null,
           checkRunId: null,
+          confirmed: false,
           sentence: null,
         };
       });
@@ -351,6 +362,10 @@ export function useIntakeFiles({
     choose(key: string, slug: string) {
       change((was) => upd(was, key, { type: slug, source: "person", checkRunId: null }));
       readSoon();
+    },
+    /** The type proposed is right, one press: it binds as proposed, by what proposed it. */
+    confirm(key: string) {
+      change((was) => upd(was, key, { confirmed: true }));
     },
     rename(key: string, name: string | null) {
       change((was) => upd(was, key, { rename: name?.trim() || null }));
@@ -402,6 +417,24 @@ export const filesToStart = (files: readonly IntakeFile[]) =>
         ]
       : [],
   );
+
+/**
+ * The ready files whose type is still proposed ("Quote?"), which a Submit asks about first: a guess
+ * binds only once the person confirms it or chooses another (clarity review, minor 9).
+ */
+export const unconfirmed = (
+  files: readonly IntakeFile[],
+  accepts: readonly Pick<Accepted, "slug" | "name">[],
+) => files.filter((f) => f.status === "ready" && proposed(f, accepts));
+
+/** What the files say when a Submit finds `file` proposed: its name, and its type asked. */
+export function confirmAsk(file: IntakeFile, accepts: readonly Pick<Accepted, "slug" | "name">[]) {
+  const type = accepts.find((a) => a.slug === file.type)?.name;
+  const name = file.rename ?? file.name;
+  return type
+    ? `Say what ${name} is: confirm ${type}, or choose its type.`
+    : `Say what ${name} is.`;
+}
 
 /**
  * Why Submit waits, said beside it (docs/interaction-standard.md, CP-4): files still uploading, a

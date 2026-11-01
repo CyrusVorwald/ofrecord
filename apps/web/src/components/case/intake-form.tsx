@@ -40,6 +40,7 @@ import {
   useStartPreview,
 } from "@/lib/intake";
 import {
+  confirmAsk,
   filesHold,
   filesToStart,
   type IntakeFile,
@@ -47,6 +48,7 @@ import {
   type KeptFile,
   type Offer,
   proposed,
+  unconfirmed,
   useIntakeFiles,
 } from "@/lib/intake-files";
 import { arrival, keptIntake, keptText, tooLong } from "@/lib/kept-intake";
@@ -154,6 +156,12 @@ export function IntakeForm({
     schema.fields.map((f) => [`intake_values.${f.slug}`, fieldId(f.slug)]),
   );
   const [started, setStarted] = useState(false);
+  // The file a Submit found with its type still proposed, asked about at the files (minor 9).
+  const [asked, setAsked] = useState<{ key: string } | null>(null);
+  // Focus goes to the question once it shows, again on each Submit that asks (a new object).
+  useEffect(() => {
+    if (asked) focusShown(document.getElementById(`${id}-files-ask`));
+  }, [asked, id]);
   const fields = schema.fields.map((f) => fieldOfForm(f, attributes));
   const kept = useKeptIntake(processId, fieldId);
   const files = useIntakeFiles({
@@ -248,6 +256,11 @@ export function IntakeForm({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || waiting) return;
+    const guess = unconfirmed(files.files, files.accepts)[0];
+    if (guess) {
+      setAsked({ key: guess.key });
+      return;
+    }
     const sent = body();
     // Past a held Check (tier 4), sent only once its confirmation shows; a press before asks.
     if (held.overriding && awaitsConfirmation(start.of(sent), () => start.ask(sent))) return;
@@ -330,7 +343,13 @@ export function IntakeForm({
             ) : undefined
           }
         />
-        {submits && <IntakeFilesSection files={files} missing={missingAsk(shownRefusal)} />}
+        {submits && (
+          <IntakeFilesSection
+            id={`${id}-files-ask`}
+            files={files}
+            ask={missingAsk(shownRefusal) ?? askOf(files, asked)}
+          />
+        )}
       </FileSurface>
       <IntakeMessages
         id={id}
@@ -455,21 +474,31 @@ function MadeLine({ made, projectSlug }: { made: Made | null; projectSlug?: stri
   );
 }
 
-/** The form's files: a chip each, and what a drop takes; Choose files is in the footer (S1). */
+/** What a Submit asked of the file it found proposed, while that file's type is still proposed. */
+function askOf(files: IntakeFiles, asked: { key: string } | null) {
+  const file = unconfirmed(files.files, files.accepts).find((f) => f.key === asked?.key);
+  return file ? confirmAsk(file, files.accepts) : undefined;
+}
+
+/**
+ * The form's files: a chip each, and what a drop takes; Choose files is in the footer (S1). What
+ * the files lack is said at their top, `id`: the files a refusal asks for, or the type of one a
+ * Submit found still proposed.
+ */
 function IntakeFilesSection({
+  id,
   files,
-  missing,
+  ask,
 }: {
+  id: string;
   files: IntakeFiles;
-  missing?: string | undefined;
+  ask?: string | undefined;
 }) {
   return (
     <section aria-label="Files" className="flex flex-col gap-2">
-      {missing && (
-        <p role="alert" className="text-sm text-destructive">
-          {missing}
-        </p>
-      )}
+      <p id={id} role="alert" tabIndex={-1} className="text-sm text-destructive empty:hidden">
+        {ask}
+      </p>
       <FileChips
         label="Files"
         chips={files.files.map(chipOf(files.accepts))}
@@ -479,6 +508,7 @@ function IntakeFilesSection({
           remove: files.remove,
           retry: files.retry,
           rename: files.rename,
+          confirm: files.confirm,
         }}
       />
       <p className="text-sm text-muted-foreground">{FILE_LIMITS}</p>
