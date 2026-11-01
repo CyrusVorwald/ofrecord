@@ -16794,7 +16794,6 @@
               "invalid-requirement",
               "last-administrator",
               "mandatory",
-              "microsoft-tenant-taken",
               "microsoft-tenant-unavailable",
               "meeting-ai-off",
               "no-delegation",
@@ -16842,7 +16841,6 @@
               "type-not-needed",
               "unknown-attribute",
               "unknown-decision",
-              "unknown-object",
               "unknown-outcome",
               "unknown-outline",
               "unknown-requirement",
@@ -21210,7 +21208,8 @@
     ],
     "x-ofrecord-snapshot": {
       "hand_edits": [
-        "quality sweep engine E-5 (2026-10-31): a finding's code lists the open enum of finding codes, edited by hand at that one field, since --update would call it a break; every code counts from this version, as the field always served any of them"
+        "quality sweep engine E-5 (2026-10-31): a finding's code lists the open enum of finding codes, edited by hand at that one field, since --update would call it a break; every code counts from this version, as the field always served any of them",
+        "quality refusals lane PR 2 (2026-10-31): five refusals no caller could draw leave their operations, edited by hand at those lists and the refusal codes, since --update would call the shrunken open enum a break and absorb unrelated changes: suggest-return-asks' not-permitted, enable-template's unknown-object, save-page-revision's page-merge-conflict (send-draft still lists it), connect-microsoft-tenant's microsoft-tenant-taken (a conflict at the browser's return), and start-case's not-eligible; unknown-object and microsoft-tenant-taken leave the refusal codes, which no response ever carried"
       ],
       "reason": "wave 6 fixes: a hold by words, a standing query",
       "date": "2026-10-21"
@@ -39217,8 +39216,7 @@
         "x-ofrecord-confirmation": "Connect the organization's Microsoft tenant.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
-          "microsoft-tenant-unavailable",
-          "microsoft-tenant-taken"
+          "microsoft-tenant-unavailable"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
@@ -52493,8 +52491,7 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "project-archived",
-          "page-writer-held",
-          "page-merge-conflict"
+          "page-writer-held"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
@@ -55590,7 +55587,6 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "not-a-person",
-          "not-permitted",
           "not-eligible",
           "separation-of-duties",
           "unknown-requirement",
@@ -58372,8 +58368,7 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "blocking-findings",
-          "project-archived",
-          "unknown-object"
+          "project-archived"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
