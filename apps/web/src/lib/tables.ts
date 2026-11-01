@@ -170,6 +170,8 @@ export const asOfSearch = ({ as_of }: Record<string, unknown>): { as_of?: string
 /** One record, now or as of an instant, under the records so a change reaches it. */
 export const recordOptions = (id: string, asOf?: string) =>
   readUnder("records", "get-records-by-ids", { ids: [id], ...(asOf ? { as_of: asOf } : {}) });
+/** Records by id, now, under the records so a change reaches them; 200 ids at most. */
+export const recordsByIds = (ids: string[]) => readUnder("records", "get-records-by-ids", { ids });
 /** A record's cases in every project the reader can read, page by page, replicated as a case list. */
 export const recordCases = defineCollection("record-cases", "list-record-cases", { model: "case" });
 /** Records found by name across a Project, as the command palette finds them (wave 7). */

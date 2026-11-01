@@ -134,11 +134,16 @@ const KiB = 1024;
  * (`src/lib/route-titles.ts`), read in the entry so a page never loads under the last one's title;
  * the rest is in every route's shell: New case's remembered Project, Overdue's day, and the row
  * standard's shared parts.
+ * 2026-10-31, ReUI comparison L2 (F-01, F-02, F-06, F-34): a page under a case, which embeds a
+ * list, measured just over 612 KiB, so 613: finding a filter's values on the server instead of
+ * reading the whole Object, naming them for a chip, and one Filter menu in place of two. Loading
+ * the Advanced filter and the condition editor later was tried and cost 3 KiB more in the chunks'
+ * own glue, as eow-e found for the ask's popover.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 611 * KiB,
+  route: 613 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli

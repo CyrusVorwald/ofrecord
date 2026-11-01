@@ -23,10 +23,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { ErrorMessage } from "@/components/error-message";
+import { folded } from "@/lib/folded";
 import { inputOfInstant, instantOfInput } from "@/lib/format";
 import type { ListField } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
-import { actorDirectory, records } from "@/lib/tables";
+import { useRecordSearch } from "@/lib/record-search";
+import { actorDirectory, recordName } from "@/lib/tables";
+import { useValueNames } from "@/lib/value-names";
 
 /** Marks a condition's first value control, where its editor puts focus (RL-9). */
 const valueMark = { "data-condition-value": "" };
@@ -67,6 +71,7 @@ export function ConditionEditor({
   onApply,
   onCancel,
   counts,
+  noun,
   formRef,
   autoFocus = false,
 }: {
@@ -75,6 +80,8 @@ export function ConditionEditor({
   onApply: (condition: QueryCondition) => void;
   onCancel: () => void;
   counts?: ValueCount | undefined;
+  /** What `counts` counts; cases unless said. */
+  noun?: [string, string] | undefined;
   /** The form, which its popover's `useValueFocus` finds the value in. */
   formRef?: RefObject<HTMLFormElement | null> | undefined;
   /** Mounted with no popover to place focus, it focuses its value itself. */
@@ -146,6 +153,7 @@ export function ConditionEditor({
               value={bound.state.value}
               onChange={bound.handleChange}
               counts={counts}
+              noun={noun}
             />
           )}
         </editor.Field>
@@ -202,6 +210,7 @@ export interface ValueProps {
   value: unknown;
   onChange: (value: unknown) => void;
   counts?: ValueCount | undefined;
+  noun?: [string, string] | undefined;
 }
 
 /** The control a value of the field's kind takes. */
@@ -209,7 +218,7 @@ export function ValueInput(props: ValueProps) {
   const { field } = props;
   if (field.kind === "yes_no") return <YesNo {...props} />;
   if (field.kind === "choice") return <Choices {...props} options={field.options ?? []} />;
-  // A person or a Record the list already knows by name: the Parties, say.
+  // A person or a value the list already knows by name.
   if (field.options) return <Choices {...props} options={field.options} />;
   if (field.kind === "person") return <People {...props} />;
   if (field.kind === "reference") return <RecordsOf {...props} />;
@@ -405,40 +414,137 @@ function YesNo({ value, onChange }: ValueProps) {
   );
 }
 
-/** A list of values to tick, each by its label, with how many cases hold it where counted. */
-function Choices({
+/** A list past this many values gets a box to find one (I-01). */
+const LONG_LIST = 10;
+
+type Row = { id: string; label: string };
+
+const valuesOf = (value: unknown) => (Array.isArray(value) ? (value as string[]) : []);
+
+/** Tick or untick one of the values held. */
+const withValue = (value: unknown, id: string, on: boolean) => {
+  const next = new Set(valuesOf(value));
+  if (on) next.add(id);
+  else next.delete(id);
+  return [...next];
+};
+
+/**
+ * The values to show first: those chosen when the list opened or the search last changed, never on
+ * a tick, or rows would move under the pointer (ST-1).
+ */
+function usePinned(value: unknown, search: string) {
+  const [pinned, setPinned] = useState({ search, ids: valuesOf(value) });
+  if (pinned.search !== search) setPinned({ search, ids: valuesOf(value) });
+  return pinned.ids;
+}
+
+/** The rows with `pinned` first, in the order chosen; those not listed come from `named`. */
+const pinnedFirst = (rows: Row[], pinned: string[], named: (id: string) => string): Row[] => [
+  ...pinned.map((id) => rows.find((r) => r.id === id) ?? { id, label: named(id) }),
+  ...rows.filter((r) => !pinned.includes(r.id)),
+];
+
+/**
+ * A long list's box, its condition's first focus. Inside the form Enter never applies: it ticks
+ * the first value found (`onEnter`), as a press on it would.
+ */
+function ValueSearch({
+  typed,
+  onTyped,
+  onEnter,
+}: {
+  typed: string;
+  onTyped: (typed: string) => void;
+  onEnter: () => void;
+}) {
+  return (
+    <Input
+      {...valueMark}
+      type="search"
+      aria-label="Find a value"
+      placeholder="Find a value"
+      value={typed}
+      onChange={(event) => onTyped(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        onEnter();
+      }}
+      className="h-11 md:h-8"
+    />
+  );
+}
+
+/** Each value to tick by its label, with how many cases hold it where counted. */
+function ValueRows({
   id,
+  rows,
   value,
   onChange,
-  options,
   counts,
-}: ValueProps & { options: { id: string; label: string }[] }) {
-  const chosen = new Set(Array.isArray(value) ? (value as string[]) : []);
-  const toggle = (id: string, on: boolean) => {
-    const next = new Set(chosen);
-    if (on) next.add(id);
-    else next.delete(id);
-    onChange([...next]);
-  };
+  noun,
+  searched,
+}: Pick<ValueProps, "id" | "value" | "onChange" | "counts" | "noun"> & {
+  rows: Row[];
+  /** The list has a box: it takes first focus, and the list holds its height as results change. */
+  searched: boolean;
+}) {
+  const chosen = new Set(valuesOf(value));
   return (
-    <FieldSet className="max-h-56 gap-1 overflow-y-auto">
+    <FieldSet className={`${searched ? "h-56" : "max-h-56"} gap-1 overflow-y-auto`}>
       <FieldLegend className="sr-only">Values</FieldLegend>
-      {options.map((o, i) => (
+      {rows.map((o, i) => (
         <Field key={o.id} orientation="horizontal" className="min-h-11 items-center md:min-h-7">
           <Checkbox
-            {...(i === 0 ? valueMark : {})}
+            {...(i === 0 && !searched ? valueMark : {})}
             id={`${id}-${o.id}`}
-            aria-description={countWords(counts?.(o.id))}
+            aria-description={countWords(counts?.(o.id), noun)}
             checked={chosen.has(o.id)}
-            onCheckedChange={(on) => toggle(o.id, on === true)}
+            onCheckedChange={(on) => onChange(withValue(value, o.id, on === true))}
           />
           <FieldLabel htmlFor={`${id}-${o.id}`} className="min-w-0 flex-1 font-normal">
             <span className="truncate">{o.label}</span>
-            <Counted n={counts?.(o.id)} />
+            <Counted n={counts?.(o.id)} noun={noun} />
           </FieldLabel>
         </Field>
       ))}
     </FieldSet>
+  );
+}
+
+/** What a searched list says under its rows, one line kept whether or not it says anything. */
+const Saying = ({ words }: { words: string | undefined }) => (
+  <p role="status" className="min-h-4 text-xs text-muted-foreground">
+    {words}
+  </p>
+);
+
+/** A closed list of values to tick; past `LONG_LIST`, with a box that finds one on the client. */
+function Choices({ options, ...props }: ValueProps & { options: Row[] }) {
+  const [typed, setTyped] = useState("");
+  const pinned = usePinned(props.value, folded(typed));
+  if (options.length <= LONG_LIST) return <ValueRows {...props} rows={options} searched={false} />;
+  const found = options.filter((o) => folded(o.label).includes(folded(typed)));
+  const rows = folded(typed)
+    ? found
+    : pinnedFirst(options, pinned, (id) => options.find((o) => o.id === id)?.label ?? "");
+  return (
+    <div className="flex flex-col gap-1">
+      <ValueSearch
+        typed={typed}
+        onTyped={setTyped}
+        onEnter={() => {
+          const first = rows[0];
+          if (first)
+            props.onChange(
+              withValue(props.value, first.id, !valuesOf(props.value).includes(first.id)),
+            );
+        }}
+      />
+      <ValueRows {...props} rows={rows} searched />
+      <Saying words={rows.length === 0 ? "No value matches." : undefined} />
+    </div>
   );
 }
 
@@ -448,7 +554,7 @@ export function Counted({
   noun = ["case", "cases"],
 }: {
   n: number | undefined;
-  noun?: [string, string];
+  noun?: [string, string] | undefined;
 }) {
   if (n === undefined) return null;
   // Said as the value's description (`countWords`), so its name stays its label as counts arrive.
@@ -474,13 +580,54 @@ function People(props: ValueProps) {
   return <Choices {...props} options={options} />;
 }
 
-/** The Records of the Object a reference names, by name, the first 200. */
+/** The Object a reference's values are records of. */
+const objectOf = (field: ListField) => {
+  const named = field.recordObjectId ?? field.attribute?.config.object_id;
+  return typeof named === "string" ? named : undefined;
+};
+
+/**
+ * The records of the Object a reference names, read a page at a time and found by name on the
+ * server (`useRecordSearch`), the values chosen first by their own read while nothing is typed, so
+ * a value past the page stays ticked by its name.
+ */
 function RecordsOf(props: ValueProps) {
-  const objectId = props.field.attribute?.config.object_id;
-  const found = useQuery({
-    ...records.listOptions({ object_id: typeof objectId === "string" ? objectId : "", limit: 200 }),
-    enabled: typeof objectId === "string",
-  }).data?.items;
-  const options = (found ?? []).map((r) => ({ id: r.id, label: r.title ?? "Record" }));
-  return <Choices {...props} options={options} />;
+  const { field, value, onChange } = props;
+  const [typed, setTyped] = useState("");
+  const search = useRecordSearch(objectOf(field), typed, true);
+  const pinned = usePinned(value, search.q);
+  const nameOf = useValueNames([{ field: field.key, op: "any_of", value: pinned }], () => field);
+  const read = search.records.map((r) => ({ id: r.id, label: recordName(r, "Record").name }));
+  // With a search the box's first row is what it found: Enter ticks that, not a value already held.
+  const rows = search.q === "" ? pinnedFirst(read, pinned, (id) => nameOf(field, id)) : read;
+  // Enter pressed before the search rests lands on what the search finds, not on the last list.
+  const enterWaits = useRef(false);
+  const tickFirst = useEffectEvent(() => {
+    const first = rows[0];
+    if (first) onChange(withValue(value, first.id, !valuesOf(value).includes(first.id)));
+  });
+  const settled = !search.waiting;
+  useEffect(() => {
+    if (!settled || !enterWaits.current) return;
+    enterWaits.current = false;
+    tickFirst();
+  }, [settled]);
+  return (
+    <div className="flex flex-col gap-1">
+      <ValueSearch
+        typed={typed}
+        onTyped={(next) => {
+          enterWaits.current = false;
+          setTyped(next);
+        }}
+        onEnter={() => {
+          if (search.waiting) enterWaits.current = true;
+          else tickFirst();
+        }}
+      />
+      <ValueRows {...props} rows={rows} searched />
+      <Saying words={search.saying(rows.length)} />
+      {search.error && <ErrorMessage error={search.error} />}
+    </div>
+  );
 }

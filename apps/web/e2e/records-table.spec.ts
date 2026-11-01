@@ -1,7 +1,10 @@
 import type { CaseDetail } from "@ofrecord/schemas";
+import type { Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
+import type { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette, openValueHistory, phone } from "./support/page.ts";
+import { filterByKeys } from "./support/presses.ts";
 import { cleanUp, ownProject } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { listCount } from "./support/records.ts";
@@ -10,6 +13,26 @@ import { listCount } from "./support/records.ts";
 // in a project of the test's own: the table's case column, count, order, columns, and search; a
 // record found from the palette; a reference that links; the side column held at the right edge
 // with no case row cut; and the attribute that names each record.
+
+/** A Party of the run's, and the Supplier attribute of a purchase request that refers to Parties. */
+async function partyAndSupplier(calls: ReturnType<typeof api>, projectId: string, run: string) {
+  const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
+    `/api/v1/objects?project_id=${projectId}`,
+  );
+  const objectId = (s: string) => objects.items.find((o) => o.slug === s)?.id;
+  const party = await calls.post<{ id: string }>("/api/v1/records", {
+    object_id: objectId("party"),
+    values: { name: `Brindle ${run}` },
+  });
+  const supplier = await calls.post<{ id: string }>("/api/v1/attributes", {
+    object_id: objectId("purchase-request"),
+    name: "Supplier",
+    slug: "supplier",
+    type: "record_reference",
+    config: { object_id: objectId("party") },
+  });
+  return { party, supplier };
+}
 
 test("the records table shows each request's case, counts, orders by a column, hides one, searches, and links a reference", async ({
   page,
@@ -21,21 +44,7 @@ test("the records table shows each request's case, counts, orders by a column, h
   const { run, calls, projectId, slug } = await ownProject(admin, "Table", marker());
   const started: string[] = [];
   try {
-    const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
-      `/api/v1/objects?project_id=${projectId}`,
-    );
-    const objectId = (s: string) => objects.items.find((o) => o.slug === s)?.id;
-    const party = await calls.post<{ id: string }>("/api/v1/records", {
-      object_id: objectId("party"),
-      values: { name: `Brindle ${run}` },
-    });
-    await calls.post("/api/v1/attributes", {
-      object_id: objectId("purchase-request"),
-      name: "Supplier",
-      slug: "supplier",
-      type: "record_reference",
-      config: { object_id: objectId("party") },
-    });
+    const { party } = await partyAndSupplier(calls, projectId, run);
     const small = await startPurchase({
       requester: admin.ctx,
       marker: run,
@@ -274,5 +283,65 @@ test("an administrator chooses the attribute that names each record, and the rec
     expect(await axe(page)).toEqual([]);
   } finally {
     await cleanUp(admin.ctx, started?.casePath, slug);
+  }
+});
+
+/** The seeded Purchase requests list, its Filter ready, for a reader who need change nothing. */
+async function openPurchaseRequests(page: Page) {
+  await page.goto("/projects/purchasing/objects/purchase-request");
+  await expect(page.getByRole("heading", { level: 1, name: "Purchase requests" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Filter", exact: true })).toBeVisible();
+}
+
+test("f opens Filter on a records list, and Enter chooses the first row", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "The f key is the desktop's; a phone opens the sheet.");
+  await signedIn("approver");
+  await openPurchaseRequests(page);
+  await page.keyboard.press("f");
+  await expect(page.getByRole("combobox", { name: "Filter by" })).toBeFocused();
+  // With no row highlighted Enter still chooses the first shown: a field, which opens its editor.
+  const first = await page.getByRole("option").first().textContent();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("form", { name: `Filter by ${first?.replace("…", "")}` }),
+  ).toBeVisible();
+});
+
+test("f, a records field's name, Enter applies its first value", async ({ page, signedIn }) => {
+  test.skip(phone(page), "The f key is the desktop's; a phone opens the sheet.");
+  await signedIn("approver");
+  await openPurchaseRequests(page);
+  await filterByKeys(
+    page,
+    "categ",
+    page.getByRole("group", { name: "Category" }).getByRole("option").first(),
+  );
+  await expect(page.getByRole("button", { name: /^Category is / })).toBeVisible();
+});
+
+test("a filter by a reference reads by the record's name, after reload too", async ({
+  page,
+  signedIn,
+}) => {
+  const admin = await signedIn("admin");
+  const { run, calls, projectId, slug } = await ownProject(admin, "Named", marker());
+  try {
+    const { party, supplier } = await partyAndSupplier(calls, projectId, run);
+    const filter = {
+      and: [{ field: `attribute:${supplier.id}`, op: "any_of", value: [party.id] }],
+    };
+    await page.goto(
+      `/projects/${slug}/objects/purchase-request?filter=${encodeURIComponent(JSON.stringify(filter))}`,
+    );
+    const chip = page.getByRole("button", { name: `Supplier is Brindle ${run}` });
+    await expect(chip).toBeVisible();
+    await page.reload();
+    await expect(chip).toBeVisible();
+    await expect(page.getByText(party.id)).toHaveCount(0);
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
   }
 });

@@ -12,21 +12,9 @@ import {
 import { conditionWords } from "@ofrecord/schemas/query-check";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup, ButtonGroupText } from "@ofrecord/ui/components/button-group";
-import {
-  Combobox,
-  ComboboxCollection,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxGroup,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxLabel,
-  ComboboxList,
-  ComboboxTrigger,
-} from "@ofrecord/ui/components/combobox";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { ChartColumnIcon, ListFilterIcon, XIcon } from "lucide-react";
+import { ChartColumnIcon, XIcon } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -39,15 +27,9 @@ import {
 import { AnchoredLayer } from "@/components/anchored-form";
 import { AdvancedFilter } from "@/components/query/advanced-filter";
 import { ConditionChips } from "@/components/query/condition-chips";
-import {
-  ConditionEditor,
-  Counted,
-  countWords,
-  useValueFocus,
-} from "@/components/query/condition-editor";
-import { fieldGroups, joined } from "@/components/query/field-menu";
+import { fieldGroups, joined, QueryFilterMenu } from "@/components/query/query-filter-menu";
 import { SearchField } from "@/components/search-field";
-import { bind, inGroup, useActions } from "@/lib/actions";
+import { inGroup, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import {
   type CasesSearch,
@@ -60,7 +42,6 @@ import {
   treeOf,
   withTree,
 } from "@/lib/case-list";
-import { chooseFirstOnEnter } from "@/lib/combobox-keys";
 import { partsOf } from "@/lib/filter-groups";
 import { focusShown } from "@/lib/focus";
 import { caseStateLabels } from "@/lib/format";
@@ -68,10 +49,17 @@ import { drillWords } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { type ListField, useProcessDefinitions } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
+import { useRecordSearch } from "@/lib/record-search";
 import { useSession } from "@/lib/session";
-import { useSettledGroups } from "@/lib/settled-groups";
-import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
+import {
+  actorDirectory,
+  objectList,
+  processList,
+  recordChoices,
+  recordOptions,
+} from "@/lib/tables";
 import { type CountedField, useValueCounts } from "@/lib/value-counts";
+import { useValueNames } from "@/lib/value-names";
 import { DISPLAY_KEY, DisplayMenu, type DisplayProps } from "./display-menu";
 
 type FilterKey = (typeof filterKeys)[number];
@@ -82,8 +70,7 @@ type FilterKey = (typeof filterKeys)[number];
  */
 type Option =
   | { key: FilterKey; label: string; patch: Partial<CasesSearch> }
-  | { key: string; label: string; field: ListField; condition?: QueryCondition | undefined }
-  | { key: "advanced"; label: string };
+  | { key: string; label: string; field: ListField; condition?: QueryCondition | undefined };
 type Group = { key: string; name: string; items: Option[] };
 
 const filterNames: Record<FilterKey, string> = {
@@ -103,10 +90,6 @@ const filterNames: Record<FilterKey, string> = {
 
 /** A flat filter's option, as opposed to one of the case query's fields. */
 const isFlat = (o: Option): o is Extract<Option, { patch: unknown }> => "patch" in o;
-
-/** An option's identity in the menu: its words and what choosing it does. */
-const optionId = (o: Option) =>
-  o.label + JSON.stringify(isFlat(o) ? o.patch : "condition" in o ? o.condition : o.key);
 
 /** The case query's field each flat filter names. */
 const flatField: Record<FilterKey, string> = {
@@ -129,7 +112,7 @@ function countedOf(o: Option): [string, string] | null {
       flatField[o.key],
       o.key === "waiting_on_role" ? roleValue(String(o.patch[o.key])) : String(o.patch[o.key]),
     ];
-  if ("condition" in o && o.condition && Array.isArray(o.condition.value))
+  if (o.condition && Array.isArray(o.condition.value))
     return [o.condition.field, String(o.condition.value[0])];
   return null;
 }
@@ -144,9 +127,6 @@ const countedFields = (groups: Group[]): CountedField[] => {
     }
   return [...byField].map(([field, values]) => ({ field, values }));
 };
-
-/** The key that opens Filter, as Linear's F does. */
-const FILTER_KEY = bind("f");
 
 /**
  * The list's search and filters on Linear's pattern: a search field, one Filter control, and each
@@ -180,17 +160,16 @@ export function FilterBar({
   const { items: processRows } = useSuspenseQuery(processList(projectId)).data;
   const { items: actors } = useSuspenseQuery(actorDirectory).data;
   const [choosing, setChoosing] = useState(false);
-  const [editing, setEditing] = useState<ListField | null>(null);
   const [advanced, setAdvanced] = useState(false);
-  const filterButton = useRef<HTMLButtonElement>(null);
-  const valueFocus = useValueFocus();
+  const [typed, setTyped] = useState("");
   // Fetched once the person reaches for Filter, before the menu opens, and read while it is open
   // (review N9): the roles and the parties alike, so neither lands in the list under the reader's
   // typing (RL-9); reaching sets no state, so nothing on the page changes under the pointer (ST-1).
-  const { parties, prefetchParties } = useParties(
+  const { parties, partyObjectId, naming, prefetchParties } = useParties(
     projectId,
     choosing || advanced,
     search.party_record_id,
+    typed,
   );
   const { roles, prefetchRoles } = useAskedRoles(
     projectId,
@@ -203,7 +182,7 @@ export function FilterBar({
     prefetchParties();
   };
   const when = useQueryWhen();
-  const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows, actors);
+  const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows);
   const { strip, hiddenChips, measureStrip } = useChipStrip();
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
@@ -275,7 +254,7 @@ export function FilterBar({
           { key: "delivery_failed", label: "Delivery failed", patch: { delivery_failed: true } },
         ],
       },
-      ...(parties?.length
+      ...(parties.length
         ? [
             {
               key: "party_record_id",
@@ -285,11 +264,6 @@ export function FilterBar({
           ]
         : []),
       ...fieldGroups(fields),
-      {
-        key: "advanced",
-        name: "Group conditions",
-        items: [{ key: "advanced", label: "Advanced filter…" }],
-      },
     ],
     [
       processRows,
@@ -302,9 +276,6 @@ export function FilterBar({
       fields,
     ],
   );
-  // As the open menu shows them: what is read after it opened is appended below, never above, so
-  // Enter acts on the row the reader saw highlighted (RL-9).
-  const shownOptions = useSettledGroups(options, choosing, optionId);
   const flatOptions = options.flatMap((g) => g.items.filter(isFlat));
   const countOf = useValueCounts(
     projectId,
@@ -313,29 +284,26 @@ export function FilterBar({
     useMemo(() => countedFields(options), [options]),
     choosing,
   );
-  const countOfOption = (o: Option) => {
-    const at = countedOf(o);
-    return at ? countOf(at[0], at[1]) : undefined;
-  };
   const tree = treeOf(search);
   const advancedFields = useAdvancedFields(fields, tree, {
     processes: processRows,
-    parties: parties ?? [],
+    partyObjectId,
   });
   /** Joins a condition to the list's filter. */
   const add = (condition: QueryCondition) =>
     go(withTree(search, joined(treeOf(search), condition)));
-  const pick = (o: Option) => {
-    if (isFlat(o)) set(o.patch);
-    else if (!("field" in o)) setAdvanced(true);
-    else if (o.condition) add(o.condition);
-    else setEditing(o.field);
-  };
   /** A set filter's name and value, said once where they are the same word. */
   const chipOf = (key: FilterKey) => {
-    const value = flatOptions.find((o) => o.patch[key] === search[key])?.label ?? search[key];
+    const named = flatOptions.find((o) => o.patch[key] === search[key])?.label;
+    // A chosen Party is read by its id: nameless while read, "Another record" if the reader cannot
+    // see it, never the id (F-01, F-02).
+    const party = key === "party_record_id" ? (naming ? "" : "Another record") : undefined;
+    const value = named ?? party ?? search[key];
     return value === filterNames[key] ? value : `${filterNames[key]}: ${value}`;
   };
+  const nameOf = useValueNames(tree ? conditionsOf(tree) : [], (key) =>
+    fields.find((f) => f.key === key),
+  );
   const setKeys = filterKeys.filter((key) => search[key] !== undefined);
   useAddedWords(
     [
@@ -345,7 +313,7 @@ export function FilterBar({
         .map((key) =>
           key === "final_state" ? chipOf(key).replace(/^.*: /, "") : chipOf(key).replace(": ", " "),
         ),
-      ...addedConditions(search, cleared, fields, actors, when),
+      ...addedConditions(search, cleared, fields, nameOf, when),
     ],
     onWords,
   );
@@ -428,19 +396,6 @@ export function FilterBar({
       opens: true,
       run: () => setShowing((open) => !open),
     },
-    {
-      id: "filter",
-      label: "Filter",
-      key: FILTER_KEY,
-      scope: "page",
-      kind: "focus",
-      opens: true,
-      run: () => {
-        // The roles are fetched from the key's press, as from a hover or focus (review R2-7).
-        prefetchRoles();
-        document.getElementById("filter")?.click();
-      },
-    },
   ]);
 
   // Every chip but the drill's: in the row, and again in "+N"'s list when some are out of view.
@@ -461,7 +416,6 @@ export function FilterBar({
       <ConditionChips
         tree={search.filter}
         fieldOf={(key) => fields.find((f) => f.key === key)}
-        label={(id) => actors.find((a) => a.id === id)?.display_name ?? id}
         onChange={(rest) => {
           const { filter: _gone, ...others } = search;
           go(rest ? { ...others, filter: rest } : others);
@@ -482,91 +436,23 @@ export function FilterBar({
       />
       {/* The one Filter menu at every width; on a phone a bottom sheet (RL-17, CT-7). */}
       <div className="shrink-0">
-        <Combobox
-          phoneSheet
-          items={shownOptions}
-          value={null}
-          onValueChange={(o: Option | null) => {
-            if (o) pick(o);
+        <QueryFilterMenu<Option>
+          groups={options}
+          onAdd={add}
+          onChoose={(o) => {
+            if (isFlat(o)) set(o.patch);
           }}
-          itemToStringLabel={(o: Option) => o.label}
-          onOpenChange={setChoosing}
-          autoHighlight
-        >
-          <ComboboxTrigger
-            id="filter"
-            aria-label="Filter"
-            render={
-              <Button
-                ref={filterButton}
-                variant="ghost"
-                size="sm"
-                touch
-                className="text-muted-foreground"
-                onPointerEnter={reach}
-                onPointerDown={reach}
-                onFocus={reach}
-              />
-            }
-          >
-            <ListFilterIcon aria-hidden />
-            Filter
-          </ComboboxTrigger>
-          <ComboboxContent aria-label="Filter" className="w-64" phoneSheet>
-            <ComboboxInput
-              showTrigger={false}
-              placeholder="Filter by"
-              aria-label="Filter by"
-              onKeyDown={chooseFirstOnEnter}
-            />
-            <ComboboxEmpty>No filter matches</ComboboxEmpty>
-            <ComboboxList aria-label="Filters">
-              {(group: Group) => (
-                <ComboboxGroup key={group.key} items={group.items}>
-                  <ComboboxLabel>{group.name}</ComboboxLabel>
-                  <ComboboxCollection>
-                    {(o: Option) => (
-                      <ComboboxItem
-                        key={optionId(o)}
-                        value={o}
-                        aria-description={countWords(countOfOption(o))}
-                      >
-                        <span className="truncate">{o.label}</span>
-                        <Counted n={countOfOption(o)} />
-                      </ComboboxItem>
-                    )}
-                  </ComboboxCollection>
-                </ComboboxGroup>
-              )}
-            </ComboboxList>
-          </ComboboxContent>
-        </Combobox>
-        {/* An Attribute's condition, edited beside the Filter control that offered it; on a phone
-            a sheet with its history entry, which Back closes (CT-7). */}
-        <AnchoredLayer
-          open={editing !== null}
-          onOpenChange={(open) => !open && setEditing(null)}
-          anchor={filterButton}
-          title={editing ? `Filter by ${editing.name}` : "Filter"}
-          titleHidden
-          initialFocus={valueFocus.initialFocus}
-          className="w-auto"
-        >
-          {editing && (
-            <ConditionEditor
-              formRef={valueFocus.form}
-              field={editing}
-              onApply={(condition) => {
-                // Closed and applied at once: the layer's history waits the filter's address out
-                // until the editor's entry is gone (R2-N4).
-                setEditing(null);
-                add(condition);
-              }}
-              onCancel={() => setEditing(null)}
-              counts={(value: string) => countOf(editing.key, value)}
-            />
-          )}
-        </AnchoredLayer>
+          onAdvanced={() => setAdvanced(true)}
+          countOf={countOf}
+          countedBy={countedOf}
+          onOpenChange={(open) => {
+            setChoosing(open);
+            // Kept once closed, so a Party just found still names its chip; reset for the next.
+            if (open) setTyped("");
+          }}
+          onReach={reach}
+          onTyped={setTyped}
+        />
       </div>
       {search.drill && (
         // A bar of Insights pressed (RL-11), pinned before the row at its full width, so its
@@ -660,7 +546,7 @@ function useAdvancedFields(
   tree: ReturnType<typeof treeOf>,
   known: {
     processes: { id: string; name: string }[];
-    parties: { id: string; title: string | null }[];
+    partyObjectId: string | undefined;
   },
 ): ListField[] {
   // The fields the filter names, as one key, so the memo reads them again only when they change.
@@ -684,16 +570,15 @@ function useAdvancedFields(
       named("following"),
       named("overdue"),
       named("delivery_failed"),
-      named("party", {
-        options: known.parties.map((r) => ({ id: r.id, label: r.title ?? "Party" })),
-      }),
+      // Found by name on the server, as a reference's values are: no list is whole (F-01).
+      named("party", { recordObjectId: known.partyObjectId }),
       ...fields,
     ];
     const extra = builtInFields.cases.filter(
       (f) => used.includes(f.key) && !base.some((b) => b.key === f.key),
     );
     return [...base, ...extra];
-  }, [fields, known.processes, known.parties, usedKey]);
+  }, [fields, known.processes, known.partyObjectId, usedKey]);
 }
 
 /** Me, then each enabled member but the reader, and the one chosen, as a person filter's values. */
@@ -807,22 +692,21 @@ function useDrillLabel(
   drill: QueryCondition | undefined,
   fields: ListField[],
   processes: readonly { id: string; name: string }[],
-  actors: readonly { id: string; display_name: string }[],
 ): string {
   const { definitions } = useProcessDefinitions(projectId, drill !== undefined);
+  const fieldOf = (key: string) => fields.find((f) => f.key === key) ?? builtInField("cases", key);
+  const nameOf = useValueNames(drill ? [drill] : [], fieldOf);
   if (!drill) return "";
   const parts = new Map<string, string>();
   for (const d of definitions)
     for (const p of [...(d.stages ?? []), ...d.requirements, ...(d.milestones ?? [])])
       if (!parts.has(p.id)) parts.set(p.id, p.name);
-  const fieldOf = (key: string) => fields.find((f) => f.key === key) ?? builtInField("cases", key);
+  const field = fieldOf(drill.field);
   const label = (v: string) =>
     parts.get(v) ??
     processes.find((p) => p.id === v)?.name ??
-    actors.find((a) => a.id === v)?.display_name ??
     caseStateLabels[v as keyof typeof caseStateLabels] ??
-    fields.flatMap((f) => f.options ?? []).find((o) => o.id === v)?.label ??
-    v;
+    (field ? nameOf(field, v) : v);
   return drillWords(drill, fieldOf, label);
 }
 
@@ -833,29 +717,42 @@ const partyOption = (r: { id: string; title: string | null }): Option => ({
 });
 
 /**
- * The Organization's Parties, the records of the built-in Party object, read while the Filter menu
- * or the phone's sheet is open, not on every visit; until then the one chosen, which names its chip.
+ * The Organization's Parties, the records of the built-in Party object: one page, read while the
+ * Filter menu or the phone's sheet is open, not on every visit, those `typed` finds on the server
+ * added below it (F-01), and the one chosen, read by its id whenever the page does not hold it,
+ * which names its chip.
  */
-function useParties(projectId: string, choosing: boolean, chosen: string | undefined) {
+function useParties(
+  projectId: string,
+  choosing: boolean,
+  chosen: string | undefined,
+  typed: string,
+) {
   const client = useQueryClient();
   const isParty = (o: { is_builtin: boolean; slug: string }) => o.is_builtin && o.slug === "party";
   const party = useQuery({ ...objectList(projectId), enabled: choosing }).data?.items.find(isParty);
-  const all = useQuery({
-    ...records.listOptions({ object_id: party?.id ?? "", limit: 200 }),
-    enabled: choosing && party !== undefined,
-  }).data?.items;
-  const one = useQuery({ ...recordOptions(chosen ?? ""), enabled: chosen !== undefined && !all });
+  const reading = choosing && party !== undefined;
+  const page = useRecordSearch(party?.id, "", reading).records;
+  const found = useRecordSearch(party?.id, typed, reading).records;
+  const one = useQuery({
+    ...recordOptions(chosen ?? ""),
+    enabled: chosen !== undefined && !page.some((r) => r.id === chosen),
+  });
+  const held = one.data?.items;
+  const parties = useMemo(() => {
+    const byId = new Map([...page, ...found, ...(held ?? [])].map((r) => [r.id, r]));
+    return [...byId.values()];
+  }, [page, found, held]);
   /** Warms the parties' read as the reader reaches for Filter, drawing nothing (RL-9, ST-1). */
   const prefetchParties = () =>
     void client.fetchQuery(objectList(projectId)).then(
       (objects) => {
-        const found = objects.items.find(isParty);
-        if (found)
-          return client.prefetchQuery(records.listOptions({ object_id: found.id, limit: 200 }));
+        const object = objects.items.find(isParty);
+        if (object) return client.prefetchInfiniteQuery(recordChoices(object.id));
       },
       () => {},
     );
-  return { parties: all ?? one.data?.items, prefetchParties };
+  return { parties, partyObjectId: party?.id, naming: one.isPending, prefetchParties };
 }
 
 /** Puts focus on the Filter control, where a cleared filter leaves the reader. */
@@ -896,18 +793,14 @@ function addedConditions(
   search: CasesSearch,
   cleared: CasesSearch,
   fields: ListField[],
-  actors: { id: string; display_name: string }[],
+  nameOf: (field: ListField, value: string) => string,
   when: ReturnType<typeof useQueryWhen>,
 ): string[] {
   const own = new Set(partsOf(cleared.filter).map((part) => JSON.stringify(part)));
   return partsOf(search.filter).flatMap((part) => {
     const field = isCondition(part) ? fields.find((f) => f.key === part.field) : undefined;
     if (!field || !isCondition(part) || own.has(JSON.stringify(part))) return [];
-    const label = (v: string) =>
-      field.options?.find((o) => o.id === v)?.label ??
-      actors.find((a) => a.id === v)?.display_name ??
-      v;
-    const words = conditionWords(part, field, label, when);
+    const words = conditionWords(part, field, (v) => nameOf(field, v), when);
     return [`${words.field} ${words.op} ${words.value}`];
   });
 }

@@ -111,3 +111,21 @@ export async function dropFiles(
     if (window.__presses) window.__presses.pointer += 1;
   });
 }
+
+/**
+ * The Filter menu by keys alone, in 2 presses: `f`, the words typed, Enter on the first row once
+ * `shown` draws (the Filter menu's type-ahead, RL-9).
+ */
+export async function filterByKeys(page: Page, typed: string, shown: Locator) {
+  await expect(page.getByRole("combobox", { name: "Filter", exact: true })).toBeVisible();
+  await expectPresses(
+    page,
+    async () => {
+      await page.keyboard.press("f");
+      await page.getByRole("combobox", { name: "Filter by" }).fill(typed);
+      await expect(shown).toBeVisible();
+      await page.keyboard.press("Enter");
+    },
+    2,
+  );
+}

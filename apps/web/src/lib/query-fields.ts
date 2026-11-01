@@ -24,6 +24,8 @@ export interface ListField extends QueryField {
   options?: { id: string; label: string }[];
   /** The Attribute it is, for a value's own control. */
   attribute?: Attribute;
+  /** The Object a built-in reference's values are records of: the Party Object, say. */
+  recordObjectId?: string | undefined;
 }
 
 /** A choice's options, as its configuration names them. */

@@ -3,12 +3,13 @@ import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { type CasesSearch, listDefaults } from "@/lib/case-list";
 import type { ListField } from "@/lib/query-fields";
-import { objectList, recordOptions, records } from "@/lib/tables";
+import { objectList, recordOptions } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
 import {
   caseListExtras,
   inPalette,
   listQueries,
+  manyParties,
   mockApi,
   objectRow,
   openFieldEditor,
@@ -16,6 +17,7 @@ import {
   PROCESS_ID,
   PROJECT_ID,
   page,
+  pagedRecords,
   partyObject,
   people,
   recordRow,
@@ -99,10 +101,11 @@ export const ChoosingAFilter: Story = {
       within(screen.getByRole("group", { name: field })).getByRole("option", { name: "Sam Lee" });
     await waitFor(() => expect(under("Waiting on")).toBeVisible());
     await expect(under("Started by")).toBeVisible();
+    // Each says its path while typing, as Linear's "Status › Backlog"; the name stays the label.
     await waitFor(() =>
       expect([...document.querySelectorAll("[role=option]")].map((o) => o.textContent)).toEqual([
-        "Sam Lee",
-        "Sam Lee",
+        "Waiting on › Sam Lee",
+        "Started by › Sam Lee",
       ]),
     );
     await userEvent.keyboard("{Enter}");
@@ -233,12 +236,9 @@ export const PartyFilter: Story = {
     queries: [
       ...listQueries(),
       [objectList(PROJECT_ID).queryKey, page([objectRow(), partyObject])],
-      [
-        records.listOptions({ object_id: partyObject.id, limit: 200 }).queryKey,
-        page([acme, globex]),
-      ],
     ],
   },
+  beforeEach: () => mockApi(pagedRecords([acme, globex]).routes),
   play: async ({ canvas, args, userEvent }) => {
     const trigger = await openFilter(canvas, userEvent);
     await userEvent.keyboard("Globex");
@@ -251,6 +251,90 @@ export const PartyFilter: Story = {
     await waitFor(() => expect(trigger).toHaveFocus());
     await userEvent.click(canvas.getByRole("button", { name: "Clear party" }));
     await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
+  },
+};
+
+/** A story over them, at full width, with the Party object read and the records paged. */
+const overManyParties = {
+  globals: wide,
+  parameters: {
+    queries: [
+      ...listQueries(),
+      [objectList(PROJECT_ID).queryKey, page([objectRow(), partyObject])],
+    ],
+  },
+  beforeEach: () => mockApi(pagedRecords(manyParties).routes),
+};
+
+/** Guard: typing finds a Party past the first page, added below the rows shown (F-01). */
+export const TypingFindsAPartyPastTheFirstPage: Story = {
+  name: "Typing finds a party past the first page",
+  ...overManyParties,
+  play: async ({ canvas, userEvent }) => {
+    await openFilter(canvas, userEvent);
+    await userEvent.keyboard("party 110");
+    await expect(await screen.findByRole("option", { name: "Sentinel party 110" })).toBeVisible();
+  },
+};
+
+/** A Party found past the page keeps its name as a chip, in the draft name too (F-01, R2-H1). */
+export const ChosenPartyPastThePageKeepsItsName: Story = {
+  name: "A chosen party past the page keeps its name",
+  ...overManyParties,
+  args: { onWords: fn() },
+  play: async ({ canvas, args, userEvent }) => {
+    await openFilter(canvas, userEvent);
+    await userEvent.keyboard("party 110");
+    await screen.findByRole("option", { name: "Sentinel party 110" });
+    await userEvent.keyboard("{Enter}");
+    await expect(args.go).toHaveBeenLastCalledWith(
+      { party_record_id: manyParties[109]?.id },
+      undefined,
+    );
+    await expect(await canvas.findByText("Party: Sentinel party 110")).toBeVisible();
+    await expect(args.onWords).toHaveBeenLastCalledWith(["Party Sentinel party 110"]);
+    // Opened again, the search forgotten: named still, by the chosen record's own read.
+    const trigger = await openFilter(canvas, userEvent);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await expect(canvas.getByText("Party: Sentinel party 110")).toBeVisible();
+  },
+};
+
+/** The Advanced filter finds a Party by name too, though its value list holds no first page's cut. */
+export const AdvancedFilterFindsAPartyByName: Story = {
+  name: "The advanced filter finds a party by name",
+  ...overManyParties,
+  play: async ({ canvas, userEvent }) => {
+    await openFilter(canvas, userEvent);
+    await userEvent.keyboard("Advanced{Enter}");
+    const dialog = within(await screen.findByRole("dialog", { name: "Advanced filter" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add condition" }));
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Field" }), "Party");
+    await userEvent.type(
+      await dialog.findByRole("searchbox", { name: "Find a value" }),
+      "party 110",
+    );
+    await expect(await dialog.findByRole("checkbox", { name: "Sentinel party 110" })).toBeVisible();
+  },
+};
+
+/** Typing a field's name lists its values, each saying its path (F-06, Linear's "Status › Backlog"). */
+export const TypingAFieldNameListsItsValues: Story = {
+  name: "Typing a field's name lists its values",
+  globals: wide,
+  play: async ({ canvas, args, userEvent }) => {
+    const trigger = await openFilter(canvas, userEvent);
+    await userEvent.keyboard("sta");
+    const active = await screen.findByRole("option", { name: "Active" });
+    await expect(active).toHaveTextContent("State › Active");
+    await expect(
+      within(screen.getByRole("group", { name: "State" })).getByText("State"),
+    ).toHaveClass("sr-only");
+    await userEvent.keyboard("{Enter}");
+    await expect(args.go).toHaveBeenLastCalledWith({ final_state: "active" }, undefined);
+    await waitFor(() => expect(trigger).toHaveFocus());
   },
 };
 

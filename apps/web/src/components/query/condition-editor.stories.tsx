@@ -1,7 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
+import type { ListField } from "@/lib/query-fields";
 import { QueryWhenContext } from "@/lib/query-when";
-import { caseQueries } from "@/testing/stories";
+import {
+  attributeRow,
+  caseQueries,
+  manyParties,
+  mockApi,
+  pagedRecords,
+  partyObject,
+} from "@/testing/stories";
 import { ConditionEditor } from "./condition-editor";
 
 const meta = {
@@ -247,5 +255,127 @@ export const AChoiceFocus: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("checkbox", { name: "Sentinel equipment" })).toHaveFocus();
+  },
+};
+
+const supplier: ListField = {
+  key: "attribute:supplier",
+  name: "Sentinel supplier",
+  kind: "reference",
+  many: false,
+  attribute: attributeRow(9, "supplier", "record_reference", { object_id: partyObject.id }),
+};
+const reads = pagedRecords(manyParties);
+const manyPartiesApi = () => {
+  reads.reads.length = 0;
+  mockApi(reads.routes);
+};
+const nameOf = (n: number) => `Sentinel party ${n}`;
+const shownNames = (canvas: ReturnType<typeof within>) =>
+  canvas
+    .getAllByRole("checkbox")
+    .map((box: HTMLElement) => box.getAttribute("aria-labelledby") ?? box.id);
+
+/** Opening a reference's value list reads one page, however many records the object holds (F-01). */
+export const OpensWithOnePageRead: Story = {
+  name: "A reference opens with one page read",
+  args: { field: supplier },
+  beforeEach: manyPartiesApi,
+  play: async ({ canvas }) => {
+    await canvas.findByRole("checkbox", { name: nameOf(1) });
+    // Long enough for a second page to have been asked for, were one going to be.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(reads.reads).toHaveLength(1);
+  },
+};
+
+/** A record past the first page is found by typing its name (F-01, I-01). */
+export const FindsARecordPastTheFirstPage: Story = {
+  name: "A reference finds a record past the first page",
+  args: { field: supplier },
+  beforeEach: manyPartiesApi,
+  play: async ({ canvas, args, userEvent }) => {
+    const box = await canvas.findByRole("searchbox", { name: "Find a value" });
+    await waitFor(() => expect(box).toHaveFocus());
+    await userEvent.type(box, nameOf(110));
+    await userEvent.click(await canvas.findByRole("checkbox", { name: nameOf(110) }));
+    await userEvent.click(canvas.getByRole("button", { name: "Apply" }));
+    await expect(args.onApply).toHaveBeenCalledWith({
+      field: supplier.key,
+      op: "any_of",
+      value: [manyParties[109]?.id],
+    });
+  },
+};
+
+/** Inside a form, Enter in the box ticks the first found value and applies nothing. */
+export const EnterInTheBoxTicksAndDoesNotApply: Story = {
+  name: "Enter in the box ticks and does not apply",
+  args: { field: supplier },
+  beforeEach: manyPartiesApi,
+  play: async ({ canvas, args, userEvent }) => {
+    const box = await canvas.findByRole("searchbox", { name: "Find a value" });
+    // Enter before the search has rested still lands on what the search finds.
+    await userEvent.type(box, `${nameOf(110)}{Enter}`);
+    await waitFor(() => expect(canvas.getByRole("checkbox", { name: nameOf(110) })).toBeChecked());
+    await expect(args.onApply).not.toHaveBeenCalled();
+    await expect(box).toHaveFocus();
+  },
+};
+
+/** Guard: a tick moves no row, since rows under the pointer hold still (ST-1). */
+export const TickingMovesNoRow: Story = {
+  name: "Ticking moves no row",
+  args: { field: supplier },
+  beforeEach: manyPartiesApi,
+  play: async ({ canvas, userEvent }) => {
+    const third = await canvas.findByRole("checkbox", { name: nameOf(3) });
+    const before = shownNames(canvas);
+    await userEvent.click(third);
+    await expect(third).toBeChecked();
+    await expect(shownNames(canvas)).toEqual(before);
+  },
+};
+
+/** Guard: a value chosen past the first page stays ticked, by its name, when the list opens. */
+export const ChosenValuePastThePageStaysTicked: Story = {
+  name: "A chosen value past the page stays ticked",
+  args: {
+    field: supplier,
+    initial: { field: supplier.key, op: "any_of", value: [manyParties[109]?.id as string] },
+  },
+  beforeEach: manyPartiesApi,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("checkbox", { name: nameOf(110) })).toBeChecked();
+  },
+};
+
+/** A closed list past 10 values gets the same box, read on the client, with no request (I-01). */
+export const ALongClosedList: Story = {
+  name: "A long closed list",
+  args: {
+    field: {
+      key: "attribute:category",
+      name: "Sentinel category",
+      kind: "choice",
+      many: true,
+      options: Array.from({ length: 11 }, (_, i) => ({
+        id: `c${i}`,
+        label: `Sentinel kind ${i}`,
+      })),
+    },
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    const box = canvas.getByRole("searchbox", { name: "Find a value" });
+    await waitFor(() => expect(box).toHaveFocus());
+    await userEvent.type(box, "kind 7{Enter}");
+    await expect(canvas.getAllByRole("checkbox")).toHaveLength(1);
+    await expect(canvas.getByRole("checkbox", { name: "Sentinel kind 7" })).toBeChecked();
+    await userEvent.click(canvas.getByRole("button", { name: "Apply" }));
+    await expect(args.onApply).toHaveBeenCalledWith({
+      field: "attribute:category",
+      op: "any_of",
+      value: ["c7"],
+    });
   },
 };

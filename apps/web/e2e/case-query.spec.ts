@@ -1,8 +1,10 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { phone } from "./support/page.ts";
-import { projectId } from "./support/projects.ts";
+import { expectPresses, filterByKeys } from "./support/presses.ts";
+import { cleanUp, ownProject, projectId } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
+import { archiveParties } from "./support/records.ts";
 
 // The case query in the running app (wave 6): an Attribute's condition from the Filter menu, the
 // list as of an instant, a reader's own display over a View's, and a View pinned on a Process.
@@ -393,5 +395,64 @@ test("keeps a favourite View in the sidebar, and a subscription tells the Inbox 
     await admin.ctx.delete(`/api/v1/projects/${project}/views/${view.id}`, {
       headers: { "content-type": "application/json" },
     });
+  }
+});
+
+test("f, sta, Enter applies the first State value", async ({ page, signedIn }) => {
+  test.skip(phone(page), "The f key is the desktop's; a phone opens the sheet.");
+  await signedIn("approver");
+  await page.goto(list);
+  await filterByKeys(page, "sta", page.getByRole("option", { name: "Active", exact: true }));
+  await expect(page).toHaveURL(/final_state=active/);
+  await expect(page.getByText("State: Active")).toBeVisible();
+});
+
+test("a reference filter finds a record by name in a long list", async ({ page, signedIn }) => {
+  test.skip(phone(page), "The f key is the desktop's; a phone opens the sheet.");
+  test.setTimeout(120_000);
+  const admin = await signedIn("admin");
+  const { run, calls, projectId: id, slug } = await ownProject(admin, "Long", marker());
+  let partyId = "";
+  try {
+    const objects = await calls.get<{ items: { id: string; slug: string }[] }>(
+      `/api/v1/objects?project_id=${id}`,
+    );
+    const objectId = (s: string) => objects.items.find((o) => o.slug === s)?.id ?? "";
+    partyId = objectId("party");
+    // More Parties than one page reads, made in order, so the last lies past it.
+    for (let i = 1; i <= 55; i += 1)
+      await calls.post("/api/v1/records", {
+        object_id: partyId,
+        values: { name: `Longlist ${run} ${i}` },
+      });
+    await calls.post("/api/v1/attributes", {
+      object_id: objectId("purchase-request"),
+      name: "Supplier",
+      slug: "supplier",
+      type: "record_reference",
+      config: { object_id: partyId },
+    });
+    await page.goto(`/projects/${slug}/cases`);
+    // Filter and the field, 2; then Enter on the value and Apply, 2 more.
+    await filterByKeys(page, "Supplier", page.getByRole("option", { name: "Supplier…" }));
+    await expectPresses(
+      page,
+      async () => {
+        const editor = page.getByRole("form", { name: "Filter by Supplier" });
+        const box = editor.getByRole("searchbox", { name: "Find a value" });
+        await expect(box).toBeFocused();
+        await box.fill(`${run} 55`);
+        await page.keyboard.press("Enter");
+        await expect(editor.getByRole("checkbox", { name: `Longlist ${run} 55` })).toBeChecked();
+        await editor.getByRole("button", { name: "Apply" }).click();
+      },
+      2,
+    );
+    await expect(
+      page.getByRole("button", { name: `Supplier is Longlist ${run} 55` }),
+    ).toBeVisible();
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+    if (partyId) await archiveParties(admin.ctx, partyId, run);
   }
 });

@@ -845,6 +845,52 @@ export function mockApi(handlers: Route[]) {
   });
 }
 
+/**
+ * `list-records` over `all`, as the server pages it: 50 at most, a `q` keeping the names that hold
+ * it, a cursor for the next page; and `get-records-by-ids`, leaving out an id it does not hold.
+ * `reads` lists each `list-records` request's search, for a story counting them.
+ */
+export function pagedRecords(all: RecordRow[]) {
+  const reads: string[] = [];
+  const routes: Route[] = [
+    [
+      /GET .*\/records\?/,
+      (request) => {
+        const params = new URL(request.url).searchParams;
+        reads.push(params.toString());
+        const q = params.get("q")?.toLowerCase();
+        const held = all.filter((r) => !q || r.title?.toLowerCase().includes(q));
+        const from = Number(params.get("cursor") ?? 0);
+        const end = from + Math.min(Number(params.get("limit") ?? 50), 50);
+        return json(200, {
+          items: held.slice(from, end),
+          next_cursor: end < held.length ? String(end) : null,
+          total: held.length,
+        });
+      },
+    ],
+    [
+      /POST .*\/records\/by-ids/,
+      (_request, body) =>
+        json(200, {
+          items: all.filter((r) => (body.ids as string[]).includes(r.id)),
+          links: [],
+        }),
+    ],
+  ];
+  return { routes, reads };
+}
+
+/** More Parties than a page holds, each with an id the query's references accept. */
+export const manyParties = Array.from({ length: 120 }, (_, i) =>
+  recordRow(i + 1, {
+    id: `0190a000-0000-7000-8000-00000000${String(4000 + i)}`,
+    object_id: partyObject.id,
+    project_id: null,
+    title: `Sentinel party ${i + 1}`,
+  }),
+);
+
 /** A story's viewport, as the stories' globals name it: wide, 1440 px, or a phone, 390 px. */
 export const wide = { viewport: { value: "wide" } };
 export const phone = { viewport: { value: "phone" } };

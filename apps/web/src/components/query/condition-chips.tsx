@@ -16,6 +16,7 @@ import { partsOf, treeOfParts } from "@/lib/filter-groups";
 import { counted } from "@/lib/format";
 import type { ListField } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
+import { useValueNames } from "@/lib/value-names";
 import { ConditionEditor, useValueFocus } from "./condition-editor";
 
 /**
@@ -27,19 +28,17 @@ import { ConditionEditor, useValueFocus } from "./condition-editor";
 export function ConditionChips({
   tree,
   fieldOf,
-  label,
   onChange,
   onAdvanced,
 }: {
   tree: QueryFilter | undefined;
   fieldOf: (key: string) => ListField | undefined;
-  /** A value's name: a person's, a Record's. */
-  label?: (value: string) => string;
   onChange: (tree: QueryFilter | undefined) => void;
   /** Opens the Advanced filter, where a group is edited; without it a group is only cleared. */
   onAdvanced?: (() => void) | undefined;
 }) {
   const parts = partsOf(tree);
+  const nameOf = useValueNames(tree ? conditionsOf(tree) : [], fieldOf);
   const replace = (i: number, part: QueryFilter | null) =>
     onChange(treeOfParts(parts.flatMap((p, j) => (j === i ? (part ? [part] : []) : [p]))));
   return parts.map((part, i) => {
@@ -49,7 +48,7 @@ export function ConditionChips({
         key={`${i}:${JSON.stringify(part)}`}
         condition={part}
         field={field}
-        label={label}
+        nameOf={nameOf}
         onChange={(next) => replace(i, next)}
       />
     ) : (
@@ -75,20 +74,22 @@ function groupWords(part: QueryFilter): string {
 function ConditionChip({
   condition,
   field,
-  label,
+  nameOf,
   onChange,
 }: {
   condition: QueryCondition;
   field: ListField;
-  label: ((value: string) => string) | undefined;
+  nameOf: (field: ListField, value: string) => string;
   onChange: (condition: QueryCondition | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   const valueFocus = useValueFocus();
   const when = useQueryWhen();
-  const optionLabel = (v: string) =>
-    field.options?.find((o) => o.id === v)?.label ?? label?.(v) ?? v;
-  const words = conditionWords(condition, field, optionLabel, when);
+  // Reads as words only once each value's name is in; until then, a place held and no id.
+  const reading = [condition.value]
+    .flat()
+    .some((v) => typeof v === "string" && (v === "me" ? false : nameOf(field, v) === ""));
+  const words = conditionWords(condition, field, (v) => nameOf(field, v), when);
   return (
     <ButtonGroup className="max-w-80 shrink-0">
       <AnchoredLayer
@@ -97,7 +98,8 @@ function ConditionChip({
         trigger={
           <Button variant="outline" size="sm" className="min-w-0 font-normal">
             <span className="truncate">
-              {words.field} <span className="text-muted-foreground">{words.op}</span> {words.value}
+              {words.field} <span className="text-muted-foreground">{words.op}</span>{" "}
+              {reading ? <span aria-hidden className="inline-block w-16" /> : words.value}
             </span>
           </Button>
         }

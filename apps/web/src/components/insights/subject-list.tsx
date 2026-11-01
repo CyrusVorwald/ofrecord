@@ -1,14 +1,14 @@
 import type { QueryCondition, QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
 import { rowLink } from "@/components/list-rows";
 import { ListLoading, PageLoading } from "@/components/page-loading";
 import { ConditionChips } from "@/components/query/condition-chips";
-import { FieldMenu, joined } from "@/components/query/field-menu";
+import { fieldGroups, joined, QueryFilterMenu } from "@/components/query/query-filter-menu";
 import { copyLinkAction, RowMenu } from "@/components/row-menu";
 import { PageHeader } from "@/components/shell/page-header";
 import { ShowMore } from "@/components/show-more";
@@ -19,7 +19,7 @@ import { isFilter } from "@/lib/case-list";
 import { readInstant } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { ListField } from "@/lib/query-fields";
-import { actorDirectory, type Project } from "@/lib/tables";
+import type { Project } from "@/lib/tables";
 
 // The Decisions and Requirements lists (docs/client-architecture.md, Insights and the Decisions
 // list; wave 6, and lists a person works in, wave 7): where a drill on their subject lands, each
@@ -107,7 +107,6 @@ export function SubjectListPage<I extends { id: string }>({
     query.isFetchingNextPage,
     { primary: true },
   );
-  const people = useQuery({ ...actorDirectory, enabled: filtered }).data?.items;
   return (
     <>
       <PageHeader crumbs={[{ label: project.name }, { label: title }]}>
@@ -120,14 +119,14 @@ export function SubjectListPage<I extends { id: string }>({
       </PageHeader>
       <h1 className="sr-only">{title}</h1>
       <div className="flex flex-wrap items-center gap-1 border-b px-4 py-2 text-sm">
-        <FieldMenu
-          fields={fields}
+        <QueryFilterMenu
+          groups={fieldGroups(fields)}
+          noun={noun}
           onAdd={(condition: QueryCondition) => onFilter(joined(search.filter, condition))}
         />
         <ConditionChips
           tree={search.filter}
           fieldOf={(key) => fields.find((f) => f.key === key)}
-          label={(id) => people?.find((a) => a.id === id)?.display_name ?? id}
           onChange={onFilter}
         />
         {filtered && (

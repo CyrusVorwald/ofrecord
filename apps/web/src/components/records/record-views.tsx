@@ -8,7 +8,12 @@ import { type ReactNode, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { recordViews } from "@/components/objects/object-route";
 import { ConditionChips } from "@/components/query/condition-chips";
-import { countedFieldsOf, FieldMenu, joined } from "@/components/query/field-menu";
+import {
+  countedFieldsOf,
+  fieldGroups,
+  joined,
+  QueryFilterMenu,
+} from "@/components/query/query-filter-menu";
 import { SaveAsNewView } from "@/components/save-as-new-view";
 import { SearchField } from "@/components/search-field";
 import { tabLink } from "@/components/tab-link";
@@ -139,10 +144,11 @@ export function RecordViewsBar({
       </div>
       <div className="flex flex-wrap items-center gap-1">
         {search && <SearchField {...search} />}
-        <FieldMenu
-          fields={fields}
+        <QueryFilterMenu
+          groups={fieldGroups(fields)}
           onAdd={(condition) => onChange({ ...state, filter: joined(state.filter, condition) })}
           countOf={countOf}
+          noun={["record", "records"]}
           onOpenChange={setChoosing}
         />
         <ConditionChips
