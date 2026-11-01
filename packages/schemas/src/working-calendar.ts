@@ -4,8 +4,7 @@ import type { HolidaySet } from "./lists.ts";
  * The time zones of the United States, by their IANA names (the tz database's `zone1970.tab` and
  * its aliases), and of the territories that observe the federal holidays (Puerto Rico, the US
  * Virgin Islands, Guam, the Northern Mariana Islands, American Samoa; review N8), whose
- * organizations count deadlines around US federal holidays. The migration that gave every
- * organization its calendar holds the same list in SQL (`0139_p2_settings.sql`).
+ * organizations count deadlines around US federal holidays.
  */
 const usZonePrefixes = ["America/Indiana/", "America/Kentucky/", "America/North_Dakota/", "US/"];
 const usZones = new Set([

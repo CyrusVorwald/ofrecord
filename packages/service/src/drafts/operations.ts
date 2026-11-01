@@ -201,7 +201,7 @@ const discardDraft = implement(contracts.discardDraft, {
  * Counts a discard once its Undo window has passed (wave 7, eow-c C8; interaction standard FB-1):
  * the Draft's outcome, which process health reads, is written as its person, only if the Draft is
  * still discarded, under its row lock, which `restore-draft` takes too. From then the database
- * keeps the Draft discarded (migration 0151).
+ * keeps the Draft discarded (`drafts_lifecycle`).
  */
 export const countDiscard = defineJobKind({
   name: "count-draft-discard",
@@ -270,7 +270,7 @@ const restoreDraft = implement(contracts.restoreDraft, {
         ),
       );
     } catch (error) {
-      // Its outcome was counted already: the database keeps it discarded (migration 0151).
+      // Its outcome was counted already: the database keeps it discarded (`drafts_lifecycle`).
       if (databaseCode(error) !== "23514") throw error;
       throw refused({ code: "draft-not-restorable", message: NOT_RESTORABLE.late });
     }
