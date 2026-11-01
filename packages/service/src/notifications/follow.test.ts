@@ -1,8 +1,11 @@
+import { createDb } from "@ofrecord/db";
+import { databaseUrl } from "@ofrecord/db/testing";
 import { commentNotice } from "@ofrecord/engine";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rows } from "../session/index.ts";
+import { asSystem } from "../permissions.ts";
+import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
 import { following } from "./follow.ts";
 
@@ -245,6 +248,94 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     const sent = await sentAs(second as string);
     expect(sent.subject).toBe("Read first, 30,000.00 USD");
     expect(sent.inReplyTo).not.toContain(first as string);
+    await h.run("update-notification-preferences", "reviewer", { commented: "off" });
+  });
+
+  it("sends two replies at once past a dropped first without a deadlock, one thread", async () => {
+    await h.run("update-notification-preferences", "reviewer", { commented: "immediate" });
+    const at = await h.purchaseToApproval({ vendor: "Three at once" });
+    // Nothing else due, so each worker below claims the send it is let to.
+    await h.drain();
+    h.clock.advance(1000);
+    await h.run("create-comment", "requester", { case_id: at.case.id, body: "First word." });
+    // Read before the next two, so the first is dropped as read when a send reaches it.
+    h.clock.advance(60_000);
+    await h.run("mark-inbox-read", "reviewer", { group_keys: [`case:${at.case.id}`] });
+    h.clock.advance(60_000);
+    await h.run("create-comment", "requester", { case_id: at.case.id, body: "Second word." });
+    h.clock.advance(1000);
+    await h.run("create-comment", "requester", { case_id: at.case.id, body: "Third word." });
+    const [first, second, third] = (await noticeIds(at.case.id, "commented", "reviewer")) as [
+      string,
+      string,
+      string,
+    ];
+    for (const id of [first, second, third]) await holdSend(id, 60 * 60_000);
+    h.clock.advance(5 * 60_000);
+    // Two sessions of the test's own, beside the harness's four, which the two sends use: one holds
+    // the first's row, as the System Actor, one counts the sessions of this database waiting on a lock.
+    const side = createDb(databaseUrl() as string, { max: 2 });
+    const counter = await side.pool.connect();
+    const waiting = async () =>
+      (
+        await counter.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid
+            WHERE NOT l.granted AND s.datname = current_database()`,
+        )
+      ).rows[0]?.n ?? 0;
+    const until = async (n: number) => {
+      for (let i = 0; i < 200 && (await waiting()) < n; i++)
+        await new Promise((r) => setTimeout(r, 50));
+    };
+    const due = (id: string) => holdSend(id, 0);
+    const slot = (name: string) => h.service.worker({ id: `${name}-${h.slug}`, concurrency: 1 });
+    // Another transaction holds the first's row, so the third's send, then the second's, queue on
+    // it in that order; once it lets go, the third reaches the first before the second does.
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let holding = (_: number) => {};
+    const holds = new Promise<number>((r) => {
+      holding = r;
+    });
+    const admin = h.caller("admin").session;
+    const holder = withSession(side.db, admin, (tx) =>
+      asSystem(tx, admin, async (inner) => {
+        const locked = await rows(
+          inner,
+          sql`SELECT 1 FROM notifications WHERE id = ${first} FOR UPDATE`,
+        );
+        holding(locked.length);
+        await held;
+      }),
+    );
+    expect(await holds).toBe(1);
+    await due(third);
+    const thirdSend = slot("third").runOnce();
+    await until(1);
+    await due(second);
+    const secondSend = slot("second").runOnce();
+    await until(2);
+    release();
+    await Promise.all([holder, thirdSend, secondSend]);
+    counter.release();
+    await side.pool.end();
+    const jobs = await h.sql("system", (tx) =>
+      rows<{ key: string; completed_at: Date | null; last_error: string | null }>(
+        tx,
+        sql`SELECT key, completed_at, last_error FROM jobs
+             WHERE key IN (${`notification:${second}`}, ${`notification:${third}`}) ORDER BY key`,
+      ),
+    );
+    expect(jobs.map((j) => j.last_error)).toEqual([null, null]);
+    expect(jobs.every((j) => j.completed_at !== null)).toBe(true);
+    const sent = await sentAs(second);
+    expect(sent.subject).toBe("Three at once, 30,000.00 USD");
+    expect(await sentAs(third)).toEqual({
+      subject: `Re: ${sent.subject}`,
+      inReplyTo: expect.stringContaining(`<${second}@`),
+    });
     await h.run("update-notification-preferences", "reviewer", { commented: "off" });
   });
 
