@@ -122,6 +122,45 @@ describe.skipIf(!databaseUrl())("grants", () => {
     ]);
   });
 
+  // Quality sweep (db C-14): least privilege for the role every hold check runs as.
+  it("lets the records role read what its functions and their policies read, and no secret", async () => {
+    const readable = await client.query<{ relname: string }>(
+      "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND has_any_column_privilege('ofrecord_records', c.oid, 'SELECT') ORDER BY 1",
+    );
+    const reads = new Set(readable.rows.map((r) => r.relname));
+    for (const secret of ["sessions", "signing_secrets", "oauth_grants", "installation_tokens"])
+      expect(reads.has(secret), secret).toBe(false);
+    // A chat workspace is looked up by its tenant; its sealed token stays unread.
+    const token = await client.query<{ ok: boolean }>(
+      "SELECT has_column_privilege('ofrecord_records', 'chat_workspaces', 'token_sealed', 'SELECT') AS ok",
+    );
+    expect(token.rows[0]?.ok).toBe(false);
+    // Every policy that applies to it, for a command it runs, reads only what it may read too.
+    const missing = await client.query<{ policy: string; reads: string }>(
+      `WITH runs AS (
+         SELECT c.oid, cmd FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace,
+                LATERAL (VALUES ('r', 'SELECT'), ('a', 'INSERT'), ('w', 'UPDATE'), ('d', 'DELETE')) v(cmd, privilege)
+          WHERE n.nspname = 'public' AND c.relkind = 'r'
+            AND CASE WHEN privilege = 'DELETE' THEN has_table_privilege('ofrecord_records', c.oid, privilege)
+                     ELSE has_any_column_privilege('ofrecord_records', c.oid, privilege) END
+       )
+       SELECT po.polname AS policy,
+              d.refobjid::regclass::text || COALESCE('.' || a.attname, '') AS reads
+         FROM pg_policy po
+         JOIN runs ON runs.oid = po.polrelid AND (po.polcmd = runs.cmd OR po.polcmd = '*')
+         JOIN pg_depend d ON d.classid = 'pg_policy'::regclass AND d.objid = po.oid AND d.refclassid = 'pg_class'::regclass
+         LEFT JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid AND d.refobjsubid > 0
+        WHERE (po.polroles = '{0}' OR 'ofrecord_records'::regrole = ANY(po.polroles))
+          -- A write's check on its own row's columns needs no read of them.
+          AND NOT (po.polcmd IN ('a', 'w', 'd') AND d.refobjid = po.polrelid)
+          AND NOT CASE WHEN d.refobjsubid > 0
+                       THEN has_column_privilege('ofrecord_records', d.refobjid, d.refobjsubid::smallint, 'SELECT')
+                       ELSE has_any_column_privilege('ofrecord_records', d.refobjid, 'SELECT') END
+        ORDER BY 1, 2`,
+    );
+    expect(missing.rows).toEqual([]);
+  });
+
   it("runs the import's ANALYZE at its own statistics target, never the caller's (records-lists R4-S1)", async () => {
     const r = await client.query<{ proconfig: string[] }>(
       "SELECT proconfig FROM pg_proc WHERE proname = 'analyze_record_values'",

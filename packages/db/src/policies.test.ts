@@ -14,6 +14,7 @@ import {
   READ_ALL,
   RECORDS_ROLE,
   recordsAccess,
+  recordsReads,
   tableConfig,
 } from "./policies.ts";
 import { connectOwner, databaseUrl } from "./testing/connect.ts";
@@ -103,23 +104,31 @@ describe.skipIf(!databaseUrl())("policies and grants as declared", () => {
   });
 
   it.each(tableNames)(
-    "%s grants the records role reading and exactly its writes",
+    "%s grants the records role exactly the reads and writes it declares",
     async (table) => {
       const access = recordsAccess[table];
+      // What `recordsReads` lists, whole or by the lookup's columns (db C-14), and nothing else.
+      const reads = recordsReads.includes(table);
       const onTable = await client.query<{ privilege_type: string }>(
         "SELECT x.privilege_type FROM pg_class c, aclexplode(c.relacl) x WHERE c.oid = ('public.' || $1)::regclass AND x.grantee = $2::regrole",
         [table, RECORDS_ROLE],
       );
       const writes = (access?.commands ?? []).filter((c) => c === "insert" || c === "delete");
       expect(onTable.rows.map((r) => r.privilege_type).sort()).toEqual(
-        ["SELECT", ...writes.map((c) => c.toUpperCase())].sort(),
+        [
+          ...(reads && !access?.readColumns ? ["SELECT"] : []),
+          ...writes.map((c) => c.toUpperCase()),
+        ].sort(),
       );
       const onColumns = await client.query<{ attname: string; privilege_type: string }>(
         "SELECT a.attname, x.privilege_type FROM pg_attribute a, aclexplode(a.attacl) x WHERE a.attrelid = ('public.' || $1)::regclass AND x.grantee = $2::regrole",
         [table, RECORDS_ROLE],
       );
       expect(onColumns.rows.map((r) => `${r.privilege_type} ${r.attname}`).sort()).toEqual(
-        (access?.updateColumns ?? []).map((c) => `UPDATE ${c}`).sort(),
+        [
+          ...(reads ? (access?.readColumns ?? []).map((c) => `SELECT ${c}`) : []),
+          ...(access?.updateColumns ?? []).map((c) => `UPDATE ${c}`),
+        ].sort(),
       );
     },
   );
