@@ -744,6 +744,12 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     if (!outcome || !isSatisfying(outcome.effect) || view.requirement.kind === "submission")
       return undefined;
     if (!concerns.length || fields.concernsSeen === concernsSeen(concerns)) return undefined;
+    // A press the decision would refuse anyway is not held: its refusal comes first, at its field,
+    // and the confirmation is the last thing asked before it records.
+    const refusedAnyway =
+      (outcome.effect === "satisfies_with_condition" && !fields.conditionText.trim()) ||
+      (view.requirement.blocked !== undefined && !fields.files.length);
+    if (refusedAnyway) return undefined;
     return landingPage(
       c,
       409,

@@ -282,12 +282,22 @@ test("an approver approves from the emailed link at phone width with JavaScript 
     await test.step("approve with a reason", async () => {
       const approve = page.getByRole("button", { name: "Approve", exact: true });
       await page.getByLabel("Reason").fill(rationale);
-      const [answer] = await Promise.all([
+      const posted = () =>
         page.waitForResponse(
           (r) =>
             r.request().method() === "POST" && new URL(r.url()).pathname === `${secretPath}/decide`,
-        ),
-        approve.click(),
+        );
+      // The fixture model finds concerns on this quote: the first press records nothing and names
+      // them again, and one more approves, the reason kept (clarity critique, decider).
+      const [held] = await Promise.all([posted(), approve.click()]);
+      expect(held.status()).toBe(409);
+      await expect(
+        page.getByRole("alert").filter({ hasText: /Approve with \d+ concerns?\?/ }),
+      ).toBeVisible();
+      await expect(page.getByLabel("Reason")).toHaveValue(rationale);
+      const [answer] = await Promise.all([
+        posted(),
+        page.getByRole("button", { name: "Approve anyway" }).click(),
       ]);
       // Recorded, the post sends the browser on to the page after it, so a reload sends nothing.
       expect(answer.status()).toBe(303);

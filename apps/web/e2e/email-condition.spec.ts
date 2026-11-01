@@ -82,8 +82,16 @@ test("a reviewer approves with a condition from the emailed page with JavaScript
         /Approve until closed on Legal review needs a condition\./,
       );
       await form.getByLabel("Condition").fill(text);
+      // The fixture model finds concerns on the quote: the press names them again, nothing
+      // recorded, and one more records it (clarity critique, decider).
+      await decided(409);
+      await expect(form.getByLabel("Condition")).toHaveValue(text);
       // Recorded, the post sends the browser on to the page after it.
-      await decided(303);
+      await decidedBy(
+        page,
+        secretPath,
+        page.getByRole("button", { name: "Approve until closed anyway" }),
+      )(303);
       await expect(page.getByRole("status")).toContainText("Decision recorded");
     });
 
