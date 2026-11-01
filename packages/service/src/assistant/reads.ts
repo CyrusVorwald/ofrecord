@@ -21,6 +21,7 @@ import {
   hitSource,
   type Json,
   list,
+  openable,
   opensText,
   outsideChannels,
   type Source,
@@ -413,7 +414,10 @@ export async function readCase(
   tally(run.ledger, "comment", list(comments?.items).length);
   tally(run.ledger, "decision", decisions);
   if (!comments) run.ledger.notRead.push("comments");
-  return { summary: `${caseLabel(ref.number)} at version ${version}.`, sources: keep(run, read) };
+  return {
+    summary: `${caseLabel(ref.number)} at version ${version}.${openable(evidence)}`,
+    sources: keep(run, read),
+  };
 }
 
 /** The most Cases of a Party a turn reads whole; past it, the rest are read from the list alone. */
