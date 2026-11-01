@@ -140,6 +140,8 @@ export async function submitDocuments(options: {
   projectId: string;
   caseId: string;
   casePath: string;
+  /** The quote's text, else one naming neither vendor nor total, which the quote's checks flag. */
+  quote?: string;
 }): Promise<void> {
   const { marker, casePath } = options;
   const requester = api(options.requester);
@@ -150,7 +152,11 @@ export async function submitDocuments(options: {
       name: `${doc.name} ${marker}`,
       fileName: `${doc.type}-${marker}.txt`,
       contentType: "text/plain",
-      bytes: Buffer.from(`${doc.name} for the end-to-end run ${marker}.\n`),
+      bytes: Buffer.from(
+        doc.type === "quote" && options.quote
+          ? options.quote
+          : `${doc.name} for the end-to-end run ${marker}.\n`,
+      ),
       requirementId: "documents",
     });
   }
@@ -181,6 +187,13 @@ export async function submitDocuments(options: {
 }
 
 /**
+ * A quote the fixture model's checks find nothing on, for a case whose `vendor` is `Acme` and the
+ * run's marker: it opens with the vendor's name, as a quote does, and asks the request's total, so
+ * an approval card offers Approve rather than "Review and decide" (clarity review, major 1).
+ */
+export const cleanQuote = (vendor: string) => `${vendor}\nTotal: $30,000.00\n`;
+
+/**
  * Drives a purchase request of 30,000 USD to its reviews through the REST API: the requester
  * starts it and submits its documents. Every name carries the run's marker so this run's Case and
  * email can be told apart from earlier runs.
@@ -190,6 +203,7 @@ export async function driveToReviews(options: {
   marker: string;
   baseURL: string;
   vendor?: string;
+  quote?: string;
   /** The project to start it in, the seed's Purchasing unless named. */
   projectSlug?: string;
 }): Promise<DrivenCase> {
@@ -209,6 +223,7 @@ export async function driveToApproval(options: {
   marker: string;
   baseURL: string;
   vendor?: string;
+  quote?: string;
   /** The project to start it in, the seed's Purchasing unless named. */
   projectSlug?: string;
 }): Promise<DrivenCase> {

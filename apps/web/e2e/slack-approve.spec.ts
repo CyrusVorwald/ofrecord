@@ -1,7 +1,7 @@
 import { addSlackWorkspace, expectChatDecision } from "./support/chat.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { pollOptions } from "./support/poll.ts";
-import { driveToApproval } from "./support/purchase.ts";
+import { cleanQuote, driveToApproval } from "./support/purchase.ts";
 
 /**
  * Approving from Slack (ADR 0014), the whole loop without a workspace: the dev profile's local
@@ -39,7 +39,8 @@ test("an administrator adds Slack, an approver connects their account, approves 
     .replace(/[^A-Za-z0-9]/g, "")
     .toUpperCase()
     .slice(-12)}`;
-  const vendor = `Slack ${run}`;
+  // A quote the checks find nothing on, so the card offers Approve (clarity review, major 1).
+  const vendor = `Acme Slack ${run}`;
 
   /** The message carrying this run's card, wherever the fake holds it, as it now stands. */
   const card = async () => {
@@ -95,6 +96,7 @@ test("an administrator adds Slack, an approver connects their account, approves 
     marker: run,
     baseURL: origin,
     vendor,
+    quote: cleanQuote(vendor),
   });
 
   const sent =
