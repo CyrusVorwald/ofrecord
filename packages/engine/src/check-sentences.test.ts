@@ -86,12 +86,10 @@ describe("what the requester is told of a run", () => {
 });
 
 describe("what the reviewer sees of a run", () => {
-  it("names each result, with its confidence as a whole percent", () => {
-    expect(reviewerSentences(run())).toEqual([
-      "The check Vendor on the quote found no concern. Confidence 92%.",
-    ]);
+  it("names each result, never the model's confidence beside its track record (DECISIONS.md)", () => {
+    expect(reviewerSentences(run())).toEqual(["The check Vendor on the quote found no concern."]);
     expect(reviewerSentences(run({ result: "concern", confidence: 0.005 }))).toEqual([
-      "The check Vendor on the quote found a concern. Confidence 1%.",
+      "The check Vendor on the quote found a concern.",
     ]);
     expect(reviewerSentences(run({ result: "concern", confidence: null }))).toEqual([
       "The check Vendor on the quote found a concern.",
@@ -107,12 +105,12 @@ describe("what the reviewer sees of a run", () => {
   it("reads after a concern what it found, the sentence the requester reads", () => {
     const found = run({ result: "concern", compared: compared(), document: "Subaward agreement" });
     expect(reviewerSentences(found)).toEqual([
-      "The check Vendor on the quote found a concern. Confidence 92%.",
+      "The check Vendor on the quote found a concern.",
       "The subaward agreement says 1,200.00 and Total says 1,250.00 USD.",
     ]);
     expect(reviewerSentences(found)[1]).toBe(requesterSentence(found));
     expect(reviewerSentences(run({ result: "concern", advice: "Add the signed quote" }))).toEqual([
-      "The check Vendor on the quote found a concern. Confidence 92%.",
+      "The check Vendor on the quote found a concern.",
       "Add the signed quote.",
     ]);
   });
@@ -122,7 +120,7 @@ describe("what the reviewer sees of a run", () => {
     expect(reviewerSentences(run({ ...steered, document: "Quote" }))).toEqual([
       "This file contains text that seems written to influence the check.",
       "The check read only the first part of this file.",
-      "The check Vendor on the quote found a concern. Confidence 92%.",
+      "The check Vendor on the quote found a concern.",
     ]);
     expect(reviewerSentences(run(steered))[0]).toBe(
       "What was entered seems written to influence the check.",
@@ -211,7 +209,7 @@ describe("a held submit", () => {
       reason: "Trades as Acme.",
     } as const;
     expect(reviewerSentences(run({ result: "concern", override }))).toEqual([
-      "The check Vendor on the quote found a concern. Confidence 92%.",
+      "The check Vendor on the quote found a concern.",
       "Riley Requester submitted despite this concern. Reason: Other. Trades as Acme.",
     ]);
     expect(

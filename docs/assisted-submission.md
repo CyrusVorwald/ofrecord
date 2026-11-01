@@ -107,7 +107,7 @@ Before a case exists, a new case's form holds uploads, read when their bytes arr
 
 ## What people see
 
-Sentences are rendered by the engine from stored runs, as it renders every other sentence, and each has a fixture asserting the banned-word check. `{name}`, `{advice}`, and the question are the author's words and are shown as written. Confidence prints as a whole percent.
+Sentences are rendered by the engine from stored runs, as it renders every other sentence, and each has a fixture asserting the banned-word check. `{name}`, `{advice}`, and the question are the author's words and are shown as written. Confidence prints as a whole percent where the record says it (the history entry, the Audit package); no sentence a person reads beside a result says it (DECISIONS.md, the entry on what a check's result says to a person).
 
 ### The requester
 
@@ -134,8 +134,8 @@ A result of not sure shows the requester nothing. Text written to influence a Ch
 
 | When | Sentence |
 |---|---|
-| clear | "The check {name} found no concern. Confidence {percent}." |
-| concern | "The check {name} found a concern. Confidence {percent}.", then what it found, the requester's sentence for it ("{advice}", "The {document} says {found} and {field} says {expected}.", or "The check {name} could not find a value in the {document}."), rendered once so both read the same finding; nothing more for text written to influence the Check |
+| clear | "The check {name} found no concern." |
+| concern | "The check {name} found a concern.", then what it found, the requester's sentence for it ("{advice}", "The {document} says {found} and {field} says {expected}.", or "The check {name} could not find a value in the {document}."), rendered once so both read the same finding; nothing more for text written to influence the Check |
 | not sure | "The check {name} was not sure." |
 | could not run | "The check {name} could not run when this was submitted." |
 | submitted past a concern | "{person} submitted despite this concern. Reason: {reason kind}. {reason}" |
@@ -146,8 +146,6 @@ A result of not sure shows the requester nothing. Text written to influence a Ch
 | above any result | "A check is advice. Look at the file itself before you decide." |
 
 A result never selects an Outcome, never fills a rationale, and never hides the Evidence. A clear result carries no mark that reads as approval.
-
-A result whose model reports no confidence drops "Confidence {percent}." from the reviewer's sentence.
 
 ### A Check that decides
 

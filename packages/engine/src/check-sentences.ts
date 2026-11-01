@@ -128,9 +128,6 @@ export function requesterSentence(run: StoredRun): string | null {
 /** A confidence as a whole percent: "92%". */
 const percent = (confidence: number) => `${Math.round(confidence * 100)}%`;
 
-const confidence = (run: StoredRun) =>
-  run.confidence === null ? "" : ` Confidence ${percent(run.confidence)}.`;
-
 /**
  * What a value Check says when the value it compares was taken from the very document it read
  * (wave 7; docs/assisted-submission.md, Prefill): "Amount was taken from the quote.", so no one
@@ -147,8 +144,10 @@ const resultSentence: Record<CheckRunResult, (run: StoredRun) => string> = {
   clear: (run) =>
     run.compared?.taken && run.document !== undefined
       ? takenSentence(run.compared.label, run.document)
-      : `The check ${run.name} found no concern.${confidence(run)}`,
-  concern: (run) => `The check ${run.name} found a concern.${confidence(run)}`,
+      : `The check ${run.name} found no concern.`,
+  // No model's confidence is said to a person: it is the model's own guess, which its track record,
+  // how often reviewers agreed, measures (DECISIONS.md, what a check's result says).
+  concern: (run) => `The check ${run.name} found a concern.`,
   unsure: (run) => `The check ${run.name} was not sure.`,
   unavailable: (run) => `The check ${run.name} could not run when this was submitted.`,
 };

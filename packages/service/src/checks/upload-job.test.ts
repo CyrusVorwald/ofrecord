@@ -323,7 +323,7 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
     await h.drain();
     const read = { project_id: projectId, case_id: caseId };
     const detail = await h.run<CaseDetail>("get-case", "reviewer", read);
-    const clear = (name: string) => [name, [`The check ${name} found no concern. Confidence 90%.`]];
+    const clear = (name: string) => [name, [`The check ${name} found no concern.`]];
     expect(
       detail.evidence.map((e) => e.checks.map((c) => [c.check_name, c.reviewer_sentences])),
     ).toEqual([
