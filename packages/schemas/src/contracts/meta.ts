@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { contract } from "../registry.ts";
 
 const apiVersion = z.string().meta({ description: "An API version: the date of its release." });
@@ -63,14 +62,14 @@ const MetaOutput = z
        * Where a person adds the deployment's own Teams app in Teams, its deep link in the profile's
        * Teams cloud (wave 7, SA-5); null where approval cards are not drawn in Teams.
        */
-      teams_app_url: since(z.string().nullable(), "2026-10-21"),
+      teams_app_url: z.string().nullable(),
     }),
     toolsets: z.array(
       z.object({
         name: z.string(),
         operations: z.array(z.string()),
         /** Whether `/mcp` serves it; every toolset is served at `/mcp/x/all` and its own address. */
-        default: since(z.boolean(), "2026-10-21"),
+        default: z.boolean(),
       }),
     ),
   })

@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { actorKinds } from "./actors.ts";
-import { since } from "./api-versions.ts";
 import { CaseDetail } from "./contracts/cases.ts";
 import { HeldCheck } from "./contracts/checks.ts";
 import { Channel } from "./history.ts";
@@ -106,12 +105,9 @@ export const errorDetails = {
   changes: z.array(z.string()).max(CONFLICT_CHANGES_LIMIT).optional(),
   report: VerificationReport.optional(),
   checks: z.array(HeldCheck).optional(),
-  refused_records: since(
-    z
-      .array(z.object({ record_id: z.string(), message: z.string(), issues: z.array(Issue) }))
-      .optional(),
-    "2026-10-21",
-  ),
+  refused_records: z
+    .array(z.object({ record_id: z.string(), message: z.string(), issues: z.array(Issue) }))
+    .optional(),
 };
 export type ErrorDetailKey = keyof typeof errorDetails;
 

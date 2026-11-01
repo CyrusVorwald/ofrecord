@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "./api-versions.ts";
 import type { Issue } from "./envelope.ts";
 import { currencyCode } from "./inputs.ts";
 import { FORM_FIELDS_MAX, OPTIONS_MAX } from "./limits.ts";
@@ -62,7 +61,7 @@ export const FormField = z
      * A text field asked as a paragraph, several lines, rather than one (wave 7, authoring A22);
      * the answer is text either way, so the Attribute it saves to is unchanged.
      */
-    multiline: since(z.boolean().optional(), "2026-10-21"),
+    multiline: z.boolean().optional(),
   })
   .superRefine((f, ctx) => {
     if ((f.currency !== undefined) !== (f.type === "currency"))

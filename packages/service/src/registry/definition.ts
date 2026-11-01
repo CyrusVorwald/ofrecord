@@ -9,7 +9,6 @@ import type {
   OperationDefinition,
   RuleRef,
 } from "@ofrecord/schemas";
-import type { ApiVersion } from "@ofrecord/schemas/api-versions";
 import type { PermissionName } from "@ofrecord/schemas/lists";
 import type { SQL } from "drizzle-orm";
 import type { z } from "zod";
@@ -292,13 +291,6 @@ export interface CallerContext {
   permission?: NonNullable<HistoryDetail["permission"]>;
   /** Set when the act is a sent Draft (ADR 0013, section 6): the Draft it names in the record. */
   draft?: NonNullable<HistoryDetail["draft"]>;
-  /**
-   * The API version the request was made at, the caller's pin, where the router read one (ADR 0015,
-   * section 2): a rule that arrived in a later version, read against its `since`, keeps the rule
-   * before it for this caller. Absent for every caller that pins nothing (the web app, MCP, the
-   * worker), which run at the newest version.
-   */
-  apiVersion?: ApiVersion;
   /**
    * Set on the assistant's channel, for the turn the person is in (ADR 0013, sections 3 and 8):
    * the words the person typed in it, a free-text value equal to which is theirs, not the model's,

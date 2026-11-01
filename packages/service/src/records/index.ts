@@ -42,7 +42,6 @@ import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { containing, jsonb, lockTx, orgOrProject, startingWith, uuidArray } from "../sql.ts";
 import { clearNewRecord } from "../unsent/index.ts";
-import { valueCheckOptions } from "../value-era.ts";
 import { archiveRefusal, clearedDefaultRefusal, listAttributeUses } from "./attribute-uses.ts";
 import { displayNameOf, mayBeNamed, recordNames } from "./display-name.ts";
 import { setManyValues } from "./many-values.ts";
@@ -1278,7 +1277,7 @@ const createRecord = implement(contracts.createRecord, {
     ctx.require("project.write", projectId);
     await refuseArchived(ctx.tx, projectId);
     const attributes = await attributesOfObject(ctx.tx, object.id);
-    const values = withDefaults(attributes, input.values, valueCheckOptions());
+    const values = withDefaults(attributes, input.values);
     const issues = recordIssues(attributes, values);
     if (issues.length) throw invalidFields(issues);
     const id = uuidv7();
@@ -1309,7 +1308,7 @@ const createRecord = implement(contracts.createRecord, {
       },
     ]);
     const [row] = await withValues(ctx, [await loadRecord(ctx, id)], null);
-    const leftOut = defaultsLeftOut(attributes, input.values, valueCheckOptions());
+    const leftOut = defaultsLeftOut(attributes, input.values);
     return {
       ...(row as z.input<typeof RecordRow>),
       ...(leftOut.length ? { defaults_left_out: leftOut } : {}),

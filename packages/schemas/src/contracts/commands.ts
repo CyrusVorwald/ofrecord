@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { commandBodies, StartCase } from "../commands.ts";
 import { Difference } from "../difference.ts";
 import { Evaluation } from "../evaluation.ts";
@@ -25,12 +24,12 @@ export const CommandResult = CaseDetail.extend({
    * For a `start-case` that submitted (wave 7): whom the case went to, the engine's sentence for
    * its toast, "Sent to Rowan Reviewer for Budget review."; null when it waits on no one else.
    */
-  sent: since(z.string().nullable().optional(), "2026-10-21"),
+  sent: z.string().nullable().optional(),
   /**
    * For a decision (wave 7, daily review R2-S4): what it did to the decider's own Inbox row of the
    * case, `done` when nothing on it still waits on them, else `read`; absent for anything else.
    */
-  inbox: since(z.enum(["done", "read"]).optional(), "2026-10-21"),
+  inbox: z.enum(["done", "read"]).optional(),
 }).meta({ id: "CommandResult" });
 
 /** A `dry_run`: the difference and the confirmation text; nothing written. */
@@ -398,7 +397,6 @@ export const migrateCase = commandContract({
 export const remind = commandContract({
   name: "remind",
   tier: 2,
-  since: "2026-10-21",
   permissions: ["project.read"],
   confirmation: "Reminding {recipients} about {requirement} sends a notice now.",
   description:

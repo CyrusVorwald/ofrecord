@@ -78,7 +78,7 @@ const AUDIENCE = "http://localhost:3000/oauth/token";
 const manifest = (patch: Partial<AppManifest> = {}): AppManifest => ({
   slug: "hook-app",
   name: "Hook app",
-  api_version: "2026-10-21",
+  api_version: "2026-10-11",
   scopes: [
     { operation: "list-cases", purpose: "Find what it filed." },
     { operation: "start-case", purpose: "File a purchase." },
@@ -166,7 +166,7 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     expect(JSON.parse(ping?.body ?? "{}")).toEqual({
       id: expect.any(String),
       type: "ping",
-      api_version: "2026-10-21",
+      api_version: "2026-10-11",
       created_at: expect.any(String),
       data: { webhook_id: made.id },
     });

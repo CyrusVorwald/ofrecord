@@ -116,15 +116,6 @@ describe("an email or phone value (records-lists 5.2)", () => {
     });
   });
 
-  it("is any text as 2026-10-11 stored it, when the check is lenient", () => {
-    const lenient = { contacts: "lenient" } as const;
-    expect(checkElement(email, " not-an-email ", lenient)).toEqual({
-      ok: true,
-      value: " not-an-email ",
-    });
-    expect(checkElement(phone, "call me", lenient)).toEqual({ ok: true, value: "call me" });
-  });
-
   it("never lets a default the check refuses block a new record", () => {
     const attribute = {
       ...email,

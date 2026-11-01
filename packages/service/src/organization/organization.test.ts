@@ -70,19 +70,16 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     }>("get-meta", "requester", {});
     expect(meta.release).toBe("development");
     expect(meta.api_versions).toEqual({
-      served: [
-        { version: "2026-10-11", breaking: false },
-        { version: "2026-10-21", breaking: true },
-      ],
-      newest: "2026-10-21",
+      served: [{ version: "2026-10-11", breaking: false }],
+      newest: "2026-10-11",
       oldest: "2026-10-11",
     });
     expect(meta.operations.map((o) => o.name)).toContain("get-meta");
-    // Each operation says the served version it arrived in; one known each way shows the wiring.
+    // Each operation says the served version it arrived in: the one, until a second is served.
     const served = meta.api_versions.served.map((v) => v.version);
     expect(meta.operations.filter((o) => !served.includes(o.since))).toEqual([]);
     const since = (name: string) => meta.operations.find((o) => o.name === name)?.since;
-    expect([since("get-meta"), since("remind-me")]).toEqual(["2026-10-11", "2026-10-21"]);
+    expect([since("get-meta"), since("remind-me")]).toEqual(["2026-10-11", "2026-10-11"]);
     expect(typeof meta.features.model_decisions).toBe("boolean");
     // The harness draws no cards in Teams, so there is no app to add (wave 7, SA-5).
     expect(meta.features).toMatchObject({ teams_app_url: null });

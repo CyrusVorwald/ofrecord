@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { PermissionDecision, RuleRef } from "../drafts.ts";
 import { named, rowId } from "../inputs.ts";
 import { channelKinds, channelModes, permissionEffects, ruleLayers } from "../lists.ts";
@@ -124,7 +123,7 @@ export const savePermissionRule = contract({
     /** The rule a new version replaces; absent for a new rule. */
     rule_id: rowId.optional(),
     /** The rule's version when its editor opened; a save over a newer one is refused. */
-    base_version: since(z.int().min(1).optional(), "2026-10-21"),
+    base_version: z.int().min(1).optional(),
     ...layerInput,
     effect: z.enum(permissionEffects),
     name: named(),

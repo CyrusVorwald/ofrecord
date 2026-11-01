@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 import {
   apiVersions,
   ENUM_SINCE_KEY,
   enumSince,
   FIRST_API_VERSION,
+  type LaterApiVersion,
   newestApiVersion,
   resolveApiVersion,
   SINCE_KEY,
@@ -66,15 +67,26 @@ describe("since", () => {
   const served = apiVersions.map((v) => v.version as string);
 
   it("marks a field and an enum value with the API version it arrived in", () => {
-    expect(z.globalRegistry.get(since(z.string(), FIRST_API_VERSION))).toMatchObject({
-      [SINCE_KEY]: FIRST_API_VERSION,
+    // While one API version is served no mark is well typed, so a later one is cast here.
+    const later = "2027-03-31" as LaterApiVersion;
+    expect(z.globalRegistry.get(since(z.string(), later))).toMatchObject({ [SINCE_KEY]: later });
+    expect(z.globalRegistry.get(enumSince(z.enum(["a", "b"]), { b: later }))).toMatchObject({
+      [ENUM_SINCE_KEY]: { b: later },
     });
-    expect(
-      z.globalRegistry.get(enumSince(z.enum(["a", "b"]), { b: FIRST_API_VERSION })),
-    ).toMatchObject({ [ENUM_SINCE_KEY]: { b: FIRST_API_VERSION } });
     // A value the enum does not hold is no value to mark.
     // @ts-expect-error: "c" is not one of the enum's values.
-    enumSince(z.enum(["a", "b"]), { c: FIRST_API_VERSION });
+    enumSince(z.enum(["a", "b"]), { c: later });
+  });
+
+  it("never marks anything with the first API version, which every unmarked field arrived in", () => {
+    // @ts-expect-error: a field of the first API version carries no mark (schemas A-18).
+    since(z.string(), FIRST_API_VERSION);
+    // @ts-expect-error: nor does an enum value of it.
+    enumSince(z.enum(["a", "b"]), { b: FIRST_API_VERSION });
+    // A second API version is a mark's to name: only the first is left out.
+    expectTypeOf<
+      Exclude<"2026-10-11" | "2027-03-31", typeof FIRST_API_VERSION>
+    >().toEqualTypeOf<"2027-03-31">();
   });
 
   it("names a served API version on every operation, field, and enum value that names one", () => {

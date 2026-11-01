@@ -269,24 +269,14 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(real.status).toBe(201);
   });
 
-  it("previews a write that takes a dry run, refuses one that does not as the service does, and answers a pinned client as it was then", async () => {
+  it("previews a write that takes a dry run, whatever API version the request names, and refuses one that does not as the service does", async () => {
     const admin = await t.headersFor("admin");
-    const preview = (method: string, path: string, body: object = {}) =>
+    const preview = (method: string, path: string, body: object = {}, extra = {}) =>
       t.app.request(`/api/v1${path}?dry_run=true`, {
         method,
-        headers: admin,
+        headers: { ...admin, ...extra },
         body: JSON.stringify(body),
       });
-    // A client pinned to the first API version is answered as it was then.
-    const pinned = await t.app.request(`/api/v1/projects?dry_run=true`, {
-      method: "POST",
-      headers: { ...admin, "OfRecord-Api-Version": "2026-10-11" },
-      body: JSON.stringify({ name: "Pinned" }),
-    });
-    expect(pinned.status).toBe(400);
-    expect(((await pinned.json()) as Failure).error.message).toBe(
-      "Only a command can be previewed.",
-    );
     const attribute = await t.harness.run<{ id: string; name: string }>(
       "create-attribute",
       "admin",
@@ -297,9 +287,13 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
         type: "text",
       },
     );
-    // A write that takes a dry run answers 200 and writes nothing.
+    // A write that takes a dry run answers 200 and writes nothing, the one API version named or not.
     expect(
       (await preview("PATCH", `/attributes/${attribute.id}`, { name: "Changed" })).status,
+    ).toBe(200);
+    const named = { "OfRecord-Api-Version": "2026-10-11" };
+    expect(
+      (await preview("PATCH", `/attributes/${attribute.id}`, { name: "Changed" }, named)).status,
     ).toBe(200);
     // One that does not is refused 400 with the service's own refusal, and writes nothing.
     const refused = await preview("POST", `/attributes/${attribute.id}/archive`);
@@ -418,20 +412,6 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     );
     expect(deep).toMatchObject({ status: 400, code: "invalid" });
     expect(deep.issues).toEqual([expect.objectContaining({ path: [] })]);
-    // A caller pinned to 2026-10-11 has its body walked by that version's change module first,
-    // which recursed: a 500 before the registry's count. The router counts before it.
-    const pinned = await t.app.request(
-      `/api/v1/projects/${projectId}/processes/${processId}/versions`,
-      {
-        method: "POST",
-        headers: await t.headersFor("admin", { "ofrecord-api-version": "2026-10-11" }),
-        body: `{"base_version_id":null,"definition":{"requirements":[{"id":"deep","appliesWhen":${nest('{"table":"t","is":"-"}', 20_000)}}]}}`,
-      },
-    );
-    expect(pinned.status).toBe(400);
-    expect(((await pinned.json()) as Issued).issues).toEqual([
-      expect.objectContaining({ path: [] }),
-    ]);
     // 200,000 levels of arrays with a NUL at the bottom, 400 KB: the NUL walk built each path by
     // `unshift`, which held the server for 9 seconds here and 7 minutes at the 4 MB limit.
     const started = performance.now();

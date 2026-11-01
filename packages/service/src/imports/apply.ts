@@ -1,7 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { canonical, count, type Fact, groupDigits, jobFailure, joinNames } from "@ofrecord/engine";
 import type { ActorKind } from "@ofrecord/schemas";
-import type { ApiVersion } from "@ofrecord/schemas/api-versions";
 import * as contracts from "@ofrecord/schemas/contracts/imports";
 import { type ImportSize, importTooLarge } from "@ofrecord/schemas/limits";
 import { defaultsLeftOut } from "@ofrecord/schemas/value-checks";
@@ -28,7 +27,6 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
-import { valueCheckOptions, withChecksAt, withLenientContacts } from "../value-era.ts";
 import {
   countsOf,
   draftOf,
@@ -164,7 +162,7 @@ async function insertRecords(
 function defaultsLeftOutOf(attributes: readonly AttributeDef[], created: readonly PlannedRow[]) {
   const said = new Map<string, { attribute: string; why: string; records: number }>();
   for (const row of created)
-    for (const left of defaultsLeftOut(attributes, row.values, valueCheckOptions())) {
+    for (const left of defaultsLeftOut(attributes, row.values)) {
       const was = said.get(left.attribute);
       said.set(left.attribute, { ...left, records: (was?.records ?? 0) + 1 });
     }
@@ -360,13 +358,11 @@ async function applyPlan(
 
 /**
  * Who pressed Import or Undo for a job that runs it in the background, when, so each press is a
- * job of its own (eow-c review), and the API version it was pressed at, which the job plans and
- * checks values at (R3-N7).
+ * job of its own (eow-c review).
  */
 const pressedBy = (ctx: OperationContext) => ({
   actor_id: ctx.actor.id,
   at: ctx.now.toISOString(),
-  ...(ctx.apiVersion ? { api_version: ctx.apiVersion } : {}),
 });
 
 export const applyImport = implement(contracts.applyImport, {
@@ -452,8 +448,6 @@ export const applyInBackground = defineJobKind({
     actor_id: z.string(),
     plan_version: z.int(),
     expected: z.object({ create: z.int(), update: z.int(), skip: z.int() }),
-    /** The version Import was pressed at, which the job plans and checks values at (R3-N7). */
-    api_version: z.string().optional(),
     /** When Import was pressed: each press its own job, so one pressed again after a refusal runs. */
     at: z.string(),
   }),
@@ -472,22 +466,20 @@ export const applyInBackground = defineJobKind({
     if (!importer) return;
     let said: { applied: boolean; sentence: string } | null = null;
     try {
-      said = await withChecksAt(job.payload.api_version as ApiVersion | undefined, () =>
-        worker.actingAs(
-          { id: importer.id, kind: importer.kind, displayName: importer.display_name },
-          async (ctx) => {
-            const { job: draft, attributes, done } = await draftForBackground(ctx, import_id);
-            // Applied by an earlier attempt that ended before telling its importer: told now.
-            if (done) return { applied: true, sentence: `is done: ${doneWords(done)}` };
-            if (!draft) return null;
-            const { plan, counts } = await checkedPlan(ctx, draft, attributes, job.payload);
-            // Its ceiling read again (eow-c C18): what the plan writes now, as Import was refused.
-            const tooLarge = importTooLarge(await sizeOf(ctx, attributes, plan));
-            if (tooLarge) throw refused({ code: "import-too-large", message: tooLarge });
-            await applyPlan(ctx, draft, attributes, plan);
-            return { applied: true, sentence: `is done: ${doneWords(counts)}` };
-          },
-        ),
+      said = await worker.actingAs(
+        { id: importer.id, kind: importer.kind, displayName: importer.display_name },
+        async (ctx) => {
+          const { job: draft, attributes, done } = await draftForBackground(ctx, import_id);
+          // Applied by an earlier attempt that ended before telling its importer: told now.
+          if (done) return { applied: true, sentence: `is done: ${doneWords(done)}` };
+          if (!draft) return null;
+          const { plan, counts } = await checkedPlan(ctx, draft, attributes, job.payload);
+          // Its ceiling read again (eow-c C18): what the plan writes now, as Import was refused.
+          const tooLarge = importTooLarge(await sizeOf(ctx, attributes, plan));
+          if (tooLarge) throw refused({ code: "import-too-large", message: tooLarge });
+          await applyPlan(ctx, draft, attributes, plan);
+          return { applied: true, sentence: `is done: ${doneWords(counts)}` };
+        },
       );
     } catch (error) {
       if (!isServiceError(error)) throw error;
@@ -663,13 +655,10 @@ async function undoRecord(
       continue;
     }
     try {
-      // A value stored before email and phone were checked goes back as it was (review S1).
-      const done = await withLenientContacts(() =>
-        inSavepoint(ctx, (inner) =>
-          setValues(inner.tx, scope, { record_id: at.recordId }, attributes, {
-            [a.slug]: at.before[a.slug] ?? null,
-          }),
-        ),
+      const done = await inSavepoint(ctx, (inner) =>
+        setValues(inner.tx, scope, { record_id: at.recordId }, attributes, {
+          [a.slug]: at.before[a.slug] ?? null,
+        }),
       );
       Object.assign(previous, done.previous);
     } catch (error) {
@@ -734,7 +723,7 @@ async function cannotGoBack(
   const bySlug = new Map(attributes.map((x) => [x.slug, x]));
   const why: (string | undefined)[] = backs.map(({ a, value }) => {
     try {
-      withLenientContacts(() => checkNamed(bySlug, a.slug, value ?? null));
+      checkNamed(bySlug, a.slug, value ?? null);
       return undefined;
     } catch (error) {
       if (!isServiceError(error)) throw error;
@@ -849,10 +838,7 @@ async function undoRecords(
   const scope = importScope(ctx, job, at.now);
   let written: Awaited<ReturnType<typeof setManyValues>>;
   try {
-    // A value stored before email and phone were checked goes back as it was (review S1).
-    written = await withLenientContacts(() =>
-      inSavepoint(ctx, (inner) => setManyValues(inner.tx, scope, attributes, writes)),
-    );
+    written = await inSavepoint(ctx, (inner) => setManyValues(inner.tx, scope, attributes, writes));
   } catch (error) {
     if (!isServiceError(error)) throw error;
     for (const w of writes)
@@ -1032,7 +1018,6 @@ export const undoInBackground = defineJobKind({
   payload: z.object({
     import_id: z.string(),
     actor_id: z.string(),
-    api_version: z.string().optional(),
     /** When Undo was pressed: each press its own job, so one pressed again after a refusal runs. */
     at: z.string(),
   }),
@@ -1051,29 +1036,27 @@ export const undoInBackground = defineJobKind({
     if (!undoer) return;
     let said: { applied: boolean; sentence: string } | null = null;
     try {
-      said = await withChecksAt(job.payload.api_version as ApiVersion | undefined, () =>
-        worker.actingAs(
-          { id: undoer.id, kind: undoer.kind, displayName: undoer.display_name },
-          async (ctx) => {
-            const row = await loadJob(ctx, import_id, sql`FOR UPDATE`);
-            // Undone by an earlier attempt that ended before telling them: told now.
-            if (row.status === "undone") return { applied: true, sentence: "is undone" };
-            if (!row.undoing_at) return null;
-            const attributes = await writable(ctx, row.object_id, row.project_id);
-            requireUndoer(ctx, row);
-            // Its day is read again: one that passed while the job waited closes it (review nit).
-            requireUndoable({ ...row, undoing_at: null }, ctx.clock.now());
-            const { archived, kept } = await undoApplied(ctx, row, attributes);
-            const putBack = Object.values((row.outcome as Outcome).before).reduce(
-              (n, b) => n + Object.keys(b).length,
-              0,
-            );
-            return {
-              applied: true,
-              sentence: `is undone: ${undoneWords(archived, putBack - kept.values, kept)}`,
-            };
-          },
-        ),
+      said = await worker.actingAs(
+        { id: undoer.id, kind: undoer.kind, displayName: undoer.display_name },
+        async (ctx) => {
+          const row = await loadJob(ctx, import_id, sql`FOR UPDATE`);
+          // Undone by an earlier attempt that ended before telling them: told now.
+          if (row.status === "undone") return { applied: true, sentence: "is undone" };
+          if (!row.undoing_at) return null;
+          const attributes = await writable(ctx, row.object_id, row.project_id);
+          requireUndoer(ctx, row);
+          // Its day is read again: one that passed while the job waited closes it (review nit).
+          requireUndoable({ ...row, undoing_at: null }, ctx.clock.now());
+          const { archived, kept } = await undoApplied(ctx, row, attributes);
+          const putBack = Object.values((row.outcome as Outcome).before).reduce(
+            (n, b) => n + Object.keys(b).length,
+            0,
+          );
+          return {
+            applied: true,
+            sentence: `is undone: ${undoneWords(archived, putBack - kept.values, kept)}`,
+          };
+        },
       );
     } catch (error) {
       if (!isServiceError(error)) throw error;

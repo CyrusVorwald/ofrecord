@@ -105,7 +105,6 @@ export const listHoldChoices = contract({
   group: "records",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/legal-holds/choices",
   input: z.strictObject({}),

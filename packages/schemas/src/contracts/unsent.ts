@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { instant, oneFieldSet, rowId } from "../inputs.ts";
 import { UNSENT_TEXT_MAX, VERSION_DRAFT_MAX } from "../limits.ts";
 import { contract } from "../registry.ts";
@@ -32,11 +31,11 @@ const place = z
 const subject = {
   case_id: rowId.optional(),
   record_id: rowId.optional(),
-  process_id: since(rowId.optional(), "2026-10-21"),
-  form_id: since(rowId.optional(), "2026-10-21"),
-  policy_id: since(rowId.optional(), "2026-10-21"),
+  process_id: rowId.optional(),
+  form_id: rowId.optional(),
+  policy_id: rowId.optional(),
   /** An Object whose New record is being filled (wave 7, OR-9), at the place `new`. */
-  object_id: since(rowId.optional(), "2026-10-21"),
+  object_id: rowId.optional(),
 };
 type Named = {
   case_id?: string | undefined;
@@ -97,10 +96,10 @@ const UnsentText = z
   .object({
     case_id: z.string().nullable(),
     record_id: z.string().nullable(),
-    process_id: since(z.string().nullable(), "2026-10-21"),
-    form_id: since(z.string().nullable(), "2026-10-21"),
-    policy_id: since(z.string().nullable(), "2026-10-21"),
-    object_id: since(z.string().nullable(), "2026-10-21"),
+    process_id: z.string().nullable(),
+    form_id: z.string().nullable(),
+    policy_id: z.string().nullable(),
+    object_id: z.string().nullable(),
     place: z.string(),
     /** What was typed; empty once it was sent or cleared. */
     body: z.string(),
@@ -201,7 +200,6 @@ export const listVersionDrafts = contract({
   output: z.object({
     items: z.array(z.object({ actor_id: z.string(), updated_at: z.string() })),
   }),
-  since: "2026-10-21",
   permissions: ["project.definitions.manage"],
   description:
     "Who else keeps an unsaved draft of the next version of a process, a form, or a policy the caller may save versions of, and when each last changed it, newest first. Never what a draft holds, which stays its writer's.",

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { isoDate, named, nullableProject, rowId, slug, versionReason } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -25,7 +24,7 @@ export const PolicyVersionRow = z
     effective_until: z.iso.date().nullable(),
     source_url: z.string().nullable(),
     /** The earlier version it was restored from, whose text it copied (wave 7, AU-3); null otherwise. */
-    restored_from_version_id: since(z.string().nullable(), "2026-10-21"),
+    restored_from_version_id: z.string().nullable(),
     ...published,
   })
   .meta({ id: "PolicyVersionRow" });
@@ -104,11 +103,11 @@ export const savePolicyVersion = contract({
        * another was saved since is refused, so two editors never save over each other unseen (wave
        * 7, AUT-X3). Absent, nothing is refused.
        */
-      base_version_id: since(rowId.nullable().optional(), "2026-10-21"),
+      base_version_id: rowId.nullable().optional(),
       /** The earlier version of this policy the text was restored from (wave 7, AU-3). */
-      restored_from_version_id: since(rowId.optional(), "2026-10-21"),
+      restored_from_version_id: rowId.optional(),
       /** Why this version is published, kept with it (wave 7, AU-13); blank or absent is none. */
-      reason: since(versionReason, "2026-10-21"),
+      reason: versionReason,
     })
     .refine((v) => !v.effective_until || v.effective_until > v.effective_from, {
       path: ["effective_until"],
@@ -132,7 +131,6 @@ export const renamePolicy = contract({
   kind: "write",
   dryRun: true,
   tier: 2,
-  since: "2026-10-21",
   method: "PATCH",
   path: "/policies/{policy_id}",
   input: z.strictObject({ policy_id: rowId, name: named() }),
@@ -151,7 +149,6 @@ export const archivePolicy = contract({
   kind: "write",
   tier: 2,
   sensitive: ["removes"],
-  since: "2026-10-21",
   method: "POST",
   path: "/policies/{policy_id}/archive",
   input: z.strictObject({ policy_id: rowId }),
@@ -170,7 +167,6 @@ export const restorePolicy = contract({
   group: "policies",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: "/policies/{policy_id}/restore",
   input: z.strictObject({ policy_id: rowId }),

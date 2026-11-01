@@ -8,7 +8,6 @@ import { displayNameOf } from "../records/display-name.ts";
 import { type AttributeDef, recordIssues, withDefaults } from "../records/values.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
-import { valueCheckOptions } from "../value-era.ts";
 import {
   type Cell,
   type CellLookups,
@@ -327,7 +326,7 @@ function checkProblems(
 ): Problems {
   const issues = recordId
     ? recordIssues(attributes, values, { partial: true })
-    : recordIssues(attributes, withDefaults(attributes, values, valueCheckOptions()));
+    : recordIssues(attributes, withDefaults(attributes, values));
   const named = new Set(told.map((p) => p.column));
   return issues
     .map((issue) => ({ column: columnOf(mapping, issue), message: issue.message }))

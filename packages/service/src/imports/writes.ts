@@ -2,7 +2,6 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { type RecordWrite, writeWeight } from "../records/many-values.ts";
 import { type AttributeDef, readRecordValues, withDefaults } from "../records/values.ts";
 import type { Tx } from "../session/index.ts";
-import { valueCheckOptions } from "../value-era.ts";
 import type { PlannedRow } from "./plan.ts";
 
 /**
@@ -52,7 +51,7 @@ export async function plannedWrites(
   const writes: RecordWrite[] = [
     ...created.map((row) => ({
       record_id: idOf(row),
-      values: withDefaults(attributes, row.values, valueCheckOptions()),
+      values: withDefaults(attributes, row.values),
       current: null,
     })),
     ...ids.map((id, i) => ({

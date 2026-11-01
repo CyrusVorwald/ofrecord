@@ -21,7 +21,6 @@ import { limitDryRuns } from "../limiter.ts";
 import { caseIn, readProject, refuseIfArchived, seesProject } from "../projects.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
-import { withChecksAt } from "../value-era.ts";
 import { runAs } from "./context.ts";
 import type {
   Boundary,
@@ -48,17 +47,7 @@ export interface Executor extends RegistryDeps {
  * operation's work that must not wait in a transaction, the transaction, and every failure mapped
  * to a ServiceError.
  */
-export function execute(
-  executor: Executor,
-  name: string,
-  asked: CallerContext,
-  rawInput: unknown,
-): Promise<Executed> {
-  // A caller pinned before a value check arrived keeps the checks of its version (ADR 0015).
-  return withChecksAt(asked.apiVersion, () => executeOne(executor, name, asked, rawInput));
-}
-
-async function executeOne(
+export async function execute(
   executor: Executor,
   name: string,
   asked: CallerContext,
@@ -217,7 +206,7 @@ async function scopeChecked(
 }
 
 /**
- * A write's dry run (since 2026-10-21): the write rehearsed as its caller and rolled back, as
+ * A write's dry run: the write rehearsed as its caller and rolled back, as
  * Kubernetes' server-side dry run answers, so every check it makes, its permission, a taken name,
  * the state it needs, is answered without anything stored; 200 with what it would have answered.
  */

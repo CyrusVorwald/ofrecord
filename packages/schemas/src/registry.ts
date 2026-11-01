@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { type ApiVersion, FIRST_API_VERSION } from "./api-versions.ts";
+import { type ApiVersion, FIRST_API_VERSION, type LaterApiVersion } from "./api-versions.ts";
 import type { PermissionName, SensitiveReason } from "./lists.ts";
 import type { RefusalCode } from "./refusal.ts";
 
@@ -83,7 +83,7 @@ export interface OperationDefinition<
    * The API version the operation arrived in (ADR 0015); the first API version when absent. An
    * operation added after a snapshot carries a later one, or `pnpm api:compat` refuses it.
    */
-  since?: ApiVersion;
+  since?: LaterApiVersion;
   /** Set once the operation is deprecated: from when, its sunset, and what replaces it. */
   deprecation?: { since: ApiVersion; sunset: string | null; replacement: string | null };
   /**
@@ -94,7 +94,7 @@ export interface OperationDefinition<
    */
   ownPagesOnly?: true;
   /**
-   * A write that takes `dry_run` (since 2026-10-21; owner, 24 October): run as its caller and
+   * A write that takes `dry_run` (owner, 24 October): run as its caller and
    * rolled back, answering what it would answer, so a form the browser refused hears in one round
    * what only the server knows. Only a write whose whole effect is rows in its own transaction
    * takes it: no `prepare`, no outside call, no storage or signed link, not a recorded read (tier

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { RequirementEvaluation } from "../evaluation.ts";
 import {
   emailAddress,
@@ -77,7 +76,7 @@ export const listAssignments = contract({
     /** The requirement by its name as the row says it (`requirement_name`). */
     requirement_name: z.string().min(1).max(200).optional(),
     /** Whose: one naming a person, the caller or a delegator (`named`), or one waiting on a role's pool no one took (`shared`). */
-    whose: since(z.enum(assignmentWhose).optional(), "2026-10-21"),
+    whose: z.enum(assignmentWhose).optional(),
     project_id: rowId.optional(),
     process_id: rowId.optional(),
     sort: z.enum(assignmentSorts).default("created"),
@@ -130,7 +129,6 @@ export const listReturned = contract({
   group: "assignments",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/returned",
   input: z.strictObject({}),
@@ -175,7 +173,6 @@ export const listWorkSignals = contract({
   group: "assignments",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/work-signals",
   input: z.strictObject({ assignment_ids: z.array(rowId).max(200) }),
@@ -241,9 +238,9 @@ export const DelegationRow = z
      * The delegations made together across projects (wave 7, SA-6), which revoke together; null
      * for one made alone.
      */
-    group_id: since(z.string().nullable(), "2026-10-21"),
+    group_id: z.string().nullable(),
     /** The time zone its days are named in, whose local midnights it starts and ends at; null for UTC. */
-    time_zone: since(z.string().nullable(), "2026-10-21"),
+    time_zone: z.string().nullable(),
   })
   .meta({ id: "DelegationRow" });
 export type DelegationRow = z.infer<typeof DelegationRow>;
@@ -278,18 +275,15 @@ const delegationFields = {
   /** When it stops holding: the next midnight UTC after the last day it holds, within five years. */
   ends_at: instantOf("Choose when it ends.").transform((d) => new Date(d)),
   /** Why, kept in the audit entry: "Annual leave" (wave 7, SA-6). */
-  reason: since(recordedReason, "2026-10-21"),
+  reason: recordedReason,
   /**
    * The IANA time zone the person named its days in, whose local midnights `starts_at` and
    * `ends_at` are; its sentences say its days there. Absent, the delegator's own zone, else UTC.
    */
-  time_zone: since(
-    z
-      .string({ error: "Choose a time zone such as America/New_York." })
-      .refine(isTimeZone, "Choose a time zone such as America/New_York.")
-      .optional(),
-    "2026-10-21",
-  ),
+  time_zone: z
+    .string({ error: "Choose a time zone such as America/New_York." })
+    .refine(isTimeZone, "Choose a time zone such as America/New_York.")
+    .optional(),
 };
 
 export const delegate = contract({
@@ -323,7 +317,6 @@ export const delegateAcrossProjects = contract({
   group: "assignments",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   sensitive: ["access"],
   method: "POST",
   path: "/delegations",
@@ -356,7 +349,7 @@ export const revokeDelegation = contract({
     project_id: rowId,
     delegation_id: rowId,
     /** Why, kept in the audit entry (wave 7, SA-6). */
-    reason: since(recordedReason, "2026-10-21"),
+    reason: recordedReason,
   }),
   output: DelegationRow,
   permissions: ["project.read"],
@@ -433,7 +426,6 @@ export const setAccessCode = contract({
   sensitive: ["access"],
   ownPagesOnly: true,
   secret: ["code"],
-  since: "2026-10-21",
   method: "POST",
   path: "/projects/{project_id}/cases/{case_id}/access-codes/{actor_id}",
   input: z.strictObject({

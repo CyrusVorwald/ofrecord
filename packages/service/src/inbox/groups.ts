@@ -14,8 +14,7 @@ import { urgent } from "./rank.ts";
  * A notice's group (ADR 0012, amended wave 7, IW-2): every automatic reminder of the person's in
  * one, `reminders:<actor id>`, since each repeats what My work already lists; else its case's, or
  * its own when it names none. A reminder a person sent by hand names them, as a mention does, and
- * stays with its case. A caller pinned to 2026-10-11 never sees the reminders' key (the API's
- * change module of 2026-10-21, `api-changes.ts`).
+ * stays with its case.
  */
 const groupKeyOf = sql`CASE WHEN n.kind = 'reminder' AND NOT (n.detail ? 'by_actor_id') THEN 'reminders:' || n.actor_id
   WHEN n.case_id IS NOT NULL THEN 'case:' || n.case_id ELSE 'notice:' || n.id END`;

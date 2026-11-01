@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { identificationMethodEnum } from "../actors.ts";
-import { enumSince, since } from "../api-versions.ts";
 import { filterFor, QueryCoverage, QueryFilter } from "../case-query.ts";
 import { Channel } from "../history.ts";
 import { instant, optionalInstant, rowId } from "../inputs.ts";
@@ -51,13 +50,10 @@ const insightSpec = {
   /** Only rows dated after this instant: a duration by the event that ends it, a count by its own date. */
   since: optionalInstant,
   /** The stages time in stage reads, as a query string carries one or several (CMP-9). */
-  stages: since(
-    z
-      .union([stageId, z.array(stageId).min(1).max(50)])
-      .transform((s) => [...new Set(Array.isArray(s) ? s : [s])])
-      .optional(),
-    "2026-10-21",
-  ),
+  stages: z
+    .union([stageId, z.array(stageId).min(1).max(50)])
+    .transform((s) => [...new Set(Array.isArray(s) ? s : [s])])
+    .optional(),
 };
 
 /**
@@ -121,7 +117,7 @@ const InsightPoint = z.object({
 
 export const Insight = z
   .object({
-    measure: enumSince(z.enum(insightMeasures), { time_in_stage: "2026-10-21" }),
+    measure: z.enum(insightMeasures),
     subject: z.enum(["cases", "requirements", "decisions"]),
     chart: z.enum(chartKinds),
     /** The slice and segment read, by field key and name; null for none. */
@@ -209,7 +205,7 @@ export const DecisionListItem = z
     on_behalf_of: z.object({ id: z.string(), name: z.string() }).nullable(),
     decided_at: z.string(),
     channel: Channel,
-    how_identified: identificationMethodEnum(),
+    how_identified: identificationMethodEnum,
     /** Documents it names as Evidence, and how many of them its decider opened before deciding. */
     evidence_named: z.int(),
     evidence_opened: z.int(),
@@ -244,13 +240,13 @@ export const RequirementListItem = z
     closed_at: z.string().nullable(),
     timeliness: z.enum(timelinessValues),
     /** Whom an open one waits on, from the engine, short: "Finance role"; null once it is not open. */
-    waiting_on_short: since(z.string().nullable(), "2026-10-21"),
+    waiting_on_short: z.string().nullable(),
     /** The same in full, as a screen reader hears it: "waiting on you or Sam Lee"; null once not open. */
-    waiting_on: since(z.string().nullable(), "2026-10-21"),
+    waiting_on: z.string().nullable(),
     /** Whether no one can act on it, the engine's verdict as the case list reads it (CL-1). */
-    no_one_able: since(z.boolean(), "2026-10-21"),
+    no_one_able: z.boolean(),
     /** Why no one can act, in the engine's words; null where someone can. */
-    no_one_able_reason: since(z.string().nullable(), "2026-10-21"),
+    no_one_able_reason: z.string().nullable(),
   })
   .meta({ id: "RequirementListItem" });
 
@@ -312,7 +308,7 @@ export const StoredQuerySpec = z.strictObject({
   /** The list's filter as one tree, an empty `and` for none. */
   filter: QueryFilter,
   q: z.string().nullable(),
-  measure: enumSince(z.enum(insightMeasures), { time_in_stage: "2026-10-21" }),
+  measure: z.enum(insightMeasures),
   slice: z.string().nullable(),
   segment: z.string().nullable(),
   bucket: z.enum(insightBuckets).nullable(),
@@ -320,7 +316,7 @@ export const StoredQuerySpec = z.strictObject({
   since: z.string().nullable(),
   drill: QueryFilter.nullable(),
   /** Time in stage's stages; absent for every other measure, so their hashes stay as they were. */
-  stages: since(z.array(z.string()).optional(), "2026-10-21"),
+  stages: z.array(z.string()).optional(),
 });
 export type StoredQuerySpec = z.infer<typeof StoredQuerySpec>;
 

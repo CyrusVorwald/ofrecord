@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { rowId } from "../inputs.ts";
 import { IMPORT_MAX_BYTES } from "../limits.ts";
 import { addressParts, attributeTypeNames } from "../lists.ts";
@@ -85,7 +84,7 @@ const ImportColumn = z
      * Whether the column fills what OfRecord matched it to by its header: an attribute's name or
      * key, or a common name for it such as "E-mail" or "Phone number" (records-lists RL-5a).
      */
-    auto_mapped: since(z.boolean(), "2026-10-21"),
+    auto_mapped: z.boolean(),
   })
   .meta({ id: "ImportColumn" });
 
@@ -103,7 +102,7 @@ const ImportAttribute = z
      * For an address, the parts a column may fill, `<key>.<part>` with each one's name; empty for
      * any other type (records-lists 6.6).
      */
-    parts: since(z.array(z.object({ key: z.string(), name: z.string() })), "2026-10-21"),
+    parts: z.array(z.object({ key: z.string(), name: z.string() })),
   })
   .meta({ id: "ImportAttribute" });
 
@@ -143,14 +142,14 @@ const ImportRow = z
      * The cells of optional attributes it could not read, each at its column with why: the row
      * is imported with them left empty, not skipped for them (clarity critique, lists).
      */
-    left_empty: since(z.array(z.object({ column: z.int(), message: z.string() })), "2026-10-21"),
+    left_empty: z.array(z.object({ column: z.int(), message: z.string() })),
     /** For a skipped row, whether a problem, the importer's choice, or a merge skips it; else null. */
-    skip_reason: since(z.enum(skipReasons).nullable(), "2026-10-21"),
+    skip_reason: z.enum(skipReasons).nullable(),
     /**
      * For a row that updates a record, the rule that found it: its Record ID, a unique value, or
      * its name; null otherwise. Rows with no Record ID go on to the other rules (review R2-N7).
      */
-    matched_by: since(z.enum(matchBy).nullable(), "2026-10-21"),
+    matched_by: z.enum(matchBy).nullable(),
   })
   .meta({ id: "ImportRow" });
 
@@ -171,22 +170,21 @@ export const ImportJob = z
      * when no rule applies and every row makes a new record. A row a rule does not reach (a blank
      * Record ID) goes on to the next, so each row says its own in `matched_by` (review R2-N7).
      */
-    match_by: since(z.enum(matchBy).nullable(), "2026-10-21"),
+    match_by: z.enum(matchBy).nullable(),
     /** What a row whose name matches a record already there does (records-lists RL-5c). */
-    on_match: since(z.enum(importOnMatch), "2026-10-21"),
+    on_match: z.enum(importOnMatch),
     /**
      * Counts every change to the mapping and the review, so `apply-import` applies the plan the
      * person saw and no other (review B2).
      */
-    plan_version: since(z.int(), "2026-10-21"),
+    plan_version: z.int(),
     /**
      * While no unique attribute is mapped, the rows whose name matches a record the caller reads:
      * the naming attribute, how many rows, and the first five names; null when none matches.
      */
-    possible_duplicates: since(
-      z.object({ attribute: z.string(), count: z.int(), names: z.array(z.string()) }).nullable(),
-      "2026-10-21",
-    ),
+    possible_duplicates: z
+      .object({ attribute: z.string(), count: z.int(), names: z.array(z.string()) })
+      .nullable(),
     /**
      * How many rows will be, or were, created, updated, and skipped, and how many of those
      * imported leave a value empty (`left_empty` of a row), however many rows `rows` lists.
@@ -195,7 +193,7 @@ export const ImportJob = z
       create: z.int(),
       update: z.int(),
       skip: z.int(),
-      left_empty: since(z.int(), "2026-10-21"),
+      left_empty: z.int(),
     }),
     /**
      * The first rows, then skipped rows with their problems and then imported rows that leave a
@@ -222,19 +220,19 @@ export const ImportJob = z
      * When its importer pressed Import for an import of more than `IMPORT_APPLY_AT_ONCE_CELLS`
      * cells to write, which is being applied in the background; null otherwise (R2-S4).
      */
-    applying_at: since(z.string().nullable(), "2026-10-21"),
+    applying_at: z.string().nullable(),
     /** Why the background apply did not happen, in plain words; null otherwise. */
-    apply_error: since(z.string().nullable(), "2026-10-21"),
+    apply_error: z.string().nullable(),
     /**
      * When an Undo of more than `IMPORT_APPLY_AT_ONCE_CELLS` cells was pressed, which is being made
      * in the background; null otherwise (eow-c C10).
      */
-    undoing_at: since(z.string().nullable(), "2026-10-21"),
+    undoing_at: z.string().nullable(),
     /** Why the background Undo did not happen, in plain words; null otherwise. */
-    undo_error: since(z.string().nullable(), "2026-10-21"),
+    undo_error: z.string().nullable(),
     /** When a draft was discarded and by whom (owner, 28 October); null while it is not. */
-    discarded_at: since(z.string().nullable(), "2026-10-21"),
-    discarded_by_actor_id: since(z.string().nullable(), "2026-10-21"),
+    discarded_at: z.string().nullable(),
+    discarded_by_actor_id: z.string().nullable(),
     /**
      * What an Undo kept: records someone changed since or that something names now, values
      * someone changed since, and each value it could not put back, with why.
@@ -258,10 +256,9 @@ export const ImportJob = z
      * a part a split keeps under it, as `apply-import` refuses it; null when it is not, and once applied
      * (records-lists R4-N2).
      */
-    too_large: since(z.string().nullable(), "2026-10-21"),
-    defaults_left_out: since(
-      z.array(z.object({ attribute: z.string(), why: z.string(), records: z.int() })),
-      "2026-10-21",
+    too_large: z.string().nullable(),
+    defaults_left_out: z.array(
+      z.object({ attribute: z.string(), why: z.string(), records: z.int() }),
     ),
   })
   .meta({ id: "ImportJob" });
@@ -271,7 +268,6 @@ export const createImport = contract({
   group: "data",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: "/imports",
   input: z.strictObject({
@@ -299,7 +295,6 @@ export const mapImport = contract({
   group: "data",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "PATCH",
   path: "/imports/{import_id}",
   input: z.strictObject({
@@ -310,7 +305,7 @@ export const mapImport = contract({
      */
     mapping: z.array(mappingKey.nullable()).max(IMPORT_MAX_COLUMNS),
     /** What a row whose name matches a record already there does; absent leaves it as it is. */
-    on_match: since(z.enum(importOnMatch).optional(), "2026-10-21"),
+    on_match: z.enum(importOnMatch).optional(),
   }),
   output: ImportJob,
   permissions: ["project.write"],
@@ -318,7 +313,7 @@ export const mapImport = contract({
   errors: ["project-archived", "import-done"],
   idempotent: true,
   description:
-    "Sets which attribute, or part of an address, each column of an import fills, and what a row whose name matches a record already there does (on_match: skip, update, or create), and answers the plan again. Every problem with the mapping is named in one reply, each at its column (mapping.N): two columns on one attribute or part, an attribute that is archived or not of the object, a whole address, or one no column may fill. Only its importer maps it (403 for anyone else; since 2026-10-21).",
+    "Sets which attribute, or part of an address, each column of an import fills, and what a row whose name matches a record already there does (on_match: skip, update, or create), and answers the plan again. Every problem with the mapping is named in one reply, each at its column (mapping.N): two columns on one attribute or part, an attribute that is archived or not of the object, a whole address, or one no column may fill. Only its importer maps it (403 for anyone else).",
 });
 
 export const getImport = contract({
@@ -326,7 +321,6 @@ export const getImport = contract({
   group: "data",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/imports/{import_id}",
   input: z.strictObject({ import_id: rowId }),
@@ -341,7 +335,6 @@ export const applyImport = contract({
   group: "data",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: "/imports/{import_id}/apply",
   input: z.strictObject({
@@ -356,14 +349,14 @@ export const applyImport = contract({
       create: z.int(),
       update: z.int(),
       skip: z.int(),
-      left_empty: since(z.int().optional(), "2026-10-21"),
+      left_empty: z.int().optional(),
     }),
     /**
      * The plan version the person saw, which every caller sends, so the plan applied is the one
      * shown on every surface: a mapping or a review changed since answers 409 with the plan as it
      * is now (reviews B2, R2-N5).
      */
-    plan_version: since(z.int(), "2026-10-21"),
+    plan_version: z.int(),
   }),
   output: ImportJob,
   permissions: ["project.write"],
@@ -378,7 +371,6 @@ export const undoImport = contract({
   group: "data",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: "/imports/{import_id}/undo",
   input: z.strictObject({
@@ -387,7 +379,7 @@ export const undoImport = contract({
      * The person confirmed it: an Undo that changes more than 15 records is refused without it
      * (`undo-unconfirmed`), saying what it would do (interaction standard FB-4; review S6).
      */
-    confirm: since(z.boolean().optional(), "2026-10-21"),
+    confirm: z.boolean().optional(),
   }),
   output: ImportJob,
   permissions: ["project.write"],
@@ -403,7 +395,6 @@ export const reviewImport = contract({
   group: "data",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: "/imports/{import_id}/values",
   input: z.strictObject({
@@ -422,7 +413,7 @@ export const reviewImport = contract({
   errors: ["project-archived", "import-done"],
   idempotent: true,
   description:
-    "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared. Every row holding the value takes it, and the job answers with its plan again. Only its importer reviews it (403 for anyone else; since 2026-10-21).",
+    "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared. Every row holding the value takes it, and the job answers with its plan again. Only its importer reviews it (403 for anyone else).",
 });
 
 /** An import as the object's list of them shows it (records-lists RL-6). */
@@ -453,7 +444,6 @@ export const listImports = contract({
   group: "data",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/objects/{object_id}/imports",
   input: z.strictObject({ object_id: rowId, ...pageInput }),
@@ -468,7 +458,6 @@ export const discardImport = contract({
   group: "data",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: "/imports/{import_id}/discard",
   input: z.strictObject({ import_id: rowId }),
@@ -486,7 +475,6 @@ export const restoreImport = contract({
   group: "data",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: "/imports/{import_id}/restore",
   input: z.strictObject({ import_id: rowId }),

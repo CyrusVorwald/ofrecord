@@ -5,14 +5,6 @@ import {
   resolveApiVersion,
 } from "@ofrecord/schemas";
 import type { Context, MiddlewareHandler } from "hono";
-
-declare module "hono" {
-  interface ContextVariableMap {
-    /** The API version the request is served at, whose change modules shape its answer. */
-    apiVersion: string;
-  }
-}
-
 import { errorResponse } from "./caller.ts";
 
 /**
@@ -40,7 +32,6 @@ export const apiVersion =
     c.header(RELEASE_HEADER, release);
     c.header(API_VERSION_HEADER, resolved.ok ? resolved.version : newestApiVersion);
     if (!resolved.ok) return errorResponse(c, resolved);
-    c.set("apiVersion", resolved.version);
     // Hono keeps headers set before `next()` on every answer made through `c`, the one
     // `app.onError` answers included; a handler that returned a raw `Response` would lose them,
     // and none does.

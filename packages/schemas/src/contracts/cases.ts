@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { authorityEnum, identificationMethodEnum } from "../actors.ts";
-import { since } from "../api-versions.ts";
 import {
   attributeKey,
   CountCoverage,
@@ -50,7 +49,7 @@ export const CaseRow = z
      * Who started it: the Member an App filed it for, else who created it, the one starter every
      * read names and `started_by` filters by.
      */
-    started_by_actor_id: since(z.string(), "2026-10-21"),
+    started_by_actor_id: z.string(),
     /** The request in the system that sent it, and the App that sent it, or null (ADR 0014, section 3). */
     external_ref: z
       .object({
@@ -122,7 +121,7 @@ export const DecisionRow = z
     effect: z.enum(outcomeEffects),
     actor_id: z.string(),
     actor_display_name_snapshot: z.string(),
-    authority: authorityEnum(),
+    authority: authorityEnum,
     on_behalf_of_actor_id: z.string().nullable(),
     channel: z.string(),
     /** The decision as the engine says it to the reader: "You chose Approve on 27 September 2026." */
@@ -137,7 +136,7 @@ export const DecisionRow = z
     reconfirms_decision_id: z.string().nullable(),
     occurred_at: z.string(),
     /** How the person who recorded it was identified (docs/security.md, Identification at decision). */
-    identification_method: identificationMethodEnum(),
+    identification_method: identificationMethodEnum,
     /** The sign-in issuer the method rests on, for `signed_in`, `email_link_signed_in`, and `chat_same_tenant`; else null. */
     identity_provider: z.string().nullable(),
     /**
@@ -202,7 +201,7 @@ export const EvidenceCheck = z
      * When the value it compared was taken from the very file it read (wave 7): the engine's
      * sentence, "Amount was taken from the quote.", which no reader takes for an agreement; else null.
      */
-    taken: since(z.string().nullable(), "2026-10-21"),
+    taken: z.string().nullable(),
   })
   .meta({ id: "EvidenceCheck" });
 export type EvidenceCheck = z.infer<typeof EvidenceCheck>;
@@ -243,12 +242,12 @@ export const EvidenceItem = EvidenceRow.extend({
    */
   checks: z.array(EvidenceCheck),
   /** Where an uploaded file's document type came from (wave 7), null for any other item. */
-  type_source: since(z.enum(typeSources).nullable(), "2026-10-21"),
+  type_source: z.enum(typeSources).nullable(),
   /**
    * The engine's line on how its type was set, when not by a rule: "Chosen by Riley Requester,
    * suggested by a check." (wave 7); null otherwise.
    */
-  type_sentence: since(z.string().nullable(), "2026-10-21"),
+  type_sentence: z.string().nullable(),
 }).meta({ id: "EvidenceItem" });
 export type EvidenceItem = z.infer<typeof EvidenceItem>;
 
@@ -267,7 +266,7 @@ export const Fact = z
      * Where its value came from when a person did not type it (wave 7): the engine's words, "from
      * the quote, accepted by Riley Requester"; null when typed.
      */
-    source: since(z.string().optional(), "2026-10-21"),
+    source: z.string().optional(),
   })
   .meta({ id: "Fact" });
 
@@ -308,22 +307,19 @@ export const CaseDetail = z
      * Each value the case holds, its own Attributes' and its Record's, by Attribute key, as a
      * record's `values` carry them: what a fact's field opens with to change it (wave 7).
      */
-    values: since(z.record(z.string(), z.unknown()), "2026-10-21"),
+    values: z.record(z.string(), z.unknown()),
     /**
      * Each open Requirement no one is able to act on, by the engine's stored verdict (wave 7): why,
      * for a reader who manages assignments and may fix it, and who may, for anyone else, each the
      * engine's sentence. "No one holds the Program officer role."; "Someone who manages assignments
      * in Purchasing can reassign Site visit."
      */
-    no_one_able: since(
-      z.array(
-        z.object({
-          requirement_id: z.string(),
-          reason: z.string().nullable(),
-          who_may_fix: z.string(),
-        }),
-      ),
-      "2026-10-21",
+    no_one_able: z.array(
+      z.object({
+        requirement_id: z.string(),
+        reason: z.string().nullable(),
+        who_may_fix: z.string(),
+      }),
     ),
     evaluation: Evaluation,
     assignments: z.array(AssignmentRow),
@@ -348,7 +344,7 @@ export const CaseDetail = z
      * By submission Requirement id, what a submission is checked for, as `get-assignment`'s
      * `checked_for` says it, so the step opens with it in one read (A); none as of an instant.
      */
-    checked_for: since(z.record(z.string(), z.string()), "2026-10-21"),
+    checked_for: z.record(z.string(), z.string()),
     /**
      * By the id of an acknowledgement a delivery failure raised, what the reader is told on it: the
      * engine's sentence of what happened and what they can do, the address the notice went to when
@@ -391,7 +387,7 @@ export const CaseDetail = z
      * For each External Participant asked on a Requirement that needs an access code (wave 7), where
      * their code stands and whether the reader may set it; empty when none is asked for one.
      */
-    access_codes: since(z.array(AccessCodeState), "2026-10-21"),
+    access_codes: z.array(AccessCodeState),
   })
   .meta({ id: "CaseDetail" });
 export type CaseDetail = z.infer<typeof CaseDetail>;
@@ -412,7 +408,7 @@ const CaseListSummary = z
         /** Its deadline, from the engine, to follow whom it waits on: "Due 3 May 2026". */
         due_text: z.string().nullable(),
         /** The same, as a phone's row has room for: "3 May", with its year only in another year. */
-        due_short: since(z.string().nullable(), "2026-10-21"),
+        due_short: z.string().nullable(),
         overdue: z.boolean(),
         waiting_on_actor_ids: z.array(z.string()),
         waiting_on_role: z.string().nullable(),
@@ -421,16 +417,16 @@ const CaseListSummary = z
         /** Whom it waits on, from the engine, to follow its name: "waiting on you or Sam Lee". */
         waiting_on: z.string(),
         /** The same, short, for a table cell or a one-line row: "You or Approver role", "No one". */
-        waiting_on_short: since(z.string(), "2026-10-21"),
+        waiting_on_short: z.string(),
         /** Whether no one is able to act on it: no open assignment names anyone or asks anyone. */
-        no_one_able: since(z.boolean(), "2026-10-21"),
+        no_one_able: z.boolean(),
         /** Why, when no one can, from the engine: "No one holds the Program officer role." */
-        no_one_able_reason: since(z.string().nullable(), "2026-10-21"),
+        no_one_able_reason: z.string().nullable(),
       }),
     ),
     overdue: z.boolean(),
     /** Whether the caller follows the case now (ADR 0012); false as of an earlier instant. */
-    following: since(z.boolean(), "2026-10-21"),
+    following: z.boolean(),
   })
   .meta({ id: "CaseListSummary" });
 
@@ -455,7 +451,7 @@ const caseFilters = {
    * The cases waiting on a Role's pool, by the Role's name: an open assignment that asks anyone
    * holding it, as a row says "Finance role" (wave 7, RL-4).
    */
-  waiting_on_role: since(z.string().trim().min(1).max(200).optional(), "2026-10-21"),
+  waiting_on_role: z.string().trim().min(1).max(200).optional(),
   overdue: queryBoolean,
   /**
    * Active cases where a notice did not reach its person (bounced, blocked, marked as spam, or not
@@ -463,11 +459,11 @@ const caseFilters = {
    */
   delivery_failed: queryBoolean,
   /** Cases with an open requirement no one is able to act on: no open assignment names or asks anyone. */
-  no_one_able: since(queryBoolean, "2026-10-21"),
+  no_one_able: queryBoolean,
   /** The cases a person started, or `me`: the member an app filed it for, else who started it. */
-  started_by: since(actorOrMe.optional(), "2026-10-21"),
+  started_by: actorOrMe.optional(),
   /** The cases the caller follows, or does not. */
-  following: since(queryBoolean, "2026-10-21"),
+  following: queryBoolean,
   stage_id: definitionId.optional(),
   requirement_id: definitionId.optional(),
   milestone_id: definitionId.optional(),
@@ -704,7 +700,6 @@ export const searchCases = contract({
   group: "cases",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/cases",
   input: z.strictObject({

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import { auditPackageFormats, auditPackageStatuses } from "../audit-package.ts";
 import {
   clientId,
@@ -31,17 +30,17 @@ export const AuditEventRow = z
      * started the case an owner decided past separation of duties. Equal to `actor_id` when someone
      * acted on their own item.
      */
-    affected_actor_id: since(z.string().nullable(), "2026-10-21"),
+    affected_actor_id: z.string().nullable(),
     detail: z.record(z.string(), z.unknown()),
     /** What happened, in one plain sentence ("Granted Approver in Purchasing to Rowan Reviewer."). */
-    text: since(z.string(), "2026-10-21"),
+    text: z.string(),
     /**
      * The Project the event's subject lies in, where the caller may read it (wave 7, final review
      * SA-3): the one its detail names, the subject itself, or a case's Project; null otherwise.
      */
-    project_id: since(z.string().nullable(), "2026-10-21"),
+    project_id: z.string().nullable(),
     /** The subject by name where its kind alone does not say it: "Case 12", an app's or a project's name. */
-    subject_name: since(z.string().nullable(), "2026-10-21"),
+    subject_name: z.string().nullable(),
     occurred_at: z.string(),
   })
   .meta({ id: "AuditEventRow" });
@@ -55,18 +54,18 @@ const auditFilter = {
   from: optionalInstant,
   until: optionalInstant,
   /** Who acted. */
-  actor_id: since(rowId.optional(), "2026-10-21"),
+  actor_id: rowId.optional(),
   /** Whom the act was done to. */
-  affected_actor_id: since(rowId.optional(), "2026-10-21"),
+  affected_actor_id: rowId.optional(),
   /**
    * About a person (wave 7, admin walkthrough review R3-N3): what was done to them, and their own
    * renames, which name no person acted on since a name is one's own; a member's page reads it.
    */
-  about_actor_id: since(rowId.optional(), "2026-10-21"),
+  about_actor_id: rowId.optional(),
   /** True: only acts on the actor's own item, the actor and the person affected one. */
-  own: since(queryBoolean, "2026-10-21"),
+  own: queryBoolean,
   /** Words in the kind, the names of who acted and whom it was done to, or the event's detail. */
-  q: since(searchQuery.optional(), "2026-10-21"),
+  q: searchQuery.optional(),
 };
 
 /** The most events one export of the audit log holds. */
@@ -127,7 +126,7 @@ export const listAuditEvents = contract({
   input: z.strictObject({
     ...auditFilter,
     /** Oldest first (the default) or newest first. */
-    direction: since(z.enum(sortDirections).default("asc"), "2026-10-21"),
+    direction: z.enum(sortDirections).default("asc"),
     ...pageInput,
   }),
   output: page(AuditEventRow),
@@ -146,7 +145,6 @@ export const exportAuditLog = contract({
   group: "audit",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   status: 202,
   // It sends the organization's record of who did what out of OfRecord.
@@ -232,7 +230,7 @@ export const generateCasesAuditPackage = contract({
   bulkPermissions: ["project.export"],
   archived: "allowed",
   description:
-    "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). By a filter or of more than one case it is a bulk export and needs project.export too, when asked for, built and read, a filter's that matched one case included (since 2026-10-21); an App granted this operation holds project.export with it. It is generated in the background; read it with get-audit-package.",
+    "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). By a filter or of more than one case it is a bulk export and needs project.export too, when asked for, built and read, a filter's that matched one case included; an App granted this operation holds project.export with it. It is generated in the background; read it with get-audit-package.",
 });
 
 export const getAuditPackage = contract({
@@ -270,7 +268,7 @@ export const getAuditPackage = contract({
   permissions: ["project.read"],
   bulkPermissions: ["project.export"],
   description:
-    "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy. A bulk package, of several cases, chosen by a filter, or made for an organization export, needs project.export too (since 2026-10-21).",
+    "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy. A bulk package, of several cases, chosen by a filter, or made for an organization export, needs project.export too.",
 });
 
 export const listAuditPackages = contract({
@@ -358,7 +356,6 @@ export const listAuditViews = contract({
   group: "audit",
   kind: "read",
   tier: 1,
-  since: "2026-10-21",
   method: "GET",
   path: "/audit-events/views",
   input: z.strictObject({ ...pageInput }),
@@ -373,7 +370,6 @@ export const createAuditView = contract({
   group: "audit",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   method: "POST",
   path: "/audit-events/views",
   input: z.strictObject({
@@ -396,7 +392,6 @@ export const updateAuditView = contract({
   group: "audit",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   idempotent: true,
   method: "PATCH",
   path: "/audit-events/views/{view_id}",
@@ -419,7 +414,6 @@ export const deleteAuditView = contract({
   group: "audit",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   sensitive: ["removes"],
   destructive: true,
   method: "DELETE",

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { enumSince, since } from "./api-versions.ts";
 import { boundedDepth, boundedRecord } from "./bounded.ts";
 import { dayOf, key, named } from "./inputs.ts";
 import { CHOICES_MAX, DEFINITION_LIST_MAX, IDS_MAX, TABLE_ROWS_MAX } from "./limits.ts";
@@ -127,7 +126,7 @@ const checkAnswer = <C extends z.ZodType<z.infer<typeof choice>[]>>(choices: C, 
     }),
     z.strictObject({
       type: z.literal("value"),
-      of: enumSince(z.enum(valueKinds), { text: "2026-10-21" }),
+      of: z.enum(valueKinds),
       compare: z.strictObject({
         op: z.enum(compareOps),
         with: z.union([z.strictObject({ field: compared }), z.strictObject({ fact: compared })]),
@@ -472,16 +471,13 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
          * they see the ask (wave 7; docs/process-definition.md, Requirement; DocuSign's second level of
          * recipient authentication). Only with `{ partyAttribute }`.
          */
-        requireAccessCode: since(z.boolean().optional(), "2026-10-21"),
+        requireAccessCode: z.boolean().optional(),
         /**
          * A task OfRecord adds that an operation completes, never a decision (wave 7): setting the
          * access code of the External Participant it names, whose email waits for it. No Outcome is
          * offered on it, and an authored definition may not carry it.
          */
-        completedBy: since(
-          z.strictObject({ setAccessCode: z.string().min(1) }).optional(),
-          "2026-10-21",
-        ),
+        completedBy: z.strictObject({ setAccessCode: z.string().min(1) }).optional(),
         checks: z.array(Check).max(limits.list).optional(),
       },
       {
@@ -576,14 +572,11 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
        * The few Attributes a notice, a chat card, and the top of an emailed page show of a Case,
        * by slug, in order (wave 7); absent, the first four facts. The rest stay on the record.
        */
-      keyFacts: since(
-        z
-          .array(z.string().min(1))
-          .max(4, "Choose at most 4 key facts.")
-          .refine((slugs) => new Set(slugs).size === slugs.length, "Choose each key fact once.")
-          .optional(),
-        "2026-10-21",
-      ),
+      keyFacts: z
+        .array(z.string().min(1))
+        .max(4, "Choose at most 4 key facts.")
+        .refine((slugs) => new Set(slugs).size === slugs.length, "Choose each key fact once.")
+        .optional(),
       /** Absent: the Organization's default reminders. */
       reminders: Reminders.optional(),
       /** Absent: the Organization's meeting settings, which these only lower (wave 6; ADR 0018). */

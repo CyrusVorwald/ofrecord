@@ -197,7 +197,7 @@ const schemasOwned: Record<string, string> = {
   auditSubjectKinds:
     "What an audit event is about, stored in audit_events.subject_kind as text the service alone writes, typed as AuditSubjectKind at its one writer (audit/log.ts), so the compiler checks each; the web names each (final review SA-3).",
   apiVersions:
-    "The API versions this deployment serves (ADR 0015); the API resolves a request's against it, and nothing stores them yet.",
+    "The API versions this deployment serves (ADR 0015); the API resolves a request's against it. installations, oauth_clients and webhooks store a pin as text, checked against it when made, not by a constraint, so a release that retires a version keeps the rows.",
   assignmentDueGroups:
     "The deadline groups list-assignments filters by, derived from a deadline on read; nothing stores them.",
   assignmentWhose:

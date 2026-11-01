@@ -2,22 +2,16 @@ import type { z } from "zod";
 
 /**
  * API versions ([ADR 0015](../../../docs/adr/0015-api-versioning.md), docs/api-surface.md, API
- * versions). An API version is the date of the release that introduced its shape. Within `/api/v1`
- * change is additive only; a breaking change ships as a dated change module, and `breaking` marks
- * the API versions that carry one. Oldest first; the last is the newest, which a request without a
- * header or a credential's pin is served at.
+ * versions). An API version is the date of the release that introduced its shape. Until the public
+ * API ships there is one, and a contract change rewrites its snapshot (`pnpm api:compat --update`);
+ * after, a release that changes the contract dates a new one, and `breaking` marks those that carry
+ * a breaking change. Oldest first; the last is the newest, which a request without a header or a
+ * credential's pin is served at.
  */
-export const apiVersions = [
-  { version: "2026-10-11", breaking: false },
-  // Wave 7: additions (search-cases; a Process's key facts; list-organization-processes and
-  // list-hold-choices), and four change modules (api-changes.ts): the automatic reminders' Inbox
-  // group, a webhook's chosen events, a requirement's optional documents, and a new document type
-  // offered outside only when marked.
-  { version: "2026-10-21", breaking: true },
-] as const;
+export const apiVersions = [{ version: "2026-10-11", breaking: false }] as const;
 
 /** The first API version: what every contract, field, and enum value arrived in unless it says otherwise. */
-export const FIRST_API_VERSION: ApiVersion = "2026-10-11";
+export const FIRST_API_VERSION = apiVersions[0].version;
 
 /**
  * API versions this deployment once served and no longer does: a request naming one answers 410
@@ -26,6 +20,12 @@ export const FIRST_API_VERSION: ApiVersion = "2026-10-11";
 const retiredApiVersions: readonly string[] = [];
 
 export type ApiVersion = (typeof apiVersions)[number]["version"];
+
+/**
+ * An API version a mark may name: any but the first, which an unmarked field arrived in. While one
+ * API version is served there is none, so the compiler refuses every mark.
+ */
+export type LaterApiVersion = Exclude<ApiVersion, typeof FIRST_API_VERSION>;
 
 const served: readonly string[] = apiVersions.map((v) => v.version);
 export const newestApiVersion = served[served.length - 1] as ApiVersion;
@@ -110,7 +110,7 @@ export const ENUM_SINCE_KEY = "x-ofrecord-enum-since";
  * first; the breaking-change check (`pnpm api:compat`) refuses a field new since a snapshot
  * that carries no later mark.
  */
-export const since = <T extends z.ZodType>(schema: T, version: ApiVersion): T =>
+export const since = <T extends z.ZodType>(schema: T, version: LaterApiVersion): T =>
   schema.meta({ [SINCE_KEY]: version }) as T;
 
 /**
@@ -119,5 +119,5 @@ export const since = <T extends z.ZodType>(schema: T, version: ApiVersion): T =>
  */
 export const enumSince = <T extends z.ZodType>(
   schema: T,
-  values: Readonly<Partial<Record<z.output<T> & string, ApiVersion>>>,
+  values: Readonly<Partial<Record<z.output<T> & string, LaterApiVersion>>>,
 ): T => schema.meta({ [ENUM_SINCE_KEY]: values }) as T;

@@ -138,11 +138,11 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     const ok = await t.app.request("/api/v1/whoami", {
       headers: { cookie: await t.cookieFor("requester") },
     });
-    expect(ok.headers.get("ofrecord-api-version")).toBe("2026-10-21");
+    expect(ok.headers.get("ofrecord-api-version")).toBe("2026-10-11");
     expect(ok.headers.get("ofrecord-release")).toBe("development");
     const anonymous = await t.app.request("/api/v1/whoami");
     expect(anonymous.status).toBe(401);
-    expect(anonymous.headers.get("ofrecord-api-version")).toBe("2026-10-21");
+    expect(anonymous.headers.get("ofrecord-api-version")).toBe("2026-10-11");
     const nowhere = await t.app.request("/api/v1/nowhere");
     expect(nowhere.status).toBe(404);
     expect(nowhere.headers.get("ofrecord-release")).toBe("development");
@@ -156,17 +156,14 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     expect(named.status).toBe(200);
     for (const [asked, message] of [
       [
-        "2099-01-01",
-        "API version 2099-01-01 is newer than this deployment. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+        "2026-10-21",
+        "API version 2026-10-21 is newer than this deployment. This deployment serves API version 2026-10-11.",
       ],
       [
         "2026-01-01",
-        "2026-01-01 is not an API version. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+        "2026-01-01 is not an API version. This deployment serves API version 2026-10-11.",
       ],
-      [
-        "v2",
-        "v2 is not an API version. This deployment serves API versions 2026-10-11 to 2026-10-21.",
-      ],
+      ["v2", "v2 is not an API version. This deployment serves API version 2026-10-11."],
     ] as const) {
       const response = await t.app.request("/api/v1/whoami", {
         headers: { cookie, "OfRecord-Api-Version": asked },
@@ -175,7 +172,7 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
       expect(((await response.json()) as Failure).error).toEqual(
         expect.objectContaining({ code: "unsupported_api_version", message }),
       );
-      expect(response.headers.get("ofrecord-api-version")).toBe("2026-10-21");
+      expect(response.headers.get("ofrecord-api-version")).toBe("2026-10-11");
     }
   });
 
@@ -184,7 +181,7 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     expect(anonymous.status).toBe(200);
     const open = (await anonymous.json()) as Record<string, unknown>;
     expect(open.meta).toBeUndefined();
-    expect(open.api_versions).toMatchObject({ newest: "2026-10-21" });
+    expect(open.api_versions).toMatchObject({ newest: "2026-10-11" });
     const signedIn = await t.app.request("/api/v1/meta", {
       headers: { cookie: await t.cookieFor("requester") },
     });
@@ -212,11 +209,8 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     };
     expect(meta.release).toBe("development");
     expect(meta.api_versions).toEqual({
-      served: [
-        { version: "2026-10-11", breaking: false },
-        { version: "2026-10-21", breaking: true },
-      ],
-      newest: "2026-10-21",
+      served: [{ version: "2026-10-11", breaking: false }],
+      newest: "2026-10-11",
       oldest: "2026-10-11",
     });
     expect(meta.operations).toContainEqual({
@@ -226,7 +220,7 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     });
     expect(meta.operations).toContainEqual({
       name: "search-cases",
-      since: "2026-10-21",
+      since: "2026-10-11",
       deprecation: null,
     });
     expect(meta.operations).toContainEqual({
@@ -242,5 +236,62 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
         operations: expect.arrayContaining(["decide", "list-cases"]),
       }),
     );
+  });
+});
+
+/**
+ * One API version until the public API ships (quality api R-1): a caller naming it is served
+ * today's shape, with no conversion back to an earlier one.
+ */
+describe.skipIf(!hasDatabase())("a caller naming the one API version", () => {
+  let t: TestApp;
+  let purchase: Awaited<ReturnType<TestApp["harness"]["installPurchaseRequest"]>>;
+  beforeAll(async () => {
+    t = await testApp();
+    purchase = await t.harness.installPurchaseRequest();
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  const at = async (person: "admin" | "reviewer") =>
+    t.headersFor(person, { "OfRecord-Api-Version": "2026-10-11" });
+
+  it("is served today's shape: no webhook of no events, no type offered outside unmarked, optional documents and the reminders row as they are", async () => {
+    const hook = await t.app.request("/api/v1/webhooks", {
+      method: "POST",
+      headers: await at("admin"),
+      body: JSON.stringify({ url: "http://127.0.0.1:9/hook", events: [] }),
+    });
+    expect(hook.status).toBe(400);
+    expect(((await hook.json()) as Failure).issues).toEqual([
+      expect.objectContaining({ path: ["events"] }),
+    ]);
+
+    const type = await t.app.request("/api/v1/document-types", {
+      method: "POST",
+      headers: await at("admin"),
+      body: JSON.stringify({ slug: "memo-r1", name: "Memo" }),
+    });
+    expect(type.status).toBe(201);
+    expect(await type.json()).toMatchObject({ slug: "memo-r1", outside: false });
+
+    const process = await t.app.request(
+      `/api/v1/projects/${purchase.projectId}/processes/${purchase.processId}`,
+      { headers: await at("admin") },
+    );
+    const read = JSON.stringify(await process.json());
+    expect(read).toContain('{"type":"justification","min":0}');
+    expect(read).not.toContain("optional_documents");
+
+    // The reviewer's automatic reminders are one Inbox row, `reminders:<actor id>`.
+    await t.harness.submittedPurchase();
+    for (let day = 0; day < 2; day++) {
+      t.harness.clock.advance(24 * 60 * 60 * 1000);
+      await t.harness.drain();
+    }
+    const inbox = await t.app.request("/api/v1/inbox", { headers: await at("reviewer") });
+    const { items } = (await inbox.json()) as { items: { id: string }[] };
+    expect(items.map((i) => i.id)).toContain(`reminders:${t.harness.people.reviewer.id}`);
   });
 });

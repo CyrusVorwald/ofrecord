@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { since } from "../api-versions.ts";
 import {
   documentName,
   named,
@@ -20,7 +19,7 @@ export const DocumentTypeRow = z
     slug: z.string(),
     name: z.string(),
     /** Whether an outside participant may send files of it, so their page lists it (wave 7, ET-10). */
-    outside: since(z.boolean(), "2026-10-21"),
+    outside: z.boolean(),
     archived_at: z.string().nullable(),
     created_at: z.string(),
   })
@@ -136,10 +135,7 @@ export const createDocumentType = contract({
   input: z.strictObject({
     slug,
     name: named(),
-    outside: since(
-      z.boolean({ error: "Choose whether outside people send it." }).optional(),
-      "2026-10-21",
-    ),
+    outside: z.boolean({ error: "Choose whether outside people send it." }).optional(),
   }),
   output: DocumentTypeRow,
   status: 201,
@@ -161,7 +157,6 @@ export const updateDocumentType = contract({
   group: "documents",
   kind: "write",
   tier: 2,
-  since: "2026-10-21",
   idempotent: true,
   method: "PATCH",
   path: "/document-types/{slug}",
@@ -333,9 +328,9 @@ export const createUpload = contract({
      * `intake` for a file dropped into a new case's form (wave 7): kept 24 hours after its
      * reservation and after each save of the form's kept draft that names it, not an hour.
      */
-    purpose: since(z.enum(uploadPurposes).optional(), "2026-10-21"),
+    purpose: z.enum(uploadPurposes).optional(),
     /** The file's name as it came (wave 7), which a start binds it under when it names none. */
-    original_name: since(z.string().min(1).optional(), "2026-10-21"),
+    original_name: z.string().min(1).optional(),
   }),
   output: UploadReserved,
   status: 201,
@@ -368,7 +363,6 @@ export const readUpload = contract({
   permissions: ["project.write"],
   confirmation: "Read an uploaded file.",
   errors: ["upload-missing", "upload-confirmed", "project-archived"],
-  since: "2026-10-21",
   description:
     "Reads your own upload once its bytes have arrived: records their hash and size and extracts their text, so the checks a new case's form runs can read it and start-case binds it without reading it again. A second call answers what was read.",
 });

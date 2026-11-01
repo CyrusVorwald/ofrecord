@@ -256,7 +256,7 @@ async function rehearsed(
  * untouched: a person's own call in OfRecord is never gated, and an API token is not an outside
  * client (ADR 0013, section 2). A dry run meets the same refusals as the act, the person's own
  * operations and a rule that denies it, and is never held as a Draft: it answers what the act
- * would (since 2026-10-21).
+ * would.
  */
 export async function gateway(
   deps: GatewayDeps,
