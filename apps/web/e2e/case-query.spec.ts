@@ -112,7 +112,7 @@ test("keeps a reader's display of a View their own, and the owner's default for 
     );
     await panel.getByRole("button", { name: "Set default for everyone" }).click();
     await page
-      .getByRole("dialog", { name: "Set this display as the default?" })
+      .getByRole("alertdialog", { name: "Set this display as the default?" })
       .getByRole("button", { name: "Set as default" })
       .click();
     expect((await saved).status()).toBe(200);
