@@ -2289,6 +2289,20 @@ async function seedProject(
   // Check runs by the Admin: one on the Case, one that joined no Case.
   await s.insert("check_runs", rowOf.checkRun(org, runIn, { case_id: caseId }) as SeedRow);
   await s.insert("check_runs", rowOf.checkRun(org, runIn) as SeedRow);
+  // One event of each kind read through its subject's rule, about a subject of the Admin's some
+  // session cannot read, so the oracle's comparison holds each rule (ADR 0011; PR 3 review S1).
+  const subjectEvents: [string, string, Record<string, unknown>][] = [
+    ["document.updated", documentId, {}],
+    ["document_version.ready", documentVersionId, { document_id: documentId }],
+    ["comment.updated", commentId, {}],
+    ["draft.changed", draftId, {}],
+    ["meeting.changed", meetingId, {}],
+    ["transcript.changed", meetingId, {}],
+    ["view.updated", ownViewId, { shared: false, owner_actor_id: adminActorId }],
+  ];
+  for (const [type, subjectId, payload] of subjectEvents) {
+    await s.insert("events", { id: uuidv7(), type, subject_id: subjectId, payload, ...base });
+  }
   return {
     id: projectId,
     objectId,

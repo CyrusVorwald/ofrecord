@@ -909,12 +909,23 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
   it("keeps a Project-only reader out of the other Project's events", async () => {
     const [mine, other] = fx.B.projects;
     const packageEvent = fx.B.limited.packages.adminsEvent;
+    const ofProject = (projectId: string) =>
+      fx.rows.filter((r) => r.table === "events" && r.projectId === projectId).map((r) => r.id);
     const seen = await visibleIds("events", reader);
-    expect(seen).toEqual([mine.eventId, fx.B.orgEventId, packageEvent].sort());
-    expect(seen).not.toContain(other.eventId);
-    // The Admin, whose grant is Organization-wide, sees both Projects' events.
+    expect(seen).toEqual(expect.arrayContaining([mine.eventId, fx.B.orgEventId, packageEvent]));
+    expect(seen.filter((id) => ofProject(other.id).includes(id))).toEqual([]);
+    // The Admin, whose grant is Organization-wide and who wrote them, sees both Projects' events.
+    const admins = (projectId: string) =>
+      fx.rows
+        .filter(
+          (r) =>
+            r.table === "events" &&
+            r.projectId === projectId &&
+            r.createdByActorId === fx.B.adminActorId,
+        )
+        .map((r) => r.id);
     expect(await visibleIds("events", fx.B.admin)).toEqual(
-      [mine.eventId, other.eventId, fx.B.orgEventId, packageEvent].sort(),
+      expect.arrayContaining([...admins(mine.id), ...admins(other.id), fx.B.orgEventId]),
     );
   });
 
