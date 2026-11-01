@@ -9,7 +9,14 @@ import { type AttributeDef, recordIssues, withDefaults } from "../records/values
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { valueCheckOptions } from "../value-era.ts";
-import { type CellLookups, cellValue, type Override, readsAs, reviewed } from "./cells.ts";
+import {
+  type Cell,
+  type CellLookups,
+  cellValue,
+  type Override,
+  readsAs,
+  reviewed,
+} from "./cells.ts";
 import { folded, keyOf } from "./columns.ts";
 
 /**
@@ -224,6 +231,16 @@ function withCurrency(a: AttributeDef, cells: readonly string[], partner: number
 const leavesEmpty = (read: { unknown?: true }, a: AttributeDef) =>
   read.unknown === true && !a.is_required;
 
+/**
+ * What a row says of a cell read: its problem, which skips the row, or what it left empty or left
+ * out, the row kept; nothing for a cell read whole or blank.
+ */
+function noteOf(read: Cell, a: AttributeDef): { message: string; left: boolean } | null {
+  if ("value" in read) return read.leftOut ? { message: read.leftOut, left: true } : null;
+  if ("problem" in read) return { message: read.problem, left: leavesEmpty(read, a) };
+  return null;
+}
+
 /** A row's values read from its cells, and the problems with the cells that could not be read. */
 function readRow(
   mapped: readonly (AttributeDef | null)[],
@@ -252,8 +269,8 @@ function readRow(
       overrides[String(n)]?.[cell.trim()],
     );
     if ("value" in read) values[a.slug] = read.value;
-    else if ("problem" in read)
-      (leavesEmpty(read, a) ? left : problems).push({ column: n, message: read.problem });
+    const note = noteOf(read, a);
+    if (note) (note.left ? left : problems).push({ column: n, message: note.message });
   });
   if (cells.slice(mapped.length).some((c) => c.trim() !== ""))
     problems.push({ column: null, message: "This row has more cells than the header names." });
