@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
+import { Pending } from "@/components/error-message";
 import { TextField } from "@/components/fields";
 import { FormDialog } from "@/components/form-dialog";
 import {
@@ -81,12 +82,14 @@ type Adding = "link" | "search" | `meeting:${MeetingAct}`;
  */
 export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number }) {
   const session = useSession();
-  const listed = useQuery(contextList(at)).data;
+  const read = useQuery(contextList(at));
+  const listed = read.data;
   const mayLink = mayRun(session, "link-context", at.project_id);
   const meetingActs = useMeetingActs(at.project_id);
   const [adding, setAdding] = useState<Adding | null>(null);
   const [searchShown, setSearchShown] = useState(false);
-  if (!listed) return null;
+  // Never a blank tab: a placeholder while it is read, and why where it cannot be (clarity critique).
+  if (!listed) return <Pending error={read.error} what="context" lines={3} />;
   const groups = groupBySource(listed.items);
   const close = () => setAdding(null);
   return (
