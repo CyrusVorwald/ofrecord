@@ -227,6 +227,40 @@ export const BulkDecideConcernsIncluded: Story = {
   },
 };
 
+/**
+ * A case whose concerns changed since it was judged, or whose checks still run, is refused by the
+ * server, on its own line, and needs a look; the others are decided (clarity review, minor 7).
+ */
+export const BulkDecideConcernsChanged: Story = {
+  name: "Bulk decide refuses a case whose concerns changed",
+  args: { rows: [48, 49].map((n) => rowOf(n)) },
+  beforeEach: panelApi({ 48: withConcerns(48, 1), 49: caseNumbered(49) }, (n) =>
+    n === 48
+      ? json(
+          422,
+          failure("refused", "Sentinel a check found a concern you have not seen.", {
+            refusal: {
+              code: "concerns-unseen",
+              message: "Sentinel a check found a concern you have not seen.",
+            },
+          }),
+        )
+      : json(200, commandResult(caseNumbered(49))),
+  ),
+  play: async ({ args, userEvent }) => {
+    const dialog = await settledPanel("Decide on 2 cases");
+    await userEvent.click(await dialog.findByRole("checkbox", { name: "Include Case 48" }));
+    const approve = dialog.getByRole("button", { name: "Approve 2 cases" });
+    await waitFor(() => expect(approve).not.toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(approve);
+    const line = await dialog.findByText("Sentinel a check found a concern you have not seen.");
+    await expect(line.closest("li")).toHaveTextContent("Case 48");
+    await waitFor(() => expect(dialog.getAllByText("Done", { selector: "p" })).toHaveLength(1));
+    await userEvent.click(dialog.getByRole("button", { name: "Done" }));
+    await expect(args.onClosed).toHaveBeenCalledWith(["row-48"]);
+  },
+};
+
 /** With every case flagged and none included, nothing can be sent, and the line says why. */
 export const BulkDecideOnlyConcerns: Story = {
   name: "Bulk decide with only cases with concerns",
