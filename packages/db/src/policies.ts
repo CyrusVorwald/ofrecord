@@ -513,7 +513,35 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    * The organization class updates nothing; an Organization changes its own settings alone. The
    * worker reads them across Organizations, for the profile ceiling each was last told of (A).
    */
-  organization_settings: { select: read(`${ORGANIZATIONS} OR ${WORKER}`), update: both(HOME) },
+  organization_settings: {
+    select: read(`${ORGANIZATIONS} OR ${WORKER}`),
+    insert: write(`${ADMINISTERS} AND (${HOME})`),
+    update: both(HOME, `${ADMINISTERS} AND (${HOME})`),
+  },
+  /**
+   * A Project is made by whoever manages the Organization (db C-4); it is changed at home, since
+   * every write that names it locks its row, and `guard_project_update` checks who renames,
+   * archives, or numbers a Case in it.
+   */
+  projects: { insert: write(`${ADMINISTERS} AND (${HOME})`) },
+  /**
+   * A chat workspace is added and changed by whoever manages the Organization, and by the System,
+   * which ends a lost one (db C-4).
+   */
+  chat_workspaces: {
+    insert: write(`${ADMINISTERS} AND (${HOME})`),
+    update: both(HOME, `${ADMINISTERS} AND (${HOME})`),
+  },
+  /**
+   * A participant's address, where their links are sent, is corrected by whoever manages members,
+   * or by whoever manages a Project's assignments, as sending a notice again does (db C-4, H-1).
+   */
+  external_participants: {
+    update: both(
+      HOME,
+      `(${MANAGES_MEMBERS} OR (SELECT cardinality(permitted_project_ids('project.assignments.manage')) > 0)) AND (${HOME})`,
+    ),
+  },
   /**
    * An Organization's own join domains, changed by whoever manages it; the worker reads every
    * Organization's, for the sign-up page's "Your address lets you join" (owner, 22 October).
@@ -546,15 +574,17 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     /** Revoked by whoever may grant it (review R2-5); `revoked_at` once, by trigger. */
     update: both(`(${GRANTS}) AND (${HOME})`),
   },
-  /** An actor grant binds the Check Actor alone (A). */
   /**
-   * The Check Actor's grants and an App Actor's, its Installation's Projects (ADR 0014); an App's
-   * only by an administrator or the System (static review B7).
+   * The Check Actor's grants and an App Actor's, its Installation's Projects (ADR 0014): the Check
+   * Actor's only `project.assignments.complete`, by whoever manages the Project's definitions, as
+   * saving a Process version that sets a Check to decide does (db C-4); an App's only by an
+   * administrator or the System (static review B7), which revoke one, as does the App itself.
    */
   actor_grants: {
     insert: write(
-      `(actor_id IN (SELECT id FROM actors WHERE kind = 'check') OR (actor_id IN (SELECT id FROM actors WHERE kind = 'app') AND ${ADMINISTERS})) AND (${HOME})`,
+      `((actor_id IN (SELECT id FROM actors WHERE kind = 'check') AND permission = 'project.assignments.complete' AND ${permitted("project.definitions.manage")}) OR (actor_id IN (SELECT id FROM actors WHERE kind = 'app') AND ${ADMINISTERS})) AND (${HOME})`,
     ),
+    update: both(HOME, `(${ADMINISTERS} OR actor_id = ${ACTOR}) AND (${HOME})`),
   },
   /**
    * An Installation is found by its client id before any Actor is bound, as a session is by its

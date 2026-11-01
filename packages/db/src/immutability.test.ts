@@ -509,14 +509,18 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   });
 
   it("revokes an actor grant once and changes nothing else", async () => {
-    const id = await fresh("actor_grants", {
-      id: uuidv7(),
-      organization_id: fx.A.id,
-      actor_id: fx.A.checkActorId,
-      permission: "project.read",
-      project_id: project().id,
-      created_by_actor_id: fx.A.adminActorId,
-    });
+    // Granted as the System, which may grant the Check Actor what deciding needs in any Project.
+    const id = uuidv7();
+    expect(
+      await actingAs(client, fx.A.system).insert("actor_grants", {
+        id,
+        organization_id: fx.A.id,
+        actor_id: fx.A.checkActorId,
+        permission: "project.assignments.complete",
+        project_id: project().id,
+        created_by_actor_id: fx.A.systemActorId,
+      }),
+    ).toBeNull();
     const set = admin().updater("actor_grants", id);
     expect(await set("revoked_at = NULL")).toBe(REFUSED);
     expect(await set("permission = 'project.write'")).toBe(DENIED);

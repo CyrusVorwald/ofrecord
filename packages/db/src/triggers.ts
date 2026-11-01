@@ -346,6 +346,14 @@ export const declaredTriggers: readonly DeclaredTrigger[] = [
     execute: "personal_notes_hold_guard()",
   },
   {
+    table: "projects",
+    name: "projects_guard_update",
+    timing: "BEFORE",
+    events: "UPDATE OF name, archived_at, next_case_number",
+    level: "ROW",
+    execute: "guard_project_update()",
+  },
+  {
     table: "records",
     name: "records_guard_archive",
     timing: "BEFORE",

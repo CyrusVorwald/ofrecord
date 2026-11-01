@@ -195,7 +195,7 @@ const reviewedWidenings: Record<string, string> = {
   "roles.update":
     "The organization class updates nothing; whoever manages the home Organization switches export on its Roles, the trigger keeping every other permission (owner, 27 October).",
   "organization_settings.update":
-    "The organization class updates nothing; an Organization updates its own settings, as the home class does.",
+    "The organization class updates nothing; an Organization's settings are found at home, as the home class finds a row, and written only by whoever manages it, in the new row's check, so a refused change raises instead of matching no row (db C-4).",
   "role_grants.select":
     "A session reads its own Member's grants, which its visible Projects come from.",
   "permission_modes.delete":

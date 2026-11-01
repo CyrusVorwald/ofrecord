@@ -356,12 +356,13 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
     });
 
     it("refuses an actor grant to any actor but the check actor", async () => {
+      // As the System, which may grant the Check Actor what deciding needs in any Project.
       const grant = (actorId: string) =>
-        adminB().insert("actor_grants", {
+        actingAs(client, fx.B.system).insert("actor_grants", {
           id: uuidv7(),
           organization_id: fx.B.id,
           actor_id: actorId,
-          permission: "project.read",
+          permission: "project.assignments.complete",
           project_id: fx.B.projects[0].id,
           created_by_actor_id: fx.B.adminActorId,
         });

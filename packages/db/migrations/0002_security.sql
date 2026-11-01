@@ -645,6 +645,31 @@ BEGIN
 END
 $function$;
 
+-- A Project is renamed and archived only by whoever manages it, and its next case number taken only by
+-- whoever may start a Case there; the System passes both (db C-4, service H-1). Every write that
+-- names a Project locks its row, and Postgres applies the update policy to a lock, so the policy
+-- stays at the home Organization and the columns are checked here.
+CREATE OR REPLACE FUNCTION public.guard_project_update()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF current_user <> 'ofrecord_app' THEN
+    RETURN NEW;
+  END IF;
+  IF (NEW.name, NEW.archived_at) IS DISTINCT FROM (OLD.name, OLD.archived_at)
+     AND NOT NEW.id = ANY(permitted_project_ids('project.manage')) THEN
+    RAISE EXCEPTION 'only whoever manages the project renames or archives it' USING ERRCODE = '42501';
+  END IF;
+  IF NEW.next_case_number IS DISTINCT FROM OLD.next_case_number
+     AND NOT NEW.id = ANY(permitted_project_ids('project.write')) THEN
+    RAISE EXCEPTION 'only whoever may start a case in the project numbers it' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$function$;
+
 -- A Role, made or changed, holds each permission once, and exports only where it reads (review N1
 -- and R3-5), so no such Role can be made. A caller who may make no Role is left to the insert
 -- policy's refusal, so they are told they may not, not what is wrong with the Role (R4-4).
@@ -1929,8 +1954,8 @@ GRANT SELECT ON "organizations" TO ofrecord_records;--> statement-breakpoint
 ALTER TABLE "organization_settings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "organization_settings" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "organization_settings_select" ON "organization_settings" FOR SELECT USING (organization_id = ANY((SELECT visible_organization_ids())::uuid[]) OR (SELECT app_is_worker()));--> statement-breakpoint
-CREATE POLICY "organization_settings_insert" ON "organization_settings" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
-CREATE POLICY "organization_settings_update" ON "organization_settings" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
+CREATE POLICY "organization_settings_insert" ON "organization_settings" FOR INSERT WITH CHECK ((SELECT holds_organization_permission('org.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "organization_settings_update" ON "organization_settings" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK ((SELECT holds_organization_permission('org.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 CREATE POLICY "organization_settings_records_select" ON "organization_settings" FOR SELECT TO ofrecord_records USING (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
 REVOKE UPDATE ON "organization_settings" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "organization_settings" TO ofrecord_app;--> statement-breakpoint
@@ -1940,7 +1965,7 @@ CREATE TRIGGER organization_settings_set_updated_at BEFORE UPDATE ON "organizati
 ALTER TABLE "projects" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "projects" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "projects_select" ON "projects" FOR SELECT USING (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
-CREATE POLICY "projects_insert" ON "projects" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
+CREATE POLICY "projects_insert" ON "projects" FOR INSERT WITH CHECK ((SELECT holds_organization_permission('org.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 CREATE POLICY "projects_update" ON "projects" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
 REVOKE UPDATE ON "projects" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "projects" TO ofrecord_app;--> statement-breakpoint
@@ -1970,7 +1995,7 @@ ALTER TABLE "external_participants" ENABLE ROW LEVEL SECURITY;--> statement-brea
 ALTER TABLE "external_participants" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "external_participants_select" ON "external_participants" FOR SELECT USING (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
 CREATE POLICY "external_participants_insert" ON "external_participants" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
-CREATE POLICY "external_participants_update" ON "external_participants" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
+CREATE POLICY "external_participants_update" ON "external_participants" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (((SELECT holds_organization_permission('org.members.manage')) OR (SELECT cardinality(permitted_project_ids('project.assignments.manage')) > 0)) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 REVOKE UPDATE ON "external_participants" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "external_participants" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (email) ON "external_participants" TO ofrecord_app;--> statement-breakpoint
@@ -2007,8 +2032,8 @@ CREATE TRIGGER role_grants_set_updated_at BEFORE UPDATE ON "role_grants" FOR EAC
 ALTER TABLE "actor_grants" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "actor_grants" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "actor_grants_select" ON "actor_grants" FOR SELECT USING (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
-CREATE POLICY "actor_grants_insert" ON "actor_grants" FOR INSERT WITH CHECK ((actor_id IN (SELECT id FROM actors WHERE kind = 'check') OR (actor_id IN (SELECT id FROM actors WHERE kind = 'app') AND (SELECT holds_organization_permission('org.manage')))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
-CREATE POLICY "actor_grants_update" ON "actor_grants" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
+CREATE POLICY "actor_grants_insert" ON "actor_grants" FOR INSERT WITH CHECK (((actor_id IN (SELECT id FROM actors WHERE kind = 'check') AND permission = 'project.assignments.complete' AND project_id = ANY((SELECT permitted_project_ids('project.definitions.manage'))::uuid[])) OR (actor_id IN (SELECT id FROM actors WHERE kind = 'app') AND (SELECT holds_organization_permission('org.manage')))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "actor_grants_update" ON "actor_grants" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (((SELECT holds_organization_permission('org.manage')) OR actor_id = (SELECT app_actor_id())) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 REVOKE UPDATE ON "actor_grants" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "actor_grants" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (revoked_at) ON "actor_grants" TO ofrecord_app;--> statement-breakpoint
@@ -2533,8 +2558,8 @@ CREATE TRIGGER chat_identities_set_updated_at BEFORE UPDATE ON "chat_identities"
 ALTER TABLE "chat_workspaces" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "chat_workspaces" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "chat_workspaces_select" ON "chat_workspaces" FOR SELECT USING (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
-CREATE POLICY "chat_workspaces_insert" ON "chat_workspaces" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
-CREATE POLICY "chat_workspaces_update" ON "chat_workspaces" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
+CREATE POLICY "chat_workspaces_insert" ON "chat_workspaces" FOR INSERT WITH CHECK ((SELECT holds_organization_permission('org.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "chat_workspaces_update" ON "chat_workspaces" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK ((SELECT holds_organization_permission('org.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 CREATE POLICY "chat_workspaces_records_select" ON "chat_workspaces" FOR SELECT TO ofrecord_records USING (revoked_at IS NULL AND platform = NULLIF(current_setting('app.records_chat_platform', true), '') AND tenant_id = NULLIF(current_setting('app.records_chat_tenant', true), ''));--> statement-breakpoint
 REVOKE UPDATE ON "chat_workspaces" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "chat_workspaces" TO ofrecord_app;--> statement-breakpoint
@@ -2986,6 +3011,7 @@ CREATE TRIGGER notifications_guard_update BEFORE UPDATE ON "notifications" FOR E
 CREATE TRIGGER organization_settings_guard_join_role BEFORE UPDATE ON "organization_settings" FOR EACH ROW EXECUTE FUNCTION guard_join_role();
 CREATE TRIGGER pending_uploads_guard_update BEFORE UPDATE ON "pending_uploads" FOR EACH ROW EXECUTE FUNCTION pending_uploads_guard_update();
 CREATE TRIGGER personal_notes_hold_guard BEFORE UPDATE ON "personal_notes" FOR EACH ROW EXECUTE FUNCTION personal_notes_hold_guard();
+CREATE TRIGGER projects_guard_update BEFORE UPDATE OF name, archived_at, next_case_number ON "projects" FOR EACH ROW EXECUTE FUNCTION guard_project_update();
 CREATE TRIGGER records_guard_archive BEFORE UPDATE OF archived_at ON "records" FOR EACH ROW EXECUTE FUNCTION records_guard_archive();
 CREATE TRIGGER records_guard_import BEFORE INSERT ON "records" FOR EACH ROW EXECUTE FUNCTION records_guard_import();
 CREATE TRIGGER role_grants_guard_update BEFORE UPDATE ON "role_grants" FOR EACH ROW EXECUTE FUNCTION role_grants_guard_update();
