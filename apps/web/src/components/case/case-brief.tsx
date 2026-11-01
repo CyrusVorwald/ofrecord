@@ -6,6 +6,7 @@ import { TextSearchIcon } from "lucide-react";
 import { useState } from "react";
 import { AnchoredLayer } from "@/components/anchored-form";
 import { CitationLink } from "@/components/citation-link";
+import { Pending } from "@/components/error-message";
 import { textLink } from "@/components/tab-link";
 import { apiFetch } from "@/lib/api";
 import { useAssistantAvailable } from "@/lib/assistant";
@@ -273,7 +274,8 @@ function PageActions({
 export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string }) {
   const available = useAssistantAvailable();
   const query = briefOptions(at);
-  const brief = useQuery(query).data;
+  const read = useQuery(query);
+  const brief = read.data;
   const invalidates = [query.queryKey, keys.lists("drafts")];
   const stream = useBriefStream(at);
   const discard = useWrite("discard-draft", { invalidates });
@@ -305,7 +307,8 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
         The assistant is unavailable in this deployment.
       </p>
     );
-  if (brief === undefined) return null;
+  // Never a blank tab: a placeholder while it is read, and why where it cannot be (clarity critique).
+  if (brief === undefined) return <Pending error={read.error} what="brief" lines={2} />;
   const drafting = stream.following !== null;
   const current = brief.brief;
   const failed = error ?? stream.error?.message ?? null;

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { Brief } from "@/lib/brief";
 import { keys } from "@/lib/keys";
-import { CASE_ID, caseQueries, PROJECT_ID, phone } from "@/testing/stories";
+import { CASE_ID, caseQueries, mockApi, never, PROJECT_ID, phone } from "@/testing/stories";
 import { CaseBrief } from "./case-brief";
 
 const at = { project_id: PROJECT_ID, case_id: CASE_ID };
@@ -154,6 +154,19 @@ const meta = {
 } satisfies Meta<typeof CaseBrief>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+/** While the brief is read, a placeholder stands in, never a blank tab (clarity critique). */
+export const Reading: Story = {
+  parameters: { queries: queries(brief()).filter(([key]) => key !== briefKey) },
+  beforeEach: () => mockApi([[/brief/, never]]),
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[aria-busy="true"] .sr-only')).toHaveTextContent(
+        "Loading the brief",
+      ),
+    );
+  },
+};
 
 /** None yet: what it reads and that it is the reader's alone, and Draft the brief. */
 export const Empty: Story = {
