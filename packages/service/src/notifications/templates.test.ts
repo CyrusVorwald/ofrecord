@@ -318,6 +318,21 @@ const notices: Record<string, NoticeContent> = {
       url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fexports%2F0190a000-0000-7000-8000-0000000e0001",
     },
   },
+  // On the recipient's clock: an expiry at 01:00 UTC on 8 November is 7 November in New York,
+  // the day the app shows (clarity critique, lists).
+  "export_ready-zoned": {
+    kind: "export_ready",
+    ...addressed,
+    what: "case_list",
+    said: "Overdue (12,355 cases, 12,340 when you asked)",
+    readAt: new Date("2026-11-01T02:05:07Z"),
+    until: new Date("2026-11-08T01:00:00Z"),
+    zone: "America/New_York",
+    timeFormat: "12h",
+    link: {
+      url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fexports%2F0190a000-0000-7000-8000-0000000e0001",
+    },
+  },
   // An import applied in the background (records-lists R2-S4), done or not.
   import_done: {
     kind: "import_done",
