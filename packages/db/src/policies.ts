@@ -1329,14 +1329,23 @@ function renderGrants(table: TableName): string[] {
 }
 
 /**
- * The owner-scope trigger arguments: triples of the column naming the owner, the owner's table,
- * and the label its messages use. Every non-null owner column is checked: the row's Organization
- * and Project must be its owner's, and so must the Case and the Record it copies (`case_id`,
- * `record_id`) where the owner has one too; all null passes.
+ * One owner of a row: the column naming it, the owner's table, the label its messages use, and,
+ * for an owner that may be the Organization's, `orOrganization`: the row is then in the owner's
+ * Project, or in any Project of its Organization when the owner is in none.
  */
-export const ownerScopes: Partial<
-  Record<TableName, readonly (readonly [string, string, string])[]>
-> = {
+export type OwnerScope = readonly [
+  column: string,
+  table: string,
+  label: string,
+  orOrganization?: true,
+];
+
+/**
+ * The owner-scope trigger's owners for each table. Every non-null owner column is checked: the
+ * row's Organization and Project must be its owner's, and so must the Case and the Record it
+ * copies (`case_id`, `record_id`) where the owner has one too; all null passes.
+ */
+export const ownerScopes: Partial<Record<TableName, readonly OwnerScope[]>> = {
   records: [["object_id", "objects", "object"]],
   attributes: [
     ["object_id", "objects", "object"],
@@ -1400,6 +1409,12 @@ export const ownerScopes: Partial<
   view_tabs: [["view_id", "views", "view"]],
   view_favourites: [["view_id", "views", "view"]],
   view_subscriptions: [["view_id", "views", "view"]],
+  /** A records View in a Project may list an Organization Object, as a Party is (views/index.ts). */
+  views: [
+    ["process_id", "processes", "process"],
+    ["object_id", "objects", "object", true],
+  ],
+  object_namings: [["object_id", "objects", "object"]],
   audit_packages: [["case_id", "cases", "case"]],
   audit_package_cases: [["case_id", "cases", "case"]],
   check_runs: [
@@ -1462,8 +1477,15 @@ function renderTriggers(table: TableName): string[] {
     // column changes (records-lists review S6).
     const of = ownerScopeColumns[table];
     const on = of ? `INSERT OR UPDATE OF ${of.join(", ")}` : "INSERT OR UPDATE";
+    // Four arguments an owner: its column, table and label, and whether it may be the Organization's.
+    const args = scopes.flatMap(([column, owner, label, orOrganization]) => [
+      column,
+      owner,
+      label,
+      orOrganization ? "or_organization" : "same",
+    ]);
     out.push(
-      `CREATE TRIGGER ${table}_owner_scope BEFORE ${on} ON "${table}" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope(${quoted(scopes.flat())});`,
+      `CREATE TRIGGER ${table}_owner_scope BEFORE ${on} ON "${table}" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope(${quoted(args)});`,
     );
   }
   if (appendOnlyTables.includes(table)) {

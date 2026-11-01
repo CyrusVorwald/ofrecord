@@ -364,15 +364,114 @@ describe("policy text", () => {
   });
 });
 
+/** Why a row's reference to another Project-scoped row is not one of its owners. */
+const WITHIN_CASE =
+  "another row of the row's own Case, written by the engine under the Case's lock";
+const COPIED = "copied from its owner, which the owner scope compares (db C-8)";
+const CURRENT = "its own current Version or head, one the Version's owner scope ties to it";
+const EARLIER = "an earlier Version or revision of the same definition or page, which owns both";
+const VERSION = "the Version of the Process or Form its owner names, written by the engine";
+const ORGANIZATION =
+  "may be the Organization's, in no Project, which the service checks against the row's Project";
+const ATTENDEE = "an attendee of the row's own Meeting, which owns both";
+const OWN_DRAFT = "its owner's Draft, which may be about no Case, read only by its owner";
+const MEETING = "a Meeting of the row's Organization, which may be about other Cases too";
+const CITED = "a Document or Version the row cites, read under the writer's own policies";
+
+/**
+ * Every key from a Project-scoped table to another that is not an owner in `ownerScopes`, with its
+ * reason (db D-3). Read from Drizzle's foreign keys, so a new key is either an owner or a reviewed
+ * line here.
+ */
+const notOwners: Record<string, string> = {
+  "object_namings.attribute_id": ORGANIZATION,
+  "attribute_archive_periods.attribute_id": ORGANIZATION,
+  "attribute_values.attribute_id": ORGANIZATION,
+  "attribute_values.history_id": WITHIN_CASE,
+  "import_jobs.object_id": ORGANIZATION,
+  "processes.object_id": ORGANIZATION,
+  "processes.current_version_id": CURRENT,
+  "process_versions.restored_from_version_id": EARLIER,
+  "cases.process_version_id": VERSION,
+  "cases.record_id": ORGANIZATION,
+  "cases.intake_form_response_id": "the response that started it, written by start-case with it",
+  "case_requirements.created_by_history_id": WITHIN_CASE,
+  "case_requirements.closed_by_history_id": WITHIN_CASE,
+  "assignments.case_requirement_id": WITHIN_CASE,
+  "assignments.completed_by_history_id": WITHIN_CASE,
+  "documents.current_version_id": CURRENT,
+  "forms.current_version_id": CURRENT,
+  "form_versions.restored_from_version_id": EARLIER,
+  "form_responses.form_version_id": VERSION,
+  "evidence.case_requirement_id": WITHIN_CASE,
+  "evidence.document_id": CITED,
+  "evidence.document_version_id": CITED,
+  "evidence.form_response_id": WITHIN_CASE,
+  "evidence.supersedes_evidence_id": WITHIN_CASE,
+  "evidence.history_id": WITHIN_CASE,
+  "policies.current_version_id": CURRENT,
+  "policy_versions.restored_from_version_id": EARLIER,
+  "case_history.process_version_id": VERSION,
+  "delivery_failures.notification_id": "the notice of its own Assignment, written by the System",
+  "decisions.case_requirement_id": WITHIN_CASE,
+  "decisions.history_id": WITHIN_CASE,
+  "decisions.superseded_by_history_id": WITHIN_CASE,
+  "decisions.reconfirms_decision_id": WITHIN_CASE,
+  "check_runs.process_version_id": VERSION,
+  "check_runs.case_requirement_id": WITHIN_CASE,
+  "check_runs.decision_id": WITHIN_CASE,
+  "audit_package_cases.audit_package_id": "its package, written by the package's own job with it",
+  "audit_package_renewals.audit_package_id":
+    "its package, appended by the renewal job, which reads the package first",
+  "comments.parent_comment_id": "the thread it replies to, which the service reads on its Case",
+  "comment_versions.case_id": COPIED,
+  "comment_versions.record_id": COPIED,
+  "comment_resolutions.case_id": COPIED,
+  "comment_resolutions.record_id": COPIED,
+  "view_tabs.process_id": "the Process a pinned tab names, read in its View's Project",
+  "view_tabs.record_id": ORGANIZATION,
+  "draft_outcomes.draft_id": OWN_DRAFT,
+  "query_runs.replays_run_id": "an earlier run of the same reader, read under their policies",
+  "case_briefs.draft_id": OWN_DRAFT,
+  "case_briefs.meeting_id": MEETING,
+  "case_briefs.source_meeting_id": MEETING,
+  "case_opens.assignment_id": WITHIN_CASE,
+  "case_opens.document_id": CITED,
+  "case_opens.document_version_id": CITED,
+  "pages.head_revision_id": CURRENT,
+  "pages.document_id": "the Document a page froze into, made by the freeze in the page's Project",
+  "pages.meeting_id": MEETING,
+  "page_revisions.case_id": COPIED,
+  "page_revisions.base_revision_id": EARLIER,
+  "page_revisions.restored_from_revision_id": EARLIER,
+  "page_revisions.draft_id": OWN_DRAFT,
+  "context_items.author_party_id": ORGANIZATION,
+  "context_links.context_item_id":
+    "a second person's tie names an item they cannot read yet, whose id is its key's",
+  "meeting_consent_events.attendee_id": ATTENDEE,
+  "transcript_segments.excluded_attendee_id": ATTENDEE,
+};
+
 describe("owner scopes", () => {
-  it("scopes every Project-scoped table that names a Case, Assignment, Record, or Document", () => {
-    const owners = ["case_id", "assignment_id", "record_id", "document_id", "document_version_id"];
-    const cols = (t: TableName) => tableConfig(t).columns.map((c) => c.name);
-    const scoped = tableNames.filter(
-      (t) => cols(t).includes("project_id") && cols(t).some((c) => owners.includes(c)),
+  it("makes every key between Project-scoped tables an owner or a reviewed exception (db D-3)", () => {
+    const scoped = (t: string) =>
+      tableConfig(t as TableName).columns.some((c) => c.name === "project_id");
+    const keys = tableNames.filter(scoped).flatMap((table) =>
+      tableConfig(table)
+        .foreignKeys.map((fk) => fk.reference())
+        .filter((r) => scoped(getTableConfig(r.foreignTable).name))
+        .flatMap((r) => r.columns.map((c) => c.name).filter((c) => c !== "organization_id"))
+        .map((column) => ({ table, column })),
     );
-    expect(scoped).toEqual(expect.arrayContaining(["assignments", "magic_links", "notifications"]));
-    expect(scoped.filter((t) => !ownerScopes[t])).toEqual([]);
+    const owned = ({ table, column }: { table: TableName; column: string }) =>
+      ownerScopes[table]?.some(([c]) => c === column) ?? false;
+    expect(keys.length).toBeGreaterThan(100);
+    expect(
+      keys
+        .filter((k) => !owned(k))
+        .map(({ table, column }) => `${table}.${column}`)
+        .sort(),
+    ).toEqual(Object.keys(notOwners).sort());
   });
 });
 

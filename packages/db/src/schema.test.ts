@@ -162,6 +162,46 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     });
   });
 
+  describe("an owner that may be the Organization's (db D-3)", () => {
+    const view = (projectId: string, subject: Record<string, string>) =>
+      adminB().insert("views", {
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectId,
+        name: "A view",
+        definition: {},
+        definition_schema_version: 1,
+        owner_actor_id: fx.B.adminActorId,
+        created_by_actor_id: fx.B.adminActorId,
+        ...subject,
+      });
+
+    it("refuses a View naming another Project's Process or Object, and lets one list an Organization Object", async () => {
+      const [p, other] = fx.B.projects;
+      expect(await view(other.id, { target: "cases", process_id: p.processId })).toBe("23514");
+      expect(await view(other.id, { target: "records", object_id: p.objectId })).toBe("23514");
+      expect(await view(p.id, { target: "cases", process_id: p.processId })).toBeNull();
+      expect(await view(p.id, { target: "records", object_id: p.objectId })).toBeNull();
+      expect(await view(other.id, { target: "records", object_id: fx.B.partyObjectId })).toBeNull();
+    });
+
+    it("refuses a naming of an Object in another Project than the Object's", async () => {
+      const [p, other] = fx.B.projects;
+      const naming = (projectId: string | null, objectId: string) =>
+        adminB().insert("object_namings", {
+          id: uuidv7(),
+          organization_id: fx.B.id,
+          project_id: projectId,
+          object_id: objectId,
+          active_from: new Date(),
+          created_by_actor_id: fx.B.adminActorId,
+        });
+      expect(await naming(other.id, p.objectId)).toBe("23514");
+      expect(await naming(p.id, fx.B.partyObjectId)).toBe("23514");
+      expect(await naming(p.id, p.objectId)).toBeNull();
+    });
+  });
+
   it("treats an owner the session cannot see as not found", async () => {
     const [a] = fx.A.projects;
     const [b] = fx.B.projects;
