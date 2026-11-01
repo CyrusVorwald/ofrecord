@@ -42,12 +42,7 @@ import { dueOf } from "../cases/plain-due.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { type CaseHeading, caseFacts, keyFactsOf, readCaseHeading } from "../cases/summary.ts";
 import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
-import {
-  type CaseChecks,
-  caseChecks,
-  shownConcerns,
-  withChecks,
-} from "../checks/case-checks.ts";
+import { type CaseChecks, caseChecks, shownConcerns, withChecks } from "../checks/case-checks.ts";
 import { heldCheck, mayHold, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
