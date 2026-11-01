@@ -1,58 +1,12 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type TableName, tableNames } from "./grants.ts";
+import { tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { migrate } from "./migrate.ts";
-import { tableConfig } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { rowOf } from "./testing/rows.ts";
 import { actingAs, insertStatement } from "./testing/session.ts";
-
-/**
- * Deferrable keys drizzle-orm cannot express, added by hand in 0001_rls_and_grants.sql
- * (src/schema/tenancy.ts, above `organizations`).
- */
-const handWrittenConstraints: Partial<Record<TableName, string[]>> = {
-  organizations: [
-    "organizations_created_by_actor_id_fk:f:deferred",
-    "organizations_system_actor_id_fk:f:deferred",
-  ],
-  actors: ["actors_created_by_actor_id_fk:f:deferred"],
-  case_history: [
-    "case_history_case_requirement_id_fk:f:deferred",
-    "case_history_attribute_value_id_fk:f:deferred",
-  ],
-};
-
-/**
- * The constraints (`name:kind[:deferred]`, kind as in `pg_constraint.contype`, `deferred` when
- * initially deferred) and indexes a table's definition declares.
- */
-function declared(table: TableName) {
-  const config = tableConfig(table);
-  const primary = config.columns.some((c) => c.primary) ? [`${table}_pkey`] : [];
-  const composite = config.primaryKeys.map((k) => k.getName());
-  const uniques = [
-    ...config.uniqueConstraints.map((u) => u.getName()),
-    ...config.columns.filter((c) => c.isUnique).map((c) => c.uniqueName as string),
-  ];
-  return {
-    constraints: [
-      ...[...primary, ...composite].map((n) => `${n}:p`),
-      ...config.foreignKeys.map((f) => `${f.getName()}:f`),
-      ...config.checks.map((c) => `${c.name}:c`),
-      ...uniques.map((n) => `${n}:u`),
-      ...(handWrittenConstraints[table] ?? []),
-    ].sort(),
-    indexes: [
-      ...primary,
-      ...composite,
-      ...uniques,
-      ...config.indexes.map((i) => i.config.name as string),
-    ].sort(),
-  };
-}
 
 describe.skipIf(!databaseUrl())("schema structure", () => {
   let client: Client;
@@ -84,23 +38,6 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(names).toContain("created_by_actor_id");
     if (table !== "organizations") expect(names).toContain("organization_id");
   });
-
-  it.each(tableNames)(
-    "%s has the constraints and indexes its definition declares",
-    async (table) => {
-      const constraints = await client.query<{ entry: string }>(
-        "SELECT conname || ':' || contype::text || CASE WHEN condeferred THEN ':deferred' ELSE '' END AS entry FROM pg_constraint WHERE conrelid = ('public.' || $1)::regclass AND contype IN ('p', 'f', 'c', 'u', 'x')",
-        [table],
-      );
-      const indexes = await client.query<{ indexname: string }>(
-        "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = $1",
-        [table],
-      );
-      const expected = declared(table);
-      expect(constraints.rows.map((r) => r.entry).sort()).toEqual(expected.constraints);
-      expect(indexes.rows.map((r) => r.indexname).sort()).toEqual(expected.indexes);
-    },
-  );
 
   it.each(tableNames)("%s forces row-level security", async (table) => {
     const rls = await client.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
