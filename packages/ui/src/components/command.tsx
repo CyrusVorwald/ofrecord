@@ -28,13 +28,15 @@ interface CommandEntries<Item extends CommandEntry> {
 
 /**
  * The field and its list over `items`, grouped: an item is shown when what is typed matches its
- * label or keywords, the best matches first in each group, and the first item shown is highlighted.
+ * label or keywords, the best matches first in each group, and the first item shown is highlighted,
+ * at once or once something is typed (`highlight`).
  */
 function Command<Item extends CommandEntry>({
   items,
   value,
   onValueChange,
   hold,
+  highlight = "always",
   children,
 }: {
   items: readonly CommandEntries<Item>[];
@@ -42,6 +44,11 @@ function Command<Item extends CommandEntry>({
   onValueChange: (value: string) => void;
   /** The groups' order the reader moved the highlight in, which holds as more arrives (`rankGroups`). */
   hold?: readonly string[] | undefined;
+  /**
+   * When the first item shown is highlighted, so Enter takes it: `always`, or once something is
+   * typed (`typed`), where an item at rest acts and Enter on an untouched list must do nothing.
+   */
+  highlight?: "always" | "typed";
   children: ReactNode;
 }) {
   const filteredItems = useMemo(() => rankGroups(items, value, hold), [items, value, hold]);
@@ -49,7 +56,7 @@ function Command<Item extends CommandEntry>({
     <AutocompletePrimitive.Root
       inline
       open
-      autoHighlight="always"
+      autoHighlight={highlight === "always" ? "always" : true}
       keepHighlight
       loopFocus={false}
       items={items}
