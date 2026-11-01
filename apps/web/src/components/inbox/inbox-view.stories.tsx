@@ -15,6 +15,7 @@ import {
   comment,
   grants,
   mockApi,
+  never,
   PROJECT_ID,
   page,
   people,
@@ -261,6 +262,22 @@ export const SeveralProjects: Story = {
     await expect(pane.getByRole("link", { name: "Case 12 in Purchasing" })).toHaveTextContent(
       "PUR",
     );
+  },
+};
+
+/**
+ * While the unread count is still being read, the pane says nothing of it, never "No unread
+ * notices" beside unread rows (clarity critique, requester).
+ */
+export const CountWhileRead: Story = {
+  name: "Count while read",
+  parameters: {
+    queries: [projectsQuery(), ...caseQueries(), [workCount().queryKey, 18], ...openCase()],
+  },
+  beforeEach: () => mockApi([previews, [/GET .*\/inbox\/count/, never]]),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Select a notice")).toBeVisible();
+    await expect(canvas.queryByText("No unread notices")).toBeNull();
   },
 };
 
