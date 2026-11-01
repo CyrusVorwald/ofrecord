@@ -223,7 +223,7 @@ A signed-in caller reads the same body, but that `features.mcp` is also false un
 | A quotation in a frozen page misstates its source | references are ids; Freeze checks every quotation's hash against its span on the server | `freeze-page` tests |
 | A transcript leaks to someone recused or outside | segments are read only by Member attendees who read the Case, never a recused person; an External Participant reads only what was added as Evidence they may read | RLS test |
 
-### Dry runs of writes (since 2026-10-21; owner, 24 October)
+### Dry runs of writes (owner, 24 October)
 
 A dry run leaves no row, so it could probe what a write would refuse (a taken name, a permission) with no trace. It is offered only where that is harmless and bounded:
 

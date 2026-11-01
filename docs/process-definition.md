@@ -23,7 +23,7 @@ type ProcessDefinition = {
   reminders?: { firstAfterDays: number; everyDays: number;       // working days; absent = the Organization's default
                 warnBeforeDays: number; max?: number };          // 0 = no warning; max 0 to 20, default 5, 0 = none
   outlines?: Outline[];                                          // wave 6: page skeletons (ADR 0016, section 7)
-  keyFacts?: string[];                                           // wave 7, API version 2026-10-21: at most 4 Attribute slugs, each once, a notice, a chat card, and the top of an emailed page show of a Case, in order; absent = the first four facts
+  keyFacts?: string[];                                           // wave 7: at most 4 Attribute slugs, each once, a notice, a chat card, and the top of an emailed page show of a Case, in order; absent = the first four facts
   meetings?: MeetingSettings;                                    // wave 6: capture and AI (ADR 0018)
   retention?: RetentionRule[];                                   // wave 6: absent = every class's default (ADR 0018, section 8)
 };
