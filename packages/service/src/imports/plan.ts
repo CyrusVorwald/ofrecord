@@ -216,6 +216,14 @@ function withCurrency(a: AttributeDef, cells: readonly string[], partner: number
   return code ? { ...a, config: { ...a.config, currency: code } } : a;
 }
 
+/**
+ * Whether a cell's problem leaves its value empty, the row kept: an option an optional attribute
+ * does not have (clarity critique, lists). Any other problem, or one of a required attribute, skips
+ * the row.
+ */
+const leavesEmpty = (read: { unknown?: true }, a: AttributeDef) =>
+  read.unknown === true && !a.is_required;
+
 /** A row's values read from its cells, and the problems with the cells that could not be read. */
 function readRow(
   mapped: readonly (AttributeDef | null)[],
@@ -244,10 +252,8 @@ function readRow(
       overrides[String(n)]?.[cell.trim()],
     );
     if ("value" in read) values[a.slug] = read.value;
-    // An option an optional attribute does not have is left empty and said, the row kept; any
-    // other problem, or one of a required attribute, skips the row.
     else if ("problem" in read)
-      (read.unknown && !a.is_required ? left : problems).push({ column: n, message: read.problem });
+      (leavesEmpty(read, a) ? left : problems).push({ column: n, message: read.problem });
   });
   if (cells.slice(mapped.length).some((c) => c.trim() !== ""))
     problems.push({ column: null, message: "This row has more cells than the header names." });
