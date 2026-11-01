@@ -7,6 +7,7 @@ import {
   CASE_ID,
   caseQueries,
   mockApi,
+  never,
   PROJECT_ID,
   people,
   phone,
@@ -78,6 +79,19 @@ export const Empty: Story = {
       await waitFor(() => expect(menu.getByRole("menuitem", { name })).toBeVisible());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
+  },
+};
+
+/** While the context is read, a placeholder stands in, never a blank tab (clarity critique). */
+export const Reading: Story = {
+  parameters: { queries: [...caseQueries(), [keys.session(), writer]] },
+  beforeEach: () => mockApi([[/context/, never]]),
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[aria-busy="true"] .sr-only')).toHaveTextContent(
+        "Loading the context",
+      ),
+    );
   },
 };
 
