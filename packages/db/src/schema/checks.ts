@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, doublePrecision, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { caseRequirements, decisions } from "./case-state.ts";
 import { cases } from "./cases.ts";
-import { createdAt, id } from "./columns.ts";
+import { createdAt, id, timestamptz } from "./columns.ts";
 import { processes, processVersions } from "./processes.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -18,6 +18,8 @@ export const checkUnavailableReasons = [
   "refused",
 ] as const;
 export const checkSettings = ["advise", "require", "decide"] as const;
+/** What an allowance limits: the runs `run-checks` asks, or a reviewer's Return suggestions. */
+export const checkAllowanceKinds = ["filling", "return"] as const;
 
 /**
  * One Check run (A; docs/assisted-submission.md, The run record): what was asked, of which inputs by
@@ -106,6 +108,39 @@ export const checkRuns = pgTable(
       c.index(t.decisionId),
       c.index(t.inputHash),
       c.index(t.createdByActorId, t.createdAt),
+    ];
+  },
+);
+
+/**
+ * The Check runs an Actor may still ask for now (A; service C-2): a token bucket per Actor and kind,
+ * refilled continuously to its capacity (`CHECK_RUNS_PER_MINUTE` in the service), from which a
+ * request takes the runs it asks anew in one statement before any model call, so requests made at
+ * once take in turn under the row's lock and cannot pass the limit together. One row per Actor and
+ * kind, kept, so nothing is purged; what a request took is not given back when a call fails.
+ */
+export const checkRunAllowances = pgTable(
+  "check_run_allowances",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    actorId: uuid("actor_id").notNull(),
+    kind: text("kind", { enum: checkAllowanceKinds }).notNull(),
+    /** The runs left at `refilled_at`, a fraction while it refills. */
+    tokens: doublePrecision("tokens").notNull(),
+    refilledAt: timestamptz("refilled_at").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("check_run_allowances", t);
+    return [
+      ...c.scoped(),
+      c.actor(t.actorId),
+      c.oneOf(t.kind, checkAllowanceKinds),
+      c.check("owner", sql`${t.actorId} = ${t.createdByActorId}`),
+      c.check("tokens", sql`${t.tokens} >= 0`),
+      c.unique(t.organizationId, t.actorId, t.kind),
     ];
   },
 );

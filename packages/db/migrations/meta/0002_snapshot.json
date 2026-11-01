@@ -1,6 +1,6 @@
 {
-  "id": "e73e7890-d039-4db7-a871-5dbf9db40d31",
-  "prevId": "e6e90643-f545-4587-ba8a-712d062b507b",
+  "id": "02b69028-72d3-4642-9175-47c281b1debb",
+  "prevId": "423d0c65-82c0-448c-9ab4-b5aaf898ca84",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7585,6 +7585,120 @@
         "chat_workspaces_revoked_by_check": {
           "name": "chat_workspaces_revoked_by_check",
           "value": "\"chat_workspaces\".\"revoked_by_actor_id\" is null or \"chat_workspaces\".\"revoked_at\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.check_run_allowances": {
+      "name": "check_run_allowances",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tokens": {
+          "name": "tokens",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refilled_at": {
+          "name": "refilled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_actor_id": {
+          "name": "created_by_actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "check_run_allowances_organization_id_organizations_id_fk": {
+          "name": "check_run_allowances_organization_id_organizations_id_fk",
+          "tableFrom": "check_run_allowances",
+          "columnsFrom": ["organization_id"],
+          "tableTo": "organizations",
+          "columnsTo": ["id"],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "check_run_allowances_created_by_actor_id_fk": {
+          "name": "check_run_allowances_created_by_actor_id_fk",
+          "tableFrom": "check_run_allowances",
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "tableTo": "actors",
+          "columnsTo": ["organization_id", "id"],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "check_run_allowances_actor_id_fk": {
+          "name": "check_run_allowances_actor_id_fk",
+          "tableFrom": "check_run_allowances",
+          "columnsFrom": ["organization_id", "actor_id"],
+          "tableTo": "actors",
+          "columnsTo": ["organization_id", "id"],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "check_run_allowances_organization_id_id_unique": {
+          "name": "check_run_allowances_organization_id_id_unique",
+          "columns": ["organization_id", "id"],
+          "nullsNotDistinct": false
+        },
+        "check_run_allowances_organization_id_actor_id_kind_unique": {
+          "name": "check_run_allowances_organization_id_actor_id_kind_unique",
+          "columns": ["organization_id", "actor_id", "kind"],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "check_run_allowances_kind_check": {
+          "name": "check_run_allowances_kind_check",
+          "value": "\"check_run_allowances\".\"kind\" in ('filling', 'return')"
+        },
+        "check_run_allowances_owner_check": {
+          "name": "check_run_allowances_owner_check",
+          "value": "\"check_run_allowances\".\"actor_id\" = \"check_run_allowances\".\"created_by_actor_id\""
+        },
+        "check_run_allowances_tokens_check": {
+          "name": "check_run_allowances_tokens_check",
+          "value": "\"check_run_allowances\".\"tokens\" >= 0"
         }
       },
       "isRLSEnabled": false

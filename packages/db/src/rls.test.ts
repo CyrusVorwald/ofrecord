@@ -2251,6 +2251,31 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       );
     });
 
+    it("keeps an allowance of Check runs its Actor's own, which no one else reads, takes from, or writes for them (service C-2)", async () => {
+      const { session, actorId, other: kit } = lee();
+      const allowance = (actor: string) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        actor_id: actor,
+        kind: "return",
+        tokens: 120,
+        refilled_at: new Date(),
+        created_by_actor_id: actor,
+      });
+      expect(await as(session).insert("check_run_allowances", allowance(actorId))).toBeNull();
+      expect(await as(session).insert("check_run_allowances", allowance(kit.session.actorId))).toBe(
+        "42501",
+      );
+      const theirs = fx.rows.find(
+        (r) => r.table === "check_run_allowances" && r.organizationId === fx.B.id,
+      )?.id as string;
+      expect(theirs).toBeDefined();
+      expect(await as(session).ids("check_run_allowances")).not.toContain(theirs);
+      expect(await as(fx.B.system).ids("check_run_allowances")).not.toContain(theirs);
+      const take = "UPDATE check_run_allowances SET tokens = 0 WHERE id = $1";
+      expect((await as(session).query(take, [theirs])).rowCount).toBe(0);
+    });
+
     it("keeps a reader's display of a list their own, and reads and pins a shared View's tab with write access (wave 6)", async () => {
       const { session, actorId, projectId, other: kit } = lee();
       const preference = (actor: string, key = "builtin:active") => ({

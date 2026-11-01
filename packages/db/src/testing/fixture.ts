@@ -1078,6 +1078,15 @@ async function seedOrganization(
       mode: "immediate",
       ...base,
     });
+    // The Admin's allowance of Check runs, part spent (service C-2).
+    await s.insert("check_run_allowances", {
+      id: uuidv7(),
+      actor_id: adminActorId,
+      kind: "filling",
+      tokens: 100,
+      refilled_at: new Date(),
+      ...base,
+    });
     const inFlightKeyId = await s.insert("idempotency_keys", {
       id: uuidv7(),
       actor_id: adminActorId,
