@@ -19498,7 +19498,6 @@
               "last-administrator",
               "mandatory",
               "meeting-ai-off",
-              "microsoft-tenant-taken",
               "microsoft-tenant-unavailable",
               "no-delegation",
               "no-policy-version",
@@ -19557,7 +19556,6 @@
               "undo-unconfirmed",
               "unknown-attribute",
               "unknown-decision",
-              "unknown-object",
               "unknown-outcome",
               "unknown-outline",
               "unknown-requirement",
@@ -24930,7 +24928,8 @@
         "reason": "; update-records' values and expected bounded at 1,000 names, as update-record's, in 2026-10-21, which is not released"
       },
       "hand_edits": [
-        "quality sweep engine E-5 (2026-10-31): a finding's code lists the open enum of finding codes, edited by hand at that one field, since --update would call it a break; every code counts from this version, as the field always served any of them"
+        "quality sweep engine E-5 (2026-10-31): a finding's code lists the open enum of finding codes, edited by hand at that one field, since --update would call it a break; every code counts from this version, as the field always served any of them",
+        "quality refusals lane PR 2 (2026-10-31, applied after w7-eow-f merged): the refusals no caller could draw leave the 5 lists that hold them, suggest-return-asks' not-permitted, enable-template's unknown-object, save-page-revision's page-merge-conflict (send-draft still lists it), connect-microsoft-tenant's microsoft-tenant-taken (a conflict at the browser's return now), and start-case's not-eligible. unknown-object and microsoft-tenant-taken leave the refusal codes, which no response ever carried. Edited by hand at those lists and that enum so the snapshot keeps its reason and allowed_breaking record, which --update drops; --update itself runs clean."
       ]
     }
   },
@@ -52362,8 +52361,7 @@
         "x-ofrecord-confirmation": "Connect the organization's Microsoft tenant.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
-          "microsoft-tenant-unavailable",
-          "microsoft-tenant-taken"
+          "microsoft-tenant-unavailable"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
@@ -60395,8 +60393,7 @@
           "type-not-needed",
           "upload-missing",
           "upload-confirmed",
-          "submit-not-asked",
-          "not-eligible"
+          "submit-not-asked"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2,
@@ -68323,8 +68320,7 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "project-archived",
-          "page-writer-held",
-          "page-merge-conflict"
+          "page-writer-held"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
@@ -71943,7 +71939,6 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "not-a-person",
-          "not-permitted",
           "not-eligible",
           "separation-of-duties",
           "unknown-requirement",
@@ -75334,8 +75329,7 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "blocking-findings",
-          "project-archived",
-          "unknown-object"
+          "project-archived"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
