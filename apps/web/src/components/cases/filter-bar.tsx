@@ -59,7 +59,7 @@ import {
   recordOptions,
 } from "@/lib/tables";
 import { type CountedField, useValueCounts } from "@/lib/value-counts";
-import { useValueNames } from "@/lib/value-names";
+import { NAME_NOT_LOADED, useValueNames } from "@/lib/value-names";
 import { DISPLAY_KEY, DisplayMenu, type DisplayProps } from "./display-menu";
 
 type FilterKey = (typeof filterKeys)[number];
@@ -165,7 +165,7 @@ export function FilterBar({
   // Fetched once the person reaches for Filter, before the menu opens, and read while it is open
   // (review N9): the roles and the parties alike, so neither lands in the list under the reader's
   // typing (RL-9); reaching sets no state, so nothing on the page changes under the pointer (ST-1).
-  const { parties, partyObjectId, naming, prefetchParties } = useParties(
+  const { parties, partyObjectId, naming, nameFailed, searchSays, prefetchParties } = useParties(
     projectId,
     choosing || advanced,
     search.party_record_id,
@@ -297,7 +297,14 @@ export function FilterBar({
     const named = flatOptions.find((o) => o.patch[key] === search[key])?.label;
     // A chosen Party is read by its id: nameless while read, "Another record" if the reader cannot
     // see it, never the id (F-01, F-02).
-    const party = key === "party_record_id" ? (naming ? "" : "Another record") : undefined;
+    const party =
+      key !== "party_record_id"
+        ? undefined
+        : nameFailed
+          ? NAME_NOT_LOADED
+          : naming
+            ? ""
+            : "Another record";
     const value = named ?? party ?? search[key];
     return value === filterNames[key] ? value : `${filterNames[key]}: ${value}`;
   };
@@ -452,6 +459,7 @@ export function FilterBar({
           }}
           onReach={reach}
           onTyped={setTyped}
+          emptySays={searchSays}
         />
       </div>
       {search.drill && (
@@ -716,6 +724,16 @@ const partyOption = (r: { id: string; title: string | null }): Option => ({
   patch: { party_record_id: r.id },
 });
 
+/** What the menu says for no row, while it cannot yet say none match. */
+function searchSaying(
+  objects: { isPaused: boolean; isError: boolean; isPending: boolean },
+  search: { paused: boolean; error: unknown; waiting: boolean },
+) {
+  if (objects.isPaused || search.paused) return "Waiting for a connection";
+  if (objects.isError || search.error) return "Could not search";
+  return objects.isPending || search.waiting ? "Searching" : undefined;
+}
+
 /**
  * The Organization's Parties, the records of the built-in Party object: one page, read while the
  * Filter menu or the phone's sheet is open, not on every visit, those `typed` finds on the server
@@ -730,10 +748,12 @@ function useParties(
 ) {
   const client = useQueryClient();
   const isParty = (o: { is_builtin: boolean; slug: string }) => o.is_builtin && o.slug === "party";
-  const party = useQuery({ ...objectList(projectId), enabled: choosing }).data?.items.find(isParty);
+  const objects = useQuery({ ...objectList(projectId), enabled: choosing });
+  const party = objects.data?.items.find(isParty);
   const reading = choosing && party !== undefined;
   const page = useRecordSearch(party?.id, "", reading).records;
-  const found = useRecordSearch(party?.id, typed, reading).records;
+  const search = useRecordSearch(party?.id, typed, reading);
+  const found = search.records;
   const one = useQuery({
     ...recordOptions(chosen ?? ""),
     enabled: chosen !== undefined && !page.some((r) => r.id === chosen),
@@ -752,7 +772,14 @@ function useParties(
       },
       () => {},
     );
-  return { parties, partyObjectId: party?.id, naming: one.isPending, prefetchParties };
+  return {
+    parties,
+    partyObjectId: party?.id,
+    naming: one.isPending,
+    nameFailed: one.isError,
+    searchSays: typed.trim() ? searchSaying(objects, search) : undefined,
+    prefetchParties,
+  };
 }
 
 /** Puts focus on the Filter control, where a cleared filter leaves the reader. */

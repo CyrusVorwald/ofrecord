@@ -420,11 +420,14 @@ test("a reference filter finds a record by name in a long list", async ({ page, 
     const objectId = (s: string) => objects.items.find((o) => o.slug === s)?.id ?? "";
     partyId = objectId("party");
     // More Parties than one page reads, made in order, so the last lies past it.
+    let last = "";
     for (let i = 1; i <= 55; i += 1)
-      await calls.post("/api/v1/records", {
-        object_id: partyId,
-        values: { name: `Longlist ${run} ${i}` },
-      });
+      last = (
+        await calls.post<{ id: string }>("/api/v1/records", {
+          object_id: partyId,
+          values: { name: `Longlist ${run} ${i}` },
+        })
+      ).id;
     await calls.post("/api/v1/attributes", {
       object_id: objectId("purchase-request"),
       name: "Supplier",
@@ -444,13 +447,18 @@ test("a reference filter finds a record by name in a long list", async ({ page, 
         await box.fill(`${run} 55`);
         await page.keyboard.press("Enter");
         await expect(editor.getByRole("checkbox", { name: `Longlist ${run} 55` })).toBeChecked();
-        await editor.getByRole("button", { name: "Apply" }).click();
+        await page.keyboard.press("Control+Enter");
       },
       2,
     );
     await expect(
       page.getByRole("button", { name: `Supplier is Longlist ${run} 55` }),
     ).toBeVisible();
+    // A Party past the page keeps its name after a reload.
+    await page.goto(`/projects/${slug}/cases?party_record_id=${last}`);
+    await expect(page.getByText(`Party: Longlist ${run} 55`)).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(`Party: Longlist ${run} 55`)).toBeVisible();
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
     if (partyId) await archiveParties(admin.ctx, partyId, run);

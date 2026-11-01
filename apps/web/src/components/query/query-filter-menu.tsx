@@ -130,6 +130,7 @@ export function QueryFilterMenu<O extends MenuOption = MenuOption>({
   onOpenChange,
   onReach,
   onTyped,
+  emptySays,
 }: {
   groups: OptionGroup<O>[];
   onAdd: (condition: QueryCondition) => void;
@@ -147,6 +148,8 @@ export function QueryFilterMenu<O extends MenuOption = MenuOption>({
   onReach?: (() => void) | undefined;
   /** What the person typed, where the caller searches the server for more values. */
   onTyped?: ((typed: string) => void) | undefined;
+  /** What no row means while the caller's search has not answered. */
+  emptySays?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -243,7 +246,7 @@ export function QueryFilterMenu<O extends MenuOption = MenuOption>({
             aria-label="Filter by"
             onKeyDown={chooseFirstOnEnter}
           />
-          <ComboboxEmpty>No filter matches</ComboboxEmpty>
+          <ComboboxEmpty>{emptySays ?? "No filter matches"}</ComboboxEmpty>
           <ComboboxList aria-label="Filters">
             {(group: OptionGroup<Placed<O>>) => (
               <ComboboxGroup key={group.key} items={group.items}>

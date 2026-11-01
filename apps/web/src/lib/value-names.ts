@@ -3,6 +3,9 @@ import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import type { ListField } from "@/lib/query-fields";
 import { actorDirectory, type RecordRow, recordName, recordsByIds } from "@/lib/tables";
 
+/** A chosen record's name when its read failed; "Another record" means the read found none. */
+export const NAME_NOT_LOADED = "Name not loaded";
+
 /** How many ids `get-records-by-ids` takes at once. */
 const IDS_AT_ONCE = 200;
 /** One non-id refuses the whole read (`z.array(rowId)`), so only a row's id goes to it. */
@@ -50,16 +53,18 @@ export function useValueNames(
   const reading = reads.some((r) => r.isPending || r.isPlaceholderData);
   const records = new Map(reads.flatMap((r) => r.data?.items ?? []).map((row) => [row.id, row]));
   const actors = useQuery({ ...actorDirectory, enabled: anyPerson }).data?.items;
+  const nameOfReference = (value: string) => {
+    const record = records.get(value);
+    if (record) return nameOfRecord(record);
+    if (reads.some((r) => r.isError)) return NAME_NOT_LOADED;
+    return reading && ROW_ID.test(value) ? "" : "Another record";
+  };
+  const nameOfPerson = (value: string) =>
+    actors?.find((a) => a.id === value)?.display_name ?? (actors ? "Someone" : "");
   return (field: ListField, value: string): string => {
     const known = knownName(field, value);
     if (known !== undefined) return known;
-    if (field.kind === "person") {
-      const actor = actors?.find((a) => a.id === value);
-      return actor?.display_name ?? (actors ? "Someone" : "");
-    }
-    if (field.kind !== "reference") return value;
-    const record = records.get(value);
-    if (record) return nameOfRecord(record);
-    return reading && ROW_ID.test(value) ? "" : "Another record";
+    if (field.kind === "person") return nameOfPerson(value);
+    return field.kind === "reference" ? nameOfReference(value) : value;
   };
 }

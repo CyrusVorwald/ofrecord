@@ -46,12 +46,13 @@ export function useRecordSearch(objectId: string | undefined, typed: string, ope
   return {
     q,
     waiting,
+    paused: found.isPaused,
     /** Whether a read has answered, or there is nothing to read. */
     loaded: objectId === undefined || page !== undefined,
     records: objectId === undefined ? noRecords : (page?.items ?? noRecords),
     error: found.isError ? found.error : undefined,
-    /** What to say, given how many of these the list shows. */
-    saying: (shown: number) =>
+    /** What to say, given how many of these the list shows; `more` if it may say some are not. */
+    saying: (shown: number, more = true) =>
       said({
         waiting,
         paused: found.isPaused,
@@ -59,7 +60,7 @@ export function useRecordSearch(objectId: string | undefined, typed: string, ope
         loaded: objectId === undefined || page !== undefined,
         q,
         shown,
-        more: !!page?.next_cursor,
+        more: more && !!page?.next_cursor,
       }),
   };
 }

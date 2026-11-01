@@ -15,10 +15,9 @@ import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
 import { apiFetch, type Output } from "@/lib/api";
-import { isFilter } from "@/lib/case-list";
-import { readInstant } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { ListField } from "@/lib/query-fields";
+import type { SubjectSearch } from "@/lib/subject-search";
 import type { Project } from "@/lib/tables";
 
 // The Decisions and Requirements lists (docs/client-architecture.md, Insights and the Decisions
@@ -28,19 +27,7 @@ import type { Project } from "@/lib/tables";
 
 type Operation = "list-decisions" | "list-requirements";
 
-/** A list's address: its filter over the subject, and its instant. */
-export interface SubjectSearch {
-  filter?: QueryFilter | undefined;
-  as_of?: string | undefined;
-}
-
 const PAGE = 50;
-
-/** Reads a list's address: a filter of the case query's shape, and an instant, each dropped where it is not one. */
-export const readSubjectSearch = (search: Record<string, unknown>): SubjectSearch => ({
-  filter: isFilter(search.filter) ? search.filter : undefined,
-  as_of: readInstant(search.as_of),
-});
 
 type Page = Output<"list-decisions"> | Output<"list-requirements">;
 

@@ -254,6 +254,8 @@ export const PartyFilter: Story = {
   },
 };
 
+let release = () => {};
+
 /** A story over them, at full width, with the Party object read and the records paged. */
 const overManyParties = {
   globals: wide,
@@ -317,6 +319,95 @@ export const AdvancedFilterFindsAPartyByName: Story = {
       "party 110",
     );
     await expect(await dialog.findByRole("checkbox", { name: "Sentinel party 110" })).toBeVisible();
+  },
+};
+
+/** A Party past the page set by the address, with nothing cached: named by its own read. */
+export const PartyPastThePageNamedFromTheAddress: Story = {
+  name: "A party past the page named from the address",
+  ...overManyParties,
+  args: { search: { party_record_id: manyParties[109]?.id as string } },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText("Party: Sentinel party 110")).toBeVisible();
+    const trigger = await openFilter(canvas, userEvent);
+    await screen.findByRole("option", { name: "Sentinel party 1" });
+    await expect(canvas.getByText("Party: Sentinel party 110")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/** While a typed search is read, the menu says so; "no match" waits for the answer. */
+export const MenuSaysSearchingNotNoMatch: Story = {
+  name: "The menu says searching, not no match",
+  ...overManyParties,
+  beforeEach: () => {
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockApi([
+      [
+        /GET .*\/records\?.*q=/,
+        async () => {
+          await held;
+          return json(200, { items: [], next_cursor: null, total: 0 });
+        },
+      ],
+      ...pagedRecords(manyParties).routes,
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const trigger = await openFilter(canvas, userEvent);
+    await userEvent.keyboard("zzzz");
+    await expect(await screen.findByText("Searching")).toBeVisible();
+    await expect(screen.queryByText("No filter matches")).toBeNull();
+    release();
+    await expect(await screen.findByText("No filter matches")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/** A search that fails says so, never that nothing matches. */
+export const MenuSaysWhenSearchFails: Story = {
+  name: "The menu says when a search fails",
+  ...overManyParties,
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET .*\/records\?.*q=/,
+        () => json(400, { error: { code: "bad", message: "Bad.", request_id: "r" } }),
+      ],
+      ...pagedRecords(manyParties).routes,
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const trigger = await openFilter(canvas, userEvent);
+    await userEvent.keyboard("zzzz");
+    await expect(
+      await screen.findByText("Could not search", {}, { timeout: 20_000 }),
+    ).toBeVisible();
+    await expect(screen.queryByText("No filter matches")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/** A chosen Party whose read failed is not called hidden. */
+export const PartyNameNotLoaded: Story = {
+  name: "A party's name not loaded",
+  globals: wide,
+  args: { search: { party_record_id: acme.id } },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST .*\/records\/by-ids/,
+        () => json(400, { error: { code: "bad", message: "Bad.", request_id: "r" } }),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("Party: Name not loaded", {}, { timeout: 20_000 }),
+    ).toBeVisible();
   },
 };
 

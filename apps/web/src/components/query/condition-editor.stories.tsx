@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
 import type { ListField } from "@/lib/query-fields";
 import { QueryWhenContext } from "@/lib/query-when";
+import type { RecordRow } from "@/lib/tables";
+import { json } from "@/testing/fixtures";
 import {
   attributeRow,
   caseQueries,
@@ -358,11 +360,113 @@ export const ApplyHoldsStillAsTheListChanges: Story = {
   play: async ({ canvas, userEvent }) => {
     const apply = canvas.getByRole("button", { name: "Apply" });
     await canvas.findByRole("checkbox", { name: nameOf(1) });
-    await canvas.findByText("Not every record is shown. Type a name to find one.");
     const before = apply.getBoundingClientRect().top;
     await userEvent.type(canvas.getByRole("searchbox", { name: "Find a value" }), "no such name");
     await canvas.findByText("No record matches.");
     await expect(apply.getBoundingClientRect().top).toBe(before);
+  },
+};
+
+/** The box's first row is Enter's only with words typed; Cmd or Ctrl with Enter always applies. */
+export const ModEnterApplies: Story = {
+  name: "Cmd Enter applies",
+  args: {
+    field: supplier,
+    initial: { field: supplier.key, op: "any_of", value: [(manyParties[109] as RecordRow).id] },
+  },
+  beforeEach: manyPartiesApi,
+  play: async ({ canvas, args, userEvent }) => {
+    const box = await canvas.findByRole("searchbox", { name: "Find a value" });
+    await canvas.findByRole("checkbox", { name: nameOf(110) });
+    await userEvent.type(box, "party{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(args.onApply).toHaveBeenCalledTimes(1));
+    await expect(args.onApply).toHaveBeenCalledWith({
+      field: supplier.key,
+      op: "any_of",
+      value: [manyParties[109]?.id],
+    });
+  },
+};
+
+/** A reopened chip: Enter in the empty box applies, keeping what is ticked. */
+export const EnterOnAnEmptyBoxAppliesAndKeepsValues: Story = {
+  name: "Enter on an empty box applies and keeps values",
+  args: {
+    field: supplier,
+    initial: { field: supplier.key, op: "any_of", value: [(manyParties[109] as RecordRow).id] },
+  },
+  beforeEach: manyPartiesApi,
+  play: async ({ canvas, args, userEvent }) => {
+    await canvas.findByRole("checkbox", { name: nameOf(110) });
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(args.onApply).toHaveBeenCalledWith({
+        field: supplier.key,
+        op: "any_of",
+        value: [manyParties[109]?.id],
+      }),
+    );
+  },
+};
+
+/** While searching, a value already ticked stays listed after what the search found. */
+export const ChosenValueStaysInViewWhileSearching: Story = {
+  name: "A chosen value stays in view while searching",
+  args: { field: supplier },
+  beforeEach: manyPartiesApi,
+  play: async ({ canvas, userEvent }) => {
+    const box = await canvas.findByRole("searchbox", { name: "Find a value" });
+    await userEvent.type(box, `${nameOf(55)}{Enter}`);
+    await waitFor(() => expect(canvas.getByRole("checkbox", { name: nameOf(55) })).toBeChecked());
+    await userEvent.clear(box);
+    await userEvent.type(box, nameOf(56));
+    const found = await canvas.findByRole("checkbox", { name: nameOf(56) });
+    await expect(await canvas.findByRole("checkbox", { name: nameOf(55) })).toBeChecked();
+    await expect(canvas.getAllByRole("checkbox")[0]).toBe(found);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(found).toBeChecked());
+    await expect(canvas.getByRole("checkbox", { name: nameOf(55) })).toBeChecked();
+  },
+};
+
+/** A failed search keeps Apply where it was, saying so in the place held. */
+export const ApplyHoldsStillWhenTheSearchFails: Story = {
+  name: "Apply holds still when the search fails",
+  args: { field: supplier },
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET .*\/records\?.*q=/,
+        () => json(400, { error: { code: "bad", message: "Bad.", request_id: "r" } }),
+      ],
+      ...reads.routes,
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const apply = canvas.getByRole("button", { name: "Apply" });
+    await canvas.findByRole("checkbox", { name: nameOf(1) });
+    const before = apply.getBoundingClientRect().top;
+    await userEvent.type(canvas.getByRole("searchbox", { name: "Find a value" }), "x");
+    await canvas.findByText("Could not search", {}, { timeout: 20_000 });
+    await expect(apply.getBoundingClientRect().top).toBe(before);
+  },
+};
+
+/** A long name stays inside the popover, on two lines at most. */
+export const ALongNameStaysInside: Story = {
+  name: "A long name stays inside",
+  args: {
+    field: {
+      key: "attribute:category",
+      name: "Sentinel category",
+      kind: "choice",
+      many: true,
+      options: [{ id: "a", label: "Sentinel ".repeat(14) }],
+    },
+  },
+  play: async ({ canvas }) => {
+    const form = canvas.getByRole("form").getBoundingClientRect();
+    const name = canvas.getByText(/^Sentinel Sentinel/).getBoundingClientRect();
+    await expect(name.right).toBeLessThanOrEqual(form.right);
   },
 };
 

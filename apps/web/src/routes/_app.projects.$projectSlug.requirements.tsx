@@ -1,14 +1,10 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { requirementSearch } from "@/components/case/requirement-detail";
-import {
-  readSubjectSearch,
-  rowClasses,
-  SubjectListPage,
-  useSubjectList,
-} from "@/components/insights/subject-list";
+import { rowClasses, SubjectListPage, useSubjectList } from "@/components/insights/subject-list";
 import { RequirementLine } from "@/components/insights/subject-rows";
 import type { Output } from "@/lib/api";
 import { useSubjectFields } from "@/lib/query-fields";
+import { readSubjectSearch } from "@/lib/subject-search";
 import { useProject } from "@/lib/tables";
 
 /**

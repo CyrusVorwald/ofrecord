@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import type { ListField } from "@/lib/query-fields";
+import { json } from "@/testing/fixtures";
 import {
   attributeRow,
   caseQueries,
@@ -76,6 +77,28 @@ export const SaysAnotherRecordWhenHidden: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole("button", { name: "Supplier is Another record" }),
+    ).toBeVisible();
+  },
+};
+
+/** A read that failed says so: "Another record" means hidden. */
+export const SaysNotLoadedWhenTheReadFails: Story = {
+  name: "Says not loaded when the read fails",
+  args: { tree: { field: supplier.key, op: "any_of", value: [acme.id] } },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST .*\/records\/by-ids/,
+        () => json(400, { error: { code: "bad", message: "Bad.", request_id: "r" } }),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole(
+        "button",
+        { name: "Supplier is Name not loaded" },
+        { timeout: 20_000 },
+      ),
     ).toBeVisible();
   },
 };

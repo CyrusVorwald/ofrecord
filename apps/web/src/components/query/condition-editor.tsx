@@ -23,7 +23,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { ErrorMessage } from "@/components/error-message";
 import { folded } from "@/lib/folded";
 import { inputOfInstant, instantOfInput } from "@/lib/format";
 import type { ListField } from "@/lib/query-fields";
@@ -128,7 +127,7 @@ export function ConditionEditor({
       ref={form}
       onSubmit={apply}
       aria-label={`Filter by ${field.name}`}
-      className="flex w-72 flex-col gap-3 p-1"
+      className="flex w-72 flex-col gap-3 p-1 max-md:w-full"
     >
       <p className="text-sm font-medium">{field.name}</p>
       <editor.Field name="op">
@@ -445,9 +444,15 @@ const pinnedFirst = (rows: Row[], pinned: string[], named: (id: string) => strin
   ...rows.filter((r) => !pinned.includes(r.id)),
 ];
 
+/** With a search typed: what it found, Enter's first, then the values held that it did not find. */
+const foundThenPinned = (found: Row[], pinned: string[], named: (id: string) => string): Row[] => [
+  ...found,
+  ...pinned.filter((id) => !found.some((r) => r.id === id)).map((id) => ({ id, label: named(id) })),
+];
+
 /**
- * A long list's box, its condition's first focus. Inside the form Enter never applies: it ticks
- * the first value found (`onEnter`), as a press on it would.
+ * A long list's box, its condition's first focus. Enter with words typed ticks the first value
+ * found (`onEnter`); with none, or with Cmd or Ctrl, it applies.
  */
 function ValueSearch({
   typed,
@@ -469,7 +474,9 @@ function ValueSearch({
       onKeyDown={(event) => {
         if (event.key !== "Enter") return;
         event.preventDefault();
-        onEnter();
+        if (event.metaKey || event.ctrlKey || !typed.trim())
+          event.currentTarget.form?.requestSubmit();
+        else onEnter();
       }}
       className="h-11 md:h-8"
     />
@@ -492,10 +499,14 @@ function ValueRows({
 }) {
   const chosen = new Set(valuesOf(value));
   return (
-    <FieldSet className={`${searched ? "h-56" : "max-h-56"} gap-1 overflow-y-auto`}>
+    <FieldSet className={`${searched ? "h-56" : "max-h-56"} min-w-0 gap-1 overflow-y-auto`}>
       <FieldLegend className="sr-only">Values</FieldLegend>
       {rows.map((o, i) => (
-        <Field key={o.id} orientation="horizontal" className="min-h-11 items-center md:min-h-7">
+        <Field
+          key={o.id}
+          orientation="horizontal"
+          className="min-h-11 min-w-0 items-center md:min-h-7"
+        >
           <Checkbox
             {...(i === 0 && !searched ? valueMark : {})}
             id={`${id}-${o.id}`}
@@ -504,7 +515,7 @@ function ValueRows({
             onCheckedChange={(on) => onChange(withValue(value, o.id, on === true))}
           />
           <FieldLabel htmlFor={`${id}-${o.id}`} className="min-w-0 flex-1 font-normal">
-            <span className="truncate">{o.label}</span>
+            <span className="line-clamp-2 min-w-0 break-words">{o.label}</span>
             <Counted n={counts?.(o.id)} noun={noun} />
           </FieldLabel>
         </Field>
@@ -513,9 +524,9 @@ function ValueRows({
   );
 }
 
-/** What a searched list says under its rows, two lines kept whatever it says, so Apply holds still. */
+/** What a searched list says under its rows, one line kept whatever it says, so Apply holds still. */
 const Saying = ({ words }: { words: string | undefined }) => (
-  <p role="status" className="min-h-8 text-xs text-muted-foreground">
+  <p role="status" className="min-h-4 text-xs text-muted-foreground">
     {words}
   </p>
 );
@@ -525,17 +536,19 @@ function Choices({ options, ...props }: ValueProps & { options: Row[] }) {
   const [typed, setTyped] = useState("");
   const pinned = usePinned(props.value, folded(typed));
   if (options.length <= LONG_LIST) return <ValueRows {...props} rows={options} searched={false} />;
-  const found = options.filter((o) => folded(o.label).includes(folded(typed)));
-  const rows = folded(typed)
-    ? found
-    : pinnedFirst(options, pinned, (id) => options.find((o) => o.id === id)?.label ?? "");
+  const search = folded(typed);
+  const found = options.filter((o) => folded(o.label).includes(search));
+  const nameOf = (id: string) => options.find((o) => o.id === id)?.label ?? "";
+  const rows = search
+    ? foundThenPinned(found, pinned, nameOf)
+    : pinnedFirst(options, pinned, nameOf);
   return (
     <div className="flex flex-col gap-1">
       <ValueSearch
         typed={typed}
         onTyped={setTyped}
         onEnter={() => {
-          const first = rows[0];
+          const first = found[0];
           if (first)
             props.onChange(
               withValue(props.value, first.id, !valuesOf(props.value).includes(first.id)),
@@ -543,7 +556,7 @@ function Choices({ options, ...props }: ValueProps & { options: Row[] }) {
         }}
       />
       <ValueRows {...props} rows={rows} searched />
-      <Saying words={rows.length === 0 ? "No value matches." : undefined} />
+      <Saying words={found.length === 0 ? "No value matches." : undefined} />
     </div>
   );
 }
@@ -598,12 +611,13 @@ function RecordsOf(props: ValueProps) {
   const pinned = usePinned(value, search.q);
   const nameOf = useValueNames([{ field: field.key, op: "any_of", value: pinned }], () => field);
   const read = search.records.map((r) => ({ id: r.id, label: recordName(r, "Record").name }));
-  // With a search the box's first row is what it found: Enter ticks that, not a value already held.
-  const rows = search.q === "" ? pinnedFirst(read, pinned, (id) => nameOf(field, id)) : read;
+  const named = (id: string) => nameOf(field, id);
+  const rows =
+    search.q === "" ? pinnedFirst(read, pinned, named) : foundThenPinned(read, pinned, named);
   // Enter pressed before the search rests lands on what the search finds, not on the last list.
   const enterWaits = useRef(false);
   const tickFirst = useEffectEvent(() => {
-    const first = rows[0];
+    const first = read[0];
     if (first) onChange(withValue(value, first.id, !valuesOf(value).includes(first.id)));
   });
   const settled = !search.waiting;
@@ -621,13 +635,20 @@ function RecordsOf(props: ValueProps) {
           setTyped(next);
         }}
         onEnter={() => {
-          if (search.waiting) enterWaits.current = true;
+          if (search.waiting) enterWaits.current = !search.paused;
           else tickFirst();
         }}
       />
       <ValueRows {...props} rows={rows} searched />
-      <Saying words={search.saying(rows.length)} />
-      {search.error && <ErrorMessage error={search.error} />}
+      <Saying
+        words={
+          objectOf(field) === undefined
+            ? "Loading records"
+            : search.error
+              ? "Could not search"
+              : search.saying(read.length, false)
+        }
+      />
     </div>
   );
 }
