@@ -165,7 +165,8 @@ describe.skipIf(!hasDatabase())("a job that runs out of attempts", () => {
       ),
     );
     expect(raised).toHaveLength(1);
-    const recorded = await h.sql("admin", (tx) =>
+    // Read as the System, which wrote it: its subject is no Version anyone else can open.
+    const recorded = await h.sql("system", (tx) =>
       rows(
         tx,
         sql`SELECT id FROM events WHERE subject_id = ${jobId} AND type = 'document_version.failed'`,

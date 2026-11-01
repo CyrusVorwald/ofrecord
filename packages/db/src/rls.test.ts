@@ -918,6 +918,57 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     );
   });
 
+  describe("an event read by its subject's rule (ADR 0011)", () => {
+    /** Whether each of `sessions` reads an event the System Actor writes in B's first Project, rolled back. */
+    const readBy = (event: { type: string; subjectId: string }, sessions: Session[]) =>
+      as(fx.B.system).tx(
+        async (c) => {
+          const id = uuidv7();
+          const { text, values } = insertStatement("events", {
+            id,
+            organization_id: fx.B.id,
+            project_id: fx.B.projects[0].id,
+            type: event.type,
+            subject_id: event.subjectId,
+            payload: {},
+            created_by_actor_id: fx.B.systemActorId,
+          });
+          await c.query(text, values);
+          const seen: boolean[] = [];
+          for (const session of sessions) {
+            await applySession(c, session);
+            seen.push((await c.query("SELECT 1 FROM events WHERE id = $1", [id])).rows.length > 0);
+          }
+          return seen;
+        },
+        { commit: false },
+      );
+
+    it("keeps an event of a kind no rule names from every reader of its Project but the System (deny by default)", async () => {
+      const event = { type: "unnamed.changed", subjectId: uuidv7() };
+      expect(await readBy(event, [fx.B.admin, fx.B.limited.session, fx.B.system])).toEqual([
+        false,
+        false,
+        true,
+      ]);
+    });
+
+    it("shows a document_version event only to those who can open its Document, its uploader among them (owner, 31 October)", async () => {
+      // The Admin's Document, cited by the Admin's Case alone, which the requester cannot open.
+      const admins = {
+        type: "document_version.ready",
+        subjectId: fx.B.projects[0].documentVersionId,
+      };
+      expect(await readBy(admins, [fx.B.limited.session, fx.B.admin])).toEqual([false, true]);
+      // The requester's own upload, cited by their own Case.
+      const own = {
+        type: "document_version.ready",
+        subjectId: fx.B.limited.started.documentVersionId,
+      };
+      expect(await readBy(own, [fx.B.limited.session])).toEqual([true]);
+    });
+  });
+
   it("shows a Project-only reader its Project's links only", async () => {
     const [mine, other] = fx.B.projects;
     expect(await visibleIds("magic_links", reader)).toEqual([mine.magicLinkId]);

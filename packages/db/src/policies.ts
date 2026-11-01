@@ -146,24 +146,68 @@ const DELEGATION_MAKER = `(from_actor_id = ${ACTOR} OR (${permitted("project.ass
 const RULE_WRITER = `(layer = 'person' AND owner_actor_id = ${ACTOR}) OR (layer = 'project' AND ${permitted("project.manage")}) OR (layer = 'organization' AND (SELECT holds_organization_permission('org.manage')))`;
 /** Whoever manages the row's Project, in a visible Project. */
 const PROJECT_MANAGER = `${permitted("project.manage")} AND (${PROJECTS})`;
-/**
- * An event's subject read as its own row is read, for the kinds whose rows have a reader rule; its
- * writer reads it whatever its subject, so the outbox's insert can return its sequence, and so does
- * the Organization's System Actor, whose read of the newest sequence must see every event.
- */
+/** The two inbox events, written as the System Actor and read by the Member their payload names. */
 const INBOX_EVENTS = "('notification.created', 'inbox_state.changed')";
+const INBOX_READER = `(payload->>'actor_id')::uuid = ${ACTOR}`;
+/** A kind read by whoever reads the event's scope: its Project, its Case, or its Organization. */
+export const SCOPE_READERS = "true";
+/**
+ * Who reads an event, by the kind its type's prefix names (ADR 0011): every kind the service writes
+ * (`eventTypes`, packages/schemas/src/events.ts, which a service test holds to this list), each read
+ * as its subject's own row is read, or by its scope's readers. There is no catch-all: a kind no
+ * entry names is read by its writer and the System Actor alone, until an entry names it.
+ */
+export const eventSubjectRules: readonly (readonly [prefix: string, condition: string])[] = [
+  ["case", SCOPE_READERS],
+  ["assignment", SCOPE_READERS],
+  ["notice", SCOPE_READERS],
+  ["evidence", SCOPE_READERS],
+  ["definition", SCOPE_READERS],
+  ["audit_package", SCOPE_READERS],
+  ["check_run", SCOPE_READERS],
+  ["member", SCOPE_READERS],
+  ["role_grant", SCOPE_READERS],
+  ["delegation", SCOPE_READERS],
+  ["project", SCOPE_READERS],
+  ["organization", SCOPE_READERS],
+  ["installation", SCOPE_READERS],
+  ["webhook", SCOPE_READERS],
+  ["page", SCOPE_READERS],
+  ["context", SCOPE_READERS],
+  ["document", "subject_id IN (SELECT id FROM documents)"],
+  // A Version's readiness, failure, or staleness, read only by those who can open its Document, its
+  // uploader among them (owner, 31 October); a stale notice names its Case, whose readers open it.
+  ["document_version", "subject_id IN (SELECT id FROM document_versions)"],
+  ["record", "subject_id IN (SELECT id FROM records)"],
+  ["comment", "subject_id IN (SELECT id FROM comments)"],
+  ["draft", "subject_id IN (SELECT id FROM drafts)"],
+  ["meeting", "subject_id IN (SELECT id FROM meetings)"],
+  [
+    "transcript",
+    `subject_id IN (SELECT meeting_id FROM meeting_attendees WHERE actor_id = ${ACTOR} AND kind = 'member') AND subject_id IN (SELECT id FROM meetings)`,
+  ],
+  // A deleted View has no row left to read, so its payload says whether it is or was shared.
+  ["view", `(payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = ${ACTOR}`],
+  ["notification", INBOX_READER],
+  ["inbox_state", INBOX_READER],
+];
+/** `type LIKE` a kind's prefix, its underscores matched as themselves. */
+const ofKind = (prefix: string) => `'${prefix.replaceAll("_", "\\_")}.%'`;
+/**
+ * An event's subject read as `eventSubjectRules` says; its writer reads it whatever its subject, so
+ * the outbox's insert can return its sequence, but an inbox event, and so does the Organization's
+ * System Actor, whose read of the newest sequence must see every event.
+ */
 const EVENT_SUBJECT = [
   `(${CREATED} AND type NOT IN ${INBOX_EVENTS})`,
   IS_SYSTEM,
-  `(type NOT LIKE 'document.%' AND type NOT LIKE 'record.%' AND type NOT LIKE 'comment.%' AND type NOT LIKE 'view.%' AND type NOT LIKE 'draft.%' AND type NOT LIKE 'meeting.%' AND type NOT LIKE 'transcript.%' AND type NOT IN ${INBOX_EVENTS})`,
-  "(type LIKE 'document.%' AND subject_id IN (SELECT id FROM documents))",
-  "(type LIKE 'record.%' AND subject_id IN (SELECT id FROM records))",
-  "(type LIKE 'comment.%' AND subject_id IN (SELECT id FROM comments))",
-  "(type LIKE 'draft.%' AND subject_id IN (SELECT id FROM drafts))",
-  "(type LIKE 'meeting.%' AND subject_id IN (SELECT id FROM meetings))",
-  `(type LIKE 'transcript.%' AND subject_id IN (SELECT meeting_id FROM meeting_attendees WHERE actor_id = ${ACTOR} AND kind = 'member') AND subject_id IN (SELECT id FROM meetings))`,
-  `(type LIKE 'view.%' AND ((payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = ${ACTOR}))`,
-  `(type IN ${INBOX_EVENTS} AND (payload->>'actor_id')::uuid = ${ACTOR})`,
+  `type LIKE ANY (ARRAY[${eventSubjectRules
+    .filter(([, condition]) => condition === SCOPE_READERS)
+    .map(([prefix]) => ofKind(prefix))
+    .join(", ")}])`,
+  ...eventSubjectRules
+    .filter(([, condition]) => condition !== SCOPE_READERS)
+    .map(([prefix, condition]) => `(type LIKE ${ofKind(prefix)} AND (${condition}))`),
 ].join(" OR ");
 /** The worker, on an unsent text untouched for 30 days. */
 const WORKER_STALE = `${WORKER} AND updated_at < now() - interval '30 days'`;
@@ -628,8 +672,8 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   /**
    * Read as the nullable-Project class, a Case's events as its Case, and an Audit package's with no
    * Case only where the package is read (C7b); the worker reads events across Organizations. An
-   * event about a row with a reader rule of its own is read with that row (ADR 0011): a Document,
-   * Record, or Comment only where it is read, and a View's only by its owner unless it is or was
+   * event about a row with a reader rule of its own is read with that row (ADR 0011,
+   * `eventSubjectRules`): a Document, a Document's Version, a Record, or a Comment only where it is read, and a View's only by its owner unless it is or was
    * shared, which its payload says, since a deleted View has no row left to read; an inbox event's
    * only by the Member whose inbox it is, whom its payload names, as their notices and inbox state
    * are read (ADR 0012); the event's writer reads it too, but an inbox event, which a notice's is

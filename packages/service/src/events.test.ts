@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { eventSubjectRules } from "@ofrecord/db/testing";
 import { eventTypes } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -24,6 +25,12 @@ describe("event types", () => {
     expect(section).not.toBe("");
     expect(eventTypes.filter((type) => !section.includes(`\`${type}\``))).toEqual([]);
     expect(new Set(eventTypes).size).toBe(eventTypes.length);
+  });
+
+  it("each have a reader rule in the events policy, which names no other kind (ADR 0011)", () => {
+    // The policy reads a kind it does not name as no one's, so a kind added here needs its rule.
+    const kinds = [...new Set(eventTypes.map((type) => type.split(".")[0]))].sort();
+    expect(eventSubjectRules.map(([prefix]) => prefix).sort()).toEqual(kinds);
   });
 });
 
