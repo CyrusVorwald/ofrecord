@@ -219,6 +219,8 @@ export function expectedVisible(
       case "idempotency_keys":
       // A person's unsent words: theirs alone, the System Actor's jobs included (wave 4).
       case "unsent_texts":
+      // An allowance of Check runs is its Actor's alone (service C-2).
+      case "check_run_allowances":
         return home(r) && value(r, "actor_id") === me;
       // The assistant's conversations are their owner's alone (ADR 0013, section 2), as Drafts are.
       case "conversations":
@@ -289,9 +291,6 @@ export function expectedVisible(
         return meetingRow(r);
       case "context_items":
         return contextItemRow(r);
-      // An allowance of Check runs is its Actor's alone (service C-2).
-      case "check_run_allowances":
-        return home(r) && value(r, "actor_id") === me;
       case "personal_notes":
       case "account_connections":
       case "platform_subscriptions":
