@@ -440,6 +440,8 @@ export const noticeSamples = {
     `${notices.noticeAction("approval")} is offered.`,
     `${notices.noticeAction("review", 1, { types: ["Single audit reporting package"] })} is offered.`,
   ],
+  // A list's title, read with what it lists.
+  noticeConcerns: [`${notices.noticeConcerns(2)} Vendor on quote and Quoted amount.`],
   addThenDecide: [notices.addThenDecide(["Quote"], name.outcome)],
   inboxReason: [
     notices.inboxReason("assigned", { requirement: name.requirement }),
