@@ -350,6 +350,22 @@ export const ChosenValuePastThePageStaysTicked: Story = {
   },
 };
 
+/** What the list says grows and shrinks; Apply stays where the pointer left it (ST-1). */
+export const ApplyHoldsStillAsTheListChanges: Story = {
+  name: "Apply holds still as the list changes",
+  args: { field: supplier },
+  beforeEach: manyPartiesApi,
+  play: async ({ canvas, userEvent }) => {
+    const apply = canvas.getByRole("button", { name: "Apply" });
+    await canvas.findByRole("checkbox", { name: nameOf(1) });
+    await canvas.findByText("Not every record is shown. Type a name to find one.");
+    const before = apply.getBoundingClientRect().top;
+    await userEvent.type(canvas.getByRole("searchbox", { name: "Find a value" }), "no such name");
+    await canvas.findByText("No record matches.");
+    await expect(apply.getBoundingClientRect().top).toBe(before);
+  },
+};
+
 /** A closed list past 10 values gets the same box, read on the client, with no request (I-01). */
 export const ALongClosedList: Story = {
   name: "A long closed list",

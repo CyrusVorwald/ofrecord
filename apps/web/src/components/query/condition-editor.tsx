@@ -513,9 +513,9 @@ function ValueRows({
   );
 }
 
-/** What a searched list says under its rows, one line kept whether or not it says anything. */
+/** What a searched list says under its rows, two lines kept whatever it says, so Apply holds still. */
 const Saying = ({ words }: { words: string | undefined }) => (
-  <p role="status" className="min-h-4 text-xs text-muted-foreground">
+  <p role="status" className="min-h-8 text-xs text-muted-foreground">
     {words}
   </p>
 );
