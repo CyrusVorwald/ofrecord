@@ -1180,7 +1180,9 @@ SET ROLE ofrecord_records;
 -- instant that may reach the Case's material, each marked with how it applies, and its Meetings'
 -- transcripts the disposal job removed. A hold applies to the whole `organization`, by `words`
 -- alone (covering matching words anywhere in the Organization), by the `case`, by one of its
--- Meetings (`meeting`), or by a `custodian`: a person who took part in the Case, whose material of
+-- Meetings (`meeting`: it names the Meeting, or another Case linked to it, so it reaches that
+-- Meeting's material, as the hold check's facets give a Meeting every Case it is linked to;
+-- owner, 2026-11-01), or by a `custodian`: a person who took part in the Case, whose material of
 -- it the hold check would reach (an attendee, capturer, or creator of one of its Meetings, the
 -- writer of notes on one, of unsent words about it, or of one of its pages' revisions, and the
 -- author, adder, or linker of its context). Whether a hold's words match anything is not judged
@@ -1194,6 +1196,7 @@ AS $function$
 DECLARE
   org uuid;
   met uuid[];
+  met_cases uuid[];
   people uuid[];
   result jsonb;
 BEGIN
@@ -1201,6 +1204,8 @@ BEGIN
    WHERE c.id = p_case_id AND c.organization_id = session_organization_id();
   IF org IS NULL THEN RETURN NULL; END IF;
   met := ARRAY(SELECT mc.meeting_id FROM meeting_cases mc WHERE mc.case_id = p_case_id);
+  -- Every Case its Meetings are linked to, this one included.
+  met_cases := ARRAY(SELECT DISTINCT mc.case_id FROM meeting_cases mc WHERE mc.meeting_id = ANY(met));
   people := ARRAY(
     SELECT x FROM (
       SELECT a.actor_id AS x FROM meeting_attendees a WHERE a.meeting_id = ANY(met)
@@ -1223,12 +1228,13 @@ BEGIN
                'applies', CASE WHEN h.whole_organization THEN 'organization'
                                WHEN hold_spans_organization(h) THEN 'words'
                                WHEN p_case_id = ANY(h.case_ids) THEN 'case'
-                               WHEN h.meeting_ids && met THEN 'meeting'
+                               WHEN h.meeting_ids && met OR h.case_ids && met_cases THEN 'meeting'
                                ELSE 'custodian' END)
              ORDER BY h.created_at, h.id)
         FROM legal_holds h
        WHERE h.organization_id = org AND h.created_at <= p_as_of
          AND (hold_spans_organization(h) OR p_case_id = ANY(h.case_ids) OR h.meeting_ids && met
+              OR h.case_ids && met_cases
               OR h.custodian_actor_ids && people)), '[]'::jsonb),
     'disposals', COALESCE((
       SELECT jsonb_agg(jsonb_build_object(

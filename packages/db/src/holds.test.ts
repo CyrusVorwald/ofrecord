@@ -142,6 +142,33 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     return { id, segments };
   }
 
+  /** Another case of the Project, linked to `meetingId` as well, so the two share a Meeting. */
+  let otherNumber = 900;
+  async function sharingCase(meetingId: string) {
+    const id = uuidv7();
+    otherNumber += 1;
+    await ok(
+      admin().insert("cases", {
+        id,
+        process_id: project().processId,
+        process_version_id: project().processVersionId,
+        record_id: project().recordId,
+        number: otherNumber,
+        title: `Case ${otherNumber}`,
+        ...base(),
+      }),
+    );
+    await ok(
+      admin().insert("meeting_cases", {
+        id: uuidv7(),
+        meeting_id: meetingId,
+        case_id: id,
+        ...base(),
+      }),
+    );
+    return id;
+  }
+
   async function notes(meetingId: string, text = "asked about the second quote") {
     const id = uuidv7();
     await ok(
@@ -871,6 +898,17 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         ).r.holds.map((h) => [h.id, h.applies]),
       );
 
+    // Owner, 2026-11-01 (the gap PR 2 found): a hold on another Case reaches a Meeting both share.
+    it("lists a hold on another case that shares one of its meetings, as reaching that meeting", async () => {
+      const caseId = project().caseId;
+      const shared = await meeting({ caseId });
+      const other = await sharingCase(shared.id);
+      const h = await hold({ case_ids: [other] });
+      expect(await held("transcript_segment", shared.segments[0] as string)).toBe(true);
+      expect((await applies(caseId))[h]).toBe("meeting");
+      await release(h);
+    });
+
     it("lists each hold that may reach the case's material, marked with how it applies", async () => {
       const caseId = project().caseId;
       // The Admin attends a Meeting of the case, so took part in it.
@@ -958,9 +996,12 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         }),
       );
       await unsent({ caseId });
+      // A Case that shares the Meeting, and only the Meeting.
+      const sharing = await sharingCase(dated.id);
       const scopes = [
         { whole_organization: true },
         { case_ids: [caseId] },
+        { case_ids: [sharing] },
         { meeting_ids: [dated.id] },
         { custodian_actor_ids: [fx.A.checkActorId] },
         { custodian_actor_ids: [fx.A.adminActorId] },

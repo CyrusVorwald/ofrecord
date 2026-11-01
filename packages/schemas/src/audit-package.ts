@@ -280,9 +280,10 @@ const AuditMeeting = z.strictObject({
 export type AuditMeeting = z.infer<typeof AuditMeeting>;
 
 /**
- * How a legal hold reaches a Case's material (owner decision 3, 2026-10-31): it names the Case, or
- * one of its Meetings, holds the whole Organization, holds by words alone (matching words anywhere
- * in the Organization), or holds a person who took part in the Case.
+ * How a legal hold reaches a Case's material (owner decision 3, 2026-10-31): it names the Case,
+ * reaches one of its Meetings (by naming it or another Case linked to it), holds the whole
+ * Organization, holds by words alone (matching words anywhere in the Organization), or holds a
+ * person who took part in the Case.
  */
 const legalHoldApplies = ["case", "meeting", "organization", "words", "custodian"] as const;
 
