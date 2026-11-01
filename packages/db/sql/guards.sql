@@ -10,9 +10,11 @@ CREATE OR REPLACE FUNCTION public.enforce_owner_scope()
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-  -- Arguments come in triples: the column naming the owner, the owner's table, and a label for messages.
-  -- Every non-null owner column is checked: the row's organization_id and project_id must equal the
-  -- owner's, and so must the Case and the Record it copies, where the owner carries one too.
+  -- Arguments come in fours: the column naming the owner, the owner's table, a label for messages, and
+  -- `same` or `or_organization`. Every non-null owner column is checked: the row's organization_id and
+  -- project_id must equal the owner's, but for an `or_organization` owner in no Project, whose
+  -- Organization's every Project may name it; and the Case and the Record the row copies must be the
+  -- owner's, where the owner carries one too.
   -- The owner is read under the session's own policies, so an owner the session cannot see is not found.
   i int := 0;
   owner_id uuid;
@@ -29,7 +31,8 @@ BEGIN
         RAISE EXCEPTION 'The % this row belongs to cannot be found.', TG_ARGV[i + 2] USING ERRCODE = 'foreign_key_violation';
       END IF;
       IF NEW.organization_id IS DISTINCT FROM (owner_row ->> 'organization_id')::uuid
-         OR NEW.project_id IS DISTINCT FROM (owner_row ->> 'project_id')::uuid THEN
+         OR (NEW.project_id IS DISTINCT FROM (owner_row ->> 'project_id')::uuid
+             AND NOT (TG_ARGV[i + 3] = 'or_organization' AND owner_row ->> 'project_id' IS NULL)) THEN
         RAISE EXCEPTION 'This row must be in the same organization and project as its %.', TG_ARGV[i + 2] USING ERRCODE = 'check_violation';
       END IF;
       this_row := COALESCE(this_row, to_jsonb(NEW));
@@ -40,7 +43,7 @@ BEGIN
         END IF;
       END LOOP;
     END IF;
-    i := i + 3;
+    i := i + 4;
   END LOOP;
   RETURN NEW;
 END
