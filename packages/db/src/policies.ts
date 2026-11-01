@@ -348,8 +348,12 @@ const classPolicies = {
 
 export type PolicyClass = keyof typeof classPolicies;
 
-/** Each table's own deviations (`policyExtras`). */
-const ownExtras: Partial<Record<TableName, TablePolicies>> = {
+/**
+ * Each table's own deviations from its class; each entry replaces that command's policy. An extra
+ * narrows its class's condition or one of its branches, or adds branches for unbound or worker
+ * sessions only (policies.test.ts holds the rule and its exceptions).
+ */
+export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   /** Meetings and what hangs from them (wave 6), each read as its Meeting is. */
   meetings: {
     select: read(`${READABLE_MEETING} AND (${PROJECTS})`),
@@ -1012,13 +1016,6 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
   /** Earlier words a hold kept: written and read by the records functions alone. */
   held_copies: { select: read(NOBODY), insert: write(NOBODY) },
 };
-
-/**
- * Tables whose policies deviate from their class; each entry replaces that command's policy. An
- * extra narrows its class's condition or one of its branches, or adds branches for unbound or
- * worker sessions only (policies.test.ts holds the rule and its exceptions).
- */
-export const policyExtras: Partial<Record<TableName, TablePolicies>> = ownExtras;
 
 /**
  * The records role, `ofrecord_records` (wave 6 fix, static review DB-2 to DB-4; ADR 0018,
