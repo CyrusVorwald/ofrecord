@@ -134,6 +134,22 @@ describe("conditions", () => {
     );
   });
 
+  it("names a condition by its words in what blocks the case, without the stop they end on (clarity critique)", () => {
+    const set = ok(
+      ready(),
+      decide("legal", "Approve with conditions", {
+        conditionText: "Send the signed agreement before the order goes out.",
+      }),
+      actors.ana,
+    );
+    const approved = ok(set.state, decide("approval", "Approve"), actors.kim, at(11));
+    const said = approved.after.blockers.join(" ");
+    expect(said).toContain(
+      "The Approved milestone waits for the condition Send the signed agreement before the order goes out, which is waiting on Sam Lee.",
+    );
+    expect(said).not.toMatch(/goes out\.,|goes out\. is/);
+  });
+
   it("a condition on a milestone that is not final leaves the final one alone", () => {
     const set = ok(
       ready(conditional(condition({ milestone: "reviewed" }))),

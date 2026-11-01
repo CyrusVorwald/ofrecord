@@ -1,4 +1,4 @@
-import { asks, humanizeKey, inboxReason, SOMEONE } from "@ofrecord/engine";
+import { asks, humanizeKey, inboxReason, SOMEONE, stepSubject } from "@ofrecord/engine";
 import type { InboxNoticeKind } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { exportKinds } from "@ofrecord/schemas/contracts/exports";
@@ -246,11 +246,10 @@ function requirementOf(n: NoticeRow, page: Page): { id: string; name: string } |
     (n.assignment_id ? page.requirements.ofAssignment.get(n.assignment_id) : undefined) ??
     text(n.detail.requirement_id);
   if (!id) return null;
-  const name =
-    page.requirements.names.get(`${n.case_id}:${id}`) ??
-    text(n.detail.requirement_name) ??
-    humanizeKey(id);
-  return { id, name };
+  const named = (of: string) => page.requirements.names.get(`${n.case_id}:${of}`);
+  const name = named(id) ?? text(n.detail.requirement_name) ?? humanizeKey(id);
+  // A condition's part by the step it was set on: its words are a sentence of their own.
+  return { id, name: stepSubject(id, name, named) };
 }
 
 /** What a reason line names: why no one can act, what was exported, or the notice's own `what`. */

@@ -985,12 +985,17 @@ export function milestoneExplanation(
   return `${subject} waits for ${waitedName(analysis, only.id)}, which ${which}.`;
 }
 
-/** A Requirement a Milestone waits for, by name; the verifier's of a Condition is the Condition (2). */
+/**
+ * A Requirement a sentence is about, by name; either part of a Condition is the Condition, named by
+ * the decider's words without the stop they may end on, so no sentence runs into another: "The
+ * condition Send the agreement is waiting on you.", never "Send the agreement. is waiting on you."
+ * (2; clarity critique, requester).
+ */
 function waitedName(analysis: CaseAnalysis, id: string): string {
   const c = analysis.requirements.get(id)?.condition;
-  return c && id === verifyOf(c.id)
-    ? `the condition ${requirementName(analysis, provideOf(c.id))}`
-    : requirementName(analysis, id);
+  if (!c) return requirementName(analysis, id);
+  const words = requirementName(analysis, provideOf(c.id)).replace(/[.!?]+$/, "");
+  return `the condition ${words}`;
 }
 
 /** A Stage with its status and the Requirements open in it. */

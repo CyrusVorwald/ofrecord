@@ -584,14 +584,15 @@ describe("notice templates", () => {
     const { text } = renderNotice(
       assignment("assigned", {
         requirement: {
-          name: "Provide the insurance certificate",
+          // The service names a condition's part by the step it was set on (`stepSubject`).
+          name: "Condition on Legal review",
           kind: "submission",
           condition,
           overdue: false,
         },
       }),
     );
-    expect(text).toMatch(/^Provide the insurance certificate is waiting on you\.\n+Rowan Reviewer/);
+    expect(text).toMatch(/^Condition on Legal review is waiting on you\.\n+Rowan Reviewer/);
     expect(text).toContain(condition);
   });
 
