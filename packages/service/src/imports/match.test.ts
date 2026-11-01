@@ -84,7 +84,7 @@ describe.skipIf(!hasDatabase())("an import that maps and matches", () => {
       count: 1,
       names: ["Brindle Creek Food Pantry"],
     });
-    expect(job.counts).toEqual({ create: 1, update: 0, skip: 2 });
+    expect(job.counts).toEqual({ create: 1, update: 0, skip: 2, left_empty: 0 });
     const [, bad, duplicate] = job.rows;
     expect(bad).toMatchObject({ outcome: "skip" });
     expect(bad?.problems).toEqual([
@@ -102,7 +102,7 @@ describe.skipIf(!hasDatabase())("an import that maps and matches", () => {
       raw: "not-an-email",
       skip: true,
     });
-    expect(reviewed.counts).toEqual({ create: 2, update: 0, skip: 1 });
+    expect(reviewed.counts).toEqual({ create: 2, update: 0, skip: 1, left_empty: 0 });
   });
 
   it("updates the matched party when asked, laying the city over the address it holds", async () => {
@@ -146,7 +146,7 @@ describe.skipIf(!hasDatabase())("an import that maps and matches", () => {
       mapping: ["name", "address.city"],
       on_match: "create",
     });
-    expect(create.counts).toEqual({ create: 1, update: 0, skip: 0 });
+    expect(create.counts).toEqual({ create: 1, update: 0, skip: 0, left_empty: 0 });
     const refused = await failure(
       h.run("map-import", "admin", {
         import_id: job.id,

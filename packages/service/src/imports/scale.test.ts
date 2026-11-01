@@ -77,7 +77,7 @@ describe.skipIf(!hasDatabase())("planning the largest import", () => {
       `import scale: planned ${ROWS} rows against ${RECORDS} records in ${Math.round(planned)} ms`,
     );
     expect(job.possible_duplicates?.count).toBe(ROWS / 2);
-    expect(job.counts).toEqual({ create: ROWS / 2, update: 0, skip: ROWS / 2 });
+    expect(job.counts).toEqual({ create: ROWS / 2, update: 0, skip: ROWS / 2, left_empty: 0 });
     expect(planned).toBeLessThan(PLAN_BUDGET_MS);
     const again = performance.now();
     const updating = await h.run<Job>("map-import", "admin", {
@@ -87,7 +87,7 @@ describe.skipIf(!hasDatabase())("planning the largest import", () => {
     });
     const replanned = performance.now() - again;
     console.info(`import scale: planned again in ${Math.round(replanned)} ms`);
-    expect(updating.counts).toEqual({ create: ROWS / 2, update: ROWS / 2, skip: 0 });
+    expect(updating.counts).toEqual({ create: ROWS / 2, update: ROWS / 2, skip: 0, left_empty: 0 });
     expect(replanned).toBeLessThan(PLAN_BUDGET_MS);
   }, 120_000);
 });

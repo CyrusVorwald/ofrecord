@@ -569,7 +569,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       file_name: made.filename,
       text: made.csv,
     });
-    expect(job.counts).toEqual({ create: 0, update: 1, skip: 0 });
+    expect(job.counts).toEqual({ create: 0, update: 1, skip: 0, left_empty: 0 });
     expect(job.rows[0]?.problems).toEqual([]);
   });
 

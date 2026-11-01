@@ -691,17 +691,25 @@ function Skipped({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
  */
 function LeftEmpty({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
   const rows = job.rows.filter((r) => r.outcome !== "skip" && r.left_empty.length > 0);
+  // Counted over every row, not only those listed (clarity review, major 3).
+  const total = job.counts.left_empty;
   return (
     <RowNotes
       title={
-        rows.length === 1
+        total === 1
           ? "1 row has a value left empty"
-          : `${rows.length.toLocaleString("en-GB")} rows have a value left empty`
+          : `${total.toLocaleString("en-GB")} rows have a value left empty`
       }
       rows={rows}
       noteOf={(r) => r.left_empty.map((p) => p.message).join(" ")}
       level={level}
-    />
+    >
+      {rows.length < total && (
+        <p className="text-sm text-muted-foreground">
+          The first {rows.length.toLocaleString("en-GB")} are listed.
+        </p>
+      )}
+    </RowNotes>
   );
 }
 

@@ -86,7 +86,7 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
         await start("Name,Email\nTwice Pantry,first@example.org\nTwice Pantry,second@example.org"),
         { on_match: "update" },
       );
-      expect(job.counts).toEqual({ create: 0, update: 1, skip: 1 });
+      expect(job.counts).toEqual({ create: 0, update: 1, skip: 1, left_empty: 0 });
       expect(job.rows[1]).toMatchObject({ outcome: "skip", skip_reason: "problem" });
       expect(job.rows[1]?.problems.map((p) => p.column)).toEqual([0]);
       const applied = await apply(job);
@@ -100,7 +100,7 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       const job = await start(
         "Name,Email\nMerge Co,a@example.org\nmerge co,b@example.org\nMERGE  CO,a@example.org",
       );
-      expect(job.counts).toEqual({ create: 1, update: 0, skip: 2 });
+      expect(job.counts).toEqual({ create: 1, update: 0, skip: 2, left_empty: 0 });
       expect(job.rows.slice(1).map((r) => r.skip_reason)).toEqual(["merged", "merged"]);
       const applied = await apply(job);
       const created = applied.rows[0]?.record_id as string;
@@ -157,7 +157,7 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
         `Record ID,Name\n${theirs.id},Peek\n${nowhere},Ghost\n${mine.id},Mine`,
         "requester",
       );
-      expect(asked.counts).toEqual({ create: 0, update: 1, skip: 2 });
+      expect(asked.counts).toEqual({ create: 0, update: 1, skip: 2, left_empty: 0 });
       expect(asked.rows[0]?.problems).toEqual(asked.rows[1]?.problems);
       await apply(job);
       expect((await valuesOf(own.id)).name).toBe("Id Pantry renamed");
@@ -169,7 +169,7 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       await make({ name: "Secret Co" });
       const job = await start("Name\nSecret Co", "requester");
       expect(job.possible_duplicates).toBeNull();
-      expect(job.counts).toEqual({ create: 1, update: 0, skip: 0 });
+      expect(job.counts).toEqual({ create: 1, update: 0, skip: 0, left_empty: 0 });
     });
 
     it("matches by a unique attribute before the name", async () => {
@@ -330,7 +330,7 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
         await start("Name,Email\nProb Co,not an address\nProb Co,good@example.org"),
         { on_match: "update" },
       );
-      expect(job.counts).toEqual({ create: 0, update: 1, skip: 1 });
+      expect(job.counts).toEqual({ create: 0, update: 1, skip: 1, left_empty: 0 });
       expect(job.rows[0]).toMatchObject({ outcome: "skip", skip_reason: "problem" });
       expect(job.rows[0]?.problems.map((p) => p.column)).toEqual([1]);
       expect(job.rows[1]).toMatchObject({
@@ -419,7 +419,7 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
         file_name: "benches.csv",
         text: "Name\nCorner desk",
       });
-      expect(job.counts).toEqual({ create: 1, update: 0, skip: 0 });
+      expect(job.counts).toEqual({ create: 1, update: 0, skip: 0, left_empty: 0 });
       const applied = await apply(job);
       expect((await valuesOf(applied.rows[0]?.record_id as string)).floor).toBe("Ground");
     });

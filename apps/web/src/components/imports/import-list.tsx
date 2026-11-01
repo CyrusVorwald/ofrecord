@@ -23,6 +23,7 @@ import {
   importOptions,
   importSummary,
   mayUndo,
+  type RowCounts,
   undoAsks,
   undoConsequence,
 } from "@/lib/imports";
@@ -82,7 +83,7 @@ export function UndoImport({
   /** What takes focus once the Undo is done and its button gone: the row's link, the page's status. */
   returnFocusTo: string;
   importId: string;
-  counts: ImportJob["counts"] | null;
+  counts: RowCounts | null;
   names: Names;
   onUndone?: (undone: ImportJob) => void;
   /** The import's page, which a toast following an Undo in the background opens (eow-c C10). */
