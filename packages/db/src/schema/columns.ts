@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, customType, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /** Column helpers shared by every table; conventions in docs/data-model.md. */
@@ -23,9 +23,21 @@ export const versionedHeader = () => ({
   updatedAt: updatedAt(),
 });
 
+/**
+ * `values` as quoted literals, `'a', 'b'`, for a CHECK constraint. DDL takes no bind parameters, so
+ * `sql.join` of parameters cannot write it; the values are this package's own literals, held to the
+ * shape an enum value has, so one that could close the quote fails at load, not in a migration
+ * (wave 5 fix phase; db A-2).
+ */
+export function literals(values: readonly string[]): SQL {
+  const unsafe = values.find((v) => !/^[a-z0-9_.:-]+( [a-z0-9_.:-]+)*$/.test(v));
+  if (unsafe !== undefined) throw new Error(`"${unsafe}" is not a value a CHECK list may hold.`);
+  return sql.raw(values.map((v) => `'${v}'`).join(", "));
+}
+
 /** A `text[]` holding at least one of `values` and nothing else, for CHECK constraints. */
 export const nonEmptySubsetOf = (column: AnyPgColumn, values: readonly string[]) =>
-  sql`cardinality(${column}) > 0 and ${column} <@ array[${sql.raw(values.map((v) => `'${v}'`).join(", "))}]::text[]`;
+  sql`cardinality(${column}) > 0 and ${column} <@ array[${literals(values)}]::text[]`;
 
 export const emptyTextArray = sql`'{}'::text[]`;
 export const emptyUuidArray = sql`'{}'::uuid[]`;
