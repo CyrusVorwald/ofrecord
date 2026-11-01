@@ -1,5 +1,5 @@
 import type { InboxNoticeKind, RequirementKind } from "@ofrecord/schemas";
-import { NO_ONE_ABLE, SOMEONE } from "./evaluate/names.ts";
+import { NO_ONE_ABLE, SOMEONE, stepSubject } from "./evaluate/names.ts";
 import {
   capitalize,
   count,
@@ -135,6 +135,8 @@ export const jobFailure = {
 /** A package asked for as of before a Case it covers started: "Choose a time after Case 4 started on ...". */
 export const asOfBeforeStart = (startedAt: Date, caseNumber?: number): string =>
   `Choose a time after ${caseNumber === undefined ? "the case" : caseLabel(caseNumber)} started on ${formatInstant(startedAt)}.`;
+
+export { stepSubject };
 
 /** A sentence that ends on quoted words cut short keeps their ellipsis and takes no full stop. */
 const line = (text: string): string => (text.endsWith("…") ? text : stop(text));

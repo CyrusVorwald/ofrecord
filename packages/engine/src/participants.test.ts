@@ -16,8 +16,10 @@ import {
   linkPreview,
   noticeAction,
   noticeConcerns,
+  noticeLead,
   participantNotice,
   participantPage,
+  stepSubject,
 } from "./notices.ts";
 import type { CaseState } from "./state.ts";
 
@@ -343,6 +345,23 @@ describe("how External Participants are said", () => {
       "Add the single audit reporting package",
     );
     expect(noticeAction("review", 1, { types: [] })).toBe("Add what is asked");
+    // A condition's part is named by the step it was set on, never by its words, a sentence of
+    // their own: "… goes out. is waiting on you." (clarity critique, requester).
+    const legal = (id: string) => (id === "legal" ? "Legal review" : undefined);
+    expect(
+      noticeLead("assigned", {
+        requirement: stepSubject(
+          "legal-condition-1-provide",
+          "Send the signed agreement before the order goes out.",
+          legal,
+        ),
+        caseNumber: 4,
+      }),
+    ).toEqual(["Condition on Legal review is waiting on you."]);
+    expect(
+      stepSubject("legal-condition-2-verify", "Confirm the condition was met: X.", legal),
+    ).toBe("Condition check on Legal review");
+    expect(stepSubject("budget", "Budget review", legal)).toBe("Budget review");
     // A notice asking someone to decide names what the checks found (clarity critique, decider).
     expect([noticeConcerns(1), noticeConcerns(3)]).toEqual([
       "The checks found 1 concern:",

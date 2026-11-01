@@ -440,6 +440,18 @@ export const noticeSamples = {
     `${notices.noticeAction("approval")} is offered.`,
     `${notices.noticeAction("review", 1, { types: ["Single audit reporting package"] })} is offered.`,
   ],
+  // A condition's part named by the step it was set on, in the lead it is the subject of.
+  stepSubject: [
+    ...notices.noticeLead("assigned", {
+      requirement: notices.stepSubject(
+        "legal-condition-1-provide",
+        "Send the agreement.",
+        () => name.requirement,
+      ),
+      caseNumber: n,
+    }),
+    `${notices.stepSubject("legal-condition-1-verify", "Confirm it.", () => undefined)} is open.`,
+  ],
   // A list's title, read with what it lists.
   noticeConcerns: [`${notices.noticeConcerns(2)} Vendor on quote and Quoted amount.`],
   addThenDecide: [notices.addThenDecide(["Quote"], name.outcome)],

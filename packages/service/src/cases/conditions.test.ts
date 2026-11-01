@@ -165,6 +165,12 @@ describe.skipIf(!hasDatabase())("conditions", () => {
       ),
     );
     expect(asked).toEqual([{ requirement_id: provide, assignee_role: "Requester", notices: 1 }]);
+    // Its email names it by the step it was set on, the condition's words after, never "Provide
+    // the insurance certificate. is waiting on you." (clarity critique, requester).
+    await h.drain();
+    const mail = (await h.mailTo("requester")).filter((m) => m.text.includes(text)).at(-1);
+    expect(mail?.text).toMatch(/^Condition on Legal review is waiting on you\.\n/);
+    expect(mail?.text).not.toContain(`${text} is waiting on you`);
   });
 
   it("a closure condition, stored and reloaded, blocks the final milestone and close-case until verified", async () => {

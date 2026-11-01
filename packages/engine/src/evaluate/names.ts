@@ -30,6 +30,25 @@ export const requirementName = (analysis: CaseAnalysis, id: string): string =>
   analysis.normalized.requirements.get(id)?.name ??
   humanizeKey(id);
 
+/**
+ * How a sentence names a step it is about (clarity critique: "… before the order goes out. is
+ * waiting on you."): a Condition's parts are named by the decider's words, a sentence of their own,
+ * so a sentence about one names it by the step the condition was set on, "Condition on Legal
+ * review", and its verification "Condition check on Legal review", the words themselves said after
+ * it; any other step by its name.
+ */
+export function stepSubject(
+  id: string,
+  name: string,
+  nameOf: (id: string) => string | undefined,
+): string {
+  const part = /^(.+)-condition-[1-9]\d*-(provide|verify)$/.exec(id);
+  if (!part) return name;
+  const base = part[1] as string;
+  const on = nameOf(base) ?? humanizeKey(base);
+  return part[2] === "verify" ? `Condition check on ${on}` : `Condition on ${on}`;
+}
+
 /** A Milestone's name, or its id made readable where the definition does not name it. */
 export const milestoneName = (analysis: CaseAnalysis, id: string): string =>
   analysis.normalized.milestones.get(id)?.name ?? humanizeKey(id);

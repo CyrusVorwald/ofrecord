@@ -13,6 +13,7 @@ import {
   inboxReason,
   type ParticipantAsk,
   SOMEONE,
+  stepSubject,
 } from "@ofrecord/engine";
 import {
   type Evaluation,
@@ -734,7 +735,12 @@ async function assignmentDrop(
     loaded,
     requirements,
     requirement: {
-      name: requirement.name,
+      // A condition's part by the step it was set on, its words in the condition line after.
+      name: stepSubject(
+        requirement.id,
+        requirement.name,
+        (id) => requirements.find((r) => r.id === id)?.name,
+      ),
       kind: requirement.kind,
       outcomes: requirement.outcomes.length,
       ...(requirement.evidence.missing.length
