@@ -156,9 +156,6 @@ export function AuditLogPage() {
         )
       }
     >
-      <p className="text-sm text-muted-foreground">
-        Who did what across the organization, newest first. Reading it is recorded too.
-      </p>
       <AuditViews
         search={search}
         open={(definition, view, replace = false) =>
