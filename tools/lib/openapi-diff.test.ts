@@ -148,14 +148,28 @@ describe("a snapshot's open enums, widened to the current document's", () => {
     assert.deepEqual(widened, doc(body, row(["assigned", "no_one_able"])));
   });
 
-  it("leaves a closed enum, and one that lost a value, as the snapshot has them", () => {
+  it("leaves a closed enum, and an open one that only lost a value, as the snapshot has them", () => {
     const closed = doc(body, row(["assigned"], false));
     assert.deepEqual(
       withOpenEnumsWidened(closed, doc(body, row(["assigned", "x"], false))),
       closed,
     );
     const lost = doc(body, row(["assigned", "returned"]));
-    assert.deepEqual(withOpenEnumsWidened(lost, doc(body, row(["assigned", "x"]))), lost);
+    assert.deepEqual(withOpenEnumsWidened(lost, doc(body, row(["assigned"]))), lost);
+  });
+
+  it("widens an open enum that gained values and lost others to the union of both", () => {
+    // A refusal code removed while others were added since the snapshot: the additions are
+    // additions, and the lost value stays, since a response that no longer carries it breaks no one.
+    const widened = withOpenEnumsWidened(
+      doc(body, row(["assigned", "returned"])),
+      doc(body, row(["assigned", "x"])),
+    );
+    const values = (d: unknown) =>
+      [...(JSON.stringify(d).match(/"enum":\[[^\]]*\]/g) ?? [])].map((e) =>
+        (JSON.parse(`{${e}}`).enum as string[]).sort(),
+      );
+    assert.deepEqual(values(widened), values(doc(body, row(["assigned", "x", "returned"]))));
   });
 });
 

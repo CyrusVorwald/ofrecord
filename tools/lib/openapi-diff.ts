@@ -205,10 +205,12 @@ export function unmarkedAdditions(snapshot: unknown, current: unknown, version: 
 }
 
 /**
- * The snapshot with each of its open response enums (`x-ofrecord-open-enum`) widened to the values
- * the current document gives the enum at the same place, where it only gained values: a value added
- * to an open enum is an addition (ADR 0015, section 7), and oasdiff, which reads no such mark, would
- * otherwise take a `oneOf` branch whose enum gained one for a branch added. Comparing the widened
+ * The snapshot with each of its open response enums (`x-ofrecord-open-enum`) widened to the union
+ * of its values and those the current document gives the enum at the same place: a value added to
+ * an open enum is an addition (ADR 0015, section 7), and oasdiff, which reads no such mark, would
+ * otherwise take a `oneOf` branch whose enum gained one for a branch added. A value the enum lost
+ * stays, so an enum that gained some and lost others still widens: a response that can no longer
+ * carry a value breaks no client, and oasdiff does not report it. Comparing the widened
  * snapshot leaves oasdiff every other rule, so a value added to an enum that is not open is still
  * oasdiff's error (`response-property-enum-value-added`), wherever it sits.
  */
@@ -220,8 +222,8 @@ export function withOpenEnumsWidened<T>(snapshot: T, current: unknown): T {
     for (const [key, value] of Object.entries(old))
       out[key] = isNode(now) && key in now ? widen(value, now[key]) : value;
     const [ov, nv] = [list(old.enum), isNode(now) ? list(now.enum) : []];
-    if (old[OPEN_ENUM] === true && nv.length > ov.length && ov.every((v) => nv.includes(v)))
-      out.enum = nv;
+    if (old[OPEN_ENUM] === true && nv.some((v) => !ov.includes(v)))
+      out.enum = [...nv, ...ov.filter((v) => !nv.includes(v))];
     return out;
   };
   return widen(snapshot, current) as T;
