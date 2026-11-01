@@ -107,12 +107,17 @@ const ownedNullable = (ownership: string) =>
 const CASE_OR_RECORD = `${OWN} OR record_id IN (SELECT id FROM records)`;
 const OWNER = `owner_actor_id = ${ACTOR}`;
 const OWN_KEY = `actor_id = ${ACTOR} AND (${HOME})`;
+/** The System Actor of the Organization `organization` names. */
+const systemActorOf = (organization: string) =>
+  `(SELECT system_actor_id FROM organizations WHERE id = ${organization})`;
+/** The session is its Organization's System Actor. */
+const IS_SYSTEM = `${ACTOR} = ${systemActorOf("(SELECT session_organization_id())")}`;
 /** The session is its Organization's System Actor, as a job is, in its home Organization. */
-const SYSTEM_ACTOR = `${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (${HOME})`;
+const SYSTEM_ACTOR = `${IS_SYSTEM} AND (${HOME})`;
 /** The Actor's own row in a visible Project. */
 const OWN_IN_PROJECT = `actor_id = ${ACTOR} AND (${PROJECTS}) AND (${HOME})`;
 /** A notice's recipient, or the System Actor, which records and sends notices. */
-const RECIPIENT = `actor_id = ${ACTOR} OR ${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id()))`;
+const RECIPIENT = `actor_id = ${ACTOR} OR ${IS_SYSTEM}`;
 /** The Actor's own row in a visible Project or in none. */
 const OWN_NULLABLE_PROJECT = `actor_id = ${ACTOR} AND (project_id IS NULL OR ${PROJECTS}) AND (${HOME})`;
 /**
@@ -148,7 +153,7 @@ const PROJECT_MANAGER = `${permitted("project.manage")} AND (${PROJECTS})`;
 const INBOX_EVENTS = "('notification.created', 'inbox_state.changed')";
 const EVENT_SUBJECT = [
   `(${CREATED} AND type NOT IN ${INBOX_EVENTS})`,
-  `${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id()))`,
+  IS_SYSTEM,
   `(type NOT LIKE 'document.%' AND type NOT LIKE 'record.%' AND type NOT LIKE 'comment.%' AND type NOT LIKE 'view.%' AND type NOT LIKE 'draft.%' AND type NOT LIKE 'meeting.%' AND type NOT LIKE 'transcript.%' AND type NOT IN ${INBOX_EVENTS})`,
   "(type LIKE 'document.%' AND subject_id IN (SELECT id FROM documents))",
   "(type LIKE 'record.%' AND subject_id IN (SELECT id FROM records))",
@@ -280,7 +285,7 @@ const classPolicies = {
   actors: {
     select: read(`organization_id = ${ORGANIZATION}`),
     insert: write(
-      `organization_id = ${ORGANIZATION} AND (${HOME} OR (id = ${ACTOR} AND id = (SELECT system_actor_id FROM organizations WHERE id = ${ORGANIZATION}))) AND (kind <> 'member' OR ${MANAGES_MEMBERS})`,
+      `organization_id = ${ORGANIZATION} AND (${HOME} OR (id = ${ACTOR} AND id = ${systemActorOf(ORGANIZATION)})) AND (kind <> 'member' OR ${MANAGES_MEMBERS})`,
     ),
   },
   /** The bound session's home Organization, never a set function. */
@@ -612,7 +617,7 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
   /** Before a session is bound, an event is written under its Organization's System Actor. */
   audit_events: {
     insert: write(
-      `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND created_by_actor_id = (SELECT system_actor_id FROM organizations WHERE id = ${ORGANIZATION}))`,
+      `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND created_by_actor_id = ${systemActorOf(ORGANIZATION)})`,
     ),
   },
   /**
