@@ -5,6 +5,7 @@ import { type TableName, tableNames } from "./grants.ts";
 import {
   type Command,
   classPolicy,
+  eventSubjectRules,
   fileReferences,
   grantShape,
   ownerScopes,
@@ -15,10 +16,12 @@ import {
   RECORDS_ROLE,
   recordsAccess,
   recordsReads,
+  SCOPE_READERS,
   tableConfig,
   tablePolicies,
 } from "./policies.ts";
 import { connectOwner, databaseUrl } from "./testing/connect.ts";
+import { subjectRuledKinds } from "./testing/oracle.ts";
 
 interface PolicyRow {
   policyname: string;
@@ -328,6 +331,13 @@ describe("policy text", () => {
         [`${table}.${command}`, `${spec.using ?? ""} ${spec.check ?? ""}`] as const,
     ),
   );
+
+  it("reads through its subject's rule exactly the event kinds the oracle does (ADR 0011)", () => {
+    const ruled = eventSubjectRules
+      .filter(([, condition]) => condition !== SCOPE_READERS)
+      .map(([kind]) => kind);
+    expect([...ruled].sort()).toEqual([...subjectRuledKinds].sort());
+  });
 
   it("reads the grant tables only through the session functions", () => {
     // Who holds what is decided once, in sql/session.sql, so a fix there reaches every policy.

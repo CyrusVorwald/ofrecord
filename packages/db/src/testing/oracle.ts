@@ -1,6 +1,25 @@
 import { type TableName, tableGrants } from "../grants.ts";
-import { eventSubjectRules, fileReferences, SCOPE_READERS } from "../policies.ts";
+import { eventSubjectRules, fileReferences } from "../policies.ts";
 import type { SeededRow } from "./fixture.ts";
+
+/**
+ * The event kinds read through their subject's own rule, written here independently of the
+ * policy's `eventSubjectRules`; policies.test.ts holds the two lists equal both ways, so a kind moved
+ * to its scope's readers, or to a rule, in one and not the other fails.
+ */
+export const subjectRuledKinds = [
+  "document",
+  "document_version",
+  "record",
+  "comment",
+  "draft",
+  "meeting",
+  "transcript",
+  "view",
+  "notification",
+  "inbox_state",
+] as const;
+type SubjectRuledKind = (typeof subjectRuledKinds)[number];
 
 /** A session bound to an Actor, with the Projects its grants reach and those it reads every Case of. */
 export interface OracleSession {
@@ -301,27 +320,25 @@ export function expectedVisible(
     const inbox = type === "notification.created" || type === "inbox_state.changed";
     if ((created(r) && !inbox) || me === systemActorId) return true;
     const payload = (r.values.payload ?? {}) as Record<string, unknown>;
-    if (inbox) return payload.actor_id === me;
     const subject = value(r, "subject_id");
-    const bySubject: Record<string, () => boolean> = {
+    const bySubject: Record<SubjectRuledKind, () => boolean> = {
       document: () => named("documents", "id", subject),
       document_version: () => named("document_versions", "id", subject),
       record: () => named("records", "id", subject),
       comment: () => named("comments", "id", subject),
       draft: () => named("drafts", "id", subject),
-      view: () => payload.shared === true || payload.owner_actor_id === me,
       meeting: () => named("meetings", "id", subject),
       transcript: () => named("meetings", "id", subject) && memberAttendee(subject),
+      view: () => payload.shared === true || payload.owner_actor_id === me,
+      notification: () => payload.actor_id === me,
+      inbox_state: () => payload.actor_id === me,
     };
-    // The policy's kinds; one it names with a reader rule must have one here, and one it does not
-    // name is read by no one but its writer and the System Actor.
+    // The oracle's own rules decide a kind it rules; any other kind the policy names is read by
+    // whoever reads its scope, and a kind the policy does not name by no one else.
     const prefix = type.split(".")[0] ?? "";
-    const rule = eventSubjectRules.find(([kind]) => kind === prefix);
-    if (!rule) return false;
-    if (rule[1] === SCOPE_READERS) return true;
-    const read = bySubject[prefix];
-    if (!read) throw new Error(`The oracle has no reader rule for ${prefix} events`);
-    return read();
+    const rule = (bySubject as Record<string, () => boolean>)[prefix];
+    if (rule) return rule();
+    return eventSubjectRules.some(([kind]) => kind === prefix);
   }
 
   /** Whether the session's Actor is a Member attendee of the Meeting `meetingId` (ADR 0018). */
