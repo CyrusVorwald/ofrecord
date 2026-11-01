@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { accessCode, noticeFooter, stepAside } from "@ofrecord/engine";
+import { accessCode, isSatisfying, noticeFooter, stepAside } from "@ofrecord/engine";
 import type { KmsPort } from "@ofrecord/ports";
 import {
   EMAIL_COMMENT_LIMIT,
@@ -32,6 +32,8 @@ import { apiErrorOf, type Caller, callerFrom, emailCaller, logFailure, secure } 
 import { codeProof, type Flash, keepCodeProof, keepFlash, takeFlash } from "./email-flash.ts";
 import {
   accessCodePage,
+  CHOOSE_AGAIN,
+  concernsSeen,
   decidedPage,
   type GivenReason,
   landingPage,
@@ -141,6 +143,8 @@ function fieldsOf(form: FormData, posted: PostedFile[] = []) {
   return {
     uploadKey: text(at("upload_key")) ?? "",
     outcome: text(at("outcome"))?.trim() ?? "",
+    /** The concerns the person confirmed they saw, by their fingerprint (`concernsSeen`). */
+    concernsSeen: text(at("concerns_seen")) ?? "",
     /** The file chosen on a page that takes one, stored as it arrived; none when nothing was chosen. */
     file,
     /** Every file chosen, each with the type of its row, or of the card's "What is it?". */
@@ -724,6 +728,36 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     );
   });
 
+  /**
+   * A decision that would complete the Requirement while the checks found concerns the person has
+   * not confirmed they saw: nothing is recorded, and the page comes back with the concerns and one
+   * press to decide anyway (clarity critique, decider: DocuSign takes you through each required
+   * field before Finish). A submission, a participant's page, and an Outcome that does not
+   * complete it (Return, Reject) are never held. The confirmation names the concerns it was shown,
+   * by their fingerprint, so one found since asks again. A file chosen with the press is not kept.
+   */
+  async function concernsUnseen(c: Context, o: Opened, fields: DecisionFields) {
+    if (participating(o)) return undefined;
+    const view = await service.emailLanding(o.link, o.secret, o.signedIn?.actor.id);
+    const outcome = view.outcomes.find((x) => x.name === fields.outcome);
+    const concerns = view.requirement.concerns ?? [];
+    if (!outcome || !isSatisfying(outcome.effect) || view.requirement.kind === "submission")
+      return undefined;
+    if (!concerns.length || fields.concernsSeen === concernsSeen(concerns)) return undefined;
+    return landingPage(
+      c,
+      409,
+      o.secret,
+      view,
+      {
+        ...typedOf(fields),
+        confirm: { outcome: outcome.name, seen: concernsSeen(concerns) },
+        ...(fields.files.length ? { uploadRefusal: CHOOSE_AGAIN } : {}),
+      },
+      signedInName(o),
+    );
+  }
+
   async function decide(
     c: Context,
     o: Opened,
@@ -740,6 +774,8 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       );
     }
     const fields = posted;
+    const unseen = await concernsUnseen(c, o, fields);
+    if (unseen) return unseen;
     const overrides = reasonsSent(fields);
     // Files chosen go with the decision only when its Outcome satisfies, which the service decides.
     let fileNotAdded = false;
