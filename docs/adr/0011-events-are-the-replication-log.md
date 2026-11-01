@@ -51,5 +51,5 @@ Work that commits later than the write that caused it, such as a Record change's
 ## Consequences
 
 - Every new write must emit, or be listed as exempt with its reason, and the coverage test fails until it is.
-- Parity is a standing security obligation. A new kind of subject with a reader rule of its own adds a branch to the events policy, with its test.
+- Parity is a standing security obligation. Every kind of event is named in the events policy (`eventSubjectRules` in `packages/db/src/policies.ts`), with its subject's reader rule or as read by whoever reads its scope, and a service test fails on a kind it does not name. There is no catch-all: a kind left out is read by its writer and the System Actor alone. A new kind of subject with a reader rule of its own adds its rule there, with its test.
 - The writer's events lock is held for a few inserts per transaction ([DECISIONS.md](../../DECISIONS.md), the entries on events written last, by the transaction, and on the Case's row lock); it is revisited if a single Organization's write rate makes it the bottleneck.

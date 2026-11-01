@@ -1,5 +1,5 @@
 import { type TableName, tableGrants } from "../grants.ts";
-import { fileReferences } from "../policies.ts";
+import { eventSubjectRules, fileReferences, SCOPE_READERS } from "../policies.ts";
 import type { SeededRow } from "./fixture.ts";
 
 /** A session bound to an Actor, with the Projects its grants reach and those it reads every Case of. */
@@ -292,8 +292,9 @@ export function expectedVisible(
 
   /**
    * Whether an event's subject is read: the System Actor reads every one, and its writer every one
-   * but an inbox event; a Document's, Record's, or Comment's with that row; a View's by its owner
-   * unless shared; and an inbox event by the Member it names alone.
+   * but an inbox event; a Document's, Version's, Record's, Comment's, Draft's, or Meeting's with that
+   * row; a View's by its owner unless shared; an inbox event by the Member it names alone; and a kind
+   * the policy does not name by no one else.
    */
   function eventSubject(r: SeededRow): boolean {
     const type = String(value(r, "type"));
@@ -304,13 +305,23 @@ export function expectedVisible(
     const subject = value(r, "subject_id");
     const bySubject: Record<string, () => boolean> = {
       document: () => named("documents", "id", subject),
+      document_version: () => named("document_versions", "id", subject),
       record: () => named("records", "id", subject),
       comment: () => named("comments", "id", subject),
+      draft: () => named("drafts", "id", subject),
       view: () => payload.shared === true || payload.owner_actor_id === me,
       meeting: () => named("meetings", "id", subject),
       transcript: () => named("meetings", "id", subject) && memberAttendee(subject),
     };
-    return bySubject[type.split(".")[0] ?? ""]?.() ?? true;
+    // The policy's kinds; one it names with a reader rule must have one here, and one it does not
+    // name is read by no one but its writer and the System Actor.
+    const prefix = type.split(".")[0] ?? "";
+    const rule = eventSubjectRules.find(([kind]) => kind === prefix);
+    if (!rule) return false;
+    if (rule[1] === SCOPE_READERS) return true;
+    const read = bySubject[prefix];
+    if (!read) throw new Error(`The oracle has no reader rule for ${prefix} events`);
+    return read();
   }
 
   /** Whether the session's Actor is a Member attendee of the Meeting `meetingId` (ADR 0018). */
