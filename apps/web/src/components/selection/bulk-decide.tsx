@@ -282,18 +282,20 @@ function Panel({
           disabled={!idle}
         />
       )}
-      <section aria-label="Cases to decide on">
-        <ul className="flex flex-col divide-y rounded-lg border empty:hidden">
-          {clean.map((row) => (
-            <CaseLine
-              key={row.id}
-              row={{ ...row, fact: row.fact ?? detailOf(row)?.facts[0] }}
-              confirmation={confirmations.of(row)}
-              status={sending.statuses.get(row.id)}
-            />
-          ))}
-        </ul>
-      </section>
+      {clean.length > 0 && (
+        <section aria-label="Cases to decide on">
+          <ul className="flex flex-col divide-y rounded-lg border">
+            {clean.map((row) => (
+              <CaseLine
+                key={row.id}
+                row={{ ...row, fact: row.fact ?? detailOf(row)?.facts[0] }}
+                confirmation={confirmations.of(row)}
+                status={sending.statuses.get(row.id)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
       {flagged.length > 0 && (
         <section aria-labelledby={`${id}-flagged`} className="flex flex-col gap-1.5">
           <h3 id={`${id}-flagged`} className="text-sm font-medium">

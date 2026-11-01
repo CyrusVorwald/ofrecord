@@ -124,6 +124,18 @@ async function workOn(page: Page, cases: DrivenCase[]): Promise<Locator[]> {
 
 const bar = (page: Page) => page.getByRole("region", { name: "Selected rows" });
 
+/**
+ * Includes each case in the panel's batch by hand: the fixture model finds concerns on these
+ * quotes, and a case with concerns is decided with the others only once included (clarity
+ * critique, decider; Ramp's "needs review").
+ */
+async function includeFlagged(panel: Locator, cases: readonly DrivenCase[]) {
+  const flagged = panel.getByRole("region", { name: `${cases.length} cases with concerns` });
+  await expect(flagged).toBeVisible({ timeout: SERVER_MS });
+  for (const c of cases)
+    await flagged.getByRole("checkbox", { name: `Include Case ${c.caseNumber}` }).check();
+}
+
 test("a press with Shift extends the selection to a row, selects no text, and draws no checkbox", async ({
   page,
   threeAtApproval,
@@ -184,6 +196,7 @@ test("Decide on 3 shows each confirmation, approves each case, and all three lea
 
   const panel = page.getByRole("dialog", { name: "Decide on 3 cases" });
   await expect(panel).toBeVisible();
+  await includeFlagged(panel, cases);
   // The server's own confirmation of each case's decision, as it would send it.
   const confirmations = await Promise.all(
     cases.map(
@@ -196,7 +209,7 @@ test("Decide on 3 shows each confirmation, approves each case, and all three lea
         ).confirmation,
     ),
   );
-  const listed = panel.getByRole("region", { name: "Cases to decide on" }).getByRole("listitem");
+  const listed = panel.getByRole("listitem");
   for (const [index, c] of cases.entries()) {
     const item = listed.filter({ hasText: `Case ${c.caseNumber}` });
     await expect(item).toContainText(confirmations[index] as string, { timeout: SERVER_MS });
@@ -237,6 +250,7 @@ test("a case changed underneath is refused with what changed, and stays selected
     .getByRole("button", { name: /^Decide on 3/ })
     .click();
   const panel = page.getByRole("dialog", { name: "Decide on 3 cases" });
+  await includeFlagged(panel, cases);
   const approve = panel.getByRole("button", { name: "Approve 3 cases" });
   await expect(approve).toBeEnabled({ timeout: SERVER_MS });
 
@@ -261,10 +275,7 @@ test("a case changed underneath is refused with what changed, and stays selected
     "Chose Approve on 2. 1 needs a look.",
     { timeout: SERVER_MS },
   );
-  const refused = panel
-    .getByRole("region", { name: "Cases to decide on" })
-    .getByRole("listitem")
-    .filter({ hasText: `Case ${changed.caseNumber}` });
+  const refused = panel.getByRole("listitem").filter({ hasText: `Case ${changed.caseNumber}` });
   await expect(refused.getByRole("status")).toContainText(
     "The case changed since you last saw it.",
   );

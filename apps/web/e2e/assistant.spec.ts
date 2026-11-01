@@ -49,11 +49,13 @@ test("asks about a case and reads a cited answer, its coverage, and its work log
   await panel.getByRole("button", { name: "Ask", exact: true }).click();
   // Followed as it is written, then the stored answer with its citations.
   const answer = panel.getByRole("article", { name: "Answer from the assistant" });
-  await expect(answer).toContainText("Here is what I read.");
   await expect(answer.getByText(/^Based on Case \d+ at version \d+: /)).toBeVisible();
-  // The fixture model cites what was written inside first; a quote's text is outside text now
-  // (ADR 0013, section 8), so the form response is the evidence it cites.
-  await expect(answer.getByRole("link", { name: /^Evidence: Purchase request$/ })).toBeVisible();
+  // It answers the question with what it is about, cited, never a list of what it read, and no
+  // tool's name or id reaches the reader (clarity critique, shell).
+  await expect(answer.getByRole("link").first()).toBeVisible();
+  await expect(answer).not.toContainText("Here is what I read");
+  await expect(answer).not.toContainText("get-rendition");
+  await expect(answer).not.toContainText("document_version_id");
   await answer.getByRole("button", { name: /^Worked for/ }).click();
   await expect(
     answer.getByText(`Read Case ${atApproval.caseNumber}`, { exact: true }),
