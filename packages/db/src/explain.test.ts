@@ -8,6 +8,7 @@ import { actingAs } from "./testing/session.ts";
 
 interface PlanNode {
   "Node Type": string;
+  "Relation Name"?: string;
   "Parent Relationship"?: string;
   "Subplan Name"?: string;
   "Index Name"?: string;
@@ -142,6 +143,30 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
     );
     const conditions = [...walk(plan)].flatMap((n) => [n.Filter, n["Index Cond"]]).join(" ");
     expect(conditions).not.toMatch(/session_organization_id\(\)|app_actor_id\(\)/);
+  });
+
+  /**
+   * A policy's plan stays small enough to read and to run on every poll of the change feed (db
+   * C-10, T:T-8): a branch repeated per scope repeats its InitPlans and its scans of the tables its
+   * subqueries read, so every read, update, and delete is held to flat ceilings.
+   */
+  const CEILING = { initPlans: 100, scansOfOneRelation: 5 };
+  const ceilingCases = cases.filter(([, , commands]) => !commands.includes("insert"));
+
+  it.each(ceilingCases)("%s: %s plans within the ceilings", async (table, sql) => {
+    const nodes = [...walk(await planOf(sql))];
+    const initPlans = nodes.filter((n) => n["Parent Relationship"] === "InitPlan").length;
+    expect(initPlans, `InitPlans on ${table}`).toBeLessThanOrEqual(CEILING.initPlans);
+    const scans = new Map<string, number>();
+    for (const n of nodes) {
+      const relation = n["Relation Name"];
+      if (relation) scans.set(relation, (scans.get(relation) ?? 0) + 1);
+    }
+    const over = [...scans].filter(([, count]) => count > CEILING.scansOfOneRelation);
+    expect(
+      over,
+      `relations scanned more than ${CEILING.scansOfOneRelation} times on ${table}`,
+    ).toEqual([]);
   });
 
   it.each(cases)("%s: %s", async (table, sql, commands) => {

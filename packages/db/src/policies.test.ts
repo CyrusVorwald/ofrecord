@@ -267,11 +267,16 @@ describe("policy extras", () => {
         if (extra === undefined) continue;
         if (original !== undefined && extra.endsWith(` AND (${original})`)) continue;
         const kept = original === undefined ? [] : split(original, " OR ");
-        // A branch kept, a kept branch narrowed as `(...) AND (kept)`, or the read_all branch
-        // beside the Project branch, whose Projects are among the visible ones.
-        const narrows = (b: string) =>
+        // A branch kept, a kept branch narrowed as `(...) AND (kept)`, the read_all branch beside
+        // the Project branch, whose Projects are among the visible ones, or a branch with a
+        // conjunct whose own branches each narrow, as a rule written once before its scopes is.
+        const narrows = (b: string): boolean =>
           kept.some((k) => b === k || b.endsWith(` AND (${k})`)) ||
-          (b === READ_ALL && kept.includes(PROJECTS_BRANCH));
+          (b === READ_ALL && kept.includes(PROJECTS_BRANCH)) ||
+          split(b, " AND ").some((c) => {
+            const branches = split(c, " OR ");
+            return branches.length > 1 && branches.every(narrows);
+          });
         const added = split(extra, " OR ").filter((b) => !narrows(b));
         expect(
           added.filter((b) => !unboundOrWorker(b)),

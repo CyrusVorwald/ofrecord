@@ -680,13 +680,10 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    * written as the System Actor so its writer never learns who was told.
    */
   events: {
+    // The subject rule once, before its three scopes (db C-10): written beside each, its subqueries
+    // were planned three times over, 264 InitPlans and 15 scans of cases for one poll of the feed.
     select: read(
-      [
-        `(${EVENT_SUBJECT}) AND (project_id IS NULL AND ${ORGANIZATIONS})`,
-        `(${EVENT_SUBJECT}) AND (${READ_ALL}) AND (${PROJECTS})`,
-        `(${EVENT_SUBJECT}) AND ((case_id IS NULL AND (type NOT LIKE 'audit\\_package.%' OR subject_id IN (SELECT id FROM audit_packages))) OR ${OWN}) AND (${PROJECTS})`,
-        WORKER,
-      ].join(" OR "),
+      `(${EVENT_SUBJECT}) AND (${ownedNullable(`(case_id IS NULL AND (type NOT LIKE 'audit\\_package.%' OR subject_id IN (SELECT id FROM audit_packages))) OR ${OWN}`)}) OR ${WORKER}`,
     ),
   },
   /**
@@ -928,13 +925,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   notifications: {
     insert: write(`(${SYSTEM_ACTOR}) AND (${NULLABLE_WRITE})`),
-    select: read(
-      [
-        `(${RECIPIENT}) AND (project_id IS NULL AND ${ORGANIZATIONS})`,
-        `(${RECIPIENT}) AND (${READ_ALL}) AND (${PROJECTS})`,
-        `(${RECIPIENT}) AND (case_id IS NULL OR ${OWN}) AND (${PROJECTS})`,
-      ].join(" OR "),
-    ),
+    select: read(`(${RECIPIENT}) AND (${ownedNullable(`case_id IS NULL OR ${OWN}`)})`),
   },
   /**
    * A Document is read by its creator, with the Evidence that cites it, and, for a frozen page's,
