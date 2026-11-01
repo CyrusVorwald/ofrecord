@@ -3,6 +3,17 @@
 -- an Attribute's uniqueness. src/triggers.ts declares where each fires. Declared source of the
 -- baseline's security file; the catalog test holds the migrations to it.
 
+-- The ids the database mints itself, version 7 as every id is (DECISIONS.md, UUIDv7 is a bounded
+-- in-house implementation): the first 48 bits the clock's milliseconds, then version 7 over
+-- gen_random_uuid()'s random bits and variant. One copy, called by every function that mints a
+-- row's id (quality sweep, db C-15). Every function's search path puts pg_catalog first, so once
+-- the floor is Postgres 18 its own uuidv7() answers instead and this one goes.
+CREATE OR REPLACE FUNCTION public.uuidv7()
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$ BEGIN RETURN encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid()) PLACING substring(int8send((extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3) FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid; END $function$;
+
 -- A large import's new rows read with fresh statistics (records-lists R3-N1): the planner reads
 -- 5,000 new records with the counts from before them until autovacuum comes, and the search a
 -- person makes next times out. Only the tables' owner analyzes them before Postgres 17's MAINTAIN,
@@ -146,8 +157,7 @@ BEGIN
   IF NEW.requested_for_actor_id IS NOT NULL THEN
     INSERT INTO case_participants (id, organization_id, project_id, case_id, actor_id, created_by_actor_id)
     VALUES (
-      encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid()) PLACING substring(int8send((extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3) FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid,
-      NEW.organization_id, NEW.project_id, NEW.id, NEW.requested_for_actor_id, NEW.created_by_actor_id)
+      uuidv7(), NEW.organization_id, NEW.project_id, NEW.id, NEW.requested_for_actor_id, NEW.created_by_actor_id)
     ON CONFLICT DO NOTHING;
   END IF;
   RETURN NULL;

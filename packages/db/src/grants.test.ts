@@ -53,7 +53,6 @@ const recordsFunctions = [
   "hold_ids_covering",
   "hold_spans_organization",
   "material_text",
-  "records_uuid",
   "keep_held_copy",
   "personal_notes_hold_guard",
   "unsent_texts_hold_delete",

@@ -391,7 +391,7 @@ BEGIN
     RETURN;
   END IF;
   INSERT INTO held_copies (id, organization_id, subject_kind, subject_id, legal_hold_ids, content, content_hash, created_by_actor_id)
-  VALUES (records_uuid(), p_organization_id, p_kind, p_id, covering, p_content, records_sha256(p_content::text),
+  VALUES (uuidv7(), p_organization_id, p_kind, p_id, covering, p_content, records_sha256(p_content::text),
           COALESCE(app_actor_id(), (SELECT o.system_actor_id FROM organizations o WHERE o.id = p_organization_id)));
 END
 $function$;
@@ -570,13 +570,6 @@ BEGIN
 END
 $function$;
 REVOKE ALL ON FUNCTION records_require_system(uuid) FROM PUBLIC;
-
-CREATE OR REPLACE FUNCTION public.records_uuid()
- RETURNS uuid
- LANGUAGE plpgsql
- SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$ BEGIN RETURN encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid()) PLACING substring(int8send((extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3) FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid; END $function$;
-REVOKE ALL ON FUNCTION records_uuid() FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION public.redact_transcript_segment(p_segment_id uuid)
  RETURNS text
