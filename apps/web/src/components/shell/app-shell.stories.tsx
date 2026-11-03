@@ -68,6 +68,28 @@ export const OneProject: Story = {
   },
 };
 
+/** The tip open now that names `label`, else none. */
+const openTip = (label: string) =>
+  [...document.querySelectorAll('[data-slot="tooltip-content"][data-open]')].find((tip) =>
+    tip.textContent?.startsWith(label),
+  );
+
+/**
+ * A tip waits a moment under the pointer, then, once one is open, the next control's opens at
+ * once, as Linear's do: one provider at the root groups them (quality sweep ui A-5).
+ */
+export const TipsOpenTogether: Story = {
+  name: "Tips open together once one is open",
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.hover(canvas.getByRole("button", { name: "Search or go to" }));
+    await waitFor(() => expect(openTip("Search or go to")).toBeDefined(), { timeout: 2000 });
+    const from = performance.now();
+    await userEvent.hover(canvas.getByRole("button", { name: "Keyboard shortcuts" }));
+    await waitFor(() => expect(openTip("Keyboard shortcuts")).toBeDefined(), { timeout: 2000 });
+    await expect(performance.now() - from).toBeLessThan(200);
+  },
+};
+
 /**
  * The project's objects follow its cases, by plural name, each its records' page; an archived one
  * is left out.
