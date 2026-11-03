@@ -1121,7 +1121,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     expect(status(migrated.evaluation, "requirement-3")).toBe("open");
   });
 
-  it("lists a case in the stages the engine says are active, after a move to a version that writes no entry", async () => {
+  it("lists a case in the stages the engine says are active after a move to a version that changes only its Stages, now and as of the move", async () => {
     const { objectId } = await h.installPurchaseRequest();
     const process = await h.run<{ id: string }>("create-process", "admin", {
       project_id: projectId,
@@ -1138,7 +1138,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     await save(purchaseRequest);
     const started = await h.startPurchase({ amount: "1000", processId: process.id });
     // A version that adds a Milestone needing nothing and a Stage it opens adds, removes, and
-    // tightens no Requirement, so the move records no entry (DECISIONS.md).
+    // tightens no Requirement, yet the move records an entry, since the Stages change (review N3).
     const v2 = await save({
       ...purchaseRequest,
       milestones: [...purchaseRequest.milestones, { id: "logged", name: "Logged", requires: [] }],
@@ -1153,12 +1153,16 @@ describe.skipIf(!hasDatabase())("cases", () => {
         },
       ],
     });
+    h.clock.advance(60_000);
+    const before = new Date(h.clock.now().getTime() - 1);
+    const movedAt = h.clock.now();
     const moved = await h.run<CommandResult>("migrate-case", "admin", {
       project_id: projectId,
       case_id: started.case.id,
       process_version_id: v2.id,
     });
-    expect(moved.history_id).toBeNull();
+    expect(moved.history_id).not.toBeNull();
+    h.clock.advance(60_000);
     const active = moved.evaluation.stages.filter((s) => s.status === "active").map((s) => s.id);
     expect(active).toEqual(["review", "triage"]);
     type Listed = { items: { id: string; summary: { active_stages: { id: string }[] } }[] };
@@ -1180,7 +1184,25 @@ describe.skipIf(!hasDatabase())("cases", () => {
       projectionReport(tx, { caseId: started.case.id, now: h.clock.now() }),
     );
     expect(isClean(clean)).toBe(true);
-    // A client holding the case hears that its Stages changed (PR 6 review, N2).
+    // As of the move the list shows the Stage it opened, and just before it, not (review N3).
+    const stagesAsOf = async (at: Date) =>
+      (
+        await h.run<Listed>("list-cases", "admin", {
+          project_id: projectId,
+          process_id: process.id,
+          limit: 200,
+          as_of: at.toISOString(),
+        })
+      ).items
+        .find((i) => i.id === started.case.id)
+        ?.summary.active_stages.map((s) => s.id);
+    expect(await stagesAsOf(movedAt)).toEqual(["review", "triage"]);
+    expect(await stagesAsOf(before)).toEqual(["review"]);
+    // A repair of drifted Stages tells a client holding the case to read it again (review N2).
+    await h.sql("admin", (tx) =>
+      tx.execute(sql`UPDATE cases SET stage_ids = '{review}' WHERE id = ${started.case.id}`),
+    );
+    await h.inContext("admin", (ctx) => repairProjections(ctx, adminScope(), started.case.id));
     const updated = await h.sql("admin", (tx) =>
       rows<{ payload: { changed: string[] } }>(
         tx,

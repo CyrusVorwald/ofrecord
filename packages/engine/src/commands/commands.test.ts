@@ -1730,6 +1730,32 @@ describe("migrate-case", () => {
     expect(again.entry.detail.changes).toEqual([]);
   });
 
+  it("records an entry for a version that changes only the Stages and Milestones, so the history and as-of reads show the move (PR 6 review, N3)", () => {
+    const v3: ProcessDefinition = {
+      ...purchaseRequest,
+      milestones: [...purchaseRequest.milestones, { id: "logged", name: "Logged", requires: [] }],
+      stages: [
+        ...(purchaseRequest.stages ?? []),
+        {
+          id: "triage",
+          name: "Triage",
+          requirements: [],
+          entersWhen: "logged",
+          completesAt: "approved",
+        },
+      ],
+    };
+    const r = ok(caseWith(submitted()), { command: "migrate-case", definition: v3 }, actors.kim);
+    expect(r.entry.detail.changes).toEqual([]);
+    expect(r.changed).toBe(true);
+    expect(r.entry.stagesAfter).toEqual(["review", "triage"]);
+    expect(r.entry.milestonesAfter).toContain("logged");
+    expect(r.difference.sentences).toEqual(["This reaches the Logged milestone."]);
+    // The same version again changes nothing, so it records nothing.
+    const again = ok(r.state, { command: "migrate-case", definition: v3 }, actors.kim, at(11));
+    expect(again.changed).toBe(false);
+  });
+
   it("keeps a requirement the case added itself, adds only what the case lacks, and re-adds one a migration removed", () => {
     const plan = (s: CaseState, definition: ProcessDefinition) => {
       const { difference: _d, ...rest } =

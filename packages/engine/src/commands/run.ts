@@ -176,7 +176,10 @@ export interface Result extends Preview {
   events: CaseEvent[];
   /** The wake-up calls the deadlines this command set or moved need. */
   timers: Timer[];
-  /** False for a `reevaluate` or `reassign` that changed nothing; the service then writes no history row. */
+  /**
+   * False for a `reevaluate`, `reassign` or `migrate-case` that changed nothing, the Milestones
+   * reached and the Stages active included; the service then writes no history row.
+   */
   changed: boolean;
 }
 
@@ -314,6 +317,14 @@ const projectionSet = (analysis: CaseAnalysis, state: CaseState, now: Date, read
 });
 
 /** The before-and-after columns of a history row. */
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
+
+/** Whether the Milestones reached or the Stages active differ after a command. */
+const progressed = (before: Evaluation, after: Evaluation) =>
+  !sameIds(reachedMilestones(before), reachedMilestones(after)) ||
+  !sameIds(activeStages(before), activeStages(after));
+
 const transition = (before: Evaluation, after: Evaluation) => ({
   requirementStatusesBefore: statuses(before),
   requirementStatusesAfter: statuses(after),
@@ -480,8 +491,14 @@ function settle(
     events: events(before.evaluation, after.evaluation),
     timers: moved.timers,
     // Ending a Case or opening a Requirement is always worth recording, even from a re-evaluation
-    // that changed nothing else: the `opens` timer's re-evaluation records the opening (2).
-    changed: (a.changed ?? true) || ending.recorded || opening.opened.length > 0,
+    // that changed nothing else: the `opens` timer's re-evaluation records the opening (2). So is a
+    // Milestone reached or lost or a Stage entered or left, as by a version that changes only them,
+    // so the history and every read as of an instant show it (PR 6 review, N3).
+    changed:
+      (a.changed ?? true) ||
+      ending.recorded ||
+      opening.opened.length > 0 ||
+      progressed(before.evaluation, after.evaluation),
   };
 }
 
