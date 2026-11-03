@@ -52,7 +52,12 @@ export function DefinitionView({
             <div className="flex flex-col gap-2 md:flex-row md:flex-wrap">
               {tiers.flatMap((tier, i) => [
                 i > 0 && (
-                  <div key={`tier-${i}`} aria-hidden className="hidden md:block md:basis-full" />
+                  <div
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the rule between two tiers is that place, not a card
+                    key={`tier-${i}`}
+                    aria-hidden
+                    className="hidden md:block md:basis-full"
+                  />
                 ),
                 ...tier.map((id) =>
                   card ? (

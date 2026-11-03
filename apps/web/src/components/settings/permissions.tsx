@@ -678,7 +678,7 @@ function Examples({
       </p>
       {examples.map((example, i) => (
         <div
-          // An example has no id of its own; its place is what the server's problem names.
+          // biome-ignore lint/suspicious/noArrayIndexKey: an example has no id of its own; its place is what the server's problem names
           key={i}
           className="grid items-start gap-2 md:grid-cols-3"
         >

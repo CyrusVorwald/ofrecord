@@ -26,9 +26,17 @@ export function AssistantAnswer({ turn, scope }: { turn: Turn; scope: Scope }) {
       <p className="text-sm text-pretty whitespace-pre-line">
         {segments.map((s, i) =>
           s.citation === null ? (
-            <span key={`${i}-text`}>{s.text}</span>
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: the answer's parts in their order, drawn from its text alone, never moved
+              key={`${i}-text`}
+            >
+              {s.text}
+            </span>
           ) : (
-            <span key={`${i}-cited`}>
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: the answer's parts in their order, drawn from its text alone, never moved
+              key={`${i}-cited`}
+            >
               <span className="underline decoration-border underline-offset-4">{s.text}</span>
               <sup className="ms-0.5 text-xs text-muted-foreground">{s.citation + 1}</sup>
             </span>
@@ -115,7 +123,12 @@ function WorkLog({ turn }: { turn: Turn }) {
       <CollapsibleContent>
         <ul className="flex flex-col gap-0.5 pt-1 text-xs text-muted-foreground">
           {turn.work_log.map((entry, i) => (
-            <li key={`${i}-${entry.operation}`}>{entry.sentence}</li>
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: the work log only grows at its end, and two entries may read alike
+              key={`${i}-${entry.operation}`}
+            >
+              {entry.sentence}
+            </li>
           ))}
         </ul>
       </CollapsibleContent>

@@ -202,6 +202,30 @@ describe("import cycles", () => {
   });
 });
 
+describe("React's rules", () => {
+  it("turns Biome's React rules on for the web app and the ui package", () => {
+    // A hook called under a condition, and a list's elements without keys.
+    const hookUnderIf =
+      'import { useState } from "react";\nexport function Z({ on }: { on: boolean }) {\n  if (on) useState(0);\n  return null;\n}\n';
+    const keyless =
+      "export const Z = ({ xs }: { xs: string[] }) => <ul>{xs.map((x) => <li>{x}</li>)}</ul>;\n";
+    const files = {
+      "apps/web/src/components/zz_hook.tsx": hookUnderIf,
+      "apps/web/src/components/zz_keys.tsx": keyless,
+      "packages/ui/src/components/zz_hook.tsx": hookUnderIf,
+      "packages/ui/src/components/zz_keys.tsx": keyless,
+    };
+    assert.deepEqual([...reported(files, "lint/correctness/useHookAtTopLevel")].sort(), [
+      "apps/web/src/components/zz_hook.tsx",
+      "packages/ui/src/components/zz_hook.tsx",
+    ]);
+    assert.deepEqual([...reported(files, "lint/correctness/useJsxKeyInIterable")].sort(), [
+      "apps/web/src/components/zz_keys.tsx",
+      "packages/ui/src/components/zz_keys.tsx",
+    ]);
+  });
+});
+
 describe("the banned word in API fields", () => {
   // On screen a process's parts are "steps" (owner, 23 October 2026); the versioned API's fields
   // keep the model's noun, so only a property name in packages/schemas is refused.

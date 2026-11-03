@@ -19,9 +19,15 @@ export function PageChanges({ changes }: { changes: readonly BlockChange[] }) {
           <p className="wrap-anywhere whitespace-pre-wrap">
             {c.segments.map((s, i) =>
               s.op === "equal" ? (
-                <span key={i}>{s.text}</span>
+                <span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a change's parts in their order, drawn from its text alone
+                  key={i}
+                >
+                  {s.text}
+                </span>
               ) : (
                 <span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a change's parts in their order, drawn from its text alone
                   key={i}
                   className={cn(
                     "rounded-xs",

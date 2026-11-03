@@ -164,6 +164,7 @@ export function ProcessHealth({
                 s.stage_name,
                 projectSlug && s.cases_waiting > 0 ? (
                   <Link
+                    key={s.stage_id}
                     to="/projects/$projectSlug/cases"
                     params={{ projectSlug }}
                     search={{ process_id: processId, stage_id: s.stage_id }}

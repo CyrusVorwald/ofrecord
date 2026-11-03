@@ -424,7 +424,11 @@ function Consent({
       <Section title="It asks to">
         <ul className="flex flex-col gap-2 text-sm">
           {scopes.map((s, i) => (
-            <li key={i} className="flex flex-col gap-0.5">
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: the app's scopes in its manifest's order, two of which may share a purpose
+              key={i}
+              className="flex flex-col gap-0.5"
+            >
               <span>{s.purpose}</span>
               <ScopeName operation={s.operation ?? null} group={s.group ?? null} />
               {s.operation && sensitiveOf(s.operation) && (
@@ -641,7 +645,11 @@ function Scopes({ scopes }: { scopes: Installation["scopes"] }) {
   return (
     <ul className="flex flex-col gap-2 text-sm">
       {scopes.map((s, i) => (
-        <li key={i} className="flex flex-col gap-0.5">
+        <li
+          // biome-ignore lint/suspicious/noArrayIndexKey: the app's scopes in its manifest's order, two of which may share a purpose
+          key={i}
+          className="flex flex-col gap-0.5"
+        >
           <span className={s.granted ? undefined : "text-muted-foreground"}>{s.purpose}</span>
           <ScopeName operation={s.operation} group={s.group} />
           {s.sensitive && s.operation && (

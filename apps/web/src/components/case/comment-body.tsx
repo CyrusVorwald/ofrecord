@@ -20,9 +20,13 @@ export function CommentBody({ body, readerId }: { body: string; readerId: string
 /** A citation by its label, opening what it cites (`WrittenCitation`). */
 function citation(link: string, label: string): ReactNode {
   const target = parseCiteLink(link);
-  return target
-    ? createElement(WrittenCitation, { target, className: referenceClasses, children: label })
-    : createElement("span", { className: referenceClasses }, label);
+  return target ? (
+    <WrittenCitation target={target} className={referenceClasses}>
+      {label}
+    </WrittenCitation>
+  ) : (
+    <span className={referenceClasses}>{label}</span>
+  );
 }
 
 function draw(nodes: CommentNode[], readerId: string, inCode = false): ReactNode[] {

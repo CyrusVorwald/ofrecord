@@ -1994,6 +1994,7 @@ export const inPalette: Decorator = (Story) =>
   createElement(CommandPalette, {
     projects: [],
     project: undefined,
+    // biome-ignore lint/correctness/noChildrenProp: the palette's props require children, which createElement's third argument does not satisfy in its types.
     children: createElement("div", { id: "main", tabIndex: -1 }, createElement(Story)),
   });
 

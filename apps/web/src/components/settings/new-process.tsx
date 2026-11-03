@@ -265,8 +265,12 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
             className="flex list-decimal flex-col gap-1 pl-5"
           >
             {t.requirement_sentences.map((sentence, i) => (
-              // Two steps may read alike, so each is its place in the order (review N4).
-              <li key={i}>{sentence}</li>
+              <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: two steps may read alike, so each is its place in the order (review N4)
+                key={i}
+              >
+                {sentence}
+              </li>
             ))}
           </ol>
         </CollapsibleContent>

@@ -47,7 +47,11 @@ export function Findings<F extends { message: string }>({
       {findings.map((f, i) => {
         const action = actionOf?.(f);
         return (
-          <li key={i} className="flex items-baseline gap-2">
+          <li
+            // biome-ignore lint/suspicious/noArrayIndexKey: the server's findings in its order, two of which may read alike
+            key={i}
+            className="flex items-baseline gap-2"
+          >
             {/* An empty mark on the first line's baseline, raised to the middle of its letters. */}
             <span aria-hidden className="mb-1 size-1 shrink-0 rounded-full bg-current" />
             {action ? (
@@ -108,7 +112,12 @@ export function FindingsByLevel({
 export const Changes = ({ changes }: { changes: string[] }) => (
   <ul className="list-disc pl-5">
     {changes.map((change, i) => (
-      <li key={i}>{change}</li>
+      <li
+        // biome-ignore lint/suspicious/noArrayIndexKey: the server's sentences in its order, two of which may read alike
+        key={i}
+      >
+        {change}
+      </li>
     ))}
   </ul>
 );

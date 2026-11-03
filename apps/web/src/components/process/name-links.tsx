@@ -41,6 +41,7 @@ export function useSentenceLinks(project: Project): SentenceLinks {
       if (!target) return piece.text;
       return target.to.includes("policies") ? (
         <Link
+          // biome-ignore lint/suspicious/noArrayIndexKey: the sentence's pieces in their order, drawn from its text alone
           key={i}
           to="/projects/$projectSlug/policies/$policySlug"
           params={{ projectSlug: project.slug, policySlug: target.slug }}
@@ -50,6 +51,7 @@ export function useSentenceLinks(project: Project): SentenceLinks {
         </Link>
       ) : (
         <Link
+          // biome-ignore lint/suspicious/noArrayIndexKey: the sentence's pieces in their order, drawn from its text alone
           key={i}
           to="/projects/$projectSlug/forms/$formSlug"
           params={{ projectSlug: project.slug, formSlug: target.slug }}

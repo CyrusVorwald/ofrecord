@@ -52,6 +52,10 @@
   },
   "overrides": [
     {
+      "includes": ["apps/web/**", "packages/ui/**"],
+      "linter": { "domains": { "react": "recommended" } }
+    },
+    {
       "includes": ["apps/api/**", "packages/**", "tools/**", "!packages/ui/**"],
       "linter": {
         "rules": {
@@ -258,6 +262,10 @@
       }
     },
     {
+      "includes": ["packages/ui/src/components/sidebar.tsx"],
+      "linter": { "rules": { "correctness": { "useExhaustiveDependencies": "off" } } }
+    },
+    {
       "includes": ["packages/ui/src/components/breadcrumb.tsx"],
       "linter": {
         "rules": { "a11y": { "useFocusableInteractive": "off", "useSemanticElements": "off" } }
@@ -275,7 +283,7 @@
       "linter": {
         "rules": {
           "a11y": { "useSemanticElements": "off" },
-          "suspicious": { "noDoubleEquals": "off" }
+          "suspicious": { "noArrayIndexKey": "off", "noDoubleEquals": "off" }
         }
       }
     },

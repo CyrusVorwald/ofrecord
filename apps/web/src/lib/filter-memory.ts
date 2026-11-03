@@ -1,5 +1,5 @@
 import type { QueryFilter } from "@ofrecord/schemas/query";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { type CasesSearch, sameTree, treeOf, type View, viewKeyOf, withTree } from "./case-list";
 import { useRememberedFilter } from "./display";
 
@@ -64,12 +64,14 @@ export function useFilterMemory(
     chosen: lastShown.current !== null && lastShown.current !== shownKey,
   });
   const plan = JSON.stringify(step);
-  useEffect(() => {
-    const now = JSON.parse(plan) as MemoryStep;
-    arrived.current = key;
-    lastShown.current = shownKey;
+  // `remember` and `go` are new each render; the step says everything that matters.
+  const take = useEffectEvent((now: MemoryStep) => {
     if (now.kind === "restore") go(now.search, { replace: true });
     else if (now.kind === "remember") remember(now.filter);
-    // `remember` and `go` are new each render; the step says everything that matters.
+  });
+  useEffect(() => {
+    arrived.current = key;
+    lastShown.current = shownKey;
+    take(JSON.parse(plan) as MemoryStep);
   }, [plan, key, shownKey]);
 }
