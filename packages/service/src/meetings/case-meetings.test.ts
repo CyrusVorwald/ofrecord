@@ -80,6 +80,7 @@ type Segment = {
   speaker_label: string | null;
   speaker_source: string;
   speaker_actor_id: string | null;
+  starts_ms: number;
   model_name: string;
   adapter: string;
 };
@@ -496,6 +497,32 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     await expect(upload("requester", VTT)).rejects.toSatisfy(refusedWith("transcript-present"));
     expect(await h.auditDetails("meeting.transcript_uploaded", m.id)).toEqual([
       expect.objectContaining({ segments: 2 }),
+    ]);
+  });
+
+  // Two people may start speaking at once; a transcript with no channels keeps both lines
+  // (service E-13, dropped: treating a missing channel as equal would lose one).
+  it("stores two uploaded lines that start at the same instant", async () => {
+    const m = await h.run<Meeting>("create-meeting", "requester", {
+      ...inCase,
+      title: "Crosstalk",
+      starts_at: h.clock.now().toISOString(),
+      attendees: [{ actor_id: h.people.reviewer.id }],
+      send_invitation: false,
+    });
+    const body = `WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+<v Rowan Reviewer>Shall we start?</v>
+
+00:00:01.000 --> 00:00:02.500
+<v Ana Ruiz>Go ahead.</v>
+`;
+    await h.run<Meeting>("upload-transcript", "reviewer", { ...on(m), format: "webvtt", body });
+    const read = (await segments("requester", m)).items;
+    expect(read.map((s) => [s.speaker_label, s.starts_ms])).toEqual([
+      ["Rowan Reviewer", 1000],
+      ["Ana Ruiz", 1000],
     ]);
   });
 
