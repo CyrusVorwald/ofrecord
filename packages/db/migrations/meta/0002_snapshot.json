@@ -21807,6 +21807,18 @@
           "name": "organization_settings_meeting_notice_length_check",
           "value": "length(\"organization_settings\".\"meeting_notice_text\") <= 2000"
         },
+        "organization_settings_calendar_working_days_check": {
+          "name": "organization_settings_calendar_working_days_check",
+          "value": "\"organization_settings\".\"calendar_working_days\" <@ '{0,1,2,3,4,5,6}'::smallint[] and cardinality(\"organization_settings\".\"calendar_working_days\") between 1 and 7"
+        },
+        "organization_settings_calendar_time_zone_check": {
+          "name": "organization_settings_calendar_time_zone_check",
+          "value": "length(\"organization_settings\".\"calendar_time_zone\") between 1 and 64"
+        },
+        "organization_settings_reminders_check": {
+          "name": "organization_settings_reminders_check",
+          "value": "\"organization_settings\".\"reminder_first_after_days\" between 1 and 365 and \"organization_settings\".\"reminder_every_days\" between 1 and 365 and \"organization_settings\".\"reminder_warn_before_days\" between 0 and 365 and \"organization_settings\".\"reminder_max\" between 0 and 20"
+        },
         "organization_settings_case_mailbox_check": {
           "name": "organization_settings_case_mailbox_check",
           "value": "\"organization_settings\".\"case_mailbox\" ~ '^[a-z0-9._%-]{1,64}@[a-z0-9.-]{1,253}$'"

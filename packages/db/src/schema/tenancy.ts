@@ -308,6 +308,16 @@ export const organizationSettings = pgTable(
         sql`(${t.defaultHomeView} IN ('project', 'view')) = (${t.defaultHomeViewTargetId} IS NOT NULL)`,
       ),
       c.check("meeting_notice_length", sql`length(${t.meetingNoticeText}) <= 2000`),
+      // The working calendar and the reminders, as the contract takes them (db A-14).
+      c.check(
+        "calendar_working_days",
+        sql`${t.calendarWorkingDays} <@ '{0,1,2,3,4,5,6}'::smallint[] and cardinality(${t.calendarWorkingDays}) between 1 and 7`,
+      ),
+      c.check("calendar_time_zone", sql`length(${t.calendarTimeZone}) between 1 and 64`),
+      c.check(
+        "reminders",
+        sql`${t.reminderFirstAfterDays} between 1 and 365 and ${t.reminderEveryDays} between 1 and 365 and ${t.reminderWarnBeforeDays} between 0 and 365 and ${t.reminderMax} between 0 and 20`,
+      ),
       c.check("case_mailbox", sql`${t.caseMailbox} ~ '^[a-z0-9._%-]{1,64}@[a-z0-9.-]{1,253}$'`),
       c.check(
         "teams_tenant",
