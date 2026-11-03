@@ -423,8 +423,7 @@
           "name": "project_ids",
           "type": "uuid[]",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::uuid[]"
+          "notNull": true
         },
         "pending_manifest": {
           "name": "pending_manifest",

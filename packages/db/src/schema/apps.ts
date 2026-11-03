@@ -13,7 +13,6 @@ import { cases } from "./cases.ts";
 import {
   createdAt,
   emptyTextArray,
-  emptyUuidArray,
   id,
   timestamptz,
   updatedAt,
@@ -60,7 +59,7 @@ export const installations = pgTable(
     version: integer("version").notNull().default(1),
     manifest: jsonb("manifest").notNull(),
     sensitive: text("sensitive").array().notNull().default(emptyTextArray),
-    projectIds: uuid("project_ids").array().notNull().default(emptyUuidArray),
+    projectIds: uuid("project_ids").array().notNull(),
     pendingManifest: jsonb("pending_manifest"),
     pendingAt: timestamptz("pending_at"),
     approvedByActorId: uuid("approved_by_actor_id").notNull(),
