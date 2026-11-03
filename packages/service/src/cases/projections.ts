@@ -442,6 +442,7 @@ export async function repairProjections(
     ...(retitled.length ? (["title"] as const) : []),
     ...(report.requirements.some((r) => r.row_id) ? (["requirements"] as const) : []),
     ...(report.case.final_state ? (["final_state"] as const) : []),
+    ...(report.case.stage_ids ? (["stages"] as const) : []),
   ];
   if (changed.length) {
     ctx.emit(

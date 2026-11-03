@@ -1180,5 +1180,13 @@ describe.skipIf(!hasDatabase())("cases", () => {
       projectionReport(tx, { caseId: started.case.id, now: h.clock.now() }),
     );
     expect(isClean(clean)).toBe(true);
+    // A client holding the case hears that its Stages changed (PR 6 review, N2).
+    const updated = await h.sql("admin", (tx) =>
+      rows<{ payload: { changed: string[] } }>(
+        tx,
+        sql`SELECT payload FROM events WHERE type = 'case.updated' AND case_id = ${started.case.id}`,
+      ),
+    );
+    expect(updated.map((e) => e.payload.changed)).toEqual([["stages"]]);
   });
 });
