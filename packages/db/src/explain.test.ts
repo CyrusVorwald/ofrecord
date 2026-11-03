@@ -293,7 +293,8 @@ describe.skipIf(!databaseUrl())("the purges by age", () => {
 
 /**
  * Reads whose plan an index of their own serves: the Organization's sign-ins of the last 30 days
- * (`organization/sign-in.ts`, runtime R2-16), as its System Actor counts them.
+ * (`organization/sign-in.ts`, runtime R2-16), as its System Actor counts them, and the history
+ * entries that changed a case's Requirements (`cases/history-names.ts`, runtime R2-17).
  */
 describe.skipIf(!databaseUrl())("reads with an index of their own", () => {
   let client: Client;
@@ -353,5 +354,17 @@ describe.skipIf(!databaseUrl())("reads with an index of their own", () => {
       },
     );
     expect(indexes).toContain("audit_events_organization_sign_ins_idx");
+  });
+
+  it("reads the entries that changed a case's Requirements through their own index (runtime R2-17)", async () => {
+    const project = fx.A.projects[0];
+    const indexes = await indexesOf(
+      fx.A.admin,
+      `SELECT detail->'changes' AS changes FROM case_history
+        WHERE case_id = $1 AND sequence <= $2 AND jsonb_array_length(detail->'changes') > 0
+        ORDER BY sequence`,
+      [project?.caseId, 1000],
+    );
+    expect(indexes).toContain("case_history_changes_idx");
   });
 });

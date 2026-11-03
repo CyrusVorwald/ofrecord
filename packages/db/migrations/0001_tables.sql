@@ -3011,6 +3011,7 @@ CREATE INDEX "evidence_history_id_idx" ON "evidence" USING btree ("history_id");
 CREATE INDEX "case_history_case_id_created_at_sequence_idx" ON "case_history" USING btree ("case_id","created_at","sequence");--> statement-breakpoint
 CREATE INDEX "case_history_actor_id_created_at_idx" ON "case_history" USING btree ("actor_id","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "case_history_idempotency_key_unique" ON "case_history" USING btree ("organization_id","actor_id","idempotency_key") WHERE "case_history"."idempotency_key" is not null;--> statement-breakpoint
+CREATE INDEX "case_history_changes_idx" ON "case_history" USING btree ("case_id","sequence") WHERE jsonb_array_length("case_history"."detail"->'changes') > 0;--> statement-breakpoint
 CREATE INDEX "case_participants_actor_id_case_id_idx" ON "case_participants" USING btree ("actor_id","case_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "cases_external_ref_unique" ON "cases" USING btree ("organization_id",coalesce("external_app", ''),"external_source","external_id") WHERE "cases"."external_source" is not null;--> statement-breakpoint
 CREATE INDEX "cases_project_search_idx" ON "cases" USING gin ("project_id","search_vector") WHERE "cases"."final_state" is not null;--> statement-breakpoint

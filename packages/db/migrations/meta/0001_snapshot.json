@@ -6096,6 +6096,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "case_history_changes_idx": {
+          "name": "case_history_changes_idx",
+          "columns": [
+            {
+              "expression": "case_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sequence",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "jsonb_array_length(\"case_history\".\"detail\"->'changes') > 0",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
