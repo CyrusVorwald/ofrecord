@@ -2,7 +2,7 @@
 
 How this screen behaves, under the rules of the [client architecture](../client-architecture.md).
 
-## Meetings (wave 6)
+## Meetings
 
 ADR 0018. A Meeting is soft data, but starting capture is not optimistic: capture begins only once the server recorded the consent gate's answer.
 
@@ -17,6 +17,6 @@ ADR 0018. A Meeting is soft data, but starting capture is not optimistic: captur
 - **Adding** a transcript, notes, or minutes to the case opens a dialog that says it becomes part of the record and may be released under a records request, then records who and when.
 - **Browser capture** takes the microphone, and in Chrome a tab's audio too; Safari and Firefox say they capture the microphone alone.
 
-## The desktop app (wave 6)
+## The desktop app
 
 ADR 0018, section 10, and ADR 0016, section 8. A Tauri shell around this web app, so every screen is the same code; it adds capture of the computer's audio through a native helper, on-device transcription, call detection with a "Capture for a case?" prompt, and a local store. Soft writes to notes, pages, and segments go to the store first and to the server when it answers, a count of what is not yet sent always visible; commands stay disabled offline with the reason, as in the browser, and a comment is sent only online. The browser keeps nothing in its storage.
