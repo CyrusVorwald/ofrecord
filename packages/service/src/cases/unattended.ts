@@ -40,14 +40,14 @@ export async function writeUnattended(
     was: boolean;
   }>(
     ctx.tx,
-    sql`WITH old AS (SELECT id, unattended_since IS NOT NULL AS was FROM case_requirements WHERE case_id = ${input.caseId})
+    sql`WITH old AS (SELECT id, no_one_able_since IS NOT NULL AS was FROM case_requirements WHERE case_id = ${input.caseId})
         UPDATE case_requirements cr
-           SET unattended_since = CASE WHEN v.unattended THEN COALESCE(cr.unattended_since, ${input.at}) ELSE NULL END,
-               unattended_cause = v.cause
+           SET no_one_able_since = CASE WHEN v.unattended THEN COALESCE(cr.no_one_able_since, ${input.at}) ELSE NULL END,
+               no_one_able_cause = v.cause
           FROM jsonb_to_recordset(${jsonb(verdicts)}) AS v(requirement_id text, unattended boolean, cause jsonb), old
          WHERE cr.case_id = ${input.caseId} AND cr.requirement_id = v.requirement_id AND old.id = cr.id
-           AND (old.was IS DISTINCT FROM v.unattended OR cr.unattended_cause IS DISTINCT FROM v.cause)
-     RETURNING cr.id, cr.requirement_id, cr.unattended_since AS since, cr.unattended_cause AS cause, old.was`,
+           AND (old.was IS DISTINCT FROM v.unattended OR cr.no_one_able_cause IS DISTINCT FROM v.cause)
+     RETURNING cr.id, cr.requirement_id, cr.no_one_able_since AS since, cr.no_one_able_cause AS cause, old.was`,
   );
   if (changed.length === 0) return;
   ctx.emit(

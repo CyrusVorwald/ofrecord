@@ -9,7 +9,7 @@ import { type SQL, sql } from "drizzle-orm";
  */
 export const unattendedAt = (asOf: Date | undefined, cr = sql.raw("cr")): SQL =>
   asOf === undefined
-    ? sql`(${cr}.unattended_since IS NOT NULL)`
+    ? sql`(${cr}.no_one_able_since IS NOT NULL)`
     : sql`COALESCE((SELECT (e.payload->>'unattended')::boolean FROM events e
           WHERE e.case_id = ${cr}.case_id AND e.type = 'case.requirement_unattended' AND e.subject_id = ${cr}.id
             AND e.occurred_at <= ${asOf}
@@ -18,7 +18,7 @@ export const unattendedAt = (asOf: Date | undefined, cr = sql.raw("cr")): SQL =>
 /** Why no one could act on `cr` at `asOf`, else now, as stored or as its latest event by then said. */
 export const unattendedCauseAt = (asOf: Date | undefined, cr = sql.raw("cr")): SQL =>
   asOf === undefined
-    ? sql`${cr}.unattended_cause`
+    ? sql`${cr}.no_one_able_cause`
     : sql`(SELECT e.payload->'cause' FROM events e
           WHERE e.case_id = ${cr}.case_id AND e.type = 'case.requirement_unattended' AND e.subject_id = ${cr}.id
             AND e.occurred_at <= ${asOf}

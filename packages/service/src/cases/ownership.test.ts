@@ -278,7 +278,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
     const [row] = await h.sql("system", (tx) =>
       rows<{ since: Date | null }>(
         tx,
-        sql`SELECT cr.unattended_since AS since FROM case_requirements cr WHERE cr.case_id = ${started.case.id} AND cr.requirement_id = 'documents'`,
+        sql`SELECT cr.no_one_able_since AS since FROM case_requirements cr WHERE cr.case_id = ${started.case.id} AND cr.requirement_id = 'documents'`,
       ),
     );
     expect(row?.since).toBeNull();

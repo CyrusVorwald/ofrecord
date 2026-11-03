@@ -960,10 +960,10 @@ async function unattendedContent(
   const requirementId = String(notice.detail.requirement_id);
   const still = await one<{ cause: StoredCause | null }>(
     ctx.tx,
-    sql`SELECT cr.unattended_cause AS cause
+    sql`SELECT cr.no_one_able_cause AS cause
           FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
          WHERE cr.case_id = ${caseId} AND cr.requirement_id = ${requirementId}
-           AND cr.unattended_since IS NOT NULL AND c.final_state IS NULL`,
+           AND cr.no_one_able_since IS NOT NULL AND c.final_state IS NULL`,
   );
   if (!still?.cause) return { drop: "closed" };
   const shown = await unreadCase(ctx, notice);

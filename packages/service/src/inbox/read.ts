@@ -123,7 +123,7 @@ async function requirementNames(tx: Tx, cases: Map<string, CaseRow>, notices: No
     cause: StoredCause | null;
   }>(
     tx,
-    sql`SELECT cr.case_id, cr.requirement_id, cr.spec, cr.name, cr.unattended_cause AS cause
+    sql`SELECT cr.case_id, cr.requirement_id, cr.spec, cr.name, cr.no_one_able_cause AS cause
           FROM case_requirements cr
          WHERE cr.case_id = ANY(${uuidArray([...cases.keys()])})`,
   );

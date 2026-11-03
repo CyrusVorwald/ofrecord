@@ -211,8 +211,8 @@ export const tableGrants = {
       "closed_by_history_id",
       // Its name and whether no one can act on it, as the evaluation reads them (wave 7).
       "name",
-      "unattended_since",
-      "unattended_cause",
+      "no_one_able_since",
+      "no_one_able_cause",
     ],
     delete: false,
   },
