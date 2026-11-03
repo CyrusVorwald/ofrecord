@@ -997,7 +997,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         tx.execute(
           sql`INSERT INTO idempotency_keys (id, organization_id, actor_id, key, operation, request_hash, expires_at, created_by_actor_id)
               VALUES (${uuidv7()}, ${h.organization.organizationId}, ${h.people.admin.id}, ${`purge-${name}-${h.slug}`},
-                      'create-document', 'hash', ${expires}, ${h.people.admin.id})`,
+                      'create-document', encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), ${expires}, ${h.people.admin.id})`,
         ),
       );
     await insert("expired", sql`now() - interval '1 hour'`);

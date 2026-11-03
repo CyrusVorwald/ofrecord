@@ -46,7 +46,7 @@ describe.skipIf(!hasDatabase())("profile", () => {
       await h.sql("system", (tx) =>
         tx.execute(
           sql`INSERT INTO sessions (id, organization_id, actor_id, token_hash, expires_at, created_by_actor_id)
-              VALUES (${id}, ${h.organization.organizationId}, ${actorId}, ${`hash-${id}`}, ${later}, ${actorId})`,
+              VALUES (${id}, ${h.organization.organizationId}, ${actorId}, encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), ${later}, ${actorId})`,
         ),
       );
       return id;

@@ -32,7 +32,8 @@ CREATE TABLE "installation_tokens" (
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "installation_tokens_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "installation_tokens_token_hash_unique" UNIQUE("token_hash"),
-	CONSTRAINT "installation_tokens_installation_id_assertion_jti_unique" UNIQUE("installation_id","assertion_jti")
+	CONSTRAINT "installation_tokens_installation_id_assertion_jti_unique" UNIQUE("installation_id","assertion_jti"),
+	CONSTRAINT "installation_tokens_token_hash_check" CHECK ("installation_tokens"."token_hash" ~ '^[0-9a-f]{64}$')
 );
 --> statement-breakpoint
 CREATE TABLE "installations" (
@@ -62,6 +63,7 @@ CREATE TABLE "installations" (
 	CONSTRAINT "installations_client_id_unique" UNIQUE("client_id"),
 	CONSTRAINT "installations_secret_hash_unique" UNIQUE("secret_hash"),
 	CONSTRAINT "installations_actor_id_unique" UNIQUE("actor_id"),
+	CONSTRAINT "installations_secret_hash_check" CHECK ("installations"."secret_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "installations_uninstalled_check" CHECK (("installations"."uninstalled_at" is null) = ("installations"."uninstalled_by_actor_id" is null)),
 	CONSTRAINT "installations_pending_check" CHECK (("installations"."pending_manifest" is null) = ("installations"."pending_at" is null)),
 	CONSTRAINT "installations_projects_check" CHECK (cardinality("installations"."project_ids") > 0)
@@ -170,6 +172,7 @@ CREATE TABLE "case_briefs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "case_briefs_organization_id_id_unique" UNIQUE("organization_id","id"),
+	CONSTRAINT "case_briefs_basis_hash_check" CHECK ("case_briefs"."basis_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "case_briefs_trigger_check" CHECK ("case_briefs"."trigger" in ('person', 'transcript')),
 	CONSTRAINT "case_briefs_owner_check" CHECK ("case_briefs"."owner_actor_id" = "case_briefs"."created_by_actor_id")
 );
@@ -331,7 +334,9 @@ CREATE TABLE "audit_packages" (
 	CONSTRAINT "audit_packages_failure_reason_check" CHECK (("audit_packages"."status" = 'failed') = ("audit_packages"."failure_reason" is not null)),
 	CONSTRAINT "audit_packages_file_check" CHECK (("audit_packages"."status" = 'ready') = ("audit_packages"."file_id" is not null)),
 	CONSTRAINT "audit_packages_timestamp_check" CHECK (("audit_packages"."timestamped_at" is null) = ("audit_packages"."timestamp_authority" is null)),
-	CONSTRAINT "audit_packages_hash_check" CHECK (("audit_packages"."package_hash" is null or "audit_packages"."package_hash" ~ '^[0-9a-f]{64}$') and ("audit_packages"."manifest_hash" is null or "audit_packages"."manifest_hash" ~ '^[0-9a-f]{64}$') and ("audit_packages"."signing_key_id" is null or "audit_packages"."signing_key_id" ~ '^[0-9a-f]{64}$')),
+	CONSTRAINT "audit_packages_package_hash_check" CHECK ("audit_packages"."package_hash" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "audit_packages_manifest_hash_check" CHECK ("audit_packages"."manifest_hash" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "audit_packages_signing_key_id_check" CHECK ("audit_packages"."signing_key_id" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "audit_packages_result_check" CHECK (("audit_packages"."status" = 'ready' and "audit_packages"."package_hash" is not null and "audit_packages"."manifest_hash" is not null and "audit_packages"."generator_version" is not null and "audit_packages"."generated_at" is not null) or ("audit_packages"."status" <> 'ready' and "audit_packages"."package_hash" is null and "audit_packages"."manifest_hash" is null and "audit_packages"."generator_version" is null and "audit_packages"."generated_at" is null))
 );
 --> statement-breakpoint
@@ -363,7 +368,7 @@ CREATE TABLE "exports" (
 	CONSTRAINT "exports_read_scope_check" CHECK ("exports"."read_scope" is null or jsonb_typeof("exports"."read_scope") = 'object'),
 	CONSTRAINT "exports_failure_reason_check" CHECK (("exports"."status" = 'failed') = ("exports"."failure_reason" is not null)),
 	CONSTRAINT "exports_ready_check" CHECK (("exports"."status" in ('ready', 'expired')) = ("exports"."file_id" is not null and "exports"."sha256" is not null and "exports"."ready_at" is not null and "exports"."expires_at" is not null)),
-	CONSTRAINT "exports_sha256_check" CHECK ("exports"."sha256" is null or "exports"."sha256" ~ '^[0-9a-f]{64}$')
+	CONSTRAINT "exports_sha256_check" CHECK ("exports"."sha256" ~ '^[0-9a-f]{64}$')
 );
 --> statement-breakpoint
 CREATE TABLE "assignment_notices" (
@@ -992,6 +997,7 @@ CREATE TABLE "idempotency_keys" (
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "idempotency_keys_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "idempotency_keys_organization_id_actor_id_key_unique" UNIQUE("organization_id","actor_id","key"),
+	CONSTRAINT "idempotency_keys_request_hash_check" CHECK ("idempotency_keys"."request_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "idempotency_keys_state_check" CHECK ("idempotency_keys"."state" in ('in_flight', 'completed')),
 	CONSTRAINT "idempotency_keys_key_check" CHECK (length("idempotency_keys"."key") between 1 and 255),
 	CONSTRAINT "idempotency_keys_completed_check" CHECK (("idempotency_keys"."state" = 'completed') = ("idempotency_keys"."status" is not null and "idempotency_keys"."response" is not null))
@@ -1055,7 +1061,8 @@ CREATE TABLE "magic_links" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "magic_links_organization_id_id_unique" UNIQUE("organization_id","id"),
-	CONSTRAINT "magic_links_token_hash_unique" UNIQUE("token_hash")
+	CONSTRAINT "magic_links_token_hash_unique" UNIQUE("token_hash"),
+	CONSTRAINT "magic_links_token_hash_check" CHECK ("magic_links"."token_hash" ~ '^[0-9a-f]{64}$')
 );
 --> statement-breakpoint
 CREATE TABLE "notification_preferences" (
@@ -1125,7 +1132,8 @@ CREATE TABLE "sessions" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "sessions_organization_id_id_unique" UNIQUE("organization_id","id"),
-	CONSTRAINT "sessions_token_hash_unique" UNIQUE("token_hash")
+	CONSTRAINT "sessions_token_hash_unique" UNIQUE("token_hash"),
+	CONSTRAINT "sessions_token_hash_check" CHECK ("sessions"."token_hash" ~ '^[0-9a-f]{64}$')
 );
 --> statement-breakpoint
 CREATE TABLE "unsent_texts" (
@@ -1291,6 +1299,7 @@ CREATE TABLE "context_items" (
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "context_items_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "context_items_project_id_source_external_id_unique" UNIQUE("project_id","source","external_id"),
+	CONSTRAINT "context_items_content_hash_check" CHECK ("context_items"."content_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "context_items_source_check" CHECK ("context_items"."source" in ('teams', 'outlook', 'slack', 'sharepoint', 'onedrive', 'google_drive', 'box', 'docusign', 'servicenow', 'upload', 'ofrecord', 'local')),
 	CONSTRAINT "context_items_kind_check" CHECK ("context_items"."kind" in ('meeting', 'mail_thread', 'chat_thread', 'document', 'request')),
 	CONSTRAINT "context_items_visibility_check" CHECK ("context_items"."visibility" in ('case', 'title_only')),
@@ -1393,7 +1402,8 @@ CREATE TABLE "files" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "files_organization_id_id_unique" UNIQUE("organization_id","id"),
-	CONSTRAINT "files_storage_key_unique" UNIQUE("storage_key")
+	CONSTRAINT "files_storage_key_unique" UNIQUE("storage_key"),
+	CONSTRAINT "files_sha256_check" CHECK ("files"."sha256" ~ '^[0-9a-f]{64}$')
 );
 --> statement-breakpoint
 CREATE TABLE "pending_uploads" (
@@ -1417,6 +1427,7 @@ CREATE TABLE "pending_uploads" (
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "pending_uploads_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "pending_uploads_storage_key_unique" UNIQUE("storage_key"),
+	CONSTRAINT "pending_uploads_sha256_check" CHECK ("pending_uploads"."sha256" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "pending_uploads_purpose_check" CHECK ("pending_uploads"."purpose" in ('intake')),
 	CONSTRAINT "pending_uploads_read_check" CHECK (("pending_uploads"."read_at" is null) = ("pending_uploads"."sha256" is null))
 );
@@ -1498,6 +1509,7 @@ CREATE TABLE "drafts" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "drafts_organization_id_id_unique" UNIQUE("organization_id","id"),
+	CONSTRAINT "drafts_input_hash_check" CHECK ("drafts"."input_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "drafts_status_check" CHECK ("drafts"."status" in ('open', 'sent', 'discarded', 'superseded')),
 	CONSTRAINT "drafts_resolved_check" CHECK (("drafts"."status" = 'open') = ("drafts"."resolved_at" is null)),
 	CONSTRAINT "drafts_reason_check" CHECK ("drafts"."discard_reason" is null or "drafts"."status" = 'discarded'),
@@ -1671,6 +1683,8 @@ CREATE TABLE "query_runs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "query_runs_organization_id_id_unique" UNIQUE("organization_id","id"),
+	CONSTRAINT "query_runs_spec_hash_check" CHECK ("query_runs"."spec_hash" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "query_runs_result_hash_check" CHECK ("query_runs"."result_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "query_runs_why_check" CHECK ("query_runs"."why" in ('kept', 'copied', 'exported', 'cited', 'agent'))
 );
 --> statement-breakpoint
@@ -1790,6 +1804,7 @@ CREATE TABLE "platform_subscriptions" (
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "platform_subscriptions_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "platform_subscriptions_platform_subscription_id_unique" UNIQUE("platform","subscription_id"),
+	CONSTRAINT "platform_subscriptions_secret_hash_check" CHECK ("platform_subscriptions"."secret_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "platform_subscriptions_platform_check" CHECK ("platform_subscriptions"."platform" in ('teams'))
 );
 --> statement-breakpoint
@@ -1808,6 +1823,7 @@ CREATE TABLE "platform_summaries" (
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "platform_summaries_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "platform_summaries_meeting_id_source_id_content_hash_unique" UNIQUE("meeting_id","source_id","content_hash"),
+	CONSTRAINT "platform_summaries_content_hash_check" CHECK ("platform_summaries"."content_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "platform_summaries_platform_check" CHECK ("platform_summaries"."platform" in ('teams'))
 );
 --> statement-breakpoint
@@ -1890,6 +1906,10 @@ CREATE TABLE "oauth_grants" (
 	CONSTRAINT "oauth_grants_code_hash_unique" UNIQUE("code_hash"),
 	CONSTRAINT "oauth_grants_access_hash_unique" UNIQUE("access_hash"),
 	CONSTRAINT "oauth_grants_refresh_hash_unique" UNIQUE("refresh_hash"),
+	CONSTRAINT "oauth_grants_code_hash_check" CHECK ("oauth_grants"."code_hash" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "oauth_grants_access_hash_check" CHECK ("oauth_grants"."access_hash" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "oauth_grants_refresh_hash_check" CHECK ("oauth_grants"."refresh_hash" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "oauth_grants_grace_hash_check" CHECK ("oauth_grants"."grace_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "oauth_grants_scope_check" CHECK ("oauth_grants"."scope" in ('read', 'read write')),
 	CONSTRAINT "oauth_grants_tokens_check" CHECK (("oauth_grants"."access_hash" is null) = ("oauth_grants"."code_used_at" is null) and ("oauth_grants"."access_hash" is null) = ("oauth_grants"."refresh_hash" is null)),
 	CONSTRAINT "oauth_grants_grace_check" CHECK (("oauth_grants"."grace_hash" is null) = ("oauth_grants"."grace_answer" is null) and ("oauth_grants"."grace_hash" is null) = ("oauth_grants"."grace_until" is null) and ("oauth_grants"."revoked_at" is null or "oauth_grants"."grace_hash" is null))
@@ -1903,7 +1923,8 @@ CREATE TABLE "oauth_retired_tokens" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "oauth_retired_tokens_organization_id_id_unique" UNIQUE("organization_id","id"),
-	CONSTRAINT "oauth_retired_tokens_token_hash_unique" UNIQUE("token_hash")
+	CONSTRAINT "oauth_retired_tokens_token_hash_unique" UNIQUE("token_hash"),
+	CONSTRAINT "oauth_retired_tokens_token_hash_check" CHECK ("oauth_retired_tokens"."token_hash" ~ '^[0-9a-f]{64}$')
 );
 --> statement-breakpoint
 CREATE TABLE "external_participants" (
@@ -2026,7 +2047,7 @@ CREATE TABLE "text_references" (
 	CONSTRAINT "text_references_subject_check" CHECK (("text_references"."case_id" is not null) <> ("text_references"."record_id" is not null)),
 	CONSTRAINT "text_references_source_span_check" CHECK ("text_references"."source_start" >= 0 and "text_references"."source_end" >= "text_references"."source_start"),
 	CONSTRAINT "text_references_target_span_check" CHECK (("text_references"."target_start" is null) = ("text_references"."target_end" is null) and ("text_references"."target_start" is null or ("text_references"."target_start" >= 0 and "text_references"."target_end" > "text_references"."target_start"))),
-	CONSTRAINT "text_references_quote_check" CHECK ("text_references"."quote_hash" is null or "text_references"."quote_hash" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "text_references_quote_hash_check" CHECK ("text_references"."quote_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "text_references_block_check" CHECK (("text_references"."target_kind" = 'page_block') = ("text_references"."target_block_id" is not null))
 );
 --> statement-breakpoint
@@ -2151,6 +2172,7 @@ CREATE TABLE "held_copies" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "held_copies_organization_id_id_unique" UNIQUE("organization_id","id"),
+	CONSTRAINT "held_copies_content_hash_check" CHECK ("held_copies"."content_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "held_copies_subject_kind_check" CHECK ("held_copies"."subject_kind" in ('transcript_segment', 'personal_notes', 'unsent_text', 'context_item', 'page_revision', 'held_copy')),
 	CONSTRAINT "held_copies_holds_check" CHECK (cardinality("held_copies"."legal_hold_ids") > 0)
 );

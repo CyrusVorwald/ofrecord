@@ -102,6 +102,10 @@ export const oauthGrants = pgTable(
     const c = constraints("oauth_grants", t);
     return [
       ...c.scoped(),
+      c.sha256(t.codeHash),
+      c.sha256(t.accessHash),
+      c.sha256(t.refreshHash),
+      c.sha256(t.graceHash),
       c.ref(t.oauthClientId, () => oauthClients, { name: "oauth_client_id" }),
       c.actor(t.actorId),
       c.oneOf(t.scope, oauthScopes),
@@ -142,6 +146,7 @@ export const oauthRetiredTokens = pgTable(
     const c = constraints("oauth_retired_tokens", t);
     return [
       ...c.scoped(),
+      c.sha256(t.tokenHash),
       c.ref(t.oauthGrantId, () => oauthGrants, { name: "oauth_grant_id" }),
       c.unique(t.tokenHash),
       c.index(t.oauthGrantId),

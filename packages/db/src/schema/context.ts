@@ -78,6 +78,7 @@ export const contextItems = pgTable(
     const c = constraints("context_items", t);
     return [
       ...c.scoped(),
+      c.sha256(t.contentHash),
       c.actor(t.authorActorId, "author_actor_id"),
       c.ref(t.authorPartyId, (): Scoped => records, { name: "author_party_id" }),
       c.oneOf(t.source, contextSources),

@@ -1,6 +1,14 @@
+import { createHash } from "node:crypto";
 import { uuidv7 } from "../ids.ts";
 import type { OrgFixture, ProjectFixture } from "./fixture.ts";
 import type { Row } from "./session.ts";
+
+/**
+ * The SHA-256 of `text` as every stored hash is kept, 64 lowercase hex digits; a fresh one when no
+ * text is given. A test finds a row by its hash with the same text.
+ */
+export const sha256Hex = (text: string = uuidv7()) =>
+  createHash("sha256").update(text).digest("hex");
 
 /** `hours` from now; negative for the past. */
 export const inHours = (hours: number): Date => new Date(Date.now() + hours * 3_600_000);
@@ -23,7 +31,7 @@ export const rowOf = {
     id: idOf(overrides),
     ...byAdmin(org),
     project_id: project.id,
-    token_hash: uuidv7(),
+    token_hash: sha256Hex(),
     actor_id: org.adminActorId,
     assignment_id: project.assignmentId,
     expires_at: inHours(1),
@@ -34,7 +42,7 @@ export const rowOf = {
     id: idOf(overrides),
     ...byAdmin(org),
     actor_id: org.adminActorId,
-    token_hash: uuidv7(),
+    token_hash: sha256Hex(),
     expires_at: inHours(1),
     ...overrides,
   }),

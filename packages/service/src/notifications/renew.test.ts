@@ -180,7 +180,7 @@ describe.skipIf(!hasDatabase())("a link's renewal and hearing less", () => {
     await staged_(
       "magic_links",
       sql`INSERT INTO magic_links (id, organization_id, project_id, token_hash, actor_id, assignment_id, expires_at, created_at, created_by_actor_id)
-          SELECT gen_random_uuid(), organization_id, project_id, ${`${link.token_hash}-newer`}, actor_id, assignment_id,
+          SELECT gen_random_uuid(), organization_id, project_id, encode(sha256(convert_to(token_hash || '-newer', 'UTF8')), 'hex'), actor_id, assignment_id,
                  expires_at + interval '1 day', created_at + interval '1 second', created_by_actor_id
             FROM magic_links WHERE id = ${link.id}`,
     );

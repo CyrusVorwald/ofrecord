@@ -21,6 +21,7 @@ import {
   emptyTextArray,
   id,
   literals,
+  sha256Hex,
   timestamptz,
   updatedAt,
 } from "./columns.ts";
@@ -172,6 +173,8 @@ export function constraints<T extends Constrained>(table: string, t: T) {
     /** `column in (...values)`, for a CHECK that says more than the column's own list. */
     within: inList,
     check: (suffix: string, expr: SQL) => check(`${table}_${suffix}_check`, expr),
+    /** The column holds a SHA-256 in lowercase hex, or null (db A-6). */
+    sha256: (column: AnyPgColumn) => check(`${table}_${column.name}_check`, sha256Hex(column)),
     index: (...cols: [AnyPgColumn, ...AnyPgColumn[]]) =>
       index(`${table}_${names(cols)}_idx`).on(...cols),
     unique: (...cols: [AnyPgColumn, ...AnyPgColumn[]]) =>

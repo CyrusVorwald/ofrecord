@@ -75,6 +75,7 @@ export const installations = pgTable(
     const c = constraints("installations", t);
     return [
       ...c.scoped(),
+      c.sha256(t.secretHash),
       c.actor(t.actorId),
       c.actor(t.approvedByActorId, "approved_by_actor_id"),
       c.actor(t.uninstalledByActorId, "uninstalled_by_actor_id"),
@@ -120,6 +121,7 @@ export const installationTokens = pgTable(
     const c = constraints("installation_tokens", t);
     return [
       ...c.scoped(),
+      c.sha256(t.tokenHash),
       c.ref(t.installationId, (): Scoped => installations, { name: "installation_id" }),
       c.unique(t.tokenHash),
       c.unique(t.installationId, t.assertionJti),

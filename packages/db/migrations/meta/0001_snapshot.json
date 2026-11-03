@@ -333,7 +333,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "installation_tokens_token_hash_check": {
+          "name": "installation_tokens_token_hash_check",
+          "value": "\"installation_tokens\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.installations": {
@@ -574,6 +579,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "installations_secret_hash_check": {
+          "name": "installations_secret_hash_check",
+          "value": "\"installations\".\"secret_hash\" ~ '^[0-9a-f]{64}$'"
+        },
         "installations_uninstalled_check": {
           "name": "installations_uninstalled_check",
           "value": "(\"installations\".\"uninstalled_at\" is null) = (\"installations\".\"uninstalled_by_actor_id\" is null)"
@@ -1656,6 +1665,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "case_briefs_basis_hash_check": {
+          "name": "case_briefs_basis_hash_check",
+          "value": "\"case_briefs\".\"basis_hash\" ~ '^[0-9a-f]{64}$'"
+        },
         "case_briefs_trigger_check": {
           "name": "case_briefs_trigger_check",
           "value": "\"case_briefs\".\"trigger\" in ('person', 'transcript')"
@@ -3156,9 +3169,17 @@
           "name": "audit_packages_timestamp_check",
           "value": "(\"audit_packages\".\"timestamped_at\" is null) = (\"audit_packages\".\"timestamp_authority\" is null)"
         },
-        "audit_packages_hash_check": {
-          "name": "audit_packages_hash_check",
-          "value": "(\"audit_packages\".\"package_hash\" is null or \"audit_packages\".\"package_hash\" ~ '^[0-9a-f]{64}$') and (\"audit_packages\".\"manifest_hash\" is null or \"audit_packages\".\"manifest_hash\" ~ '^[0-9a-f]{64}$') and (\"audit_packages\".\"signing_key_id\" is null or \"audit_packages\".\"signing_key_id\" ~ '^[0-9a-f]{64}$')"
+        "audit_packages_package_hash_check": {
+          "name": "audit_packages_package_hash_check",
+          "value": "\"audit_packages\".\"package_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "audit_packages_manifest_hash_check": {
+          "name": "audit_packages_manifest_hash_check",
+          "value": "\"audit_packages\".\"manifest_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "audit_packages_signing_key_id_check": {
+          "name": "audit_packages_signing_key_id_check",
+          "value": "\"audit_packages\".\"signing_key_id\" ~ '^[0-9a-f]{64}$'"
         },
         "audit_packages_result_check": {
           "name": "audit_packages_result_check",
@@ -3436,7 +3457,7 @@
         },
         "exports_sha256_check": {
           "name": "exports_sha256_check",
-          "value": "\"exports\".\"sha256\" is null or \"exports\".\"sha256\" ~ '^[0-9a-f]{64}$'"
+          "value": "\"exports\".\"sha256\" ~ '^[0-9a-f]{64}$'"
         }
       },
       "isRLSEnabled": false
@@ -10154,6 +10175,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "idempotency_keys_request_hash_check": {
+          "name": "idempotency_keys_request_hash_check",
+          "value": "\"idempotency_keys\".\"request_hash\" ~ '^[0-9a-f]{64}$'"
+        },
         "idempotency_keys_state_check": {
           "name": "idempotency_keys_state_check",
           "value": "\"idempotency_keys\".\"state\" in ('in_flight', 'completed')"
@@ -10730,7 +10755,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "magic_links_token_hash_check": {
+          "name": "magic_links_token_hash_check",
+          "value": "\"magic_links\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.notification_preferences": {
@@ -11355,7 +11385,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "sessions_token_hash_check": {
+          "name": "sessions_token_hash_check",
+          "value": "\"sessions\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.unsent_texts": {
@@ -12989,6 +13024,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "context_items_content_hash_check": {
+          "name": "context_items_content_hash_check",
+          "value": "\"context_items\".\"content_hash\" ~ '^[0-9a-f]{64}$'"
+        },
         "context_items_source_check": {
           "name": "context_items_source_check",
           "value": "\"context_items\".\"source\" in ('teams', 'outlook', 'slack', 'sharepoint', 'onedrive', 'google_drive', 'box', 'docusign', 'servicenow', 'upload', 'ofrecord', 'local')"
@@ -13820,7 +13859,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "files_sha256_check": {
+          "name": "files_sha256_check",
+          "value": "\"files\".\"sha256\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.pending_uploads": {
@@ -14023,6 +14067,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "pending_uploads_sha256_check": {
+          "name": "pending_uploads_sha256_check",
+          "value": "\"pending_uploads\".\"sha256\" ~ '^[0-9a-f]{64}$'"
+        },
         "pending_uploads_purpose_check": {
           "name": "pending_uploads_purpose_check",
           "value": "\"pending_uploads\".\"purpose\" in ('intake')"
@@ -14831,6 +14879,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "drafts_input_hash_check": {
+          "name": "drafts_input_hash_check",
+          "value": "\"drafts\".\"input_hash\" ~ '^[0-9a-f]{64}$'"
+        },
         "drafts_status_check": {
           "name": "drafts_status_check",
           "value": "\"drafts\".\"status\" in ('open', 'sent', 'discarded', 'superseded')"
@@ -16215,6 +16267,14 @@
       },
       "policies": {},
       "checkConstraints": {
+        "query_runs_spec_hash_check": {
+          "name": "query_runs_spec_hash_check",
+          "value": "\"query_runs\".\"spec_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "query_runs_result_hash_check": {
+          "name": "query_runs_result_hash_check",
+          "value": "\"query_runs\".\"result_hash\" ~ '^[0-9a-f]{64}$'"
+        },
         "query_runs_why_check": {
           "name": "query_runs_why_check",
           "value": "\"query_runs\".\"why\" in ('kept', 'copied', 'exported', 'cited', 'agent')"
@@ -17249,6 +17309,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "platform_subscriptions_secret_hash_check": {
+          "name": "platform_subscriptions_secret_hash_check",
+          "value": "\"platform_subscriptions\".\"secret_hash\" ~ '^[0-9a-f]{64}$'"
+        },
         "platform_subscriptions_platform_check": {
           "name": "platform_subscriptions_platform_check",
           "value": "\"platform_subscriptions\".\"platform\" in ('teams')"
@@ -17388,6 +17452,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "platform_summaries_content_hash_check": {
+          "name": "platform_summaries_content_hash_check",
+          "value": "\"platform_summaries\".\"content_hash\" ~ '^[0-9a-f]{64}$'"
+        },
         "platform_summaries_platform_check": {
           "name": "platform_summaries_platform_check",
           "value": "\"platform_summaries\".\"platform\" in ('teams')"
@@ -18072,6 +18140,22 @@
       },
       "policies": {},
       "checkConstraints": {
+        "oauth_grants_code_hash_check": {
+          "name": "oauth_grants_code_hash_check",
+          "value": "\"oauth_grants\".\"code_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "oauth_grants_access_hash_check": {
+          "name": "oauth_grants_access_hash_check",
+          "value": "\"oauth_grants\".\"access_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "oauth_grants_refresh_hash_check": {
+          "name": "oauth_grants_refresh_hash_check",
+          "value": "\"oauth_grants\".\"refresh_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "oauth_grants_grace_hash_check": {
+          "name": "oauth_grants_grace_hash_check",
+          "value": "\"oauth_grants\".\"grace_hash\" ~ '^[0-9a-f]{64}$'"
+        },
         "oauth_grants_scope_check": {
           "name": "oauth_grants_scope_check",
           "value": "\"oauth_grants\".\"scope\" in ('read', 'read write')"
@@ -18189,7 +18273,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "oauth_retired_tokens_token_hash_check": {
+          "name": "oauth_retired_tokens_token_hash_check",
+          "value": "\"oauth_retired_tokens\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.external_participants": {
@@ -19371,9 +19460,9 @@
           "name": "text_references_target_span_check",
           "value": "(\"text_references\".\"target_start\" is null) = (\"text_references\".\"target_end\" is null) and (\"text_references\".\"target_start\" is null or (\"text_references\".\"target_start\" >= 0 and \"text_references\".\"target_end\" > \"text_references\".\"target_start\"))"
         },
-        "text_references_quote_check": {
-          "name": "text_references_quote_check",
-          "value": "\"text_references\".\"quote_hash\" is null or \"text_references\".\"quote_hash\" ~ '^[0-9a-f]{64}$'"
+        "text_references_quote_hash_check": {
+          "name": "text_references_quote_hash_check",
+          "value": "\"text_references\".\"quote_hash\" ~ '^[0-9a-f]{64}$'"
         },
         "text_references_block_check": {
           "name": "text_references_block_check",
@@ -20433,6 +20522,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "held_copies_content_hash_check": {
+          "name": "held_copies_content_hash_check",
+          "value": "\"held_copies\".\"content_hash\" ~ '^[0-9a-f]{64}$'"
+        },
         "held_copies_subject_kind_check": {
           "name": "held_copies_subject_kind_check",
           "value": "\"held_copies\".\"subject_kind\" in ('transcript_segment', 'personal_notes', 'unsent_text', 'context_item', 'page_revision', 'held_copy')"

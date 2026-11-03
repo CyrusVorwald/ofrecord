@@ -131,6 +131,7 @@ export const caseBriefs = pgTable(
     const c = constraints("case_briefs", t);
     return [
       ...c.scoped(),
+      c.sha256(t.basisHash),
       c.ref(t.caseId, (): Scoped => cases),
       c.ref(t.draftId, (): Scoped => drafts),
       c.ref(t.meetingId, (): Scoped => meetings),

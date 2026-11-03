@@ -34,6 +34,7 @@ export const files = pgTable(
     const c = constraints("files", t);
     return [
       ...c.scoped(),
+      c.sha256(t.sha256),
       c.unique(t.storageKey),
       /** Deduplication is a lookup, not a constraint (docs/data-model.md). */
       c.index(t.organizationId, t.sha256),
@@ -216,6 +217,7 @@ export const pendingUploads = pgTable(
     const c = constraints("pending_uploads", t);
     return [
       ...c.scoped(),
+      c.sha256(t.sha256),
       c.ref(t.documentId, (): Scoped => documents),
       c.unique(t.storageKey),
       c.index(t.documentId),
