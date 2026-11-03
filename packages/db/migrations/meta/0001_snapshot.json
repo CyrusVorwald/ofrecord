@@ -687,6 +687,38 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "signing_secrets_live_webhook_unique": {
+          "name": "signing_secrets_live_webhook_unique",
+          "columns": [
+            {
+              "expression": "webhook_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"signing_secrets\".\"expires_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "signing_secrets_live_installation_unique": {
+          "name": "signing_secrets_live_installation_unique",
+          "columns": [
+            {
+              "expression": "installation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"signing_secrets\".\"expires_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {

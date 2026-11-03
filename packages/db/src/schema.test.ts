@@ -6,7 +6,7 @@ import { uuidv7 } from "./ids.ts";
 import { migrate } from "./migrate.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
-import { rowOf } from "./testing/rows.ts";
+import { inHours, rowOf } from "./testing/rows.ts";
 import { actingAs, insertStatement } from "./testing/session.ts";
 
 describe.skipIf(!databaseUrl())("schema structure", () => {
@@ -238,6 +238,19 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     });
     expect(await adminB().insert("views", row(null))).toBe("23514");
     expect(await adminB().insert("views", row(fx.B.partyObjectId))).toBeNull();
+  });
+
+  it("keeps one signing secret without an end per webhook and per Installation (service D-15)", async () => {
+    const secrets = fx.rows.filter(
+      (r) => r.table === "signing_secrets" && r.organizationId === fx.B.id,
+    );
+    for (const owner of ["webhook_id", "installation_id"]) {
+      const live = secrets.find((r) => r.values[owner] != null);
+      const another = { ...live?.values, id: uuidv7(), hint: "wxyz" };
+      expect(await adminB().insert("signing_secrets", another)).toBe("23505");
+      const ending = { ...another, id: uuidv7(), expires_at: inHours(24) };
+      expect(await adminB().insert("signing_secrets", ending)).toBeNull();
+    }
   });
 
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {
