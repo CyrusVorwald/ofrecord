@@ -43,7 +43,9 @@ export async function forgetIfDone(tx: Tx, callbackId: string): Promise<void> {
  * may change a callback: run by the worker's maintenance, so a quiet Case's expired wait ends and
  * forgets its address without waiting for an event (service D-1). The worker reads which
  * Organizations have a wait expired by the database's clock, so an Organization with none opens
- * no transaction (svc-infra review O-1). Answers how many it ended.
+ * no transaction (svc-infra review O-1). Expiry is the database's clock, as for every worker
+ * expiry: under the dev clock offset, a wait the app's clock has passed ends once the database's
+ * passes it too (PR 2's diff review, N5). Answers how many it ended.
  */
 export async function endExpiredWaits(
   db: Db,
