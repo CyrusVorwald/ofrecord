@@ -362,15 +362,15 @@ const replayed = (grant: GrantRow) => ({ id: grant.id, session: sessionOf(grant)
 
 /**
  * The pair the last rotation answered, given again when the refresh token it replaced comes back
- * from the same client within its grace and the connection still stands; audited as such. Null
- * otherwise, which the caller treats as a replay.
+ * from the same client within its grace and the connection still stands; audited as such. Another
+ * resource is refused as a refresh refuses it. Null otherwise, which the caller treats as a replay.
  */
 async function inGrace(
   db: Db,
   kms: KmsPort,
   grant: { id: string; session: BoundSession },
   hash: string,
-  input: { clientId: string; now: Date },
+  input: { clientId: string; resource: string | undefined; now: Date },
 ): Promise<TokenAnswer | null> {
   return withSession(db, grant.session, async (tx) => {
     const [row] = await tx
@@ -385,6 +385,9 @@ async function inGrace(
       .for("update");
     if (!row?.grace_answer || !row.grace_until || !row.access_expires_at) return null;
     if (row.grace_hash !== hash || row.grace_until.getTime() <= input.now.getTime()) return null;
+    // Another resource is refused as a refresh refuses it, the connection left standing.
+    if (input.resource !== undefined && input.resource !== row.resource)
+      return refuse("invalid_target", "That refresh token is for another resource.");
     const live = await standing(tx, row, input.now);
     if (!live || live.client.client_id !== input.clientId) return null;
     const pair = await unseal(kms, gracePair, row.grace_answer, graceContext(row.id, hash)).catch(
