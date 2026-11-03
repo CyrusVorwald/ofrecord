@@ -13,9 +13,9 @@ import { lockTx } from "../sql.ts";
  * numbered in order after those stored, and one `transcript.changed` event for the batch. A
  * captured segment, which has a channel, is kept once per Meeting, channel, and start. One with no
  * channel, a platform's or an uploaded transcript's, is not: the unique index takes no two nulls as
- * the same, so its callers write such a transcript once (a waiting `platform_state` under
- * FOR UPDATE; an upload refused where segments exist) until that index treats nulls as equal
- * (service E-13). The capture relay writes through it; a platform's or an uploaded transcript
+ * the same, so two lines that start at once are both kept, and its callers write such a transcript
+ * once (a waiting `platform_state` under FOR UPDATE; an upload refused where segments exist). The
+ * capture relay writes through it; a platform's or an uploaded transcript
  * does too. A segment heard from an attendee left out of the transcript is
  * stored only as a gap marker (`excluded_attendee_id`, no text, no speaker).
  */
