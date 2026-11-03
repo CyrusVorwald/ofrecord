@@ -7,7 +7,7 @@ import {
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { citeLink, parseCiteLink, writeCitation } from "@ofrecord/schemas/page-text";
 import { commentClasses } from "@ofrecord/ui/classes/comment";
-import { textareaClasses } from "@ofrecord/ui/classes/textarea";
+import { textareaClasses } from "@ofrecord/ui/components/textarea";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type Editor, Extension, getSchema, Node as TiptapNode } from "@tiptap/core";
