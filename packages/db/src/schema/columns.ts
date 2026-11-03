@@ -35,6 +35,12 @@ export function literals(values: readonly string[]): SQL {
   return sql.raw(values.map((v) => `'${v}'`).join(", "));
 }
 
+/**
+ * A SHA-256 as every stored hash is kept: 64 lowercase hex digits (db A-6). Null passes, so a
+ * nullable hash column takes the same check.
+ */
+export const sha256Hex = (column: AnyPgColumn) => sql`${column} ~ '^[0-9a-f]{64}$'`;
+
 /** A `text[]` holding at least one of `values` and nothing else, for CHECK constraints. */
 export const nonEmptySubsetOf = (column: AnyPgColumn, values: readonly string[]) =>
   sql`cardinality(${column}) > 0 and ${column} <@ array[${literals(values)}]::text[]`;

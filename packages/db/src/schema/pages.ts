@@ -1,7 +1,15 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
-import { archivedAt, createdAt, id, searchVector, timestamptz, updatedAt } from "./columns.ts";
+import {
+  archivedAt,
+  createdAt,
+  id,
+  searchVector,
+  sha256Hex,
+  timestamptz,
+  updatedAt,
+} from "./columns.ts";
 import { documents } from "./documents.ts";
 import { drafts } from "./drafts.ts";
 import { meetings } from "./meetings.ts";
@@ -110,7 +118,6 @@ export const pageRevisions = pgTable(
   },
   (t) => {
     const c = constraints("page_revisions", t);
-    const sha = (col: AnyPgColumn) => sql`${col} ~ '^[0-9a-f]{64}$'`;
     return [
       ...c.scoped(),
       c.ref(t.caseId, (): Scoped => cases),
@@ -122,9 +129,9 @@ export const pageRevisions = pgTable(
       c.ref(t.draftId, (): Scoped => drafts, { name: "draft_id" }),
       c.unique(t.pageId, t.number),
       c.check("number", sql`${t.number} > 0`),
-      c.check("text_hash", sha(t.textHash)),
-      c.check("hash", sha(t.hash)),
-      c.check("previous_hash", sql`${t.previousHash} = '' or ${sha(t.previousHash)}`),
+      c.sha256(t.textHash),
+      c.sha256(t.hash),
+      c.check("previous_hash", sql`${t.previousHash} = '' or ${sha256Hex(t.previousHash)}`),
       c.check("first", sql`(${t.number} = 1) = (${t.previousHash} = '')`),
       index("page_revisions_project_search_idx").using("gin", t.projectId, t.searchVector),
     ];
@@ -178,7 +185,7 @@ export const textReferences = pgTable(
         "target_span",
         sql`(${t.targetStart} is null) = (${t.targetEnd} is null) and (${t.targetStart} is null or (${t.targetStart} >= 0 and ${t.targetEnd} > ${t.targetStart}))`,
       ),
-      c.check("quote", sql`${t.quoteHash} is null or ${t.quoteHash} ~ '^[0-9a-f]{64}$'`),
+      c.sha256(t.quoteHash),
       c.check("block", sql`(${t.targetKind} = 'page_block') = (${t.targetBlockId} is not null)`),
       c.index(t.targetKind, t.targetId),
       c.index(t.sourceKind, t.sourceId),

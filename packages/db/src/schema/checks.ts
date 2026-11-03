@@ -83,7 +83,7 @@ export const checkRuns = pgTable(
       c.oneOf(t.unavailableReason, checkUnavailableReasons),
       c.oneOf(t.settingAuthored, checkSettings),
       c.oneOf(t.settingInForce, checkSettings),
-      c.check("input_hash", sql`${t.inputHash} ~ '^[0-9a-f]{64}$'`),
+      c.sha256(t.inputHash),
       c.check("requirement_case", sql`${t.caseRequirementId} is null or ${t.caseId} is not null`),
       c.check(
         "ask",

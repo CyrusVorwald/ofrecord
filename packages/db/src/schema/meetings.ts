@@ -307,6 +307,7 @@ export const platformSummaries = pgTable(
     const c = constraints("platform_summaries", t);
     return [
       ...c.scoped(),
+      c.sha256(t.contentHash),
       c.ref(t.meetingId, meetingsTable),
       c.oneOf(t.platform, meetingPlatforms),
       c.unique(t.meetingId, t.sourceId, t.contentHash),
@@ -340,6 +341,7 @@ export const platformSubscriptions = pgTable(
     const c = constraints("platform_subscriptions", t);
     return [
       ...c.scoped(),
+      c.sha256(t.secretHash),
       c.ref(t.meetingId, meetingsTable),
       c.oneOf(t.platform, meetingPlatforms),
       c.unique(t.platform, t.subscriptionId),

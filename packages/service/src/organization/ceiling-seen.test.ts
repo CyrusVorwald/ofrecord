@@ -213,7 +213,7 @@ describe.skipIf(!hasDatabase())("the notice as a profile raises its ceiling", ()
     await h.sql("admin", (tx) =>
       tx.execute(
         sql`INSERT INTO idempotency_keys (id, organization_id, actor_id, key, operation, request_hash, expires_at, created_by_actor_id)
-            VALUES (${uuidv7()}, ${organizationId}, ${h.people.admin.id}, ${key}, 'create-document', 'hash', now() - interval '1 hour', ${h.people.admin.id})`,
+            VALUES (${uuidv7()}, ${organizationId}, ${h.people.admin.id}, ${key}, 'create-document', encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), now() - interval '1 hour', ${h.people.admin.id})`,
       ),
     );
     for (const [id, actorId] of [

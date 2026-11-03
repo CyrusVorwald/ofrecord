@@ -461,6 +461,7 @@ export const magicLinks = pgTable(
     const c = constraints("magic_links", t);
     return [
       ...c.scoped(),
+      c.sha256(t.tokenHash),
       c.actor(t.actorId),
       c.ref(t.assignmentId, (): Scoped => assignments),
       c.unique(t.tokenHash),
@@ -957,6 +958,7 @@ export const sessions = pgTable(
     const c = constraints("sessions", t);
     return [
       ...c.scoped(),
+      c.sha256(t.tokenHash),
       c.actor(t.actorId),
       c.unique(t.tokenHash),
       c.index(t.actorId),
@@ -1127,6 +1129,7 @@ export const idempotencyKeys = pgTable(
     const c = constraints("idempotency_keys", t);
     return [
       ...c.scoped(),
+      c.sha256(t.requestHash),
       c.actor(t.actorId),
       c.oneOf(t.state, idempotencyStates),
       c.check("key", sql`length(${t.key}) between 1 and 255`),

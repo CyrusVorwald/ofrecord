@@ -1,8 +1,8 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { TableName } from "../grants.ts";
 import { uuidv7 } from "../ids.ts";
 import type { BoundSession } from "../session.ts";
-import { rowOf } from "./rows.ts";
+import { rowOf, sha256Hex } from "./rows.ts";
 import { actingAs, applySession, insertStatement, type Queryable, type Row } from "./session.ts";
 
 /**
@@ -217,13 +217,6 @@ class Seeder {
     return row.id;
   }
 }
-
-/**
- * The SHA-256 of `text` as every stored hash is kept, 64 lowercase hex digits; a fresh one when no
- * text is given. A test finds a row by its hash with the same text.
- */
-export const sha256Hex = (text: string = uuidv7()) =>
-  createHash("sha256").update(text).digest("hex");
 
 /** Runs `fn` with a Seeder in one transaction bound to `session`. */
 const seeding = <T>(

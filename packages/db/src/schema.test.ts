@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type TableName, tableNames } from "./grants.ts";
@@ -98,6 +99,16 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await set("sent_at = now()")).toBe("23514");
     expect(await set("dropped_at = now(), drop_reason = 'closed'")).toBe("23514");
     expect(await set("sent_at = now(), sealed_message = null")).toBeNull();
+  });
+
+  it("stores a SHA-256 only as 64 lowercase hex digits (db A-6)", async () => {
+    const [p] = fx.B.projects;
+    const link = (tokenHash: string) =>
+      adminB().insert("magic_links", rowOf.magicLink(fx.B, p, { token_hash: tokenHash }));
+    const digest = createHash("sha256").update("a link's secret").digest();
+    expect(await link(digest.toString("base64url"))).toBe("23514");
+    expect(await link(digest.toString("hex").toUpperCase())).toBe("23514");
+    expect(await link(digest.toString("hex"))).toBeNull();
   });
 
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {

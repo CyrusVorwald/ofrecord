@@ -92,6 +92,7 @@ export const drafts = pgTable(
     const c = constraints("drafts", t);
     return [
       ...c.scoped(),
+      c.sha256(t.inputHash),
       c.ref(t.caseId, (): Scoped => cases),
       c.actor(t.ownerActorId, "owner_actor_id"),
       c.actor(t.resolvedByActorId, "resolved_by_actor_id"),

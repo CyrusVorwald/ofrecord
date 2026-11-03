@@ -70,7 +70,7 @@ export const exportsTable = pgTable(
         "ready",
         sql`(${t.status} in ('ready', 'expired')) = (${t.fileId} is not null and ${t.sha256} is not null and ${t.readyAt} is not null and ${t.expiresAt} is not null)`,
       ),
-      c.check("sha256", sql`${t.sha256} is null or ${t.sha256} ~ '^[0-9a-f]{64}$'`),
+      c.sha256(t.sha256),
       c.index(t.organizationId, t.createdAt),
       c.index(t.fileId),
       // One organization export at a time, so a second press waits for the first.
@@ -154,10 +154,9 @@ export const auditPackages = pgTable(
       c.check("failure_reason", sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),
       c.check("file", sql`(${t.status} = 'ready') = (${t.fileId} is not null)`),
       c.check("timestamp", sql`(${t.timestampedAt} is null) = (${t.timestampAuthority} is null)`),
-      c.check(
-        "hash",
-        sql`(${t.packageHash} is null or ${t.packageHash} ~ '^[0-9a-f]{64}$') and (${t.manifestHash} is null or ${t.manifestHash} ~ '^[0-9a-f]{64}$') and (${t.signingKeyId} is null or ${t.signingKeyId} ~ '^[0-9a-f]{64}$')`,
-      ),
+      c.sha256(t.packageHash),
+      c.sha256(t.manifestHash),
+      c.sha256(t.signingKeyId),
       c.check(
         "result",
         sql`(${t.status} = 'ready' and ${t.packageHash} is not null and ${t.manifestHash} is not null and ${t.generatorVersion} is not null and ${t.generatedAt} is not null) or (${t.status} <> 'ready' and ${t.packageHash} is null and ${t.manifestHash} is null and ${t.generatorVersion} is null and ${t.generatedAt} is null)`,

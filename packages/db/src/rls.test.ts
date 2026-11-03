@@ -6,9 +6,9 @@ import { uuidv7 } from "./ids.ts";
 import { grantShape, tableConfig } from "./policies.ts";
 import { renderSecurity } from "./render.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
-import { type Fixture, sha256Hex } from "./testing/fixture.ts";
+import type { Fixture } from "./testing/fixture.ts";
 import { expectedVisible, type OracleSession } from "./testing/oracle.ts";
-import { inHours, rowOf } from "./testing/rows.ts";
+import { inHours, rowOf, sha256Hex } from "./testing/rows.ts";
 import {
   actingAs,
   applySession,

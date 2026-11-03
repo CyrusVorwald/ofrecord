@@ -186,6 +186,7 @@ export const heldCopies = pgTable(
     const c = constraints("held_copies", t);
     return [
       ...c.scoped(),
+      c.sha256(t.contentHash),
       c.oneOf(t.subjectKind, heldMaterialKinds),
       c.check("holds", sql`cardinality(${t.legalHoldIds}) > 0`),
       c.index(t.subjectKind, t.subjectId),

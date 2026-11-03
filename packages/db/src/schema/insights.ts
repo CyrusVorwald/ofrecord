@@ -39,6 +39,8 @@ export const queryRuns = pgTable(
     const c = constraints("query_runs", t);
     return [
       ...c.scoped(),
+      c.sha256(t.specHash),
+      c.sha256(t.resultHash),
       c.actor(t.actorId),
       c.oneOf(t.why, queryRunReasons),
       c.ref(t.replaysRunId, (): Scoped => queryRuns, { name: "replays_run_id" }),
