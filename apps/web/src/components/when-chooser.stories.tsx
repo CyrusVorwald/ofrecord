@@ -205,12 +205,23 @@ export const PickADate: Story = {
     await waitFor(() =>
       expect(document.querySelector(`[data-day="${day.toLocaleDateString()}"]`)).not.toBeNull(),
     );
-    await userEvent.click(
-      document.querySelector(`[data-day="${day.toLocaleDateString()}"]`) as HTMLElement,
-    );
+    // By the keyboard, as the package's calendar test does, through the chooser's own layer and
+    // keys, which could take the arrows or Enter: ArrowRight moves focus from tomorrow to the day
+    // after, and Enter picks that day, its node still the one focused (quality sweep ui A-1).
+    const dayNode = (date: Date) =>
+      document.querySelector<HTMLElement>(`button[data-day="${date.toLocaleDateString()}"]`);
+    (dayNode(day) as HTMLElement).focus();
+    const after = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(dayNode(after)).toHaveFocus());
+    const picked = dayNode(after);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(dayNode(after)).toHaveAttribute("data-selected-single", "true"));
+    await expect(picked).toHaveFocus();
+    await expect(dayNode(after)).toBe(picked);
     await userEvent.click(await screen.findByRole("button", { name: "14:00" }));
     await expect(args.onChoose).toHaveBeenCalledWith(
-      new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), 14)),
+      new Date(Date.UTC(after.getFullYear(), after.getMonth(), after.getDate(), 14)),
     );
     await closed();
     await waitFor(() => expect(control).toHaveFocus());
