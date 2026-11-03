@@ -501,6 +501,12 @@ export const runSamples: StoredRun[] = [
   stored({ result: "unavailable", unavailableReason: "no_text" }),
   away("advise"),
   away("require"),
+  stored({ result: "unavailable", unavailableReason: "configuration_error" }),
+  stored({
+    result: "unavailable",
+    unavailableReason: "configuration_error",
+    settingInForce: "require",
+  }),
   stored({ override: { person: name.actor, reasonKind: "other", reason: "Trades as Acme." } }),
   stored({
     result: "unavailable",
