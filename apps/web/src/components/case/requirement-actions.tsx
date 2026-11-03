@@ -1,7 +1,7 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { useId, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
-import { ReferencePicker } from "@/components/process/reference-picker";
+import { ChipPicker } from "@/components/chip-picker";
 import { RadioChoice } from "@/components/radio-choice";
 import type { Act } from "@/lib/case";
 import { useActorNames } from "@/lib/tables";
@@ -167,7 +167,7 @@ function ReassignForm({ detail, requirement, layer, onDone }: FormProps) {
           {choice(false, "Whoever the process asks")}
           {/* After both choices, so choosing "These people" moves neither (ST-1). */}
           {some && (
-            <ReferencePicker
+            <ChipPicker
               id={`${id}-people`}
               label="People"
               labelHidden

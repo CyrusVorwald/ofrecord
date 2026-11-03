@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { expect, waitFor } from "storybook/test";
-import { type Option, OptionsEditor } from "./options-editor";
+import { type ChoiceOption, OptionsEditor } from "./options-editor";
 
-const saved: Option[] = [
+const saved: ChoiceOption[] = [
   { id: "equipment", label: "Sentinel equipment" },
   { id: "services", label: "Sentinel services" },
 ];

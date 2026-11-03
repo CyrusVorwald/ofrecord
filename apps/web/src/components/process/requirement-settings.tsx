@@ -5,6 +5,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { fieldId } from "@/components/card-stack";
+import { type ChipOption, ChipPicker } from "@/components/chip-picker";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Check, Select, selectOptions, TextField } from "@/components/fields";
 import { counted } from "@/lib/format";
@@ -22,7 +23,6 @@ import {
   roleList,
 } from "@/lib/tables";
 import type { Editing } from "./part-card";
-import { type Option, ReferencePicker } from "./reference-picker";
 
 // The settings an open requirement holds beyond who decides, when, and on what (wave 7, AUT-X2),
 // each closed to its sentence and opened in place, as ServiceNow's approval step sets its approval
@@ -250,11 +250,11 @@ const keptChoice = (value: string, offered: string[]): [string, string][] =>
 function MembersValue({ id, policy, problem, onChange }: ValueProps<{ members: string[] }>) {
   const members = useQuery(memberList).data?.items.filter((m) => m.status !== "removed") ?? [];
   return (
-    <ReferencePicker
+    <ChipPicker
       id={fieldId(id, "members")}
       label="People"
       problem={problem}
-      options={members.map((m): Option => ({ value: m.email, label: m.display_name }))}
+      options={members.map((m): ChipOption => ({ value: m.email, label: m.display_name }))}
       value={policy.members}
       onChange={(chosen) => onChange({ members: chosen })}
     />

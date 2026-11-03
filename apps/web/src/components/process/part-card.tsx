@@ -17,6 +17,7 @@ import {
   removeCard,
   StackedCard,
 } from "@/components/card-stack";
+import { ChipPicker } from "@/components/chip-picker";
 import { Select, selectOptions } from "@/components/fields";
 import { marked, type Problem } from "@/lib/process-check";
 import {
@@ -28,7 +29,6 @@ import {
   updatePart,
 } from "@/lib/process-draft";
 import { HeldLines } from "./held-lines";
-import { ReferencePicker } from "./reference-picker";
 import { FindingsByLevel } from "./report";
 
 /** What a part with no name is called where its name would show. */
@@ -316,7 +316,7 @@ export const milestoneFields =
   ({ definition }: Editing): Fields<Milestone> =>
   (m, update, problems) => (
     <>
-      <ReferencePicker
+      <ChipPicker
         id={fieldId(m.id, "requires")}
         label="Requires"
         problem={problems.requires}

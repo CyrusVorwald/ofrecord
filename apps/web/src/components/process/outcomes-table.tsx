@@ -10,11 +10,11 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { EllipsisIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { AddButton, fieldId } from "@/components/card-stack";
+import { ChipPicker } from "@/components/chip-picker";
 import { Select, selectOptions, TextField } from "@/components/fields";
 import { uuidv7 } from "@/lib/ids";
 import { movedAt, updateRequirement } from "@/lib/process-draft";
 import type { Editing } from "./part-card";
-import { ReferencePicker } from "./reference-picker";
 import { PolicyField, Setting } from "./requirement-settings";
 
 // A requirement's outcomes as one compact table (wave 7, AUT-X2), as ServiceNow's approval step
@@ -219,7 +219,7 @@ function OutcomesTable({
                   {o.effect === "returns" && (
                     <>
                       <PhoneLabel>Sends back</PhoneLabel>
-                      <ReferencePicker
+                      <ChipPicker
                         id={fieldId(id, `${at}.returns`)}
                         label={`What ${o.name || `outcome ${i + 1}`} sends back`}
                         labelHidden

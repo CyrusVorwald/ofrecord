@@ -8,7 +8,7 @@ import { Fragment } from "react";
 import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
 import { Select, selectOptions, TextField } from "@/components/fields";
-import { type Option, optionsOf } from "@/components/objects/options-editor";
+import { type ChoiceOption, optionsOf } from "@/components/objects/options-editor";
 import { comparisonLabels } from "@/lib/format";
 import {
   applicabilityOf,
@@ -28,7 +28,7 @@ const comparisons = Object.entries(comparisonLabels).map(
 /** A typed value as it is sent: a number where it reads as one, else the text as typed. */
 const typed = (text: string): number | string =>
   text.trim() !== "" && !Number.isNaN(Number(text)) ? Number(text) : text;
-const yesNo: Option[] = [
+const yesNo: ChoiceOption[] = [
   { id: "true", label: "Yes" },
   { id: "false", label: "No" },
 ];

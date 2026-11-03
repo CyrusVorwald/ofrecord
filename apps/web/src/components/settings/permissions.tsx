@@ -14,12 +14,12 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
+import { type ChipOption, ChipPicker } from "@/components/chip-picker";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
-import { ReferencePicker } from "@/components/process/reference-picker";
 import { Section } from "@/components/section";
 import { apiFetch, type Output } from "@/lib/api";
 import { passEscapeWhenClosed } from "@/lib/combobox-keys";
@@ -33,7 +33,6 @@ import {
   loosestOffered,
   modesFor,
   modeWords,
-  type Option,
   offeredSentence,
   offeredUpTo,
   type ProjectName,
@@ -64,7 +63,7 @@ const openProjects = (items: readonly (ProjectName & { archived_at: string | nul
   items.filter((p) => p.archived_at === null);
 
 /** Where the reader may set a rule: the organization's, each Project they manage, and their own. */
-function placesFor(session: Session, managed: readonly ProjectName[]): Option[] {
+function placesFor(session: Session, managed: readonly ProjectName[]): ChipOption[] {
   return [
     ...(administersOrganization(session) ? [{ value: "organization", label: "Organization" }] : []),
     ...managed.map((p) => ({ value: p.id, label: p.name })),
@@ -138,7 +137,7 @@ function SettingRow({
 function Modes({ modes, managed }: { modes: Mode[]; managed: ProjectName[] }) {
   const id = useId();
   const admin = administersOrganization(useSession());
-  const scopes: Option[] = [
+  const scopes: ChipOption[] = [
     ...(admin ? [{ value: "organization", label: "Organization" }] : []),
     ...managed.map((p) => ({ value: p.id, label: p.name })),
   ];
@@ -337,7 +336,7 @@ function RuleList({
   rules: Rule[];
   clients: ClientName[];
   projects: ProjectName[];
-  places: Option[];
+  places: ChipOption[];
   session: Session;
 }) {
   const [adding, setAdding] = useState(false);
@@ -411,7 +410,7 @@ function RuleRow({
   rule: Rule;
   clients: ClientName[];
   projects: ProjectName[];
-  places: Option[];
+  places: ChipOption[];
   editable: boolean;
 }) {
   const offline = useOfflineReason();
@@ -519,7 +518,7 @@ function RuleForm({
   onDone,
 }: {
   rule?: Rule;
-  places: Option[];
+  places: ChipOption[];
   clients: ClientName[];
   projects: ProjectName[];
   onDone: () => void;
@@ -605,7 +604,7 @@ function RuleForm({
       </div>
       <form.Field name="operations">
         {(field) => (
-          <ReferencePicker
+          <ChipPicker
             id={`${id}-operations`}
             label="Operations"
             options={writeOperations()}
@@ -617,7 +616,7 @@ function RuleForm({
       </form.Field>
       <form.Field name="channels">
         {(field) => (
-          <ReferencePicker
+          <ChipPicker
             id={`${id}-channels`}
             label="Through, or any client when none is chosen"
             options={channelOptions(clients)}
@@ -751,9 +750,9 @@ function OperationPicker({
         items={options}
         value={chosen}
         autoHighlight
-        onValueChange={(next: Option | null) => next && onChange(next.value)}
-        itemToStringLabel={(o: Option) => o.label}
-        isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
+        onValueChange={(next: ChipOption | null) => next && onChange(next.value)}
+        itemToStringLabel={(o: ChipOption) => o.label}
+        isItemEqualToValue={(a: ChipOption, b: ChipOption) => a.value === b.value}
       >
         <ComboboxInput
           id={id}
@@ -765,7 +764,7 @@ function OperationPicker({
         <ComboboxContent>
           <ComboboxEmpty>No operation matches.</ComboboxEmpty>
           <ComboboxList aria-label="Operation">
-            {(o: Option) => (
+            {(o: ChipOption) => (
               <ComboboxItem key={o.value} value={o} className="max-md:min-h-11">
                 {o.label}
               </ComboboxItem>
