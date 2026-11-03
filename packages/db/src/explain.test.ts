@@ -367,4 +367,28 @@ describe.skipIf(!databaseUrl())("reads with an index of their own", () => {
     );
     expect(indexes).toContain("case_history_changes_idx");
   });
+
+  it.each([
+    ["the Project's", "project_id = $2"],
+    ["the Organization's own", "project_id IS NULL"],
+  ])(
+    "finds the newest of %s events through the Project index (insights, events index)",
+    async (_w, which) => {
+      const [project, other] = fx.B.projects;
+      const indexes = await indexesOf(
+        fx.B.system,
+        `SELECT max(sequence) FROM events WHERE organization_id = $1 AND ${which}`,
+        which.includes("$2") ? [fx.B.id, project?.id] : [fx.B.id],
+        {
+          table: "events",
+          // A busy Organization: another Project's events, newer than any of this one's.
+          sql: `INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, occurred_at, created_by_actor_id)
+              SELECT gen_random_uuid(), $1, $2, 'record.updated', gen_random_uuid(), '{}', now(), $3
+                FROM generate_series(1, 20000)`,
+          values: [fx.B.id, other?.id, fx.B.systemActorId],
+        },
+      );
+      expect(indexes).toContain("events_organization_id_project_id_sequence_idx");
+    },
+  );
 });

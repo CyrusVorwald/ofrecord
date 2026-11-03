@@ -8,6 +8,7 @@ import type { z } from "zod";
 import { notFound } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { actorNames } from "../members.ts";
+import { asSystem } from "../permissions.ts";
 import { isClockField, queryCatalog, readsTheClock } from "../query/index.ts";
 import { filterSentence } from "../query/words.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -39,27 +40,22 @@ const basisOf = (ctx: OperationContext, projectId: string) => ({
   actor_id: ctx.actor.id,
 });
 
-/** How many of the Organization's newest events the key looks among for the Project's newest. */
-const EVENT_WINDOW = 5_000;
-
 /**
- * The newest event the reader sees of the Project, or of the Organization with no Project (its
- * catalog: Attributes, Processes): a reading at now is read afresh after any change to either.
- * Read among the Organization's newest events, since a change that matters is the newest of all and
- * so always among them; when none of them is the Project's, the Organization's newest stands in, so
- * the key moves more often but never misses one. A walk of the whole Organization's events could
- * read a million rows for a quiet Project until the baseline adds an index over
- * `(organization_id, project_id, sequence)`.
+ * The newest event of the Project, or of the Organization with no Project (its catalog:
+ * Attributes, Processes): a reading at now is read afresh after any change to either. Two probes
+ * of the `(organization_id, project_id, sequence)` index, read as the Organization's System Actor,
+ * since under the reader's row security a reader of their own Cases would walk every event of a
+ * busy Organization. It answers a number alone, and the cache key already names the reader.
  */
 async function newestEvent(ctx: OperationContext, projectId: string) {
-  const found = await one<{ sequence: string | null }>(
-    ctx.tx,
-    sql`SELECT COALESCE(
-               (SELECT max(e.sequence) FROM (SELECT sequence, project_id FROM events
-                                              WHERE organization_id = ${ctx.session.organizationId}
-                                              ORDER BY sequence DESC LIMIT ${EVENT_WINDOW}) e
-                 WHERE e.project_id = ${projectId} OR e.project_id IS NULL),
-               (SELECT max(sequence) FROM events WHERE organization_id = ${ctx.session.organizationId}))::text AS sequence`,
+  const organizationId = ctx.session.organizationId;
+  const found = await asSystem(ctx.tx, ctx.session, (tx) =>
+    one<{ sequence: string | null }>(
+      tx,
+      sql`SELECT GREATEST(
+                 (SELECT max(sequence) FROM events WHERE organization_id = ${organizationId} AND project_id = ${projectId}),
+                 (SELECT max(sequence) FROM events WHERE organization_id = ${organizationId} AND project_id IS NULL))::text AS sequence`,
+    ),
   );
   return found?.sequence ?? "0";
 }

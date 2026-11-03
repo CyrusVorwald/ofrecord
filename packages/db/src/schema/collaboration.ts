@@ -1060,6 +1060,8 @@ export const events = pgTable(
         sql`split_part(${t.type}, '.', 1) not in ('case', 'assignment', 'evidence') or ${t.caseId} is not null`,
       ),
       c.index(t.organizationId, t.sequence),
+      // A Project's newest event, and the Organization's own, for an insight's key (insights).
+      c.index(t.organizationId, t.projectId, t.sequence),
       c.index(t.caseId),
     ];
   },
