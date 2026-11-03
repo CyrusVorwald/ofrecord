@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { tableNames } from "./grants.ts";
+import { type TableName, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { migrate } from "./migrate.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
@@ -159,6 +159,99 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
         );
       expect(await notice(elsewhere.id)).toBe("23514");
       expect(await notice(p.caseId)).toBeNull();
+    });
+
+    // Each new owner by its own row, and the Record a row copies (review N7). The owner-scope
+    // trigger runs before every other check, so its message names what it refused.
+    const refusal = (as: "system" | "admin", table: TableName, row: Record<string, unknown>) => {
+      const { text, values } = insertStatement(table, row);
+      return actingAs(client, as === "system" ? fx.B.system : fx.B.admin).error(text, values);
+    };
+    const secondCase = (projectId: string) => {
+      const found = fx.rows.find(
+        (r) =>
+          r.table === "cases" &&
+          r.projectId === projectId &&
+          r.id !== fx.B.projects.find((q) => q.id === projectId)?.caseId,
+      );
+      if (!found) throw new Error("no second Case in the Project");
+      return found.id;
+    };
+
+    it("refuses an assignment notice about another Case than its Assignment's", async () => {
+      const [p] = fx.B.projects;
+      expect(
+        await refusal("system", "assignment_notices", {
+          id: uuidv7(),
+          organization_id: fx.B.id,
+          project_id: p.id,
+          case_id: secondCase(p.id),
+          assignment_id: p.assignmentId,
+          channel: "email",
+          sent_at: new Date(),
+          created_by_actor_id: fx.B.systemActorId,
+        }),
+      ).toBe("This row must be about the same case as its assignment.");
+    });
+
+    it("refuses a chat card about another Case than its Assignment's, and a press about another than its card's", async () => {
+      const [p] = fx.B.projects;
+      const card = fx.rows.find((r) => r.table === "chat_cards" && r.projectId === p.id);
+      if (!card) throw new Error("no chat card in B's first Project");
+      expect(
+        await refusal("system", "chat_cards", {
+          ...card.values,
+          id: uuidv7(),
+          case_id: secondCase(p.id),
+          message_id: "2",
+        }),
+      ).toBe("This row must be about the same case as its assignment.");
+      expect(
+        await refusal("system", "chat_interactions", {
+          id: uuidv7(),
+          organization_id: fx.B.id,
+          project_id: p.id,
+          case_id: secondCase(p.id),
+          chat_card_id: card.id,
+          platform: "teams",
+          interaction_id: `press-${uuidv7()}`,
+          actor_id: fx.B.adminActorId,
+          outcome: "Approve",
+          created_by_actor_id: fx.B.systemActorId,
+        }),
+      ).toBe("This row must be about the same case as its card.");
+    });
+
+    it("refuses a comment version about another Record than its comment's", async () => {
+      const [p] = fx.B.projects;
+      const commentId = uuidv7();
+      expect(
+        await adminB().insert(
+          "comments",
+          rowOf.comment(fx.B, p, { id: commentId, case_id: null, record_id: p.recordId }),
+        ),
+      ).toBeNull();
+      const otherRecord = uuidv7();
+      expect(
+        await adminB().insert("records", {
+          id: otherRecord,
+          organization_id: fx.B.id,
+          project_id: p.id,
+          object_id: p.objectId,
+          created_by_actor_id: fx.B.adminActorId,
+        }),
+      ).toBeNull();
+      expect(
+        await refusal("admin", "comment_versions", {
+          id: uuidv7(),
+          organization_id: fx.B.id,
+          project_id: p.id,
+          comment_id: commentId,
+          record_id: otherRecord,
+          body: "x",
+          created_by_actor_id: fx.B.adminActorId,
+        }),
+      ).toBe("This row must be about the same record as its comment.");
     });
   });
 
