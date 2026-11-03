@@ -11,6 +11,7 @@ import { checkedFilter, type QueryPlace, queryCatalog } from "../query/index.ts"
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
+import { viewScope } from "./index.ts";
 
 /**
  * A reader's own display of a list, and the filter they last used on it (docs/api-surface.md,
@@ -51,8 +52,9 @@ async function placeOf(
     sql`SELECT target, object_id FROM views WHERE id = ${viewKey.slice(5)}::uuid AND project_id = ${projectId}`,
   );
   if (!view) throw notFound("That view was not found.");
-  return view.target === "records" && view.object_id
-    ? { subject: "records", place: { objectId: view.object_id } }
+  const scope = viewScope(projectId, view);
+  return scope.target === "records"
+    ? { subject: "records", place: { objectId: scope.objectId } }
     : cases;
 }
 

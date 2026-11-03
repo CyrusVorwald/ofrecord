@@ -273,7 +273,7 @@ export const views = pgTable(
       c.oneOf(t.target, viewTargets),
       c.check(
         "subject",
-        sql`(${t.target} = 'cases' and ${t.objectId} is null) or (${t.target} = 'records' and ${t.processId} is null) or (${t.target} = 'audit_events' and ${t.processId} is null and ${t.objectId} is null)`,
+        sql`(${t.target} = 'cases' and ${t.objectId} is null) or (${t.target} = 'records' and ${t.objectId} is not null and ${t.processId} is null) or (${t.target} = 'audit_events' and ${t.processId} is null and ${t.objectId} is null)`,
       ),
       c.check("project", sql`(${t.target} = 'audit_events') = (${t.projectId} is null)`),
       c.index(t.projectId),

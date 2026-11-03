@@ -1241,7 +1241,7 @@ CREATE TABLE "views" (
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "views_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "views_target_check" CHECK ("views"."target" in ('cases', 'records', 'audit_events')),
-	CONSTRAINT "views_subject_check" CHECK (("views"."target" = 'cases' and "views"."object_id" is null) or ("views"."target" = 'records' and "views"."process_id" is null) or ("views"."target" = 'audit_events' and "views"."process_id" is null and "views"."object_id" is null)),
+	CONSTRAINT "views_subject_check" CHECK (("views"."target" = 'cases' and "views"."object_id" is null) or ("views"."target" = 'records' and "views"."object_id" is not null and "views"."process_id" is null) or ("views"."target" = 'audit_events' and "views"."process_id" is null and "views"."object_id" is null)),
 	CONSTRAINT "views_project_check" CHECK (("views"."target" = 'audit_events') = ("views"."project_id" is null))
 );
 --> statement-breakpoint

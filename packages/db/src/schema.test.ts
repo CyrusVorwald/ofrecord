@@ -224,6 +224,22 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await set("no_one_able_since = null, no_one_able_cause = null")).toBeNull();
   });
 
+  it("names the Object of every View of records (service I-17)", async () => {
+    const view = fx.rows.find(
+      (r) => r.table === "views" && r.organizationId === fx.B.id && r.values.target === "cases",
+    );
+    const row = (objectId: string | null) => ({
+      ...view?.values,
+      id: uuidv7(),
+      name: `Records ${uuidv7()}`,
+      target: "records",
+      process_id: null,
+      object_id: objectId,
+    });
+    expect(await adminB().insert("views", row(null))).toBe("23514");
+    expect(await adminB().insert("views", row(fx.B.partyObjectId))).toBeNull();
+  });
+
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {
     const [p, other] = fx.B.projects;
     const pkg = (projectId: string) =>
