@@ -70,6 +70,8 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { KeyTip } from "@/components/key-tip";
+import { SEARCH_KEY, ZOOM_IN_KEY, ZOOM_OUT_KEY } from "./viewer-keys";
 
 /** What the host's own keys ask of the viewer. */
 export interface PdfViewerHandle {
@@ -557,7 +559,7 @@ function Zoom({ documentId, menu }: { documentId: string; menu: MenuItem[] }) {
   return (
     // Marked, so the host shows its own moves while this menu, which holds them, is not shown.
     <div data-zoom className="flex shrink-0 items-center">
-      <Tip label="Zoom out" shortcut="-">
+      <KeyTip label="Zoom out" bound={ZOOM_OUT_KEY}>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -567,7 +569,7 @@ function Zoom({ documentId, menu }: { documentId: string; menu: MenuItem[] }) {
         >
           <MinusIcon aria-hidden />
         </Button>
-      </Tip>
+      </KeyTip>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -598,7 +600,7 @@ function Zoom({ documentId, menu }: { documentId: string; menu: MenuItem[] }) {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Tip label="Zoom in" shortcut="+">
+      <KeyTip label="Zoom in" bound={ZOOM_IN_KEY}>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -608,7 +610,7 @@ function Zoom({ documentId, menu }: { documentId: string; menu: MenuItem[] }) {
         >
           <PlusIcon aria-hidden />
         </Button>
-      </Tip>
+      </KeyTip>
     </div>
   );
 }
@@ -655,7 +657,7 @@ function Search({
   }, [open]);
   if (!open) {
     return (
-      <Tip label="Search" shortcut="/">
+      <KeyTip label="Search" bound={SEARCH_KEY}>
         <Button
           ref={trigger}
           variant="ghost"
@@ -666,7 +668,7 @@ function Search({
         >
           <TextSearchIcon aria-hidden />
         </Button>
-      </Tip>
+      </KeyTip>
     );
   }
   return <SearchField documentId={documentId} input={input} onClose={() => onOpenChange(false)} />;

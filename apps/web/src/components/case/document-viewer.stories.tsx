@@ -655,6 +655,29 @@ export const Phone: Story = {
 };
 
 /**
+ * Every control whose tip shows a key names that key in `aria-keyshortcuts`, from the one binding,
+ * so a screen reader hears the key a sighted reader sees (quality sweep ui A-6).
+ */
+export const TipKeysAreNamed: Story = {
+  name: "Each tip's key is the control's aria-keyshortcuts",
+  args: twoDocuments,
+  play: async () => {
+    const viewer = await region();
+    await firstPage(viewer);
+    const named: [string, "button" | "link", string][] = [
+      ["Zoom in", "button", "+"],
+      ["Zoom out", "button", "-"],
+      ["Search", "button", "/"],
+      ["Previous document", "button", "K"],
+      ["Next document", "button", "J"],
+      ["Close", "link", "Escape"],
+    ];
+    for (const [name, role, key] of named)
+      await expect(viewer.getByRole(role, { name })).toHaveAttribute("aria-keyshortcuts", key);
+  },
+};
+
+/**
  * On a phone, the zoom menu that holds the moves shows only with the pages; in the text, the
  * previous and next document are in the row.
  */

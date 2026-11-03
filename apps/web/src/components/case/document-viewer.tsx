@@ -2,7 +2,6 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
-import { Tip } from "@ofrecord/ui/components/tip";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
@@ -21,9 +20,10 @@ import {
   useState,
 } from "react";
 import { ErrorMessage } from "@/components/error-message";
+import { KeyTip } from "@/components/key-tip";
 import { SessionNotice } from "@/components/shell/app-shell";
 import { PaletteButton } from "@/components/shell/command-palette";
-import { bind, ESCAPE_RANK, inGroup, singleKeysOn, useActions } from "@/lib/actions";
+import { ESCAPE_RANK, inGroup, singleKeysOn, useActions } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import {
   canOpen,
@@ -40,6 +40,14 @@ import { useAfter } from "@/lib/pending";
 import { focusDecision } from "./decision-panel";
 import { DownloadButton } from "./download-button";
 import type { MenuItem, PdfToolbarSlots, PdfViewerHandle } from "./pdf-viewer";
+import {
+  CLOSE_KEY,
+  NEXT_KEY,
+  PREVIOUS_KEY,
+  SEARCH_KEY,
+  ZOOM_IN_KEY,
+  ZOOM_OUT_KEY,
+} from "./viewer-keys";
 
 /** The PDF viewer's code, asked for as a PDF opens so it arrives while the file's bytes do. */
 const loadPdfViewer = () => import("./pdf-viewer");
@@ -249,19 +257,19 @@ function ItemFile({
         id: "close",
         label: "Close document",
         keywords: ["escape"],
-        key: bind("Escape"),
+        key: CLOSE_KEY,
         rank: ESCAPE_RANK.document,
         kind: "focus",
         run: onClose,
       },
-      ...siblings.toReversed().flatMap(({ label, to, shortcut }) =>
+      ...siblings.toReversed().flatMap(({ label, to, bound }) =>
         to
           ? [
               {
                 id: label,
                 label,
                 detail: to.document_name,
-                key: bind(shortcut.toLowerCase(), { local: true }),
+                key: bound,
                 run: () => onShow(to),
               },
             ]
@@ -287,7 +295,7 @@ function ItemFile({
               id: "search",
               label: "Search in the document",
               keywords: ["find"],
-              key: bind("/", { local: true }),
+              key: SEARCH_KEY,
               kind: "focus" as const,
               run: () => viewer.current?.find(),
             },
@@ -296,13 +304,13 @@ function ItemFile({
             {
               id: "zoom-in",
               label: "Zoom in",
-              key: bind("+", { local: true }),
+              key: ZOOM_IN_KEY,
               run: () => viewer.current?.zoomIn(),
             },
             {
               id: "zoom-out",
               label: "Zoom out",
-              key: bind("-", { local: true }),
+              key: ZOOM_OUT_KEY,
               run: () => viewer.current?.zoomOut(),
             },
           ]
@@ -394,12 +402,11 @@ function ItemFile({
         />
         {/* The page header is behind the document on a phone, so its control is here too. */}
         <PaletteButton className="md:hidden" />
-        <Tip label="Close" shortcut="Esc">
+        <KeyTip label="Close" bound={CLOSE_KEY}>
           <Link
             to="."
             search={({ file: _file, ...prev }) => prev}
             aria-label="Close"
-            aria-keyshortcuts="Escape"
             className={buttonVariants({
               variant: "ghost",
               size: "icon-sm",
@@ -408,7 +415,7 @@ function ItemFile({
           >
             <XIcon aria-hidden />
           </Link>
-        </Tip>
+        </KeyTip>
       </div>
       {/* The page's own notice is behind the document on a phone. */}
       <SessionNotice className="md:hidden" />
@@ -458,19 +465,19 @@ const viewerKeys = (pages: { zoomIn: () => void; zoomOut: () => void }) =>
 
 /** The documents either side of the one open, each with its control's name, key, and icon. */
 const siblingsOf = (previous: Openable | undefined, next: Openable | undefined) => [
-  { label: "Previous document", to: previous, shortcut: "K", Icon: ChevronUpIcon },
-  { label: "Next document", to: next, shortcut: "J", Icon: ChevronDownIcon },
+  { label: "Previous document", to: previous, bound: PREVIOUS_KEY, Icon: ChevronUpIcon },
+  { label: "Next document", to: next, bound: NEXT_KEY, Icon: ChevronDownIcon },
 ];
 
 function SiblingButton({
   to,
   label,
-  shortcut,
+  bound,
   Icon,
   onShow,
 }: ReturnType<typeof siblingsOf>[number] & { onShow: (item: Openable) => void }) {
   return (
-    <Tip label={label} shortcut={shortcut}>
+    <KeyTip label={label} bound={bound}>
       <Button
         variant="ghost"
         size="icon-sm"
@@ -482,7 +489,7 @@ function SiblingButton({
       >
         <Icon aria-hidden />
       </Button>
-    </Tip>
+    </KeyTip>
   );
 }
 

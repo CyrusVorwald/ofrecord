@@ -4,26 +4,27 @@ import type { ReactElement } from "react";
 
 /**
  * A control's name, and its key when it has one, shown while the pointer rests on it or it has
- * focus. The control keeps its own accessible name; `keys`, the key as `aria-keyshortcuts` names
- * it, goes on the control with the key shown, so the two never differ.
+ * focus. The control keeps its own accessible name; the key comes as one binding, `display` as the
+ * tip shows it and `aria` as `aria-keyshortcuts` names it on the control, so the two never differ.
  */
 export function Tip({
   label,
   shortcut,
-  keys,
   children,
 }: {
   label: string;
-  shortcut?: string | undefined;
-  keys?: string | undefined;
+  shortcut?: { display: string; aria?: string | undefined } | undefined;
   children: ReactElement;
 }) {
   return (
     <Tooltip>
-      <TooltipTrigger render={children} {...(keys ? { "aria-keyshortcuts": keys } : {})} />
+      <TooltipTrigger
+        render={children}
+        {...(shortcut?.aria ? { "aria-keyshortcuts": shortcut.aria } : {})}
+      />
       <TooltipContent side="bottom">
         {label}
-        {shortcut && <Kbd>{shortcut}</Kbd>}
+        {shortcut && <Kbd>{shortcut.display}</Kbd>}
       </TooltipContent>
     </Tooltip>
   );

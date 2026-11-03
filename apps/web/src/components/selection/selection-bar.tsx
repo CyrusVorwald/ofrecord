@@ -4,7 +4,11 @@ import { Separator } from "@ofrecord/ui/components/separator";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { XIcon } from "lucide-react";
 import { useEffect, useId } from "react";
-import type { Action } from "@/lib/actions";
+import { KeyTip } from "@/components/key-tip";
+import { type Action, bind, isSingleKey, useSingleKeys } from "@/lib/actions";
+
+/** Escape clears the selection, as the bar's X does. */
+const CLEAR_KEY = bind("Escape");
 
 /** An action on the rows selected, as the registry holds it. */
 export type BarAction = Action;
@@ -76,19 +80,18 @@ export function SelectionBar({
             orientation="vertical"
             className="mx-1 data-vertical:h-5 data-vertical:self-center max-md:hidden"
           />
-          <Tip label="Clear the selection" shortcut="Esc">
+          <KeyTip label="Clear the selection" bound={CLEAR_KEY}>
             <Button
               variant="ghost"
               size="icon-sm"
               touch
               aria-label="Clear the selection"
               className="shrink-0"
-              aria-keyshortcuts="Escape"
               onClick={onClear}
             >
               <XIcon aria-hidden />
             </Button>
-          </Tip>
+          </KeyTip>
         </section>
       </div>
     </>
@@ -103,9 +106,12 @@ const noteOf = (action: Action) =>
 function BarButton({ action, describedBy }: { action: Action; describedBy: string }) {
   const note = noteOf(action);
   const disabled = action.enabled === false;
+  // Its key, shown and named on the control, but a single key while single keys are off (KB-7).
+  const singleKeys = useSingleKeys();
+  const key = action.key && (singleKeys || !isSingleKey(action.key)) ? action.key : undefined;
   return (
     <>
-      <Tip label={note ?? action.label} {...(action.key ? { shortcut: action.key.display } : {})}>
+      <Tip label={note ?? action.label} shortcut={key}>
         <Button
           id={barControlId(action.id)}
           variant="ghost"
@@ -115,14 +121,13 @@ function BarButton({ action, describedBy }: { action: Action; describedBy: strin
           touch
           disabled={disabled}
           focusableWhenDisabled
-          aria-keyshortcuts={action.key?.aria}
           aria-describedby={note ? describedBy : undefined}
           onClick={() => void action.run()}
         >
           {action.label}
-          {action.key && (
+          {key && (
             <Kbd aria-hidden className="max-md:hidden">
-              {action.key.display}
+              {key.display}
             </Kbd>
           )}
         </Button>
