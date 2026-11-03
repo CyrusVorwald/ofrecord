@@ -1469,6 +1469,22 @@ const ownerScopeColumns: Partial<Record<TableName, readonly string[]>> = {
 const statementScoped: readonly TableName[] = ["attribute_values"];
 
 /**
+ * The columns grants.ts names for a guard, each one the table has: a name it lacks would be read
+ * as null and guard nothing, so the render refuses it (review S4).
+ */
+export function columnsOf(
+  table: TableName,
+  names: readonly string[],
+  list: "freeze" | "setOnce",
+): readonly string[] {
+  const have = new Set(tableConfig(table).columns.map((c) => c.name));
+  const missing = names.find((n) => !have.has(n));
+  if (missing !== undefined)
+    throw new Error(`grants.ts names ${table}.${missing} in ${list}, a column ${table} lacks.`);
+  return names;
+}
+
+/**
  * Standard triggers: the owner scope when the table has an owner, the append-only guard when it is
  * append-only, the frozen columns when grants.ts freezes it, the set-once columns when it names
  * them, `updated_at` when it has the column.
@@ -1502,12 +1518,12 @@ function renderTriggers(table: TableName): string[] {
   const { freeze, setOnce }: TableGrant = tableGrants[table];
   if (freeze) {
     out.push(
-      `CREATE TRIGGER ${table}_frozen_columns BEFORE UPDATE ON "${table}" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns(${quoted([...grantShape(table).updateColumns, ...freeze])});`,
+      `CREATE TRIGGER ${table}_frozen_columns BEFORE UPDATE ON "${table}" FOR EACH ROW EXECUTE FUNCTION guard_frozen_columns(${quoted([...grantShape(table).updateColumns, ...columnsOf(table, freeze, "freeze")])});`,
     );
   }
   if (setOnce) {
     out.push(
-      `CREATE TRIGGER ${table}_set_once BEFORE UPDATE ON "${table}" FOR EACH ROW EXECUTE FUNCTION guard_set_once(${quoted(setOnce)});`,
+      `CREATE TRIGGER ${table}_set_once BEFORE UPDATE ON "${table}" FOR EACH ROW EXECUTE FUNCTION guard_set_once(${quoted(columnsOf(table, setOnce, "setOnce"))});`,
     );
   }
   if (hasUpdatedAt(table)) {

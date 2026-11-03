@@ -596,10 +596,16 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await set("document_id = NULL")).toBe(REFUSED);
   });
 
-  // As the owner, so the guard alone refuses, as `guard_frozen_columns` does above.
-  it.each(tableNames.filter((t) => "setOnce" in tableGrants[t]))(
-    "never changes %s's set-once columns once set, whatever the role",
-    async (table) => {
+  // As the owner, so the guard alone refuses, as `guard_frozen_columns` does above. Each column on
+  // its own: every one is set, then that one alone is cleared (review S4).
+  const setOnceColumns = tableNames.flatMap((table) =>
+    ((tableGrants[table] as { setOnce?: readonly string[] }).setOnce ?? []).map(
+      (column) => [table, column] as const,
+    ),
+  );
+  it.each(setOnceColumns)(
+    "never changes %s.%s once set, whatever the role",
+    async (table, column) => {
       const columns: readonly string[] = (tableGrants[table] as { setOnce: readonly string[] })
         .setOnce;
       // An Actor's column is set to the row's author, a page's Document to one of its Project's,
@@ -620,16 +626,13 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
           await c.query(`ALTER TABLE "${table}" ENABLE TRIGGER ${table}_set_once`);
           const set = columns.map((col) => `${col} = COALESCE(${col}, ${value(col)})`).join(", ");
           await c.query(`UPDATE "${table}" SET ${set} WHERE id = $1`, [id]);
-          await c.query(
-            `UPDATE "${table}" SET ${columns.map((col) => `${col} = NULL`).join(", ")} WHERE id = $1`,
-            [id],
-          );
+          await c.query(`UPDATE "${table}" SET ${column} = NULL WHERE id = $1`, [id]);
         },
         { commit: false },
       );
       await expect(changed).rejects.toMatchObject({
         code: REFUSED,
-        message: expect.stringMatching(new RegExp(`is set once on a row of ${table}\\b`)),
+        message: `${column} is set once on a row of ${table}.`,
       });
     },
   );
