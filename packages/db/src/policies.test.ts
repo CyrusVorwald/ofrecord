@@ -246,12 +246,12 @@ const reviewedWidenings: Record<string, string> = {
     "The home class deletes nothing; a reader resets their own display of a list by deleting its row, under the condition they read it by (wave 6).",
   "case_reminders.delete":
     "The home class deletes nothing; a Member removes their own reminder about a Case by deleting its row, and the System Actor deletes it when its time comes (wave 7, IW-7).",
-  "view_favourites.delete":
-    "The home class deletes nothing; a reader removes their own favourite View by deleting its row, and the System Actor removes every reader's of a View deleted or made private (wave 6).",
+  "view_favorites.delete":
+    "The home class deletes nothing; a reader removes their own favorite View by deleting its row, and the System Actor removes every reader's of a View deleted or made private (wave 6).",
   "view_subscriptions.delete":
     "The home class deletes nothing; a reader unsubscribes from a View by deleting its row, and the System Actor removes every reader's of a View deleted or made private (wave 6).",
-  "view_favourites.select":
-    "The System Actor reads every reader's favourite of a View it removes, deleted or made private (wave 6).",
+  "view_favorites.select":
+    "The System Actor reads every reader's favorite of a View it removes, deleted or made private (wave 6).",
   "import_jobs.select":
     "Narrows the class to an import's importer, the System Actor, and those who may import and read every record (wave 7, review B4), and adds the worker, which empties and deletes old imports.",
   "import_jobs.update":

@@ -130,7 +130,7 @@ export function expectedVisible(
   const displayTables = new Set([
     "view_preferences",
     "view_tabs",
-    "view_favourites",
+    "view_favorites",
     "view_subscriptions",
     "query_runs",
   ]);
@@ -157,14 +157,14 @@ export function expectedVisible(
   }
 
   /**
-   * A reader's own display of a list, favourite View, and subscription are theirs; a pinned View's
+   * A reader's own display of a list, favorite View, and subscription are theirs; a pinned View's
    * tab is read with its View, each in a Project the session reads (wave 6).
    */
   function listDisplay(r: SeededRow): boolean {
     if (r.table === "view_tabs") return named("views", "id", value(r, "view_id"));
     // A query run: its runner's, and whoever reads every Case of its Project (wave 6, slice V2).
     if (r.table === "query_runs") return value(r, "actor_id") === me || readAll(r);
-    // A favourite and a subscription are read by the System Actor too, which judges each change
+    // A favorite and a subscription are read by the System Actor too, which judges each change
     // against a subscription and removes both from a View its readers lose.
     const system = r.table !== "view_preferences" && me === systemActorId;
     return value(r, "actor_id") === me || system;

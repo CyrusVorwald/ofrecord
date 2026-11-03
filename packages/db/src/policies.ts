@@ -805,10 +805,10 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     delete: read(OWN_IN_PROJECT),
   },
   /**
-   * A reader's favourite View is theirs alone, in a Project they read; the System Actor reads and removes the
-   * favourites of a View deleted or made private (wave 6).
+   * A reader's favorite View is theirs alone, in a Project they read; the System Actor reads and removes the
+   * favorites of a View deleted or made private (wave 6).
    */
-  view_favourites: {
+  view_favorites: {
     select: read(`(${OWN_IN_PROJECT}) OR (${SYSTEM_ACTOR})`),
     insert: write(OWN_IN_PROJECT),
     update: both(OWN_IN_PROJECT),
@@ -1417,7 +1417,7 @@ export const ownerScopes: Partial<Record<TableName, readonly OwnerScope[]>> = {
   pending_uploads: [["document_id", "documents", "document"]],
   /** A tab is in its View's Project; its page's Record may be the Organization's, as a Party's is. */
   view_tabs: [["view_id", "views", "view"]],
-  view_favourites: [["view_id", "views", "view"]],
+  view_favorites: [["view_id", "views", "view"]],
   view_subscriptions: [["view_id", "views", "view"]],
   /** A records View in a Project may list an Organization Object, as a Party is (views/index.ts). */
   views: [

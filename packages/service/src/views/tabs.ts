@@ -155,7 +155,7 @@ export const unpinAll = (ctx: OperationContext, viewId: string) =>
  */
 export const unfollowAll = (ctx: OperationContext, viewId: string, keep: string | null) =>
   asSystem(ctx.tx, scopeOf(ctx), async (sys) => {
-    for (const table of [sql`view_favourites`, sql`view_subscriptions`])
+    for (const table of [sql`view_favorites`, sql`view_subscriptions`])
       await sys.execute(
         sql`DELETE FROM ${table} WHERE view_id = ${viewId} AND (${keep}::uuid IS NULL OR actor_id <> ${keep}::uuid)`,
       );

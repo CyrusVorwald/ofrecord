@@ -378,8 +378,8 @@ export const viewTabs = pgTable(
  * A View a reader keeps in their sidebar's Favorites (wave 6; docs/data-model.md, Collaboration), in
  * `position` order, as Linear's `Favorite` keeps a view; the reader's alone, once per View, soft.
  */
-export const viewFavourites = pgTable(
-  "view_favourites",
+export const viewFavorites = pgTable(
+  "view_favorites",
   {
     id: id(),
     organizationId: organizationId(),
@@ -394,12 +394,12 @@ export const viewFavourites = pgTable(
     createdByActorId: createdByActorId(),
   },
   (t) => {
-    const c = constraints("view_favourites", t);
+    const c = constraints("view_favorites", t);
     return [
       ...c.scoped(),
       c.ref(t.viewId, (): Scoped => views),
       c.actor(t.actorId),
-      unique("view_favourites_reader_view_unique").on(t.organizationId, t.actorId, t.viewId),
+      unique("view_favorites_reader_view_unique").on(t.organizationId, t.actorId, t.viewId),
       c.check("folder", sql`${t.folder} is null or length(${t.folder}) between 1 and 60`),
       c.index(t.viewId),
       c.index(t.projectId),
