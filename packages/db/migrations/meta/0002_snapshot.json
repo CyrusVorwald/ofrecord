@@ -12905,9 +12905,15 @@
         }
       },
       "indexes": {
-        "context_items_search_vector_idx": {
-          "name": "context_items_search_vector_idx",
+        "context_items_project_search_idx": {
+          "name": "context_items_project_search_idx",
           "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "search_vector",
               "isExpression": false,
@@ -17526,9 +17532,15 @@
         }
       },
       "indexes": {
-        "transcript_segments_search_vector_idx": {
-          "name": "transcript_segments_search_vector_idx",
+        "transcript_segments_project_search_idx": {
+          "name": "transcript_segments_project_search_idx",
           "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "search_vector",
               "isExpression": false,
@@ -18750,9 +18762,15 @@
         }
       },
       "indexes": {
-        "page_revisions_search_vector_idx": {
-          "name": "page_revisions_search_vector_idx",
+        "page_revisions_project_search_idx": {
+          "name": "page_revisions_project_search_idx",
           "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "search_vector",
               "isExpression": false,

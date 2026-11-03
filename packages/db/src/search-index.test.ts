@@ -33,6 +33,21 @@ const queries: [string, string, string][] = [
     "SELECT c.id FROM cases c WHERE c.final_state IS NOT NULL AND c.search_vector @@ websearch_to_tsquery('english', 'retention')",
     "cases_project_search_idx",
   ],
+  [
+    "context items",
+    "SELECT i.id FROM context_items i WHERE i.search_vector @@ websearch_to_tsquery('english', 'retention')",
+    "context_items_project_search_idx",
+  ],
+  [
+    "transcript segments",
+    "SELECT s.id FROM transcript_segments s WHERE s.search_vector @@ websearch_to_tsquery('english', 'retention')",
+    "transcript_segments_project_search_idx",
+  ],
+  [
+    "page revisions",
+    "SELECT r.id FROM page_revisions r WHERE r.search_vector @@ websearch_to_tsquery('english', 'retention')",
+    "page_revisions_project_search_idx",
+  ],
 ];
 
 /** This file's database, as the cluster's administrator global setup names (`adminUrl`). */

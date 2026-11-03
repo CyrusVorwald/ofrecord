@@ -93,7 +93,7 @@ export const contextItems = pgTable(
       c.check("body_length", sql`${t.body} is null or length(${t.body}) <= 100000`),
       c.check("author_name_length", sql`length(${t.authorName}) between 1 and 200`),
       c.unique(t.projectId, t.source, t.externalId),
-      index("context_items_search_vector_idx").using("gin", t.searchVector),
+      index("context_items_project_search_idx").using("gin", t.projectId, t.searchVector),
     ];
   },
 );

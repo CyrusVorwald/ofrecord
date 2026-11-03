@@ -236,7 +236,7 @@ export const transcriptSegments = pgTable(
       ),
       c.unique(t.meetingId, t.sequence),
       c.unique(t.meetingId, t.channel, t.startsMs),
-      index("transcript_segments_search_vector_idx").using("gin", t.searchVector),
+      index("transcript_segments_project_search_idx").using("gin", t.projectId, t.searchVector),
     ];
   },
 );
