@@ -191,6 +191,28 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await system.insert("email_addresses", without(another, "permanent"))).toBe("23502");
   });
 
+  it("keys a person's inbox state of a case by that case, and of their reminders by none (db D-12)", async () => {
+    const [p, other] = fx.B.projects;
+    const projectOf = (caseId: string | null) =>
+      fx.B.projects.find((x) => x.caseId === caseId)?.id ?? null;
+    const state = (caseId: string | null, groupKey: string) =>
+      adminB().insert("inbox_states", {
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectOf(caseId),
+        case_id: caseId,
+        group_key: groupKey,
+        actor_id: fx.B.adminActorId,
+        read_through: new Date(),
+        created_by_actor_id: fx.B.adminActorId,
+      });
+    expect(await state(p.caseId, `case:${uuidv7()}`)).toBe("23514");
+    expect(await state(null, `case:${uuidv7()}`)).toBe("23514");
+    expect(await state(other.caseId, `notice:${uuidv7()}`)).toBe("23514");
+    expect(await state(null, `reminders:${fx.B.adminActorId}`)).toBeNull();
+    expect(await state(null, `notice:${uuidv7()}`)).toBeNull();
+  });
+
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {
     const [p, other] = fx.B.projects;
     const pkg = (projectId: string) =>

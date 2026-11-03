@@ -1021,7 +1021,7 @@ CREATE TABLE "inbox_states" (
 	CONSTRAINT "inbox_states_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "inbox_states_organization_id_actor_id_group_key_unique" UNIQUE("organization_id","actor_id","group_key"),
 	CONSTRAINT "inbox_states_group_key_check" CHECK ("inbox_states"."group_key" ~ '^(case|notice|reminders):[0-9a-f-]{36}$'),
-	CONSTRAINT "inbox_states_case_check" CHECK (("inbox_states"."group_key" like 'case:%') = ("inbox_states"."case_id" is not null)),
+	CONSTRAINT "inbox_states_case_check" CHECK (("inbox_states"."case_id" is null and "inbox_states"."group_key" not like 'case:%') or "inbox_states"."group_key" is not distinct from 'case:' || "inbox_states"."case_id"::text),
 	CONSTRAINT "inbox_states_snooze_check" CHECK (("inbox_states"."snoozed_until" is null) = ("inbox_states"."snoozed_at" is null))
 );
 --> statement-breakpoint
