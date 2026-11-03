@@ -272,6 +272,28 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       { commit: false },
     );
 
+  /**
+   * True once the pending `work` of the backend `pid` waits on an advisory lock; false if it ends
+   * first or never waits within 10 s. Run while the lock is held, then await `work` once it is let
+   * go, so no client is left mid-query.
+   */
+  const backend = async (c: Client) =>
+    (await c.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid ?? 0;
+  async function waitsOnLock(pid: number, work: Promise<unknown>) {
+    const blocked = async () => {
+      for (let i = 0; i < 100; i++) {
+        const { rows: waiting } = await client.query(
+          "SELECT 1 FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock' AND wait_event = 'advisory'",
+          [pid],
+        );
+        if (waiting.length) return true;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return false;
+    };
+    return Promise.race([blocked(), work.then(() => false)]);
+  }
+
   describe("the one hold check", () => {
     it("is not fooled by temporary tables named as its own (static review DB-1)", async () => {
       const m = await meeting();
@@ -714,21 +736,9 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       await purging.connect();
       const h = uuidv7();
       try {
-        const { rows: me } = await purging.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
-        /** True once the purge waits on an advisory lock; false if it never does within 10 s. */
-        const blocked = async () => {
-          for (let i = 0; i < 100; i++) {
-            const { rows } = await client.query(
-              "SELECT 1 FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock' AND wait_event = 'advisory'",
-              [me[0]?.pid],
-            );
-            if (rows.length) return true;
-            await new Promise((r) => setTimeout(r, 100));
-          }
-          return false;
-        };
+        const pid = await backend(purging);
         let purge: Promise<number | null> = Promise.resolve(null);
-        await actingAs(placing, fx.A.admin).tx(async (c) => {
+        const waited = await actingAs(placing, fx.A.admin).tx(async (c) => {
           await c.query("SELECT records_lock($1)", [fx.A.id]);
           const { text, values } = insertStatement("legal_holds", {
             id: h,
@@ -746,9 +756,12 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
               [u],
             )
             .then((r) => r.rowCount);
-          expect(await Promise.race([blocked(), purge.then(() => false)])).toBe(true);
+          return waitsOnLock(pid, purge);
         });
-        expect(await purge).toBe(0);
+        // The purge is awaited before anything is judged, so a failure leaves no client mid-query
+        // (PR 2's diff review, N6).
+        const purged = await purge;
+        expect({ waited, purged }).toEqual({ waited: true, purged: 0 });
       } finally {
         await placing.end();
         await purging.end();
