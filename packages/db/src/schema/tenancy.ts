@@ -103,12 +103,6 @@ export const actors = pgTable(
       uniqueIndex("actors_one_check_per_organization")
         .on(t.organizationId)
         .where(sql`${t.kind} = 'check'`),
-      // The case search's people an open assignment names (wave 7).
-      index("actors_display_name_trgm_idx").using(
-        "gin",
-        t.organizationId,
-        t.displayName.op("gin_trgm_ops"),
-      ),
     ];
   },
 );

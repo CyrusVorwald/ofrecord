@@ -10,7 +10,9 @@ import { actingAs } from "./testing/session.ts";
  * kind on its generated `search_vector`, so a search never computes a document's words per row. By
  * default the match filters the rows row security leaves, since Postgres ships it as not leakproof;
  * once marked, with sequential scans off as a large table would choose, each query's plan reads the
- * kind's one index of Project and words (btree_gin, static review DB-5).
+ * kind's one index of Project and words (btree_gin, static review DB-5). The case search's
+ * substring match has no index: `ILIKE` cannot be marked leakproof on a managed Postgres, so it
+ * always filters the rows the Project policy leaves (DECISIONS.md, Case search).
  */
 const queries: [string, string, string][] = [
   [
@@ -108,27 +110,6 @@ describe.skipIf(!databaseUrl())("search indexes", () => {
 
     it("then says nothing at start", async () => {
       expect(await searchScanNote(client)).toBeNull();
-    });
-  });
-
-  /**
-   * search-cases (wave 7) finds a case by text in its title in every Project the reader can read:
-   * by default the substring match filters what the Project policy leaves; marked leakproof, it
-   * reads the Project and trigram index (pg_trgm).
-   */
-  describe("a case's title by any part of it", () => {
-    const byTitle = "SELECT c.id FROM cases c WHERE c.title ILIKE '%ret%'";
-
-    it("filters under row security with the match not leakproof", async () => {
-      expect(await planOf(byTitle)).toMatch(/Filter: .*title ~~\* /);
-    });
-
-    it("reads the Project and trigram index once the match is marked leakproof", async () => {
-      const admin = new Client({ connectionString: asAdministrator() });
-      await admin.connect();
-      await admin.query("ALTER FUNCTION texticlike(text, text) LEAKPROOF");
-      await admin.end();
-      expect(await planOf(byTitle)).toContain("cases_project_title_trgm_idx");
     });
   });
 });

@@ -2975,7 +2975,6 @@ CREATE INDEX "assignment_notices_assignment_id_idx" ON "assignment_notices" USIN
 CREATE INDEX "assignments_assignee_actor_id_status_idx" ON "assignments" USING btree ("assignee_actor_id","status");--> statement-breakpoint
 CREATE INDEX "assignments_case_requirement_id_idx" ON "assignments" USING btree ("case_requirement_id");--> statement-breakpoint
 CREATE INDEX "assignments_case_id_idx" ON "assignments" USING btree ("case_id");--> statement-breakpoint
-CREATE INDEX "assignments_open_role_trgm_idx" ON "assignments" USING gin ("project_id","assignee_role" gin_trgm_ops) WHERE "assignments"."status" = 'open';--> statement-breakpoint
 CREATE INDEX "assignments_completed_by_history_id_idx" ON "assignments" USING btree ("completed_by_history_id");--> statement-breakpoint
 CREATE INDEX "assignments_open_idx" ON "assignments" USING btree ("id") WHERE "assignments"."status" = 'open';--> statement-breakpoint
 CREATE INDEX "attribute_values_current_record_idx" ON "attribute_values" USING btree ("attribute_id","record_id") WHERE "attribute_values"."active_until" is null;--> statement-breakpoint
@@ -2990,7 +2989,6 @@ CREATE UNIQUE INDEX "case_opens_version_unique" ON "case_opens" USING btree ("ca
 CREATE INDEX "case_opens_case_id_opened_at_idx" ON "case_opens" USING btree ("case_id","opened_at");--> statement-breakpoint
 CREATE INDEX "case_requirements_created_by_history_id_idx" ON "case_requirements" USING btree ("created_by_history_id");--> statement-breakpoint
 CREATE INDEX "case_requirements_closed_by_history_id_idx" ON "case_requirements" USING btree ("closed_by_history_id");--> statement-breakpoint
-CREATE INDEX "case_requirements_open_name_trgm_idx" ON "case_requirements" USING gin ("project_id","name" gin_trgm_ops) WHERE "case_requirements"."status" = 'open';--> statement-breakpoint
 CREATE INDEX "decisions_case_requirement_id_idx" ON "decisions" USING btree ("case_requirement_id");--> statement-breakpoint
 CREATE INDEX "decisions_reconfirms_decision_id_idx" ON "decisions" USING btree ("reconfirms_decision_id");--> statement-breakpoint
 CREATE INDEX "decisions_project_search_idx" ON "decisions" USING gin ("project_id","search_vector");--> statement-breakpoint
@@ -3015,7 +3013,6 @@ CREATE INDEX "case_history_changes_idx" ON "case_history" USING btree ("case_id"
 CREATE INDEX "case_participants_actor_id_case_id_idx" ON "case_participants" USING btree ("actor_id","case_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "cases_external_ref_unique" ON "cases" USING btree ("organization_id",coalesce("external_app", ''),"external_source","external_id") WHERE "cases"."external_source" is not null;--> statement-breakpoint
 CREATE INDEX "cases_project_search_idx" ON "cases" USING gin ("project_id","search_vector") WHERE "cases"."final_state" is not null;--> statement-breakpoint
-CREATE INDEX "cases_project_title_trgm_idx" ON "cases" USING gin ("project_id","title" gin_trgm_ops);--> statement-breakpoint
 CREATE INDEX "cases_process_id_idx" ON "cases" USING btree ("process_id");--> statement-breakpoint
 CREATE INDEX "cases_record_id_idx" ON "cases" USING btree ("record_id");--> statement-breakpoint
 CREATE INDEX "cases_intake_form_response_id_idx" ON "cases" USING btree ("intake_form_response_id");--> statement-breakpoint
@@ -3131,7 +3128,6 @@ CREATE INDEX "hold_exports_legal_hold_id_idx" ON "hold_exports" USING btree ("le
 CREATE UNIQUE INDEX "actor_grants_live_unique" ON "actor_grants" USING btree ("actor_id","project_id","permission") WHERE "actor_grants"."revoked_at" is null;--> statement-breakpoint
 CREATE UNIQUE INDEX "actors_one_system_per_organization" ON "actors" USING btree ("organization_id") WHERE "actors"."kind" = 'system';--> statement-breakpoint
 CREATE UNIQUE INDEX "actors_one_check_per_organization" ON "actors" USING btree ("organization_id") WHERE "actors"."kind" = 'check';--> statement-breakpoint
-CREATE INDEX "actors_display_name_trgm_idx" ON "actors" USING gin ("organization_id","display_name" gin_trgm_ops);--> statement-breakpoint
 CREATE UNIQUE INDEX "join_domains_domain_verified_unique" ON "join_domains" USING btree ("domain") WHERE "join_domains"."verified_at" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "members_organization_id_email_unique" ON "members" USING btree ("organization_id",lower("email")) WHERE "members"."status" IN ('active', 'invited');--> statement-breakpoint
 CREATE UNIQUE INDEX "organization_settings_teams_tenant_unique" ON "organization_settings" USING btree ("teams_tenant_id") WHERE "organization_settings"."teams_tenant_id" IS NOT NULL;--> statement-breakpoint

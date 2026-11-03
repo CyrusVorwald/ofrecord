@@ -3816,29 +3816,6 @@
           "method": "btree",
           "with": {}
         },
-        "assignments_open_role_trgm_idx": {
-          "name": "assignments_open_role_trgm_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "assignee_role",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last",
-              "opclass": "gin_trgm_ops"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"assignments\".\"status\" = 'open'",
-          "concurrently": false,
-          "method": "gin",
-          "with": {}
-        },
         "assignments_completed_by_history_id_idx": {
           "name": "assignments_completed_by_history_id_idx",
           "columns": [
@@ -4693,29 +4670,6 @@
           "isUnique": false,
           "concurrently": false,
           "method": "btree",
-          "with": {}
-        },
-        "case_requirements_open_name_trgm_idx": {
-          "name": "case_requirements_open_name_trgm_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last",
-              "opclass": "gin_trgm_ops"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"case_requirements\".\"status\" = 'open'",
-          "concurrently": false,
-          "method": "gin",
           "with": {}
         }
       },
@@ -6569,28 +6523,6 @@
           ],
           "isUnique": false,
           "where": "\"cases\".\"final_state\" is not null",
-          "concurrently": false,
-          "method": "gin",
-          "with": {}
-        },
-        "cases_project_title_trgm_idx": {
-          "name": "cases_project_title_trgm_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "title",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last",
-              "opclass": "gin_trgm_ops"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "gin",
           "with": {}
@@ -21165,28 +21097,6 @@
           "where": "\"actors\".\"kind\" = 'check'",
           "concurrently": false,
           "method": "btree",
-          "with": {}
-        },
-        "actors_display_name_trgm_idx": {
-          "name": "actors_display_name_trgm_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "display_name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last",
-              "opclass": "gin_trgm_ops"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "gin",
           "with": {}
         }
       },
