@@ -4773,6 +4773,10 @@
         "case_requirements_origin_check": {
           "name": "case_requirements_origin_check",
           "value": "\"case_requirements\".\"origin\" in ('definition', 'added', 'condition')"
+        },
+        "case_requirements_no_one_able_check": {
+          "name": "case_requirements_no_one_able_check",
+          "value": "(\"case_requirements\".\"no_one_able_since\" is null) = (\"case_requirements\".\"no_one_able_cause\" is null)"
         }
       },
       "isRLSEnabled": false

@@ -131,6 +131,8 @@ export const caseRequirements = pgTable(
       c.oneOf(t.status, requirementStatuses),
       c.oneOf(t.origin, requirementOrigins),
       c.unique(t.caseId, t.requirementId),
+      // Why no one is able to act is kept exactly while no one is (db K-2).
+      c.check("no_one_able", sql`(${t.noOneAbleSince} is null) = (${t.noOneAbleCause} is null)`),
       c.index(t.createdByHistoryId),
       c.index(t.closedByHistoryId),
       // The case search's open requirement names (wave 7), project_id in the index as in the title's.

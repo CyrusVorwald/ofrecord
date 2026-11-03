@@ -477,7 +477,8 @@ CREATE TABLE "case_requirements" (
 	CONSTRAINT "case_requirements_kind_check" CHECK ("case_requirements"."kind" in ('review', 'approval', 'submission', 'acknowledgement')),
 	CONSTRAINT "case_requirements_enforcement_check" CHECK ("case_requirements"."enforcement" in ('mandatory', 'standard', 'strict')),
 	CONSTRAINT "case_requirements_status_check" CHECK ("case_requirements"."status" in ('not_applicable', 'open', 'satisfied', 'waived', 'vetoed', 'withdrawn')),
-	CONSTRAINT "case_requirements_origin_check" CHECK ("case_requirements"."origin" in ('definition', 'added', 'condition'))
+	CONSTRAINT "case_requirements_origin_check" CHECK ("case_requirements"."origin" in ('definition', 'added', 'condition')),
+	CONSTRAINT "case_requirements_no_one_able_check" CHECK (("case_requirements"."no_one_able_since" is null) = ("case_requirements"."no_one_able_cause" is null))
 );
 --> statement-breakpoint
 CREATE TABLE "decisions" (

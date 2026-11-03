@@ -43,7 +43,7 @@ export async function writeUnattended(
     sql`WITH old AS (SELECT id, no_one_able_since IS NOT NULL AS was FROM case_requirements WHERE case_id = ${input.caseId})
         UPDATE case_requirements cr
            SET no_one_able_since = CASE WHEN v.unattended THEN COALESCE(cr.no_one_able_since, ${input.at}) ELSE NULL END,
-               no_one_able_cause = v.cause
+               no_one_able_cause = CASE WHEN v.unattended THEN v.cause END
           FROM jsonb_to_recordset(${jsonb(verdicts)}) AS v(requirement_id text, unattended boolean, cause jsonb), old
          WHERE cr.case_id = ${input.caseId} AND cr.requirement_id = v.requirement_id AND old.id = cr.id
            AND (old.was IS DISTINCT FROM v.unattended OR cr.no_one_able_cause IS DISTINCT FROM v.cause)
