@@ -6,9 +6,8 @@ import { drafts } from "./drafts.ts";
 import { meetings } from "./meetings.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
-/** The lists equal `@ofrecord/schemas`' (assistant.ts). */
+/** The list equals a turn's `role` in `@ofrecord/schemas` (contracts/assistant.ts). */
 export const turnRoles = ["person", "assistant"] as const;
-export const contextModes = ["full", "searched"] as const;
 
 /**
  * The assistant's conversation (ADR 0013, section 2; docs/data-model.md, wave 6): its owner's
@@ -60,7 +59,6 @@ export const conversationTurns = pgTable(
     workLog: jsonb("work_log").notNull().default(sql`'[]'::jsonb`),
     drafts: jsonb("drafts").notNull().default(sql`'[]'::jsonb`),
     readOutsideText: boolean("read_outside_text").notNull().default(false),
-    contextMode: text("context_mode", { enum: contextModes }),
     adapter: text("adapter"),
     modelName: text("model_name"),
     modelVersion: text("model_version"),
@@ -76,10 +74,6 @@ export const conversationTurns = pgTable(
       ...c.scoped(),
       c.ref(t.conversationId, () => conversations, { name: "conversation_id" }),
       c.oneOf(t.role, turnRoles),
-      c.check(
-        "context_mode",
-        sql`${t.contextMode} is null or ${t.contextMode} in ('full', 'searched')`,
-      ),
       c.check("text", sql`length(${t.text}) <= 40000`),
       c.check("model", sql`(${t.role} = 'assistant') = (${t.adapter} is not null)`),
       c.index(t.conversationId),

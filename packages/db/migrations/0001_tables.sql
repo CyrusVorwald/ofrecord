@@ -188,7 +188,6 @@ CREATE TABLE "conversation_turns" (
 	"work_log" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"drafts" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"read_outside_text" boolean DEFAULT false NOT NULL,
-	"context_mode" text,
 	"adapter" text,
 	"model_name" text,
 	"model_version" text,
@@ -198,7 +197,6 @@ CREATE TABLE "conversation_turns" (
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "conversation_turns_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "conversation_turns_role_check" CHECK ("conversation_turns"."role" in ('person', 'assistant')),
-	CONSTRAINT "conversation_turns_context_mode_check" CHECK ("conversation_turns"."context_mode" is null or "conversation_turns"."context_mode" in ('full', 'searched')),
 	CONSTRAINT "conversation_turns_text_check" CHECK (length("conversation_turns"."text") <= 40000),
 	CONSTRAINT "conversation_turns_model_check" CHECK (("conversation_turns"."role" = 'assistant') = ("conversation_turns"."adapter" is not null))
 );
