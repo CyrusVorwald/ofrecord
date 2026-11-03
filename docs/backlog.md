@@ -59,7 +59,7 @@ What the shipped plans left, in one ranked list, so a plan's Left section points
 | 51 | A preview of what a record change does to each open case about it (`afterRecordChange` dry-run per case); the record's page lists those cases beside Save today | [Phase 1](phase-1-plan.md), package 11 | a reader of the engine across cases | M |
 | 52 | A read-only diagram of a version and of a case's path (xyflow with elkjs) | [Phase 1](phase-1-plan.md), package 10 | a reader the sentences do not serve; it adds two runtime imports | M |
 | 53 | A replay past the last 50 closed cases, or over cases chosen by a date or an outcome (`replay-process` replays the newest 50 since wave 7; `try-process` runs one case or sample facts) | [Phase 1](phase-1-plan.md), package 10 | an author whose rule met more past cases than 50 | M |
-| 54 | Package 11's web gaps: an attribute's default, archiving and renaming objects and records, restoring an archived attribute, reordering attributes, comparing a form's versions (processes and policies compare since wave 7, AU-3; processes, forms, and policies are renamed and archived since AU-4) | [Phase 1](phase-1-plan.md), package 11 | a customer asking for each | M |
+| 54 | Package 11's web gaps: an attribute's default, archiving and renaming objects and records, restoring an archived attribute, reordering attributes (processes and policies compare since wave 7, AU-3; processes, forms, and policies are renamed and archived since AU-4) | [Phase 1](phase-1-plan.md), package 11 | a customer asking for each | M |
 
 Relationships between Parties stay in Phase 3 ([Roadmap](roadmap.md)); the public records setting becomes the first Automation when Automations come.
 
