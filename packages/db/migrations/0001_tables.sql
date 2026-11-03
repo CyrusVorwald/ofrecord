@@ -3053,6 +3053,7 @@ CREATE INDEX "delivery_failures_case_id_idx" ON "delivery_failures" USING btree 
 CREATE UNIQUE INDEX "delivery_failures_notification_unique" ON "delivery_failures" USING btree ("notification_id","failure") WHERE "delivery_failures"."notification_id" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "delivery_failures_unopened_unique" ON "delivery_failures" USING btree ("assignment_id","actor_id") WHERE "delivery_failures"."failure" = 'unopened';--> statement-breakpoint
 CREATE INDEX "events_organization_id_sequence_idx" ON "events" USING btree ("organization_id","sequence");--> statement-breakpoint
+CREATE INDEX "events_organization_id_project_id_sequence_idx" ON "events" USING btree ("organization_id","project_id","sequence");--> statement-breakpoint
 CREATE INDEX "events_case_id_idx" ON "events" USING btree ("case_id");--> statement-breakpoint
 CREATE INDEX "idempotency_keys_expires_at_idx" ON "idempotency_keys" USING btree ("expires_at");--> statement-breakpoint
 CREATE INDEX "jobs_run_at_idx" ON "jobs" USING btree ("run_at") WHERE "jobs"."completed_at" is null and "jobs"."locked_at" is null;--> statement-breakpoint
