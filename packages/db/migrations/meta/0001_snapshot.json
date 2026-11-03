@@ -11626,8 +11626,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.view_favourites": {
-      "name": "view_favourites",
+    "public.view_favorites": {
+      "name": "view_favorites",
       "schema": "",
       "columns": {
         "id": {
@@ -11695,8 +11695,8 @@
         }
       },
       "indexes": {
-        "view_favourites_view_id_idx": {
-          "name": "view_favourites_view_id_idx",
+        "view_favorites_view_id_idx": {
+          "name": "view_favorites_view_id_idx",
           "columns": [
             {
               "expression": "view_id",
@@ -11710,8 +11710,8 @@
           "method": "btree",
           "with": {}
         },
-        "view_favourites_project_id_idx": {
-          "name": "view_favourites_project_id_idx",
+        "view_favorites_project_id_idx": {
+          "name": "view_favorites_project_id_idx",
           "columns": [
             {
               "expression": "project_id",
@@ -11727,45 +11727,45 @@
         }
       },
       "foreignKeys": {
-        "view_favourites_organization_id_organizations_id_fk": {
-          "name": "view_favourites_organization_id_organizations_id_fk",
-          "tableFrom": "view_favourites",
+        "view_favorites_organization_id_organizations_id_fk": {
+          "name": "view_favorites_organization_id_organizations_id_fk",
+          "tableFrom": "view_favorites",
           "tableTo": "organizations",
           "columnsFrom": ["organization_id"],
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "view_favourites_created_by_actor_id_fk": {
-          "name": "view_favourites_created_by_actor_id_fk",
-          "tableFrom": "view_favourites",
+        "view_favorites_created_by_actor_id_fk": {
+          "name": "view_favorites_created_by_actor_id_fk",
+          "tableFrom": "view_favorites",
           "tableTo": "actors",
           "columnsFrom": ["organization_id", "created_by_actor_id"],
           "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "view_favourites_project_fk": {
-          "name": "view_favourites_project_fk",
-          "tableFrom": "view_favourites",
+        "view_favorites_project_fk": {
+          "name": "view_favorites_project_fk",
+          "tableFrom": "view_favorites",
           "tableTo": "projects",
           "columnsFrom": ["organization_id", "project_id"],
           "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "view_favourites_view_id_fk": {
-          "name": "view_favourites_view_id_fk",
-          "tableFrom": "view_favourites",
+        "view_favorites_view_id_fk": {
+          "name": "view_favorites_view_id_fk",
+          "tableFrom": "view_favorites",
           "tableTo": "views",
           "columnsFrom": ["organization_id", "view_id"],
           "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "view_favourites_actor_id_fk": {
-          "name": "view_favourites_actor_id_fk",
-          "tableFrom": "view_favourites",
+        "view_favorites_actor_id_fk": {
+          "name": "view_favorites_actor_id_fk",
+          "tableFrom": "view_favorites",
           "tableTo": "actors",
           "columnsFrom": ["organization_id", "actor_id"],
           "columnsTo": ["organization_id", "id"],
@@ -11775,22 +11775,22 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "view_favourites_organization_id_id_unique": {
-          "name": "view_favourites_organization_id_id_unique",
+        "view_favorites_organization_id_id_unique": {
+          "name": "view_favorites_organization_id_id_unique",
           "nullsNotDistinct": false,
           "columns": ["organization_id", "id"]
         },
-        "view_favourites_reader_view_unique": {
-          "name": "view_favourites_reader_view_unique",
+        "view_favorites_reader_view_unique": {
+          "name": "view_favorites_reader_view_unique",
           "nullsNotDistinct": false,
           "columns": ["organization_id", "actor_id", "view_id"]
         }
       },
       "policies": {},
       "checkConstraints": {
-        "view_favourites_folder_check": {
-          "name": "view_favourites_folder_check",
-          "value": "\"view_favourites\".\"folder\" is null or length(\"view_favourites\".\"folder\") between 1 and 60"
+        "view_favorites_folder_check": {
+          "name": "view_favorites_folder_check",
+          "value": "\"view_favorites\".\"folder\" is null or length(\"view_favorites\".\"folder\") between 1 and 60"
         }
       },
       "isRLSEnabled": false

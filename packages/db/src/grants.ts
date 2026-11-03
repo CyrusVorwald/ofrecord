@@ -355,8 +355,8 @@ export const tableGrants = {
   view_preferences: { policy: "home", update: ["display", "filter", "insight"], delete: true },
   /** `position`: a pinned View's tab moves; unpinning deletes it (wave 6). */
   view_tabs: { policy: "project", update: ["position"], delete: true },
-  /** `position`, `folder`: a favourite moves, or is filed in a folder or out of one (wave 6). */
-  view_favourites: { policy: "home", update: ["position", "folder"], delete: true },
+  /** `position`, `folder`: a favorite moves, or is filed in a folder or out of one (wave 6). */
+  view_favorites: { policy: "home", update: ["position", "folder"], delete: true },
   /** `status_changes`: a reader also hears of a matching Case's state changing, or no longer (wave 6). */
   view_subscriptions: { policy: "home", update: ["status_changes"], delete: true },
   views: {

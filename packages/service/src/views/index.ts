@@ -418,7 +418,7 @@ const getViewReach = implement(contracts.getViewReach, {
         sys,
         sql`SELECT
               (SELECT count(DISTINCT actor_id)::int FROM (
-                 SELECT actor_id FROM view_favourites WHERE view_id = ${view.id}
+                 SELECT actor_id FROM view_favorites WHERE view_id = ${view.id}
                  UNION SELECT actor_id FROM view_subscriptions WHERE view_id = ${view.id}
                ) followers WHERE actor_id <> ${ctx.actor.id}::uuid) AS people,
               (SELECT count(*)::int FROM view_tabs WHERE view_id = ${view.id}) AS pages`,

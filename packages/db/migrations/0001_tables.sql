@@ -1159,7 +1159,7 @@ CREATE TABLE "unsent_texts" (
 	CONSTRAINT "unsent_texts_body_check" CHECK (length("unsent_texts"."body") between 0 and 20000 or ("unsent_texts"."place" = 'version' and length("unsent_texts"."body") <= 200000))
 );
 --> statement-breakpoint
-CREATE TABLE "view_favourites" (
+CREATE TABLE "view_favorites" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"organization_id" uuid NOT NULL,
 	"project_id" uuid NOT NULL,
@@ -1170,9 +1170,9 @@ CREATE TABLE "view_favourites" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
-	CONSTRAINT "view_favourites_organization_id_id_unique" UNIQUE("organization_id","id"),
-	CONSTRAINT "view_favourites_reader_view_unique" UNIQUE("organization_id","actor_id","view_id"),
-	CONSTRAINT "view_favourites_folder_check" CHECK ("view_favourites"."folder" is null or length("view_favourites"."folder") between 1 and 60)
+	CONSTRAINT "view_favorites_organization_id_id_unique" UNIQUE("organization_id","id"),
+	CONSTRAINT "view_favorites_reader_view_unique" UNIQUE("organization_id","actor_id","view_id"),
+	CONSTRAINT "view_favorites_folder_check" CHECK ("view_favorites"."folder" is null or length("view_favorites"."folder") between 1 and 60)
 );
 --> statement-breakpoint
 CREATE TABLE "view_preferences" (
@@ -2677,11 +2677,11 @@ ALTER TABLE "unsent_texts" ADD CONSTRAINT "unsent_texts_process_id_fk" FOREIGN K
 ALTER TABLE "unsent_texts" ADD CONSTRAINT "unsent_texts_form_id_fk" FOREIGN KEY ("organization_id","form_id") REFERENCES "public"."forms"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "unsent_texts" ADD CONSTRAINT "unsent_texts_policy_id_fk" FOREIGN KEY ("organization_id","policy_id") REFERENCES "public"."policies"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "unsent_texts" ADD CONSTRAINT "unsent_texts_object_id_fk" FOREIGN KEY ("organization_id","object_id") REFERENCES "public"."objects"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "view_favourites" ADD CONSTRAINT "view_favourites_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "view_favourites" ADD CONSTRAINT "view_favourites_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "view_favourites" ADD CONSTRAINT "view_favourites_project_fk" FOREIGN KEY ("organization_id","project_id") REFERENCES "public"."projects"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "view_favourites" ADD CONSTRAINT "view_favourites_view_id_fk" FOREIGN KEY ("organization_id","view_id") REFERENCES "public"."views"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "view_favourites" ADD CONSTRAINT "view_favourites_actor_id_fk" FOREIGN KEY ("organization_id","actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "view_favorites" ADD CONSTRAINT "view_favorites_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "view_favorites" ADD CONSTRAINT "view_favorites_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "view_favorites" ADD CONSTRAINT "view_favorites_project_fk" FOREIGN KEY ("organization_id","project_id") REFERENCES "public"."projects"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "view_favorites" ADD CONSTRAINT "view_favorites_view_id_fk" FOREIGN KEY ("organization_id","view_id") REFERENCES "public"."views"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "view_favorites" ADD CONSTRAINT "view_favorites_actor_id_fk" FOREIGN KEY ("organization_id","actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "view_preferences" ADD CONSTRAINT "view_preferences_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "view_preferences" ADD CONSTRAINT "view_preferences_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "view_preferences" ADD CONSTRAINT "view_preferences_project_fk" FOREIGN KEY ("organization_id","project_id") REFERENCES "public"."projects"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -3065,8 +3065,8 @@ CREATE INDEX "notifications_held_idx" ON "notifications" USING btree ("organizat
 CREATE INDEX "sessions_actor_id_idx" ON "sessions" USING btree ("actor_id");--> statement-breakpoint
 CREATE INDEX "sessions_expires_at_idx" ON "sessions" USING btree ("expires_at");--> statement-breakpoint
 CREATE INDEX "unsent_texts_updated_at_idx" ON "unsent_texts" USING btree ("updated_at");--> statement-breakpoint
-CREATE INDEX "view_favourites_view_id_idx" ON "view_favourites" USING btree ("view_id");--> statement-breakpoint
-CREATE INDEX "view_favourites_project_id_idx" ON "view_favourites" USING btree ("project_id");--> statement-breakpoint
+CREATE INDEX "view_favorites_view_id_idx" ON "view_favorites" USING btree ("view_id");--> statement-breakpoint
+CREATE INDEX "view_favorites_project_id_idx" ON "view_favorites" USING btree ("project_id");--> statement-breakpoint
 CREATE INDEX "view_preferences_project_id_idx" ON "view_preferences" USING btree ("project_id");--> statement-breakpoint
 CREATE INDEX "view_subscriptions_view_id_idx" ON "view_subscriptions" USING btree ("view_id");--> statement-breakpoint
 CREATE INDEX "view_subscriptions_project_id_idx" ON "view_subscriptions" USING btree ("project_id");--> statement-breakpoint

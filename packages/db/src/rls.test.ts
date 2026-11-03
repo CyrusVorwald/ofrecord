@@ -2297,7 +2297,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await as(session).insert("view_tabs", pin(fx.B.projects[0].ownViewId))).toBe("23503");
     });
 
-    it("keeps a reader's favourite and subscribed Views their own, the System Actor reading every subscription (wave 6)", async () => {
+    it("keeps a reader's favorite and subscribed Views their own, the System Actor reading every subscription (wave 6)", async () => {
       const { session, actorId, projectId, other: kit } = lee();
       const viewId = fx.B.projects[0].sharedViewId;
       const row = (actor: string) => ({
@@ -2308,7 +2308,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         view_id: viewId,
         created_by_actor_id: actorId,
       });
-      for (const table of ["view_favourites", "view_subscriptions"] as const) {
+      for (const table of ["view_favorites", "view_subscriptions"] as const) {
         expect(await as(session).insert(table, row(actorId))).toBeNull();
         expect(await as(session).insert(table, row(kit.session.actorId))).toBe("42501");
         // The Admin's own is neither read nor removed by them.
@@ -2321,7 +2321,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       }
       // Another's private View is not found by the owner scope, before any policy is read.
       expect(
-        await as(session).insert("view_favourites", {
+        await as(session).insert("view_favorites", {
           ...row(actorId),
           view_id: fx.B.projects[0].ownViewId,
         }),
@@ -2330,8 +2330,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         (r) => r.table === "view_subscriptions" && r.organizationId === fx.B.id,
       )?.id;
       expect(await as(fx.B.system).ids("view_subscriptions")).toContain(subscription);
-      expect(await as(fx.B.system).ids("view_favourites")).toContain(
-        fx.rows.find((r) => r.table === "view_favourites" && r.organizationId === fx.B.id)?.id,
+      expect(await as(fx.B.system).ids("view_favorites")).toContain(
+        fx.rows.find((r) => r.table === "view_favorites" && r.organizationId === fx.B.id)?.id,
       );
     });
 

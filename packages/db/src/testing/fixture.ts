@@ -1605,8 +1605,8 @@ async function seedProject(
     position: 0,
     ...base,
   });
-  // The administrator's favourite and subscription of the shared View (wave 6).
-  await s.insert("view_favourites", {
+  // The administrator's favorite and subscription of the shared View (wave 6).
+  await s.insert("view_favorites", {
     id: uuidv7(),
     actor_id: adminActorId,
     view_id: sharedViewId,
