@@ -1,3 +1,4 @@
+import { TooltipProvider } from "@ofrecord/ui/components/tooltip";
 import appCss from "@ofrecord/ui/globals.css?url";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
@@ -10,6 +11,7 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { TIP_DELAY_MS } from "@/components/key-tip";
 import { PageLoading } from "@/components/page-loading";
 import { textLink } from "@/components/tab-link";
 import { sessionOptions } from "@/lib/session";
@@ -105,7 +107,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        {children}
+        <TooltipProvider delay={TIP_DELAY_MS}>{children}</TooltipProvider>
         <Scripts />
       </body>
     </html>

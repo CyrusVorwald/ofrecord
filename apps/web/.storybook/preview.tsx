@@ -1,4 +1,5 @@
 import "@ofrecord/ui/globals.css";
+import { TooltipProvider } from "@ofrecord/ui/components/tooltip";
 import type { Decorator, Preview } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import { configure } from "storybook/test";
+import { TIP_DELAY_MS } from "../src/components/key-tip";
 import { forgetRecents } from "../src/components/shell/command-palette";
 import { loadChecks, loadValueChecks, retryTransient } from "../src/lib/api";
 import { hold } from "../src/lib/replica";
@@ -68,7 +70,9 @@ const withApp: Decorator = (Story, { parameters }) => {
   );
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <TooltipProvider delay={TIP_DELAY_MS}>
+        <RouterProvider router={router} />
+      </TooltipProvider>
     </QueryClientProvider>
   );
 };
