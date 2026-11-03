@@ -98,7 +98,9 @@ export function recordValueHistory(tx: Tx, input: ValueHistoryInput) {
   );
 }
 
-const objectColumns = sql`id, project_id, name, plural_name, slug, is_builtin, title_attribute_id, archived_at, created_at, updated_at`;
+/** The Attribute an Object names its Records by now: its naming in force (`object_namings`, db D-4). */
+const namingNow = sql`(SELECT n.attribute_id FROM object_namings n WHERE n.object_id = objects.id AND n.active_until IS NULL) AS title_attribute_id`;
+const objectColumns = sql`id, project_id, name, plural_name, slug, is_builtin, ${namingNow}, archived_at, created_at, updated_at`;
 export const attributeRowColumns = sql`id, project_id, owner_kind, object_id, process_id, name, slug, type, is_required, is_unique, is_multi_value, is_builtin, default_value, config, archived_at, created_at, updated_at`;
 const recordColumns = sql`id, object_id, project_id, archived_at, created_at`;
 type RecordColumns = Omit<z.input<typeof RecordRow>, "values" | "title" | "title_slug" | "facts">;
@@ -319,7 +321,7 @@ async function requireNamingAttribute(
     throw fail("Only a text or a record attribute of one value can name each record.");
 }
 
-/** The Attribute an Object names its Records by from `now` on, its row in force and on the Object. */
+/** The Attribute an Object names its Records by from `now` on: its row in force. */
 async function openNaming(
   ctx: OperationContext,
   object: { id: string; project_id: string | null },
@@ -329,9 +331,6 @@ async function openNaming(
   await ctx.tx.execute(
     sql`INSERT INTO object_namings (id, organization_id, project_id, object_id, attribute_id, active_from, created_at, created_by_actor_id)
         VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${object.project_id}, ${object.id}, ${attributeId}, ${now}, ${now}, ${ctx.actor.id})`,
-  );
-  await ctx.tx.execute(
-    sql`UPDATE objects SET title_attribute_id = ${attributeId}::uuid WHERE id = ${object.id}`,
   );
 }
 
@@ -440,7 +439,7 @@ async function nameByFirst(ctx: OperationContext, objectId: string, attributeId:
     title_attribute_id: string | null;
   }>(
     ctx.tx,
-    sql`SELECT id, project_id, name, title_attribute_id FROM objects WHERE id = ${objectId} FOR UPDATE`,
+    sql`SELECT id, project_id, name, ${namingNow} FROM objects WHERE id = ${objectId} FOR UPDATE`,
   );
   if (!object || object.title_attribute_id) return;
   const fits = await one<{ id: string }>(
@@ -723,7 +722,9 @@ const archiveAttribute = implement(contracts.archiveAttribute, {
     // An archived Attribute names no record: its Object goes back to the rule.
     const named = await one<z.input<typeof ObjectRow>>(
       ctx.tx,
-      sql`SELECT ${objectColumns} FROM objects WHERE title_attribute_id = ${input.attribute_id} FOR UPDATE`,
+      sql`SELECT ${objectColumns} FROM objects WHERE id IN (
+            SELECT object_id FROM object_namings WHERE attribute_id = ${input.attribute_id} AND active_until IS NULL)
+          FOR UPDATE`,
     );
     if (named) await changeNaming(ctx, named, null, "archived");
     definitionChanged(ctx, "attribute", row.id, row.project_id);
@@ -992,7 +993,7 @@ export async function readRecordList(
 async function namesRecords(ctx: OperationContext, objectId: string, key: string) {
   const found = await one<{ id: string }>(
     ctx.tx,
-    sql`SELECT COALESCE(o.title_attribute_id, (
+    sql`SELECT COALESCE((SELECT n.attribute_id FROM object_namings n WHERE n.object_id = o.id AND n.active_until IS NULL), (
           SELECT a.id FROM attributes a WHERE a.object_id = o.id AND a.archived_at IS NULL
              AND a.type IN ('text', 'record_reference') ORDER BY a.id LIMIT 1)) AS id
         FROM objects o WHERE o.id = ${objectId}`,

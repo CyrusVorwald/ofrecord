@@ -458,7 +458,38 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
         });
       expect(await naming(other.id, p.objectId)).toBe("23514");
       expect(await naming(p.id, fx.B.partyObjectId)).toBe("23514");
-      expect(await naming(p.id, p.objectId)).toBeNull();
+      expect(await naming(p.id, p.objectId)).toBe("23505");
+    });
+  });
+
+  describe("an Object's naming history (db D-4)", () => {
+    const attributeOf = (objectId: string) =>
+      fx.rows.find((r) => r.table === "attributes" && r.values.object_id === objectId)
+        ?.id as string;
+    const naming = (objectId: string, attributeId: string | null, closed = false) => {
+      const at = new Date();
+      return adminB().insert("object_namings", {
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: fx.rows.find((r) => r.id === objectId)?.projectId ?? null,
+        object_id: objectId,
+        attribute_id: attributeId,
+        active_from: at,
+        active_until: closed ? at : null,
+        created_by_actor_id: fx.B.adminActorId,
+      });
+    };
+
+    it("holds one naming in force per Object", async () => {
+      const [p] = fx.B.projects;
+      expect(await naming(p.objectId, attributeOf(p.objectId))).toBe("23505");
+      expect(await naming(p.objectId, attributeOf(p.objectId), true)).toBeNull();
+    });
+
+    it("names an Object's Records only by one of its own Attributes", async () => {
+      const [p, other] = fx.B.projects;
+      expect(await naming(p.objectId, attributeOf(other.objectId), true)).toBe("23503");
+      expect(await naming(p.objectId, attributeOf(fx.B.partyObjectId), true)).toBe("23503");
     });
   });
 

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, foreignKey, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, emptyObject, id, timestamptz, updatedAt } from "./columns.ts";
 import { objects } from "./objects.ts";
 import { processes } from "./processes.ts";
@@ -61,6 +61,8 @@ export const attributes = pgTable(
       ),
       c.uniqueIndex(t.objectId, t.slug).where(sql`${t.objectId} is not null`),
       c.uniqueIndex(t.processId, t.slug).where(sql`${t.processId} is not null`),
+      // The key an Object's naming names one of its own Attributes by (db D-4).
+      c.unique(t.objectId, t.id),
     ];
   },
 );
@@ -69,7 +71,8 @@ export const attributes = pgTable(
  * Which Attribute named an Object's Records, and when (wave 7): one row per choice, from when it
  * held until the next, so a read as of an instant and an Audit package regenerated for it name a
  * Record as it was named then. `attribute_id` null is the rule (the first text or record Attribute
- * holding a value). `objects.title_attribute_id` holds the current choice for reads of now.
+ * holding a value). The one row in force, `active_until` null, is the choice now; `active_until` is
+ * set once, when the next choice opens (db D-4).
  */
 export const objectNamings = pgTable(
   "object_namings",
@@ -90,9 +93,15 @@ export const objectNamings = pgTable(
     return [
       ...c.scoped(),
       c.ref(t.objectId, (): Scoped => objects),
-      c.ref(t.attributeId, (): Scoped => attributes),
+      // One of the Object's own Attributes (db D-4), and so of its Organization.
+      foreignKey({
+        name: "object_namings_object_attribute_fk",
+        columns: [t.objectId, t.attributeId],
+        foreignColumns: [attributes.objectId, attributes.id],
+      }),
       c.check("interval", sql`${t.activeUntil} is null or ${t.activeUntil} >= ${t.activeFrom}`),
       c.index(t.objectId, t.activeFrom),
+      uniqueIndex("object_namings_open_unique").on(t.objectId).where(sql`${t.activeUntil} is null`),
     ];
   },
 );

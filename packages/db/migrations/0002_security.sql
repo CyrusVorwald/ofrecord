@@ -2097,6 +2097,7 @@ REVOKE UPDATE ON "object_namings" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "object_namings" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (active_until) ON "object_namings" TO ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER object_namings_owner_scope BEFORE INSERT OR UPDATE ON "object_namings" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('object_id', 'objects', 'object', 'same');--> statement-breakpoint
+CREATE TRIGGER object_namings_set_once BEFORE UPDATE ON "object_namings" FOR EACH ROW EXECUTE FUNCTION guard_set_once('active_until');--> statement-breakpoint
 ALTER TABLE "attribute_archive_periods" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attribute_archive_periods" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "attribute_archive_periods_select" ON "attribute_archive_periods" FOR SELECT USING ((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
@@ -2112,7 +2113,7 @@ CREATE POLICY "objects_insert" ON "objects" FOR INSERT WITH CHECK ((project_id I
 CREATE POLICY "objects_update" ON "objects" FOR UPDATE USING ((project_id IS NULL AND organization_id = ANY((SELECT visible_organization_ids())::uuid[])) OR project_id = ANY((SELECT visible_project_ids())::uuid[])) WITH CHECK ((project_id IS NULL AND organization_id = (SELECT session_organization_id())) OR project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
 REVOKE UPDATE ON "objects" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "objects" TO ofrecord_app;--> statement-breakpoint
-GRANT UPDATE (name, plural_name, title_attribute_id) ON "objects" TO ofrecord_app;--> statement-breakpoint
+GRANT UPDATE (name, plural_name) ON "objects" TO ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER objects_set_updated_at BEFORE UPDATE ON "objects" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "attributes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attributes" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
