@@ -262,59 +262,9 @@ function ItemFile({
         kind: "focus",
         run: onClose,
       },
-      ...siblings.toReversed().flatMap(({ label, to, bound }) =>
-        to
-          ? [
-              {
-                id: label,
-                label,
-                detail: to.document_name,
-                key: bound,
-                run: () => onShow(to),
-              },
-            ]
-          : [],
-      ),
-      {
-        id: "download",
-        label: "Download",
-        detail: item.file_text ?? undefined,
-        kind: "soft",
-        run: () => download.mutate(versionLink(item.document_version_id)),
-      },
-      ...(pdf && item.has_text
-        ? [
-            showing === "pages"
-              ? { id: "text", label: "Show text", run: () => setView("text") }
-              : { id: "pages", label: "Show pages", run: () => setView("pages") },
-          ]
-        : []),
-      ...(showing === "pages"
-        ? [
-            {
-              id: "search",
-              label: "Search in the document",
-              keywords: ["find"],
-              key: SEARCH_KEY,
-              kind: "focus" as const,
-              run: () => viewer.current?.find(),
-            },
-            // Registered so the palette and "?" list them; the viewer's own keys press them
-            // (review S11).
-            {
-              id: "zoom-in",
-              label: "Zoom in",
-              key: ZOOM_IN_KEY,
-              run: () => viewer.current?.zoomIn(),
-            },
-            {
-              id: "zoom-out",
-              label: "Zoom out",
-              key: ZOOM_OUT_KEY,
-              run: () => viewer.current?.zoomOut(),
-            },
-          ]
-        : []),
+      ...siblingActions(siblings, onShow),
+      downloadAction(item, download),
+      ...viewActions(showing, pdf, item.has_text, setView, viewer),
     ]),
   );
 
@@ -468,6 +418,71 @@ const siblingsOf = (previous: Openable | undefined, next: Openable | undefined) 
   { label: "Previous document", to: previous, bound: PREVIOUS_KEY, Icon: ChevronUpIcon },
   { label: "Next document", to: next, bound: NEXT_KEY, Icon: ChevronDownIcon },
 ];
+
+/** The moves to the documents beside this one there are, as actions, the next first. */
+const siblingActions = (
+  siblings: ReturnType<typeof siblingsOf>,
+  onShow: (item: Openable) => void,
+) =>
+  siblings
+    .toReversed()
+    .flatMap(({ label, to, bound }) =>
+      to ? [{ id: label, label, detail: to.document_name, key: bound, run: () => onShow(to) }] : [],
+    );
+
+/** Download, of the file itself. */
+const downloadAction = (item: Openable, download: ReturnType<typeof useDownload>) => ({
+  id: "download",
+  label: "Download",
+  detail: item.file_text ?? undefined,
+  kind: "soft" as const,
+  run: () => download.mutate(versionLink(item.document_version_id)),
+});
+
+/** What the view offers: a PDF's pages or its text, and, while the pages show, search and zoom. */
+function viewActions(
+  showing: "pages" | "text",
+  pdf: boolean,
+  hasText: boolean | null,
+  setView: (view: "pages" | "text") => void,
+  viewer: RefObject<PdfViewerHandle | null>,
+) {
+  return [
+    ...(pdf && hasText
+      ? [
+          showing === "pages"
+            ? { id: "text", label: "Show text", run: () => setView("text") }
+            : { id: "pages", label: "Show pages", run: () => setView("pages") },
+        ]
+      : []),
+    ...(showing === "pages"
+      ? [
+          {
+            id: "search",
+            label: "Search in the document",
+            keywords: ["find"],
+            key: SEARCH_KEY,
+            kind: "focus" as const,
+            run: () => viewer.current?.find(),
+          },
+          // Registered so the palette and "?" list them; the viewer's own keys press them
+          // (review S11).
+          {
+            id: "zoom-in",
+            label: "Zoom in",
+            key: ZOOM_IN_KEY,
+            run: () => viewer.current?.zoomIn(),
+          },
+          {
+            id: "zoom-out",
+            label: "Zoom out",
+            key: ZOOM_OUT_KEY,
+            run: () => viewer.current?.zoomOut(),
+          },
+        ]
+      : []),
+  ];
+}
 
 function SiblingButton({
   to,
