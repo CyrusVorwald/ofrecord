@@ -14,7 +14,7 @@ Other leaders (GitHub, Slack, DocuSign, Ramp and Brex, Attio) are cited only whe
 
 **Open measurements.** Values that only a live session with Linear can give are listed in section 15.
 
-Repo paths are relative to the OfRecord repo root. `CA` means `docs/client-architecture.md` and `PP` means `docs/product-principles.md`.
+Repo paths are relative to the OfRecord repo root. `PP` means `docs/product-principles.md`.
 
 ### The six incidents of 22 October, and the rule each one fails
 
@@ -915,7 +915,7 @@ Each follows the same shape. Leaders beyond Linear are cited where Linear has no
 - Stop is always in reach while it writes, and Escape stops it.
 - Its pane is opened and closed by the person only (ST-6), and its actions are registry actions with palette entries (CT-8).
 - A failed run says so in the pane, in place, with Try again (FB-3).
-- *Evidence:* `PP` 12; ADR 0017; `CA`, The assistant.
+- *Evidence:* `PP` 12; ADR 0017; client/assistant.md, The assistant.
 - *Check:* story (a streaming answer: `expectStill` holds on the pane's controls). *Enforced by:* story and review.
 
 ---
