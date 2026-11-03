@@ -241,6 +241,11 @@ export const caseHistory = pgTable(
       uniqueIndex("case_history_idempotency_key_unique")
         .on(t.organizationId, t.actorId, t.idempotencyKey)
         .where(sql`${t.idempotencyKey} is not null`),
+      // The entries that changed the case's Requirements, which a page's names read
+      // (cases/history-names.ts, runtime R2-17); the predicate is the read's own.
+      index("case_history_changes_idx")
+        .on(t.caseId, t.sequence)
+        .where(sql`jsonb_array_length(${t.detail}->'changes') > 0`),
     ];
   },
 );
