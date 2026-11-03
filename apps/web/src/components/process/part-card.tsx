@@ -144,7 +144,11 @@ function RenewId({ section, id, editing }: { section: PartKind; id: string; edit
 /** A closed card's mark: each problem a save named in it, as a form's closed field card says them. */
 export const Marks = ({ problems }: { problems: Problem[] }) =>
   problems.map((p, i) => (
-    <span key={i} className="block basis-full text-destructive">
+    <span
+      // biome-ignore lint/suspicious/noArrayIndexKey: a save's problems in their order, two of which may read alike
+      key={i}
+      className="block basis-full text-destructive"
+    >
       {p.message}
     </span>
   ));

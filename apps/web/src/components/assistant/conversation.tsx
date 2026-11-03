@@ -140,7 +140,12 @@ function Followed({ following }: { following: Following }) {
         {following.work.length > 0 && (
           <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
             {following.work.map((sentence, i) => (
-              <li key={`${i}-${sentence}`}>{sentence}</li>
+              <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: the work so far only grows at its end, and two lines may read alike
+                key={`${i}-${sentence}`}
+              >
+                {sentence}
+              </li>
             ))}
           </ul>
         )}

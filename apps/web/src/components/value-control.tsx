@@ -195,11 +195,11 @@ function Several({
   values: unknown[];
   inPlace?: boolean;
 }) {
-  // Controls are only added, so each one's place names it for as long as the form shows.
   const [count, setCount] = useState(Math.max(values.length, 1));
   const add = () => setCount((n) => n + 1);
   const controls = Array.from({ length: count }, (_, i) => (
     <Control
+      // biome-ignore lint/suspicious/noArrayIndexKey: controls are only added, so each one's place names it while the form shows
       key={i}
       field={field}
       control={

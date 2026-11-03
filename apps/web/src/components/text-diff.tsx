@@ -67,11 +67,19 @@ export function TextDiff({
       <div className="flex flex-col overflow-hidden rounded-md border text-sm">
         {shownLines(lines).map((line, i) =>
           line.kind === "hidden" ? (
-            <p key={i} className="bg-muted px-3 py-1 text-xs text-muted-foreground">
+            <p
+              // biome-ignore lint/suspicious/noArrayIndexKey: the diff's lines in their order, drawn from the two texts alone
+              key={i}
+              className="bg-muted px-3 py-1 text-xs text-muted-foreground"
+            >
               {countedNoun(line.count, "unchanged line")}
             </p>
           ) : (
-            <DiffRow key={i} line={line} />
+            <DiffRow
+              // biome-ignore lint/suspicious/noArrayIndexKey: the diff's lines in their order, drawn from the two texts alone
+              key={i}
+              line={line}
+            />
           ),
         )}
       </div>

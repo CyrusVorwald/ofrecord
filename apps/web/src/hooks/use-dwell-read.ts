@@ -12,20 +12,21 @@ const UNREAD_GUARD_MS = 500;
  * once per row, newest notice, and unread mark, so a server answering "still unread" never loops.
  */
 export function useDwellRead(row: InboxRow | undefined, read: (rows: InboxRow[]) => void) {
-  const mark = useEffectEvent((target: InboxRow) => read([target]));
+  // The row as it is when the dwell ends, read outside the effect's keys.
+  const mark = useEffectEvent(() => row && read([row]));
   const id = row?.id;
   const unread = row?.unread ?? false;
   const markedAt = row?.marked_unread_at;
   const newest = row ? newestOf(row) : undefined;
   const sent = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!row || !unread) return;
+    if (id === undefined || !unread) return;
     if (markedAt && Date.now() - Date.parse(markedAt) < UNREAD_GUARD_MS) return;
     const once = `${id} ${newest} ${markedAt ?? ""}`;
     if (sent.current === once) return;
     const timer = setTimeout(() => {
       sent.current = once;
-      mark(row);
+      mark();
     }, DWELL_MS);
     return () => clearTimeout(timer);
   }, [id, unread, markedAt, newest]);

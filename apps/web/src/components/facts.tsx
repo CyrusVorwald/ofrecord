@@ -28,6 +28,7 @@ export function Facts({ facts, inline = false }: { facts: Fact[]; inline?: boole
     >
       {facts.map(([label, value, options], i) => (
         <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: a card's facts in their fixed order, each holding no state, and two labels may match
           key={i}
           className={
             inline

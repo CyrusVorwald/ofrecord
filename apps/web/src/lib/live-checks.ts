@@ -1,5 +1,5 @@
 import type { Check, CheckRunView } from "@ofrecord/schemas";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiError, apiFetch } from "./api";
 import { uuidv7 } from "./ids";
 import { useNewest } from "./newest";
@@ -89,9 +89,13 @@ export function useLiveChecks({
       .finally(() => setOut((was) => new Map([...was].filter(([, at]) => at !== n))));
   };
 
+  // Back online, what changed while offline is sent, with the values as they are then.
+  const resend = useEffectEvent(() => {
+    if (live && changed.current.size > 0) send(now);
+  });
   useEffect(() => {
     clearTimeout(timer.current);
-    if (online && live && changed.current.size > 0) send(now);
+    if (online) resend();
   }, [online]);
   useEffect(() => () => clearTimeout(timer.current), []);
 

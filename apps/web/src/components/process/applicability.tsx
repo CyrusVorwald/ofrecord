@@ -92,7 +92,10 @@ export function Applicability({
         const choices = choicesOf(attribute);
         const label = { hideLabel: i > 0, className: "md:flex-1" };
         return (
-          <Fragment key={i}>
+          <Fragment
+            // biome-ignore lint/suspicious/noArrayIndexKey: a condition has no id in the definition; its place is what a save's problem names
+            key={i}
+          >
             {i > 0 && <p className="text-muted-foreground">and</p>}
             <fieldset
               aria-label={`Condition ${i + 1}`}

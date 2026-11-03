@@ -29,7 +29,10 @@ export function PaneHeader({ crumbs, children }: { crumbs: PaneCrumb[]; children
       <Breadcrumb aria-label="Pane" className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
           {crumbs.map((crumb, index) => (
-            <Fragment key={index}>
+            <Fragment
+              // biome-ignore lint/suspicious/noArrayIndexKey: a crumb is its place in the trail, and two may share a name
+              key={index}
+            >
               {index > 0 && <BreadcrumbSeparator />}
               <BreadcrumbItem className={cn("min-w-0", index === 0 && "shrink-0")}>
                 {crumb.link ? (

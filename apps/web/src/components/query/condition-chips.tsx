@@ -45,6 +45,7 @@ export function ConditionChips({
     const field = isCondition(part) ? fieldOf(part.field) : undefined;
     return field && isCondition(part) ? (
       <ConditionChip
+        // biome-ignore lint/suspicious/noArrayIndexKey: a part is its place in the filter's tree, which replace() edits by place
         key={`${i}:${JSON.stringify(part)}`}
         condition={part}
         field={field}
@@ -53,6 +54,7 @@ export function ConditionChips({
       />
     ) : (
       <Chip
+        // biome-ignore lint/suspicious/noArrayIndexKey: a part is its place in the filter's tree, which replace() edits by place
         key={`${i}:${JSON.stringify(part)}`}
         words={groupWords(part)}
         onOpen={onAdvanced}
