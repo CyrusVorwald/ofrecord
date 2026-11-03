@@ -12,7 +12,7 @@
 -- disposal's id, or null when nothing went.
 -- Placing a hold and every removal of its Organization's material take this lock in turn, so a
 -- hold placed while a removal runs either commits first and is seen, or waits for it: the hold wins.
--- What only passes over or keeps held words takes it shared (`records_lock_shared`).
+-- A removal holds it to the end of its transaction.
 CREATE OR REPLACE FUNCTION public.records_lock(p_organization_id uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -22,15 +22,34 @@ REVOKE ALL ON FUNCTION records_lock(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION records_lock(uuid) TO ofrecord_app;
 GRANT EXECUTE ON FUNCTION records_lock(uuid) TO ofrecord_records;
 
--- The same lock, shared (quality sweep, db C-3): what passes over or keeps held words before it
--- deletes or changes them, the purge of unsent words and every keeping of earlier words, takes it
--- before it judges the hold, so a hold being placed, which takes it whole, is waited for and seen,
--- while autosaves and purge rows never wait on one another.
+-- What placing a hold, or changing where one stands, takes (PR 2's diff review, S1): the records
+-- lock, so removals are waited for and wait, and then a lock of placement's own, whole, which
+-- what keeps or passes over held words takes shared (`records_lock_shared`). So an edit waits for
+-- a hold being placed, and never for a removal or redaction under way, nor for another edit.
+CREATE OR REPLACE FUNCTION public.records_lock_placement(p_organization_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  PERFORM records_lock(p_organization_id);
+  PERFORM pg_advisory_xact_lock(hashtextextended('ofrecord_hold_placement:' || p_organization_id::text, 0));
+END
+$function$;
+REVOKE ALL ON FUNCTION records_lock_placement(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION records_lock_placement(uuid) TO ofrecord_app;
+
+-- Placement's lock, shared (quality sweep, db C-3; PR 2's diff review, S1): what passes over or
+-- keeps held words before it deletes or changes them, the purge of unsent words and every keeping
+-- of earlier words, takes it before it judges the hold, so a hold being placed, which takes it
+-- whole, is waited for and seen, while autosaves, purge rows, and removals never wait on one
+-- another. A transaction that takes it must not take `records_lock` after it: a placement holding
+-- that one and waiting for this one would deadlock against it.
 CREATE OR REPLACE FUNCTION public.records_lock_shared(p_organization_id uuid)
  RETURNS void
  LANGUAGE plpgsql
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$ BEGIN PERFORM pg_advisory_xact_lock_shared(hashtextextended('ofrecord_holds:' || p_organization_id::text, 0)); END $function$;
+AS $function$ BEGIN PERFORM pg_advisory_xact_lock_shared(hashtextextended('ofrecord_hold_placement:' || p_organization_id::text, 0)); END $function$;
 REVOKE ALL ON FUNCTION records_lock_shared(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION records_lock_shared(uuid) TO ofrecord_records;
 

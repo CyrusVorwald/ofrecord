@@ -739,7 +739,7 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         const pid = await backend(purging);
         let purge: Promise<number | null> = Promise.resolve(null);
         const waited = await actingAs(placing, fx.A.admin).tx(async (c) => {
-          await c.query("SELECT records_lock($1)", [fx.A.id]);
+          await c.query("SELECT records_lock_placement($1)", [fx.A.id]);
           const { text, values } = insertStatement("legal_holds", {
             id: h,
             name: "Hold",
@@ -766,6 +766,44 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         await placing.end();
         await purging.end();
         await release(h);
+      }
+    });
+
+    // PR 2's diff review, S1: keeping earlier words took the one records lock shared, so an
+    // autosave waited for every removal under way, not only for a hold being placed.
+    it("lets an edit run beside a removal or redaction under way, and waits only for a hold being placed", async () => {
+      const m = await meeting();
+      const n = await notes(m.id, "first words");
+      const holding = new Client({ connectionString: databaseUrl() });
+      const editing = new Client({ connectionString: databaseUrl() });
+      await holding.connect();
+      await editing.connect();
+      try {
+        const pid = await backend(editing);
+        const edit = (text: string) =>
+          actingAs(editing, fx.A.admin)
+            .query("UPDATE personal_notes SET content = $2::jsonb WHERE id = $1", [
+              n,
+              JSON.stringify({ type: "doc", text }),
+            ])
+            .then((r) => r.rowCount);
+        /** Whether an edit waits while `lock` is held, and what it then changed. */
+        const beside = async (lock: string) => {
+          let saved: Promise<number | null> = Promise.resolve(null);
+          const waited = await actingAs(holding, fx.A.admin).tx(async (c) => {
+            await c.query(`SELECT ${lock}($1)`, [fx.A.id]);
+            saved = edit(`words beside ${lock}`);
+            return waitsOnLock(pid, saved);
+          });
+          return { waited, saved: await saved };
+        };
+        // What disposal, redaction, and a person's delete of notes take until they commit.
+        expect(await beside("records_lock")).toEqual({ waited: false, saved: 1 });
+        // What placing a hold, and changing where one stands, take.
+        expect(await beside("records_lock_placement")).toEqual({ waited: true, saved: 1 });
+      } finally {
+        await holding.end();
+        await editing.end();
       }
     });
 

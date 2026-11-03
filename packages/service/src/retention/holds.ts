@@ -228,8 +228,9 @@ const listHoldChoices = implement(contracts.listHoldChoices, {
 
 /**
  * Places a hold over what the caller can read: a Case, a Meeting, or a person they cannot see is
- * refused at its place. Takes the Organization's records lock first, so a removal running now
- * either finishes before the hold exists or sees it.
+ * refused at its place. Takes the Organization's records and placement locks first, so a removal
+ * or an edit that keeps earlier words, running now, either finishes before the hold exists or sees
+ * it.
  */
 const placeLegalHold = implement(contracts.placeLegalHold, {
   scope: "organization",
@@ -240,8 +241,10 @@ const placeLegalHold = implement(contracts.placeLegalHold, {
       ...(await unreadable(ctx, "actors", "custodian_actor_ids", input.custodian_actor_ids)),
     ];
     if (issues.length) throw invalid("Some of what this hold names was not found.", issues);
-    // Whole, not shared: every removal and every keeping of earlier words waits for it (db C-3).
-    await ctx.tx.execute(sql`SELECT records_lock(${ctx.session.organizationId})`);
+    // The records lock, which every removal takes, and placement's own, which every keeping of
+    // earlier words takes shared: both wait for it, and edits wait for nothing else (db C-3; PR 2's
+    // diff review, S1).
+    await ctx.tx.execute(sql`SELECT records_lock_placement(${ctx.session.organizationId})`);
     const id = uuidv7();
     await ctx.tx.execute(
       sql`INSERT INTO legal_holds (id, organization_id, name, kind, reason, case_ids, meeting_ids,
@@ -284,7 +287,7 @@ async function standing(
   id: string,
   change: { set: SQL; where: SQL; kind: "released" | "reactivated" | "protection_ended" },
 ): Promise<LegalHold> {
-  await ctx.tx.execute(sql`SELECT records_lock(${ctx.session.organizationId})`);
+  await ctx.tx.execute(sql`SELECT records_lock_placement(${ctx.session.organizationId})`);
   const changed = await one<{ id: string }>(
     ctx.tx,
     sql`UPDATE legal_holds SET ${change.set} WHERE id = ${id} AND ${change.where} RETURNING id`,
