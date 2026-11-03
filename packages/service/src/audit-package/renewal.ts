@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { putReserved, storeReserved } from "../documents/stored.ts";
+import { sha256Hex } from "../hash.ts";
 import { enqueueOncePerDay } from "../jobs/daily.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
@@ -71,6 +72,8 @@ interface Latest {
   chain: string[];
   /** Where the PDF that ends with it is stored: the package's own for 0, the renewed copy after. */
   storage_key: string;
+  /** That PDF's SHA-256 as recorded when it was stored, which its bytes must still match. */
+  sha256: string;
   /** The package's Case, for one Case's package; null for one of several. */
   case_id: string | null;
 }
@@ -79,7 +82,7 @@ interface Latest {
 const latestArchive = (ctx: OperationContext, auditPackageId: string) =>
   one<Latest>(
     ctx.tx,
-    sql`SELECT r.sequence, r.project_id, r.authority, r.timestamped_at, r.chain, f.storage_key, p.case_id
+    sql`SELECT r.sequence, r.project_id, r.authority, r.timestamped_at, r.chain, f.storage_key, f.sha256, p.case_id
           FROM audit_package_renewals r
           JOIN audit_packages p ON p.id = r.audit_package_id
           JOIN files f ON f.id = r.file_id
@@ -103,6 +106,9 @@ async function renew(worker: WorkerView, payload: { audit_package_id: string; se
   const stored = await read.storage.read(latest.storage_key);
   if (!stored) throw new Error("The stored PDF to renew is missing.");
   const pdf = await readAll(stored);
+  // A stored object overwritten or restored from the wrong version is never renewed (review S1).
+  if (sha256Hex(pdf) !== latest.sha256)
+    throw new Error("The stored PDF to renew does not match its record.");
   const renewed = await renewArchive(
     pdf,
     {

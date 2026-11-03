@@ -1395,6 +1395,49 @@ describe.skipIf(!hasDatabase())("an audit package streamed to storage", () => {
     expect(pulled).toBe(0);
   });
 
+  it("renews no PDF whose stored bytes no longer match its File's SHA-256 (PR 6 review, S1)", async () => {
+    const { caseId } = await largeCase("Changed", 64 * 1024);
+    const { row } = await packageOf<PackageRow>(h, "generate-audit-package", "admin", {
+      project_id: projectId,
+      case_id: caseId,
+    });
+    const [pdf] = await h.sql("system", (tx) =>
+      rows<{ storage_key: string }>(
+        tx,
+        sql`SELECT f.storage_key FROM audit_package_renewals r JOIN files f ON f.id = r.file_id
+             WHERE r.audit_package_id = ${row.id} AND r.sequence = 0`,
+      ),
+    );
+    // The stored object is overwritten, as a restore of the wrong version would.
+    const stored = h.ports.storage.objects.get(pdf?.storage_key ?? "")?.bytes;
+    const changed = new Uint8Array(stored ?? []);
+    // One byte inside the document's content, so the PDF still parses and could be renewed.
+    const at = Math.floor(changed.length / 2);
+    changed[at] = (changed[at] ?? 0) ^ 0x01;
+    await h.ports.storage.put(pdf?.storage_key ?? "", changed, "application/pdf");
+    await asOwner(
+      h,
+      ["audit_package_renewals"],
+      sql`UPDATE audit_package_renewals SET valid_until = now() + interval '30 days' WHERE audit_package_id = ${row.id}`,
+    );
+    expect((await h.worker.maintenance())?.renewals).toBe(1);
+    await h.drain();
+    const renewed = await h.sql("system", (tx) =>
+      rows<{ sequence: number }>(
+        tx,
+        sql`SELECT sequence FROM audit_package_renewals WHERE audit_package_id = ${row.id} ORDER BY sequence`,
+      ),
+    );
+    expect(renewed.map((r) => r.sequence)).toEqual([0]);
+    const [job] = await h.sql("system", (tx) =>
+      rows<{ last_error: string | null }>(
+        tx,
+        sql`SELECT last_error FROM jobs WHERE payload->>'audit_package_id' = ${row.id} AND kind = 'renew-audit-package'`,
+      ),
+    );
+    expect(job?.last_error).toContain("The stored PDF to renew does not match its record.");
+  });
+
   it("fails a package past the 4 GiB a ZIP holds at once, saying what to ask for, and keeps none of it", async () => {
     // A small limit stands in for 4 GiB.
     const { caseId } = await largeCase("Too large", 64 * 1024);
