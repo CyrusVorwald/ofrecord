@@ -124,6 +124,22 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await system.insert("notifications", notice)).toBeNull();
   });
 
+  it("asks an Installation's writer for its Projects, with no default its own check refuses (db A-12)", async () => {
+    const installation = fx.rows.find(
+      (r) => r.table === "installations" && r.organizationId === fx.B.id,
+    );
+    const id = uuidv7();
+    const row = Object.fromEntries(
+      Object.entries({
+        ...installation?.values,
+        id,
+        slug: `another-${id}`,
+        client_id: `client-${id}`,
+      }).filter(([k]) => k !== "project_ids"),
+    );
+    expect(await adminB().insert("installations", row)).toBe("23502");
+  });
+
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {
     const [p, other] = fx.B.projects;
     const pkg = (projectId: string) =>

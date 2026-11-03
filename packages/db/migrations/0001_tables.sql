@@ -49,7 +49,7 @@ CREATE TABLE "installations" (
 	"version" integer DEFAULT 1 NOT NULL,
 	"manifest" jsonb NOT NULL,
 	"sensitive" text[] DEFAULT '{}'::text[] NOT NULL,
-	"project_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+	"project_ids" uuid[] NOT NULL,
 	"pending_manifest" jsonb,
 	"pending_at" timestamp with time zone,
 	"approved_by_actor_id" uuid NOT NULL,
