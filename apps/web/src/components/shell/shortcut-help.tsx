@@ -2,7 +2,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/compo
 import { useSidebar } from "@ofrecord/ui/components/sidebar";
 import { Link, type NavigateOptions, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { KeyboardIcon, PanelLeftIcon, SearchIcon } from "lucide-react";
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { KeyHint } from "@/components/key-hint";
 import { ReadDialog } from "@/components/layers";
 import { textLink } from "@/components/tab-link";
@@ -187,6 +187,11 @@ function sidebarAction({
   };
 }
 
+/** Focus a page left on its body goes to its content. */
+const arrive = () => {
+  if (document.activeElement === document.body) focusShown(null);
+};
+
 /**
  * The keys of the whole app, registered by the shell: ? for this help, G then W for My work, G then
  * S for Settings, G then C for the cases of the Project shown, and Ctrl or Cmd with K, which the palette hears itself.
@@ -207,108 +212,100 @@ export function GlobalKeys({
   useEffect(() => setSingleKeys(singleKeys), [singleKeys]);
   const sidebar = useSidebar();
   const offProject = useNewCaseOffProject(session, projects);
-  useActions(
-    useMemo(() => {
-      // Focus a page left on its body goes to its content.
-      const arrive = () => {
-        if (document.activeElement === document.body) focusShown(null);
-      };
-      return [
-        {
-          id: "help",
-          label: "Keyboard shortcuts",
-          group: "Help",
-          icon: KeyboardIcon,
-          keywords: ["keys", "shortcuts", "help"],
-          key: HELP_KEY,
-          scope: "global",
-          kind: "focus",
-          run: () => setOpen(true),
-        },
-        {
-          id: "help-mod",
-          label: "Keyboard shortcuts",
-          key: HELP_MOD_KEY,
-          scope: "global",
-          kind: "focus",
-          run: () => setOpen(true),
-        },
-        {
-          id: "palette",
-          label: "Search or go to",
-          key: PALETTE_KEY,
-          scope: "global",
-          kind: "focus",
-          run: () => {},
-        },
-        {
-          id: "go-inbox",
-          label: "Go to Inbox",
-          key: GO_KEYS.inbox,
-          scope: "global",
-          kind: "navigate",
-          run: () => navigate({ to: "/inbox" }).then(arrive),
-        },
-        {
-          id: "go-work",
-          label: "Go to My work",
-          key: GO_KEYS.work,
-          scope: "global",
-          kind: "navigate",
-          run: () => navigate({ to: "/work" }).then(arrive),
-        },
-        {
-          id: "go-home",
-          // Where home is the Inbox or My work, its line in the help is that place's, with both
-          // keys (G then I or G then H), not a second line that goes to the same page.
-          label: homeLabel(session),
-          key: GO_KEYS.home,
-          scope: "global",
-          kind: "navigate",
-          keywords: ["home", "start page"],
-          run: () => navigate({ to: "/" }).then(arrive),
-        },
-        ...(seesSettings(session)
-          ? [
-              {
-                id: "go-settings",
-                label: "Go to Settings",
-                key: GO_KEYS.settings,
-                scope: "global" as const,
-                kind: "navigate" as const,
-                run: () => navigate({ to: "/settings" }).then(arrive),
-              },
-            ]
-          : []),
-        ...(project
-          ? [
-              {
-                id: "go-cases",
-                label: `Go to cases in ${project.name}`,
-                key: GO_KEYS.cases,
-                scope: "global" as const,
-                kind: "navigate" as const,
-                run: () =>
-                  navigate({
-                    to: "/projects/$projectSlug/cases",
-                    params: { projectSlug: project.slug },
-                    search: firstView,
-                  }).then(arrive),
-              },
-            ]
-          : []),
-        ...newCaseKey(
-          session,
-          onProject ? project : undefined,
-          projects,
-          (to) => navigate(to).then(arrive),
-          offProject,
-        ),
-        sidebarAction(sidebar),
-        closeLayer,
-      ];
-    }, [project, projects, navigate, session, onProject, sidebar, offProject]),
-  );
+  useActions([
+    {
+      id: "help",
+      label: "Keyboard shortcuts",
+      group: "Help",
+      icon: KeyboardIcon,
+      keywords: ["keys", "shortcuts", "help"],
+      key: HELP_KEY,
+      scope: "global",
+      kind: "focus",
+      run: () => setOpen(true),
+    },
+    {
+      id: "help-mod",
+      label: "Keyboard shortcuts",
+      key: HELP_MOD_KEY,
+      scope: "global",
+      kind: "focus",
+      run: () => setOpen(true),
+    },
+    {
+      id: "palette",
+      label: "Search or go to",
+      key: PALETTE_KEY,
+      scope: "global",
+      kind: "focus",
+      run: () => {},
+    },
+    {
+      id: "go-inbox",
+      label: "Go to Inbox",
+      key: GO_KEYS.inbox,
+      scope: "global",
+      kind: "navigate",
+      run: () => navigate({ to: "/inbox" }).then(arrive),
+    },
+    {
+      id: "go-work",
+      label: "Go to My work",
+      key: GO_KEYS.work,
+      scope: "global",
+      kind: "navigate",
+      run: () => navigate({ to: "/work" }).then(arrive),
+    },
+    {
+      id: "go-home",
+      // Where home is the Inbox or My work, its line in the help is that place's, with both
+      // keys (G then I or G then H), not a second line that goes to the same page.
+      label: homeLabel(session),
+      key: GO_KEYS.home,
+      scope: "global",
+      kind: "navigate",
+      keywords: ["home", "start page"],
+      run: () => navigate({ to: "/" }).then(arrive),
+    },
+    ...(seesSettings(session)
+      ? [
+          {
+            id: "go-settings",
+            label: "Go to Settings",
+            key: GO_KEYS.settings,
+            scope: "global" as const,
+            kind: "navigate" as const,
+            run: () => navigate({ to: "/settings" }).then(arrive),
+          },
+        ]
+      : []),
+    ...(project
+      ? [
+          {
+            id: "go-cases",
+            label: `Go to cases in ${project.name}`,
+            key: GO_KEYS.cases,
+            scope: "global" as const,
+            kind: "navigate" as const,
+            run: () =>
+              navigate({
+                to: "/projects/$projectSlug/cases",
+                params: { projectSlug: project.slug },
+                search: firstView,
+              }).then(arrive),
+          },
+        ]
+      : []),
+    ...newCaseKey(
+      session,
+      onProject ? project : undefined,
+      projects,
+      (to) => navigate(to).then(arrive),
+      offProject,
+    ),
+    sidebarAction(sidebar),
+    closeLayer,
+  ]);
   return <ShortcutHelp />;
 }
 

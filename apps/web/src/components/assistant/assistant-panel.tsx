@@ -6,7 +6,6 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -74,22 +73,18 @@ export function useAssistantOpen(offered = true, on?: string) {
     [on],
   );
   useActions(
-    useMemo(
-      () =>
-        available
-          ? [
-              {
-                id: "assistant",
-                label: open ? "Close the assistant" : "Ask the assistant",
-                key: TOGGLE,
-                scope: "page" as const,
-                kind: "focus" as const,
-                run: () => setOpen((now) => !now),
-              },
-            ]
-          : [],
-      [available, open, setOpen],
-    ),
+    available
+      ? [
+          {
+            id: "assistant",
+            label: open ? "Close the assistant" : "Ask the assistant",
+            key: TOGGLE,
+            scope: "page" as const,
+            kind: "focus" as const,
+            run: () => setOpen((now) => !now),
+          },
+        ]
+      : [],
   );
   return { open, setOpen, available };
 }

@@ -2,7 +2,7 @@ import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { CircleXIcon, TriangleAlertIcon } from "lucide-react";
-import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -908,22 +908,18 @@ export function useEditEntry({
   const opening = useRef(open);
   opening.current = open;
   useActions(
-    useMemo(
-      () =>
-        editable
-          ? inGroup(group, [
-              {
-                id: label.toLowerCase().replaceAll(" ", "-"),
-                label,
-                run: async () => {
-                  await opening.current();
-                  focusShown(document.getElementById("editor-heading"));
-                },
-              },
-            ])
-          : [],
-      [editable, group, label],
-    ),
+    editable
+      ? inGroup(group, [
+          {
+            id: label.toLowerCase().replaceAll(" ", "-"),
+            label,
+            run: async () => {
+              await opening.current();
+              focusShown(document.getElementById("editor-heading"));
+            },
+          },
+        ])
+      : [],
   );
   return (
     editable &&

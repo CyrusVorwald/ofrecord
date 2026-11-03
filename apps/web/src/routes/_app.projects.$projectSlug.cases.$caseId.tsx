@@ -1,6 +1,6 @@
 import type { RequirementEvaluation } from "@ofrecord/schemas";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { AskButton, useAssistantOpen, WithAssistant } from "@/components/assistant/assistant-panel";
 import { CaseActions } from "@/components/case/case-actions";
 import { CaseNotFound } from "@/components/case/case-page-states";
@@ -12,7 +12,7 @@ import { RouteLoadError } from "@/components/error-message";
 import { InboxBar } from "@/components/inbox/inbox-bar";
 import { PageLoading } from "@/components/page-loading";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
-import { type Action, bind, ESCAPE_RANK, inGroup, useActions } from "@/lib/actions";
+import { bind, ESCAPE_RANK, inGroup, useActions } from "@/lib/actions";
 import { stepsToList } from "@/lib/back";
 import {
   caseOptions,
@@ -109,30 +109,25 @@ function CasePage() {
  */
 function useBackKey(projectSlug: string) {
   const router = useRouter();
-  useActions(
-    useMemo<Action[]>(
-      () => [
-        {
-          id: "back",
-          label: "Back to the list",
-          key: bind("Escape"),
-          rank: ESCAPE_RANK.back,
-          scope: "page",
-          kind: "navigate",
-          run: () => {
-            const steps = stepsToList(router.history.location.state);
-            if (steps !== undefined) return router.history.go(steps);
-            return router.navigate({
-              to: "/projects/$projectSlug/cases",
-              params: { projectSlug },
-              search: firstView,
-            });
-          },
-        },
-      ],
-      [router, projectSlug],
-    ),
-  );
+  useActions([
+    {
+      id: "back",
+      label: "Back to the list",
+      key: bind("Escape"),
+      rank: ESCAPE_RANK.back,
+      scope: "page",
+      kind: "navigate",
+      run: () => {
+        const steps = stepsToList(router.history.location.state);
+        if (steps !== undefined) return router.history.go(steps);
+        return router.navigate({
+          to: "/projects/$projectSlug/cases",
+          params: { projectSlug },
+          search: firstView,
+        });
+      },
+    },
+  ]);
 }
 
 /** From the Project down to the case, and to the requirement open, whose way back is the case. */

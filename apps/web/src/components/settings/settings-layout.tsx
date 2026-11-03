@@ -1,12 +1,12 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { Link, Outlet, useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { useOpenAtHash } from "@/hooks/use-open-at-hash";
-import { type Action, bind, useActions } from "@/lib/actions";
+import { bind, useActions } from "@/lib/actions";
 import { useOnline } from "@/lib/online";
 import { seesSettings, useSession } from "@/lib/session";
 import {
@@ -73,25 +73,21 @@ export function useSectionAction(section: SettingsSection, may: boolean, run: ()
   const run_ = useRef(run);
   run_.current = run;
   useActions(
-    useMemo<Action[]>(
-      () =>
-        action && may
-          ? [
-              {
-                id: `settings-action:${section}`,
-                label: action.label,
-                group: "Settings",
-                keywords: [...action.keywords],
-                key: SECTION_ACTION_KEY,
-                scope: "page",
-                kind: "focus",
-                opens: true,
-                run: () => run_.current(),
-              },
-            ]
-          : [],
-      [action, may, section],
-    ),
+    action && may
+      ? [
+          {
+            id: `settings-action:${section}`,
+            label: action.label,
+            group: "Settings",
+            keywords: [...action.keywords],
+            key: SECTION_ACTION_KEY,
+            scope: "page",
+            kind: "focus",
+            opens: true,
+            run: () => run_.current(),
+          },
+        ]
+      : [],
   );
 }
 

@@ -65,6 +65,19 @@ describe("the registry", () => {
     hook.unmount();
   });
 
+  it("runs the action a caller gave in its latest render, a fresh array each time, with no memo", () => {
+    const ran: string[] = [];
+    const hook = renderHook(
+      ({ name }: { name: string }) =>
+        useActions([of("open", undefined, { run: () => ran.push(name) })]),
+      { name: "first" },
+    );
+    hook.rerender({ name: "second" });
+    registered()[0]?.[0]?.run();
+    expect(ran).toEqual(["second"]);
+    hook.unmount();
+  });
+
   it("puts actions under a palette heading, of the page and going somewhere unless they say", () => {
     const [plain, focus] = inGroup("Case 12", [
       { id: "a", label: "A", run: () => {} },
