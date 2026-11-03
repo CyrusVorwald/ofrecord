@@ -368,6 +368,40 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
       expect(await h.service.oauth.resolve(third.tokens.access_token)).toBeNull();
     });
 
+    it("seals and unseals the pair with no transaction open, so a slow KMS holds no row (review N3)", async () => {
+      const first = await exchange(await code());
+      if (!first.ok) throw new Error(first.description);
+      const kms = h.deps.ports.kms;
+      const openAtCall: number[] = [];
+      const open = async () =>
+        (
+          await h.db.execute<{ n: number }>(
+            sql`SELECT count(*)::int AS n FROM pg_stat_activity
+                 WHERE datname = current_database() AND state LIKE 'idle in transaction%'`,
+          )
+        ).rows[0]?.n ?? -1;
+      const encrypt = kms.encrypt.bind(kms);
+      const decrypt = kms.decrypt.bind(kms);
+      const sealing = vi.spyOn(kms, "encrypt").mockImplementation(async (input) => {
+        openAtCall.push(await open());
+        return encrypt(input);
+      });
+      const unsealing = vi.spyOn(kms, "decrypt").mockImplementation(async (input) => {
+        openAtCall.push(await open());
+        return decrypt(input);
+      });
+      try {
+        const second = await refresh(first.tokens.refresh_token);
+        if (!second.ok) throw new Error(second.description);
+        h.clock.advance(5_000);
+        expect(await refresh(first.tokens.refresh_token)).toMatchObject({ ok: true });
+      } finally {
+        sealing.mockRestore();
+        unsealing.mockRestore();
+      }
+      expect(openAtCall).toEqual([0, 0]);
+    });
+
     it("refuses a retry within 30 seconds that names another resource, as a refresh does, and the connection lives (review N2)", async () => {
       const first = await exchange(await code());
       if (!first.ok) throw new Error(first.description);
