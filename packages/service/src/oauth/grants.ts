@@ -162,6 +162,9 @@ const graceContext = (grantId: string, replacedHash: string) => ({
 /** A rotation's grace, cleared: once its 30 seconds pass, and when its connection ends. */
 const noGrace = { graceHash: null, graceAnswer: null, graceUntil: null };
 
+/** A connection ended at `now`, its grace cleared with it, as every way of ending one writes it. */
+export const endedAt = (now: Date) => ({ revokedAt: now, ...noGrace });
+
 /** The connection a secret's hash names, found before any Actor is bound, as a session is. */
 const grantByHash = (db: Db, hash: string) =>
   withSession(db, { oauthSecretHash: hash }, async (tx) => {
@@ -336,7 +339,7 @@ async function revokeReplayed(
   await withSession(db, grant.session, async (tx) => {
     const ended = await tx
       .update(oauthGrants)
-      .set({ revokedAt: now, ...noGrace })
+      .set(endedAt(now))
       .where(and(eq(oauthGrants.id, grant.id), isNull(oauthGrants.revokedAt)))
       .returning({ id: oauthGrants.id });
     if (ended.length === 0) return;
@@ -553,7 +556,7 @@ export async function revokeToken(
   await withSession(db, sessionOf(grant), (tx) =>
     tx
       .update(oauthGrants)
-      .set({ revokedAt: input.now })
+      .set(endedAt(input.now))
       .from(oauthClients)
       .where(
         and(

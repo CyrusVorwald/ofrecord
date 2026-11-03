@@ -87,7 +87,8 @@ export const oauthGrants = pgTable(
      * pair it answered, sealed through the KMS port to this connection and that hash, and until when
      * the same client presenting the replaced token again gets that pair rather than ending the
      * connection, as a lost answer or two refreshes at once would. One slot, overwritten by the next
-     * rotation, so no third pair is ever given; cleared once its 30 seconds pass.
+     * rotation, so no third pair is ever given; cleared once its 30 seconds pass, and by a CHECK
+     * whenever the connection ends (review S2).
      */
     graceHash: text("grace_hash"),
     graceAnswer: text("grace_answer"),
@@ -110,7 +111,7 @@ export const oauthGrants = pgTable(
       ),
       c.check(
         "grace",
-        sql`(${t.graceHash} is null) = (${t.graceAnswer} is null) and (${t.graceHash} is null) = (${t.graceUntil} is null)`,
+        sql`(${t.graceHash} is null) = (${t.graceAnswer} is null) and (${t.graceHash} is null) = (${t.graceUntil} is null) and (${t.revokedAt} is null or ${t.graceHash} is null)`,
       ),
       c.unique(t.codeHash),
       c.unique(t.accessHash),
