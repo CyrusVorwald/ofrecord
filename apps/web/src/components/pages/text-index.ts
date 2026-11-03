@@ -1,3 +1,4 @@
+import { SOURCE_UNAVAILABLE } from "@ofrecord/schemas/page-text";
 import type { Node } from "@tiptap/pm/model";
 
 /**
@@ -24,7 +25,7 @@ const atomText = (node: Node): { text: string; linked: boolean } => {
   if (node.type.name === "hardBreak") return { text: "\n", linked: false };
   const attrs = node.attrs as { label?: string | null; unavailable?: boolean | null };
   if (node.type.name === "mention") return { text: `@${attrs.label ?? ""}`, linked: true };
-  if (attrs.unavailable) return { text: "Source unavailable", linked: true };
+  if (attrs.unavailable) return { text: SOURCE_UNAVAILABLE, linked: true };
   return { text: attrs.label ?? "", linked: true };
 };
 

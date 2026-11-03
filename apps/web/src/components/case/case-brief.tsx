@@ -1,4 +1,5 @@
 import type { ReferenceAttrs } from "@ofrecord/schemas";
+import { SOURCE_UNAVAILABLE } from "@ofrecord/schemas/page-text";
 import { Button } from "@ofrecord/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -40,7 +41,7 @@ function CitedSource({ at, source }: { at: OnCase; source: ReferenceAttrs }) {
         <span>{citationKinds[source.target_kind].one}</span>
         <span aria-hidden>·</span>
         {read.isError ? (
-          <span>Source unavailable</span>
+          <span>{SOURCE_UNAVAILABLE}</span>
         ) : (
           <CitationLink href={read.data?.href ?? null} className={textLink}>
             {label}

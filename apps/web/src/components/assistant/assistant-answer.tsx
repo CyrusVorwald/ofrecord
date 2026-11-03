@@ -1,3 +1,4 @@
+import { SOURCE_UNAVAILABLE } from "@ofrecord/schemas/page-text";
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { useMutation } from "@tanstack/react-query";
@@ -91,7 +92,7 @@ export function AssistantAnswer({ turn, scope }: { turn: Turn; scope: Scope }) {
  * longer read it.
  */
 function SourceLine({ source }: { source: CitedSource }) {
-  if (source.standing === "unavailable") return <span>Source unavailable</span>;
+  if (source.standing === "unavailable") return <span>{SOURCE_UNAVAILABLE}</span>;
   const name = `${citationKinds[source.target_kind].one}: ${source.label}`;
   const outside = source.outside_author
     ? `, written outside your organization by ${source.outside_author}`
