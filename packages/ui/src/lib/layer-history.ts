@@ -14,8 +14,11 @@
  * - An entry whose layer closed while another sat above it is stepped over when it is reached, and
  *   a navigation from the top of a stack of layers closes every layer under it too, their entries
  *   stepped over, so Back from where it went returns to the page in one press.
- * - An entry marked by no open layer (a reload with a layer open, Forward onto a closed layer's
- *   entry) has its mark taken off when it is reached, so it is the page's again.
+ * - An entry marked by no open layer, one left by a reload or by Back and then reached by Forward,
+ *   is passed in the way the person was going, so one Back or one Forward is one move between
+ *   pages. Two such entries become the page's own instead: the one a tab reloaded with a layer
+ *   open starts on, whose mark comes off as the tab loads, and the tab's last entry, reached by
+ *   Forward with nothing further, whose mark comes off when it is reached.
  *
  * The browser's own `pushState` and `replaceState` are wrapped once, before the router wraps them
  * (`installLayerHistory`, called as the web app's router is made, and on first use otherwise), and
