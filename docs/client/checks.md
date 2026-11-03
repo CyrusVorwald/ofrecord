@@ -2,7 +2,7 @@
 
 How this screen behaves, under the rules of the [client architecture](../client-architecture.md).
 
-## Checks (A)
+## Checks
 
 Checks belong to the assisted submission slice. Every sentence below is the server's, rendered by the engine from stored runs and written once in [Assisted submission](../assisted-submission.md) (What people see, Holding a submission, Return asks, Verification), the process page's own sentences aside (The process editor); the client prints each as it arrives and composes none. `run-checks` and `suggest-return-asks` are writes in the registry, since they record runs, but neither is applied optimistically: a result shows only from the server's answer, and neither patches a cache or changes a case. A submit a Check holds goes through `useCommand()` like any command, and the reason to submit past it travels in the command.
 
