@@ -6,21 +6,21 @@ The web app is built to feel like the fastest collaboration tools: reads resolve
 
 Each screen's behaviour is in its own file:
 
-- [The Case page](client/case-page.md): The Case page, Adding a file, Changing a case's route, The audit package, Comments, Opening a document, The case brief (wave 6, slice E), Context (wave 6, slice K1)
+- [The Case page](client/case-page.md): The Case page, Adding a file, Changing a case's route, The audit package, Comments, Opening a document, The case brief, Context
 - [The command palette](client/command-palette.md): The command palette
-- [Lists, Views, My work and Insights](client/lists.md): The case list, Views, and My work, Insights and the Decisions list (wave 6), Selection and bulk actions
+- [Lists, Views, My work and Insights](client/lists.md): The case list, Views, and My work, Insights and the Decisions list, Selection and bulk actions
 - [The Inbox](client/inbox.md): The Inbox
 - [Starting a case](client/starting-a-case.md): Starting a case
-- [Settings](client/settings.md): Settings, Settings for meetings and holds (wave 6)
+- [Settings](client/settings.md): Settings, Settings for meetings and holds
 - [Drafts](client/drafts.md): Drafts
 - [The process editor](client/process-editor.md): The process editor
 - [Objects and records](client/objects-and-records.md): Objects and records
 - [Forms](client/forms.md): Forms
 - [Policies](client/policies.md): Policies
 - [Checks](client/checks.md): Checks
-- [Pages and references](client/pages.md): Pages and references (wave 6)
-- [Meetings](client/meetings.md): Meetings (wave 6), The desktop app (wave 6)
-- [The assistant](client/assistant.md): The assistant (wave 6)
+- [Pages and references](client/pages.md): Pages and references
+- [Meetings](client/meetings.md): Meetings, The desktop app
+- [The assistant](client/assistant.md): The assistant
 
 ## Read path
 
