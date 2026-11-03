@@ -228,11 +228,6 @@ const WORKER_DELIVERY_OLD = `${WORKER} AND updated_at < now() - interval '30 day
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 /**
- * A connection's last rotation, past its grace (runtime R1-7): the worker finds its Organization,
- * whose own session then clears it (`maintenance.ts`).
- */
-const WORKER_GRACE_OVER = `${WORKER} AND grace_until < now()`;
-/**
  * The session's Actor holds `permission` across its Organization, or is its System Actor
  * (`holds_organization_permission`, wave 5): the database's own check for what only an
  * administrator may read or change, beside the service's.
@@ -648,7 +643,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   oauth_grants: {
     select: read(
-      `${HOME} OR ${["code_hash", "access_hash", "refresh_hash"].map((c) => byHash(c, "oauthSecretHash")).join(" OR ")} OR (${WORKER_GRACE_OVER})`,
+      `${HOME} OR ${["code_hash", "access_hash", "refresh_hash"].map((c) => byHash(c, "oauthSecretHash")).join(" OR ")}`,
     ),
   },
   /** A replaced refresh token is found by its hash alone, so its return ends its connection. */
@@ -1151,6 +1146,15 @@ export const recordsAccess: Partial<Record<TableName, RecordsAccess>> = {
     using: CHAT_LOOKUP,
     readColumns: ["organization_id", "platform", "tenant_id", "revoked_at"],
   },
+  /**
+   * The Organizations holding an OAuth refresh grace past its 30 seconds, for the worker's purge
+   * (`oauth_grace_due`, review N4); never a token, a hash, or the sealed pair.
+   */
+  oauth_grants: {
+    commands: ["select"],
+    using: "grace_until < now()",
+    readColumns: ["organization_id", "grace_until"],
+  },
   /** A pasted case link's Members, by the account that pasted it (CMP-7). */
   chat_identities: {
     commands: ["select"],
@@ -1178,6 +1182,7 @@ export const recordsReads: readonly TableName[] = [
   "meeting_attendees",
   "meeting_cases",
   "meetings",
+  "oauth_grants",
   "organization_settings",
   "organizations",
   "page_revisions",

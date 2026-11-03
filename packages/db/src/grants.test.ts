@@ -43,6 +43,8 @@ const reviewedDefiners: Record<string, string> = {
     "What the Audit package prints of a Case's holds and removed transcripts, for whoever row security shows the Case.",
   version_draft_authors:
     "Who else keeps an unsaved draft of a definition and when they last changed it, never its words, asked once row security shows the caller the definition.",
+  oauth_grace_due:
+    "Which Organizations hold an OAuth refresh grace past its 30 seconds, their ids alone, to the worker alone.",
   chat_workspace_organization:
     "The Organization that added a chat tenant's live workspace, its id alone, for a link a verified platform request says was pasted there.",
   chat_account_members:
@@ -163,8 +165,16 @@ describe.skipIf(!databaseUrl())("grants", () => {
       "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND has_any_column_privilege('ofrecord_records', c.oid, 'SELECT') ORDER BY 1",
     );
     const reads = new Set(readable.rows.map((r) => r.relname));
-    for (const secret of ["sessions", "signing_secrets", "oauth_grants", "installation_tokens"])
+    for (const secret of ["sessions", "signing_secrets", "installation_tokens"])
       expect(reads.has(secret), secret).toBe(false);
+    // An OAuth grant is read for its Organization and grace's end alone (review N4): no hash, no
+    // sealed pair.
+    const grantColumns = await client.query<{ attname: string }>(
+      `SELECT a.attname FROM pg_attribute a
+        WHERE a.attrelid = 'oauth_grants'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('ofrecord_records', a.attrelid, a.attnum, 'SELECT') ORDER BY 1`,
+    );
+    expect(grantColumns.rows.map((r) => r.attname)).toEqual(["grace_until", "organization_id"]);
     // A chat workspace is looked up by its tenant; its sealed token stays unread.
     const token = await client.query<{ ok: boolean }>(
       "SELECT has_column_privilege('ofrecord_records', 'chat_workspaces', 'token_sealed', 'SELECT') AS ok",
@@ -186,8 +196,10 @@ describe.skipIf(!databaseUrl())("grants", () => {
          JOIN pg_depend d ON d.classid = 'pg_policy'::regclass AND d.objid = po.oid AND d.refclassid = 'pg_class'::regclass
          LEFT JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid AND d.refobjsubid > 0
         WHERE (po.polroles = '{0}' OR 'ofrecord_records'::regrole = ANY(po.polroles))
-          -- A write's check on its own row's columns needs no read of them.
-          AND NOT (po.polcmd IN ('a', 'w', 'd') AND d.refobjid = po.polrelid)
+          -- A policy's test of its own row's columns needs no read of them: Postgres checks column
+          -- privileges on the query, not on the quals row security adds, as the records role's
+          -- read of oauth_grants' two columns under its hash-lookup policy shows (review N4).
+          AND NOT (d.refobjid = po.polrelid)
           AND NOT CASE WHEN d.refobjsubid > 0
                        THEN has_column_privilege('ofrecord_records', d.refobjid, d.refobjsubid::smallint, 'SELECT')
                        ELSE has_any_column_privilege('ofrecord_records', d.refobjid, 'SELECT') END

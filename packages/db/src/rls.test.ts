@@ -1442,6 +1442,30 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toBe("42501");
   });
 
+  it("answers the worker which Organizations hold a lapsed refresh grace by ids alone, and shows it no grant (review N4)", async () => {
+    const grant = fx.rows.find((r) => r.table === "oauth_grants" && r.organizationId === fx.A.id);
+    if (!grant) throw new Error("no fixture grant");
+    const grace = (until: string | null) =>
+      ownerWrite(
+        "oauth_grants",
+        until === null
+          ? "UPDATE oauth_grants SET grace_hash = NULL, grace_answer = NULL, grace_until = NULL WHERE id = $1"
+          : `UPDATE oauth_grants SET grace_hash = 'h', grace_answer = 'sealed', grace_until = ${until} WHERE id = $1`,
+        [grant.id],
+      );
+    await grace("now() - interval '1 minute'");
+    try {
+      const worker = { worker: true };
+      expect(await visibleIds("oauth_grants", worker)).toEqual([]);
+      expect(await as(worker).rows("SELECT oauth_grace_due() AS id")).toEqual([{ id: fx.A.id }]);
+      expect(await as(fx.A.admin).state("SELECT oauth_grace_due()")).toBe("42501");
+      await grace("now() + interval '1 minute'");
+      expect(await as(worker).rows("SELECT oauth_grace_due() AS id")).toEqual([]);
+    } finally {
+      await grace(null);
+    }
+  });
+
   it("refuses a row that names another Organization's Actor, Record, or File", async () => {
     const s = as(fx.B.admin);
     const [b] = fx.B.projects;

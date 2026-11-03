@@ -180,6 +180,25 @@ $function$;
 REVOKE ALL ON FUNCTION chat_account_members(text,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION chat_account_members(text,text,text) TO ofrecord_app;
 
+-- The Organizations holding an OAuth refresh grace past its 30 seconds (runtime R1-7, review N4):
+-- their ids alone, to the worker alone, which then clears each in that Organization's own session.
+-- The worker reads no grant itself.
+CREATE OR REPLACE FUNCTION public.oauth_grace_due()
+ RETURNS SETOF uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF NOT app_is_worker() THEN
+    RAISE EXCEPTION 'Only the worker asks which grants'' grace is over.' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY SELECT DISTINCT g.organization_id FROM oauth_grants g WHERE g.grace_until < now();
+END
+$function$;
+REVOKE ALL ON FUNCTION oauth_grace_due() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION oauth_grace_due() TO ofrecord_app;
+
 CREATE OR REPLACE FUNCTION public.chat_workspace_organization(p_platform text, p_tenant text)
  RETURNS uuid
  LANGUAGE plpgsql
