@@ -1112,7 +1112,7 @@ export const recordsReads: readonly TableName[] = [
   "text_references",
   "transcript_segments",
   "unsent_texts",
-  // The session functions'.
+  // The session functions' (grants.test.ts reads their bodies, to the end of their calls).
   "actor_grants",
   "actors",
   "case_participants",

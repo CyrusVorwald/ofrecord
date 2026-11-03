@@ -194,6 +194,38 @@ describe.skipIf(!databaseUrl())("grants", () => {
         ORDER BY 1, 2`,
     );
     expect(missing.rows).toEqual([]);
+    // And every table the invoker-rights functions those policies call read, to the end of their
+    // calls, which pg_depend does not follow into a body: named by FROM or JOIN, as the plan's
+    // closure read them (PR 2's diff review, N3).
+    const called = await client.query<{ fn: string }>(
+      `WITH runs AS (
+         SELECT c.oid, cmd FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace,
+                LATERAL (VALUES ('r', 'SELECT'), ('a', 'INSERT'), ('w', 'UPDATE'), ('d', 'DELETE')) v(cmd, privilege)
+          WHERE n.nspname = 'public' AND c.relkind = 'r'
+            AND CASE WHEN privilege = 'DELETE' THEN has_table_privilege('ofrecord_records', c.oid, privilege)
+                     ELSE has_any_column_privilege('ofrecord_records', c.oid, privilege) END
+       )
+       SELECT DISTINCT p.proname AS fn
+         FROM pg_policy po
+         JOIN runs ON runs.oid = po.polrelid AND (po.polcmd = runs.cmd OR po.polcmd = '*')
+         JOIN pg_depend d ON d.classid = 'pg_policy'::regclass AND d.objid = po.oid AND d.refclassid = 'pg_proc'::regclass
+         JOIN pg_proc p ON p.oid = d.refobjid
+        WHERE (po.polroles = '{0}' OR 'ofrecord_records'::regrole = ANY(po.polroles)) AND NOT p.prosecdef`,
+    );
+    const bodies = new Map(
+      (
+        await client.query<{ fn: string; body: string }>(
+          "SELECT p.proname AS fn, p.prosrc AS body FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND NOT p.prosecdef",
+        )
+      ).rows.map((r) => [r.fn, r.body]),
+    );
+    const named = tablesNamedBy(
+      called.rows.map((r) => r.fn),
+      bodies,
+    );
+    // The session functions' tables are among them, so the closure reads the bodies at all.
+    expect([...named]).toEqual(expect.arrayContaining(["members", "role_grants", "projects"]));
+    expect([...named].filter((t) => !reads.has(t)).sort()).toEqual([]);
   });
 
   it("runs the import's ANALYZE at its own statistics target, never the caller's (records-lists R4-S1)", async () => {
@@ -273,3 +305,25 @@ describe.skipIf(!databaseUrl())("grants", () => {
     }
   });
 });
+
+/**
+ * The tables named after FROM or JOIN in the bodies of `roots`, and of every function in `bodies`
+ * they call, to the end of their calls: what pg_depend does not follow into a function.
+ */
+function tablesNamedBy(roots: string[], bodies: Map<string, string>): Set<string> {
+  const tables = new Set<string>(tableNames);
+  const named = new Set<string>();
+  const seen = new Set<string>();
+  const queue = [...roots];
+  const words = (body: string, pattern: RegExp) =>
+    [...body.matchAll(pattern)].map((m) => (m[1] ?? "").toLowerCase());
+  for (let fn = queue.pop(); fn !== undefined; fn = queue.pop()) {
+    if (seen.has(fn)) continue;
+    seen.add(fn);
+    const body = bodies.get(fn) ?? "";
+    for (const t of words(body, /\b(?:FROM|JOIN)\s+(?:public\.)?"?([a-z_]+)"?/gi))
+      if (tables.has(t)) named.add(t);
+    queue.push(...words(body, /\b([a-z_]+)\s*\(/gi).filter((f) => bodies.has(f)));
+  }
+  return named;
+}
