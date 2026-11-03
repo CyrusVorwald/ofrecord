@@ -564,6 +564,13 @@ export const unassignedNoticeKinds = [
   "delegated",
   "delegation_ended",
 ] as const satisfies readonly (typeof notificationKinds)[number][];
+/** The kinds of notice about a Comment or a decision on a Case, which always name the Case. */
+const commentNoticeKinds = [
+  "mentioned",
+  "replied",
+  "decided",
+  "commented",
+] as const satisfies readonly (typeof unassignedNoticeKinds)[number][];
 /** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
 export const notificationModes = ["immediate", "daily", "off"] as const;
 /** The kinds a Member may hold for the daily summary or turn off; every other kind is sent at once. */
@@ -672,7 +679,7 @@ export const notifications = pgTable(
       c.check("held", sql`not ${t.held} or ${c.within(t.kind, heldNoticeKinds)}`),
       c.check(
         "comment",
-        sql`${t.kind} not in ('mentioned', 'replied', 'decided', 'commented') or ${t.caseId} is not null`,
+        sql`not ${c.within(t.kind, commentNoticeKinds)} or ${t.caseId} is not null`,
       ),
       c.check("case", sql`${t.assignmentId} is null or ${t.caseId} is not null`),
       c.unique(t.organizationId, t.key),

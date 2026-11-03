@@ -1111,7 +1111,7 @@ CREATE TABLE "notifications" (
 	CONSTRAINT "notifications_sealed_check" CHECK ("notifications"."sealed_message" is null or ("notifications"."sent_at" is null and "notifications"."dropped_at" is null)),
 	CONSTRAINT "notifications_subject_check" CHECK (("notifications"."kind" in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able', 'export_ready', 'import_done', 'self_reminder', 'delegated', 'delegation_ended')) = ("notifications"."assignment_id" is null)),
 	CONSTRAINT "notifications_held_check" CHECK (not "notifications"."held" or "notifications"."kind" in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised', 'view_matched')),
-	CONSTRAINT "notifications_comment_check" CHECK ("notifications"."kind" not in ('mentioned', 'replied', 'decided', 'commented') or "notifications"."case_id" is not null),
+	CONSTRAINT "notifications_comment_check" CHECK (not "notifications"."kind" in ('mentioned', 'replied', 'decided', 'commented') or "notifications"."case_id" is not null),
 	CONSTRAINT "notifications_case_check" CHECK ("notifications"."assignment_id" is null or "notifications"."case_id" is not null)
 );
 --> statement-breakpoint
