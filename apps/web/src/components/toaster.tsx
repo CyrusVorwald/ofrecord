@@ -12,8 +12,7 @@ import {
   toast,
   useToastManager,
 } from "@ofrecord/ui/components/toast";
-import { useMemo } from "react";
-import { type Action, bind, useActions } from "@/lib/actions";
+import { bind, useActions } from "@/lib/actions";
 import { undoLatest, useMayUndo } from "@/lib/toasts";
 
 /** Ctrl or Cmd with Z presses the newest toast's Undo, as in Linear and Gmail. */
@@ -31,22 +30,18 @@ export function AppToaster() {
   // Registered only while a toast offers Undo, so the shortcut help never lists an Undo that does
   // nothing there (AUT-X1).
   useActions(
-    useMemo<Action[]>(
-      () =>
-        mayUndo
-          ? [
-              {
-                id: "undo",
-                label: "Undo",
-                key: UNDO_KEY,
-                scope: "global",
-                kind: "soft",
-                run: undoLatest,
-              },
-            ]
-          : [],
-      [mayUndo],
-    ),
+    mayUndo
+      ? [
+          {
+            id: "undo",
+            label: "Undo",
+            key: UNDO_KEY,
+            scope: "global",
+            kind: "soft",
+            run: undoLatest,
+          },
+        ]
+      : [],
   );
   return (
     <ToastProvider toastManager={toast}>

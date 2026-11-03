@@ -116,18 +116,14 @@ export function CardPanel({
   const next = useMemo(() => keepingFocus(steps.next), [steps.next]);
   const stepped = { ...steps, previous, next };
   useActions(
-    useMemo<Action[]>(
-      () =>
-        open
-          ? [
-              ...(previous
-                ? [stepAction("panel-previous", "Previous part", PREVIOUS_KEY, previous)]
-                : []),
-              ...(next ? [stepAction("panel-next", "Next part", NEXT_KEY, next)] : []),
-            ]
-          : [],
-      [open, previous, next],
-    ),
+    open
+      ? [
+          ...(previous
+            ? [stepAction("panel-previous", "Previous part", PREVIOUS_KEY, previous)]
+            : []),
+          ...(next ? [stepAction("panel-next", "Next part", NEXT_KEY, next)] : []),
+        ]
+      : [],
   );
   const closeProps = {
     variant: "ghost",

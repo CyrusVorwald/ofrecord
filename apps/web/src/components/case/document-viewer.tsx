@@ -17,7 +17,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -73,15 +72,9 @@ export function DocumentViewer({ detail, item }: { detail: CaseDetail; item: Ope
   const at = cited.findIndex((i) => i.id === item.id);
   const siblings =
     at >= 0 && cited.length > 1 ? { previous: cited[at - 1], next: cited[at + 1] } : undefined;
-  const show = useCallback(
-    (to: Openable) =>
-      void navigate({ to: ".", search: (prev) => ({ ...prev, file: to.id }), replace: true }),
-    [navigate],
-  );
-  const close = useCallback(
-    () => navigate({ to: ".", search: ({ file: _file, ...prev }) => prev }),
-    [navigate],
-  );
+  const show = (to: Openable) =>
+    void navigate({ to: ".", search: (prev) => ({ ...prev, file: to.id }), replace: true });
+  const close = () => navigate({ to: ".", search: ({ file: _file, ...prev }) => prev });
 
   const requirement = search.tab
     ? undefined
@@ -250,77 +243,71 @@ function ItemFile({
   }, []);
 
   useActions(
-    useMemo(
-      () =>
-        inGroup(item.document_name, [
-          // Escape closes it from anywhere on the page, before a requirement open beside it.
-          {
-            id: "close",
-            label: "Close document",
-            keywords: ["escape"],
-            key: bind("Escape"),
-            rank: ESCAPE_RANK.document,
-            kind: "focus",
-            run: onClose,
-          },
-          ...siblingsOf(previous, next)
-            .toReversed()
-            .flatMap(({ label, to, shortcut }) =>
-              to
-                ? [
-                    {
-                      id: label,
-                      label,
-                      detail: to.document_name,
-                      key: bind(shortcut.toLowerCase(), { local: true }),
-                      run: () => onShow(to),
-                    },
-                  ]
-                : [],
-            ),
-          {
-            id: "download",
-            label: "Download",
-            detail: item.file_text ?? undefined,
-            kind: "soft",
-            run: () => download.mutate(versionLink(item.document_version_id)),
-          },
-          ...(pdf && item.has_text
-            ? [
-                showing === "pages"
-                  ? { id: "text", label: "Show text", run: () => setView("text") }
-                  : { id: "pages", label: "Show pages", run: () => setView("pages") },
-              ]
-            : []),
-          ...(showing === "pages"
-            ? [
-                {
-                  id: "search",
-                  label: "Search in the document",
-                  keywords: ["find"],
-                  key: bind("/", { local: true }),
-                  kind: "focus" as const,
-                  run: () => viewer.current?.find(),
-                },
-                // Registered so the palette and "?" list them; the viewer's own keys press them
-                // (review S11).
-                {
-                  id: "zoom-in",
-                  label: "Zoom in",
-                  key: bind("+", { local: true }),
-                  run: () => viewer.current?.zoomIn(),
-                },
-                {
-                  id: "zoom-out",
-                  label: "Zoom out",
-                  key: bind("-", { local: true }),
-                  run: () => viewer.current?.zoomOut(),
-                },
-              ]
-            : []),
-        ]),
-      [item, next, previous, pdf, showing, onShow, onClose, download.mutate],
-    ),
+    inGroup(item.document_name, [
+      // Escape closes it from anywhere on the page, before a requirement open beside it.
+      {
+        id: "close",
+        label: "Close document",
+        keywords: ["escape"],
+        key: bind("Escape"),
+        rank: ESCAPE_RANK.document,
+        kind: "focus",
+        run: onClose,
+      },
+      ...siblings.toReversed().flatMap(({ label, to, shortcut }) =>
+        to
+          ? [
+              {
+                id: label,
+                label,
+                detail: to.document_name,
+                key: bind(shortcut.toLowerCase(), { local: true }),
+                run: () => onShow(to),
+              },
+            ]
+          : [],
+      ),
+      {
+        id: "download",
+        label: "Download",
+        detail: item.file_text ?? undefined,
+        kind: "soft",
+        run: () => download.mutate(versionLink(item.document_version_id)),
+      },
+      ...(pdf && item.has_text
+        ? [
+            showing === "pages"
+              ? { id: "text", label: "Show text", run: () => setView("text") }
+              : { id: "pages", label: "Show pages", run: () => setView("pages") },
+          ]
+        : []),
+      ...(showing === "pages"
+        ? [
+            {
+              id: "search",
+              label: "Search in the document",
+              keywords: ["find"],
+              key: bind("/", { local: true }),
+              kind: "focus" as const,
+              run: () => viewer.current?.find(),
+            },
+            // Registered so the palette and "?" list them; the viewer's own keys press them
+            // (review S11).
+            {
+              id: "zoom-in",
+              label: "Zoom in",
+              key: bind("+", { local: true }),
+              run: () => viewer.current?.zoomIn(),
+            },
+            {
+              id: "zoom-out",
+              label: "Zoom out",
+              key: bind("-", { local: true }),
+              run: () => viewer.current?.zoomOut(),
+            },
+          ]
+        : []),
+    ]),
   );
 
   // The viewer's keys, while its pages show and nothing is being typed; Ctrl or Cmd with F always

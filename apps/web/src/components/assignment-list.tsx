@@ -3,7 +3,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { TriangleAlertIcon } from "lucide-react";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { claimAction, OwnerMark, useClaim } from "@/components/case/claim-button";
 import { DECIDE_KEY, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
@@ -164,32 +164,21 @@ export function AssignmentList({
     at: selection?.selected,
     selectable: true,
   });
-  const openCase = useCallback(
-    async (row: AssignmentListItem) => {
-      await navigate(caseTarget(projects, row, { requirement: row.requirement_id }));
-      focusShown(document.getElementById(REQUIREMENT_HEADING));
-    },
-    [navigate, projects],
-  );
+  const openCase = async (row: AssignmentListItem) => {
+    await navigate(caseTarget(projects, row, { requirement: row.requirement_id }));
+    focusShown(document.getElementById(REQUIREMENT_HEADING));
+  };
   useActions(
-    useMemo(
-      () =>
-        inGroup(
-          "Waiting on you",
-          shown.map((row) => ({
-            id: row.id,
-            label: row.case_title,
-            detail: row.requirement_name,
-            marks: row.overdue ? <Overdue /> : undefined,
-            keywords: [
-              row.ask ?? "",
-              `Case ${row.case_number}`,
-              ...row.facts.map((fact) => fact.text),
-            ],
-            run: () => openCase(row),
-          })),
-        ),
-      [shown, openCase],
+    inGroup(
+      "Waiting on you",
+      shown.map((row) => ({
+        id: row.id,
+        label: row.case_title,
+        detail: row.requirement_name,
+        marks: row.overdue ? <Overdue /> : undefined,
+        keywords: [row.ask ?? "", `Case ${row.case_number}`, ...row.facts.map((fact) => fact.text)],
+        run: () => openCase(row),
+      })),
     ),
   );
   const router = useRouter();

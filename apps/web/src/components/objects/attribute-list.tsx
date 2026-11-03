@@ -5,7 +5,7 @@ import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { typeIcons } from "@/components/attribute-types";
 import {
   AddButton,
@@ -210,15 +210,11 @@ export function AttributeList({
   const stack = useCardStack(order, useFocusOn(), [openId, setOpenId], false);
   const { open } = stack;
   useActions(
-    useMemo(
-      () =>
-        editable
-          ? inGroup("Attributes", [
-              { id: ADD, label: "Add attribute", kind: "focus", run: () => open(NEW) },
-            ])
-          : [],
-      [editable, open],
-    ),
+    editable
+      ? inGroup("Attributes", [
+          { id: ADD, label: "Add attribute", kind: "focus", run: () => open(NEW) },
+        ])
+      : [],
   );
   // What uses each, for who may define them; the archive of one in use is not offered (OR-10).
   const uses = new Map(

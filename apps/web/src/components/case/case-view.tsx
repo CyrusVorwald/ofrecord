@@ -12,7 +12,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
 import { type Fact, Facts } from "@/components/facts";
@@ -260,15 +260,8 @@ function useCasePalette(
   const newer = useNewerVersion(detail);
   const mayComment = useMayComment(detail.case.project_id);
   const brief = useAssistantAvailable() === true;
-  useActions(
-    useMemo(
-      () => caseActions(detail, search, navigate, offer, newer, mayComment, brief),
-      [detail, search, navigate, offer, newer, mayComment, brief],
-    ),
-  );
-  useActions(
-    useMemo(() => leadKey(detail.evaluation, search, navigate), [detail, search, navigate]),
-  );
+  useActions(caseActions(detail, search, navigate, offer, newer, mayComment, brief));
+  useActions(leadKey(detail.evaluation, search, navigate));
 }
 
 /** How many comments the case has, as stored here, once read; undefined until then. */

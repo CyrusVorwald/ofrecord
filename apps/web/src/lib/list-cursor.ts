@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 
 /** The page's one list that keys pressed outside any list move through. */
@@ -116,12 +116,7 @@ export function usePrimaryList(list: PrimaryList | undefined) {
   const selectable = list?.selection !== undefined;
   // Made again as the selection starts or ends, so Escape answers only while rows are selected.
   const any = (list?.selection?.count ?? 0) > 0;
-  useActions(
-    useMemo(
-      () => (on ? [...(selectable ? selectKeys(latest, any) : []), ...listKeys(latest)] : []),
-      [on, selectable, any],
-    ),
-  );
+  useActions(on ? [...(selectable ? selectKeys(latest, any) : []), ...listKeys(latest)] : []);
   useEffect(() => {
     if (!on) return;
     const registered = {};

@@ -9,7 +9,7 @@ import {
   ContextMenuTrigger,
 } from "@ofrecord/ui/components/context-menu";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type ReactElement, type ReactNode, useMemo, useRef } from "react";
+import { type ReactElement, type ReactNode, useRef } from "react";
 import { KeyHint } from "@/components/key-hint";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { copyLink } from "@/lib/copy-link";
@@ -67,27 +67,22 @@ export function RowMenu({
   const row = useRef<HTMLDivElement | null>(null);
   const chosen = useRef<Action | null>(null);
   // Every item, under the row's name, so the palette leads with the current row's (Linear's Cmd-K).
-  useActions(
-    useMemo(
-      () => [
-        ...actions.map((action) => ({
-          ...action,
-          group: action.group ?? label,
-          element: action.element ?? (() => row.current),
-        })),
-        {
-          id: "row-menu",
-          label: "Open the row's menu",
-          key: MENU_KEY,
-          scope: "row",
-          kind: "focus",
-          element: () => row.current,
-          run: () => openMenu(row.current),
-        },
-      ],
-      [actions, label],
-    ),
-  );
+  useActions([
+    ...actions.map((action) => ({
+      ...action,
+      group: action.group ?? label,
+      element: action.element ?? (() => row.current),
+    })),
+    {
+      id: "row-menu",
+      label: "Open the row's menu",
+      key: MENU_KEY,
+      scope: "row",
+      kind: "focus",
+      element: () => row.current,
+      run: () => openMenu(row.current),
+    },
+  ]);
   const ordered = [
     ...actions.filter((action) => !action.destructive),
     ...actions.filter((action) => action.destructive),
