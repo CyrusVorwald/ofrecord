@@ -9,7 +9,7 @@ import { Fragment, useEffect } from "react";
 import { focusDecision } from "@/components/case/decision-panel";
 import { requirementSearch } from "@/components/case/requirement-detail";
 import { GroupHeading, groupRuns, ListGroup } from "@/components/list-rows";
-import { copyLinkAction, RowMenu } from "@/components/row-menu";
+import { copyLinkAction, openLinkAction, RowMenu } from "@/components/row-menu";
 import { RowCheckbox, selectAction } from "@/components/selection/row-checkbox";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { type RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
@@ -144,13 +144,7 @@ function caseActions(
   more: RowActs,
 ): Action[] {
   return [
-    {
-      id: "open",
-      label: "Open",
-      scope: "row",
-      kind: "navigate",
-      run: () => document.querySelector<HTMLElement>(`a[href="${href}"]`)?.click(),
-    },
+    openLinkAction(href, navigate),
     ...row.summary.open_requirements
       .filter((r) => r.waiting_on_you)
       .map(

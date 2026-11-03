@@ -31,6 +31,21 @@ export function openMenu(row: HTMLElement | null) {
   );
 }
 
+/**
+ * "Open", which goes to the row's address through the router, so it never depends on which of
+ * the page's links with that address a lookup finds (a case shows in each of its groups).
+ */
+export const openLinkAction = (
+  href: string,
+  navigate: (options: { href: string }) => Promise<unknown>,
+): Action => ({
+  id: "open",
+  label: "Open",
+  scope: "row",
+  kind: "navigate",
+  run: () => navigate({ href }),
+});
+
 /** Copy link's id: an item that acts inside the tap on a phone's sheet. */
 const COPY_LINK = "copy-link";
 
