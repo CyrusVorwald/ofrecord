@@ -8,7 +8,6 @@ import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { citeLink, parseCiteLink, writeCitation } from "@ofrecord/schemas/page-text";
 import { commentClasses } from "@ofrecord/ui/classes/comment";
 import { textareaClasses } from "@ofrecord/ui/components/textarea";
-import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type Editor, Extension, getSchema, Node as TiptapNode } from "@tiptap/core";
 import Blockquote from "@tiptap/extension-blockquote";
@@ -27,19 +26,18 @@ import Text from "@tiptap/extension-text";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import { type Mark, type Node, type Schema, Slice } from "@tiptap/pm/model";
 import { EditorContent, useEditor } from "@tiptap/react";
-import type { SuggestionProps } from "@tiptap/suggestion";
 import {
   defaultMarkdownSerializer,
   MarkdownParser,
   MarkdownSerializer,
   type MarkdownSerializerState,
 } from "prosemirror-markdown";
-import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { CaretPopover } from "@/components/layers";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { referenceClasses } from "@/components/pages/reference-classes";
 import { CitePopover, useCiting } from "@/components/pages/reference-picker";
 import { indexText, textblocks } from "@/components/pages/text-index";
 import type { MentionSource } from "@/components/pages/unlinked-mentions";
+import { type Suggesting, SuggestionList, useSuggestionMenu } from "@/components/suggestion-menu";
 import "./comment-editor.css";
 
 const classes = (key: keyof typeof commentClasses) => ({
@@ -236,9 +234,7 @@ export const matching = (people: readonly Mentionable[], query: string): Mention
 };
 
 /** The mention menu while "@" is being typed: what follows it, where it is, and how to insert. */
-interface MentionMenu {
-  query: string;
-  rect: () => DOMRect | null;
+interface MentionMenu extends Suggesting {
   insert: (person: Mentionable) => void;
 }
 
@@ -246,9 +242,9 @@ interface MentionMenu {
  * "[[" in a comment on a case cites what the writer may read there (ADR 0016, section 2), a whole
  * target, inserted as a citation the comment stores as a cite link; a record's comment cites none.
  */
-function useCommentCiting(cite: { project_id: string; case_id: string } | undefined) {
+function useCommentCiting(id: string, cite: { project_id: string; case_id: string } | undefined) {
   const editor = useRef<ReturnType<typeof useEditor>>(null);
-  const menu = useCiting((target, range) =>
+  const citing = useCiting(`${id}-cite`, (target, range) =>
     editor.current
       ?.chain()
       .focus()
@@ -264,7 +260,7 @@ function useCommentCiting(cite: { project_id: string; case_id: string } | undefi
       ])
       .run(),
   );
-  return { editor, menu, extensions: cite ? [menu.trigger("[[")] : [] };
+  return { editor, citing, extensions: cite ? [citing.trigger("[[")] : [] };
 }
 
 /** The comment field (docs/client/case-page.md, Comments), stored as markdown. */
@@ -307,37 +303,16 @@ export function CommentEditor({
   onEscape: () => void;
   ref?: Ref<CommentEditorHandle>;
 }) {
-  const [menu, setMenu] = useState<MentionMenu | null>(null);
-  const [active, setActive] = useState(0);
-  // The menu keeps what it showed while it closes.
-  const [shownMenu, setShownMenu] = useState(menu);
-  const shown = shownMenu && people ? matching(people, shownMenu.query) : [];
-  const phone = useIsMobile();
-  const listId = `${id}-people`;
-  // The keys read the latest callbacks and menu without rebuilding the editor.
-  const latest = useRef({ onSubmit, onEscape, onEmptyArrowUp, menu, shown, active });
+  const mention = useSuggestionMenu<MentionMenu, Mentionable>(`${id}-people`, (person, at) =>
+    at.insert(person),
+  );
+  const shown = mention.last && people ? matching(people, mention.last.query) : undefined;
+  // The keys read the latest callbacks and menus without rebuilding the editor.
+  const latest = useRef({ onSubmit, onEscape, onEmptyArrowUp, open: false });
   useLayoutEffect(() => {
-    latest.current = { onSubmit, onEscape, onEmptyArrowUp, menu, shown, active };
+    latest.current = { onSubmit, onEscape, onEmptyArrowUp, open: mention.at !== null };
   });
-  /** Up and Down move through the menu, and Enter or Tab chooses; Escape is the suggestion's own. */
-  const menuKey = (event: KeyboardEvent): boolean => {
-    const now = latest.current;
-    if (!now.menu) return false;
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (step) {
-      if (now.shown.length) setActive((now.active + step + now.shown.length) % now.shown.length);
-      return true;
-    }
-    const chosen = now.shown[now.active];
-    if ((event.key === "Enter" || event.key === "Tab") && chosen) {
-      now.menu.insert(chosen);
-      return true;
-    }
-    return false;
-  };
-  // While the menu is open, focus stays in the field and the chosen person is its active descendant.
-  const activeId = menu && shown[active] ? `${listId}-${active}` : undefined;
-  const citing = useCommentCiting(cite);
+  const { citing, ...commentCiting } = useCommentCiting(id, cite);
   const editor = useEditor({
     immediatelyRender: false,
     injectCSS: false,
@@ -347,28 +322,14 @@ export function CommentEditor({
       Mention.configure({
         ...classes("mention"),
         suggestion: {
-          render: () => {
-            const open = (props: SuggestionProps) => {
-              const next: MentionMenu = {
-                query: props.query,
-                rect: () => props.clientRect?.() ?? null,
-                insert: (person) =>
-                  props.command({ id: person.actor_id, label: person.display_name }),
-              };
-              setActive(0);
-              setMenu(next);
-              setShownMenu(next);
-            };
-            return {
-              onStart: open,
-              onUpdate: open,
-              onExit: () => setMenu(null),
-              onKeyDown: ({ event }) => menuKey(event),
-            };
-          },
+          render: mention.render((props) => ({
+            query: props.query,
+            rect: () => props.clientRect?.() ?? null,
+            insert: (person) => props.command({ id: person.actor_id, label: person.display_name }),
+          })),
         },
       }),
-      ...citing.extensions,
+      ...commentCiting.extensions,
       UndoRedo,
       ListKeymap,
       Placeholder.configure({ placeholder }),
@@ -382,9 +343,9 @@ export function CommentEditor({
               return true;
             },
             "Mod-Shift-x": () => this.editor.commands.toggleStrike(),
-            // While the menu is open, Escape closes it.
+            // While the mention menu is open, Escape closes it.
             Escape: () => {
-              if (latest.current.menu) return false;
+              if (latest.current.open) return false;
               latest.current.onEscape();
               return true;
             },
@@ -402,8 +363,9 @@ export function CommentEditor({
         "aria-autocomplete": "list",
         ...(describedBy && { "aria-describedby": describedBy }),
         ...(invalid && { "aria-invalid": "true" }),
-        ...(menu && { "aria-controls": listId }),
-        ...(activeId && { "aria-activedescendant": activeId }),
+        // While a menu is open, focus stays here and names its chosen option.
+        ...mention.attributes,
+        ...citing.menu.attributes,
         class: cn(
           textareaClasses,
           "flex-col gap-2 wrap-anywhere",
@@ -417,7 +379,7 @@ export function CommentEditor({
     onUpdate: ({ editor: e }) => onChange(e.isEmpty ? "" : toMarkdown(e.state.doc)),
     onFocus: () => onFocus?.(),
   });
-  citing.editor.current = editor;
+  commentCiting.editor.current = editor;
   // Words set before the editor exists (a read of unsent words that lands while it is being made)
   // are kept, and put in once it does, before focus goes to their end.
   const early = useRef<string | undefined>(undefined);
@@ -452,47 +414,20 @@ export function CommentEditor({
   return (
     <>
       <EditorContent editor={editor} />
-      <CaretPopover
-        open={menu !== null && people !== undefined}
-        anchor={{ getBoundingClientRect: () => shownMenu?.rect() ?? new DOMRect() }}
-        // Above the caret on a phone, clear of the keyboard, as Slack's menu sits.
-        side={phone ? "top" : "bottom"}
-        align="start"
-        aria-label="Mention"
-        className="w-64 gap-0 p-1"
+      <SuggestionList
+        menu={mention}
+        groups={shown && [{ items: shown }]}
+        label="Mention"
+        listLabel="People who can see this case"
+        empty="No one matches."
+        count={(n) => (n === 1 ? "1 person matches." : `${n} people match.`)}
+        itemKey={(person) => person.actor_id}
+        className="w-64"
+        optionClassName="aria-selected:before:absolute aria-selected:before:inset-y-1 aria-selected:before:left-0 aria-selected:before:w-0.5 aria-selected:before:rounded-full aria-selected:before:bg-ring"
       >
-        {shown.length > 0 ? (
-          <div id={listId} role="listbox" aria-label="People who can see this case">
-            {shown.map((person, i) => (
-              <div
-                key={person.actor_id}
-                id={`${listId}-${i}`}
-                role="option"
-                tabIndex={-1}
-                aria-selected={i === active}
-                // Chosen on press, so the field keeps focus.
-                onPointerDown={(event) => {
-                  event.preventDefault();
-                  menu?.insert(person);
-                }}
-                className="relative flex min-h-8 cursor-default items-center rounded-md px-2 text-sm aria-selected:bg-accent aria-selected:text-accent-foreground aria-selected:before:absolute aria-selected:before:inset-y-1 aria-selected:before:left-0 aria-selected:before:w-0.5 aria-selected:before:rounded-full aria-selected:before:bg-ring max-md:min-h-11"
-              >
-                {person.display_name}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p id={listId} className="px-2 py-1.5 text-sm text-muted-foreground">
-            No one matches.
-          </p>
-        )}
-      </CaretPopover>
-      {cite && <CitePopover at={cite} citing={citing.menu} listId={`${id}-cite`} />}
-      <div role="status" className="sr-only">
-        {menu &&
-          people &&
-          (shown.length === 1 ? "1 person matches." : `${shown.length} people match.`)}
-      </div>
+        {(person) => person.display_name}
+      </SuggestionList>
+      {cite && <CitePopover at={cite} citing={citing} />}
     </>
   );
 }
