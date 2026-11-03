@@ -1023,8 +1023,9 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = ownExtras
  * `TO ofrecord_records`, bound to the session's Organization. No variable opens it: `ofrecord_app`
  * is never this role and cannot become it, and inside one of the functions the bound still holds,
  * so no answer is about another Organization. An unbound session sees nothing through it, and every
- * deletion path then refuses or skips (the hold check fails closed). It reads every table under
- * the caller's own policies besides, since a policy's subqueries run with the reader's privileges.
+ * deletion path then refuses or skips (the hold check fails closed). It reads the tables
+ * `recordsReads` lists, under the caller's own policies besides, since a policy's subqueries run
+ * with the reader's privileges.
  */
 export const RECORDS_ROLE = "ofrecord_records";
 const RECORDS_BOUND = "organization_id = (SELECT session_organization_id())";
