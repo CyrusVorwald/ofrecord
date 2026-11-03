@@ -2912,13 +2912,15 @@ ALTER TABLE "roles" ADD CONSTRAINT "roles_organization_id_organizations_id_fk" F
 ALTER TABLE "roles" ADD CONSTRAINT "roles_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "case_callbacks_case_id_idx" ON "case_callbacks" USING btree ("case_id");--> statement-breakpoint
 CREATE INDEX "case_callbacks_installation_id_idx" ON "case_callbacks" USING btree ("installation_id");--> statement-breakpoint
-CREATE INDEX "installation_tokens_installation_id_idx" ON "installation_tokens" USING btree ("installation_id");--> statement-breakpoint
+CREATE INDEX "installation_tokens_expires_at_idx" ON "installation_tokens" USING btree ("expires_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "installations_live_slug_unique" ON "installations" USING btree ("organization_id","slug") WHERE "installations"."uninstalled_at" is null;--> statement-breakpoint
 CREATE INDEX "signing_secrets_webhook_id_idx" ON "signing_secrets" USING btree ("webhook_id");--> statement-breakpoint
 CREATE INDEX "signing_secrets_installation_id_idx" ON "signing_secrets" USING btree ("installation_id");--> statement-breakpoint
 CREATE INDEX "webhook_deliveries_webhook_id_id_idx" ON "webhook_deliveries" USING btree ("webhook_id","id");--> statement-breakpoint
 CREATE INDEX "webhook_deliveries_case_callback_id_idx" ON "webhook_deliveries" USING btree ("case_callback_id");--> statement-breakpoint
 CREATE INDEX "webhook_deliveries_failing_idx" ON "webhook_deliveries" USING btree ("webhook_id","created_at") WHERE "webhook_deliveries"."status" = 'pending' AND "webhook_deliveries"."attempts" > 0;--> statement-breakpoint
+CREATE INDEX "webhook_deliveries_settled_idx" ON "webhook_deliveries" USING btree ("updated_at") WHERE "webhook_deliveries"."status" <> 'pending';--> statement-breakpoint
+CREATE INDEX "webhook_delivery_attempts_created_at_idx" ON "webhook_delivery_attempts" USING btree ("created_at");--> statement-breakpoint
 CREATE INDEX "webhooks_owner_actor_id_idx" ON "webhooks" USING btree ("owner_actor_id");--> statement-breakpoint
 CREATE INDEX "webhooks_installation_id_idx" ON "webhooks" USING btree ("installation_id");--> statement-breakpoint
 CREATE INDEX "case_briefs_owner_case_idx" ON "case_briefs" USING btree ("organization_id","owner_actor_id","case_id","created_at");--> statement-breakpoint
@@ -3031,6 +3033,7 @@ CREATE INDEX "jobs_locked_at_idx" ON "jobs" USING btree ("locked_at") WHERE "job
 CREATE UNIQUE INDEX "jobs_organization_id_key_pending_unique" ON "jobs" USING btree ("organization_id","key") WHERE "jobs"."completed_at" is null and "jobs"."key" is not null;--> statement-breakpoint
 CREATE INDEX "magic_links_assignment_id_idx" ON "magic_links" USING btree ("assignment_id");--> statement-breakpoint
 CREATE INDEX "magic_links_actor_id_idx" ON "magic_links" USING btree ("actor_id");--> statement-breakpoint
+CREATE INDEX "magic_links_expires_at_idx" ON "magic_links" USING btree ("expires_at");--> statement-breakpoint
 CREATE INDEX "notifications_assignment_id_idx" ON "notifications" USING btree ("assignment_id");--> statement-breakpoint
 CREATE INDEX "notifications_actor_id_idx" ON "notifications" USING btree ("actor_id");--> statement-breakpoint
 CREATE INDEX "notifications_case_id_idx" ON "notifications" USING btree ("case_id");--> statement-breakpoint

@@ -236,3 +236,57 @@ describe.skipIf(!databaseUrl())("the current references to a record", () => {
     expect(nodes.map((n) => n.Filter ?? "").join(" ")).not.toContain(fx.A.partyRecordId);
   });
 });
+
+/**
+ * Maintenance purges what has expired or settled by an age column, oldest first, as the worker
+ * (`service/src/maintenance.ts`): each statement reads an index on that column (db A-4).
+ */
+describe.skipIf(!databaseUrl())("the purges by age", () => {
+  let client: Client;
+  beforeAll(async () => {
+    ({ client } = await connectAndSeed());
+  });
+  afterAll(async () => {
+    await client?.end();
+  });
+
+  it.each([
+    [
+      "magic_links",
+      "expires_at < now() - interval '7 days'",
+      "expires_at",
+      "magic_links_expires_at_idx",
+    ],
+    [
+      "installation_tokens",
+      "expires_at < now() - interval '30 days'",
+      "expires_at",
+      "installation_tokens_expires_at_idx",
+    ],
+    [
+      "webhook_deliveries",
+      "updated_at < now() - interval '30 days' AND status <> 'pending'",
+      "updated_at",
+      "webhook_deliveries_settled_idx",
+    ],
+    [
+      "webhook_delivery_attempts",
+      "created_at < now() - interval '30 days'",
+      "created_at",
+      "webhook_delivery_attempts_created_at_idx",
+    ],
+  ])("purges %s through its age index", async (table, where, age, index) => {
+    const plan = await actingAs(client, { worker: true }).tx(
+      async (c) => {
+        await c.query("SET LOCAL enable_seqscan = off");
+        const r = await c.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(
+          `EXPLAIN (FORMAT JSON) SELECT id FROM ${table} WHERE ${where} ORDER BY ${age} LIMIT 500`,
+        );
+        return r.rows[0]?.["QUERY PLAN"][0]?.Plan as PlanNode;
+      },
+      { commit: false },
+    );
+    const indexes = [...walk(plan)].flatMap((n) => n["Index Name"] ?? []);
+    expect(indexes, `the plan reads ${indexes.join(", ")}`).toContain(index);
+  });
+});

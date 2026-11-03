@@ -123,7 +123,9 @@ export const installationTokens = pgTable(
       c.ref(t.installationId, (): Scoped => installations, { name: "installation_id" }),
       c.unique(t.tokenHash),
       c.unique(t.installationId, t.assertionJti),
-      c.index(t.installationId),
+      // The hourly purge reads tokens by expiry (db A-4); the unique key above leads with the
+      // Installation, so lookups by it need no index of their own (db C-17).
+      c.index(t.expiresAt),
     ];
   },
 );
@@ -285,6 +287,8 @@ export const webhookDeliveries = pgTable(
       index("webhook_deliveries_failing_idx")
         .on(t.webhookId, t.createdAt)
         .where(sql`${t.status} = 'pending' AND ${t.attempts} > 0`),
+      // The log purge reads settled deliveries by when they last changed (db A-4).
+      index("webhook_deliveries_settled_idx").on(t.updatedAt).where(sql`${t.status} <> 'pending'`),
     ];
   },
 );
@@ -319,6 +323,8 @@ export const webhookDeliveryAttempts = pgTable(
       c.ref(t.deliveryId, (): Scoped => webhookDeliveries, { name: "delivery_id" }),
       c.actor(t.requestedByActorId, "requested_by_actor_id"),
       c.unique(t.deliveryId, t.number),
+      // The log purge reads tries by age (db A-4).
+      c.index(t.createdAt),
     ];
   },
 );
