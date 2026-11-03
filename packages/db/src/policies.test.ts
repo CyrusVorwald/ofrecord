@@ -385,7 +385,7 @@ const CURRENT = "its own current Version or head, one the Version's owner scope 
 const EARLIER = "an earlier Version or revision of the same definition or page, which owns both";
 const VERSION = "the Version of the Process or Form its owner names, written by the engine";
 const ORGANIZATION =
-  "may be the Organization's, in no Project, which the service checks against the row's Project";
+  "may be the Organization's, in no Project; not yet an owner marked or_organization (a later step), so the database does not match its Project";
 const ATTENDEE = "an attendee of the row's own Meeting, which owns both";
 const OWN_DRAFT = "its owner's Draft, which may be about no Case, read only by its owner";
 const MEETING = "a Meeting of the row's Organization, which may be about other Cases too";
@@ -399,7 +399,8 @@ const CITED = "a Document or Version the row cites, read under the writer's own 
 const notOwners: Record<string, string> = {
   "object_namings.attribute_id": ORGANIZATION,
   "attribute_archive_periods.attribute_id": ORGANIZATION,
-  "attribute_values.attribute_id": ORGANIZATION,
+  "attribute_values.attribute_id":
+    "may be the Organization's; held per statement by attribute_values_check_scope, which a row trigger would repeat",
   "attribute_values.history_id": WITHIN_CASE,
   "import_jobs.object_id": ORGANIZATION,
   "processes.object_id": ORGANIZATION,
