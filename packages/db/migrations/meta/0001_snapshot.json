@@ -9482,8 +9482,7 @@
           "name": "permanent",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true,
-          "default": true
+          "notNull": true
         },
         "raised_requirement_id": {
           "name": "raised_requirement_id",
@@ -9665,6 +9664,10 @@
         "delivery_failures_said_check": {
           "name": "delivery_failures_said_check",
           "value": "length(\"delivery_failures\".\"said\") <= 500"
+        },
+        "delivery_failures_unopened_check": {
+          "name": "delivery_failures_unopened_check",
+          "value": "\"delivery_failures\".\"failure\" <> 'unopened' or not \"delivery_failures\".\"permanent\""
         }
       },
       "isRLSEnabled": false
@@ -9707,8 +9710,7 @@
           "name": "permanent",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true,
-          "default": true
+          "notNull": true
         },
         "transient_failures": {
           "name": "transient_failures",

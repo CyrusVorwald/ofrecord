@@ -160,6 +160,37 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await set("calendar_working_days = '{0,6}', calendar_time_zone = 'UTC'")).toBeNull();
   });
 
+  it("asks each failure's writer whether it is permanent, and never so for a link left unopened (db D-10)", async () => {
+    const without = (row: Record<string, unknown>, column: string) =>
+      Object.fromEntries(Object.entries(row).filter(([k]) => k !== column));
+    const system = actingAs(client, fx.B.system);
+    const failure = fx.rows.find(
+      (r) =>
+        r.table === "delivery_failures" &&
+        r.organizationId === fx.B.id &&
+        r.values.failure === "bounced",
+    );
+    const bounced = { ...failure?.values, id: uuidv7(), failure: "blocked", said: "" };
+    expect(await system.insert("delivery_failures", without(bounced, "permanent"))).toBe("23502");
+    const unopened = fx.rows.find(
+      (r) =>
+        r.table === "delivery_failures" &&
+        r.organizationId === fx.B.id &&
+        r.values.failure === "unopened",
+    );
+    const again = { ...unopened?.values, id: uuidv7(), permanent: true };
+    expect(await system.insert("delivery_failures", again)).toBe("23514");
+    const address = fx.rows.find(
+      (r) => r.table === "email_addresses" && r.organizationId === fx.B.id,
+    );
+    const another = {
+      ...address?.values,
+      id: uuidv7(),
+      address: `another-${uuidv7()}@example.test`,
+    };
+    expect(await system.insert("email_addresses", without(another, "permanent"))).toBe("23502");
+  });
+
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {
     const [p, other] = fx.B.projects;
     const pkg = (projectId: string) =>

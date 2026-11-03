@@ -928,7 +928,7 @@ CREATE TABLE "delivery_failures" (
 	"magic_link_id" uuid,
 	"actor_id" uuid NOT NULL,
 	"failure" text NOT NULL,
-	"permanent" boolean DEFAULT true NOT NULL,
+	"permanent" boolean NOT NULL,
 	"raised_requirement_id" text,
 	"said" text DEFAULT '' NOT NULL,
 	"occurred_at" timestamp with time zone NOT NULL,
@@ -937,7 +937,8 @@ CREATE TABLE "delivery_failures" (
 	CONSTRAINT "delivery_failures_organization_id_id_unique" UNIQUE("organization_id","id"),
 	CONSTRAINT "delivery_failures_failure_check" CHECK ("delivery_failures"."failure" in ('bounced', 'blocked', 'complained', 'unopened')),
 	CONSTRAINT "delivery_failures_subject_check" CHECK (("delivery_failures"."failure" = 'unopened') = ("delivery_failures"."notification_id" is null)),
-	CONSTRAINT "delivery_failures_said_check" CHECK (length("delivery_failures"."said") <= 500)
+	CONSTRAINT "delivery_failures_said_check" CHECK (length("delivery_failures"."said") <= 500),
+	CONSTRAINT "delivery_failures_unopened_check" CHECK ("delivery_failures"."failure" <> 'unopened' or not "delivery_failures"."permanent")
 );
 --> statement-breakpoint
 CREATE TABLE "email_addresses" (
@@ -946,7 +947,7 @@ CREATE TABLE "email_addresses" (
 	"address" text NOT NULL,
 	"state" text NOT NULL,
 	"failed_at" timestamp with time zone NOT NULL,
-	"permanent" boolean DEFAULT true NOT NULL,
+	"permanent" boolean NOT NULL,
 	"transient_failures" integer DEFAULT 0 NOT NULL,
 	"notification_id" uuid,
 	"cleared_at" timestamp with time zone,
