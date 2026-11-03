@@ -23,7 +23,7 @@ export function KeyTip({
 }) {
   const shown = useKeyShown(bound);
   return (
-    <Tip label={label} shortcut={shown?.display} keys={shown?.aria}>
+    <Tip label={label} shortcut={shown}>
       {children}
     </Tip>
   );

@@ -1,7 +1,6 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
-import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-router";
@@ -10,6 +9,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { Announcement } from "@/components/announcement";
 import { DraftMyReason } from "@/components/assistant/draft-my-reason";
 import { KeyHint } from "@/components/key-hint";
+import { KeyTip } from "@/components/key-tip";
 import { CitedByCount } from "@/components/pages/cited-by";
 import { ReasonText } from "@/components/pages/reason-text";
 import { Section } from "@/components/section";
@@ -628,13 +628,12 @@ function RequirementHeading({
       </div>
       {menu && <RequirementMenu detail={detail} requirement={requirement} />}
       {closable && (
-        <Tip label="Close" shortcut={CLOSE_KEY.display}>
+        <KeyTip label="Close" bound={CLOSE_KEY}>
           <Link
             to="."
             search={closedSearch}
             onClick={close}
             aria-label="Close"
-            aria-keyshortcuts={CLOSE_KEY.aria}
             className={buttonVariants({
               variant: "ghost",
               size: "icon-sm",
@@ -643,7 +642,7 @@ function RequirementHeading({
           >
             <XIcon aria-hidden />
           </Link>
-        </Tip>
+        </KeyTip>
       )}
     </div>
   );
