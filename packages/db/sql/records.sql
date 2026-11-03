@@ -56,15 +56,17 @@ SET ROLE ofrecord_records;
 -- instant that may reach the Case's material, each marked with how it applies, and its Meetings'
 -- transcripts the disposal job removed. A hold applies to the whole `organization`, by `words`
 -- alone (covering matching words anywhere in the Organization), by the `case`, by one of its
--- Meetings (`meeting`: it names the Meeting, or another Case linked to it, so it reaches that
--- Meeting's material, as the hold check's facets give a Meeting every Case it is linked to;
--- owner, 2026-11-01), by its `context` (it names another Case one of its context items is linked
--- to, as the hold check's facets give an item every Case it is linked to; PR 2's diff review, M1),
--- or by a `custodian`: a person who took part in the Case, whose material of it the hold check
--- would reach (an attendee, capturer, or creator of one of its Meetings, the writer of notes on
--- one, of unsent words about it, or of one of its pages' revisions, and the author, adder, or
--- linker of its context, to this Case or any other). Whether a hold's words match anything is not judged
--- here, since it changes with every edit (owner decision 3, 2026-10-31; review ruling 9).
+-- Meetings (`meeting`: it names the Meeting), by a `shared_meeting` (it names another Case linked
+-- to one of its Meetings, so it reaches that Meeting's material, as the hold check's facets give a
+-- Meeting every Case it is linked to; owner, 2026-11-01; told apart, PR 2's diff review, N4), by
+-- its `context` (it names another Case one of its context items is linked to, as the facets give
+-- an item every Case it is linked to; PR 2's diff review, M1), or by a `custodian`: a person who
+-- took part in the Case, whose material of it the hold check would reach (an attendee, capturer,
+-- or creator of one of its Meetings, the writer of notes on one, of unsent words about it, or of
+-- one of its pages' revisions, and the author, adder, or linker of its context, to this Case or
+-- any other). Whether a hold's words match anything is not judged here, since it changes with
+-- every edit (owner decision 3, 2026-10-31; review ruling 9). holds.test.ts holds the list to the
+-- hold check's facets.
 CREATE OR REPLACE FUNCTION public.case_retention(p_case_id uuid, p_as_of timestamp with time zone)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -111,7 +113,8 @@ BEGIN
                'applies', CASE WHEN h.whole_organization THEN 'organization'
                                WHEN hold_spans_organization(h) THEN 'words'
                                WHEN p_case_id = ANY(h.case_ids) THEN 'case'
-                               WHEN h.meeting_ids && met OR h.case_ids && met_cases THEN 'meeting'
+                               WHEN h.meeting_ids && met THEN 'meeting'
+                               WHEN h.case_ids && met_cases THEN 'shared_meeting'
                                WHEN h.case_ids && ctx_cases THEN 'context'
                                ELSE 'custodian' END)
              ORDER BY h.created_at, h.id)
