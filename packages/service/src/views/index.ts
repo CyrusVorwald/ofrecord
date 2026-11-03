@@ -22,7 +22,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
-import { unfollowAll, unpinAll } from "./tabs.ts";
+import { mayShareViews, unfollowAll, unpinAll } from "./tabs.ts";
 
 /**
  * Views (docs/api-surface.md, Collaboration; docs/data-model.md, views): a saved `list-cases`
@@ -51,7 +51,7 @@ function parsed(ctx: OperationContext, row: StoredView): z.input<typeof ViewRow>
     ...row,
     definition: readViewDefinition(row.definition_schema_version, row.definition),
     may_change: changeRefusal(ctx, row, row.is_shared) === null,
-    may_share: owner && mayShare(ctx, row.project_id),
+    may_share: owner && mayShareViews(ctx, row.project_id),
   };
 }
 
@@ -83,10 +83,6 @@ export async function viewsByIds(ctx: OperationContext, ids: readonly string[]) 
 const held = (ctx: OperationContext, projectId: string, permission: PermissionName) =>
   ctx.permissions.project(projectId).has(permission);
 
-/** Sharing a View, or changing a shared one as its owner: write access, or managing definitions. */
-const mayShare = (ctx: OperationContext, projectId: string) =>
-  held(ctx, projectId, "project.write") || held(ctx, projectId, "project.definitions.manage");
-
 const shareRefusal = "Sharing a view, or changing a shared one, needs write access to the project.";
 
 /**
@@ -100,7 +96,7 @@ function changeRefusal(
   shared: boolean,
 ): string | null {
   if (view.owner_actor_id === ctx.actor.id) {
-    return (view.is_shared || shared) && !mayShare(ctx, view.project_id) ? shareRefusal : null;
+    return (view.is_shared || shared) && !mayShareViews(ctx, view.project_id) ? shareRefusal : null;
   }
   if (!held(ctx, view.project_id, "project.definitions.manage")) {
     return "Only the owner can change this view.";
@@ -279,7 +275,7 @@ const getView = implement(contracts.getView, {
 const createView = implement(contracts.createView, {
   scope: "project",
   async handler(ctx, input) {
-    if (input.is_shared && !mayShare(ctx, input.project_id)) throw notPermitted(shareRefusal);
+    if (input.is_shared && !mayShareViews(ctx, input.project_id)) throw notPermitted(shareRefusal);
     await requireSubject(ctx, input);
     const objectId = input.object_id ?? null;
     const definition = await checkedDefinition(

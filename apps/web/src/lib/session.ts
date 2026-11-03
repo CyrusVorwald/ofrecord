@@ -1,4 +1,5 @@
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
+import { sharesViews } from "@ofrecord/schemas/view-permissions";
 import type { QueryClient } from "@tanstack/react-query";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
@@ -55,10 +56,8 @@ export const mayExport = (session: Session, projectId?: string | null) =>
  * Whether the reader may share a View with the Project, before a View's own `may_share` says so:
  * write access, or managing its definitions, as the service's `create-view` checks.
  */
-export const mayShareViews = (session: Session, projectId: string) => {
-  const held = heldIn(session, projectId);
-  return held.has("project.write") || held.has("project.definitions.manage");
-};
+export const mayShareViews = (session: Session, projectId: string) =>
+  sharesViews(heldIn(session, projectId));
 
 /** Whether the reader may start a case in the Project, which none does once it is archived. */
 export const mayStartCase = (
