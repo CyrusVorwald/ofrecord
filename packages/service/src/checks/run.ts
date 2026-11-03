@@ -60,13 +60,18 @@ export interface Asking {
 const DEFAULT_THRESHOLD = 0.8;
 
 /**
- * Why a run could not run that asking again may change (service C-1): the model did not answer in
- * time, or failed. Every other reason is final for the run's inputs, so a stored run with it is
- * answered again as stored, and a job tries again only for these.
+ * Why a run could not run that asking again may change, so a stored run with it is never reused
+ * and the next request asks again (service C-1): the model did not answer in time, or failed, or
+ * refused the deployment's key or request, which an administrator's fix clears (ports C-2, review
+ * M1). Every other reason is final for the run's inputs and is answered again as stored. A job
+ * retries only those of these whose refusal is not final (`unanswered`, operations.ts), so a
+ * configuration error is written once and not retried by the job.
  */
-export const ASK_AGAIN = ["timeout", "model_error"] as const satisfies readonly NonNullable<
-  NewRun["unavailable_reason"]
->[];
+export const ASK_AGAIN = [
+  "timeout",
+  "model_error",
+  "configuration_error",
+] as const satisfies readonly NonNullable<NewRun["unavailable_reason"]>[];
 
 /** Whether a run that could not run for `reason` is asked again. */
 export const askAgain = (reason: NewRun["unavailable_reason"]) =>

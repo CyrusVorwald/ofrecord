@@ -540,12 +540,14 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     );
   });
 
-  it("stores a run the provider refused for a revoked key as a configuration error, and does not ask again (ports C-2)", async () => {
+  it("stores a run the provider refused for a revoked key as a configuration error, and asks again once the key is fixed (ports C-2, review M1)", async () => {
     h.clock.advance(61_000);
+    let revoked = true;
     const m = model({
       answers: {
         "reason-clear": () => {
-          throw new PortError("access_revoked", "The model's key was revoked.");
+          if (revoked) throw new PortError("access_revoked", "The model's key was revoked.");
+          return { type: "yes_no", yes: 0.97, confidence: 0.97 };
         },
       },
     });
@@ -556,10 +558,14 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       result: "unavailable",
       unavailable_reason: "configuration_error",
     });
+    // An administrator fixes the key: the same values ask the model again, and it answers.
+    revoked = false;
     const calls = m.calls.length;
     const again = await draft(values);
-    expect(again.items.find((r) => r.check_id === "reason-clear")?.id).toBe(refused?.id);
-    expect(m.calls).toHaveLength(calls);
+    const answered = again.items.find((r) => r.check_id === "reason-clear");
+    expect(answered?.id).not.toBe(refused?.id);
+    expect(answered).toMatchObject({ result: "clear", unavailable_reason: null });
+    expect(m.calls.length).toBeGreaterThan(calls);
   });
 
   /** The requester's allowance of runs while filling a form, with `left` of 120 at the clock's instant. */

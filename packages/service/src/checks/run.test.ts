@@ -79,13 +79,15 @@ describe("a run the model did not answer", () => {
     expect(run.refusal).toBe(said);
   });
 
-  it("stores a revoked key or a request the provider refuses as a configuration error, which is final (ports C-2)", async () => {
+  it("stores a revoked key or a request the provider refuses as a configuration error, which a later request asks again (ports C-2, review M1)", async () => {
     for (const code of ["access_revoked", "invalid_request"] as const) {
       const run = await asked({ type: "yes_no", expect: "yes" }, () => {
         throw new PortError(code, "The provider refused.");
       });
       expect(run.unavailable_reason).toBe("configuration_error");
-      expect(askAgain(run.unavailable_reason)).toBe(false);
+      // Fixing the key must clear it, so a stored one is never reused; the job still does not
+      // retry it, since its refusal is final (upload-job.test.ts, service C-1).
+      expect(askAgain(run.unavailable_reason)).toBe(true);
     }
   });
 });
