@@ -120,7 +120,8 @@ export const caseTitleSearch = (q: string | undefined): SQL => {
  * its open requirements' names; and whom they wait on, a person an open assignment names or the Role
  * of its pool, as Linear's list search covers an issue's content. Each set is read once, not per
  * case, and only in the Projects `within` allows (a Party may be the Organization's), so its cost is
- * the reader's own Projects': the names and Roles by their trigram indexes, Project first.
+ * the reader's own Projects': a substring match filters rows under row security and no index serves
+ * it (DECISIONS.md, Case search).
  * Everything is read under the caller's row security, so a row they cannot read never matches,
  * counts, or ranks.
  */

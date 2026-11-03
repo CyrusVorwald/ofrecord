@@ -135,10 +135,6 @@ export const caseRequirements = pgTable(
       c.check("no_one_able", sql`(${t.noOneAbleSince} is null) = (${t.noOneAbleCause} is null)`),
       c.index(t.createdByHistoryId),
       c.index(t.closedByHistoryId),
-      // The case search's open requirement names (wave 7), project_id in the index as in the title's.
-      index("case_requirements_open_name_trgm_idx")
-        .using("gin", t.projectId, t.name.op("gin_trgm_ops"))
-        .where(sql`${t.status} = 'open'`),
     ];
   },
 );
@@ -201,10 +197,6 @@ export const assignments = pgTable(
       c.index(t.assigneeActorId, t.status),
       c.index(t.caseRequirementId),
       c.index(t.caseId),
-      // The case search's Roles an open pool waits on (wave 7).
-      index("assignments_open_role_trgm_idx")
-        .using("gin", t.projectId, t.assigneeRole.op("gin_trgm_ops"))
-        .where(sql`${t.status} = 'open'`),
       c.index(t.completedByHistoryId),
       // My work and its count page the open few among mostly closed rows.
       index("assignments_open_idx").on(t.id).where(sql`${t.status} = 'open'`),

@@ -123,10 +123,6 @@ export const cases = pgTable(
       index("cases_project_search_idx")
         .using("gin", t.projectId, t.searchVector)
         .where(sql`${t.finalState} is not null`),
-      // Search across a reader's Projects by title, open and ended cases alike (search-cases,
-      // wave 7): trigrams answer a substring match, with project_id in the index as above (pg_trgm,
-      // btree_gin).
-      index("cases_project_title_trgm_idx").using("gin", t.projectId, t.title.op("gin_trgm_ops")),
       c.index(t.processId),
       c.index(t.recordId),
       c.index(t.intakeFormResponseId),
