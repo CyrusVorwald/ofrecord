@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rows } from "../session/index.ts";
 import { asOwner, atOnce, createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
@@ -344,6 +344,46 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
       expect(await h.service.oauth.resolve(next.tokens.access_token)).toBeNull();
       // The connection ended keeps no sealed token.
       expect((await graceOf(next.tokens.access_token))?.grace_answer).toBeNull();
+    });
+
+    it("gives no third pair: a token two rotations back, within 30 seconds, ends the connection unopened (review S3)", async () => {
+      const first = await exchange(await code());
+      if (!first.ok) throw new Error(first.description);
+      const second = await refresh(first.tokens.refresh_token);
+      if (!second.ok) throw new Error(second.description);
+      const third = await refresh(second.tokens.refresh_token);
+      if (!third.ok) throw new Error(third.description);
+      h.clock.advance(5_000);
+      // The grace holds the second token's hash, so the first is refused before anything is unsealed.
+      const decrypt = vi.spyOn(h.deps.ports.kms, "decrypt");
+      try {
+        expect(await refresh(first.tokens.refresh_token)).toMatchObject({
+          ok: false,
+          error: "invalid_grant",
+        });
+        expect(decrypt).not.toHaveBeenCalled();
+      } finally {
+        decrypt.mockRestore();
+      }
+      expect(await h.service.oauth.resolve(third.tokens.access_token)).toBeNull();
+    });
+
+    it("gives no pair within 30 seconds once the Member is removed, the grace still held (review S3)", async () => {
+      const first = await exchange(await code());
+      if (!first.ok) throw new Error(first.description);
+      const second = await refresh(first.tokens.refresh_token);
+      if (!second.ok) throw new Error(second.description);
+      const restore = await h.removeMember("approver");
+      try {
+        expect((await graceOf(second.tokens.access_token))?.grace_answer).not.toBeNull();
+        h.clock.advance(5_000);
+        expect(await refresh(first.tokens.refresh_token)).toMatchObject({
+          ok: false,
+          error: "invalid_grant",
+        });
+      } finally {
+        await restore();
+      }
     });
 
     it("keeps no sealed answer once its 30 seconds pass and the purge runs", async () => {
