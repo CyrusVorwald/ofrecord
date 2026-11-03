@@ -144,11 +144,11 @@ export async function retitleCases(
 
 /**
  * `case.updated` for each case whose stored row changed outside a command (ADR 0011): its title,
- * or a repair of its requirements or its end, as `changed` names them.
+ * or a repair of its requirements, its end, or its active Stages, as `changed` names them.
  */
 export const caseUpdated = (
   cases: readonly { id: string; project_id: string }[],
-  changed: readonly ("title" | "requirements" | "final_state")[],
+  changed: readonly ("title" | "requirements" | "final_state" | "stages")[],
   options: { system?: true } = {},
 ): OutboundEvent[] =>
   cases.map((c) => ({
