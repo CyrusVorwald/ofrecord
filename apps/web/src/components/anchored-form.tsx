@@ -128,7 +128,7 @@ export function AnchoredForm({
           <CommandButton
             type="submit"
             touch
-            pending={pending}
+            write={{ isPending: pending }}
             checking={checking}
             variant={variant}
             aria-keyshortcuts={SEND_KEY.aria}

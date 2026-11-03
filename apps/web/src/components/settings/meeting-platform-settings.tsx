@@ -153,7 +153,7 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
             type="submit"
             touch
             className="self-start"
-            pending={submitting}
+            write={{ isPending: submitting }}
             aria-describedby={offline || undefined}
             aria-label="Save meeting settings"
           >
@@ -195,7 +195,7 @@ function TenantControl({ settings }: { settings: Settings }) {
         touch
         variant="outline"
         className="self-start"
-        pending={claimed ? disconnect.isPending : starting}
+        write={{ isPending: claimed ? disconnect.isPending : starting }}
         aria-describedby={offline || undefined}
         onClick={() => (claimed ? disconnect.mutate({}) : void connect())}
       >

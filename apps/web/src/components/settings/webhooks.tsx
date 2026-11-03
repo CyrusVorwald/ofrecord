@@ -442,7 +442,8 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
           variant="ghost"
           size="sm"
           touch
-          pending={update.isPending}
+          write={update}
+          showError={false}
           aria-describedby={offline}
           onClick={() => update.mutate({ webhook_id: hook.id, active: !on })}
         >
@@ -452,7 +453,8 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
           variant="ghost"
           size="sm"
           touch
-          pending={ping.isPending}
+          write={ping}
+          showError={false}
           aria-describedby={offline}
           onClick={() => ping.mutate({ webhook_id: hook.id })}
         >
@@ -462,7 +464,8 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
           variant="ghost"
           size="sm"
           touch
-          pending={rotate.isPending}
+          write={rotate}
+          showError={false}
           aria-describedby={offline}
           onClick={() =>
             rotate.mutate({ webhook_id: hook.id }, { onSuccess: (r) => setRotated(r.secret) })
@@ -644,7 +647,8 @@ function DeliveryDetail({ webhookId, delivery }: { webhookId: string; delivery: 
           variant="outline"
           size="sm"
           touch
-          pending={again.isPending}
+          write={again}
+          showError={false}
           aria-describedby={offline}
           onClick={() => again.mutate({ webhook_id: webhookId, delivery_id: delivery.id })}
         >

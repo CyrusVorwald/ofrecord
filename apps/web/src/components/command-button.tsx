@@ -1,7 +1,8 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type ComponentProps, useRef, useSyncExternalStore } from "react";
+import { type ComponentProps, type ReactNode, useId, useRef, useSyncExternalStore } from "react";
+import { ErrorMessage } from "@/components/error-message";
 import { useOnline } from "@/lib/online";
 import { usePendingIndicator } from "@/lib/pending";
 
@@ -46,6 +47,15 @@ export function OfflineNote({ id, children = OFFLINE_REASON }: { id: string; chi
 const cell = "col-start-1 row-start-1 flex items-center justify-center gap-1.5";
 const reserve = "invisible col-start-1 row-start-1 h-0 overflow-hidden";
 
+/** The write a button sends, as `useWrite`, `useCommand` and `useMutation` return it. */
+export interface SentWrite {
+  isPending: boolean;
+  /** Why it was refused, or null while nothing has been. */
+  error?: unknown;
+  /** Clears the refusal, as the next press does. */
+  reset?: (() => void) | undefined;
+}
+
 /**
  * A button that sends a command: "Sending", busy, and disabled at once, a spinner after 300 ms,
  * and disabled offline. It stays focusable while disabled, so focus is not lost when pressed, and
@@ -54,59 +64,109 @@ const reserve = "invisible col-start-1 row-start-1 h-0 overflow-hidden";
  * architecture.md, The Case page). It keeps the width of its widest label, so a change of label
  * moves nothing beside it (interaction standard ST-1, review S7): "Sending" at once, the spinner in
  * its place past 300 ms; "Checking…" takes room on a button that can check, from the first time it
- * is told.
+ * is told. A refusal of its `write` shows under it, which it names in `aria-describedby`, and the
+ * next press clears it (Write paths); `showError={false}` where the screen says it elsewhere, which
+ * then renders `write.error` there.
  */
 export function CommandButton({
-  pending,
+  write,
+  showError = true,
   checking,
   disabled,
   children,
+  onClick,
   ...props
-}: ComponentProps<typeof Button> & { pending: boolean; checking?: boolean | undefined }) {
+}: ComponentProps<typeof Button> & {
+  write: SentWrite;
+  showError?: boolean;
+  checking?: boolean | undefined;
+}) {
+  const pending = write.isPending;
   const online = useOnline();
   const spinner = usePendingIndicator(pending);
+  const errorId = useId();
+  const refused = showError && write.error ? write.error : null;
   const shown = pending ? "sending" : checking ? "checking" : "label";
   // A button that can check reserves "Checking…" from its first render that says so, and keeps
   // it, so a caller that passes `checking` only some of the time never moves the row.
   const checks = useRef(false);
   if (checking !== undefined) checks.current = true;
-  return (
+  const describedBy =
+    [props["aria-describedby"], refused ? errorId : undefined].filter(Boolean).join(" ") ||
+    undefined;
+  const button = (
     <Button
       data-variant={props.variant ?? "default"}
       {...props}
+      aria-describedby={describedBy}
+      onClick={(event) => {
+        if (write.error) write.reset?.();
+        onClick?.(event);
+      }}
       disabled={disabled || pending || checking || !online}
       focusableWhenDisabled
       aria-busy={pending || checking || undefined}
     >
-      <span className="grid">
-        <span
-          aria-hidden={shown !== "label" || undefined}
-          className={cn(cell, shown !== "label" && "invisible")}
-        >
-          {children}
-        </span>
-        {shown !== "label" && (
-          <span className={cell}>
-            {pending ? (
-              // "Sending" at once; past 300 ms the spinner takes its place in the same box, the
-              // word kept for assistive technology, so nothing reaches past the button's edge.
-              spinner ? (
-                <>
-                  <Spinner aria-hidden />
-                  <span className="sr-only">Sending</span>
-                </>
-              ) : (
-                "Sending"
-              )
-            ) : (
-              "Checking…"
-            )}
-          </span>
-        )}
-        {/* The other labels' widths, held by text no reader and no textContent sees. */}
-        <span aria-hidden data-reserve="Sending" className={reserve} />
-        {checks.current && <span aria-hidden data-reserve="Checking…" className={reserve} />}
-      </span>
+      <Labels shown={shown} spinner={spinner} checks={checks.current}>
+        {children}
+      </Labels>
     </Button>
+  );
+  // The button keeps its place among its siblings, so a refusal appearing never remounts it and
+  // focus stays where the reader pressed.
+  return (
+    <>
+      {button}
+      {refused !== null && (
+        <div id={errorId}>
+          <ErrorMessage error={refused} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The button's labels in one cell: its own, "Sending" or the spinner, or "Checking…". */
+function Labels({
+  shown,
+  spinner,
+  checks,
+  children,
+}: {
+  shown: "sending" | "checking" | "label";
+  spinner: boolean;
+  checks: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span className="grid">
+      <span
+        aria-hidden={shown !== "label" || undefined}
+        className={cn(cell, shown !== "label" && "invisible")}
+      >
+        {children}
+      </span>
+      {shown !== "label" && (
+        <span className={cell}>
+          {shown === "sending" ? (
+            // "Sending" at once; past 300 ms the spinner takes its place in the same box, the
+            // word kept for assistive technology, so nothing reaches past the button's edge.
+            spinner ? (
+              <>
+                <Spinner aria-hidden />
+                <span className="sr-only">Sending</span>
+              </>
+            ) : (
+              "Sending"
+            )
+          ) : (
+            "Checking…"
+          )}
+        </span>
+      )}
+      {/* The other labels' widths, held by text no reader and no textContent sees. */}
+      <span aria-hidden data-reserve="Sending" className={reserve} />
+      {checks && <span aria-hidden data-reserve="Checking…" className={reserve} />}
+    </span>
   );
 }

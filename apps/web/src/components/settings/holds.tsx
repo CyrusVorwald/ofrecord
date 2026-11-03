@@ -227,7 +227,8 @@ function InForceActions({
         id={`${rowId(hold.id)}-export`}
         aria-label={`Export what ${hold.name} covers`}
         aria-describedby={offline}
-        pending={exporting.isPending}
+        write={exporting}
+        showError={false}
         onClick={() =>
           exporting
             .mutateAsync({ legal_hold_id: hold.id })
@@ -278,7 +279,8 @@ function ReleasedActions({
         id={`${rowId(hold.id)}-reactivate`}
         aria-label={`Reactivate ${hold.name}`}
         aria-describedby={offline}
-        pending={reactivate.isPending}
+        write={reactivate}
+        showError={false}
         onClick={() =>
           reactivate
             .mutateAsync({ legal_hold_id: hold.id })

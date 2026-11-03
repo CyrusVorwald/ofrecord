@@ -1,13 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
+import { ApiError } from "@/lib/api";
 import { offline } from "@/testing/stories";
 import { CommandButton } from "./command-button";
 
 const meta = {
   title: "Command button",
   component: CommandButton,
-  args: { pending: false, children: "Approve" },
+  args: { write: { isPending: false }, children: "Approve" },
 } satisfies Meta<typeof CommandButton>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -20,7 +21,7 @@ export const Ready: Story = {
 
 /** At once: the label says so, and it cannot be pressed again; after 300 ms, a spinner. */
 export const Sending: Story = {
-  args: { pending: true },
+  args: { write: { isPending: true } },
   play: async ({ canvas, canvasElement }) => {
     const button = canvas.getByRole("button", { name: "Sending" });
     await expect(button).toHaveAttribute("aria-busy", "true");
@@ -28,6 +29,38 @@ export const Sending: Story = {
     await waitFor(() =>
       expect(canvasElement.querySelector('[data-slot="spinner"]')).not.toBeNull(),
     );
+  },
+};
+
+const refusal = new ApiError(409, {
+  error: {
+    code: "refused",
+    message: "Sentinel this step was decided by someone else.",
+    request_id: "0190a8f2-5c1e-7a3b-9d4e-2f6a8b0c1d3f",
+  },
+});
+
+/**
+ * Refused: the server's sentence shows under the button, which it describes, so the reader hears
+ * why where they pressed; pressing again clears it (quality sweep R2-1).
+ */
+export const Refused: Story = {
+  name: "Refused: a refused write shows its sentence under the button, described by it",
+  render: function Refused(args) {
+    const [error, setError] = useState<unknown>(refusal);
+    return (
+      <CommandButton {...args} write={{ isPending: false, error, reset: () => setError(null) }}>
+        Approve
+      </CommandButton>
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const button = canvas.getByRole("button", { name: "Approve" });
+    const alert = canvas.getByRole("alert");
+    await expect(alert).toHaveTextContent("Sentinel this step was decided by someone else.");
+    await expect(button).toHaveAccessibleDescription(/decided by someone else/);
+    await userEvent.click(button);
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };
 
@@ -50,7 +83,7 @@ export const KeepsItsWidth: Story = {
     const [pending, setPending] = useState(false);
     return (
       <div style={{ display: "flex", gap: 8 }}>
-        <CommandButton {...args} pending={pending}>
+        <CommandButton {...args} write={{ isPending: pending }}>
           Save
         </CommandButton>
         <button type="button" onClick={() => setPending((was) => !was)}>

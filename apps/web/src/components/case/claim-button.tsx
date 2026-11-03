@@ -203,7 +203,7 @@ export function OwnershipLine({
               variant="ghost"
               size="xs"
               touch
-              pending={claim.pending}
+              write={{ isPending: claim.pending }}
               aria-keyshortcuts={claimKeys[action].aria}
               aria-describedby={online ? undefined : offline}
               onClick={claim[action]}

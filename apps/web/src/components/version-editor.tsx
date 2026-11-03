@@ -522,7 +522,7 @@ const SaveButton = ({
   <CommandButton
     {...button}
     disabled={why !== null || disabled}
-    aria-label={button.pending ? undefined : `Publish version ${next}`}
+    aria-label={button.write.isPending ? undefined : `Publish version ${next}`}
     {...(why ? { "aria-describedby": "save-reason" } : {})}
     touch
   >
@@ -756,7 +756,8 @@ function Editor<K extends Kind>({
             <SaveButton
               next={next}
               why={why}
-              pending={save.isPending}
+              write={save}
+              showError={false}
               disabled={disabled}
               onClick={onSave}
             />

@@ -478,7 +478,13 @@ function Consent({
       </fieldset>
       {install.error && !projectsProblem && <ErrorMessage error={install.error} />}
       <div className="flex gap-2">
-        <CommandButton type="submit" touch pending={install.isPending} aria-describedby={offline}>
+        <CommandButton
+          type="submit"
+          touch
+          write={install}
+          showError={false}
+          aria-describedby={offline}
+        >
           Install
         </CommandButton>
         <Button variant="ghost" touch onClick={onBack}>
@@ -604,7 +610,8 @@ function AppSettings({ app }: { app: Installation }) {
           <div className="flex flex-col items-start gap-2">
             <CommandButton
               touch
-              pending={approve.isPending}
+              write={approve}
+              showError={false}
               aria-describedby={offline}
               onClick={() =>
                 approve.mutate({
@@ -730,7 +737,7 @@ function Credentials({ app }: { app: Installation }) {
           variant="ghost"
           size="sm"
           touch
-          pending={rotate.isPending && !confirming}
+          write={{ isPending: rotate.isPending && !confirming }}
           aria-describedby={offline}
           onClick={() => run({ rotate_signing_secret: true })}
         >

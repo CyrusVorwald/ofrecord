@@ -165,7 +165,7 @@ export function ConfirmDialog({
               type="submit"
               touch
               variant={destructive ? "destructive" : "default"}
-              pending={pending}
+              write={{ isPending: pending }}
               disabled={disabled}
               aria-describedby={describedBy}
             >

@@ -201,7 +201,8 @@ export function useDefinitionLifecycle({
                 variant="outline"
                 size="sm"
                 touch
-                pending={restore.isPending}
+                write={restore}
+                showError={false}
                 onClick={() => restore.mutate(input as never)}
               >
                 Restore

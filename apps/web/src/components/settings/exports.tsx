@@ -128,7 +128,8 @@ function ExportItem({
               touch
               // Within the title's 16 px line, so Download makes no row taller (VS-1).
               className="md:-my-1"
-              pending={download.isPending}
+              write={download}
+              showError={false}
               aria-describedby={offline}
               onClick={() =>
                 download

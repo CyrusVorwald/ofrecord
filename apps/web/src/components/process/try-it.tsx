@@ -138,7 +138,8 @@ function TrySection({
         <CommandButton
           variant="outline"
           touch
-          pending={replayed.isPending}
+          write={replayed}
+          showError={false}
           className="self-start"
           onClick={() => {
             triedOn.current = definition;
@@ -282,7 +283,13 @@ function SampleFacts({
           {later.map(control)}
         </fieldset>
       )}
-      <CommandButton type="submit" variant="outline" touch pending={pending} className="self-start">
+      <CommandButton
+        type="submit"
+        variant="outline"
+        touch
+        write={{ isPending: pending }}
+        className="self-start"
+      >
         Try
       </CommandButton>
     </form>
@@ -336,7 +343,7 @@ function CaseChoice({
       <CommandButton
         variant="outline"
         touch
-        pending={pending}
+        write={{ isPending: pending }}
         disabled={!caseId}
         className="self-start"
         onClick={() => caseId && onTry(caseId)}

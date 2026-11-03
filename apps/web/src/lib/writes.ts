@@ -274,7 +274,7 @@ export function useShown() {
 }
 
 /** What a refused write says once its control has gone: the server's sentence, else a plain one. */
-const refusedSentence = (error: unknown): string =>
+export const refusedSentence = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : "A change could not be saved.";
 
 const invalidate = (queryClient: QueryClient, keys: QueryKey[]) =>

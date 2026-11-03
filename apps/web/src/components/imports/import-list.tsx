@@ -122,7 +122,7 @@ export function UndoImport({
       size="sm"
       variant="outline"
       touch
-      pending={undo.isPending && !asking}
+      write={{ isPending: undo.isPending && !asking }}
       onClick={() => (undoAsks(counts) ? setAsking(true) : send(false))}
     >
       Undo import

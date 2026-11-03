@@ -343,7 +343,8 @@ function RestoreAttribute({ attribute }: { attribute: Attribute }) {
         variant="outline"
         size="sm"
         touch
-        pending={restore.isPending}
+        write={restore}
+        showError={false}
         aria-label={`Restore ${attribute.name}`}
         onClick={() => restore.mutate({ attribute_id: attribute.id })}
       >

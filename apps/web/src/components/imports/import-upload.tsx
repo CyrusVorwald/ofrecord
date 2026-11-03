@@ -89,7 +89,8 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
         size="sm"
         variant="outline"
         touch
-        pending={create.isPending}
+        write={create}
+        showError={false}
         aria-describedby={`${id}-limits`}
         onClick={() => input.current?.click()}
       >

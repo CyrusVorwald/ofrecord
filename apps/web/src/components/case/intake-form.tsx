@@ -645,7 +645,7 @@ function IntakeFooter({
         <CommandButton
           id={`${id}-send`}
           type="submit"
-          pending={pending}
+          write={{ isPending: pending }}
           disabled={waiting !== null}
           aria-describedby={
             [online ? `${id}-confirm` : `${id}-offline`, waiting && `${id}-waiting`]

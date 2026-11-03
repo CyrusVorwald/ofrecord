@@ -181,7 +181,8 @@ function RestoreDiscarded({ draft }: { draft: DraftDetail }) {
           size="sm"
           variant="outline"
           touch
-          pending={restore.isPending}
+          write={restore}
+          showError={false}
           onClick={() =>
             restore.mutate(
               { draft_id: draft.id },
@@ -548,7 +549,7 @@ function Actions({
         {sends && (
           <CommandButton
             id={sendId}
-            pending={pending}
+            write={{ isPending: pending }}
             disabled={stale}
             aria-describedby={stale ? `${id}-stale` : undefined}
             aria-keyshortcuts={SEND_KEY.aria}
