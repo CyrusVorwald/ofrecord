@@ -171,7 +171,7 @@ const pageText = (content: SQL) =>
 
 /**
  * OfRecord's own content, as the caller reads it (the row policies decide), each kind matched on its
- * generated `search_vector` through its GIN index (packages/db; filtered after row security unless the match is marked leakproof) and ordered
+ * generated `search_vector` through its one GIN index of Project and words (packages/db; filtered after row security unless the match is marked leakproof) and ordered
  * by rank (wave 6 fix phase, P5): the current text of policies, Decisions with their Requirement,
  * Outcome, and reason, the text of Evidence, closed cases as precedent, the lines of the transcripts
  * the caller attended, the context items pulled in from other apps (one shown by its title alone to

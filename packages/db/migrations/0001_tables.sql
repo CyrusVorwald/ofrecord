@@ -3055,7 +3055,7 @@ CREATE INDEX "view_tabs_project_id_idx" ON "view_tabs" USING btree ("project_id"
 CREATE INDEX "views_project_id_idx" ON "views" USING btree ("project_id");--> statement-breakpoint
 CREATE INDEX "views_owner_actor_id_idx" ON "views" USING btree ("owner_actor_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "account_connections_live_unique" ON "account_connections" USING btree ("organization_id","actor_id","provider","purpose") WHERE "account_connections"."revoked_at" is null;--> statement-breakpoint
-CREATE INDEX "context_items_search_vector_idx" ON "context_items" USING gin ("search_vector");--> statement-breakpoint
+CREATE INDEX "context_items_project_search_idx" ON "context_items" USING gin ("project_id","search_vector");--> statement-breakpoint
 CREATE INDEX "context_links_case_id_idx" ON "context_links" USING btree ("case_id");--> statement-breakpoint
 CREATE INDEX "document_versions_file_id_idx" ON "document_versions" USING btree ("file_id");--> statement-breakpoint
 CREATE INDEX "document_versions_watched_idx" ON "document_versions" USING btree ("id") WHERE "document_versions"."source" <> 'upload' and "document_versions"."source_changed_at" is null;--> statement-breakpoint
@@ -3079,7 +3079,7 @@ CREATE INDEX "meeting_cases_case_id_idx" ON "meeting_cases" USING btree ("case_i
 CREATE INDEX "meeting_consent_events_meeting_id_occurred_at_idx" ON "meeting_consent_events" USING btree ("meeting_id","occurred_at");--> statement-breakpoint
 CREATE INDEX "meetings_project_id_starts_at_idx" ON "meetings" USING btree ("project_id","starts_at");--> statement-breakpoint
 CREATE INDEX "platform_subscriptions_meeting_id_idx" ON "platform_subscriptions" USING btree ("meeting_id");--> statement-breakpoint
-CREATE INDEX "transcript_segments_search_vector_idx" ON "transcript_segments" USING gin ("search_vector");--> statement-breakpoint
+CREATE INDEX "transcript_segments_project_search_idx" ON "transcript_segments" USING gin ("project_id","search_vector");--> statement-breakpoint
 CREATE UNIQUE INDEX "oauth_clients_live_slug_unique" ON "oauth_clients" USING btree ("organization_id","slug") WHERE "oauth_clients"."revoked_at" is null;--> statement-breakpoint
 CREATE UNIQUE INDEX "oauth_clients_live_unique" ON "oauth_clients" USING btree ("organization_id","client_id") WHERE "oauth_clients"."revoked_at" is null;--> statement-breakpoint
 CREATE INDEX "oauth_grants_oauth_client_id_idx" ON "oauth_grants" USING btree ("oauth_client_id");--> statement-breakpoint
@@ -3090,7 +3090,7 @@ CREATE INDEX "external_participants_party_record_id_idx" ON "external_participan
 CREATE INDEX "records_object_id_id_idx" ON "records" USING btree ("object_id","id");--> statement-breakpoint
 CREATE INDEX "records_object_id_updated_at_id_idx" ON "records" USING btree ("object_id","updated_at","id");--> statement-breakpoint
 CREATE INDEX "records_import_id_idx" ON "records" USING btree ("import_id") WHERE "records"."import_id" is not null;--> statement-breakpoint
-CREATE INDEX "page_revisions_search_vector_idx" ON "page_revisions" USING gin ("search_vector");--> statement-breakpoint
+CREATE INDEX "page_revisions_project_search_idx" ON "page_revisions" USING gin ("project_id","search_vector");--> statement-breakpoint
 CREATE INDEX "pages_case_id_idx" ON "pages" USING btree ("case_id");--> statement-breakpoint
 CREATE INDEX "text_references_target_kind_target_id_idx" ON "text_references" USING btree ("target_kind","target_id");--> statement-breakpoint
 CREATE INDEX "text_references_source_kind_source_id_idx" ON "text_references" USING btree ("source_kind","source_id");--> statement-breakpoint

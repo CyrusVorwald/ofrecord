@@ -126,7 +126,7 @@ export const pageRevisions = pgTable(
       c.check("hash", sha(t.hash)),
       c.check("previous_hash", sql`${t.previousHash} = '' or ${sha(t.previousHash)}`),
       c.check("first", sql`(${t.number} = 1) = (${t.previousHash} = '')`),
-      index("page_revisions_search_vector_idx").using("gin", t.searchVector),
+      index("page_revisions_project_search_idx").using("gin", t.projectId, t.searchVector),
     ];
   },
 );
