@@ -26,7 +26,7 @@ const UNDO_KEY = bind("z", { mod: true });
  * is in them, so each one's words and Undo can be read. F6 reaches it from the keyboard, and Ctrl
  * or Cmd with Z presses the newest Undo.
  */
-export function Toaster() {
+export function AppToaster() {
   const mayUndo = useMayUndo();
   // Registered only while a toast offers Undo, so the shortcut help never lists an Undo that does
   // nothing there (AUT-X1).

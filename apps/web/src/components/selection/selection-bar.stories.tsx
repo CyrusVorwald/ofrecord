@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { AssignmentList } from "@/components/assignment-list";
 import { PALETTE_KEY } from "@/components/shell/command-palette";
-import { Toaster } from "@/components/toaster";
+import { AppToaster } from "@/components/toaster";
 import { commandResult, json } from "@/testing/fixtures";
 import {
   assignmentRow,
@@ -34,7 +34,7 @@ const meta = {
     (Story) => (
       <main className="flex min-h-svh flex-col">
         <Story />
-        <Toaster />
+        <AppToaster />
       </main>
     ),
   ],

@@ -40,7 +40,7 @@ export function SelectionBar({
   onClear: () => void;
 }) {
   const id = useId();
-  // While the bar is held, the toasts sit above it, so neither covers the other (`Toaster`).
+  // While the bar is held, the toasts sit above it, so neither covers the other (`AppToaster`).
   const shown = count > 0;
   useEffect(() => {
     if (!shown) return;

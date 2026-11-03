@@ -59,7 +59,7 @@ import { SignInAgain } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
 import { KeyTip } from "@/components/key-tip";
 import { SettingsNav } from "@/components/shell/settings-nav";
-import { Toaster } from "@/components/toaster";
+import { AppToaster } from "@/components/toaster";
 import { useTabBar } from "@/hooks/use-tab-bar";
 import { GO_KEYS, NEW_CASE_KEY } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
@@ -108,7 +108,7 @@ export type Connection = "live" | "reconnecting" | "offline" | "unreachable" | "
 /**
  * The signed-in frame: the Organization, the Project and its screens, who is signed in, and
  * whether what is shown is live, with the command palette over it and the toasts at its corner
- * (`Toaster`). On a phone the sidebar is a sheet the page header opens. From 768 px the frame is
+ * (`AppToaster`). On a phone the sidebar is a sheet the page header opens. From 768 px the frame is
  * the screen's height and each page scrolls within it; the sidebar folds only when the reader folds
  * it, a document open or not.
  */
@@ -229,7 +229,7 @@ export function AppShell({
             />
           </Suspense>
         )}
-        <Toaster />
+        <AppToaster />
       </CommandPalette>
     </SidebarProvider>
   );
