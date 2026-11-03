@@ -486,7 +486,6 @@ The class decides the feedback. The repo's lint already requires every write to 
 **CP-3. A suggestion is never shown as the setting.**
 - A value that is in force is shown as set.
 - A value the system or the assistant proposes is labelled as a suggestion, such as "Suggested: Eastern time", with Use. It changes nothing until Use is pressed.
-- The calendar page fails this rule: it shows the browser's zone in the setting's sentence while UTC is in force (client-architecture.md at 2c38c575, line 227).
 - Apply the creator's zone when the organization is made, and show it as set with Change (EF-6).
 - *Evidence:* Linear's AI-suggested view name is offered in the form, not applied. An Agent's proposal sits below the evidence (`PP` 12).
 - *Check:* review. *Enforced by:* review.
