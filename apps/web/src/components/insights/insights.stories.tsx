@@ -426,13 +426,35 @@ export const Pane: Story = {
   play: async ({ canvas, args, userEvent }) => {
     await expect(canvas.getByLabelText("Measure")).toHaveValue("time_to_decide");
     await expect(canvas.getByText("Counted over 39 decisions you can read now.")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Table" }));
+    await userEvent.click(canvas.getByRole("radio", { name: "Table" }));
     await expect(args.onReading).toHaveBeenCalledWith({
       measure: "time_to_decide",
       display: "table",
     });
     await userEvent.click(canvas.getByRole("button", { name: "Close insights" }));
     await expect(args.onClose).toHaveBeenCalled();
+  },
+};
+
+/**
+ * Graph, Table and Number are one choice, "Show as": radios under its legend, so a screen reader
+ * says which is chosen and of how many, and the arrow keys move it (quality sweep f-21).
+ */
+export const ShowAsIsOneChoice: Story = {
+  name: "Show as is one choice",
+  parameters: { queries: [[keys.insight("p", input), durations]] },
+  render: (args) => paneOn({ measure: "time_to_decide" }, input, args),
+  play: async ({ canvas, args, userEvent }) => {
+    const showAs = within(canvas.getByRole("group", { name: "Show as" }));
+    const graph = showAs.getByRole("radio", { name: "Graph" });
+    await expect(graph).toBeChecked();
+    await expect(showAs.getAllByRole("radio")).toHaveLength(3);
+    graph.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(args.onReading).toHaveBeenCalledWith({
+      measure: "time_to_decide",
+      display: "table",
+    });
   },
 };
 
