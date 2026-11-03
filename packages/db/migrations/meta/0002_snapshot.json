@@ -1749,12 +1749,6 @@
           "notNull": true,
           "default": false
         },
-        "context_mode": {
-          "name": "context_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "adapter": {
           "name": "adapter",
           "type": "text",
@@ -1858,10 +1852,6 @@
         "conversation_turns_role_check": {
           "name": "conversation_turns_role_check",
           "value": "\"conversation_turns\".\"role\" in ('person', 'assistant')"
-        },
-        "conversation_turns_context_mode_check": {
-          "name": "conversation_turns_context_mode_check",
-          "value": "\"conversation_turns\".\"context_mode\" is null or \"conversation_turns\".\"context_mode\" in ('full', 'searched')"
         },
         "conversation_turns_text_check": {
           "name": "conversation_turns_text_check",

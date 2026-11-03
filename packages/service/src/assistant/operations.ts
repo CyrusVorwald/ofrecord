@@ -325,12 +325,11 @@ async function insertTurn(
   const row = await one<TurnRow>(
     ctx.tx,
     sql`INSERT INTO conversation_turns (id, organization_id, conversation_id, role, text, citations,
-          coverage, work_log, drafts, read_outside_text, context_mode, adapter, model_name,
+          coverage, work_log, drafts, read_outside_text, adapter, model_name,
           model_version, usage, started_at, created_by_actor_id)
         VALUES (${uuidv7()}, ${o}, ${conversationId}, ${turn.role}, ${turn.text},
           ${jsonb(turn.citations ?? [])}, ${jsonb(turn.coverage ?? {})}, ${jsonb(turn.work_log ?? [])},
-          ${jsonb(turn.drafts ?? [])}, ${turn.read_outside_text ?? false},
-          ${turn.role === "assistant" ? "full" : null}, ${turn.adapter ?? null},
+          ${jsonb(turn.drafts ?? [])}, ${turn.read_outside_text ?? false}, ${turn.adapter ?? null},
           ${turn.model_name ?? null}, ${turn.model_version ?? null},
           ${turn.usage ? jsonb(turn.usage) : null}, ${turn.started_at}, ${ctx.actor.id})
         RETURNING id, role, text, citations, coverage, work_log, drafts, read_outside_text, adapter,
