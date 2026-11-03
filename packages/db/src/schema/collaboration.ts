@@ -183,7 +183,12 @@ export const inboxStates = pgTable(
       c.actor(t.actorId),
       c.unique(t.organizationId, t.actorId, t.groupKey),
       c.check("group_key", sql`${t.groupKey} ~ '^(case|notice|reminders):[0-9a-f-]{36}$'`),
-      c.check("case", sql`(${t.groupKey} like 'case:%') = (${t.caseId} is not null)`),
+      // A case's group names that case; any other names none (db D-12). The comparison is
+      // null-safe, so a case group with no case is refused, not passed as unknown.
+      c.check(
+        "case",
+        sql`(${t.caseId} is null and ${t.groupKey} not like 'case:%') or ${t.groupKey} is not distinct from 'case:' || ${t.caseId}::text`,
+      ),
       c.check("snooze", sql`(${t.snoozedUntil} is null) = (${t.snoozedAt} is null)`),
     ];
   },

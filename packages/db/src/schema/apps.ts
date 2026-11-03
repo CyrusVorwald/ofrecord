@@ -10,13 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
-import {
-  createdAt,
-  emptyTextArray,
-  id,
-  timestamptz,
-  updatedAt,
-} from "./columns.ts";
+import { createdAt, emptyTextArray, id, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 /** The lists equal `@ofrecord/schemas`' (contracts/webhooks.ts). */
