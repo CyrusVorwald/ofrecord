@@ -2,6 +2,7 @@ import type { QueryCondition, QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
@@ -9,7 +10,7 @@ import { rowLink } from "@/components/list-rows";
 import { ListLoading, PageLoading } from "@/components/page-loading";
 import { ConditionChips } from "@/components/query/condition-chips";
 import { fieldGroups, joined, QueryFilterMenu } from "@/components/query/query-filter-menu";
-import { copyLinkAction, RowMenu } from "@/components/row-menu";
+import { copyLinkAction, openLinkAction, RowMenu } from "@/components/row-menu";
 import { PageHeader } from "@/components/shell/page-header";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -85,6 +86,7 @@ export function SubjectListPage<I extends { id: string }>({
   onFilter: (filter: QueryFilter | undefined) => void;
   row: (item: I) => SubjectRow;
 }) {
+  const navigate = useNavigate();
   const first = query.data?.pages[0];
   const items = (query.data?.pages.flatMap((p: Page) => p.items as unknown[]) ?? []) as I[];
   const filtered = search.filter !== undefined;
@@ -155,7 +157,7 @@ export function SubjectListPage<I extends { id: string }>({
                   <RowMenu
                     key={item.id}
                     label={shown.label}
-                    actions={rowActions(shown.href)}
+                    actions={rowActions(shown.href, navigate)}
                     render={<li className="border-b" />}
                   >
                     {shown.link(itemProps(item.id))}
@@ -175,16 +177,10 @@ export function SubjectListPage<I extends { id: string }>({
 }
 
 /** A row's menu: open it, and copy its address. */
-const rowActions = (href: string): Action[] => [
-  {
-    id: "open",
-    label: "Open",
-    scope: "row",
-    kind: "navigate",
-    run: () => document.querySelector<HTMLElement>(`a[href="${href}"]`)?.click(),
-  },
-  copyLinkAction(href),
-];
+const rowActions = (
+  href: string,
+  navigate: (options: { href: string }) => Promise<unknown>,
+): Action[] => [openLinkAction(href, navigate), copyLinkAction(href)];
 
 /**
  * One row: what it is about first, then quieter, at its end, its case, "Case 12 Harbor Office

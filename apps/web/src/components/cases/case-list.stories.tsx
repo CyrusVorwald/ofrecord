@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useRouterState } from "@tanstack/react-router";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { listDefaults } from "@/lib/case-list";
@@ -594,6 +595,45 @@ export const SeveralValues: Story = {
     // Selecting a case in one group selects the case, counted once.
     await userEvent.click(within(legal).getByRole("checkbox", { name: "Select Case 14" }));
     await expect(canvas.getByText(/^1 selected/)).toBeVisible();
+  },
+};
+
+/** Where the story's router is: the address a row's Open went to. */
+function Address() {
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  return <output aria-label="Address">{path}</output>;
+}
+
+/**
+ * Open from a row's menu goes to that row's case through the router, from either of the groups a
+ * case shows in, not by clicking the first link on the page with its address (quality sweep K-15).
+ */
+export const OpenFromTheMenuWithACaseInTwoGroups: Story = {
+  name: "Open from the menu, with a case in two groups",
+  globals: wide,
+  args: { ...SeveralValues.args },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Address />
+      </>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const clicked = spyOn(HTMLAnchorElement.prototype, "click");
+    const review = canvas.getByRole("list", { name: "Sentinel review" });
+    const row = within(review).getByRole("link", { name: /Case 14/ });
+    row.focus();
+    await userEvent.keyboard("{ContextMenu}");
+    const menu = within(await screen.findByRole("menu"));
+    await userEvent.click(menu.getByRole("menuitem", { name: "Open" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("status", { name: "Address" })).toHaveTextContent(
+        `/projects/purchasing/cases/${caseRow(14).id}`,
+      ),
+    );
+    await expect(clicked).not.toHaveBeenCalled();
   },
 };
 
