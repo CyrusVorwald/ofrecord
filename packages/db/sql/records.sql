@@ -58,10 +58,12 @@ SET ROLE ofrecord_records;
 -- alone (covering matching words anywhere in the Organization), by the `case`, by one of its
 -- Meetings (`meeting`: it names the Meeting, or another Case linked to it, so it reaches that
 -- Meeting's material, as the hold check's facets give a Meeting every Case it is linked to;
--- owner, 2026-11-01), or by a `custodian`: a person who took part in the Case, whose material of
--- it the hold check would reach (an attendee, capturer, or creator of one of its Meetings, the
--- writer of notes on one, of unsent words about it, or of one of its pages' revisions, and the
--- author, adder, or linker of its context). Whether a hold's words match anything is not judged
+-- owner, 2026-11-01), by its `context` (it names another Case one of its context items is linked
+-- to, as the hold check's facets give an item every Case it is linked to; PR 2's diff review, M1),
+-- or by a `custodian`: a person who took part in the Case, whose material of it the hold check
+-- would reach (an attendee, capturer, or creator of one of its Meetings, the writer of notes on
+-- one, of unsent words about it, or of one of its pages' revisions, and the author, adder, or
+-- linker of its context, to this Case or any other). Whether a hold's words match anything is not judged
 -- here, since it changes with every edit (owner decision 3, 2026-10-31; review ruling 9).
 CREATE OR REPLACE FUNCTION public.case_retention(p_case_id uuid, p_as_of timestamp with time zone)
  RETURNS jsonb
@@ -73,6 +75,7 @@ DECLARE
   org uuid;
   met uuid[];
   met_cases uuid[];
+  ctx_cases uuid[];
   people uuid[];
   result jsonb;
 BEGIN
@@ -82,6 +85,9 @@ BEGIN
   met := ARRAY(SELECT mc.meeting_id FROM meeting_cases mc WHERE mc.case_id = p_case_id);
   -- Every Case its Meetings are linked to, this one included.
   met_cases := ARRAY(SELECT DISTINCT mc.case_id FROM meeting_cases mc WHERE mc.meeting_id = ANY(met));
+  -- Every Case its context items are linked to, this one included.
+  ctx_cases := ARRAY(SELECT DISTINCT cl2.case_id FROM context_links cl
+                       JOIN context_links cl2 ON cl2.context_item_id = cl.context_item_id WHERE cl.case_id = p_case_id);
   people := ARRAY(
     SELECT x FROM (
       SELECT a.actor_id AS x FROM meeting_attendees a WHERE a.meeting_id = ANY(met)
@@ -90,7 +96,8 @@ BEGIN
       UNION SELECT n.owner_actor_id FROM personal_notes n WHERE n.meeting_id = ANY(met)
       UNION SELECT u.actor_id FROM unsent_texts u WHERE u.case_id = p_case_id
       UNION SELECT r.created_by_actor_id FROM page_revisions r JOIN pages p ON p.id = r.page_id WHERE p.case_id = p_case_id
-      UNION SELECT cl.linked_by_actor_id FROM context_links cl WHERE cl.case_id = p_case_id
+      UNION SELECT cl2.linked_by_actor_id FROM context_links cl
+              JOIN context_links cl2 ON cl2.context_item_id = cl.context_item_id WHERE cl.case_id = p_case_id
       UNION SELECT ci.author_actor_id FROM context_items ci JOIN context_links cl ON cl.context_item_id = ci.id WHERE cl.case_id = p_case_id
       UNION SELECT ci.created_by_actor_id FROM context_items ci JOIN context_links cl ON cl.context_item_id = ci.id WHERE cl.case_id = p_case_id) q
     WHERE x IS NOT NULL);
@@ -105,12 +112,13 @@ BEGIN
                                WHEN hold_spans_organization(h) THEN 'words'
                                WHEN p_case_id = ANY(h.case_ids) THEN 'case'
                                WHEN h.meeting_ids && met OR h.case_ids && met_cases THEN 'meeting'
+                               WHEN h.case_ids && ctx_cases THEN 'context'
                                ELSE 'custodian' END)
              ORDER BY h.created_at, h.id)
         FROM legal_holds h
        WHERE h.organization_id = org AND h.created_at <= p_as_of
          AND (hold_spans_organization(h) OR p_case_id = ANY(h.case_ids) OR h.meeting_ids && met
-              OR h.case_ids && met_cases
+              OR h.case_ids && met_cases OR h.case_ids && ctx_cases
               OR h.custodian_actor_ids && people)), '[]'::jsonb),
     'disposals', COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
