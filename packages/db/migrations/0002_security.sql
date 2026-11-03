@@ -1366,6 +1366,25 @@ $function$;
 REVOKE ALL ON FUNCTION chat_account_members(text,text,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION chat_account_members(text,text,text) TO ofrecord_app;
 
+-- The Organizations holding an OAuth refresh grace past its 30 seconds (runtime R1-7, review N4):
+-- their ids alone, to the worker alone, which then clears each in that Organization's own session.
+-- The worker reads no grant itself.
+CREATE OR REPLACE FUNCTION public.oauth_grace_due()
+ RETURNS SETOF uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF NOT app_is_worker() THEN
+    RAISE EXCEPTION 'Only the worker asks which grants'' grace is over.' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY SELECT DISTINCT g.organization_id FROM oauth_grants g WHERE g.grace_until < now();
+END
+$function$;
+REVOKE ALL ON FUNCTION oauth_grace_due() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION oauth_grace_due() TO ofrecord_app;
+
 CREATE OR REPLACE FUNCTION public.chat_workspace_organization(p_platform text, p_tenant text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -2664,12 +2683,14 @@ CREATE TRIGGER oauth_clients_set_once BEFORE UPDATE ON "oauth_clients" FOR EACH 
 CREATE TRIGGER oauth_clients_set_updated_at BEFORE UPDATE ON "oauth_clients" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "oauth_grants" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "oauth_grants" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY "oauth_grants_select" ON "oauth_grants" FOR SELECT USING (organization_id = (SELECT session_organization_id()) OR ((SELECT app_actor_id()) IS NULL AND code_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')) OR ((SELECT app_actor_id()) IS NULL AND access_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')) OR ((SELECT app_actor_id()) IS NULL AND refresh_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')) OR ((SELECT app_is_worker()) AND grace_until < now()));--> statement-breakpoint
+CREATE POLICY "oauth_grants_select" ON "oauth_grants" FOR SELECT USING (organization_id = (SELECT session_organization_id()) OR ((SELECT app_actor_id()) IS NULL AND code_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')) OR ((SELECT app_actor_id()) IS NULL AND access_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')) OR ((SELECT app_actor_id()) IS NULL AND refresh_hash = NULLIF(current_setting('app.oauth_secret_hash', true), '')));--> statement-breakpoint
 CREATE POLICY "oauth_grants_insert" ON "oauth_grants" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
 CREATE POLICY "oauth_grants_update" ON "oauth_grants" FOR UPDATE USING (organization_id = (SELECT session_organization_id())) WITH CHECK (organization_id = (SELECT session_organization_id()));--> statement-breakpoint
+CREATE POLICY "oauth_grants_records_select" ON "oauth_grants" FOR SELECT TO ofrecord_records USING (grace_until < now());--> statement-breakpoint
 REVOKE UPDATE ON "oauth_grants" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "oauth_grants" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (code_used_at, access_hash, access_expires_at, refresh_hash, refresh_expires_at, grace_hash, grace_answer, grace_until, revoked_at) ON "oauth_grants" TO ofrecord_app;--> statement-breakpoint
+GRANT SELECT (organization_id, grace_until) ON "oauth_grants" TO ofrecord_records;--> statement-breakpoint
 CREATE TRIGGER oauth_grants_set_once BEFORE UPDATE ON "oauth_grants" FOR EACH ROW EXECUTE FUNCTION guard_set_once('code_used_at', 'revoked_at');--> statement-breakpoint
 CREATE TRIGGER oauth_grants_set_updated_at BEFORE UPDATE ON "oauth_grants" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "oauth_retired_tokens" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

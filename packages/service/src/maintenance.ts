@@ -167,8 +167,8 @@ const purgeExpired =
 
 /**
  * Clears the grace of each OAuth connection whose 30 seconds have passed, by the database clock.
- * The worker finds the Organizations that hold one; each is cleared in a session of its own as its
- * System Actor, since the row a clearing leaves is no longer one the worker may read.
+ * The worker learns which Organizations hold one from `oauth_grace_due`, their ids alone, and reads
+ * no grant; each is cleared in a session of its own as its System Actor.
  */
 async function purgeOauthGrace(db: Db, signal?: AbortSignal): Promise<number> {
   const over = sql`grace_until < now()`;
@@ -176,7 +176,7 @@ async function purgeOauthGrace(db: Db, signal?: AbortSignal): Promise<number> {
     rows<{ id: string; system_actor_id: string }>(
       tx,
       sql`SELECT o.id, o.system_actor_id FROM organizations o
-           WHERE o.id IN (SELECT organization_id FROM oauth_grants WHERE ${over})
+           WHERE o.id IN (SELECT oauth_grace_due())
            ORDER BY o.id`,
     ),
   );
