@@ -192,7 +192,8 @@ export const migrateCase: Handler<Input<"migrate-case">> = {
       supersededDecisionIds,
       migration: plan,
       notes: checkNotes(ctx.state.definition, ctx.input.definition),
-      // A version that adds, removes, and tightens nothing moves the pointer and records no entry.
+      // A version that adds, removes, and tightens nothing moves the pointer and records no entry,
+      // unless it changes the Milestones reached or the Stages active (`progressed`, run.ts).
       changed: plan.added.length + plan.removed.length + plan.migrated.length > 0,
     };
   },

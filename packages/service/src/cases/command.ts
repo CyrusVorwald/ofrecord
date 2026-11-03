@@ -670,9 +670,10 @@ export function refusedWithAudit(
 /**
  * The answer of a command that records nothing: a value the Case already holds, which changes
  * nothing whatever the run would record for it, or a migration the engine found changes nothing,
- * which advances the pointer and writes no history (DECISIONS.md). The new version may still ask
- * for other people, such as a pool under another Role, so the Case's projections are repaired to
- * it, telling everyone it asks but the acting Actor, and its Assignment events are queued.
+ * Requirements, Milestones and Stages alike, which advances the pointer and writes no history
+ * (DECISIONS.md). The new version may still ask for other people, such as a pool under another
+ * Role, so the Case's projections are repaired to it, telling everyone it asks but the acting
+ * Actor, and its Assignment events are queued.
  */
 async function withoutEntry(
   ctx: OperationContext,
