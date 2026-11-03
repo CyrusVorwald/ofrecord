@@ -1,9 +1,10 @@
-import { type HeldNoticeKind, notificationModes } from "@ofrecord/schemas/lists";
+import { notificationModes } from "@ofrecord/schemas/lists";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
+import { SegmentedChoice } from "@/components/segmented-choice";
 import { textLink } from "@/components/tab-link";
 import type { Input, Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
@@ -23,9 +24,11 @@ import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Preferences = Output<"get-notification-preferences">;
 type Change = Input<"update-notification-preferences">;
-type Mode = Preferences["mentioned"];
 
 const AT_ONCE = "notifications-at-once";
+
+/** How each notice kind may be sent, in the order the control shows them. */
+const modeChoices = notificationModes.map((mode) => ({ value: mode, label: modeLabels[mode] }));
 
 /**
  * Notifications (docs/client/settings.md, Settings), as Linear's and GitHub's notification
@@ -76,8 +79,10 @@ export function NotificationsPage({
                   <span className="font-medium">{heldKindLabels[kind].label}</span>
                   <span className="text-muted-foreground">{heldKindLabels[kind].description}</span>
                 </div>
-                <ModeControl
-                  kind={kind}
+                {/* At once, Daily summary, and Off, under a legend naming the kind. */}
+                <SegmentedChoice
+                  legend={heldKindLabels[kind].label}
+                  choices={modeChoices}
                   value={preferences[kind]}
                   disabled={offline !== undefined}
                   describedBy={offline}
@@ -108,50 +113,5 @@ export function NotificationsPage({
         </p>
       </Section>
     </SettingsLayout>
-  );
-}
-
-/**
- * At once, Daily summary, and Off as one segmented control: native radios under a legend naming
- * the kind, so the arrow keys move the choice and a screen reader says which is chosen; 44 px tall
- * and the row's width on a phone.
- */
-function ModeControl({
-  kind,
-  value,
-  disabled,
-  describedBy,
-  onChange,
-}: {
-  kind: HeldNoticeKind;
-  value: Mode;
-  disabled: boolean;
-  describedBy: string | undefined;
-  onChange: (mode: Mode) => void;
-}) {
-  return (
-    <fieldset
-      aria-describedby={describedBy}
-      className="flex shrink-0 rounded-md bg-muted p-0.5 md:inline-flex"
-    >
-      <legend className="sr-only">{heldKindLabels[kind].label}</legend>
-      {notificationModes.map((mode) => (
-        <label
-          key={mode}
-          className="flex flex-1 cursor-pointer items-center justify-center rounded-sm px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground has-checked:bg-background has-checked:text-foreground has-checked:shadow-xs has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-not-allowed has-disabled:opacity-50 max-md:min-h-11 md:h-7 md:flex-none"
-        >
-          <input
-            type="radio"
-            name={`notice-${kind}`}
-            value={mode}
-            checked={value === mode}
-            disabled={disabled}
-            onChange={() => onChange(mode)}
-            className="sr-only"
-          />
-          {modeLabels[mode]}
-        </label>
-      ))}
-    </fieldset>
   );
 }

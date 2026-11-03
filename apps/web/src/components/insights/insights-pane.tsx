@@ -8,7 +8,6 @@ import {
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { Toggle } from "@ofrecord/ui/components/toggle";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, XIcon } from "lucide-react";
@@ -16,6 +15,7 @@ import { type ReactNode, useId, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { LoadError } from "@/components/error-message";
 import { ListLoading, PageLoading } from "@/components/page-loading";
+import { SegmentedChoice } from "@/components/segmented-choice";
 import { metaOptions } from "@/lib/assistant";
 import { isDrill } from "@/lib/case-list";
 import type { Reading } from "@/lib/display";
@@ -214,6 +214,13 @@ function markOfDrill(insight: Insight, drill: QueryFilter): Mark | null {
   return marks.find((m) => JSON.stringify(drillOf(insight, m)) === key) ?? null;
 }
 
+/** The ways an insight shows, in the order "Show as" offers them. */
+const displayChoices = [
+  { value: "graph", label: "Graph" },
+  { value: "table", label: "Table" },
+  { value: "number", label: "Number" },
+] as const;
+
 /** Measure, slice, segment, a date slice's bucket, and the display. */
 function Choices({
   reading,
@@ -277,20 +284,12 @@ function Choices({
           onChange={(s) => onChange({ segment: s })}
         />
       )}
-      <fieldset className="flex items-center gap-2">
-        <legend className="sr-only">Show as</legend>
-        {(["graph", "table", "number"] as const).map((d) => (
-          <Toggle
-            key={d}
-            size="sm"
-            pressed={(reading.display ?? "graph") === d}
-            onPressedChange={() => onChange({ display: d })}
-            className="max-md:min-h-11"
-          >
-            {d[0]?.toUpperCase() + d.slice(1)}
-          </Toggle>
-        ))}
-      </fieldset>
+      <SegmentedChoice
+        legend="Show as"
+        choices={displayChoices}
+        value={reading.display ?? "graph"}
+        onChange={(display) => onChange({ display })}
+      />
     </div>
   );
 }
