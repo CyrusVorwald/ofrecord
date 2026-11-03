@@ -9,6 +9,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import type { Tx } from "../session/index.ts";
 import { type DescribedClient, describeClient } from "./clients.ts";
+import { endedAt } from "./grants.ts";
 
 /**
  * The Organization's list of OAuth clients (ADR 0013, section 9, Clients): an administrator allows
@@ -186,7 +187,7 @@ const revokeOauthClient = implement(contracts.revokeOauthClient, {
     if (revoked.length === 0) return revokedAlready(ctx, row.id);
     const ended = await ctx.tx
       .update(oauthGrants)
-      .set({ revokedAt: ctx.now })
+      .set(endedAt(ctx.now))
       .where(and(eq(oauthGrants.oauthClientId, row.id), isNull(oauthGrants.revokedAt)))
       .returning({ id: oauthGrants.id });
     await audit(ctx.tx, scopeOf(ctx), {
@@ -262,7 +263,7 @@ const disconnectConnection = implement(contracts.disconnectConnection, {
   async handler(ctx, input) {
     const ended = await ctx.tx
       .update(oauthGrants)
-      .set({ revokedAt: ctx.now })
+      .set(endedAt(ctx.now))
       .where(
         and(
           eq(oauthGrants.oauthClientId, input.oauth_client_id),

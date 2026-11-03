@@ -18025,7 +18025,7 @@
         },
         "oauth_grants_grace_check": {
           "name": "oauth_grants_grace_check",
-          "value": "(\"oauth_grants\".\"grace_hash\" is null) = (\"oauth_grants\".\"grace_answer\" is null) and (\"oauth_grants\".\"grace_hash\" is null) = (\"oauth_grants\".\"grace_until\" is null)"
+          "value": "(\"oauth_grants\".\"grace_hash\" is null) = (\"oauth_grants\".\"grace_answer\" is null) and (\"oauth_grants\".\"grace_hash\" is null) = (\"oauth_grants\".\"grace_until\" is null) and (\"oauth_grants\".\"revoked_at\" is null or \"oauth_grants\".\"grace_hash\" is null)"
         }
       },
       "isRLSEnabled": false

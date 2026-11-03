@@ -419,8 +419,25 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     expect(await h.service.oauth.resolve(access_token)).toBeNull();
   });
 
+  it("clears a revoked connection's grace, so its replaced token gets nothing within 30 seconds (review S2)", async () => {
+    const first = await exchange(await code());
+    if (!first.ok) throw new Error(first.description);
+    const second = await refresh(first.tokens.refresh_token);
+    if (!second.ok) throw new Error(second.description);
+    await h.service.oauth.revoke({ token: second.tokens.refresh_token, clientId });
+    expect((await graceOf(second.tokens.access_token))?.grace_answer).toBeNull();
+    h.clock.advance(5_000);
+    expect(await refresh(first.tokens.refresh_token)).toMatchObject({
+      ok: false,
+      error: "invalid_grant",
+    });
+  });
+
   it("lists a person's own connections, one per client, and disconnects one at once", async () => {
-    const answered = await exchange(await code());
+    const exchanged = await exchange(await code());
+    if (!exchanged.ok) throw new Error(exchanged.description);
+    // Refreshed once, so the connection holds a grace that its end must clear (review S2).
+    const answered = await refresh(exchanged.tokens.refresh_token);
     if (!answered.ok) throw new Error(answered.description);
     const mine = await h.run<{
       items: { oauth_client_id: string; name: string; channel: string }[];
@@ -445,6 +462,7 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
       [],
     );
     expect(await h.auditDetails("oauth.disconnected", id as string)).toHaveLength(1);
+    expect((await graceOf(answered.tokens.access_token))?.grace_answer).toBeNull();
   });
 
   it("ends a member's tokens when they are removed, and every token of a revoked client", async () => {
@@ -453,7 +471,9 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     const restore = await h.removeMember("approver");
     expect(await h.service.oauth.resolve(answered.tokens.access_token)).toBeNull();
     await restore();
-    const again = await exchange(await code());
+    const exchanged = await exchange(await code());
+    if (!exchanged.ok) throw new Error(exchanged.description);
+    const again = await refresh(exchanged.tokens.refresh_token);
     if (!again.ok) throw new Error(again.description);
     expect(await h.service.oauth.resolve(again.tokens.access_token)).not.toBeNull();
     const listed = (await h.run("list-oauth-clients", "admin", {})) as { items: { id: string }[] };
@@ -479,6 +499,8 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     expect(answers[1]).toBe(answers[0]);
     expect(await h.auditDetails("oauth_client.revoked", id)).toHaveLength(1);
     expect(await h.service.oauth.resolve(again.tokens.access_token)).toBeNull();
+    // Its connections ended keep no sealed token (review S2).
+    expect((await graceOf(again.tokens.access_token))?.grace_answer).toBeNull();
     expect(await h.service.oauth.allowed(session(), clientId)).toBeNull();
   });
 });
