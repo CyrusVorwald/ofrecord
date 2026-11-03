@@ -140,6 +140,26 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await adminB().insert("installations", row)).toBe("23502");
   });
 
+  it("holds an Organization's calendar and reminders to what the contract takes (db A-14)", async () => {
+    const settings = fx.rows.find(
+      (r) => r.table === "organization_settings" && r.organizationId === fx.B.id,
+    );
+    const set = adminB().updater("organization_settings", settings?.id as string);
+    expect(await set("calendar_working_days = '{7}'")).toBe("23514");
+    expect(await set("calendar_working_days = '{}'")).toBe("23514");
+    expect(await set("calendar_time_zone = ''")).toBe("23514");
+    const reminders = (first: number, every: number, warn: number, max: number) =>
+      set(
+        `reminder_first_after_days = ${first}, reminder_every_days = ${every}, reminder_warn_before_days = ${warn}, reminder_max = ${max}`,
+      );
+    expect(await reminders(0, 1, 0, 0)).toBe("23514");
+    expect(await reminders(1, 366, 0, 0)).toBe("23514");
+    expect(await reminders(1, 1, -1, 0)).toBe("23514");
+    expect(await reminders(1, 1, 0, 21)).toBe("23514");
+    expect(await reminders(365, 365, 365, 20)).toBeNull();
+    expect(await set("calendar_working_days = '{0,6}', calendar_time_zone = 'UTC'")).toBeNull();
+  });
+
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {
     const [p, other] = fx.B.projects;
     const pkg = (projectId: string) =>
