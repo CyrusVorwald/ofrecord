@@ -1,14 +1,12 @@
 import type { ReferenceAttrs, ReferenceTargetKind } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
-import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Extension, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
-import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
-import { useLayoutEffect, useRef, useState } from "react";
+import Suggestion from "@tiptap/suggestion";
+import { useState } from "react";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
-import { CaretPopover } from "@/components/layers";
+import { type Suggesting, SuggestionList, useSuggestionMenu } from "@/components/suggestion-menu";
 import { citationKinds } from "@/lib/citations";
 import { type ReferenceTarget, referenceTargets, referenceTargetText } from "@/lib/pages";
 
@@ -149,52 +147,24 @@ function Quoting({
 }
 
 /** The picker while "[[" or "@" is typed: what follows it, where, and what it replaces. */
-interface Picking {
-  query: string;
-  rect: () => DOMRect | null;
+interface Picking extends Suggesting {
   range: Range;
 }
 
 /**
  * Citing from an editor (docs/client/pages.md, Pages and references): "[[" as Obsidian links,
- * or "@" where it mentions no one, opens a menu of what the writer may read, grouped by kind; Up
- * and Down move, Enter or Tab chooses, Escape closes. The menu reads the targets (`CitePopover`),
- * so an editor that cites nothing reads nothing. `onChoose` must read only refs and state setters,
- * since the editor keeps the first trigger it is given.
+ * or "@" where it mentions no one, opens a menu of what the writer may read, grouped by kind, a
+ * suggestion menu (`useSuggestionMenu`). The menu reads the targets (`CitePopover`), so an editor
+ * that cites nothing reads nothing. `onChoose` must read only refs and state setters, since the editor keeps the first trigger it
+ * is given.
  */
-export function useCiting(onChoose: (target: ReferenceTarget, range: Range) => void) {
-  const [picking, setPicking] = useState<Picking | null>(null);
-  const [active, setActive] = useState(0);
-  // What the menu shows, in order, which it writes as it draws; the keys read it.
-  const shown = useRef<ReferenceTarget[]>([]);
-  const latest = useRef({ picking, active });
-  useLayoutEffect(() => {
-    latest.current = { picking, active };
-  });
-  const choose = (target: ReferenceTarget, range: Range) => {
-    setPicking(null);
-    onChoose(target, range);
-  };
-  const key = (event: KeyboardEvent): boolean => {
-    const now = latest.current;
-    const flat = shown.current;
-    if (!now.picking) return false;
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (step) {
-      if (flat.length) setActive((now.active + step + flat.length) % flat.length);
-      return true;
-    }
-    const chosen = flat[now.active];
-    if ((event.key === "Enter" || event.key === "Tab") && chosen) {
-      choose(chosen, now.picking.range);
-      return true;
-    }
-    return false;
-  };
-  const open = (p: Picking | null) => {
-    if (p && p.query !== latest.current.picking?.query) setActive(0);
-    setPicking(p);
-  };
+export function useCiting(
+  listId: string,
+  onChoose: (target: ReferenceTarget, range: Range) => void,
+) {
+  const menu = useSuggestionMenu<Picking, ReferenceTarget>(listId, (target, p) =>
+    onChoose(target, p.range),
+  );
   /** The trigger for one character run, an extension the editor is made with. */
   const trigger = (char: string) =>
     Extension.create({
@@ -207,93 +177,46 @@ export function useCiting(onChoose: (target: ReferenceTarget, range: Range) => v
             char,
             allowSpaces: true,
             command: () => {},
-            render: () => {
-              const show = (p: SuggestionProps) =>
-                open({ query: p.query, rect: () => p.clientRect?.() ?? null, range: p.range });
-              return {
-                onStart: show,
-                onUpdate: show,
-                onExit: () => open(null),
-                onKeyDown: ({ event }) => key(event),
-              };
-            },
+            render: menu.render((p) => ({
+              query: p.query,
+              rect: () => p.clientRect?.() ?? null,
+              range: p.range,
+            })),
           }),
         ];
       },
     });
-  return { picking, active, shown, choose, trigger };
+  return { menu, trigger };
 }
 
 export type Citing = ReturnType<typeof useCiting>;
 
 /** The citing menu, beside the caret; focus stays in the editor, the chosen target its active option. */
-export function CitePopover({
-  at,
-  citing,
-  listId,
-}: {
-  at: OnCase;
-  citing: Citing;
-  listId: string;
-}) {
-  const phone = useIsMobile();
-  const { picking, active } = citing;
-  const targets = useTargets(at, picking?.query ?? null);
-  const groups = grouped(targets ?? []);
-  const flat = groups.flatMap((g) => g.items);
-  citing.shown.current = flat;
+export function CitePopover({ at, citing }: { at: OnCase; citing: Citing }) {
+  const targets = useTargets(at, citing.menu.last?.query ?? null);
   return (
-    <CaretPopover
-      open={picking !== null}
-      anchor={{ getBoundingClientRect: () => picking?.rect() ?? new DOMRect() }}
-      side={phone ? "top" : "bottom"}
-      align="start"
-      aria-label="Cite"
-      className="w-80 gap-0 p-1"
+    <SuggestionList
+      menu={citing.menu}
+      groups={
+        targets &&
+        grouped(targets).map((g) => ({ label: citationKinds[g.kind].many, items: g.items }))
+      }
+      label="Cite"
+      listLabel="What you can cite"
+      reading="Reading…"
+      empty="Nothing you can read matches."
+      count={(n) => (n === 1 ? "1 source matches." : `${n} sources match.`)}
+      itemKey={(t) => `${t.target_kind}:${t.target_id}:${t.target_block_id ?? ""}`}
+      className="w-80"
     >
-      {flat.length > 0 ? (
-        <div id={listId} role="listbox" aria-label="What you can cite">
-          {groups.map((group) => (
-            // biome-ignore lint/a11y/useSemanticElements: a listbox's options are grouped by role, as the ARIA listbox pattern groups them; a fieldset groups form controls.
-            <div key={group.kind} role="group" aria-label={citationKinds[group.kind].many}>
-              <p className="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
-                {citationKinds[group.kind].many}
-              </p>
-              {group.items.map((target) => {
-                const i = flat.indexOf(target);
-                return (
-                  <div
-                    key={`${target.target_kind}:${target.target_id}:${target.target_block_id ?? ""}`}
-                    id={`${listId}-${i}`}
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={i === active}
-                    onPointerDown={(event) => {
-                      event.preventDefault();
-                      if (picking) citing.choose(target, picking.range);
-                    }}
-                    className={cn(
-                      "flex min-h-8 cursor-default flex-col justify-center rounded-md px-2 py-1 text-sm max-md:min-h-11",
-                      "aria-selected:bg-accent aria-selected:text-accent-foreground",
-                    )}
-                  >
-                    <span className="truncate">{target.label}</span>
-                    {target.detail && (
-                      <span className="truncate text-xs text-muted-foreground">
-                        {target.detail}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="px-2 py-1.5 text-sm text-muted-foreground">
-          {targets ? "Nothing you can read matches." : "Reading…"}
-        </p>
+      {(target) => (
+        <>
+          <span className="truncate">{target.label}</span>
+          {target.detail && (
+            <span className="truncate text-xs text-muted-foreground">{target.detail}</span>
+          )}
+        </>
       )}
-    </CaretPopover>
+    </SuggestionList>
   );
 }

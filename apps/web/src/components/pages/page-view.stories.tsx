@@ -240,3 +240,57 @@ export const FreezeRefused: Story = {
     );
   },
 };
+
+const citable = [
+  {
+    target_kind: "policy_version" as const,
+    target_id: POLICY,
+    target_version: 3,
+    target_block_id: null,
+    label: "Procurement policy, version 3",
+    detail: null,
+    quotable: true,
+    href: null,
+  },
+  {
+    target_kind: "decision" as const,
+    target_id: "0190a000-0000-7000-8000-00000000a006",
+    target_version: null,
+    target_block_id: null,
+    label: "Sentinel approval",
+    detail: "Approved",
+    quotable: false,
+    href: null,
+  },
+];
+
+/**
+ * "[[" opens the cite menu with focus kept in the editor, which names the menu and its active
+ * option, and a status says how many match; Down moves and Enter cites the one it moved to.
+ */
+export const CiteWithKeys: Story = {
+  parameters: {
+    queries: [
+      ...queriesFor(detail()),
+      [keys.referenceTargets(CASE_ID, { q: "" }), { items: citable }],
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const editor = await canvas.findByRole("textbox", { name: "Risk determination" });
+    // "[[" types one "[" in userEvent's syntax.
+    await userEvent.type(editor, " [[[[");
+    const body = within(canvasElement.ownerDocument.body);
+    const listbox = await body.findByRole("listbox", { name: "What you can cite" });
+    await expect(editor).toHaveFocus();
+    await expect(editor).toHaveAttribute("aria-controls", listbox.id);
+    const [first, second] = within(listbox).getAllByRole("option");
+    await waitFor(() => expect(editor).toHaveAttribute("aria-activedescendant", first?.id));
+    await expect(body.getByRole("status")).toHaveTextContent("2 sources match.");
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(editor).toHaveAttribute("aria-activedescendant", second?.id));
+    await userEvent.keyboard("{Enter}");
+    await expect(await within(editor).findByText("Sentinel approval")).toBeVisible();
+    await waitFor(() => expect(editor).not.toHaveAttribute("aria-activedescendant"));
+    await expect(editor).not.toHaveAttribute("aria-controls");
+  },
+};

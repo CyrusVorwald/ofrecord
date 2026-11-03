@@ -143,7 +143,7 @@ export function PageEditor({
         { type: "text", text: " " },
       ])
       .run();
-  const citing = useCiting((target, range) => {
+  const citing = useCiting("page-cite-list", (target, range) => {
     if (target.quotable) setQuoting({ target, range });
     else insert(referenceTo(target), range);
   });
@@ -166,6 +166,7 @@ export function PageEditor({
         "aria-multiline": "true",
         "aria-label": label,
         "aria-autocomplete": "list",
+        ...citing.menu.attributes,
         class: "page-editor flex min-h-64 flex-col gap-3 text-sm leading-6 outline-none",
       },
       handleDOMEvents: {
@@ -209,7 +210,7 @@ export function PageEditor({
   return (
     <>
       <EditorContent editor={editor} />
-      <CitePopover at={at} citing={citing} listId="page-cite-list" />
+      <CitePopover at={at} citing={citing} />
       <QuoteDialog
         at={at}
         target={quoting?.target ?? null}
