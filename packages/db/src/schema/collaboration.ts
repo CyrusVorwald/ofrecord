@@ -807,7 +807,7 @@ export const deliveryFailures = pgTable(
      * complaint), as SES's suppression list judges it; false for a soft bounce, a refusal of this
      * message's content, and `unopened` (wave 5 fix phase).
      */
-    permanent: boolean("permanent").notNull().default(true),
+    permanent: boolean("permanent").notNull(),
     raisedRequirementId: text("raised_requirement_id"),
     said: text("said").notNull().default(""),
     occurredAt: timestamptz("occurred_at").notNull(),
@@ -825,6 +825,8 @@ export const deliveryFailures = pgTable(
       c.oneOf(t.failure, deliveryFailureKinds),
       c.check("subject", sql`(${t.failure} = 'unopened') = (${t.notificationId} is null)`),
       c.check("said", sql`length(${t.said}) <= 500`),
+      // A link left unopened says nothing of the address (db D-10).
+      c.check("unopened", sql`${t.failure} <> 'unopened' or not ${t.permanent}`),
       c.index(t.caseId),
       uniqueIndex("delivery_failures_notification_unique")
         .on(t.notificationId, t.failure)
@@ -900,7 +902,7 @@ export const emailAddresses = pgTable(
      * soft one is counted in `transient_failures`, and reminders stop only after the third
      * (wave 5 fix phase).
      */
-    permanent: boolean("permanent").notNull().default(true),
+    permanent: boolean("permanent").notNull(),
     transientFailures: integer("transient_failures").notNull().default(0),
     /** The notice whose failure set it. */
     notificationId: uuid("notification_id"),

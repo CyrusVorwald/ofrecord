@@ -230,8 +230,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     const address = h.people.reviewer.email.toLowerCase();
     await h.sql("admin", (tx) =>
       tx.execute(
-        sql`INSERT INTO email_addresses (id, organization_id, address, state, failed_at, created_by_actor_id)
-            VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${address}, 'bounced', now(), ${h.people.admin.id})
+        sql`INSERT INTO email_addresses (id, organization_id, address, state, failed_at, permanent, created_by_actor_id)
+            VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${address}, 'bounced', now(), true, ${h.people.admin.id})
             ON CONFLICT (organization_id, address) DO UPDATE SET state = 'bounced', cleared_at = NULL, cleared_by_actor_id = NULL`,
       ),
     );

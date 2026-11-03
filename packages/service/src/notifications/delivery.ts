@@ -183,8 +183,7 @@ async function recordFailure(ctx: OperationContext, f: Failure): Promise<boolean
  * the notice in `notification_id`, one about none is the notice's own entry, and an escalation from
  * transient to permanent adds an entry of its own, since `delivery_failures` rows are never updated.
  * Read in the job that records it, so the check and the effect commit together; two jobs with one
- * key never run at once, so the second report's job runs after the first committed. An entry with
- * no `permanent` was a failure taken as permanent.
+ * key never run at once, so the second report's job runs after the first committed.
  */
 async function recordedAs(
   ctx: OperationContext,
@@ -193,7 +192,7 @@ async function recordedAs(
 ): Promise<"permanent" | "transient" | null> {
   const found = await one<{ permanent: boolean | null }>(
     ctx.tx,
-    sql`SELECT bool_or(COALESCE((detail->>'permanent')::boolean, true)) AS permanent FROM audit_events
+    sql`SELECT bool_or((detail->>'permanent')::boolean) AS permanent FROM audit_events
          WHERE affected_actor_id = ${notice.actor_id} AND kind = 'notice.undelivered'
            AND detail->>'failure' = ${failure}
            AND (subject_id = ${notice.id} OR detail->>'notification_id' = ${notice.id})`,
@@ -210,8 +209,7 @@ export const recordDeliveryFailure = defineJobKind({
   payload: z.object({
     notification_id: z.string(),
     failure: z.enum(deliveryFailures),
-    /** A job queued before the field existed was a failure taken as permanent. */
-    permanent: z.boolean().default(true),
+    permanent: z.boolean(),
     said: z.string(),
     at: z.string(),
   }),
