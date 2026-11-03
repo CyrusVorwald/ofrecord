@@ -63,7 +63,6 @@ function Rows({
         <div key={row.key} className="flex flex-col gap-2 md:flex-row md:items-end">
           {first(row, (value) => set(row.key, { first: value }))}
           <TextField
-            problem={undefined}
             id={`${id}-${row.key}-purpose`}
             label={`Purpose ${i + 1}`}
             value={row.purpose}
@@ -214,7 +213,6 @@ export function DescribeApp({
         <form.Field name="name">
           {(field) => (
             <TextField
-              problem={undefined}
               id={`${id}-name`}
               label="Name"
               value={field.state.value}
@@ -227,7 +225,6 @@ export function DescribeApp({
         <form.Field name="slug">
           {(field) => (
             <TextField
-              problem={undefined}
               id={`${id}-slug`}
               label="Slug"
               description={`Its channel is app:${field.state.value ?? (slugOf(name) || "…")}.`}
@@ -243,7 +240,6 @@ export function DescribeApp({
             <TextField
               id={`${id}-publisher`}
               label="Publisher"
-              problem={undefined}
               value={field.state.value}
               onChange={(event) => field.handleChange(event.target.value)}
             />
@@ -254,7 +250,6 @@ export function DescribeApp({
             <TextField
               id={`${id}-description`}
               label="Description"
-              problem={undefined}
               value={field.state.value}
               onChange={(event) => field.handleChange(event.target.value)}
             />
@@ -293,7 +288,6 @@ export function DescribeApp({
             onChange={field.handleChange}
             first={(row, change) => (
               <TextField
-                problem={undefined}
                 id={`${id}-host-${row.key}`}
                 label="Host"
                 placeholder="hooks.example.com"

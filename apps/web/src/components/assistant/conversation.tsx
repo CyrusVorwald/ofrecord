@@ -237,7 +237,6 @@ function Ask({
       <TextareaField
         id={id}
         label="Ask the assistant"
-        problem={undefined}
         value={text}
         rows={2}
         autoFocus={autoFocus}

@@ -152,7 +152,6 @@ export const SeveralInPlace: Story = {
       <ValueControl
         field={{ slug: "phone", label: "Phone", type: "phone", multiple: true }}
         id="phone"
-        problem={undefined}
         value={[]}
         inPlace
       />

@@ -163,7 +163,6 @@ function SendAgainForm({
               ? "This address still bounces. Correct it to send again. It replaces their address."
               : "Correct it here if it was wrong. It replaces their address."
           }
-          problem={undefined}
         />
       )}
       <p className="text-sm text-pretty">

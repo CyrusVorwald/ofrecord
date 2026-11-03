@@ -598,7 +598,6 @@ export function VersionNote({ draft }: { draft: { note: string; setNote: (t: str
     <TextareaField
       id="version-note"
       label="Why this version (optional)"
-      problem={undefined}
       rows={2}
       maxLength={500}
       value={draft.note}

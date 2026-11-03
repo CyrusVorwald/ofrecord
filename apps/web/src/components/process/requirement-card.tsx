@@ -550,7 +550,6 @@ function FactDay({
       inputMode="numeric"
       value={from[part] ?? ""}
       onChange={(event) => onChange({ ...from, [part]: numberOf(event.target.value) })}
-      problem={undefined}
     />
   );
   return (
@@ -589,7 +588,6 @@ function Opens({ id, requirement: r, editing, problems, update }: FieldsProps) {
         label="Opens"
         value={from ? "fact" : ""}
         onChange={(kind) => update({ opensFrom: kind ? { fact: "" } : undefined })}
-        problem={undefined}
       >
         <NativeSelectOption value="">When it is asked</NativeSelectOption>
         <NativeSelectOption value="fact">After a date</NativeSelectOption>
@@ -629,7 +627,7 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
   };
   return (
     <>
-      <Select id={fieldId(id, "due")} label="Due" value={due} onChange={choose} problem={undefined}>
+      <Select id={fieldId(id, "due")} label="Due" value={due} onChange={choose}>
         <NativeSelectOption value="">No deadline</NativeSelectOption>
         <NativeSelectOption value="business">Business days after it opens</NativeSelectOption>
         <NativeSelectOption value="hours">Hours after it opens</NativeSelectOption>
@@ -716,7 +714,6 @@ function Escalation({ id, requirement: r, editing, problems, update }: FieldsPro
               escalation: { ...escalation, afterHours: numberOf(event.target.value) } as Escalation,
             })
           }
-          problem={undefined}
         />
       )}
     </>
