@@ -466,6 +466,8 @@ export const magicLinks = pgTable(
       c.unique(t.tokenHash),
       c.index(t.assignmentId),
       c.index(t.actorId),
+      // The hourly purge reads links by expiry (db A-4).
+      c.index(t.expiresAt),
     ];
   },
 );

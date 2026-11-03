@@ -269,11 +269,11 @@
         }
       },
       "indexes": {
-        "installation_tokens_installation_id_idx": {
-          "name": "installation_tokens_installation_id_idx",
+        "installation_tokens_expires_at_idx": {
+          "name": "installation_tokens_expires_at_idx",
           "columns": [
             {
-              "expression": "installation_id",
+              "expression": "expires_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -887,6 +887,22 @@
           "method": "btree",
           "where": "\"webhook_deliveries\".\"status\" = 'pending' AND \"webhook_deliveries\".\"attempts\" > 0",
           "concurrently": false
+        },
+        "webhook_deliveries_settled_idx": {
+          "name": "webhook_deliveries_settled_idx",
+          "columns": [
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"webhook_deliveries\".\"status\" <> 'pending'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
@@ -1048,7 +1064,23 @@
           "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "webhook_delivery_attempts_created_at_idx": {
+          "name": "webhook_delivery_attempts_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
       "foreignKeys": {
         "webhook_delivery_attempts_organization_id_organizations_id_fk": {
           "name": "webhook_delivery_attempts_organization_id_organizations_id_fk",
@@ -10611,6 +10643,21 @@
           "columns": [
             {
               "expression": "actor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "magic_links_expires_at_idx": {
+          "name": "magic_links_expires_at_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
