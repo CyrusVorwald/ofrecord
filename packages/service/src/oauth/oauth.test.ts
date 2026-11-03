@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
-import { asOwner, createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { asOwner, atOnce, createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
   describeClient,
   identifyClient,
@@ -457,10 +457,27 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     if (!again.ok) throw new Error(again.description);
     expect(await h.service.oauth.resolve(again.tokens.access_token)).not.toBeNull();
     const listed = (await h.run("list-oauth-clients", "admin", {})) as { items: { id: string }[] };
-    const revoked = (await h.run("revoke-oauth-client", "admin", {
-      oauth_client_id: listed.items[0]?.id,
-    })) as { revoked_at: string | null };
-    expect(revoked.revoked_at).not.toBeNull();
+    const id = listed.items[0]?.id as string;
+    // Two revokes at once, as a double click sends them: both answer the one revocation (review S1).
+    const both = await atOnce(
+      h,
+      "admin",
+      sql`SELECT 1 FROM oauth_clients WHERE id = ${id} FOR UPDATE`,
+      [
+        () =>
+          h.run<{ revoked_at: string | null }>("revoke-oauth-client", "admin", {
+            oauth_client_id: id,
+          }),
+        () =>
+          h.run<{ revoked_at: string | null }>("revoke-oauth-client", "admin", {
+            oauth_client_id: id,
+          }),
+      ],
+    );
+    const answers = both.map((b) => (b.status === "fulfilled" ? b.value.revoked_at : b.reason));
+    expect(answers[0]).toEqual(expect.any(String));
+    expect(answers[1]).toBe(answers[0]);
+    expect(await h.auditDetails("oauth_client.revoked", id)).toHaveLength(1);
     expect(await h.service.oauth.resolve(again.tokens.access_token)).toBeNull();
     expect(await h.service.oauth.allowed(session(), clientId)).toBeNull();
   });

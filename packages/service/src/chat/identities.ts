@@ -225,10 +225,15 @@ export async function recordEntraIdentity(
         );
       return;
     }
-    if (live) {
-      await sys.execute(
-        sql`UPDATE chat_identities SET revoked_at = ${scope.now} WHERE id = ${live.id}`,
-      );
+    // Only a live row is revoked: a sign-in at the same moment that revoked it first records it.
+    const taken = live
+      ? await rows<{ id: string }>(
+          sys,
+          sql`UPDATE chat_identities SET revoked_at = ${scope.now}
+               WHERE id = ${live.id} AND revoked_at IS NULL RETURNING id`,
+        )
+      : [];
+    if (live && taken.length > 0) {
       await audit(sys, scope, {
         kind: "chat_identity.revoked",
         actorId: null,
@@ -239,9 +244,11 @@ export async function recordEntraIdentity(
       });
       await closeCardsOf(sys, scope, [live.id], approvalCard.disconnected("teams"));
     }
+    // A sign-in at the same moment may have added the account first; that row stands.
     await sys.execute(
       sql`INSERT INTO chat_identities (id, organization_id, actor_id, platform, tenant_id, user_id, basis, created_at, updated_at, created_by_actor_id)
-          VALUES (${uuidv7()}, ${scope.organizationId}, ${scope.actorId}, 'teams', ${user.tenantId}, ${user.userId}, 'entra_same_tenant', ${scope.now}, ${scope.now}, ${scope.actorId})`,
+          VALUES (${uuidv7()}, ${scope.organizationId}, ${scope.actorId}, 'teams', ${user.tenantId}, ${user.userId}, 'entra_same_tenant', ${scope.now}, ${scope.now}, ${scope.actorId})
+          ON CONFLICT (organization_id, platform, tenant_id, user_id) WHERE revoked_at IS NULL DO NOTHING`,
     );
   });
 }
@@ -409,7 +416,7 @@ const connectChatIdentity = implement(contracts.connectChatIdentity, {
     // Connecting an account already theirs ends the older row, so the token's nonce is kept once.
     if (live)
       await ctx.tx.execute(
-        sql`UPDATE chat_identities SET revoked_at = ${ctx.now} WHERE id = ${live.id}`,
+        sql`UPDATE chat_identities SET revoked_at = ${ctx.now} WHERE id = ${live.id} AND revoked_at IS NULL`,
       );
     const id = await insertIdentity(ctx, found);
     await audit(ctx.tx, scopeOf(ctx), {

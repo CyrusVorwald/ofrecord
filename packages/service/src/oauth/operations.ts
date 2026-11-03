@@ -164,16 +164,26 @@ const allowOauthClient = implement(contracts.allowOauthClient, {
   },
 });
 
+/** A client another request revoked first, as it now stands. */
+async function revokedAlready(ctx: OperationContext, id: string) {
+  const [after] = await byId(ctx.tx, id);
+  if (!after) throw notFound();
+  return asRow(after);
+}
+
 const revokeOauthClient = implement(contracts.revokeOauthClient, {
   scope: "organization",
   async handler(ctx, input) {
     const [row] = await byId(ctx.tx, input.oauth_client_id);
     if (!row) throw notFound("That client was not found.");
     if (row.revoked_at) return asRow(row);
-    await ctx.tx
+    // Only a live client is revoked, so of two revokes at once the second finds it done.
+    const revoked = await ctx.tx
       .update(oauthClients)
       .set({ revokedAt: ctx.now, revokedByActorId: ctx.actor.id })
-      .where(eq(oauthClients.id, row.id));
+      .where(and(eq(oauthClients.id, row.id), isNull(oauthClients.revokedAt)))
+      .returning({ id: oauthClients.id });
+    if (revoked.length === 0) return revokedAlready(ctx, row.id);
     const ended = await ctx.tx
       .update(oauthGrants)
       .set({ revokedAt: ctx.now })
