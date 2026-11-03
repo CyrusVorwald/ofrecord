@@ -368,6 +368,22 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
       expect(await h.service.oauth.resolve(third.tokens.access_token)).toBeNull();
     });
 
+    it("refuses a retry within 30 seconds that names another resource, as a refresh does, and the connection lives (review N2)", async () => {
+      const first = await exchange(await code());
+      if (!first.ok) throw new Error(first.description);
+      const second = await refresh(first.tokens.refresh_token);
+      if (!second.ok) throw new Error(second.description);
+      h.clock.advance(5_000);
+      expect(
+        await h.service.oauth.refresh({
+          refreshToken: first.tokens.refresh_token,
+          clientId,
+          resource: "https://elsewhere.example/mcp",
+        }),
+      ).toMatchObject({ ok: false, error: "invalid_target" });
+      expect(await h.service.oauth.resolve(second.tokens.access_token)).not.toBeNull();
+    });
+
     it("gives no pair within 30 seconds once the Member is removed, the grace still held (review S3)", async () => {
       const first = await exchange(await code());
       if (!first.ok) throw new Error(first.description);
