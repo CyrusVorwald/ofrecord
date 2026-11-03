@@ -193,10 +193,10 @@ describe.skipIf(!hasDatabase())("organization export", () => {
     const id = uuidv7();
     await h.sql("system", (tx) =>
       tx.execute(
-        sql`INSERT INTO notifications (id, organization_id, actor_id, kind, key, detail, created_by_actor_id)
+        sql`INSERT INTO notifications (id, organization_id, actor_id, kind, key, detail, send_after, created_by_actor_id)
             VALUES (${uuidv7()}, ${h.organization.organizationId}, ${h.people.admin.id}, 'export_ready',
                     ${`export_ready:${id}`}, ${JSON.stringify({ export_id: id, what: "organization", until: "2026-11-01T00:00:00Z" })}::jsonb,
-                    ${h.people.admin.id})`,
+                    now(), ${h.people.admin.id})`,
       ),
     );
     const inbox = await h.run<{ items: { main: { export: { id: string } | null } }[] }>(

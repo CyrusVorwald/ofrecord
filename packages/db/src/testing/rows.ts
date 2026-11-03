@@ -44,6 +44,7 @@ export const rowOf = {
     actor_id: org.adminActorId,
     token_hash: sha256Hex(),
     expires_at: inHours(1),
+    last_seen_at: new Date(),
     ...overrides,
   }),
 
@@ -98,6 +99,7 @@ export const rowOf = {
       actor_id: org.adminActorId,
       kind: "assigned",
       key: `assigned:${id}`,
+      send_after: new Date(),
       ...overrides,
     };
   },

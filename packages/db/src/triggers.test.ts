@@ -58,6 +58,8 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
     value: JSON.stringify(value),
     channel: "web",
     enforced_unique: uniqueness.get(attributeId) ?? false,
+    // A minute back, so the database clock that closes it is past it.
+    active_from: new Date(Date.now() - 60_000),
     created_by_actor_id: fx.A.adminActorId,
   });
 
@@ -171,6 +173,7 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
         case_id: caseId,
         payload: {},
         created_by_actor_id: fx.B.adminActorId,
+        occurred_at: new Date(),
       });
     const storedProject = async (id: string) =>
       (
@@ -224,6 +227,7 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
             record_id: p.recordId,
             number: Number.parseInt(ids.caseId.slice(-6), 16),
             title: "Participants",
+            started_at: new Date(),
           },
         ],
         [
@@ -240,6 +244,7 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
             channel: "web",
             requirement_statuses_before: {},
             requirement_statuses_after: { budget: "open" },
+            occurred_at: new Date(),
           },
         ],
         [
@@ -299,6 +304,7 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
               channel: "web",
               requirement_statuses_before: { budget: "open" },
               requirement_statuses_after: { budget: "satisfied" },
+              occurred_at: new Date(),
             },
           ],
           [
@@ -316,6 +322,7 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
               authority: "eligibility",
               channel: "web",
               identification_method: "signed_in",
+              occurred_at: new Date(),
             },
           ],
         ] as const) {

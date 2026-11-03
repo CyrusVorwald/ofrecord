@@ -64,7 +64,7 @@ export const cases = pgTable(
     /** The sequence of the last history entry; maintained by trigger as history is appended. */
     version: bigint("version", { mode: "number" }).notNull().default(0),
     finalState: text("final_state", { enum: finalStates }),
-    startedAt: timestamptz("started_at").notNull().defaultNow(),
+    startedAt: timestamptz("started_at").notNull(),
     endedAt: timestamptz("ended_at"),
     /**
      * The working calendar its deadlines count in, the Organization's when it started, kept
@@ -204,7 +204,7 @@ export const caseHistory = pgTable(
     policyVersionIds: uuid("policy_version_ids").array().notNull().default(emptyUuidArray),
     /** Postgres transaction id, returned to the client. */
     xid: text("xid").notNull().default(sql`pg_current_xact_id()::text`),
-    occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
+    occurredAt: timestamptz("occurred_at").notNull(),
     idempotencyKey: text("idempotency_key"),
     /** What the engine recorded with the command and needs back on reload (HistoryDetail in schemas). */
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(emptyObject),

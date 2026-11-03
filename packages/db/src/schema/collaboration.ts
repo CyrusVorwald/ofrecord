@@ -625,7 +625,7 @@ export const notifications = pgTable(
     actorId: uuid("actor_id").notNull(),
     kind: text("kind", { enum: notificationKinds }).notNull(),
     key: text("key").notNull(),
-    sendAfter: timestamptz("send_after").notNull().defaultNow(),
+    sendAfter: timestamptz("send_after").notNull(),
     sentAt: timestamptz("sent_at"),
     droppedAt: timestamptz("dropped_at"),
     dropReason: text("drop_reason", { enum: notificationDropReasons }),
@@ -731,7 +731,7 @@ export const unsentTexts = pgTable(
      * When the writer's device made this change, as Slack's `client_last_updated_ts`: a save older
      * than the row's is ignored, so one that lands late never brings back sent words.
      */
-    clientAt: timestamptz("client_at").notNull().defaultNow(),
+    clientAt: timestamptz("client_at").notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -947,7 +947,7 @@ export const sessions = pgTable(
     signInMethods: text("sign_in_methods").array(),
     signInContextClass: text("sign_in_context_class"),
     signedInAt: timestamptz("signed_in_at"),
-    lastSeenAt: timestamptz("last_seen_at").notNull().defaultNow(),
+    lastSeenAt: timestamptz("last_seen_at").notNull(),
     expiresAt: timestamptz("expires_at").notNull(),
     revokedAt: timestamptz("revoked_at"),
     createdAt: createdAt(),
@@ -981,7 +981,7 @@ export const auditEvents = pgTable(
     /** The person the act was done to, where there is one (wave 7, SA-3). */
     affectedActorId: uuid("affected_actor_id"),
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(emptyObject),
-    occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
+    occurredAt: timestamptz("occurred_at").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -1028,7 +1028,7 @@ export const events = pgTable(
     subjectId: uuid("subject_id").notNull(),
     caseId: uuid("case_id"),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
-    occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
+    occurredAt: timestamptz("occurred_at").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -1065,7 +1065,7 @@ export const jobs = pgTable(
      * waiting work loses its key when a newer one is queued behind it as it runs.
      */
     key: text("key"),
-    runAt: timestamptz("run_at").notNull().defaultNow(),
+    runAt: timestamptz("run_at").notNull(),
     /** Claimed lowest first among due jobs, then by `run_at`: 0 for work a person waits on, 1 for background repair. */
     priority: smallint("priority").notNull().default(0),
     lockedAt: timestamptz("locked_at"),
@@ -1120,7 +1120,7 @@ export const idempotencyKeys = pgTable(
      * null on a stored refusal, which carries no meta.
      */
     syncId: bigint("sync_id", { mode: "number" }),
-    startedAt: timestamptz("started_at").notNull().defaultNow(),
+    startedAt: timestamptz("started_at").notNull(),
     expiresAt: timestamptz("expires_at").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),

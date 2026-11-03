@@ -155,6 +155,7 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         record_id: project().recordId,
         number: otherNumber,
         title: `Case ${otherNumber}`,
+        started_at: new Date(),
         ...base(),
       }),
     );
@@ -249,6 +250,7 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         object_id: options.objectId ?? null,
         place: placeOf(id, options),
         body: "Typed and not sent.",
+        client_at: new Date(),
         ...(options.old
           ? { updated_at: new Date(Date.now() - 31 * 86_400_000).toISOString() }
           : {}),
@@ -693,6 +695,7 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
           updated_at: new Date(Date.now() - 31 * 86_400_000).toISOString(),
           organization_id: fx.B.id,
           created_by_actor_id: fx.B.adminActorId,
+          client_at: new Date(),
         }),
       );
       const h = uuidv7();

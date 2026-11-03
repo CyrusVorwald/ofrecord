@@ -311,8 +311,8 @@ describe.skipIf(!hasDatabase())("the order the stream reads", () => {
     const ahead = idAYearAhead();
     await h.sql("admin", (tx) =>
       tx.execute(
-        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, created_by_actor_id)
-            VALUES (${ahead}, ${admin.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', ${admin.actorId})`,
+        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, occurred_at, created_by_actor_id)
+            VALUES (${ahead}, ${admin.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', now(), ${admin.actorId})`,
       ),
     );
     const aheadSequence = await newestEventSequence(h.db, admin);

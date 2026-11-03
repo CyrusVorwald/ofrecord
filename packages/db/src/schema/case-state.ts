@@ -257,7 +257,7 @@ export const decisions = pgTable(
     reauthenticatedAt: timestamptz("reauthenticated_at"),
     /** Reserved for the high-assurance mode: the meaning the signature carries. Null today. */
     signatureMeaning: text("signature_meaning"),
-    occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
+    occurredAt: timestamptz("occurred_at").notNull(),
     /** Its Requirement, Outcome, and reason's words for search (wave 6, slice K2). */
     searchVector: searchVector(
       sql`requirement_name_snapshot || ' ' || outcome || ' ' || coalesce(rationale, '')`,
@@ -457,7 +457,7 @@ export const attributeValues = pgTable(
       sql`(value->>'record_id')::uuid`,
     ),
     ordinal: integer("ordinal").notNull().default(0),
-    activeFrom: timestamptz("active_from").notNull().defaultNow(),
+    activeFrom: timestamptz("active_from").notNull(),
     activeUntil: timestamptz("active_until"),
     channel: text("channel").notNull(),
     /** Set when a command wrote the value. */

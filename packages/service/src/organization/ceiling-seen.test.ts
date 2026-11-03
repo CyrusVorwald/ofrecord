@@ -212,8 +212,8 @@ describe.skipIf(!hasDatabase())("the notice as a profile raises its ceiling", ()
     const fail = `fail_${h.slug.replaceAll("-", "_")}`;
     await h.sql("admin", (tx) =>
       tx.execute(
-        sql`INSERT INTO idempotency_keys (id, organization_id, actor_id, key, operation, request_hash, expires_at, created_by_actor_id)
-            VALUES (${uuidv7()}, ${organizationId}, ${h.people.admin.id}, ${key}, 'create-document', encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), now() - interval '1 hour', ${h.people.admin.id})`,
+        sql`INSERT INTO idempotency_keys (id, organization_id, actor_id, key, operation, request_hash, started_at, expires_at, created_by_actor_id)
+            VALUES (${uuidv7()}, ${organizationId}, ${h.people.admin.id}, ${key}, 'create-document', encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), now() - interval '1 day', now() - interval '1 hour', ${h.people.admin.id})`,
       ),
     );
     for (const [id, actorId] of [
