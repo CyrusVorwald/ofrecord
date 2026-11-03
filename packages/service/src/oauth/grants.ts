@@ -255,20 +255,23 @@ async function standing(tx: Tx, grant: GrantRow, now: Date) {
 const familyEnds = (grant: GrantRow) =>
   new Date(grant.created_at.getTime() + FAMILY_SECONDS * 1000);
 
+/** A new pair of tokens. */
+const newPair = () => ({ access_token: newSecret(), refresh_token: newSecret() });
+
 /**
- * Rotates both tokens of a connection and answers them, provided what was presented is still what
- * the connection holds: its unspent code, or its current refresh token, which is then retired into
- * the family, and the pair kept sealed for its grace. Null when another use got there first.
+ * Rotates both tokens of a connection to `pair` and answers them, provided what was presented is
+ * still what the connection holds: its unspent code, or its current refresh token, which is then
+ * retired into the family, the pair kept for its grace as `sealed`, sealed before the transaction
+ * so a slow KMS holds no row (review N3). Null when another use got there first.
  */
 async function rotate(
   tx: Tx,
-  kms: KmsPort,
   grant: GrantRow,
   now: Date,
-  presented: { kind: "code" } | { kind: "refresh"; hash: string },
+  pair: { access_token: string; refresh_token: string },
+  presented: { kind: "code" } | { kind: "refresh"; hash: string; sealed: string },
 ) {
-  const access = newSecret();
-  const refresh = newSecret();
+  const { access_token: access, refresh_token: refresh } = pair;
   const accessExpires = new Date(now.getTime() + ACCESS_SECONDS * 1000);
   const refreshExpires = new Date(
     Math.min(now.getTime() + REFRESH_SECONDS * 1000, familyEnds(grant).getTime()),
@@ -284,11 +287,7 @@ async function rotate(
       ? noGrace
       : {
           graceHash: presented.hash,
-          graceAnswer: await seal(
-            kms,
-            { access_token: access, refresh_token: refresh },
-            graceContext(grant.id, presented.hash),
-          ),
+          graceAnswer: presented.sealed,
           graceUntil: new Date(now.getTime() + GRACE_SECONDS * 1000),
         };
   const won = await tx
@@ -372,8 +371,8 @@ async function inGrace(
   hash: string,
   input: { clientId: string; resource: string | undefined; now: Date },
 ): Promise<TokenAnswer | null> {
-  return withSession(db, grant.session, async (tx) => {
-    const [row] = await tx
+  const graceOf = (tx: Tx) =>
+    tx
       .select({
         ...grantColumns,
         grace_hash: oauthGrants.graceHash,
@@ -381,19 +380,24 @@ async function inGrace(
         grace_until: oauthGrants.graceUntil,
       })
       .from(oauthGrants)
-      .where(eq(oauthGrants.id, grant.id))
-      .for("update");
-    if (!row?.grace_answer || !row.grace_until || !row.access_expires_at) return null;
-    if (row.grace_hash !== hash || row.grace_until.getTime() <= input.now.getTime()) return null;
-    // Another resource is refused as a refresh refuses it, the connection left standing.
-    if (input.resource !== undefined && input.resource !== row.resource)
-      return refuse("invalid_target", "That refresh token is for another resource.");
+      .where(eq(oauthGrants.id, grant.id));
+  // Read, then unsealed with no transaction open, so a slow KMS holds no row (review N3).
+  const [seen] = await withSession(db, grant.session, graceOf);
+  if (!seen?.grace_answer || !seen.grace_until) return null;
+  if (seen.grace_hash !== hash || seen.grace_until.getTime() <= input.now.getTime()) return null;
+  // Another resource is refused as a refresh refuses it, the connection left standing.
+  if (input.resource !== undefined && input.resource !== seen.resource)
+    return refuse("invalid_target", "That refresh token is for another resource.");
+  const sealed = seen.grace_answer;
+  const pair = await unseal(kms, gracePair, sealed, graceContext(seen.id, hash)).catch(() => null);
+  if (!pair) return null;
+  return withSession(db, grant.session, async (tx) => {
+    // Under the row's lock, still the same grace of a connection that stands.
+    const [row] = await graceOf(tx).for("update");
+    if (row?.grace_answer !== sealed || !row.grace_until || !row.access_expires_at) return null;
+    if (row.grace_until.getTime() <= input.now.getTime()) return null;
     const live = await standing(tx, row, input.now);
     if (!live || live.client.client_id !== input.clientId) return null;
-    const pair = await unseal(kms, gracePair, row.grace_answer, graceContext(row.id, hash)).catch(
-      () => null,
-    );
-    if (!pair) return null;
     await audit(
       tx,
       { ...grant.session, now: input.now },
@@ -424,7 +428,6 @@ async function inGrace(
 /** The authorization code grant (RFC 6749 section 4.1.3, with PKCE and RFC 8707's resource). */
 export async function exchangeCode(
   db: Db,
-  kms: KmsPort,
   input: {
     code: string;
     codeVerifier: string;
@@ -457,7 +460,7 @@ export async function exchangeCode(
       return refuse("invalid_grant", "That code was issued to another client.");
     if (!redirectAllowed(live.client.redirect_uris, input.redirectUri))
       return refuse("invalid_grant", "The redirect URI is not the client's.");
-    return rotate(tx, kms, grant, input.now, { kind: "code" });
+    return rotate(tx, grant, input.now, newPair(), { kind: "code" });
   });
   return answer ?? usedTwice();
 }
@@ -490,13 +493,16 @@ export async function refreshTokens(
     return refuse("invalid_grant", "That refresh token is not valid.");
   if (input.resource !== undefined && input.resource !== grant.resource)
     return refuse("invalid_target", "That refresh token is for another resource.");
+  // Sealed for its grace before the transaction, so a slow KMS holds no row (review N3).
+  const pair = newPair();
+  const sealed = await seal(kms, pair, graceContext(grant.id, hash));
   const answer = await withSession(db, sessionOf(grant), async (tx) => {
     const live = await standing(tx, grant, input.now);
     if (!live)
       return refuse("invalid_grant", "This connection is no longer allowed. Sign in again.");
     if (live.client.client_id !== input.clientId)
       return refuse("invalid_grant", "That refresh token was issued to another client.");
-    return rotate(tx, kms, grant, input.now, { kind: "refresh", hash });
+    return rotate(tx, grant, input.now, pair, { kind: "refresh", hash, sealed });
   });
   // A rotation lost to another use of the same token: the winner's pair, within its grace.
   return (
