@@ -143,7 +143,7 @@ export function AuditLogPage() {
             <CommandButton
               variant="ghost"
               touch
-              pending={exportCsv.pending}
+              write={{ isPending: exportCsv.pending }}
               aria-describedby={offline}
               aria-keyshortcuts={SECTION_ACTION_KEY.aria}
               onClick={() => void exportCsv.start()}

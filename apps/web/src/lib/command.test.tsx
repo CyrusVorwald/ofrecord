@@ -1,3 +1,4 @@
+import { toast } from "@ofrecord/ui/components/toast";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -268,6 +269,38 @@ describe("useCommand", () => {
     respond(json(200, commandResult(caseDetail({ version: 4 }))));
     await settle(sending);
     expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 4 }));
+  });
+});
+
+describe("a refused command whose control has gone", () => {
+  it("says the server's sentence in a toast, and only once the control has gone", async () => {
+    const added = vi.spyOn(toast, "add");
+    let refuse = () => {};
+    answers(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => resolve(json(409, failure("refused", "Someone else decided this step.")));
+        }),
+      json(409, failure("refused", "Shown at the control.")),
+    );
+    const rendered = renderHook(
+      () => useCommand("decide", { projectId, caseId }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    );
+    const sending = start(rendered.result);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    rendered.unmount();
+    refuse();
+    await sending;
+    await vi.waitFor(() =>
+      expect(added).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Someone else decided this step." }),
+      ),
+    );
+    added.mockClear();
+    await start(command());
+    expect(added).not.toHaveBeenCalled();
   });
 });
 

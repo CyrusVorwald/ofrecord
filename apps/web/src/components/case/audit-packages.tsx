@@ -74,7 +74,8 @@ export function AuditPackages({ detail }: { detail: CaseDetail }) {
           <CommandButton
             id={GENERATE}
             variant="outline"
-            pending={generate.isPending}
+            write={generate}
+            showError={false}
             aria-describedby={online ? undefined : offline}
             onClick={() => generate.mutate({ project_id: projectId, case_id: caseId })}
             touch

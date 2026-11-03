@@ -91,7 +91,8 @@ export function AuditViews({
           <CommandButton
             size="sm"
             touch
-            pending={update.isPending}
+            write={update}
+            showError={false}
             aria-describedby={offline}
             onClick={() =>
               update.mutate(

@@ -194,7 +194,8 @@ function ValueRow({
               size="sm"
               variant="ghost"
               touch
-              pending={addOption.isPending}
+              write={addOption}
+              showError={false}
               onClick={add}
             >
               Add option {value.raw}
@@ -205,7 +206,8 @@ function ValueRow({
               size="sm"
               variant="ghost"
               touch
-              pending={review.isPending}
+              write={review}
+              showError={false}
               onClick={() => send({})}
             >
               Clear choice

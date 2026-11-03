@@ -41,7 +41,8 @@ export function ReconfirmButton({
     <div className="flex flex-col gap-1.5">
       <CommandButton
         variant="outline"
-        pending={command.isPending}
+        write={command}
+        showError={false}
         aria-describedby={`${id}-confirm${online ? "" : ` ${id}-offline`}`}
         onClick={async () => {
           // Sent only while its confirmation shows; a press before asks for it.

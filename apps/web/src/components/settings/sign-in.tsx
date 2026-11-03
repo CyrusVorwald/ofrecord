@@ -163,7 +163,7 @@ function JoinDomains({ join, roles }: { join: Join; roles: { id: string; name: s
                     variant="outline"
                     size="sm"
                     touch
-                    pending={pendingOn(verify, d.domain)}
+                    write={{ isPending: pendingOn(verify, d.domain) }}
                     aria-describedby={offline}
                     onClick={() =>
                       verify.mutate(
@@ -179,7 +179,7 @@ function JoinDomains({ join, roles }: { join: Join; roles: { id: string; name: s
                   variant="ghost"
                   size="sm"
                   touch
-                  pending={pendingOn(remove, d.domain)}
+                  write={{ isPending: pendingOn(remove, d.domain) }}
                   aria-describedby={offline}
                   onClick={() =>
                     remove.mutate(

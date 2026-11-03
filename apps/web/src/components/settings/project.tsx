@@ -105,7 +105,8 @@ function ProjectSettings({ project }: { project: Project }) {
           {mayRun(session, "restore-project", project.id) && (
             <CommandButton
               id={RESTORE}
-              pending={restore.isPending}
+              write={restore}
+              showError={false}
               aria-describedby={offline}
               onClick={() =>
                 restore.mutate({ project_id: project.id }, { onSuccess: () => focusOn(ARCHIVE) })
@@ -137,7 +138,8 @@ function ProjectSettings({ project }: { project: Project }) {
               variant="outline"
               touch
               className="max-md:w-full"
-              pending={archive.isPending}
+              write={archive}
+              showError={false}
               aria-describedby={offline}
               onClick={() =>
                 archive.mutate(

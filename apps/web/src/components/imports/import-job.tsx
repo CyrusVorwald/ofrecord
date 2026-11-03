@@ -258,7 +258,8 @@ function DraftImport({
             <CommandButton
               id={APPLY}
               touch
-              pending={apply.isPending}
+              write={apply}
+              showError={false}
               checking={replan.planning}
               disabled={writes === 0 || !!tooLarge}
               onClick={run}
@@ -842,7 +843,8 @@ function DiscardedImport({
       <CommandButton
         variant="outline"
         touch
-        pending={restore.isPending}
+        write={restore}
+        showError={false}
         onClick={() =>
           restore.mutate(
             { import_id: job.id },

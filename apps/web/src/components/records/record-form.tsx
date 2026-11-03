@@ -241,7 +241,8 @@ export function RecordForm({
           type="submit"
           aria-keyshortcuts={SEND_KEY.aria}
           touch
-          pending={create.isPending}
+          write={create}
+          showError={false}
         >
           Create record
         </CommandButton>

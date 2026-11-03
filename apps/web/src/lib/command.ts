@@ -13,6 +13,8 @@ import { uuidv7 } from "./ids";
 import { filters, keys } from "./keys";
 import { replicaOf } from "./replica";
 import { ECHO_MS } from "./sync";
+import { say } from "./toasts";
+import { refusedSentence, useShown } from "./writes";
 
 // A command, never applied before the server confirms it (docs/client-architecture.md, write paths).
 
@@ -148,6 +150,7 @@ export function useCommand<N extends CommandName>(
   },
 ) {
   const queryClient = useQueryClient();
+  const shown = useShown();
   // The key lives as long as the body, until the server stores an answer to it; the version a
   // judgement is sent against is not the body.
   const armed = useRef<{ key: string; body: string } | null>(null);
@@ -173,6 +176,9 @@ export function useCommand<N extends CommandName>(
     },
     onError: (error, input) => {
       if (error instanceof ApiError) onRefused?.(error, input);
+      // Once the control that sent it has gone, the refusal is said in a toast, as a soft write's
+      // is, since nothing else on the screen can say it (Write paths).
+      if (!shown.current) say(refusedSentence(error));
       // Every answer the server stored ends the key, so the next press is judged afresh; it stores
       // none for a network or server failure, a request still in flight, or an answer the app
       // cannot read.

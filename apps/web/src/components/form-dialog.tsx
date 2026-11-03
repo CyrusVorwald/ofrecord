@@ -322,7 +322,7 @@ export function DialogForm({
             type="submit"
             touch
             variant={destructive ? "destructive" : "default"}
-            pending={pending}
+            write={{ isPending: pending }}
             aria-keyshortcuts={SEND_KEY.aria}
             title={`${act} (${SEND_KEY.display})`}
             {...actProps}

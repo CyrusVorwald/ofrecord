@@ -527,7 +527,7 @@ export function DecisionPanel({
       id={o === primary ? PRIMARY : undefined}
       data-outcome={o.name}
       variant={variantOf(o, o === primary && !fileLeads)}
-      pending={chosen === o.name && command.isPending}
+      write={{ isPending: chosen === o.name && command.isPending }}
       checking={!ready(o.name) && online && !offWhile(o, command.isPending, missing)}
       disabled={offWhile(o, command.isPending, missing)}
       aria-describedby={

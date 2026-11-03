@@ -290,7 +290,8 @@ function ExportButton({ search }: { search: MembersSearch }) {
       <CommandButton
         variant="ghost"
         touch
-        pending={write.isPending}
+        write={write}
+        showError={false}
         aria-describedby={offline}
         onClick={() =>
           write

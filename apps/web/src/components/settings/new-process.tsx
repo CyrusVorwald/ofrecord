@@ -238,7 +238,8 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
           </span>
         ) : (
           <CommandButton
-            pending={enable.isPending}
+            write={enable}
+            showError={false}
             aria-describedby={offline ? `${id}-confirmation ${offline}` : `${id}-confirmation`}
             onClick={() =>
               enable.mutate(
