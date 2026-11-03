@@ -790,6 +790,7 @@ describe("the package HTML", () => {
             hold(4, "Pallets", "words"),
             hold(5, "Sam's material", "custodian"),
             hold(6, "Vendor dispute", "context"),
+            hold(7, "Merger review", "shared_meeting"),
           ],
         },
       ],
@@ -802,6 +803,7 @@ describe("the package HTML", () => {
       "Pallets (covers matching words anywhere in the organization)",
       "Sam's material (a hold on a person who took part in the case)",
       "Vendor dispute (reaches context this case shares with another case)",
+      "Merger review (reaches a meeting this case shares with another case)",
     ])
       expect(shown).toContain(`\n${name} Legal hold A notice of claim.`);
   });

@@ -923,13 +923,14 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       );
 
     // Owner, 2026-11-01 (the gap PR 2 found): a hold on another Case reaches a Meeting both share.
-    it("lists a hold on another case that shares one of its meetings, as reaching that meeting", async () => {
+    it("lists a hold on another case that shares one of its meetings, as reaching a shared meeting", async () => {
       const caseId = project().caseId;
       const shared = await meeting({ caseId });
       const other = await sharingCase(shared.id);
       const h = await hold({ case_ids: [other] });
       expect(await held("transcript_segment", shared.segments[0] as string)).toBe(true);
-      expect((await applies(caseId))[h]).toBe("meeting");
+      // Told apart from a hold that names the Meeting (PR 2's diff review, N4).
+      expect((await applies(caseId))[h]).toBe("shared_meeting");
       await release(h);
     });
 
