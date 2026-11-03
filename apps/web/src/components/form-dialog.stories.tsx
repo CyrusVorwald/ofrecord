@@ -82,7 +82,6 @@ function ProjectForm({
             label="Name"
             value={field.state.value}
             onChange={(event) => field.handleChange(event.target.value)}
-            problem={undefined}
           />
         )}
       </form.Field>
@@ -93,7 +92,6 @@ function ProjectForm({
             label="Slug"
             value={field.state.value}
             onChange={(event) => field.handleChange(event.target.value)}
-            problem={undefined}
           />
         )}
       </form.Field>

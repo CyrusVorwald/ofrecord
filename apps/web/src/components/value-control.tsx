@@ -48,7 +48,7 @@ export function ValueControl({
 }: {
   field: ValueField;
   id: string;
-  problem: string | undefined;
+  problem?: string | undefined;
   value?: unknown;
   /**
    * Opened where the value stands, under its own label (records-lists RL-16): the field's label is

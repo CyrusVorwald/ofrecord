@@ -69,7 +69,6 @@ function PayeeField({
         }}
         id="story-payee"
         value={held ? { record_id: held } : null}
-        problem={undefined}
       />
     </form>
   );

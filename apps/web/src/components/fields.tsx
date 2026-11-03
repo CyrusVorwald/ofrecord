@@ -21,7 +21,7 @@ const describedBy = (id: string, description: ReactNode, problem: string | undef
 interface FieldProps {
   id: string;
   label: string;
-  problem: string | undefined;
+  problem?: string | undefined;
   /** Muted under the control. */
   description?: ReactNode;
   /** Announce the problem at once, where focus does not move to the field. */

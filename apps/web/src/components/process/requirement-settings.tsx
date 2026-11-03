@@ -488,7 +488,6 @@ function Triggers({
       id={fieldId(id, k)}
       label={triggerLabels[k]}
       value={triggers[k] ?? ""}
-      problem={undefined}
       onChange={(value) =>
         onChange({ ...triggers, [k]: value ? (value as "reconfirm" | "keep") : undefined })
       }

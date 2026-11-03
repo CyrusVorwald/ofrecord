@@ -230,7 +230,6 @@ function SectionFilter({
       type="search"
       placeholder={`Filter ${noun}`}
       value={value}
-      problem={undefined}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === "Escape" && value) {

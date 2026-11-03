@@ -39,7 +39,6 @@ function Row({ onSend }: { onSend: (code: string) => void }) {
                 label="Code"
                 value={field.state.value}
                 onChange={(event) => field.handleChange(event.target.value)}
-                problem={undefined}
               />
             )}
           </form.Field>

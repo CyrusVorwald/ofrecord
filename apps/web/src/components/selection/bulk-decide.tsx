@@ -442,7 +442,6 @@ function DecisionFields({
                 ? `Needed for ${outcome}. The same reason goes on every case.`
                 : "Optional. The same reason goes on every case."
             }
-            problem={undefined}
             value={field.state.value}
             disabled={disabled}
             onChange={(event) => field.handleChange(event.target.value)}

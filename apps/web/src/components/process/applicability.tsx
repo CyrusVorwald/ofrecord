@@ -162,7 +162,6 @@ export function Applicability({
                   id={at(i, "value")}
                   label="Value"
                   hideLabel={i > 0}
-                  problem={undefined}
                   value={String(c.value ?? "")}
                   onChange={(event) =>
                     set(i, {
