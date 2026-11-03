@@ -4581,14 +4581,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "unattended_since": {
-          "name": "unattended_since",
+        "no_one_able_since": {
+          "name": "no_one_able_since",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
-        "unattended_cause": {
-          "name": "unattended_cause",
+        "no_one_able_cause": {
+          "name": "no_one_able_cause",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

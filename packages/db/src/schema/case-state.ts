@@ -105,9 +105,9 @@ export const caseRequirements = pgTable(
      * otherwise (wave 7, CL-1). Each change is also a `case.requirement_unattended` event, which a
      * read as of an instant follows.
      */
-    unattendedSince: timestamptz("unattended_since"),
+    noOneAbleSince: timestamptz("no_one_able_since"),
     /** Why, as the service found it when it began or last changed (`StoredCause` in the service). */
-    unattendedCause: jsonb("unattended_cause").$type<Record<string, unknown>>(),
+    noOneAbleCause: jsonb("no_one_able_cause").$type<Record<string, unknown>>(),
     /**
      * Since when its deadline is paused while a Return it made waits (owner decision 2026-10-21);
      * null while it runs. Paused, it is neither overdue nor due soon.

@@ -2200,7 +2200,7 @@ CREATE POLICY "case_requirements_insert" ON "case_requirements" FOR INSERT WITH 
 CREATE POLICY "case_requirements_update" ON "case_requirements" FOR UPDATE USING (project_id = ANY((SELECT visible_project_ids())::uuid[])) WITH CHECK (project_id = ANY((SELECT visible_project_ids())::uuid[]));--> statement-breakpoint
 REVOKE UPDATE ON "case_requirements" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT ON "case_requirements" TO ofrecord_app;--> statement-breakpoint
-GRANT UPDATE (kind, enforcement, status, awaiting_reconfirmation, origin, spec, opened_at, due_at, paused_at, closed_by_history_id, name, unattended_since, unattended_cause) ON "case_requirements" TO ofrecord_app;--> statement-breakpoint
+GRANT UPDATE (kind, enforcement, status, awaiting_reconfirmation, origin, spec, opened_at, due_at, paused_at, closed_by_history_id, name, no_one_able_since, no_one_able_cause) ON "case_requirements" TO ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER case_requirements_owner_scope BEFORE INSERT OR UPDATE ON "case_requirements" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case', 'same');--> statement-breakpoint
 CREATE TRIGGER case_requirements_set_updated_at BEFORE UPDATE ON "case_requirements" FOR EACH ROW EXECUTE FUNCTION set_updated_at();--> statement-breakpoint
 ALTER TABLE "assignments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint

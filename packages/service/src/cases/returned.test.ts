@@ -42,9 +42,9 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
   const approvalRow = async (caseId: string) =>
     (
       await h.sql("admin", (tx) =>
-        rows<{ paused_at: Date | null; unattended_since: Date | null }>(
+        rows<{ paused_at: Date | null; no_one_able_since: Date | null }>(
           tx,
-          sql`SELECT paused_at, unattended_since FROM case_requirements WHERE case_id = ${caseId} AND requirement_id = 'approval'`,
+          sql`SELECT paused_at, no_one_able_since FROM case_requirements WHERE case_id = ${caseId} AND requirement_id = 'approval'`,
         ),
       )
     )[0];
@@ -91,7 +91,7 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
     expect(paused?.pausedSince).toBeDefined();
     expect(await pausedAt(c.id)).toBeInstanceOf(Date);
     // Paused is held, not stuck: no one is told no one can act on it (CL-1).
-    expect((await approvalRow(c.id))?.unattended_since).toBeNull();
+    expect((await approvalRow(c.id))?.no_one_able_since).toBeNull();
 
     // The approver's My work keeps it; nobody else's does.
     expect((await returned("approver")).items).toEqual([
