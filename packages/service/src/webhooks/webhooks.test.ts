@@ -15,6 +15,7 @@ import type { CallerContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import {
   asOwner,
+  atOnce,
   createHarness,
   failure,
   type Harness,
@@ -231,6 +232,24 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
       `send events to 127.0.0.1:${new URL(hooks.url).port}`,
     );
     await h.run("delete-webhook", "requester", { webhook_id: made.id });
+  });
+
+  it("deletes a webhook once when two deletes arrive at once, and answers both (review S1)", async () => {
+    hooks.answer = () => 200;
+    const made = await h.run<{ id: string }>("create-webhook", "admin", { url: hooks.url });
+    const deleteIt = () =>
+      h.run<{ id: string }>("delete-webhook", "admin", { webhook_id: made.id });
+    const both = await atOnce(
+      h,
+      "admin",
+      sql`SELECT 1 FROM webhooks WHERE id = ${made.id} FOR UPDATE`,
+      [deleteIt, deleteIt],
+    );
+    expect(both.map((b) => (b.status === "fulfilled" ? b.value.id : b.reason))).toEqual([
+      made.id,
+      made.id,
+    ]);
+    expect(await h.auditDetails("webhook.deleted", made.id)).toHaveLength(1);
   });
 
   it("never leaves a delivery pending with no try queued when a try throws", async () => {

@@ -5,7 +5,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { concernAtApproval, purchaseWithChecks } from "../testing/checks.ts";
-import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  atOnce,
+  createHarness,
+  fails,
+  type Harness,
+  hasDatabase,
+  untilWaiting,
+} from "../testing/harness.ts";
 import { recordingChat } from "../testing/recording-chat.ts";
 import { sealConnect } from "./identities.ts";
 
@@ -608,6 +615,80 @@ describeDb("approval cards in Teams", () => {
     expect(await h.auditDetails("chat_identity.revoked", held.id)).toEqual([
       { reason: "entra_sign_in", taken_by_actor_id: h.people.requester.id },
     ]);
+  });
+
+  it("gives an account back once when two of its owner's Entra sign-ins arrive at once (review S1)", async () => {
+    const account = { tenantId: tenant, userId: "aad-raced", name: "Riley in Teams" };
+    const held = await connect("approver", account);
+    const signIn = () =>
+      h.service.signIn({
+        organizationSlug: h.slug,
+        claims: {
+          issuer: "https://idp.test",
+          subject: "requester",
+          email: h.people.requester.email,
+          emailVerified: true,
+          entra: { tenantId: tenant, objectId: "aad-raced" },
+        },
+      });
+    const both = await atOnce(
+      h,
+      "system",
+      sql`SELECT 1 FROM chat_identities WHERE id = ${held.id} FOR UPDATE`,
+      [signIn, signIn],
+    );
+    expect(both.map((b) => b.status)).toEqual(["fulfilled", "fulfilled"]);
+    const live = await h.sql("system", (tx) =>
+      rows<{ actor_id: string }>(
+        tx,
+        sql`SELECT actor_id FROM chat_identities
+             WHERE tenant_id = ${tenant} AND user_id = 'aad-raced' AND revoked_at IS NULL`,
+      ),
+    );
+    expect(live).toEqual([{ actor_id: h.people.requester.id }]);
+    expect(await h.auditDetails("chat_identity.revoked", held.id)).toHaveLength(1);
+  });
+
+  it("answers two connections of the same account at once by its owner with no server error (review S1)", async () => {
+    const account = { tenantId: tenant, userId: "aad-twice", name: "Avery in Teams" };
+    const first = await connect("approver", account);
+    const a = await confirmed("approver", account);
+    const b = await confirmed("approver", account);
+    const connectWith = (c: { pending: string; code: string }) => () =>
+      h.run<{ id: string }>("connect-chat-identity", "approver", {
+        token: c.pending,
+        code: c.code,
+      });
+    const both = await atOnce(
+      h,
+      "system",
+      sql`SELECT 1 FROM chat_identities WHERE id = ${first.id} FOR UPDATE`,
+      // The second a second later, so the two would write different instants.
+      [
+        connectWith(a),
+        async () => {
+          await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+          h.clock.advance(1000);
+          return connectWith(b)();
+        },
+      ],
+    );
+    // One connects; the other finds the account taken by the first, a 400, never a 500.
+    const ended = both.map((x) =>
+      x.status === "fulfilled" ? "connected" : `${x.reason?.code}: ${x.reason?.message}`,
+    );
+    expect(ended).toContain("connected");
+    for (const e of ended) expect(e).toMatch(/^(connected|invalid: )/);
+    const live = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM chat_identities
+             WHERE tenant_id = ${tenant} AND user_id = 'aad-twice' AND revoked_at IS NULL`,
+      ),
+    );
+    expect(live).toHaveLength(1);
+    // The approver's cards go to their newest account, so this one goes again.
+    await h.run("disconnect-chat-identity", "approver", { chat_identity_id: live[0]?.id });
   });
 
   it("signs the same person in to OfRecord's tab in Teams by the tenant and object id stored at sign-in, and no one else", async () => {

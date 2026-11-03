@@ -379,6 +379,26 @@ export const untilWaiting = (h: Harness, where: SQL, n = 1) =>
     { timeout: 5000, interval: 20 },
   );
 
+/**
+ * Starts `runs` together while a transaction as `person` holds `lock` (a `SELECT ... FOR UPDATE`)
+ * until each waits on that row, then lets them go, so they meet at the row as requests sent at
+ * the same moment do; how each ended.
+ */
+export async function atOnce<T>(
+  h: Harness,
+  person: Person | "system",
+  lock: SQL,
+  runs: readonly (() => Promise<T>)[],
+): Promise<PromiseSettledResult<T>[]> {
+  const held = await h.sql(person, async (tx) => {
+    await tx.execute(lock);
+    const all = Promise.allSettled(runs.map((run) => run()));
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`, runs.length);
+    return { all };
+  });
+  return held.all;
+}
+
 export interface HarnessOptions {
   defaults?: Partial<ServiceDefaults>;
   publicUrl?: string;
