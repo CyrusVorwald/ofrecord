@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { requirementSearch } from "@/components/case/requirement-detail";
 import { rowClasses, SubjectListPage, useSubjectList } from "@/components/insights/subject-list";
-import { RequirementLine } from "@/components/insights/subject-rows";
+import { RequirementRow } from "@/components/insights/subject-rows";
 import type { Output } from "@/lib/api";
 import { useSubjectFields } from "@/lib/query-fields";
 import { readSubjectSearch } from "@/lib/subject-search";
@@ -47,7 +47,7 @@ function RequirementsPage() {
           href: router.buildLocation(to).href,
           link: (props) => (
             <Link {...to} {...props} className={rowClasses}>
-              <RequirementLine requirement={r} />
+              <RequirementRow requirement={r} />
             </Link>
           ),
         };

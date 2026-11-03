@@ -259,6 +259,45 @@ export function ListGroup({
   );
 }
 
+/** A quiet dot between the parts of a row's line, a comma to a screen reader. */
+export function Dot() {
+  return (
+    <>
+      <span aria-hidden className="whitespace-pre">
+        {" "}
+        ·{" "}
+      </span>
+      <span className="sr-only">, </span>
+    </>
+  );
+}
+
+/**
+ * Whom a requirement waits on: the engine's short form shown ("Finance role"), its full sentence
+ * heard, and after it, heard too, why no one can act where no one can (wave 7, CL-5).
+ */
+export function WaitingOn({
+  short,
+  full,
+  reason,
+  className,
+}: {
+  short: string | null;
+  full: string | null;
+  reason?: string | null | undefined;
+  className?: string | undefined;
+}) {
+  return (
+    <>
+      <span aria-hidden className={className}>
+        {short}
+      </span>
+      <span className="sr-only">{full}</span>
+      {reason && <span className="sr-only">. {reason}</span>}
+    </>
+  );
+}
+
 /** The one accent's dot, named `label`, on a row with something unread; else `read`, unseen. */
 export function UnreadDot({
   unread,

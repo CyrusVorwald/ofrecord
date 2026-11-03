@@ -22,25 +22,31 @@ function useLateDay(dueAt: string | null): string | null {
  * Harbor Office Supply": the requirement leads, with its status, so one not started does not read
  * as open, and the case it is on follows (CL-6).
  */
-export function RequirementLine({ requirement: r }: { requirement: RequirementItem }) {
+export function RequirementRow({ requirement: r }: { requirement: RequirementItem }) {
   const open = r.status === "open" || r.status === "needs_reconfirmation";
   // How it stands against its due time, while open or once decided; an ended case's says nothing.
   const timely = open || r.timeliness === "on_time" || r.timeliness === "late";
   const overdue = open && r.timeliness === "overdue";
   const late = useLateDay(overdue ? r.due_at : null);
+  const status =
+    requirementStatusLabels[r.status as keyof typeof requirementStatusLabels] ?? r.status;
+  const timeliness = timely && !overdue ? [timelinessWords[r.timeliness]] : [];
+  const age = r.closed_at
+    ? [`closed ${formatAge(r.closed_at)}`]
+    : r.opened_at
+      ? [`opened ${formatAge(r.opened_at)}`]
+      : [];
   const parts = [
-    requirementStatusLabels[r.status as keyof typeof requirementStatusLabels] ?? r.status,
-    ...(timely && !overdue ? [timelinessWords[r.timeliness]] : []),
+    status,
+    ...timeliness,
     ...(r.waiting_on_short ? [r.waiting_on_short] : []),
-    ...(r.closed_at
-      ? [`closed ${formatAge(r.closed_at)}`]
-      : r.opened_at
-        ? [`opened ${formatAge(r.opened_at)}`]
-        : []),
+    ...age,
   ];
   // A screen reader hears whom it waits on in full, and why no one can act, as the case row says.
   const heard = [
-    ...parts.filter((p) => p !== r.waiting_on_short),
+    status,
+    ...timeliness,
+    ...age,
     ...(r.waiting_on ? [r.waiting_on] : []),
     ...(r.no_one_able_reason ? [r.no_one_able_reason.replace(/\.$/, "")] : []),
   ];

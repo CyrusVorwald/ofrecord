@@ -8,7 +8,7 @@ import type { SubjectSearch } from "@/lib/subject-search";
 import { expectRows } from "@/testing/rows";
 import { PROJECT_ID, phone, purchasing, wide, withShell } from "@/testing/stories";
 import { rowClasses, SubjectListPage, subjectInput, useSubjectList } from "./subject-list";
-import { RequirementLine } from "./subject-rows";
+import { RequirementRow } from "./subject-rows";
 
 type Item = Output<"list-requirements">["items"][number];
 
@@ -82,7 +82,7 @@ function Page({ search, onFilter }: { search: SubjectSearch; onFilter: () => voi
         href: `/cases/${r.case_id}`,
         link: (props) => (
           <Link to="/" {...props} className={rowClasses}>
-            <RequirementLine requirement={r} />
+            <RequirementRow requirement={r} />
           </Link>
         ),
       })}
