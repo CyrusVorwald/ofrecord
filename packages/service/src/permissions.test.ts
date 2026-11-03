@@ -12,7 +12,7 @@ import {
 import { scopeOf } from "./scope.ts";
 import { one } from "./session/index.ts";
 import { purchaseRequestTemplate } from "./templates/purchase-request.ts";
-import { createHarness, type Harness, hasDatabase } from "./testing/harness.ts";
+import { asOwner, createHarness, type Harness, hasDatabase } from "./testing/harness.ts";
 
 /** DECISIONS.md, the System Actor holds every named permission. */
 describe("the System Actor's permissions", () => {
@@ -77,5 +77,22 @@ describe.skipIf(!hasDatabase())("an actor grant", () => {
       "That project was not found.",
     );
     expect(await h.sql("admin", (tx) => holds(tx, actorId, "project.write", null))).toBe(false);
+  });
+
+  it("never grants the check actor again in a project where its grant was revoked (review N5)", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Grounds" });
+    const actorId = await h.inContext("admin", async (ctx) => {
+      await ensureCheckActor(ctx.tx, scopeOf(ctx), project.id);
+      return (await one<{ id: string }>(ctx.tx, sql`SELECT id FROM actors WHERE kind = 'check'`))
+        ?.id as string;
+    });
+    await asOwner(
+      h,
+      ["actor_grants"],
+      sql`UPDATE actor_grants SET revoked_at = now() WHERE actor_id = ${actorId} AND project_id = ${project.id}`,
+    );
+    await h.inContext("admin", (ctx) => ensureCheckActor(ctx.tx, scopeOf(ctx), project.id));
+    const held = await h.sql("admin", (tx) => effectivePermissions(tx, actorId));
+    expect([...held.project(project.id)]).toEqual([]);
   });
 });

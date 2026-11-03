@@ -48,8 +48,9 @@ export async function systemActorOf(
 /**
  * Creates the Check Actor with the first Process version that sets a Check to `decide`
  * (docs/assisted-submission.md, Deciding), not a Member, and grants it
- * `project.assignments.complete` on that version's Project once, each by `scope`'s Actor; of two
- * saves at once, the second finds the grant in force and adds none.
+ * `project.assignments.complete` on that version's Project once, each by `scope`'s Actor: a grant
+ * revoked there is never made again, and of two saves at once the second finds the grant in force
+ * and adds none.
  */
 export async function ensureCheckActor(tx: Tx, scope: Scope, projectId: string): Promise<void> {
   await tx.execute(
@@ -62,6 +63,9 @@ export async function ensureCheckActor(tx: Tx, scope: Scope, projectId: string):
         SELECT ${uuidv7()}, a.organization_id, a.id, 'project.assignments.complete', ${projectId}, ${scope.now}, ${scope.actorId}
           FROM actors a
          WHERE a.organization_id = ${scope.organizationId} AND a.kind = 'check'
+           AND NOT EXISTS (SELECT 1 FROM actor_grants g
+                            WHERE g.actor_id = a.id AND g.project_id = ${projectId}
+                              AND g.permission = 'project.assignments.complete')
         ON CONFLICT (actor_id, project_id, permission) WHERE revoked_at IS NULL DO NOTHING`,
   );
 }
