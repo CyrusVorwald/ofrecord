@@ -281,11 +281,19 @@ export type AuditMeeting = z.infer<typeof AuditMeeting>;
 
 /**
  * How a legal hold reaches a Case's material (owner decision 3, 2026-10-31): it names the Case,
- * reaches one of its Meetings (by naming it or another Case linked to it), holds the whole
- * Organization, holds by words alone (matching words anywhere in the Organization), or holds a
- * person who took part in the Case.
+ * reaches one of its Meetings (by naming it or another Case linked to it), reaches its context (by
+ * naming another Case one of its context items is linked to; PR 2's diff review, M1), holds the
+ * whole Organization, holds by words alone (matching words anywhere in the Organization), or holds
+ * a person who took part in the Case.
  */
-const legalHoldApplies = ["case", "meeting", "organization", "words", "custodian"] as const;
+const legalHoldApplies = [
+  "case",
+  "meeting",
+  "context",
+  "organization",
+  "words",
+  "custodian",
+] as const;
 
 /**
  * A legal hold placed by the instant that may reach the Case's material (wave 6, slice F; ADR

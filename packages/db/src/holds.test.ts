@@ -142,9 +142,9 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     return { id, segments };
   }
 
-  /** Another case of the Project, linked to `meetingId` as well, so the two share a Meeting. */
+  /** Another case of the Project, linked to `meetingId` as well when given, so the two share it. */
   let otherNumber = 900;
-  async function sharingCase(meetingId: string) {
+  async function sharingCase(meetingId?: string) {
     const id = uuidv7();
     otherNumber += 1;
     await ok(
@@ -158,16 +158,40 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         ...base(),
       }),
     );
-    await ok(
-      admin().insert("meeting_cases", {
+    if (meetingId)
+      await ok(
+        admin().insert("meeting_cases", {
+          id: uuidv7(),
+          meeting_id: meetingId,
+          case_id: id,
+          ...base(),
+        }),
+      );
+    return id;
+  }
+
+  /** Links `itemId` to `caseId` as well, by `actorId`, so the two Cases share it. */
+  const linkContext = (itemId: string, caseId: string, actorId: string) =>
+    ok(
+      admin().insert("context_links", {
         id: uuidv7(),
-        meeting_id: meetingId,
-        case_id: id,
+        context_item_id: itemId,
+        case_id: caseId,
+        linked_by: "person",
+        linked_by_actor_id: actorId,
+        linked_at: new Date().toISOString(),
         ...base(),
       }),
     );
-    return id;
-  }
+
+  /** One of the context items the fixture links to `caseId`. */
+  const contextOf = async (caseId: string) =>
+    (
+      await admin().one<{ id: string }>(
+        "SELECT context_item_id AS id FROM context_links WHERE case_id = $1 ORDER BY id LIMIT 1",
+        [caseId],
+      )
+    ).id;
 
   async function notes(meetingId: string, text = "asked about the second quote") {
     const id = uuidv7();
@@ -909,6 +933,26 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       await release(h);
     });
 
+    // PR 2's diff review, M1: the hold check gives a context item every Case it is linked to and
+    // every linker, so a hold on a Case sharing the item, or on its linker there, reaches it.
+    it("lists a hold on another case that shares one of its context items, and on that link's linker", async () => {
+      const caseId = project().caseId;
+      const item = await contextOf(caseId);
+      const other = await sharingCase();
+      // The External Participant took part in this Case in no other way.
+      await linkContext(item, other, fx.A.participantActorId);
+      const onOther = await hold({ case_ids: [other] });
+      const onLinker = await hold({ custodian_actor_ids: [fx.A.participantActorId] });
+      expect(await held("context_item", item)).toBe(true);
+      const marks = await applies(caseId);
+      expect({ other: marks[onOther], linker: marks[onLinker] }).toEqual({
+        other: "context",
+        linker: "custodian",
+      });
+      await release(onOther);
+      await release(onLinker);
+    });
+
     it("lists each hold that may reach the case's material, marked with how it applies", async () => {
       const caseId = project().caseId;
       // The Admin attends a Meeting of the case, so took part in it.
@@ -927,6 +971,76 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       );
       expect(marks[elsewhere]).toBeUndefined();
       for (const id of [...Object.values(placed), elsewhere]) await release(id);
+    });
+
+    // PR 2's diff review, M1: the record is a third statement of the hold rule, so it is held to the
+    // first. A hold is listed exactly when it names the Case or some item of the Case's material
+    // (its Meetings, their segments and notes, its unsent words, its context, its pages' revisions)
+    // has facets it meets, words and days aside, which change with every edit.
+    it("lists exactly the holds whose scope meets the facets of some item of the case's material", async () => {
+      const caseId = project().caseId;
+      const linked = await meeting({ caseId, texts: ["The pallet order."] });
+      await notes(linked.id, "pallet notes");
+      await ok(
+        admin().insert("meeting_attendees", {
+          id: uuidv7(),
+          meeting_id: linked.id,
+          actor_id: fx.A.checkActorId,
+          name: "Check",
+          kind: "member",
+          ...base(),
+        }),
+      );
+      await unsent({ caseId });
+      // Another Case that shares the Meeting, one that shares a context item, linked there by a
+      // person who took part in this Case in no other way, and a Meeting of neither.
+      const sharingMeeting = await sharingCase(linked.id);
+      const sharingContext = await sharingCase();
+      await linkContext(await contextOf(caseId), sharingContext, fx.A.participantActorId);
+      const unrelated = await meeting({ texts: ["Elsewhere."] });
+      const scopes = [
+        { whole_organization: true },
+        { search_terms: "pallet" },
+        { case_ids: [caseId] },
+        { case_ids: [sharingMeeting] },
+        { case_ids: [sharingContext] },
+        { case_ids: [await sharingCase()] },
+        { meeting_ids: [linked.id] },
+        { meeting_ids: [unrelated.id] },
+        { custodian_actor_ids: [fx.A.adminActorId] },
+        { custodian_actor_ids: [fx.A.checkActorId] },
+        { custodian_actor_ids: [fx.A.participantActorId] },
+        { custodian_actor_ids: [fx.A.systemActorId] },
+        { case_ids: [sharingContext], search_terms: "pallet", ends_on: "2000-01-01" },
+      ];
+      for (const scope of scopes) {
+        const h = await hold(scope);
+        const listed = (await applies(caseId))[h] !== undefined;
+        const reaches = await actingAs(client, fx.A.admin, "ofrecord_records").tx(
+          async (c) =>
+            (
+              await c.query<{ reaches: boolean }>(
+                `WITH met AS (SELECT meeting_id AS id FROM meeting_cases WHERE case_id = $2),
+                 items AS (
+                   SELECT 'meeting' AS kind, id FROM met
+                   UNION ALL SELECT 'transcript_segment', s.id FROM transcript_segments s WHERE s.meeting_id IN (SELECT id FROM met)
+                   UNION ALL SELECT 'personal_notes', n.id FROM personal_notes n WHERE n.meeting_id IN (SELECT id FROM met)
+                   UNION ALL SELECT 'unsent_text', u.id FROM unsent_texts u WHERE u.case_id = $2
+                   UNION ALL SELECT 'context_item', cl.context_item_id FROM context_links cl WHERE cl.case_id = $2
+                   UNION ALL SELECT 'page_revision', r.id FROM page_revisions r JOIN pages p ON p.id = r.page_id WHERE p.case_id = $2)
+                 SELECT EXISTS (
+                   SELECT 1 FROM legal_holds h, items i, material_facets(i.kind, i.id) f
+                    WHERE h.id = $1
+                      AND ($2 = ANY(h.case_ids) OR hold_spans_organization(h) OR h.case_ids && f.case_ids
+                           OR h.meeting_ids && f.meeting_ids OR h.custodian_actor_ids && f.people)) AS reaches`,
+                [h, caseId],
+              )
+            ).rows[0]?.reaches,
+          { commit: false },
+        );
+        expect({ scope, listed }).toEqual({ scope, listed: reaches });
+        await release(h);
+      }
     });
   });
 

@@ -680,6 +680,7 @@ const holdKindWords: Record<AuditLegalHold["kind"], string> = {
 const holdAppliesWords: Partial<Record<AuditLegalHold["applies"], string>> = {
   organization: "the whole organization",
   words: "covers matching words anywhere in the organization",
+  context: "reaches context this case shares with another case",
   custodian: "a hold on a person who took part in the case",
 };
 
