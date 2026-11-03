@@ -2271,9 +2271,8 @@ async function seedProject(
       platform: "teams",
       meeting_id: teamsMeetingId,
       subscription_id: `sub-${projectId}`,
-      resource: "communications/onlineMeetings/m/transcripts",
       expires_at: new Date(Date.now() + 86_400_000),
-      client_state_hash: "0".repeat(64),
+      secret_hash: "0".repeat(64),
       ...base,
       created_by_actor_id: system,
     });

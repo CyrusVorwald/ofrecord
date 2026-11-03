@@ -333,13 +333,11 @@ const subscribeMeeting = defineJobKind({
     });
     await worker.transaction(async (ctx) => {
       const id = uuidv7();
-      // `resource` holds the platform's id of the meeting watched, until the baseline drops the
-      // column: the port names no platform resource.
       await ctx.tx.execute(
         sql`INSERT INTO platform_subscriptions (id, organization_id, project_id, platform, meeting_id,
-              subscription_id, resource, expires_at, client_state_hash, created_by_actor_id)
+              subscription_id, expires_at, secret_hash, created_by_actor_id)
             VALUES (${id}, ${ctx.session.organizationId}, ${m.project_id}, 'teams', ${m.id}, ${made.id},
-              ${refOf(m.platform_meeting).meetingId}, ${made.expiresAt}, ${sha256Hex(secret)}, ${ctx.actor.id})`,
+              ${made.expiresAt}, ${sha256Hex(secret)}, ${ctx.actor.id})`,
       );
       const at = renewalDue(made.expiresAt, ctx.now);
       await renewSubscription.enqueue(ctx.tx, scopeOf(ctx), { subscription: id }, { runAt: at });
@@ -450,15 +448,15 @@ async function onEvent(
   item: PlatformEvent,
   audited: Set<string>,
 ): Promise<"refused" | "unknown" | "taken"> {
-  const s = await one<SubscriptionRow & { client_state_hash: string }>(
+  const s = await one<SubscriptionRow & { secret_hash: string }>(
     ctx.tx,
-    sql`SELECT s.id, s.subscription_id, s.meeting_id, s.expires_at, s.ended_at, s.client_state_hash,
+    sql`SELECT s.id, s.subscription_id, s.meeting_id, s.expires_at, s.ended_at, s.secret_hash,
                m.platform_state, m.platform_meeting->>'tenant_id' AS tenant_id
           FROM platform_subscriptions s JOIN meetings m ON m.id = s.meeting_id
          WHERE s.platform = 'teams' AND s.subscription_id = ${item.subscriptionId}`,
   );
   if (!s) return "unknown";
-  if (!secretMatches(item.secret, s.client_state_hash)) {
+  if (!secretMatches(item.secret, s.secret_hash)) {
     if (!(audited.has(s.id) || mismatchAudits.slowed(s.id, ctx.now))) {
       audited.add(s.id);
       await audit(ctx.tx, scopeOf(ctx), {
