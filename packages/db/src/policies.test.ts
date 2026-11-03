@@ -5,6 +5,7 @@ import { type TableName, tableNames } from "./grants.ts";
 import {
   type Command,
   classPolicy,
+  columnsOf,
   eventSubjectRules,
   fileReferences,
   grantShape,
@@ -337,6 +338,18 @@ describe("policy extras", () => {
   it("reviews only widenings that exist", () => {
     const names = new Set<string>(extras.map(([name]) => name));
     expect(Object.keys(reviewedWidenings).filter((n) => !names.has(n))).toEqual([]);
+  });
+});
+
+describe("the columns a guard names (review S4)", () => {
+  it("refuses a frozen or set-once column the table lacks, rather than guarding nothing", () => {
+    expect(() => columnsOf("pages", ["document_idd"], "setOnce")).toThrow(
+      "grants.ts names pages.document_idd in setOnce, a column pages lacks.",
+    );
+    expect(() => columnsOf("attribute_values", ["enforced_unique", "uniq"], "freeze")).toThrow(
+      "grants.ts names attribute_values.uniq in freeze, a column attribute_values lacks.",
+    );
+    expect(columnsOf("pages", ["document_id"], "setOnce")).toEqual(["document_id"]);
   });
 });
 
