@@ -152,6 +152,13 @@ export const signingSecrets = pgTable(
       c.check("owner", sql`num_nonnulls(${t.webhookId}, ${t.installationId}) = 1`),
       c.index(t.webhookId),
       c.index(t.installationId),
+      // One secret without an end per owner: a rotation ends the old ones first (service D-15).
+      uniqueIndex("signing_secrets_live_webhook_unique")
+        .on(t.webhookId)
+        .where(sql`${t.expiresAt} is null`),
+      uniqueIndex("signing_secrets_live_installation_unique")
+        .on(t.installationId)
+        .where(sql`${t.expiresAt} is null`),
     ];
   },
 );

@@ -2939,6 +2939,8 @@ CREATE INDEX "installation_tokens_expires_at_idx" ON "installation_tokens" USING
 CREATE UNIQUE INDEX "installations_live_slug_unique" ON "installations" USING btree ("organization_id","slug") WHERE "installations"."uninstalled_at" is null;--> statement-breakpoint
 CREATE INDEX "signing_secrets_webhook_id_idx" ON "signing_secrets" USING btree ("webhook_id");--> statement-breakpoint
 CREATE INDEX "signing_secrets_installation_id_idx" ON "signing_secrets" USING btree ("installation_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "signing_secrets_live_webhook_unique" ON "signing_secrets" USING btree ("webhook_id") WHERE "signing_secrets"."expires_at" is null;--> statement-breakpoint
+CREATE UNIQUE INDEX "signing_secrets_live_installation_unique" ON "signing_secrets" USING btree ("installation_id") WHERE "signing_secrets"."expires_at" is null;--> statement-breakpoint
 CREATE INDEX "webhook_deliveries_webhook_id_id_idx" ON "webhook_deliveries" USING btree ("webhook_id","id");--> statement-breakpoint
 CREATE INDEX "webhook_deliveries_case_callback_id_idx" ON "webhook_deliveries" USING btree ("case_callback_id");--> statement-breakpoint
 CREATE INDEX "webhook_deliveries_failing_idx" ON "webhook_deliveries" USING btree ("webhook_id","created_at") WHERE "webhook_deliveries"."status" = 'pending' AND "webhook_deliveries"."attempts" > 0;--> statement-breakpoint
