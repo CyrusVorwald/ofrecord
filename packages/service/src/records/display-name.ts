@@ -5,7 +5,7 @@ import { uuidArray } from "../sql.ts";
 
 /**
  * A Record's display name (DECISIONS.md, a Record's display name is its first text value): the
- * value of the Attribute its Object names records by (`title_attribute_id`, wave 7) when one is
+ * value of the Attribute its Object names records by (its naming in force, `object_namings`, wave 7) when one is
  * chosen, else of the first `text` or `record_reference` Attribute of its Object, not archived, in
  * creation order, that holds one, on one line, else the Case's own label. A reference reads as the
  * display name of the Record it names, one hop. The Audit package names the Record by it, and every
@@ -35,7 +35,7 @@ const titling = (v: SQL, a: SQL, asOf: Date | null) =>
       asOf
         ? sql`SELECT 1 FROM object_namings n WHERE n.object_id = ${a}.object_id AND n.attribute_id IS NOT NULL AND n.attribute_id <> ${a}.id
                 AND n.active_from <= ${asOf} AND (n.active_until IS NULL OR n.active_until > ${asOf})`
-        : sql`SELECT 1 FROM objects o WHERE o.id = ${a}.object_id AND o.title_attribute_id IS NOT NULL AND o.title_attribute_id <> ${a}.id`
+        : sql`SELECT 1 FROM object_namings n WHERE n.object_id = ${a}.object_id AND n.active_until IS NULL AND n.attribute_id IS NOT NULL AND n.attribute_id <> ${a}.id`
     })
     AND ${
       asOf

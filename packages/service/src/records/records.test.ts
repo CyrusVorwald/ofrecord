@@ -1281,8 +1281,9 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     const [stored] = await h.sql("admin", (tx) =>
       rows<{ title_attribute_id: string | null; archived: boolean }>(
         tx,
-        sql`SELECT o.title_attribute_id, a.archived_at IS NOT NULL AS archived
-              FROM objects o, attributes a WHERE o.id = ${objectId} AND a.id = ${ids.label}`,
+        sql`SELECT (SELECT n.attribute_id FROM object_namings n WHERE n.object_id = ${objectId} AND n.active_until IS NULL) AS title_attribute_id,
+                   archived_at IS NOT NULL AS archived
+              FROM attributes WHERE id = ${ids.label}`,
       ),
     );
     expect(stored).toEqual({ title_attribute_id: null, archived: true });
@@ -1306,7 +1307,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     const [stored] = await h.sql("admin", (tx) =>
       rows<{ title_attribute_id: string | null }>(
         tx,
-        sql`SELECT title_attribute_id FROM objects WHERE id = ${objectId}`,
+        sql`SELECT attribute_id AS title_attribute_id FROM object_namings WHERE object_id = ${objectId} AND active_until IS NULL`,
       ),
     );
     expect(stored).toEqual({ title_attribute_id: ids.label });
@@ -1408,7 +1409,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     const [stored] = await h.sql("admin", (tx) =>
       rows<{ title_attribute_id: string | null }>(
         tx,
-        sql`SELECT title_attribute_id FROM objects WHERE id = ${objectId}`,
+        sql`SELECT attribute_id AS title_attribute_id FROM object_namings WHERE object_id = ${objectId} AND active_until IS NULL`,
       ),
     );
     expect(stored).toEqual({ title_attribute_id: ids.code });

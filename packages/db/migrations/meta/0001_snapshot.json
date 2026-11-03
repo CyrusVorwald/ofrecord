@@ -2402,6 +2402,11 @@
           "name": "attributes_organization_id_id_unique",
           "nullsNotDistinct": false,
           "columns": ["organization_id", "id"]
+        },
+        "attributes_object_id_id_unique": {
+          "name": "attributes_object_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["object_id", "id"]
         }
       },
       "policies": {},
@@ -2502,6 +2507,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "object_namings_open_unique": {
+          "name": "object_namings_open_unique",
+          "columns": [
+            {
+              "expression": "object_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"object_namings\".\"active_until\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -2541,12 +2562,12 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "object_namings_attribute_id_fk": {
-          "name": "object_namings_attribute_id_fk",
+        "object_namings_object_attribute_fk": {
+          "name": "object_namings_object_attribute_fk",
           "tableFrom": "object_namings",
           "tableTo": "attributes",
-          "columnsFrom": ["organization_id", "attribute_id"],
-          "columnsTo": ["organization_id", "id"],
+          "columnsFrom": ["object_id", "attribute_id"],
+          "columnsTo": ["object_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -18480,12 +18501,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "title_attribute_id": {
-          "name": "title_attribute_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         },
         "archived_at": {
           "name": "archived_at",

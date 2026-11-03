@@ -249,6 +249,7 @@ CREATE TABLE "attributes" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by_actor_id" uuid NOT NULL,
 	CONSTRAINT "attributes_organization_id_id_unique" UNIQUE("organization_id","id"),
+	CONSTRAINT "attributes_object_id_id_unique" UNIQUE("object_id","id"),
 	CONSTRAINT "attributes_owner_kind_check" CHECK ("attributes"."owner_kind" in ('object', 'process')),
 	CONSTRAINT "attributes_type_check" CHECK ("attributes"."type" in ('text', 'number', 'currency', 'date', 'timestamp', 'checkbox', 'select', 'multi_select', 'rating', 'email', 'phone', 'location', 'record_reference', 'actor_reference')),
 	CONSTRAINT "attributes_owner_check" CHECK (("attributes"."owner_kind" = 'object' and "attributes"."object_id" is not null and "attributes"."process_id" is null) or ("attributes"."owner_kind" = 'process' and "attributes"."process_id" is not null and "attributes"."object_id" is null))
@@ -1946,7 +1947,6 @@ CREATE TABLE "objects" (
 	"plural_name" text NOT NULL,
 	"slug" text NOT NULL,
 	"is_builtin" boolean DEFAULT false NOT NULL,
-	"title_attribute_id" uuid,
 	"archived_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -2457,7 +2457,7 @@ ALTER TABLE "object_namings" ADD CONSTRAINT "object_namings_organization_id_orga
 ALTER TABLE "object_namings" ADD CONSTRAINT "object_namings_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "object_namings" ADD CONSTRAINT "object_namings_project_fk" FOREIGN KEY ("organization_id","project_id") REFERENCES "public"."projects"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "object_namings" ADD CONSTRAINT "object_namings_object_id_fk" FOREIGN KEY ("organization_id","object_id") REFERENCES "public"."objects"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "object_namings" ADD CONSTRAINT "object_namings_attribute_id_fk" FOREIGN KEY ("organization_id","attribute_id") REFERENCES "public"."attributes"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "object_namings" ADD CONSTRAINT "object_namings_object_attribute_fk" FOREIGN KEY ("object_id","attribute_id") REFERENCES "public"."attributes"("object_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "audit_package_cases" ADD CONSTRAINT "audit_package_cases_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "audit_package_cases" ADD CONSTRAINT "audit_package_cases_created_by_actor_id_fk" FOREIGN KEY ("organization_id","created_by_actor_id") REFERENCES "public"."actors"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "audit_package_cases" ADD CONSTRAINT "audit_package_cases_project_fk" FOREIGN KEY ("organization_id","project_id") REFERENCES "public"."projects"("organization_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -2959,6 +2959,7 @@ CREATE UNIQUE INDEX "attribute_archive_periods_attribute_id_unique" ON "attribut
 CREATE UNIQUE INDEX "attributes_object_id_slug_unique" ON "attributes" USING btree ("object_id","slug") WHERE "attributes"."object_id" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "attributes_process_id_slug_unique" ON "attributes" USING btree ("process_id","slug") WHERE "attributes"."process_id" is not null;--> statement-breakpoint
 CREATE INDEX "object_namings_object_id_active_from_idx" ON "object_namings" USING btree ("object_id","active_from");--> statement-breakpoint
+CREATE UNIQUE INDEX "object_namings_open_unique" ON "object_namings" USING btree ("object_id") WHERE "object_namings"."active_until" is null;--> statement-breakpoint
 CREATE INDEX "audit_package_cases_case_id_idx" ON "audit_package_cases" USING btree ("case_id");--> statement-breakpoint
 CREATE INDEX "audit_package_renewals_valid_until_idx" ON "audit_package_renewals" USING btree ("valid_until");--> statement-breakpoint
 CREATE INDEX "audit_package_renewals_file_id_idx" ON "audit_package_renewals" USING btree ("file_id");--> statement-breakpoint

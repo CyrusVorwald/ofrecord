@@ -736,7 +736,7 @@ const partsOf = (mapping: readonly (string | null)[]) =>
 export async function namingOf(tx: Tx, objectId: string, attributes: readonly AttributeDef[]) {
   const chosen = await rows<{ title_attribute_id: string | null }>(
     tx,
-    sql`SELECT title_attribute_id FROM objects WHERE id = ${objectId}`,
+    sql`SELECT attribute_id AS title_attribute_id FROM object_namings WHERE object_id = ${objectId} AND active_until IS NULL`,
   );
   const live = attributes.filter((a) => !a.archived_at);
   const id = chosen[0]?.title_attribute_id;
