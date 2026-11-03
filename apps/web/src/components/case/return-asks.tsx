@@ -11,8 +11,8 @@ import type { ReturnAsksState } from "@/lib/return-asks";
 type Row = ReturnAsksState["rows"][number];
 
 /**
- * What a Return asks the requester to fix, inside its layer under the reason (docs/client-
- * architecture.md, Checks (A); docs/assisted-submission.md, Return asks). The rows shown first are
+ * What a Return asks the requester to fix, inside its layer under the reason (docs/client/
+ * checks.md, Checks; docs/assisted-submission.md, Return asks). The rows shown first are
  * those ticked already ("Ask for this", or before) and those a Check found a concern about
  * (`flagged`), fixed as the layer opens, in the closed list's order; the rest wait under "More
  * asks (N)", which opens in place, so nothing moves as a suggestion arrives: a suggestion for a

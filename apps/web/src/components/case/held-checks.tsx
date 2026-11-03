@@ -7,7 +7,7 @@ import type { HeldSubmit, Reason } from "@/lib/held";
 const kinds = Object.entries(checkOverrideReasonLabels) as [NonNullable<Reason["kind"]>, string][];
 
 /**
- * Each Check that holds a submit, in place (docs/client/checks.md, Checks (A)): its name, the
+ * Each Check that holds a submit, in place (docs/client/checks.md, Checks): its name, the
  * server's sentence and prompt, the three reasons, and the field for more, a problem there said at
  * once. The refusal's own message is `ErrorMessage`'s, beside it.
  */

@@ -70,6 +70,34 @@ describe("referenceProblems", () => {
     ]);
   });
 
+  it("holds a bracketed suffix to the heading's own", () => {
+    assert.deepEqual(
+      problems("a.ts", "(docs/client/lists.md, The case list, Views, and My work (wave 7))"),
+      [],
+    );
+    assert.deepEqual(
+      problems("a.ts", "x\n(docs/client/lists.md, Selection and bulk actions (wave 6))"),
+      ['2: docs/client/lists.md has no section "Selection and bulk actions (wave 6"'],
+    );
+  });
+
+  it("reads a screen list's link, a colon, then its sections", () => {
+    assert.deepEqual(
+      problems(
+        "docs/client-architecture.md",
+        "- [Lists](client/lists.md): The case list, Selection and bulk actions",
+      ),
+      [],
+    );
+    assert.deepEqual(
+      problems(
+        "docs/client-architecture.md",
+        "- [Lists](client/lists.md): Selection and bulk actions (wave 6)",
+      ),
+      ['1: docs/client/lists.md has no section "Selection and bulk actions (wave 6"'],
+    );
+  });
+
   it("leaves prose after the names, and a name in lower case, alone", () => {
     assert.deepEqual(namedParts("Write paths, says when it comes"), ["Write paths"]);
     assert.deepEqual(problems("a.ts", "(docs/client-architecture.md, the design tokens)"), []);

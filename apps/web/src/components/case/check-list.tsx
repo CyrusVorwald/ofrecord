@@ -2,7 +2,7 @@ import { ErrorMessage } from "@/components/error-message";
 import type { useLiveChecks } from "@/lib/live-checks";
 
 /**
- * The form's Checks above Start case (docs/client/checks.md, Checks (A)): the server's
+ * The form's Checks above Start case (docs/client/checks.md, Checks): the server's
  * summary, read out as it changes, each run with a sentence under its Check's name, and a failure.
  */
 export function CheckList({

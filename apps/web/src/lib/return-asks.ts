@@ -9,7 +9,7 @@ import { useNewest } from "./newest";
 import { useOnline } from "./online";
 import { usePendingIndicator } from "./pending";
 
-// The asks a Return carries (docs/client/checks.md, Checks (A); docs/assisted-submission.md,
+// The asks a Return carries (docs/client/checks.md, Checks; docs/assisted-submission.md,
 // Return asks): the candidates, each ticked only by the reviewer, never by a suggestion.
 
 type Answer = Output<"suggest-return-asks">;
@@ -112,7 +112,7 @@ function useReturnCandidates({
 }
 
 /**
- * The asks of a Return of `requirementId` (docs/client/checks.md, Checks (A)). The
+ * The asks of a Return of `requirementId` (docs/client/checks.md, Checks). The
  * candidates are `useReturnCandidates`'s; while the Return's layer is open (`open`) and the reason
  * is not blank, `suggest-return-asks` is sent with it 400 ms after it last changed, each request a
  * write of its own, never retried, an answer older than the last applied dropped, and the newest
