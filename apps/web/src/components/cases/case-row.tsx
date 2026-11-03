@@ -2,7 +2,7 @@ import type { CaseListItem } from "@ofrecord/schemas";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ofrecord/ui/components/tooltip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { RowAge, rowLink, UnreadDot } from "@/components/list-rows";
+import { Dot, RowAge, rowLink, UnreadDot, WaitingOn } from "@/components/list-rows";
 import { NoOneCanAct, Overdue, WaitingOnYou } from "@/components/status";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
 import { defaultColumns } from "@/lib/case-list";
@@ -223,16 +223,17 @@ function RequirementLine({
         </span>
         {waiting && (
           <>
-            <Separator />
-            <span aria-hidden className="min-w-0 @2xl:truncate">
-              {r.waiting_on_short}
-            </span>
-            <span className="sr-only">{r.waiting_on}</span>
+            <Dot />
+            <WaitingOn
+              short={r.waiting_on_short}
+              full={r.waiting_on}
+              className="min-w-0 @2xl:truncate"
+            />
           </>
         )}
         {r.due_text && due && (
           <span className="shrink-0 whitespace-pre">
-            <Separator />
+            <Dot />
             {r.overdue ? (
               // The day it was due, as Linear's date chip keeps it once past (IW-5).
               <Overdue day={r.due_short} />
@@ -248,6 +249,7 @@ function RequirementLine({
             )}
           </span>
         )}
+        {/* Heard after the deadline, and where whom it waits on is a hidden column too. */}
         {r.no_one_able_reason && <span className="sr-only">. {r.no_one_able_reason}</span>}
       </TooltipTrigger>
       <TooltipContent side="bottom" className="max-w-sm">
@@ -307,17 +309,4 @@ function earliestLate(requirements: readonly OpenRequirement[]): string | null {
     // By instant, not by text: two offsets can write one moment differently.
     .sort((a, b) => Date.parse(a.due_at as string) - Date.parse(b.due_at as string));
   return late[0]?.due_short ?? null;
-}
-
-/** A quiet dot between the parts of a requirement, a comma to a screen reader. */
-function Separator() {
-  return (
-    <>
-      <span aria-hidden className="whitespace-pre">
-        {" "}
-        ·{" "}
-      </span>
-      <span className="sr-only">, </span>
-    </>
-  );
 }

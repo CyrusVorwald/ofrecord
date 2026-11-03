@@ -12,7 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowDownIcon, ArrowUpIcon, EyeOffIcon, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { typeIcons } from "@/components/attribute-types";
-import { rowLink } from "@/components/list-rows";
+import { Dot, rowLink, WaitingOn } from "@/components/list-rows";
 import { RowCheckbox } from "@/components/selection/row-checkbox";
 import { Overdue } from "@/components/status";
 import { textLink } from "@/components/tab-link";
@@ -338,12 +338,6 @@ function CaseCell({ shown }: { shown: ShownCase | undefined }) {
   if (!shown) return null;
   const { case: row, project_slug, more } = shown;
   const [first] = row.summary.open_requirements;
-  const separator = (
-    <>
-      <span aria-hidden> · </span>
-      <span className="sr-only">, </span>
-    </>
-  );
   // One line that wraps where narrow, whom it waits on in the engine's short form (wave 7, CL-5).
   return (
     <span className="text-muted-foreground">
@@ -354,22 +348,21 @@ function CaseCell({ shown }: { shown: ShownCase | undefined }) {
       >
         Case {row.number}
       </Link>
-      {separator}
+      <Dot />
       {row.final_state ? (
         caseStateLabels[row.final_state]
       ) : first ? (
         <>
           <span className="text-foreground">{first.name}</span>
-          {separator}
-          {/* The engine's short form, as a case row draws it; a screen reader hears the sentence. */}
-          <span aria-hidden>{first.waiting_on_short}</span>
-          <span className="sr-only">{first.waiting_on}</span>
-          {first.no_one_able_reason && (
-            <span className="sr-only">. {first.no_one_able_reason}</span>
-          )}
+          <Dot />
+          <WaitingOn
+            short={first.waiting_on_short}
+            full={first.waiting_on}
+            reason={first.no_one_able_reason}
+          />
           {first.due_text && (
             <>
-              {separator}
+              <Dot />
               {first.overdue ? <Overdue day={first.due_short} /> : first.due_text}
             </>
           )}
@@ -379,7 +372,7 @@ function CaseCell({ shown }: { shown: ShownCase | undefined }) {
       )}
       {more > 0 && (
         <>
-          {separator}
+          <Dot />
           <span className="tabular-nums">
             +{more}
             <span className="sr-only"> more {more === 1 ? "case" : "cases"}</span>
