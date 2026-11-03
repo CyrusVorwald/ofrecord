@@ -2,14 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { closeEveryToast, say } from "@/lib/toasts";
-import { Toaster } from "./toaster";
+import { AppToaster } from "./toaster";
 
 /** Says each line once the story shows, the newest last. */
 function Saying({ lines }: { lines: { title: string; undo?: () => void }[] }) {
   useEffect(() => {
     for (const { title, undo } of lines) say(title, undo ? { undo } : {});
   }, [lines]);
-  return <Toaster />;
+  return <AppToaster />;
 }
 
 const meta = {

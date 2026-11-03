@@ -2,7 +2,7 @@ import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
-import { Toaster } from "@/components/toaster";
+import { AppToaster } from "@/components/toaster";
 import { keys } from "@/lib/keys";
 import { commentList, commentVersions } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -64,7 +64,7 @@ const meta = {
     (Story) => (
       <div className="max-w-3xl p-4">
         <Story />
-        <Toaster />
+        <AppToaster />
       </div>
     ),
   ],

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { expect, waitFor, within } from "storybook/test";
-import { Toaster } from "@/components/toaster";
+import { AppToaster } from "@/components/toaster";
 import { keys } from "@/lib/keys";
 import {
   attributeList,
@@ -164,7 +164,7 @@ const withToaster = [
   (Story: () => ReactNode) => (
     <>
       <Story />
-      <Toaster />
+      <AppToaster />
     </>
   ),
 ];

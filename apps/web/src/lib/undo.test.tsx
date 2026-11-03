@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Toaster } from "@/components/toaster";
+import { AppToaster } from "@/components/toaster";
 import { json } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import { keys } from "./keys";
@@ -42,7 +42,7 @@ const calls = () =>
 
 const wrap = (children: React.ReactNode) => (
   <QueryClientProvider client={queryClient}>
-    <Toaster />
+    <AppToaster />
     {children}
   </QueryClientProvider>
 );

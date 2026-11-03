@@ -23,7 +23,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 import { ENGINE_IDLE_MS, endPdfEngine } from "@/components/case/pdf-viewer";
 import { EditProcess } from "@/components/process/editor";
 import { CommandPalette } from "@/components/shell/command-palette";
-import { Toaster } from "@/components/toaster";
+import { AppToaster } from "@/components/toaster";
 import type { DraftDetail } from "@/lib/act-drafts";
 import type { Output } from "@/lib/api";
 import { utcDay } from "@/lib/format";
@@ -1582,7 +1582,7 @@ export const editorApi =
  */
 export const withToaster: Decorator = (Story) => {
   closeEveryToast();
-  return createElement(Fragment, null, createElement(Story), createElement(Toaster));
+  return createElement(Fragment, null, createElement(Story), createElement(AppToaster));
 };
 
 /**

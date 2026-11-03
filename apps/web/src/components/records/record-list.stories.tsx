@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { Toaster } from "@/components/toaster";
+import { AppToaster } from "@/components/toaster";
 import { keys } from "@/lib/keys";
 import { attributeList, records } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -429,7 +429,7 @@ export const BulkEdit: Story = {
     (Story) => (
       <>
         <Story />
-        <Toaster />
+        <AppToaster />
       </>
     ),
   ],
@@ -582,7 +582,7 @@ const undoStory = (name: string, mocks: () => unknown, says: string): Story => (
     (Story) => (
       <>
         <Story />
-        <Toaster />
+        <AppToaster />
       </>
     ),
   ],

@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { expect, screen, spyOn, waitFor, within } from "storybook/test";
 import { OFFLINE_REASON } from "@/components/command-button";
-import { Toaster } from "@/components/toaster";
+import { AppToaster } from "@/components/toaster";
 import {
   type CasesSearch,
   DELIVERY_FAILED_VIEW,
@@ -81,7 +81,7 @@ function Bar({
   const bar = useViewsBar({ projectId, projectName, search, go, phone: useIsMobile() });
   return (
     <main className="flex flex-col">
-      <Toaster />
+      <AppToaster />
       <ViewsBar
         projectId={projectId}
         projectName={projectName}
