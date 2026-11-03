@@ -4001,8 +4001,7 @@
           "name": "active_from",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "active_until": {
           "name": "active_until",
@@ -4971,8 +4970,7 @@
           "name": "occurred_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "search_vector": {
           "name": "search_vector",
@@ -5938,8 +5936,7 @@
           "name": "occurred_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "idempotency_key": {
           "name": "idempotency_key",
@@ -6380,8 +6377,7 @@
           "name": "started_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "ended_at": {
           "name": "ended_at",
@@ -8285,8 +8281,7 @@
           "name": "occurred_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -9902,8 +9897,7 @@
           "name": "occurred_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -10081,8 +10075,7 @@
           "name": "started_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "expires_at": {
           "name": "expires_at",
@@ -10397,8 +10390,7 @@
           "name": "run_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "priority": {
           "name": "priority",
@@ -10920,8 +10912,7 @@
           "name": "send_after",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "sent_at": {
           "name": "sent_at",
@@ -11264,8 +11255,7 @@
           "name": "last_seen_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "expires_at": {
           "name": "expires_at",
@@ -11463,8 +11453,7 @@
           "name": "client_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -15333,8 +15322,7 @@
           "name": "submitted_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",

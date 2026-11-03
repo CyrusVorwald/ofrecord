@@ -94,6 +94,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
       key: `key-${id}`,
       operation: "create-record",
       request_hash: "2".repeat(64),
+      started_at: new Date(),
       ...(state === "completed" ? { state, status: 200, response: {} } : {}),
       expires_at: inHours(hours),
       created_by_actor_id: fx.A.adminActorId,

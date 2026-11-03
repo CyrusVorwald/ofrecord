@@ -84,7 +84,7 @@ export const formResponses = pgTable(
         >
       >(),
     channel: text("channel").notNull(),
-    submittedAt: timestamptz("submitted_at").notNull().defaultNow(),
+    submittedAt: timestamptz("submitted_at").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },

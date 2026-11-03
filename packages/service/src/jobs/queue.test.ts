@@ -136,8 +136,8 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     const gate = Promise.withResolvers<void>();
     const writer = withSession(h.db, h.caller("admin").session, async (tx) => {
       await enqueueIt(tx);
-      await tx.execute(sql`INSERT INTO jobs (id, organization_id, kind, payload, created_by_actor_id)
-                           VALUES (${uuidv7()}, ${h.organization.organizationId}, ${marker}, '{}', ${h.people.admin.id})`);
+      await tx.execute(sql`INSERT INTO jobs (id, organization_id, kind, payload, run_at, created_by_actor_id)
+                           VALUES (${uuidv7()}, ${h.organization.organizationId}, ${marker}, '{}', now(), ${h.people.admin.id})`);
       merged.resolve();
       await gate.promise;
     });
@@ -995,9 +995,9 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     const insert = (name: string, expires: ReturnType<typeof sql>) =>
       h.sql("admin", (tx) =>
         tx.execute(
-          sql`INSERT INTO idempotency_keys (id, organization_id, actor_id, key, operation, request_hash, expires_at, created_by_actor_id)
+          sql`INSERT INTO idempotency_keys (id, organization_id, actor_id, key, operation, request_hash, started_at, expires_at, created_by_actor_id)
               VALUES (${uuidv7()}, ${h.organization.organizationId}, ${h.people.admin.id}, ${`purge-${name}-${h.slug}`},
-                      'create-document', encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), ${expires}, ${h.people.admin.id})`,
+                      'create-document', encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex'), now() - interval '2 days', ${expires}, ${h.people.admin.id})`,
         ),
       );
     await insert("expired", sql`now() - interval '1 hour'`);

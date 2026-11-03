@@ -313,9 +313,9 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
       h.sql("requester", (tx) =>
         rows<{ id: string }>(
           tx,
-          sql`INSERT INTO unsent_texts (id, organization_id, actor_id, project_id, case_id, place, body, updated_at, created_by_actor_id)
+          sql`INSERT INTO unsent_texts (id, organization_id, actor_id, project_id, case_id, place, body, client_at, updated_at, created_by_actor_id)
               VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${h.people.requester.id}, ${projectId}, ${on},
-                'comment', 'Typed and not sent.', ${old}, ${h.people.requester.id}) RETURNING id`,
+                'comment', 'Typed and not sent.', ${old}, ${old}, ${h.people.requester.id}) RETURNING id`,
         ),
       );
     const [kept] = await insert(held);

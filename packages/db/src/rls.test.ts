@@ -267,6 +267,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
           subject_id: uuidv7(),
           detail: {},
           created_by_actor_id: fx.A.participantActorId,
+          occurred_at: new Date(),
         }),
       ).toBe("42501");
       expect(await s.updater("actors", fx.A.participantActorId)("disabled_at = now()")).toBeNull();
@@ -829,6 +830,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         kind: "sign_in.failed",
         channel: "web",
         created_by_actor_id: createdBy,
+        occurred_at: new Date(),
       });
     expect(await failed(fx.A.adminActorId)).toBe("42501");
     expect(await failed(fx.A.systemActorId)).toBeNull();
@@ -943,6 +945,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
             type: event.type,
             subject_id: event.subjectId,
             payload: {},
+            occurred_at: new Date(),
             created_by_actor_id: fx.B.systemActorId,
           });
           await c.query(text, values);
@@ -1522,6 +1525,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         number: 99,
         title: "Case 99",
         created_by_actor_id: fx.A.adminActorId,
+        started_at: new Date(),
       }),
       // The Process it names is not visible, so it is not found before the policy is checked.
     ).toBe("23503");
@@ -1878,8 +1882,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       const participants = await as(session).tx(
         async (c) => {
           await c.query(
-            `INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, number, title, created_by_actor_id)
-             VALUES ($1, $2, $3, $4, $5, $6, 90, 'Case 90', $7)`,
+            `INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, number, title, started_at, created_by_actor_id)
+             VALUES ($1, $2, $3, $4, $5, $6, 90, 'Case 90', now(), $7)`,
             [
               id,
               fx.B.id,
@@ -2017,6 +2021,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         actor_id: actorId,
         kind: "resent",
         key: `resent:${noticeId}`,
+        send_after: new Date(),
         created_by_actor_id: system.actorId,
       };
       expect(await as(system).insert("notifications", notice)).toBeNull();
@@ -2049,7 +2054,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       // Another Member who does not read the case sees nothing; nobody but the System writes or changes it.
       expect(await as(kit.session).ids("assignment_notices")).not.toContain(noticeId);
       const forged = { ...notice, id: uuidv7(), channel: "email", sent_at: new Date() };
-      const { actor_id: _a, kind: _k, key: _key, ...narrow } = forged;
+      const { actor_id: _a, kind: _k, key: _key, send_after: _s, ...narrow } = forged;
       expect(
         await as(session).insert("assignment_notices", { ...narrow, created_by_actor_id: actorId }),
       ).toBe("42501");

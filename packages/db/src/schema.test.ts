@@ -111,6 +111,19 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await link(digest.toString("hex"))).toBeNull();
   });
 
+  it("takes a domain instant from its writer, never the database clock (db A-11)", async () => {
+    const [p] = fx.B.projects;
+    const event = fx.rows.find((r) => r.table === "events" && r.projectId === p.id);
+    const without = (row: Record<string, unknown>, column: string) =>
+      Object.fromEntries(Object.entries(row).filter(([k]) => k !== column));
+    const system = actingAs(client, fx.B.system);
+    const eventRow = { ...event?.values, id: uuidv7() };
+    expect(await system.insert("events", without(eventRow, "occurred_at"))).toBe("23502");
+    const notice = rowOf.notification(fx.B, p, { created_by_actor_id: fx.B.systemActorId });
+    expect(await system.insert("notifications", without(notice, "send_after"))).toBe("23502");
+    expect(await system.insert("notifications", notice)).toBeNull();
+  });
+
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {
     const [p, other] = fx.B.projects;
     const pkg = (projectId: string) =>
@@ -370,6 +383,7 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
         requirement_statuses_before: {},
         requirement_statuses_after: {},
         created_by_actor_id: fx.A.adminActorId,
+        occurred_at: new Date(),
         ...extra,
       });
     const version = async () =>
@@ -514,6 +528,7 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
         requirement_statuses_before: {},
         requirement_statuses_after: {},
         created_by_actor_id: fx.B.adminActorId,
+        occurred_at: new Date(),
       });
     expect(await append(fx.B.adminActorId)).toBeNull();
     expect(await append(fx.B.systemActorId)).toBeNull();

@@ -834,9 +834,9 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     // More events on the Case than one batch reads, none a wait hears of, before its end.
     await h.sql("admin", (tx) =>
       tx.execute(
-        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, created_by_actor_id)
+        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, occurred_at, created_by_actor_id)
             SELECT gen_random_uuid(), ${h.organization.organizationId}, ${h.organization.projectId}, 'case.viewed',
-                   ${started.case.id}, ${started.case.id}, '{}', ${h.people.admin.id}
+                   ${started.case.id}, ${started.case.id}, '{}', now(), ${h.people.admin.id}
               FROM generate_series(1, 250)`,
       ),
     );
@@ -859,9 +859,9 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     await h.drain();
     await h.sql("admin", (tx) =>
       tx.execute(
-        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, created_by_actor_id)
+        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, occurred_at, created_by_actor_id)
             VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${h.organization.projectId}, 'case.viewed',
-                    ${busy.started.case.id}, ${busy.started.case.id}, '{}', ${h.people.admin.id})`,
+                    ${busy.started.case.id}, ${busy.started.case.id}, '{}', now(), ${h.people.admin.id})`,
       ),
     );
     const live = await h.sql("system", (tx) =>

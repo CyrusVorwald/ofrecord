@@ -95,6 +95,7 @@ describe.skipIf(!databaseUrl())("the scope of an attribute value", () => {
     channel: "web",
     // No fixture Attribute is unique; every writer states it (runtime R1-5).
     enforced_unique: false,
+    active_from: new Date(),
     created_by_actor_id: by,
   });
   const byLimited = (owner: { record_id: string } | { case_id: string }, attributeId = partyName) =>

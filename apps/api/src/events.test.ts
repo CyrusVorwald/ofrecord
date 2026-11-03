@@ -463,8 +463,8 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     const ahead = `${ms.slice(0, 8)}-${ms.slice(8)}-7${randomUUID().slice(15)}`;
     await harness.sql("admin", (tx) =>
       tx.execute(
-        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, created_by_actor_id)
-            VALUES (${ahead}, ${harness.organization.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', ${harness.people.admin.id})`,
+        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, occurred_at, created_by_actor_id)
+            VALUES (${ahead}, ${harness.organization.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', now(), ${harness.people.admin.id})`,
       ),
     );
     t.hub.wake(harness.organization.organizationId);
@@ -489,8 +489,8 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     await harness.sql("admin", async (tx) => {
       for (const id of ids) {
         await tx.execute(
-          sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, created_by_actor_id)
-              VALUES (${id}, ${harness.organization.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', ${harness.people.admin.id})`,
+          sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, occurred_at, created_by_actor_id)
+              VALUES (${id}, ${harness.organization.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', now(), ${harness.people.admin.id})`,
         );
       }
     });
@@ -584,8 +584,8 @@ describe.skipIf(!hasDatabase())("a stream that resumes (ADR 0011)", () => {
     await harness.sql("admin", async (tx) => {
       for (const id of ids)
         await tx.execute(
-          sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, created_by_actor_id)
-              VALUES (${id}, ${harness.organization.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', ${harness.people.admin.id})`,
+          sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, occurred_at, created_by_actor_id)
+              VALUES (${id}, ${harness.organization.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', now(), ${harness.people.admin.id})`,
         );
     });
     expect((await resetFor({}, `/api/v1/events/stream?after=${cursor}`))?.event).toBe("reset");
