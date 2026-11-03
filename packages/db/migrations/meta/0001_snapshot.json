@@ -12546,7 +12546,7 @@
         },
         "views_subject_check": {
           "name": "views_subject_check",
-          "value": "(\"views\".\"target\" = 'cases' and \"views\".\"object_id\" is null) or (\"views\".\"target\" = 'records' and \"views\".\"process_id\" is null) or (\"views\".\"target\" = 'audit_events' and \"views\".\"process_id\" is null and \"views\".\"object_id\" is null)"
+          "value": "(\"views\".\"target\" = 'cases' and \"views\".\"object_id\" is null) or (\"views\".\"target\" = 'records' and \"views\".\"object_id\" is not null and \"views\".\"process_id\" is null) or (\"views\".\"target\" = 'audit_events' and \"views\".\"process_id\" is null and \"views\".\"object_id\" is null)"
         },
         "views_project_check": {
           "name": "views_project_check",

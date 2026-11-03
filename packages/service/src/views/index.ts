@@ -8,6 +8,7 @@ import {
   type ViewRow,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -79,7 +80,7 @@ export async function viewsByIds(ctx: OperationContext, ids: readonly string[]) 
   return found.map((row) => parsed(ctx, row));
 }
 
-const held = (ctx: OperationContext, projectId: string, permission: string) =>
+const held = (ctx: OperationContext, projectId: string, permission: PermissionName) =>
   ctx.permissions.project(projectId).has(permission);
 
 /** Sharing a View, or changing a shared one as its owner: write access, or managing definitions. */
@@ -138,7 +139,23 @@ function requireProcessFor(definition: CaseViewDefinition, processId: string | n
 }
 
 /** What a View chooses rows of: a Project's Cases, or one Object's Records. */
-type ViewScope = { projectId: string; target: "cases" | "records"; objectId: string | null };
+type ViewScope = { projectId: string } & (
+  | { target: "cases" }
+  | { target: "records"; objectId: string }
+);
+
+/**
+ * A View's scope from its row, or from an input `requireSubject` checked: a View of records always
+ * names its Object, which the service writes and `requireSubject` holds.
+ */
+export function viewScope(
+  projectId: string,
+  view: { target: string; object_id: string | null },
+): ViewScope {
+  if (view.target !== "records") return { projectId, target: "cases" };
+  if (view.object_id === null) throw new Error("A view of records names no object.");
+  return { projectId, target: "records", objectId: view.object_id };
+}
 
 /**
  * A definition as a View stores it (DECISIONS.md, The case query): the tree checked over the View's rows and its Attributes named by id, and a Cases View's
@@ -151,7 +168,8 @@ async function checkedDefinition(
 ): Promise<CaseViewDefinition> {
   const definition = storedDefinition(given);
   const records = scope.target === "records";
-  const place = records ? { objectId: scope.objectId ?? "" } : { projectId: scope.projectId };
+  const place =
+    scope.target === "records" ? { objectId: scope.objectId } : { projectId: scope.projectId };
   const checked = definition.filter
     ? await checkedFilter(ctx, {
         subject: records ? "records" : "cases",
@@ -266,7 +284,7 @@ const createView = implement(contracts.createView, {
     const objectId = input.object_id ?? null;
     const definition = await checkedDefinition(
       ctx,
-      { projectId: input.project_id, target: input.target, objectId },
+      viewScope(input.project_id, { target: input.target, object_id: objectId }),
       input.definition,
     );
     requireProcessFor(definition, input.process_id ?? null);
@@ -301,11 +319,7 @@ const updateView = implement(contracts.updateView, {
     );
     const processId = input.process_id === undefined ? view.process_id : input.process_id;
     const definition = input.definition
-      ? await checkedDefinition(
-          ctx,
-          { projectId: input.project_id, target: view.target, objectId: view.object_id },
-          input.definition,
-        )
+      ? await checkedDefinition(ctx, viewScope(input.project_id, view), input.definition)
       : view.definition;
     if (view.target === "records" && processId !== null)
       throw invalid("A view of records names no process.", [
