@@ -907,7 +907,6 @@ CREATE TABLE "comments" (
 	"case_id" uuid,
 	"record_id" uuid,
 	"parent_comment_id" uuid,
-	"body" text NOT NULL,
 	"author_actor_id" uuid NOT NULL,
 	"channel" text NOT NULL,
 	"deleted_at" timestamp with time zone,

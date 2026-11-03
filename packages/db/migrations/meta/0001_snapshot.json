@@ -9211,12 +9211,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "author_actor_id": {
           "name": "author_actor_id",
           "type": "uuid",

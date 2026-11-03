@@ -141,7 +141,6 @@ export const rowOf = {
     ...byAdmin(org),
     project_id: project.id,
     case_id: project.caseId,
-    body: "x",
     author_actor_id: org.adminActorId,
     channel: "web",
     ...overrides,

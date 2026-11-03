@@ -492,7 +492,6 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     const id = project().commentId;
     const set = admin().updater("comments", id);
     const by = [fx.A.adminActorId];
-    expect(await set("body = 'x'")).toBe(DENIED);
     expect(await set("deleted_at = now()")).toBe(REFUSED);
     expect(await set("deleted_by_actor_id = $2", by)).toBe(REFUSED);
     expect(await set("deleted_at = now(), deleted_by_actor_id = $2", by)).toBeNull();
