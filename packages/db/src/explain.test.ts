@@ -290,3 +290,68 @@ describe.skipIf(!databaseUrl())("the purges by age", () => {
     expect(indexes, `the plan reads ${indexes.join(", ")}`).toContain(index);
   });
 });
+
+/**
+ * Reads whose plan an index of their own serves: the Organization's sign-ins of the last 30 days
+ * (`organization/sign-in.ts`, runtime R2-16), as its System Actor counts them.
+ */
+describe.skipIf(!databaseUrl())("reads with an index of their own", () => {
+  let client: Client;
+  let fx: Fixture;
+  beforeAll(async () => {
+    ({ client, fixture: fx } = await connectAndSeed());
+  });
+  afterAll(async () => {
+    await client?.end();
+  });
+
+  /**
+   * The indexes the plan of `query` reads as `session`, with `seed` run first in the same
+   * transaction and its table analyzed, all rolled back, so the plan is a busy Organization's.
+   */
+  const indexesOf = (
+    session: Parameters<typeof actingAs>[1],
+    query: string,
+    values: unknown[],
+    seed?: { table: string; sql: string; values: unknown[] },
+  ) =>
+    actingAs(client, session).tx(
+      async (c) => {
+        if (seed) {
+          await c.query(seed.sql, seed.values);
+          // As the table's owner, so the planner has the seeded rows' statistics; rolled back too.
+          await c.query("SET LOCAL ROLE NONE");
+          await c.query(`ANALYZE ${seed.table}`);
+          await c.query("SET LOCAL ROLE ofrecord_app");
+        }
+        await c.query("SET LOCAL enable_seqscan = off");
+        const r = await c.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(
+          `EXPLAIN (FORMAT JSON) ${query}`,
+          values,
+        );
+        const plan = r.rows[0]?.["QUERY PLAN"][0]?.Plan as PlanNode;
+        return [...walk(plan)].flatMap((n) => n["Index Name"] ?? []);
+      },
+      { commit: false },
+    );
+
+  it("counts an Organization's sign-ins through their own index (runtime R2-16)", async () => {
+    const indexes = await indexesOf(
+      fx.A.system,
+      `SELECT detail->'methods' AS methods, detail->>'context_class' AS context_class, count(*)::int AS n
+         FROM audit_events
+        WHERE organization_id = $1 AND kind = 'sign_in.succeeded' AND occurred_at >= now() - interval '30 days'
+        GROUP BY 1, 2`,
+      [fx.A.id],
+      {
+        table: "audit_events",
+        // Members' sign-ins over a year, so the Organization's last 30 days are a few of them.
+        sql: `INSERT INTO audit_events (id, organization_id, kind, actor_id, channel, detail, occurred_at, created_by_actor_id)
+              SELECT gen_random_uuid(), $1, 'sign_in.succeeded', $2, 'web', '{}', now() - make_interval(hours => g), $3
+                FROM generate_series(1, 8760) g`,
+        values: [fx.A.id, fx.A.adminActorId, fx.A.systemActorId],
+      },
+    );
+    expect(indexes).toContain("audit_events_organization_sign_ins_idx");
+  });
+});

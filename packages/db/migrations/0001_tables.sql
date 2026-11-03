@@ -3039,6 +3039,7 @@ CREATE INDEX "audit_events_organization_id_occurred_at_idx" ON "audit_events" US
 CREATE INDEX "audit_events_organization_id_actor_id_occurred_at_idx" ON "audit_events" USING btree ("organization_id","actor_id","occurred_at");--> statement-breakpoint
 CREATE INDEX "audit_events_affected_actor_id_idx" ON "audit_events" USING btree ("affected_actor_id");--> statement-breakpoint
 CREATE INDEX "audit_events_sign_ins_idx" ON "audit_events" USING btree ("actor_id","occurred_at") WHERE "audit_events"."kind" = 'sign_in.succeeded';--> statement-breakpoint
+CREATE INDEX "audit_events_organization_sign_ins_idx" ON "audit_events" USING btree ("organization_id","occurred_at") WHERE "audit_events"."kind" = 'sign_in.succeeded';--> statement-breakpoint
 CREATE INDEX "audit_events_invitations_idx" ON "audit_events" USING btree ("subject_id","occurred_at") WHERE "audit_events"."kind" = 'member.invited';--> statement-breakpoint
 CREATE INDEX "case_reminders_actor_id_remind_at_idx" ON "case_reminders" USING btree ("actor_id","remind_at");--> statement-breakpoint
 CREATE INDEX "comment_resolutions_comment_id_created_at_idx" ON "comment_resolutions" USING btree ("comment_id","created_at");--> statement-breakpoint
