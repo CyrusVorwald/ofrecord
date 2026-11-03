@@ -213,6 +213,17 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await state(null, `notice:${uuidv7()}`)).toBeNull();
   });
 
+  it("stores why no one is able to act on a Requirement exactly while no one is (db K-2)", async () => {
+    const [p] = fx.B.projects;
+    const set = actingAs(client, fx.B.system).updater("case_requirements", p.caseRequirementId);
+    expect(await set(`no_one_able_cause = '{"kind": "no_one"}'`)).toBe("23514");
+    expect(await set("no_one_able_since = now()")).toBe("23514");
+    expect(
+      await set(`no_one_able_since = now(), no_one_able_cause = '{"kind": "no_one"}'`),
+    ).toBeNull();
+    expect(await set("no_one_able_since = null, no_one_able_cause = null")).toBeNull();
+  });
+
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {
     const [p, other] = fx.B.projects;
     const pkg = (projectId: string) =>
