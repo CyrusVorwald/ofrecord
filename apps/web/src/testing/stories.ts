@@ -819,30 +819,66 @@ const resolutionsRoute: Route = [
   () => json(200, { items: [], next_cursor: null }),
 ];
 
+/** Each request the mock API was sent since `mockApi`, by its line, settled once it is answered. */
+const exchanges: { line: string; answered: Promise<void> }[] = [];
+const noop = () => {};
+
 export function mockApi(handlers: Route[]) {
   unsentSaved.length = 0;
   unsentKept = [];
   seeds = [];
-  spyOn(window, "fetch").mockImplementation(async (input, init) => {
+  exchanges.length = 0;
+  spyOn(window, "fetch").mockImplementation((input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     const line = `${request.method} ${url.pathname}${url.search}`;
-    const body =
-      request.method === "GET" ? {} : ((await request.clone().json()) as Record<string, unknown>);
-    const handler = [
-      unsentRoute,
-      deliveryFailingRoute,
-      ...handlers,
-      draftsRoute,
-      versionDraftsRoute,
-      compareRoute,
-      dryRunRoute,
-      resolutionsRoute,
-    ].find(([pattern]) => pattern.test(line));
-    return handler
-      ? handler[1](request, body)
-      : json(404, { error: { code: "not_found", message: "Not found.", request_id: "req-404" } });
+    const answer = respond(handlers, request, line);
+    exchanges.push({ line, answered: answer.then(noop, noop) });
+    return answer;
   });
+}
+
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/**
+ * Two frames: by then the page has drawn what it was given and its effects and observers have run,
+ * so what they would send has been sent. The wait after a positive sign, before a story says
+ * something did not happen.
+ */
+export async function settled() {
+  await frame();
+  await frame();
+}
+
+/**
+ * Waits until the mock API has been sent `count` requests matching `pattern`, and each has its
+ * answer, then until the page has `settled` with them: the wait before a story says something did
+ * not happen, in place of a fixed sleep, so a send that comes late fails it rather than passing
+ * unseen.
+ */
+export async function untilAnswered(pattern: RegExp, count = 1) {
+  const matching = () => exchanges.filter((e) => pattern.test(e.line));
+  await waitFor(() => expect(matching().length).toBeGreaterThanOrEqual(count));
+  await Promise.all(matching().map((e) => e.answered));
+  await settled();
+}
+
+async function respond(handlers: Route[], request: Request, line: string): Promise<Response> {
+  const body =
+    request.method === "GET" ? {} : ((await request.clone().json()) as Record<string, unknown>);
+  const handler = [
+    unsentRoute,
+    deliveryFailingRoute,
+    ...handlers,
+    draftsRoute,
+    versionDraftsRoute,
+    compareRoute,
+    dryRunRoute,
+    resolutionsRoute,
+  ].find(([pattern]) => pattern.test(line));
+  return handler
+    ? handler[1](request, body)
+    : json(404, { error: { code: "not_found", message: "Not found.", request_id: "req-404" } });
 }
 
 /**

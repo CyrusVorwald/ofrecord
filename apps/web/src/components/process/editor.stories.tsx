@@ -24,6 +24,7 @@ import {
   sentinelOutcomes,
   sentinelSentences,
   session,
+  untilAnswered,
   purchaseV2 as v2,
   withToaster,
 } from "@/testing/stories";
@@ -724,8 +725,8 @@ export const MovedDuringOwnSave: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
     await userEvent.click(save(canvas));
-    await waitFor(() => expect(reads).toBe(2));
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await untilAnswered(/GET .*\/processes(\/[^/]+\/versions|\?)/, 2);
+    await expect(reads).toBe(2);
     await expect(canvas.getByRole("button", { name: "Sending" })).toBeVisible();
     await expect(canvas.queryByText(/is now current/)).toBeNull();
   },

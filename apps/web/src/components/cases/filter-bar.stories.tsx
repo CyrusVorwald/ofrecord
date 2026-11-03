@@ -22,6 +22,7 @@ import {
   people,
   recordRow,
   refused,
+  settled,
   wide,
 } from "@/testing/stories";
 import { FilterBar } from "./filter-bar";
@@ -298,7 +299,8 @@ export const ChosenPartyPastThePageKeepsItsName: Story = {
     await expect(args.onWords).toHaveBeenLastCalledWith(["Party Sentinel party 110"]);
     // Opened again, the search forgotten: named still, by the chosen record's own read.
     const trigger = await openFilter(canvas, userEvent);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await screen.findAllByRole("option");
+    await settled();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(trigger).toHaveFocus());
     await expect(canvas.getByText("Party: Sentinel party 110")).toBeVisible();

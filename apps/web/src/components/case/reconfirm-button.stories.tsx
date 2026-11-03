@@ -11,6 +11,7 @@ import {
   previews,
   release,
   storyCase,
+  untilAnswered,
 } from "@/testing/stories";
 import { ReconfirmButton } from "./reconfirm-button";
 
@@ -59,15 +60,19 @@ export const Reconfirmed: Story = {
   },
 };
 
-/** Never sent unseen: a press before its confirmation shows sends nothing, and one after sends. */
+/**
+ * Never sent unseen: a press before its confirmation shows sends nothing, even once the
+ * confirmation has come and shown, and one after sends.
+ */
 export const ReconfirmAsksFirst: Story = {
   name: "Reconfirm asks first",
   beforeEach: () => commandApi(held(previews[1]))(),
   play: async (context) => {
     await context.userEvent.click(context.canvas.getByRole("button", { name: "Reconfirm" }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await expect(posted).toEqual([]);
     release();
+    await untilAnswered(/\?dry_run=true$/);
+    await context.canvas.findByText("Sentinel confirm reconfirm.");
+    await expect(posted).toEqual([]);
     await reconfirm(context);
     await waitFor(() => expect(posted).toHaveLength(1));
   },
