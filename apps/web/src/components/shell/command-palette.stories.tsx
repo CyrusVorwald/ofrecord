@@ -28,6 +28,7 @@ import {
   paletteOptions,
   processListItem,
   session,
+  settled,
   viewRow,
 } from "@/testing/stories";
 import { CommandPalette } from "./command-palette";
@@ -172,7 +173,7 @@ export const Opens: Story = {
     const dialog = screen.getByRole("dialog", { name: "Search or go to" });
     await expect(canvasElement.contains(dialog)).toBe(false);
     await expect(field()).toHaveAttribute("placeholder", "Search or go to");
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await settled();
     await expect(highlighted()).toBeUndefined();
     await userEvent.keyboard("{Enter}");
     await expect(ran).toEqual([]);

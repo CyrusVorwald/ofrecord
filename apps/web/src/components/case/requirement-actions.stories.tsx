@@ -18,6 +18,7 @@ import {
   release,
   requirementOf,
   storyCase,
+  untilAnswered,
 } from "@/testing/stories";
 import { RequirementDetail } from "./requirement-detail";
 
@@ -266,7 +267,7 @@ export const LateFirstPreview: Story = {
     await userEvent.hover(waive);
     await expect(await screen.findByText("Sentinel confirm First second.")).toBeVisible();
     release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await untilAnswered(/\?dry_run=true$/, 2);
     await expect(screen.queryByText("Sentinel confirm First.")).toBeNull();
     await expect(waive).toHaveAccessibleDescription("Sentinel confirm First second.");
   },

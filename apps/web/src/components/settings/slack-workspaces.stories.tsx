@@ -4,7 +4,7 @@ import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
 import { layerShown } from "@/testing/stability";
-import { administrator, mockApi, session } from "@/testing/stories";
+import { administrator, mockApi, session, untilAnswered } from "@/testing/stories";
 import { SlackWorkspacesSection } from "./slack-workspaces";
 
 type Workspaces = Output<"list-chat-workspaces">;
@@ -119,7 +119,7 @@ export const NoSlack: Story = {
   beforeEach: () =>
     mockApi([[/GET \/api\/v1\/chat-workspaces$/, () => json(200, { slack: false, items: [] })]]),
   play: async ({ canvasElement }) => {
-    await new Promise((done) => setTimeout(done, 100));
+    await untilAnswered(/GET \/api\/v1\/chat-workspaces$/);
     await expect(canvasElement.querySelector("section")).toBeNull();
   },
 };

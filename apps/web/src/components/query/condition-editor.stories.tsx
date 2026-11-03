@@ -11,6 +11,7 @@ import {
   pagedRecords,
   partyObject,
   refused,
+  untilAnswered,
 } from "@/testing/stories";
 import { ConditionEditor } from "./condition-editor";
 
@@ -285,8 +286,8 @@ export const OpensWithOnePageRead: Story = {
   beforeEach: manyPartiesApi,
   play: async ({ canvas }) => {
     await canvas.findByRole("checkbox", { name: nameOf(1) });
-    // Long enough for a second page to have been asked for, were one going to be.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // The first page drawn, and whatever it would ask for next asked.
+    await untilAnswered(/GET .*\/records\?/);
     await expect(reads.reads).toHaveLength(1);
   },
 };

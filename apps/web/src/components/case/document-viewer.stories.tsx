@@ -16,6 +16,7 @@ import {
   mockApi,
   never,
   quotePdf,
+  settled,
   storyCase,
   textRendition,
   watchEngines,
@@ -413,8 +414,9 @@ export const FileReadOnce: Story = {
     const page = await firstPage(viewer);
     await userEvent.click(viewer.getByRole("tab", { name: "Text" }));
     await viewer.findByRole("region", { name: "Text of Laptop quote" });
+    // Every refetch the invalidation starts has answered by the time it resolves.
     await client?.invalidateQueries();
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settled();
     await expect(fileReads).toBe(1);
     await expect(textReads).toBe(1);
     await userEvent.click(viewer.getByRole("tab", { name: "Pages" }));
@@ -729,7 +731,7 @@ export const KeysInAField: Story = {
     const field = viewer.getByRole("searchbox", { name: "Search in the document" });
     await userEvent.type(field, "jk+-=/");
     await expect(field).toHaveValue("jk+-=/");
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settled();
     await expect(zoom.textContent).toBe(before);
     await expect(screen.getByRole("status", { name: "Address" })).not.toHaveTextContent("file=");
   },

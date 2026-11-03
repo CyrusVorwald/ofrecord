@@ -2,7 +2,14 @@ import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
-import { caseQueries, mockApi, type Route, requirementOf, storyCase } from "@/testing/stories";
+import {
+  caseQueries,
+  mockApi,
+  type Route,
+  requirementOf,
+  settled,
+  storyCase,
+} from "@/testing/stories";
 import { dropFiles as drop, type FakeUpload, fakeUploads, pdf } from "@/testing/uploads";
 import { CaseFilesSection, forgetWaitingFiles, useCaseFiles } from "./case-files";
 import { useFileTarget } from "./file-drop";
@@ -141,7 +148,7 @@ export const GuessedWaitsForAPress: Story = {
     drop(surface, [pdf("chairs-memo.pdf")]);
     await canvas.findByRole("button", { name: "Quote? Type of chairs-memo.pdf" });
     const add = await canvas.findByRole("button", { name: "Add chairs-memo.pdf as quote" });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settled();
     expect(added).toEqual([]);
     await userEvent.click(add);
     await waitFor(() => expect(args.onAdded).toHaveBeenCalledTimes(1));
