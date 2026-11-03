@@ -16,7 +16,7 @@ Delete a component nothing imports.
 
 ## The server pages' classes
 
-The server pages run no React. `apps/api/src/testing/page-styles.ts`, a test-only generator, renders the button, label, input, textarea, native select, and alert with `react-dom/server` and writes the classes they draw into `apps/api/src/styles/classes.gen.ts`, beside the comment's classes from `src/classes/comment.ts`. After changing one of those components, run `pnpm --filter @ofrecord/api render`. `src/classes/textarea.ts` re-exports the textarea's classes only until the web app's comment field imports them from `components/textarea.tsx`.
+The server pages run no React. `apps/api/src/testing/page-styles.ts`, a test-only generator, renders the button, label, input, textarea, native select, and alert with `react-dom/server` and writes the classes they draw into `apps/api/src/styles/classes.gen.ts`, beside the comment's classes from `src/classes/comment.ts`. After changing one of those components, run `pnpm --filter @ofrecord/api render`.
 
 `lib/utils.ts` is shadcn's own one-line re-export of `cn`, which the utils alias in `components.json` names; the components import `cn` from the `cn` package, as upstream writes them.
 
