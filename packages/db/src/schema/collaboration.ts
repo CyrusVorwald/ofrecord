@@ -37,7 +37,6 @@ export const comments = pgTable(
     caseId: uuid("case_id"),
     recordId: uuid("record_id"),
     parentCommentId: uuid("parent_comment_id"),
-    body: text("body").notNull(),
     authorActorId: uuid("author_actor_id").notNull(),
     channel: text("channel").notNull(),
     /** The only soft delete: by the author or a Project manager; the row is preserved. */

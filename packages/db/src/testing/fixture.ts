@@ -957,7 +957,7 @@ async function seedOrganization(
       ...base,
     });
     // A Comment on a Record of no Project and its version, for the policies' null-Project branch.
-    const partyComment = { project_id: null, record_id: partyRecordId, body: "Known.", ...base };
+    const partyComment = { project_id: null, record_id: partyRecordId, ...base };
     const partyCommentId = await s.insert("comments", {
       id: uuidv7(),
       author_actor_id: adminActorId,
@@ -967,6 +967,7 @@ async function seedOrganization(
     await s.insert("comment_versions", {
       id: uuidv7(),
       comment_id: partyCommentId,
+      body: "Known.",
       ...partyComment,
     });
     const partyNameValueId = await s.insert("attribute_values", {
@@ -1471,7 +1472,6 @@ async function seedProject(
   const commentId = await s.insert("comments", {
     id: uuidv7(),
     case_id: caseId,
-    body: "Looks fine.",
     author_actor_id: adminActorId,
     channel: "web",
     ...base,
@@ -1498,7 +1498,7 @@ async function seedProject(
     ...base,
   });
   // A Comment on the Record and its version, so the policies' record branch has a row to read.
-  const recordComment = { record_id: recordId, body: "On the record.", ...base };
+  const recordComment = { record_id: recordId, ...base };
   const recordCommentId = await s.insert("comments", {
     id: uuidv7(),
     author_actor_id: adminActorId,
@@ -1508,6 +1508,7 @@ async function seedProject(
   await s.insert("comment_versions", {
     id: uuidv7(),
     comment_id: recordCommentId,
+    body: "On the record.",
     ...recordComment,
   });
   // A page on the Case, its first revision, a reference from it to the Policy version's span, and a

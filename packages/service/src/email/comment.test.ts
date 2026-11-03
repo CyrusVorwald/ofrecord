@@ -169,7 +169,8 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
     const [comment] = await h.sql("admin", (tx) =>
       rows<{ body: string; channel: string; author_actor_id: string }>(
         tx,
-        sql`SELECT body, channel, author_actor_id FROM comments WHERE case_id = ${link.caseId} ORDER BY created_at DESC LIMIT 1`,
+        sql`SELECT (SELECT v.body FROM comment_versions v WHERE v.comment_id = c.id ORDER BY v.id DESC LIMIT 1) AS body, c.channel, c.author_actor_id
+              FROM comments c WHERE c.case_id = ${link.caseId} ORDER BY c.created_at DESC LIMIT 1`,
       ),
     );
     expect(comment).toEqual({
@@ -254,7 +255,8 @@ describe.skipIf(!hasDatabase())("stepping aside through an emailed link", () => 
     h.sql("admin", (tx) =>
       rows<{ body: string }>(
         tx,
-        sql`SELECT body FROM comments WHERE case_id = ${link.caseId} ORDER BY created_at`,
+        sql`SELECT (SELECT v.body FROM comment_versions v WHERE v.comment_id = c.id ORDER BY v.id DESC LIMIT 1) AS body
+              FROM comments c WHERE c.case_id = ${link.caseId} ORDER BY c.created_at`,
       ),
     );
 

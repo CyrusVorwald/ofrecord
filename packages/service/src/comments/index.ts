@@ -226,8 +226,8 @@ export const createComment = implement(contracts.createComment, {
     const id = input.id ?? uuidv7();
     const inserted = await rows<{ id: string }>(
       ctx.tx,
-      sql`INSERT INTO comments (id, organization_id, project_id, case_id, record_id, parent_comment_id, body, author_actor_id, channel, created_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.case_id ?? null}, ${input.record_id ?? null}, ${input.parent_comment_id ?? null}, ${input.body}, ${ctx.actor.id}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})
+      sql`INSERT INTO comments (id, organization_id, project_id, case_id, record_id, parent_comment_id, author_actor_id, channel, created_at, created_by_actor_id)
+          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${input.case_id ?? null}, ${input.record_id ?? null}, ${input.parent_comment_id ?? null}, ${ctx.actor.id}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})
           ON CONFLICT DO NOTHING RETURNING id`,
     );
     if (inserted.length === 0) throw idTaken();

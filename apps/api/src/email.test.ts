@@ -386,7 +386,8 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(
       await query<{ channel: string; parent_comment_id: string | null; body: string }>(
         t,
-        sql`SELECT channel, parent_comment_id, body FROM comments WHERE case_id = ${caseId} ORDER BY id`,
+        sql`SELECT c.channel, c.parent_comment_id, (SELECT v.body FROM comment_versions v WHERE v.comment_id = c.id ORDER BY v.id DESC LIMIT 1) AS body
+              FROM comments c WHERE c.case_id = ${caseId} ORDER BY c.id`,
       ),
     ).toEqual([
       { channel: "email", parent_comment_id: null, body: `${half}${"\n".repeat(10)}${half}` },
@@ -415,7 +416,8 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     );
     const [said] = await query<{ body: string; channel: string }>(
       t,
-      sql`SELECT body, channel FROM comments WHERE case_id = ${caseId} ORDER BY id DESC LIMIT 1`,
+      sql`SELECT (SELECT v.body FROM comment_versions v WHERE v.comment_id = c.id ORDER BY v.id DESC LIMIT 1) AS body, c.channel
+            FROM comments c WHERE c.case_id = ${caseId} ORDER BY c.id DESC LIMIT 1`,
     );
     expect(said?.channel).toBe("email");
     expect(said?.body).toMatch(
@@ -2257,7 +2259,8 @@ describe.skipIf(!hasDatabase())("stepping aside and hearing less from an email",
     expect(await done.text()).toContain("You stepped aside. Avery Admin is asked now.");
     const [said] = await query<{ body: string; channel: string }>(
       t,
-      sql`SELECT body, channel FROM comments WHERE case_id = ${caseId} ORDER BY id DESC LIMIT 1`,
+      sql`SELECT (SELECT v.body FROM comment_versions v WHERE v.comment_id = c.id ORDER BY v.id DESC LIMIT 1) AS body, c.channel
+            FROM comments c WHERE c.case_id = ${caseId} ORDER BY c.id DESC LIMIT 1`,
     );
     expect(said).toEqual({
       body: "Approval: I stepped aside. Away until Monday.",
@@ -2268,7 +2271,8 @@ describe.skipIf(!hasDatabase())("stepping aside and hearing less from an email",
     expect(again.status).toBeGreaterThanOrEqual(400);
     const repeated = await query<{ body: string }>(
       t,
-      sql`SELECT body FROM comments WHERE case_id = ${caseId} AND body LIKE '%Again.%'`,
+      sql`SELECT v.body FROM comments c JOIN comment_versions v ON v.comment_id = c.id
+            WHERE c.case_id = ${caseId} AND v.body LIKE '%Again.%'`,
     );
     expect(repeated).toEqual([]);
   });
