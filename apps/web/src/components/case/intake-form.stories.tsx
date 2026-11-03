@@ -611,7 +611,7 @@ export const TooLongToKeep: Story = {
   },
 };
 
-// The form's Checks (A): run as it is filled, listed before the start, and holding it.
+// The form's Checks: run as it is filled, listed before the start, and holding it.
 
 const concern = "Sentinel concern from Vendor named.";
 const summary = "Sentinel before you submit: 1 thing a reviewer may send back.";

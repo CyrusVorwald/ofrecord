@@ -7,7 +7,9 @@
  * Each name is split at ", " and " and " before a capital; the parts up to the first that starts in
  * lower case are the sections named, and what follows is prose ("Drafts, says when it comes"). A
  * name that starts in lower case names no section ("the design tokens"). Each part must be a
- * heading of the file, the start of one, one of its comma-separated pieces, or a bold lead-in.
+ * heading of the file, the start of one, one of its comma-separated pieces, or a bold lead-in. A
+ * bracketed suffix ("(wave 6)") must be the heading's own. A Markdown link may also be followed by a
+ * colon and the sections, as the core's screen list writes them.
  *
  * `pnpm doc-sections` runs it from the repository root. A heading renamed or a section moved
  * leaves every reference to it naming nothing; this is the check that sees it.
@@ -20,7 +22,7 @@ import { trackedFiles } from "./lib/files.ts";
 const WRAP = String.raw`\n[ \t]*(?:\/\/|\*)[ \t]*`;
 const NAME = String.raw`((?:[^;)|\n"\x60\]]|${WRAP})+)`;
 const REFERENCE = new RegExp(
-  String.raw`((?:\.\.\/)*(?:docs\/)?(?:client-architecture|client\/[a-z-]+)\.md|(?<=\]\()[a-z-]+\.md)(\)?), ${NAME}`,
+  String.raw`((?:\.\.\/)*(?:docs\/)?(?:client-architecture|client\/[a-z-]+)\.md|(?<=\]\()[a-z-]+\.md)(\)?)(?:, |(?<=\))(: ))${NAME}`,
   "g",
 );
 
@@ -66,6 +68,18 @@ export function namedParts(name: string): string[] {
 /** Whether the parts are sections of the target, the whole name first. */
 export function resolves(name: string, target: Target): boolean {
   const spaced = name.replace(/\s+/g, " ").trim();
+  // A bracketed suffix ("(wave 6)") is held to the heading's own: a heading that dropped it leaves
+  // the reference naming nothing. The name stops before a closing bracket, so the suffix is open.
+  const suffix = /\s*\(([A-Za-z][^()]*)\)?$/.exec(spaced);
+  if (suffix && suffix.index > 0) {
+    const bare = spaced.slice(0, suffix.index);
+    const tail = `(${(suffix[1] ?? "").toLowerCase()}`;
+    const last = plain(namedParts(bare).at(-1) ?? bare);
+    const held = target.headings.some(
+      (h) => h.toLowerCase().includes(tail) && plain(h).includes(last),
+    );
+    return held && resolves(bare, target);
+  }
   const whole = plain(spaced);
   // The whole name is one heading when nothing after the heading names another part.
   const one = (h: string) => {
@@ -105,6 +119,16 @@ export interface Problem {
   problem: string;
 }
 
+/** Whether a match is a reference: a bare "x.md)" link only inside docs/client, where the screen
+ * files link each other, and a colon only after a Markdown link, as a screen list writes it:
+ * "[Lists](client/lists.md): …". */
+function isReference(file: string, text: string, m: RegExpMatchArray): boolean {
+  const path = m[1] ?? "";
+  if (!path.includes("client") && !file.startsWith("docs/client/")) return false;
+  const at = m.index ?? 0;
+  return !m[3] || text.slice(at - 2, at) === "](";
+}
+
 /** The references in `text`, the content of `file`, that do not resolve. */
 export function referenceProblems(
   file: string,
@@ -114,9 +138,8 @@ export function referenceProblems(
   const out: Problem[] = [];
   for (const m of text.matchAll(REFERENCE)) {
     const path = m[1] ?? "";
-    // A bare "x.md)" link resolves only inside docs/client, where the screen files link each other.
-    if (!path.includes("client") && !file.startsWith("docs/client/")) continue;
-    const name = (m[3] ?? "").replace(new RegExp(WRAP, "g"), " ");
+    if (!isReference(file, text, m)) continue;
+    const name = (m[4] ?? "").replace(new RegExp(WRAP, "g"), " ");
     if (!namedParts(name).length) continue;
     const doc = docOf(file, path);
     const line = text.slice(0, m.index).split("\n").length;
