@@ -7,14 +7,14 @@ import { FieldProblem } from "@/components/field-problem";
 import { useFocusOn } from "@/lib/focus";
 import { uniqueId } from "@/lib/process-draft";
 
-export interface Option {
+export interface ChoiceOption {
   id: string;
   label: string;
 }
 
 /** The options a choice attribute's config holds, none when it holds none. */
 export const optionsOf = (config: Record<string, unknown> | undefined) =>
-  (config?.options ?? []) as Option[];
+  (config?.options ?? []) as ChoiceOption[];
 
 /**
  * A choice's options, each a label to type, in their order (docs/data-model.md, Attribute types):
@@ -32,8 +32,8 @@ export function OptionsEditor({
   invalid,
 }: {
   id: string;
-  options: Option[];
-  onChange: (options: Option[]) => void;
+  options: ChoiceOption[];
+  onChange: (options: ChoiceOption[]) => void;
   removable?: (optionId: string) => boolean;
   problem?: string | undefined;
   invalid?: number;

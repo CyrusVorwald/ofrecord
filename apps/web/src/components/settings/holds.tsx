@@ -4,6 +4,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { type ReactElement, useId, useRef, useState } from "react";
+import { ChipPicker } from "@/components/chip-picker";
 import { CommandButton } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
@@ -11,7 +12,6 @@ import { FieldProblem } from "@/components/field-problem";
 import { Check, problemAt, TextareaField, TextField } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
-import { ReferencePicker } from "@/components/process/reference-picker";
 import { RadioChoice } from "@/components/radio-choice";
 import { openMenu, RowMenu } from "@/components/row-menu";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -571,7 +571,7 @@ function PlaceHoldForm({ open, onPlaced }: { open: boolean; onPlaced: (id: strin
             <>
               <form.Field name="case_ids">
                 {(field) => (
-                  <ReferencePicker
+                  <ChipPicker
                     id={`${id}-cases`}
                     label="Cases"
                     options={caseOptions}
@@ -583,7 +583,7 @@ function PlaceHoldForm({ open, onPlaced }: { open: boolean; onPlaced: (id: strin
               </form.Field>
               <form.Field name="meeting_ids">
                 {(field) => (
-                  <ReferencePicker
+                  <ChipPicker
                     id={`${id}-meetings`}
                     label="Meetings"
                     options={meetingOptions}
@@ -595,7 +595,7 @@ function PlaceHoldForm({ open, onPlaced }: { open: boolean; onPlaced: (id: strin
               </form.Field>
               <form.Field name="custodian_actor_ids">
                 {(field) => (
-                  <ReferencePicker
+                  <ChipPicker
                     id={`${id}-people`}
                     label="People"
                     options={people}

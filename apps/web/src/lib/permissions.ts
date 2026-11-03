@@ -6,6 +6,7 @@ import {
 } from "@ofrecord/schemas/lists";
 import { operationTitle } from "@ofrecord/schemas/operation-text";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
+import type { ChipOption } from "@/components/chip-picker";
 import type { Input, Output } from "./api";
 
 // The words the Permissions page and Connected clients use for permission rules, modes, and
@@ -91,14 +92,8 @@ export const ruleOperationWords = (name: string): string => {
   return operationTitle(name);
 };
 
-/** A choice: its value and the words it shows. */
-export interface Option {
-  value: string;
-  label: string;
-}
-
 /** The registry's writes, which a rule or a check names, each by its words, in the words' order. */
-export const writeOperations = (): Option[] =>
+export const writeOperations = (): ChipOption[] =>
   (Object.keys(operations) as OperationName[])
     .filter((name) => operations[name].method !== "GET")
     .map((name) => ({ value: name, label: ruleOperationWords(name) }))
@@ -131,7 +126,7 @@ export function channelWordsOf(channel: string, clients: readonly ClientName[]):
 }
 
 /** The channels a rule or a check may name: each kind, then each client still allowed, by name. */
-export const channelOptions = (clients: readonly ClientName[]): Option[] => [
+export const channelOptions = (clients: readonly ClientName[]): ChipOption[] => [
   ...channelKinds.map((k) => ({ value: k as string, label: channelWordsOf(k, clients) })),
   ...clients.filter((c) => c.revoked_at === null).map((c) => ({ value: c.channel, label: c.name })),
 ];

@@ -12,6 +12,7 @@ import {
   removeCard,
   StackedCard,
 } from "@/components/card-stack";
+import { type ChipOption, ChipPicker } from "@/components/chip-picker";
 import { Check, Select, selectOptions, TextareaField, TextField } from "@/components/fields";
 import { checksAt } from "@/lib/check-draft";
 import { kindLabels, kinds } from "@/lib/format";
@@ -51,7 +52,6 @@ import { checkCardId } from "./check-card";
 import { CheckStack } from "./check-stack";
 import { OutcomesSetting } from "./outcomes-table";
 import { type Editing, Marks, partNotes, renewOf, unnamed } from "./part-card";
-import { type Option, ReferencePicker } from "./reference-picker";
 import {
   askedNow,
   EvidenceSetting,
@@ -139,7 +139,7 @@ function OpenRequirement({
   const update = (patch: Partial<Requirement>) =>
     change((def) => updateRequirement(def, id, patch));
   const others = definition.requirements.filter((x) => x.id !== id);
-  const asOptions = (parts: { id: string; name: string }[], group?: string): Option[] =>
+  const asOptions = (parts: { id: string; name: string }[], group?: string): ChipOption[] =>
     parts.map((p) => ({ value: p.id, label: p.name, ...(group ? { group } : {}) }));
   const decisions = decisionsOf(r);
   const documents = r.requires?.documents ?? [];
@@ -149,8 +149,8 @@ function OpenRequirement({
   const remove = () => removeStep(editing, id);
   const picker = (
     name: string,
-    props: Omit<ComponentProps<typeof ReferencePicker>, "id" | "className">,
-  ) => <ReferencePicker id={fieldId(id, name)} className="md:col-span-2" {...props} />;
+    props: Omit<ComponentProps<typeof ChipPicker>, "id" | "className">,
+  ) => <ChipPicker id={fieldId(id, name)} className="md:col-span-2" {...props} />;
   return (
     <OpenCard
       id={id}
@@ -430,7 +430,7 @@ function AccessCodeCheck({
 function Forms({ id, requirement: r, editing, problems, update }: FieldsProps) {
   const forms = useSuspenseQuery(formList(editing.projectId)).data.items;
   return (
-    <ReferencePicker
+    <ChipPicker
       id={fieldId(id, "forms")}
       className="md:col-span-2"
       label="Forms"
@@ -454,7 +454,7 @@ function MayBeAddedBy({
 }: Omit<FieldsProps, "editing"> & { roles: string[] }) {
   if (!r.discretionary) return null;
   return (
-    <ReferencePicker
+    <ChipPicker
       id={fieldId(id, "plannableBy")}
       className="md:col-span-2"
       label="May be added by"

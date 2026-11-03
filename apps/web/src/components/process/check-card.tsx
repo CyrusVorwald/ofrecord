@@ -16,6 +16,8 @@ import {
   removeCard,
   StackedCard,
 } from "@/components/card-stack";
+import type { ChipOption } from "@/components/chip-picker";
+import { ChipPicker } from "@/components/chip-picker";
 import { FieldProblem } from "@/components/field-problem";
 import {
   Check as Checkbox,
@@ -37,8 +39,6 @@ import { isAt, marked } from "@/lib/process-check";
 import { patched, uniqueId } from "@/lib/process-draft";
 import { attributeList, documentTypeList, useFormFields } from "@/lib/tables";
 import { type Editing, Marks, partNotes } from "./part-card";
-import type { Option } from "./reference-picker";
-import { ReferencePicker } from "./reference-picker";
 
 const UNNAMED = "Unnamed check";
 
@@ -164,7 +164,7 @@ function OpenCheck({
       <div className={row}>
         <AnswerFields answer={check.answer} parts={parts} compared={inputs.compared} />
       </div>
-      <ReferencePicker
+      <ChipPicker
         id={at("reads")}
         label="Reads"
         problem={problems.reads}
@@ -230,7 +230,7 @@ function AnswerFields({
 }: {
   answer: CheckAnswer;
   parts: Parts;
-  compared: Option[];
+  compared: ChipOption[];
 }) {
   if (answer.type === "choice") return <ChoiceFields answer={answer} {...parts} />;
   if (answer.type === "score") return <ScoreFields answer={answer} {...parts} />;
@@ -358,7 +358,7 @@ function ValueFields({
   at,
   problems,
   compared,
-}: Parts & { answer: Answer<"value">; compared: Option[] }) {
+}: Parts & { answer: Answer<"value">; compared: ChipOption[] }) {
   const { compare } = answer;
   const groups = [...new Set(compared.map((o) => o.group))];
   const withKey = inputKey(compare.with);
@@ -441,7 +441,7 @@ function NumberField({
 }
 
 /** An input's options with its kind after each label, where a field and a fact may share one. */
-const kinded = (options: Option[], kind: string) =>
+const kinded = (options: ChipOption[], kind: string) =>
   options.map((o) => ({ ...o, label: `${o.label} (${kind})` }));
 
 /**
@@ -449,7 +449,10 @@ const kinded = (options: Option[], kind: string) =>
  * The Check): a form's fields; a document type, then the facts and the intake form's fields; a
  * requirement's documents, then the facts, the intake form's fields, and the reason for return.
  */
-function useInputs(place: Place, editing: Editing): { reads: Option[]; compared: Option[] } {
+function useInputs(
+  place: Place,
+  editing: Editing,
+): { reads: ChipOption[]; compared: ChipOption[] } {
   const { definition } = editing;
   const fields = useFormFields(
     editing.projectId,

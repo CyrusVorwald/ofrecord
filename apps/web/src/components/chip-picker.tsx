@@ -16,7 +16,7 @@ import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { FieldProblem } from "@/components/field-problem";
 import { passEscapeWhenClosed } from "@/lib/combobox-keys";
 
-export interface Option {
+export interface ChipOption {
   value: string;
   label: string;
   group?: string;
@@ -26,7 +26,7 @@ export interface Option {
  * Several of what a definition refers to, each a chip with its own remove control, chosen from
  * `options` by typing; a value no option has, as the API may have saved, shows as it is.
  */
-export function ReferencePicker({
+export function ChipPicker({
   id,
   label,
   options,
@@ -42,7 +42,7 @@ export function ReferencePicker({
   label: string;
   /** For screen readers alone, where the form around it already names the field. */
   labelHidden?: boolean;
-  options: Option[];
+  options: ChipOption[];
   value: string[];
   onChange: (value: string[]) => void;
   problem?: string | undefined;
@@ -68,13 +68,13 @@ export function ReferencePicker({
         autoHighlight
         items={groups}
         value={chosen}
-        onValueChange={(next: Option[]) => onChange(next.map((o) => o.value))}
-        itemToStringLabel={(o: Option) => o.label}
-        isItemEqualToValue={(a: Option, b: Option) => a.value === b.value}
+        onValueChange={(next: ChipOption[]) => onChange(next.map((o) => o.value))}
+        itemToStringLabel={(o: ChipOption) => o.label}
+        isItemEqualToValue={(a: ChipOption, b: ChipOption) => a.value === b.value}
       >
         <ComboboxChips ref={anchor} className="text-foreground max-md:min-h-11">
           <ComboboxValue>
-            {(values: Option[]) => (
+            {(values: ChipOption[]) => (
               <>
                 {values.map((o) => (
                   <ComboboxChip key={o.value} removeLabel={`Remove ${o.label}`}>
@@ -102,7 +102,7 @@ export function ReferencePicker({
               <ComboboxGroup key={g.group} items={g.items}>
                 {g.group && <ComboboxLabel>{g.group}</ComboboxLabel>}
                 <ComboboxCollection>
-                  {(o: Option) => (
+                  {(o: ChipOption) => (
                     <ComboboxItem key={o.value} value={o}>
                       {o.label}
                     </ComboboxItem>

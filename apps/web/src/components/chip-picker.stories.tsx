@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, userEvent, within } from "storybook/test";
-import { type Option, ReferencePicker } from "./reference-picker";
+import { type ChipOption, ChipPicker } from "./chip-picker";
 
-const options: Option[] = [
+const options: ChipOption[] = [
   { value: "documents", label: "Sentinel documents", group: "Requirements" },
   { value: "budget", label: "Sentinel budget review", group: "Requirements" },
   { value: "legal", label: "Sentinel legal review", group: "Requirements" },
@@ -11,11 +11,11 @@ const options: Option[] = [
 ];
 
 /** The picker as a form holds it: its value kept as chosen. */
-function Picker(props: { value: string[]; options: Option[]; problem?: string }) {
+function Picker(props: { value: string[]; options: ChipOption[]; problem?: string }) {
   const [value, setValue] = useState(props.value);
   return (
     <div className="max-w-md">
-      <ReferencePicker
+      <ChipPicker
         id="waits"
         label="Waits for"
         options={props.options}
@@ -28,7 +28,7 @@ function Picker(props: { value: string[]; options: Option[]; problem?: string })
 }
 
 const meta = {
-  title: "Process/Reference picker",
+  title: "Chip picker",
   component: Picker,
   args: { value: [], options: options.map(({ group: _group, ...o }) => o) },
 } satisfies Meta<typeof Picker>;
