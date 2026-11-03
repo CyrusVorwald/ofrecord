@@ -32,7 +32,7 @@ import {
 import { keys } from "@/lib/keys";
 import { useCaseFields } from "@/lib/query-fields";
 import { useStoredRows } from "@/lib/replica";
-import { heldIn, useSession } from "@/lib/session";
+import { mayShareViews, useSession } from "@/lib/session";
 import { cases, recordCases } from "@/lib/tables";
 
 /** The Project the tabs are in, as a page knows it. */
@@ -85,8 +85,7 @@ export function PinnedViews({
   builtIn?: boolean;
 }) {
   const session = useSession();
-  const held = heldIn(session, project.id);
-  const mayPin = held.has("project.write") || held.has("project.definitions.manage");
+  const mayPin = mayShareViews(session, project.id);
   const views = useQuery(viewList(project.id)).data?.items ?? [];
   const tabsRead = useQuery(viewTabs(project.id, page));
   const tabs: Tab[] = [
@@ -278,15 +277,13 @@ export function PartyViews({ recordId }: { recordId: string }) {
 /** Pins a shared View of a Project as a tab on a page, for whoever may share a View; nothing for anyone else. */
 export function PinViewMenu({ project, page }: { project: InProject; page: TabPage }) {
   const session = useSession();
-  const held = heldIn(session, project.id);
   const views = useQuery(viewList(project.id)).data?.items ?? [];
   const pinned = useQuery(viewTabs(project.id, page)).data?.items ?? [];
   const pin = useWrite("pin-view", { invalidates: [keys.viewTabs(project.id, page)] });
   const pinnable = views.filter(
     (v) => v.is_shared && v.target === "cases" && !pinned.some((t) => t.view_id === v.id),
   );
-  if (!(held.has("project.write") || held.has("project.definitions.manage")) || !pinnable.length)
-    return null;
+  if (!mayShareViews(session, project.id) || !pinnable.length) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

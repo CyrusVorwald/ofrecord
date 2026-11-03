@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
+import { sharesViews } from "@ofrecord/schemas/view-permissions";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, notFound, notPermitted } from "../errors.ts";
@@ -36,10 +37,12 @@ const pageTabs = (ctx: OperationContext, projectId: string, page: Parameters<typ
          ORDER BY position, created_at, id`,
   );
 
-const mayPin = (ctx: OperationContext, projectId: string) => {
-  const held = ctx.permissions.project(projectId);
-  return held.has("project.write") || held.has("project.definitions.manage");
-};
+/**
+ * Whether the caller may share a View with the Project, change a shared one as its owner, or pin
+ * one as a tab (`sharesViews`, which the client asks too).
+ */
+export const mayShareViews = (ctx: OperationContext, projectId: string) =>
+  sharesViews(ctx.permissions.project(projectId));
 const pinRefusal = "Pinning a view as a tab needs write access to the project.";
 
 /**
@@ -79,7 +82,7 @@ const listViewTabs = implement(contracts.listViewTabs, {
 const pinView = implement(contracts.pinView, {
   scope: "project",
   async handler(ctx, input) {
-    if (!mayPin(ctx, input.project_id)) throw notPermitted(pinRefusal);
+    if (!mayShareViews(ctx, input.project_id)) throw notPermitted(pinRefusal);
     const view = await one<{ is_shared: boolean; target: string }>(
       ctx.tx,
       sql`SELECT is_shared, target FROM views WHERE id = ${input.view_id} AND project_id = ${input.project_id}`,
@@ -112,7 +115,7 @@ const pinView = implement(contracts.pinView, {
 const moveViewTab = implement(contracts.moveViewTab, {
   scope: "project",
   async handler(ctx, input) {
-    if (!mayPin(ctx, input.project_id)) throw notPermitted(pinRefusal);
+    if (!mayShareViews(ctx, input.project_id)) throw notPermitted(pinRefusal);
     const tab = await one<Row>(
       ctx.tx,
       sql`SELECT ${columns} FROM view_tabs WHERE id = ${input.view_tab_id} AND project_id = ${input.project_id}`,
@@ -134,7 +137,7 @@ const moveViewTab = implement(contracts.moveViewTab, {
 const unpinView = implement(contracts.unpinView, {
   scope: "project",
   async handler(ctx, input) {
-    if (!mayPin(ctx, input.project_id)) throw notPermitted(pinRefusal);
+    if (!mayShareViews(ctx, input.project_id)) throw notPermitted(pinRefusal);
     const gone = await one(
       ctx.tx,
       sql`DELETE FROM view_tabs WHERE id = ${input.view_tab_id} AND project_id = ${input.project_id} RETURNING id`,
