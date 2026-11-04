@@ -277,7 +277,9 @@ export const TypingFindsAPartyPastTheFirstPage: Story = {
   play: async ({ canvas, userEvent }) => {
     await openFilter(canvas, userEvent);
     await userEvent.keyboard("party 110");
-    await expect(await screen.findByRole("option", { name: "Sentinel party 110" })).toBeVisible();
+    const found = await screen.findByRole("option", { name: "Sentinel party 110" });
+    // Waited for: the layer fades in from transparent, which a check at once can catch.
+    await waitFor(() => expect(found).toBeVisible());
   },
 };
 

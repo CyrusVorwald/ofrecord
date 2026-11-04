@@ -251,7 +251,10 @@ export const ReturnSheetOnAPhone: Story = {
       "dialog",
       "Return",
     );
-    await expect(within(sheet).getByRole("textbox", { name: "Reason" })).toBeVisible();
+    // Waited for: the layer fades in from transparent, which a check at once can catch.
+    await waitFor(() =>
+      expect(within(sheet).getByRole("textbox", { name: "Reason" })).toBeVisible(),
+    );
     await expect(within(sheet).getByRole("button", { name: /Return|Checking/ })).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await closed();

@@ -139,7 +139,8 @@ export const Delegates: Story = {
     await waitFor(() => expect(shown.getByRole("combobox", { name: "Until" })).toHaveFocus());
     const who = shown.getByRole("combobox", { name: "Who decides for you" });
     await expect(who).toHaveValue("");
-    await expect(shown.getByText(/^Last time: Rowan Reviewer/)).toBeVisible();
+    // Waited for: the layer fades in from transparent, which a check at once can catch.
+    await waitFor(() => expect(shown.getByText(/^Last time: Rowan Reviewer/)).toBeVisible());
     await userEvent.click(shown.getByRole("button", { name: "Use Rowan Reviewer" }));
     await expect(who).toHaveValue(people.rowan.id);
     await expect(shown.queryByText(/^Last time:/)).toBeNull();
