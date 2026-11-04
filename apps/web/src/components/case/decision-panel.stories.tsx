@@ -229,7 +229,7 @@ export const ReturnInItsLayer: Story = {
     await expect(send).toHaveAccessibleDescription(/Sentinel confirm Return\./);
     const before = asked.length;
     await userEvent.type(reason, "The quote is for the wrong desks.");
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await settled();
     await expect(asked).toHaveLength(before);
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
     await waitFor(() => expect(posted).toHaveLength(1));

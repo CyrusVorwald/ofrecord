@@ -16,6 +16,7 @@ import {
   purchasing,
   recordAttributes,
   recordRow,
+  settled,
   wide,
   withShell,
 } from "@/testing/stories";
@@ -568,7 +569,7 @@ export const BulkEditTyping: Story = {
     );
     await expect(layer.getByText("Checking what this changes")).toBeVisible();
     await waitFor(() => expect(bulk.dry).toHaveLength(1));
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settled();
     await expect(bulk.dry).toHaveLength(1);
   },
 };

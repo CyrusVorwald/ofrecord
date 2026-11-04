@@ -4,7 +4,7 @@ import { useState } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import type { Project } from "@/lib/tables";
-import { caseRow, openRequirement, PROJECT_ID, wide } from "@/testing/stories";
+import { caseRow, openRequirement, PROJECT_ID, settled, wide } from "@/testing/stories";
 import { matchCount, SearchField, SearchResults } from "./search-results";
 
 const project = (id: string, name: string, slug: string): Project => ({
@@ -215,7 +215,7 @@ export const FieldFollowsTheAddress: StoryObj<typeof SearchField> = {
     await userEvent.click(canvas.getByRole("button", { name: "Elsewhere" }));
     const field = canvas.getByRole("searchbox", { name: "Search cases and records" });
     await expect(field).toHaveValue("bar");
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await settled();
     await expect(args.onSearch).not.toHaveBeenCalled();
   },
 };
