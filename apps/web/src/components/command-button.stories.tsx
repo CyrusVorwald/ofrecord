@@ -49,9 +49,13 @@ export const Refused: Story = {
   render: function Refused(args) {
     const [error, setError] = useState<unknown>(refusal);
     return (
-      <CommandButton {...args} write={{ isPending: false, error, reset: () => setError(null) }}>
-        Approve
-      </CommandButton>
+      // In a row, as a panel's acts stand: the sentence still lies under the button.
+      <div className="flex gap-2">
+        <CommandButton {...args} write={{ isPending: false, error, reset: () => setError(null) }}>
+          Approve
+        </CommandButton>
+        <button type="button">Cancel</button>
+      </div>
     );
   },
   play: async ({ canvas, userEvent }) => {
@@ -59,8 +63,12 @@ export const Refused: Story = {
     const alert = canvas.getByRole("alert");
     await expect(alert).toHaveTextContent("Sentinel this step was decided by someone else.");
     await expect(button).toHaveAccessibleDescription(/decided by someone else/);
+    await expect(alert.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      button.getBoundingClientRect().bottom,
+    );
     await userEvent.click(button);
     await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(button).toHaveFocus();
   },
 };
 
