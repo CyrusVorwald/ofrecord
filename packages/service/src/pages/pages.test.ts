@@ -997,7 +997,8 @@ describe.skipIf(!hasDatabase())("pages", () => {
           target_kind: "transcript_segment",
           target_id: gap,
         }),
-      ).rejects.toSatisfy((e: unknown) => isServiceError(e, "invalid"));
+        // Followed, the gap is not found, as a target the reader may not read is.
+      ).rejects.toSatisfy((e: unknown) => isServiceError(e, "not_found"));
       // A page quotes the segment's words; a citation of the gap is refused as unreadable.
       const segment = (id: string) =>
         quoteOf({
