@@ -8,6 +8,7 @@ import {
   CASE_ID,
   caseQueries,
   commenter,
+  listboxClosed,
   mockApi,
   never,
   PROJECT_ID,
@@ -403,6 +404,7 @@ export const CiteWithKeys: Story = {
     await expect(await within(textbox).findByText("Sentinel approval")).toBeVisible();
     await waitFor(() => expect(textbox).not.toHaveAttribute("aria-activedescendant"));
     await expect(textbox).not.toHaveAttribute("aria-controls");
+    await listboxClosed();
   },
 };
 

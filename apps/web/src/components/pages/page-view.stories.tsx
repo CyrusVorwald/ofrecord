@@ -7,6 +7,7 @@ import { caseDetail, failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
   caseQueries,
+  listboxClosed,
   mockApi,
   never,
   PROJECT_ID,
@@ -292,5 +293,6 @@ export const CiteWithKeys: Story = {
     await expect(await within(editor).findByText("Sentinel approval")).toBeVisible();
     await waitFor(() => expect(editor).not.toHaveAttribute("aria-activedescendant"));
     await expect(editor).not.toHaveAttribute("aria-controls");
+    await listboxClosed();
   },
 };
