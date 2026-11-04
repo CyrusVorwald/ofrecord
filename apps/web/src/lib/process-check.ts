@@ -7,7 +7,7 @@ import { keys } from "./keys";
 import type { PartKind } from "./process-draft";
 
 /** How long after the last change the draft is checked, as a Check runs (docs/client-architecture.md). */
-const CHECK_MS = 400;
+export const CHECK_MS = 400;
 
 /**
  * One problem of a 400: its message; the part or Check of the draft it is about; and the field

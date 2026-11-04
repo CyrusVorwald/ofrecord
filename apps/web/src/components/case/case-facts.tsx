@@ -31,7 +31,7 @@ import { attributeList, objectList, processList, recordCases } from "@/lib/table
 // line under them counting the cases it re-checks, with `expected` and Undo.
 
 /** How long after the last change to a value its dry run is asked for. */
-const ASK_MS = 300;
+export const ASK_MS = 300;
 
 /** Where a fact shows: the case's heading, its Details, or a requirement open on its own. */
 export type FactPlace = "heading" | "details" | "requirement";

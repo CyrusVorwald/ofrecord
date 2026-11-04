@@ -40,7 +40,7 @@ const PRIMARY = "decision-primary";
 /** Outcomes in the destructive colour, as status.tsx gives vetoed and rejected. */
 const negative = new Set<string>(["rejects", "vetoes"]);
 /** How long a typed condition or reason to submit past a Check rests before it is checked. */
-const SETTLE_MS = 300;
+export const SETTLE_MS = 300;
 /** How long the pointer rests on an Outcome before its dry run is asked for (review S2). */
 const INTENT_MS = 150;
 /** How long a dry run asked for on hover answers again without asking (review S2). */
