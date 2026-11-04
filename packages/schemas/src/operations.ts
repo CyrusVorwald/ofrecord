@@ -1269,33 +1269,33 @@ export const operations = {
     permissions: ["project.read"],
     confirmation: "Remove the tab.",
   },
-  "list-favourite-views": {
+  "list-favorite-views": {
     method: "GET",
-    path: "/view-favourites",
+    path: "/view-favorites",
     pathFields: [],
     permissions: [],
   },
-  "favourite-view": {
+  "favorite-view": {
     method: "POST",
-    path: "/projects/{project_id}/view-favourites",
+    path: "/projects/{project_id}/view-favorites",
     pathFields: ["project_id"],
     permissions: ["project.read"],
   },
-  "unfavourite-view": {
+  "unfavorite-view": {
     method: "DELETE",
-    path: "/projects/{project_id}/view-favourites/{view_id}",
+    path: "/projects/{project_id}/view-favorites/{view_id}",
     pathFields: ["project_id", "view_id"],
     permissions: ["project.read"],
   },
-  "file-favourite-view": {
+  "file-favorite-view": {
     method: "PATCH",
-    path: "/projects/{project_id}/view-favourites/{view_id}",
+    path: "/projects/{project_id}/view-favorites/{view_id}",
     pathFields: ["project_id", "view_id"],
     permissions: ["project.read"],
   },
-  "rename-favourite-folder": {
+  "rename-favorite-folder": {
     method: "POST",
-    path: "/view-favourite-folders/rename",
+    path: "/view-favorite-folders/rename",
     pathFields: [],
     permissions: [],
   },

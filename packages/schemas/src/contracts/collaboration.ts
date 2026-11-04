@@ -477,7 +477,7 @@ export const getView = contract({
  */
 export const ViewReach = z
   .object({
-    /** The other people who keep it among their favourites or subscribe to it, each once. */
+    /** The other people who keep it among their favorites or subscribe to it, each once. */
     people: z.int(),
     /** The pages it is pinned on as a tab: a Process's or a Record's. */
     pages: z.int(),
@@ -496,7 +496,7 @@ export const getViewReach = contract({
   output: ViewReach,
   permissions: ["project.read"],
   description:
-    "How many other people keep a view among their favourites or subscribe to it, and how many pages it is pinned on: what making it private or deleting it takes from them. Only for whoever may change the view.",
+    "How many other people keep a view among their favorites or subscribe to it, and how many pages it is pinned on: what making it private or deleting it takes from them. Only for whoever may change the view.",
 });
 
 export const createView = contract({
@@ -768,7 +768,7 @@ export const unpinView = contract({
 });
 
 /** A View a reader keeps in their sidebar's Favorites (docs/api-surface.md, Collaboration). */
-export const ViewFavouriteRow = z
+export const ViewFavoriteRow = z
   .object({
     view_id: z.string(),
     project_id: z.string(),
@@ -784,90 +784,90 @@ export const ViewFavouriteRow = z
     /** The folder the reader filed it in, as Linear's favorite folders; null at the top. */
     folder: z.string().nullable(),
   })
-  .meta({ id: "ViewFavouriteRow" });
+  .meta({ id: "ViewFavoriteRow" });
 
-/** A favourite folder's name: what the sidebar heads its favourites with. */
+/** A favorite folder's name: what the sidebar heads its favorites with. */
 const folderName = z
   .string()
   .trim()
   .min(1, "Name the folder.")
   .max(60, "Use 60 characters or fewer.");
 
-export const fileFavouriteView = contract({
-  name: "file-favourite-view",
+export const fileFavoriteView = contract({
+  name: "file-favorite-view",
   group: "collaboration",
   kind: "write",
   tier: 1,
   idempotent: true,
   method: "PATCH",
-  path: "/projects/{project_id}/view-favourites/{view_id}",
+  path: "/projects/{project_id}/view-favorites/{view_id}",
   input: z.strictObject({ project_id: rowId, view_id: rowId, folder: folderName.nullable() }),
-  output: ViewFavouriteRow,
+  output: ViewFavoriteRow,
   permissions: ["project.read"],
   archived: "allowed",
   description:
-    "Files one of the caller's favourite views in a folder, by its name, or out of any with null, as Linear's favorite folders; a folder is the name its favourites share.",
+    "Files one of the caller's favorite views in a folder, by its name, or out of any with null, as Linear's favorite folders; a folder is the name its favorites share.",
 });
 
-export const renameFavouriteFolder = contract({
-  name: "rename-favourite-folder",
+export const renameFavoriteFolder = contract({
+  name: "rename-favorite-folder",
   group: "collaboration",
   kind: "write",
   tier: 1,
   idempotent: true,
   method: "POST",
-  path: "/view-favourite-folders/rename",
+  path: "/view-favorite-folders/rename",
   input: z.strictObject({ from: folderName, to: folderName }),
   output: z.object({ folder: z.string(), moved: z.int() }),
   permissions: [],
   archived: "allowed",
   description:
-    "Renames one of the caller's favourite folders: every favourite filed in it moves to the new name, joining a folder of that name if there is one.",
+    "Renames one of the caller's favorite folders: every favorite filed in it moves to the new name, joining a folder of that name if there is one.",
 });
 
-export const listFavouriteViews = contract({
-  name: "list-favourite-views",
+export const listFavoriteViews = contract({
+  name: "list-favorite-views",
   group: "collaboration",
   kind: "read",
   tier: 1,
   method: "GET",
-  path: "/view-favourites",
+  path: "/view-favorites",
   input: z.strictObject({}),
-  output: z.object({ items: z.array(ViewFavouriteRow) }),
+  output: z.object({ items: z.array(ViewFavoriteRow) }),
   permissions: [],
   description:
-    "The caller's favourite views in every project they read, in their order, as the sidebar lists them. Nobody else reads them.",
+    "The caller's favorite views in every project they read, in their order, as the sidebar lists them. Nobody else reads them.",
 });
 
-export const favouriteView = contract({
-  name: "favourite-view",
+export const favoriteView = contract({
+  name: "favorite-view",
   group: "collaboration",
   kind: "write",
   tier: 1,
   idempotent: true,
   method: "POST",
-  path: "/projects/{project_id}/view-favourites",
+  path: "/projects/{project_id}/view-favorites",
   input: z.strictObject({ project_id: rowId, view_id: rowId }),
-  output: ViewFavouriteRow,
+  output: ViewFavoriteRow,
   permissions: ["project.read"],
   archived: "allowed",
   description:
-    "Adds a view the caller can read to their favourites, last; one there already is answered as it is.",
+    "Adds a view the caller can read to their favorites, last; one there already is answered as it is.",
 });
 
-export const unfavouriteView = contract({
-  name: "unfavourite-view",
+export const unfavoriteView = contract({
+  name: "unfavorite-view",
   group: "collaboration",
   kind: "write",
   tier: 1,
   idempotent: true,
   method: "DELETE",
-  path: "/projects/{project_id}/view-favourites/{view_id}",
+  path: "/projects/{project_id}/view-favorites/{view_id}",
   input: z.strictObject({ project_id: rowId, view_id: rowId }),
-  output: z.object({ view_id: z.string(), favourite: z.literal(false) }),
+  output: z.object({ view_id: z.string(), favorited: z.literal(false) }),
   permissions: ["project.read"],
   archived: "allowed",
-  description: "Removes a view from the caller's favourites; the view stays.",
+  description: "Removes a view from the caller's favorites; the view stays.",
 });
 
 /** A reader's subscription to a View (docs/api-surface.md, Collaboration). */
@@ -957,11 +957,11 @@ export const collaborationContracts = [
   pinView,
   moveViewTab,
   unpinView,
-  listFavouriteViews,
-  favouriteView,
-  unfavouriteView,
-  fileFavouriteView,
-  renameFavouriteFolder,
+  listFavoriteViews,
+  favoriteView,
+  unfavoriteView,
+  fileFavoriteView,
+  renameFavoriteFolder,
   listViewSubscriptions,
   subscribeView,
   unsubscribeView,

@@ -165,7 +165,7 @@ export function useViewWrites(
  * The View writes that change what others see, which wait for the server and offer no Undo
  * (FB-2; review B1, S2): a View saved shared, Visible to, and deleting a shared View or one whose
  * owner follows it. On the server, making a View private or deleting it removes other people's
- * favourites, subscriptions and pins, which nothing brings back. Nothing is painted before the
+ * favorites, subscriptions and pins, which nothing brings back. Nothing is painted before the
  * answer; the list of Views is read again with it, which shows the change.
  */
 export function useConfirmedViewWrites(projectId: string) {

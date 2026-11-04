@@ -187,7 +187,7 @@ export const FavoriteIsATab: Story = {
         { ...shared, name: "Sentinel Z shared" },
       ]),
       [
-        keys.favouriteViews(),
+        keys.favoriteViews(),
         {
           items: [
             {
@@ -269,7 +269,7 @@ export const SharedByAnother: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.queryByRole("button", { name: "Save changes" })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Save as new view" })).toBeVisible();
-    // Its reader may keep it as a favourite or subscribe, but not share or delete it.
+    // Its reader may keep it as a favorite or subscribe, but not share or delete it.
     await userEvent.click(canvas.getByRole("button", { name: /Actions for/ }));
     const menu = within(await within(document.body).findByRole("menu"));
     await waitFor(() =>
@@ -293,10 +293,10 @@ export const FavoriteAndSubscribe: Story = {
     sentFollows.length = 0;
     return mockApi([
       listed([mine, shared]),
-      [/GET .*\/view-favourites/, () => json(200, { items: [] })],
+      [/GET .*\/view-favorites/, () => json(200, { items: [] })],
       [/GET .*\/view-subscriptions/, () => json(200, { items: [] })],
       [
-        /POST .*\/view-(favourites|subscriptions)$/,
+        /POST .*\/view-(favorites|subscriptions)$/,
         (request, body) => {
           sentFollows.push(
             `${new URL(request.url).pathname.split("/").at(-1)} ${body.view_id}${body.status_changes ? " status" : ""}`,
@@ -336,7 +336,7 @@ export const FavoriteAndSubscribe: Story = {
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
       expect(sentFollows).toEqual([
-        `view-favourites ${shared.id}`,
+        `view-favorites ${shared.id}`,
         `view-subscriptions ${shared.id}`,
         `view-subscriptions ${shared.id} status`,
       ]),
@@ -828,7 +828,7 @@ export const VisibleTo: Story = {
     });
     mockApi([
       [/GET .*\/views\?/, () => json(200, { items: [now, shared], next_cursor: null })],
-      [/GET .*\/view-favourites/, () => json(200, { items: [] })],
+      [/GET .*\/view-favorites/, () => json(200, { items: [] })],
       [/GET .*\/view-subscriptions/, () => json(200, { items: [] })],
       [
         /PATCH .*\/views\//,
@@ -884,7 +884,7 @@ const sharedOwn = (): Route[] => [
     /GET .*\/views\?/,
     () => json(200, { items: removed.length ? [shared] : [mineShared, shared], next_cursor: null }),
   ],
-  [/GET .*\/view-favourites/, () => json(200, { items: [] })],
+  [/GET .*\/view-favorites/, () => json(200, { items: [] })],
   [/GET .*\/view-subscriptions/, () => json(200, { items: [] })],
   [/GET .*\/reach$/, () => json(200, { people: followers, pages: 1 })],
 ];

@@ -39,11 +39,11 @@ describe.skipIf(!hasDatabase())("get-view-reach", () => {
   it("counts each other person once, whether they favour it, subscribe, or both, and its pages", async () => {
     expect(await reach("admin")).toEqual({ people: 0, pages: 0 });
     const of = { project_id: projectId, view_id: shared.id };
-    await h.run("favourite-view", "requester", of);
+    await h.run("favorite-view", "requester", of);
     await h.run("subscribe-view", "requester", of);
     await h.run("subscribe-view", "reviewer", of);
     // The asker's own follow is not someone else's loss.
-    await h.run("favourite-view", "admin", of);
+    await h.run("favorite-view", "admin", of);
     await h.run("pin-view", "admin", { ...of, process_id: processId });
     expect(await reach("admin")).toEqual({ people: 2, pages: 1 });
   });

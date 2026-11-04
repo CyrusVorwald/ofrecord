@@ -106,14 +106,14 @@ const emitsNothing: Record<string, string> = {
     "A reader's display of a list is their own, and the answer carries it; no other reader holds it, and their own other pages hear of it as `view_preference.changed`, which is no row of events (wave 6).",
   "operation:reset-view-preference":
     "A reader's display of a list is their own, and the answer says it was reset; no other reader holds it (wave 6).",
-  "operation:favourite-view":
-    "A reader's favourite Views are their own, and the answer carries the row; no other reader holds them, and the sidebar reads them again (wave 6).",
-  "operation:file-favourite-view":
-    "A reader's favourite Views are their own, and the answer carries the row filed; the sidebar reads them again (wave 6).",
-  "operation:rename-favourite-folder":
-    "A reader's favourite folders are their own names on their favourites; the sidebar reads them again (wave 6).",
-  "operation:unfavourite-view":
-    "A reader's favourite Views are their own; the View itself is unchanged (wave 6).",
+  "operation:favorite-view":
+    "A reader's favorite Views are their own, and the answer carries the row; no other reader holds them, and the sidebar reads them again (wave 6).",
+  "operation:file-favorite-view":
+    "A reader's favorite Views are their own, and the answer carries the row filed; the sidebar reads them again (wave 6).",
+  "operation:rename-favorite-folder":
+    "A reader's favorite folders are their own names on their favorites; the sidebar reads them again (wave 6).",
+  "operation:unfavorite-view":
+    "A reader's favorite Views are their own; the View itself is unchanged (wave 6).",
   "operation:subscribe-view":
     "A reader's subscription is their own, and the answer carries it; what it tells reaches them as notices (wave 6).",
   "operation:unsubscribe-view":

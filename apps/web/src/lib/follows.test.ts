@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { filedFavourites } from "./follows";
+import { filedFavorites } from "./follows";
 
-describe("favourites by folder", () => {
+describe("favorites by folder", () => {
   it("lists those at the top, then each folder's in the order its first one comes", () => {
     const f = (id: string, folder: string | null) => ({ id, folder });
     expect(
-      filedFavourites([
+      filedFavorites([
         f("a", null),
         f("b", "Reviews"),
         f("c", null),

@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { favouriteViews } from "@/lib/follows";
+import { favoriteViews } from "@/lib/follows";
 import type { Project } from "@/lib/tables";
 import { session } from "@/testing/stories";
 import { AppShell } from "./app-shell";
 
-// A favourite's folder, named in a small dialog its row's menu opens (docs/client-architecture.md,
+// A favorite's folder, named in a small dialog its row's menu opens (docs/client-architecture.md,
 // Favorites and subscriptions).
 
 const purchasing: Project = {
@@ -24,7 +24,7 @@ const meta = {
     layout: "fullscreen",
     queries: [
       [
-        favouriteViews.queryKey,
+        favoriteViews.queryKey,
         {
           items: [
             {

@@ -83,7 +83,7 @@ const USER_MENU = "user-menu";
 import { Pending } from "@/components/error-message";
 import { HoverCard, ReadDialog } from "@/components/layers";
 import { CommandPalette, openPalette, PALETTE_KEY } from "./command-palette";
-import { FavouriteViews } from "./favourite-views";
+import { FavoriteViews } from "./favorite-views";
 import { GlobalKeys, HELP_KEY, openShortcutHelp } from "./shortcut-help";
 
 /**
@@ -281,7 +281,7 @@ function AppNav({
               <NavItem to="/work" label="My work" icon={ListChecksIcon} />
             </SidebarMenu>
           </SidebarGroup>
-          <FavouriteViews projectCount={projects.length} />
+          <FavoriteViews projectCount={projects.length} />
           {projects.length > 0 && (
             <ProjectGroups session={session} projects={projects} shown={project} />
           )}

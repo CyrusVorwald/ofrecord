@@ -63,7 +63,7 @@ describe.skipIf(!hasDatabase())("favorite and subscribed views", () => {
   };
 
   it("keeps a reader's favorite Views theirs alone, with the Project they are in, once each", async () => {
-    const added = await h.run("favourite-view", "requester", {
+    const added = await h.run("favorite-view", "requester", {
       project_id: projectId,
       view_id: large.id,
     });
@@ -74,11 +74,11 @@ describe.skipIf(!hasDatabase())("favorite and subscribed views", () => {
       target: "cases",
     });
     expect(
-      await h.run("favourite-view", "requester", { project_id: projectId, view_id: large.id }),
+      await h.run("favorite-view", "requester", { project_id: projectId, view_id: large.id }),
     ).toEqual(added);
-    const listed = await h.run<{ items: unknown[] }>("list-favourite-views", "requester", {});
+    const listed = await h.run<{ items: unknown[] }>("list-favorite-views", "requester", {});
     expect(listed.items).toEqual([added]);
-    expect((await h.run<{ items: unknown[] }>("list-favourite-views", "admin", {})).items).toEqual(
+    expect((await h.run<{ items: unknown[] }>("list-favorite-views", "admin", {})).items).toEqual(
       [],
     );
     const theirs = await h.run<ViewRow>("create-view", "admin", {
@@ -87,30 +87,33 @@ describe.skipIf(!hasDatabase())("favorite and subscribed views", () => {
       definition,
     });
     await expect(
-      h.run("favourite-view", "requester", { project_id: projectId, view_id: theirs.id }),
+      h.run("favorite-view", "requester", { project_id: projectId, view_id: theirs.id }),
     ).rejects.toSatisfy(isNotFound);
-    await h.run("unfavourite-view", "requester", { project_id: projectId, view_id: large.id });
+    // The answer names the state the view is now in, as unsubscribe's `subscribed: false` does.
     expect(
-      (await h.run<{ items: unknown[] }>("list-favourite-views", "requester", {})).items,
+      await h.run("unfavorite-view", "requester", { project_id: projectId, view_id: large.id }),
+    ).toEqual({ view_id: large.id, favorited: false });
+    expect(
+      (await h.run<{ items: unknown[] }>("list-favorite-views", "requester", {})).items,
     ).toEqual([]);
   });
 
   it("files a reader's favorites in folders by name, and renames a folder with all it holds", async () => {
     const of = { project_id: projectId, view_id: large.id };
-    await h.run("favourite-view", "admin", of);
-    const filed = await h.run<{ folder: string | null }>("file-favourite-view", "admin", {
+    await h.run("favorite-view", "admin", of);
+    const filed = await h.run<{ folder: string | null }>("file-favorite-view", "admin", {
       ...of,
       folder: "Purchasing reviews",
     });
     expect(filed.folder).toBe("Purchasing reviews");
     const renamed = await h.run<{ folder: string; moved: number }>(
-      "rename-favourite-folder",
+      "rename-favorite-folder",
       "admin",
       { from: "Purchasing reviews", to: "Reviews" },
     );
     expect(renamed).toEqual({ folder: "Reviews", moved: 1 });
     const listed = await h.run<{ items: { view_id: string; folder: string | null }[] }>(
-      "list-favourite-views",
+      "list-favorite-views",
       "admin",
       {},
     );
@@ -118,16 +121,18 @@ describe.skipIf(!hasDatabase())("favorite and subscribed views", () => {
     // Out of the folder again, and one not among the reader's favorites is refused.
     expect(
       (
-        await h.run<{ folder: string | null }>("file-favourite-view", "admin", {
+        await h.run<{ folder: string | null }>("file-favorite-view", "admin", {
           ...of,
           folder: null,
         })
       ).folder,
     ).toBeNull();
-    await expect(
-      h.run("file-favourite-view", "requester", { ...of, folder: "Mine" }),
-    ).rejects.toSatisfy(isNotFound);
-    await h.run("unfavourite-view", "admin", of);
+    const notAmong = await h
+      .run("file-favorite-view", "requester", { ...of, folder: "Mine" })
+      .catch((error: unknown) => error);
+    expect(isNotFound(notAmong)).toBe(true);
+    expect((notAmong as Error).message).toBe("That view is not among your favorites.");
+    await h.run("unfavorite-view", "admin", of);
   });
 
   it("tells a subscriber once when a case newly matches, and not of a case they cannot read", async () => {
@@ -227,11 +232,11 @@ describe.skipIf(!hasDatabase())("favorite and subscribed views", () => {
     });
     const of = { project_id: projectId, view_id: watched.id };
     for (const person of ["requester", "admin"] as const) {
-      await h.run("favourite-view", person, of);
+      await h.run("favorite-view", person, of);
       await h.run("subscribe-view", person, of);
     }
     const favorites = async (person: "requester" | "admin") =>
-      (await h.run<{ items: { view_id: string }[] }>("list-favourite-views", person, {})).items
+      (await h.run<{ items: { view_id: string }[] }>("list-favorite-views", person, {})).items
         .map((f) => f.view_id)
         .filter((id) => id === watched.id);
     await h.run("update-view", "admin", { ...of, is_shared: false });

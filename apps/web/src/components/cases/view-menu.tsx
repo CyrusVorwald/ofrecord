@@ -68,7 +68,7 @@ export function useViewMenu(acts: ViewActs, projectId: string, projectName: stri
         askPrivate: () => setAsking({ kind: "private" }),
         remove: () => {
           // Only a private View no one follows comes back whole by its Undo (S2).
-          if (view.is_shared || follows.favourite || follows.subscribed)
+          if (view.is_shared || follows.favorite || follows.subscribed)
             setAsking({ kind: "delete" });
           else acts.remove(view);
         },
@@ -207,12 +207,12 @@ function followItems(view: ViewRow, follows: Follows, phone: boolean): ViewItem[
     {
       id: "favorite",
       label: "Favorite",
-      palette: follows.favourite ? "Remove view from favorites" : "Favorite view",
+      palette: follows.favorite ? "Remove view from favorites" : "Favorite view",
       keywords: ["view", "favorite", "pin", "tab", "sidebar"],
       // A favorite is the reader's pin: always a tab here (R2-S2); a phone has no tabs.
       detail: phone ? "Kept in the sidebar." : "Kept as a tab here and in the sidebar.",
-      checked: follows.favourite,
-      run: follows.toggleFavourite,
+      checked: follows.favorite,
+      run: follows.toggleFavorite,
     },
     ...(view.target === "cases"
       ? [

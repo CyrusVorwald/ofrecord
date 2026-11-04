@@ -47,7 +47,7 @@ export interface ViewActsOptions {
  * What the views bar does, and the View the list shows: saving, sharing, renaming and deleting,
  * each by its write class (RL-8; review B1, S2). A View private to its owner is soft data, changed
  * at once with Undo. Who sees one waits for the server with no Undo: a View saved shared, Visible
- * to, and deleting a shared View, since the server then removes other people's favourites,
+ * to, and deleting a shared View, since the server then removes other people's favorites,
  * subscriptions and pins, which nothing brings back.
  */
 export function useViewActs({
@@ -137,7 +137,7 @@ export function useViewActs({
   /**
    * Shares a View with the Project, or makes it private once its confirmation was answered: the
    * server's answer shows it, and there is no Undo, since making it private removed other
-   * people's favourites, subscriptions and pins (review B1). Answers once the server has.
+   * people's favorites, subscriptions and pins (review B1). Answers once the server has.
    */
   const share = (view: ViewRow, shared: boolean) => {
     clear();

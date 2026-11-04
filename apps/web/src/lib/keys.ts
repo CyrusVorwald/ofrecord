@@ -124,8 +124,8 @@ export const keys = {
   viewTabs: (projectId: string, page: Params) => ["view-tabs", projectId, page] as const,
   /** The reader's own notification settings, which no list holds. */
   notificationPreferences: () => ["notification-preferences"] as const,
-  /** The reader's favourite Views, in every Project (wave 6). */
-  favouriteViews: () => ["view-favourites"] as const,
+  /** The reader's favorite Views, in every Project (wave 6). */
+  favoriteViews: () => ["view-favorites"] as const,
   /** The Views of a Project the reader subscribes to (wave 6). */
   viewSubscriptions: (projectId: string) => ["view-subscriptions", projectId] as const,
   /** Whom a View reaches beyond its owner, which making it private or deleting it takes. */

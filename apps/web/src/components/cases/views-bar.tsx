@@ -21,7 +21,7 @@ import { tabLink } from "@/components/tab-link";
 import { inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import { builtInViews, openView, searchOf, type View, viewDisplay, viewOf } from "@/lib/case-list";
-import { favouriteViews } from "@/lib/follows";
+import { favoriteViews } from "@/lib/follows";
 import { useOnline } from "@/lib/online";
 import { mayShareViews, useSession } from "@/lib/session";
 import { useShownBuiltInViews } from "@/lib/shown-views";
@@ -81,7 +81,7 @@ export function ViewsBar({
   const phone = useIsMobile();
   const { current, changed, unknown } = acts;
   const builtIn = useShownBuiltInViews(builtInViews, projectId, current.id);
-  const kept = new Set(useQuery(favouriteViews).data?.items.map((f) => f.view_id) ?? []);
+  const kept = new Set(useQuery(favoriteViews).data?.items.map((f) => f.view_id) ?? []);
   const { inline, overflow } = tabsOf(builtIn, acts, session.actor.id, kept);
   const views: View[] = [...builtIn, ...acts.saved.map(asView)];
   const { row } = current;
