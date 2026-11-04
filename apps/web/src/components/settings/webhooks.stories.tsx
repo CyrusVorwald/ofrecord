@@ -203,7 +203,9 @@ export const Add: Story = {
     await waitFor(() =>
       expect(sent).toEqual([{ url: "https://hooks.example.com/x", events: ["case.ended"] }]),
     );
-    await expect(await within(document.body).findByText("whsec_sentinel")).toBeVisible();
+    const secret = await within(document.body).findByText("whsec_sentinel");
+    // Waited for: the layer fades in from transparent, which a check at once can catch.
+    await waitFor(() => expect(secret).toBeVisible());
     // The secret is the one thing to act on, so its Copy has focus (KB-4).
     await expect(
       within(document.body).getByRole("button", { name: "Copy the signing secret" }),

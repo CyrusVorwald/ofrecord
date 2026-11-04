@@ -102,7 +102,8 @@ export const FollowCitationOffline: Story = {
       { name: "Open what this cites" },
       { timeout: 4000 },
     );
-    await expect(within(layer).getByRole("alert")).toBeVisible();
+    // Waited for: the layer fades in from transparent, which a check at once can catch.
+    await waitFor(() => expect(within(layer).getByRole("alert")).toBeVisible());
     await expect(body.queryByText("Source unavailable")).toBeNull();
   },
 };

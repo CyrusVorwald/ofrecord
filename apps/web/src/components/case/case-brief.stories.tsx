@@ -239,7 +239,9 @@ export const WhyIsThisHereOffline: Story = {
     ]),
   play: async ({ canvas, canvasElement }) => {
     const body = await askWhy(canvas, canvasElement);
-    await expect(await body.findByRole("alert", {}, { timeout: 4000 })).toBeVisible();
+    const alert = await body.findByRole("alert", {}, { timeout: 4000 });
+    // Waited for: the layer fades in from transparent, which a check at once can catch.
+    await waitFor(() => expect(alert).toBeVisible());
     await expect(body.queryByText("Source unavailable")).toBeNull();
   },
 };
