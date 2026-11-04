@@ -6,8 +6,8 @@ import type { z } from "zod";
 import { asksAnyone, decidedOn, uuid, waitingOn } from "../cases/eligibility.ts";
 import { readWithoutCode } from "../cases/load-state.ts";
 import { causeActorIds, type StoredCause } from "../cases/no-one.ts";
+import { noOneAbleOf } from "../cases/no-one-able-at.ts";
 import { definitionsOf, rowCatalog } from "../cases/reads.ts";
-import { unattendedOf } from "../cases/unattended-at.ts";
 import { heldAsks, waitingWords } from "../cases/waiting.ts";
 import { actorNames } from "../members.ts";
 import { idKey, pagedRowsBy, type SortKey } from "../pagination.ts";
@@ -55,7 +55,7 @@ type Row = Omit<
   actor_ids: string[];
   roles: string[];
   waiting_on_you: boolean;
-  unattended: boolean;
+  no_one_able: boolean;
   cause: StoredCause | null;
   /** Its rule and how many have decided it, which join whom it waits on as the case page does. */
   satisfied_by: Requirement["satisfiedBy"] | null;
@@ -85,7 +85,7 @@ const listRequirements = implement(contracts.listRequirements, {
         (SELECT x->'satisfiedBy' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') x
           WHERE pv.id = c.process_version_id AND x->>'id' = cr.requirement_id LIMIT 1))`;
     const asOf = env.asOf ? env.at : undefined;
-    const unattended = unattendedOf(asOf);
+    const noOneAble = noOneAbleOf(asOf);
     const manages = ctx.permissions.project(input.project_id).has(permissions.manageAssignments);
     // Whom an open one waits on, as the case list reads it.
     const waits = sql`LEFT JOIN LATERAL (
@@ -103,10 +103,10 @@ const listRequirements = implement(contracts.listRequirements, {
               SELECT cr.id, c.id AS case_id, c.number AS case_number, c.title AS case_title, cr.requirement_id,
                      cr.kind, ${field("status")} AS status, cr.opened_at, cr.due_at, ${field("closed")} AS closed_at,
                      ${field("timeliness")} AS timeliness, ${ownName} AS own_name,
-                     w.actor_ids, w.roles, w.waiting_on_you, ${unattended.unattended} AS unattended,
-                     ${unattended.cause} AS cause, ${satisfiedBy} AS satisfied_by,
+                     w.actor_ids, w.roles, w.waiting_on_you, ${noOneAble.noOneAble} AS no_one_able,
+                     ${noOneAble.cause} AS cause, ${satisfiedBy} AS satisfied_by,
                      ${decidedOn(env.at)} AS decided, ${rank} AS rank, ${at} AS at
-                FROM ${subjectFrom("requirements")} ${waits} ${unattended.join}
+                FROM ${subjectFrom("requirements")} ${waits} ${noOneAble.join}
                WHERE ${where}) x
              WHERE ${p.after} ${p.tail}`,
     );
@@ -136,7 +136,7 @@ const listRequirements = implement(contracts.listRequirements, {
           actor_ids,
           roles,
           waiting_on_you,
-          unattended,
+          no_one_able,
           cause,
           satisfied_by,
           decided,
@@ -149,7 +149,7 @@ const listRequirements = implement(contracts.listRequirements, {
               own_name ??
               (named && named !== r.requirement_id ? named : humanizeKey(r.requirement_id)),
             ...waitsOf(
-              { ...r, actor_ids, roles, waiting_on_you, unattended, cause, satisfied_by, decided },
+              { ...r, actor_ids, roles, waiting_on_you, no_one_able, cause, satisfied_by, decided },
               {
                 reader: ctx.actor.id,
                 actors,
@@ -176,7 +176,7 @@ function waitsOf(
     | "actor_ids"
     | "roles"
     | "waiting_on_you"
-    | "unattended"
+    | "no_one_able"
     | "cause"
     | "satisfied_by"
     | "decided"
@@ -194,7 +194,7 @@ function waitsOf(
       actor_ids: r.actor_ids,
       roles: r.roles,
       waiting_on_you: r.waiting_on_you,
-      unattended: isOpen && r.unattended,
+      no_one_able: isOpen && r.no_one_able,
       cause: r.cause,
       satisfiedBy: r.satisfied_by ?? undefined,
       decided: r.decided,

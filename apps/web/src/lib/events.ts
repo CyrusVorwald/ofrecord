@@ -48,7 +48,7 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "case.updated": caseChanged,
   // Whether no one can act on a requirement changed (CL-1): the case's row, which the delta reads,
   // and whether its Project's No one can act View shows.
-  "case.requirement_unattended": (event) => [
+  "case.requirement_no_one_able": (event) => [
     ...caseChanged(event),
     keys.lists("view-shown", { ...ofProject(event), view: NO_ONE_VIEW }),
   ],

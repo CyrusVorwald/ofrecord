@@ -60,14 +60,14 @@ export function useRouteCommand<N extends RouteCommand>(
   const refused =
     preview.error instanceof ApiError && preview.error.refusal ? preview.error.message : undefined;
   const confirmation = !current ? "" : (refused ?? preview.data?.confirmation ?? "");
-  const unattended = current && !refused ? (preview.data?.difference.unattended ?? []) : [];
+  const noOneAble = current && !refused ? (preview.data?.difference.noOneAble ?? []) : [];
   // Asks for the dry run of the body as it is, once; true until it answers.
   const ask = () => awaitsConfirmation(current ? preview : undefined, () => setAsked(body));
   const error = sending.error;
   return {
     name,
     confirmation,
-    unattended,
+    noOneAble,
     intent: () => void (reason?.trim() && ask()),
     send: async () => {
       // A judgement (tier 4) is sent only once its dry run answered, a reason missing included.
@@ -119,7 +119,7 @@ export type RouteLayer =
  * One route command in a layer over the page (docs/client-architecture.md, Layers, not reveals):
  * a `FormDialog`, or an `AnchoredForm` on its control for Reassign. Its fields, the reason, the
  * server's confirmation in a line held open above the act, which it describes, and the preview's
- * unattended sentences; then Cancel and the act. A conflict says what changed and keeps what was
+ * no-one-able sentences; then Cancel and the act. A conflict says what changed and keeps what was
  * typed; any other failure shows above the act. Escape and Back close it and keep what was typed
  * (`onOpenChange`); Cancel discards it (`onReset`).
  */
@@ -154,7 +154,7 @@ export function RouteCommandLayer({
   history?: "own" | "address";
 }) {
   const id = useId();
-  const { confirmation, unattended, error } = command;
+  const { confirmation, noOneAble, error } = command;
   // The address's Back closed it mid-send: it opens again, its act's answer still to show there.
   const wasOpen = useRef(open);
   useEffect(() => {
@@ -195,7 +195,7 @@ export function RouteCommandLayer({
         className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
       >
         {confirmation}
-        <Unattended sentences={unattended} />
+        <NoOneAbleSentences sentences={noOneAble} />
       </div>
       <p role="status" className="sr-only">
         {command.pending ? "Sending" : ""}
@@ -260,7 +260,7 @@ export function RouteCommandLayer({
 }
 
 /** What a command introduces that no one is able to act on, in the server's words, set apart. */
-export function Unattended({ sentences = [] }: { sentences?: string[] | undefined }) {
+export function NoOneAbleSentences({ sentences = [] }: { sentences?: string[] | undefined }) {
   return sentences.length ? (
     <Alert role="note">
       <AlertTitle>

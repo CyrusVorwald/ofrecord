@@ -9,7 +9,7 @@ export interface Asked {
   roles: readonly string[];
   waiting_on_you: boolean;
   /** No one can act, by the engine's verdict, whatever the pools say. */
-  unattended: boolean;
+  no_one_able: boolean;
   cause: StoredCause | null;
   /** Its rule, and how many decided it, which join whom it waits on as the case page does. */
   satisfiedBy: Requirement["satisfiedBy"] | undefined;
@@ -34,7 +34,7 @@ export function waitingWords(
   },
 ) {
   const { held } = env;
-  const noOne = q.unattended;
+  const noOne = q.no_one_able;
   const asked = noOne ? [] : [...q.actor_ids].sort(byCodeUnit);
   const actorIds = held ? [...held.setters].sort(byCodeUnit) : asked;
   const waiting = {

@@ -178,7 +178,7 @@
         "milestonesReached": [],
         "milestonesLost": [],
         "sentences": ["This adds Security review and withdraws Legal review."],
-        "unattended": ["No one is currently able to act on Security review."]
+        "noOneAble": ["No one is currently able to act on Security review."]
       }
     }
   },

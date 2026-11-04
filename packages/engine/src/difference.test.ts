@@ -102,22 +102,22 @@ describe("what a command's preview says", () => {
       const act = { caseName: "Case 4", requirementId: "insurance" };
       return {
         sentences: [...p.difference.sentences, consequence(p.before, p.after, act)],
-        unattended: p.difference.unattended,
+        noOneAble: p.difference.noOneAble,
       };
     };
     const unasked = adding(caseWith());
     expect(unasked).toEqual({
       sentences: ["This introduces Insurance Record Check.", "changes nothing else."],
-      unattended: ["No one is currently able to act on Insurance Record Check."],
+      noOneAble: ["No one is currently able to act on Insurance Record Check."],
     });
-    expectWritten(unasked.unattended ?? [], ["Insurance Record Check"]);
+    expectWritten(unasked.noOneAble ?? [], ["Insurance Record Check"]);
     const asked = caseWith({ eligibility: { ...caseWith().eligibility, insurance: ["sam"] } });
     expect(adding(asked)).toEqual({
       sentences: [
         "This introduces Insurance Record Check.",
         "changes nothing else. Waiting on Ana Ruiz for Quote and on Sam Lee for Insurance Record Check.",
       ],
-      unattended: [],
+      noOneAble: [],
     });
   });
 });

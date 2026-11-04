@@ -102,7 +102,7 @@ export const caseRequirements = pgTable(
     name: text("name"),
     /**
      * Since when the evaluation reads it as pending and asking no one, so no one can act on it; null
-     * otherwise (wave 7, CL-1). Each change is also a `case.requirement_unattended` event, which a
+     * otherwise (wave 7, CL-1). Each change is also a `case.requirement_no_one_able` event, which a
      * read as of an instant follows.
      */
     noOneAbleSince: timestamptz("no_one_able_since"),

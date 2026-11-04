@@ -85,6 +85,7 @@ import { columnValues } from "./list-columns.ts";
 import { caseListDisplay } from "./list-display.ts";
 import { loadCase, loadCases, readWithoutCode } from "./load-state.ts";
 import { causeActorIds, type StoredCause } from "./no-one.ts";
+import { noOneAbleAt, noOneAbleCauseAt } from "./no-one-able-at.ts";
 import {
   assignmentColumns,
   assignmentOpenedAt,
@@ -94,7 +95,6 @@ import {
 } from "./rows.ts";
 import { starterOf } from "./starter.ts";
 import { caseFactsOf, keyFactsOf } from "./summary.ts";
-import { unattendedAt, unattendedCauseAt } from "./unattended-at.ts";
 import { heldAsks, waitingWords } from "./waiting.ts";
 
 /**
@@ -203,7 +203,7 @@ interface ListedCase {
     /** Its name as the evaluation stored it. */
     name: string | null;
     /** Whether no one can act on it at the list's instant, the engine's stored verdict, and why. */
-    unattended: boolean;
+    no_one_able: boolean;
     cause: StoredCause | null;
     /** How many have decided it in a way that counts, each person once. */
     decided: number;
@@ -269,11 +269,11 @@ export const caseListRows = (
         ${activeStages(env)}
         ${joins}
         LEFT JOIN LATERAL (
-          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles, 'name', q.name, 'unattended', q.unattended, 'cause', q.cause, 'decided', q.decided)) AS open_requirements
+          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles, 'name', q.name, 'no_one_able', q.no_one_able, 'cause', q.cause, 'decided', q.decided)) AS open_requirements
             FROM (
               SELECT cr.requirement_id, cr.spec, cr.due_at, cr.name,
-                     ${unattendedAt(env.asOf ? env.at : undefined)} AS unattended,
-                     ${unattendedCauseAt(env.asOf ? env.at : undefined)} AS cause,
+                     ${noOneAbleAt(env.asOf ? env.at : undefined)} AS no_one_able,
+                     ${noOneAbleCauseAt(env.asOf ? env.at : undefined)} AS cause,
                      COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
                      max(a.assignee_role) AS role,
                      bool_or(COALESCE(${waitingOn(uuid(ctx.actor.id))}, false)) AS waiting_on_you,
@@ -325,7 +325,7 @@ function listedRequirement(
         actor_ids: q.actor_ids,
         roles: q.roles,
         waiting_on_you: q.waiting_on_you,
-        unattended: q.unattended,
+        no_one_able: q.no_one_able,
         cause: q.cause ?? null,
         satisfiedBy: catalog.spec(q.id)?.satisfiedBy,
         decided: q.decided,

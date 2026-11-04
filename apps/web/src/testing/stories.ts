@@ -687,13 +687,13 @@ export function historyEntry(fields: Partial<HistoryEntryPublic> = {}): HistoryE
 }
 
 /** A command's preview as the server answers `dry_run`, with its confirmation text. */
-export function preview(confirmation: string, sentences: string[] = [], unattended: string[] = []) {
+export function preview(confirmation: string, sentences: string[] = [], noOneAble: string[] = []) {
   const { evaluation } = storyCase();
   return {
     dry_run: true as const,
     before: evaluation,
     after: evaluation,
-    difference: { ...noDifference, sentences, unattended },
+    difference: { ...noDifference, sentences, noOneAble },
     confirmation,
   };
 }

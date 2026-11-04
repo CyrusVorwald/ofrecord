@@ -149,7 +149,7 @@ export function difference(
         : sentences),
       ...notes,
     ],
-    unattended: unaskedSentences(c, after),
+    noOneAble: unaskedSentences(c, after),
   };
 }
 

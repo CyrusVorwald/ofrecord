@@ -606,7 +606,7 @@ function bundleMigrations(details: Details, history: History) {
       removed: m.removed,
       migrated: m.migrated,
       not_re_added: m.notReAdded,
-      sentences: [...m.difference.sentences, ...(m.difference.unattended ?? [])],
+      sentences: [...m.difference.sentences, ...(m.difference.noOneAble ?? [])],
     };
   });
 }

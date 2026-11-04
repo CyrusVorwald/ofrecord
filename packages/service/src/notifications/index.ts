@@ -84,12 +84,12 @@ import {
   type ImportNotice,
   type InvitationNotice,
   type MeetingInvitationNotice,
+  type NoOneAbleNotice,
   type NoticeCase,
   type NoticeContent,
   type ParticipantNotice,
   type ParticipantResultNotice,
   renderNotice,
-  type UnattendedNotice,
   type ViewMatchedNotice,
 } from "./templates.ts";
 import { unsubscribeHeaders } from "./unsubscribe.ts";
@@ -130,7 +130,7 @@ export const noticeKey = {
   reminder: (kind: "reminder" | "due_soon", assignmentId: string, actorId: string, n: number) =>
     `${kind}:${assignmentId}:${actorId}:${n}`,
   /** That no one can act on a Requirement, by its row and when that began, to each manager told. */
-  unattended: (requirementRowId: string, since: Date, actorId: string) =>
+  noOneAble: (requirementRowId: string, since: Date, actorId: string) =>
     `no_one_able:${requirementRowId}:${since.toISOString()}:${actorId}`,
   resent: (linkId: string) => `resent:${linkId}`,
   /**
@@ -839,7 +839,7 @@ type CaseNoticeRead =
         | Omit<CommentNotice, keyof Addressed | "link">
         | Omit<DecisionNotice, keyof Addressed | "link">
         | Omit<ViewMatchedNotice, keyof Addressed | "link">
-        | Omit<UnattendedNotice, keyof Addressed | "link">;
+        | Omit<NoOneAbleNotice, keyof Addressed | "link">;
       page: string;
     };
 
@@ -952,10 +952,7 @@ async function viewMatchedContent(
  * stuck, which has a notice of its own), once the recipient has read the case since, and once they
  * can no longer read it. Why no one can act is read now, as the case list says it.
  */
-async function unattendedContent(
-  ctx: OperationContext,
-  notice: NoticeRow,
-): Promise<CaseNoticeRead> {
+async function noOneAbleContent(ctx: OperationContext, notice: NoticeRow): Promise<CaseNoticeRead> {
   const caseId = notice.case_id as string;
   const requirementId = String(notice.detail.requirement_id);
   const still = await one<{ cause: StoredCause | null }>(
@@ -1001,7 +998,7 @@ export async function noticeStanding(
     case "view_matched":
       return viewMatchedContent(ctx, notice);
     case "no_one_able":
-      return unattendedContent(ctx, notice);
+      return noOneAbleContent(ctx, notice);
     case "checks_ceiling_raised":
       return managerDrop(ctx, notice);
     case "meeting_invited":

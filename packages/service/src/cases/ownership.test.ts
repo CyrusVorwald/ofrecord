@@ -282,6 +282,21 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       ),
     );
     expect(row?.since).toBeNull();
+    // Each change is a served event in the same words as the stored verdict (engine K-5).
+    const told = await h.sql("system", (tx) =>
+      rows<{ payload: { requirement_id: string; no_one_able: boolean; cause: unknown } }>(
+        tx,
+        sql`SELECT payload FROM events WHERE case_id = ${started.case.id} AND type = 'case.requirement_no_one_able' ORDER BY sequence`,
+      ),
+    );
+    expect(told.map((e) => e.payload)).toEqual([
+      expect.objectContaining({
+        requirement_id: "documents",
+        no_one_able: true,
+        cause: expect.objectContaining({ kind: expect.any(String) }),
+      }),
+      expect.objectContaining({ requirement_id: "documents", no_one_able: false, cause: null }),
+    ]);
   });
 
   it("searches a project's cases by their open requirements and whom they wait on (CL-7)", async () => {

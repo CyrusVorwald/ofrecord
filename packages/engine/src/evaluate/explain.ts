@@ -575,13 +575,13 @@ export function headline(
   }
   const ordered = [...groups];
   // With no one to wait on, each Party with no one invited is said, and then what no one can act on.
-  const unattended = [
+  const noOneAbleSentences = [
     ...[...uninvited].map(noOneInvitedSentence),
     ...(nobody.length ? [noOneAble(joinNames(nobody))] : []),
   ];
   const text = ordered.length
     ? `Waiting on ${joinNames(ordered.map(([who, names], i) => `${i ? "on " : ""}${who} for ${joinNames(names)}`))}.`
-    : unattended.join(" ") || null;
+    : noOneAbleSentences.join(" ") || null;
   return { headline: text, waitingOnYou };
 }
 

@@ -14,7 +14,7 @@ export const noDifference = {
   milestonesReached: [],
   milestonesLost: [],
   sentences: [],
-  unattended: [],
+  noOneAble: [],
 };
 
 /** A case as `get-case` answers it, the smallest the contract accepts. */

@@ -8,7 +8,7 @@ import { starterOf } from "./starter.ts";
 
 /**
  * Why no one can act on a requirement, as stored beside the verdict (wave 7, CL-1) and carried in
- * its `case.requirement_unattended` event: a Party with no one invited, in the evaluation's own
+ * its `case.requirement_no_one_able` event: a Party with no one invited, in the evaluation's own
  * sentence; else what was read of the Role its open pool waits on: no one holds it, only the
  * case's starter could act and does not hold it, or everyone it would ask is barred or has decided.
  * The starter is kept by id, so a name reads as it is now.
