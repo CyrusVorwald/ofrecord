@@ -4373,6 +4373,7 @@
               "input_missing",
               "unsupported",
               "refused",
+              "configuration_error",
               null,
               "unknown"
             ],
