@@ -293,7 +293,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       expect.objectContaining({
         requirement_id: "documents",
         no_one_able: true,
-        cause: expect.objectContaining({ kind: expect.any(String) }),
+        cause: expect.objectContaining({ kind: "starter_only" }),
       }),
       expect.objectContaining({ requirement_id: "documents", no_one_able: false, cause: null }),
     ]);
