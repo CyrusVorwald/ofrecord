@@ -1415,11 +1415,7 @@ describe.skipIf(!hasDatabase())("an audit package streamed to storage", () => {
     const at = Math.floor(changed.length / 2);
     changed[at] = (changed[at] ?? 0) ^ 0x01;
     await h.ports.storage.put(pdf?.storage_key ?? "", changed, "application/pdf");
-    await asOwner(
-      h,
-      ["audit_package_renewals"],
-      sql`UPDATE audit_package_renewals SET valid_until = now() + interval '30 days' WHERE audit_package_id = ${row.id}`,
-    );
+    await nearExpiry(h, row.id);
     expect((await h.worker.maintenance())?.renewals).toBe(1);
     await h.drain();
     const renewed = await h.sql("system", (tx) =>
