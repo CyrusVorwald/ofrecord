@@ -61,7 +61,7 @@ export default defineConfig({
           name: "web",
           ...half,
           environment: "jsdom",
-          include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+          include: ["src/**/*.test.ts", "src/**/*.test.tsx", ".storybook/**/*.test.ts"],
           setupFiles: ["src/testing/setup.ts"],
           restoreMocks: true,
           unstubGlobals: true,

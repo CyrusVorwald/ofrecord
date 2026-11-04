@@ -15,6 +15,7 @@ import { forgetRecents } from "../src/components/shell/command-palette";
 import { loadChecks, loadValueChecks, retryTransient } from "../src/lib/api";
 import { hold } from "../src/lib/replica";
 import { takeSeeds } from "../src/testing/stories";
+import { refuseBrokenReferences } from "./axe-references";
 
 // A story's waits allow 5 s, as its file runs in Chromium beside the other test projects' workers.
 configure({ asyncUtilTimeout: 5000 });
@@ -82,6 +83,12 @@ const preview: Preview = {
   loaders: [contractsLoaded],
   // The palette's recent choices last as long as the tab; each story is a new one.
   beforeEach: forgetRecents,
+  // axe passes an id reference that names nothing as incomplete; each story refuses one, in its
+  // layers too, which sit outside the canvas (`axe-references.ts`).
+  afterEach: async ({ canvasElement, parameters }) => {
+    if (parameters.a11y?.test !== "off")
+      await refuseBrokenReferences(canvasElement.ownerDocument.body);
+  },
   globalTypes: {
     theme: {
       description: "Colour theme",
