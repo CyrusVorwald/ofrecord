@@ -125,7 +125,7 @@ const register: Record<string, Path> = {
     why: "A saved view of the audit log: its filters, never the log (owner, 22 October).",
   },
   "views/tabs.ts": { sites: 3, verdict: "not material", why: "Pinned Views." },
-  "views/follows.ts": { sites: 2, verdict: "not material", why: "Favourites and subscriptions." },
+  "views/follows.ts": { sites: 2, verdict: "not material", why: "Favorites and subscriptions." },
   "documents/files.ts": {
     sites: 5,
     verdict: "not material",

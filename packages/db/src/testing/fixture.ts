@@ -2340,7 +2340,14 @@ async function seedProject(
     ["view.updated", ownViewId, { shared: false, owner_actor_id: adminActorId }],
   ];
   for (const [type, subjectId, payload] of subjectEvents) {
-    await s.insert("events", { id: uuidv7(), type, subject_id: subjectId, payload, ...base });
+    await s.insert("events", {
+      id: uuidv7(),
+      type,
+      subject_id: subjectId,
+      payload,
+      occurred_at: new Date(),
+      ...base,
+    });
   }
   return {
     id: projectId,

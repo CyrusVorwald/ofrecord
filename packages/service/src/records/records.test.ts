@@ -1289,6 +1289,35 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect(stored).toEqual({ title_attribute_id: null, archived: true });
   });
 
+  it("two choices of one attribute at once change the naming once (baseline PR 5 review M2)", async () => {
+    const { objectId, ids } = await objectWith("probe", [
+      { name: "Code", slug: "code", type: "text" },
+      { name: "Label", slug: "label", type: "text" },
+    ]);
+    const release = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const holding = h.sql("admin", async (tx) => {
+      await tx.execute(sql`SELECT 1 FROM objects WHERE id = ${objectId} FOR UPDATE`);
+      held.resolve();
+      await release.promise;
+    });
+    await held.promise;
+    const choose = () =>
+      h.run("update-object", "admin", { object_id: objectId, title_attribute_id: ids.label });
+    const both = Promise.all([choose(), choose()]);
+    await untilWaiting(h, sql`wait_event_type = 'Lock' AND query LIKE '%FROM objects%'`, 2);
+    release.resolve();
+    await holding;
+    await both;
+    const namings = await h.sql("admin", (tx) =>
+      rows<{ attribute_id: string | null; open: boolean }>(
+        tx,
+        sql`SELECT attribute_id, active_until IS NULL AS open FROM object_namings WHERE object_id = ${objectId} ORDER BY active_from, id`,
+      ),
+    );
+    expect(namings.filter((n) => n.attribute_id === ids.label)).toHaveLength(1);
+  });
+
   it("restores an archived attribute with its values, and the naming its archive gave back (final review S15)", async () => {
     const { objectId, ids } = await objectWith("hamper", [
       { name: "Code", slug: "code", type: "text" },

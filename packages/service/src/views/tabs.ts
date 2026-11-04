@@ -149,7 +149,7 @@ export const unpinAll = (ctx: OperationContext, viewId: string) =>
   ctx.tx.execute(sql`DELETE FROM view_tabs WHERE view_id = ${viewId}`);
 
 /**
- * Removes the favourites and subscriptions of a View its readers lose: every one when it is
+ * Removes the favorites and subscriptions of a View its readers lose: every one when it is
  * deleted, everyone's but its owner's when it is made private. As the System, which may remove
  * another reader's (wave 6).
  */

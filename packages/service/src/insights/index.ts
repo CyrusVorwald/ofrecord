@@ -45,7 +45,9 @@ const basisOf = (ctx: OperationContext, projectId: string) => ({
  * Attributes, Processes): a reading at now is read afresh after any change to either. Two probes
  * of the `(organization_id, project_id, sequence)` index, read as the Organization's System Actor,
  * since under the reader's row security a reader of their own Cases would walk every event of a
- * busy Organization. It answers a number alone, and the cache key already names the reader.
+ * busy Organization. It answers a number alone, and the cache key already names the reader. A
+ * reader may so see the hash move with events on Cases they cannot read: it reveals only that
+ * something changed, as `newestEventSequence` does for the Organization.
  */
 async function newestEvent(ctx: OperationContext, projectId: string) {
   const organizationId = ctx.session.organizationId;

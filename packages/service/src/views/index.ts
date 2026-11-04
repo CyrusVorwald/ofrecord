@@ -57,7 +57,7 @@ function parsed(ctx: OperationContext, row: StoredView): z.input<typeof ViewRow>
 
 /**
  * A Project's View by its id. A View of the audit log has no Project (owner, 22 October), so no
- * operation of a Project's Views, pins, favourites, or subscriptions finds it: each answers not
+ * operation of a Project's Views, pins, favorites, or subscriptions finds it: each answers not
  * found, as `audit-views.test.ts` holds (review S7).
  */
 export async function loadView(ctx: OperationContext, projectId: string, viewId: string) {
