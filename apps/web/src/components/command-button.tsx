@@ -112,17 +112,22 @@ export function CommandButton({
       </Labels>
     </Button>
   );
-  // The button keeps its place among its siblings, so a refusal appearing never remounts it and
-  // focus stays where the reader pressed.
-  return (
-    <>
+  // A write that can be refused and shows its own refusal stands in a column of its own, so the
+  // sentence lies under the button even in a row; whether it does is fixed for the caller, so a
+  // refusal appearing never remounts the button and focus stays where the reader pressed.
+  const owns = showError && "error" in write;
+  const refusal = refused !== null && (
+    <div id={errorId}>
+      <ErrorMessage error={refused} />
+    </div>
+  );
+  return owns ? (
+    <div className="flex flex-col items-start gap-1.5">
       {button}
-      {refused !== null && (
-        <div id={errorId}>
-          <ErrorMessage error={refused} />
-        </div>
-      )}
-    </>
+      {refusal}
+    </div>
+  ) : (
+    button
   );
 }
 
