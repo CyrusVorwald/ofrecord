@@ -443,7 +443,7 @@ export const NotAPdf: Story = {
     const viewer = await region();
     await expect(await viewer.findByText(couldNotShow, {}, { timeout: PDFIUM_MS })).toBeVisible();
     // The failure replaces the loading state: no spinner over it, and nothing still opening.
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settled();
     await expect(viewer.queryByRole("status")).toBeNull();
     await expect(viewer.queryByText("Opening the PDF")).toBeNull();
     await expect(viewer.getAllByRole("button", { name: "Download" })).toHaveLength(1);

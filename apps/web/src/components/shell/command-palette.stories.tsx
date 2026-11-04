@@ -444,7 +444,7 @@ export const Searching: Story = {
     await userEvent.keyboard("zzz");
     await expect(group).toHaveTextContent("Searching");
     await expect(within(group).queryByRole("option")).toBeNull();
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settled();
     await expect(group).toHaveTextContent("Searching");
     await expect(count()).toHaveTextContent("");
     await expect(list.offsetHeight).toBe(height);

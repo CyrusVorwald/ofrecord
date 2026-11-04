@@ -5,6 +5,7 @@ import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { TextField } from "@/components/fields";
 import { ApiError } from "@/lib/api";
+import { KEY_MS, OPENED_BY_RELEASE_MS } from "@/lib/stray-press";
 import { expectStill, expectTitleClearOf, openSheet } from "@/testing/stability";
 import { offline } from "@/testing/stories";
 import { DialogForm, FormDialog, headerActionPlace } from "./form-dialog";
@@ -197,12 +198,16 @@ export const SendsOnce: Story = {
  */
 export const VirtualClick: Story = {
   play: async ({ canvas, args }) => {
-    // No pointer lifted lately, as for a person on a keyboard or a screen reader.
-    await new Promise((done) => setTimeout(done, 400));
+    // No pointer lifted lately, as for a person on a keyboard or a screen reader: the story's
+    // own clicks before it fall outside the window in which a release opens a layer. Time is the
+    // thing tested here, so these two waits stay waits, named for the windows they pass.
+    await new Promise((done) => setTimeout(done, OPENED_BY_RELEASE_MS + 100));
     canvas.getByRole("button", { name: "New project" }).focus();
     await userEvent.keyboard("{Enter}");
     const dialog = await screen.findByRole("dialog");
-    await new Promise((done) => setTimeout(done, 150));
+    // Past the moment in which a click is the Enter's own activation, and still inside the time a
+    // layer opened by a release would ignore it: only a layer opened by no release takes it.
+    await new Promise((done) => setTimeout(done, KEY_MS + 50));
     within(dialog).getByRole("button", { name: "Create project" }).click();
     await waitFor(() => expect(args.onSend).toHaveBeenCalledOnce());
   },

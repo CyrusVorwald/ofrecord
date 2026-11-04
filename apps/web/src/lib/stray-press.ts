@@ -10,9 +10,9 @@ import { useEffect, useRef } from "react";
 /** How long after opening from a pointer's release a layer ignores clicks on its controls. */
 const STRAY_MS = 300;
 /** A release this recent opened the layer. */
-const OPENED_BY_RELEASE_MS = 300;
+export const OPENED_BY_RELEASE_MS = 300;
 /** A click this soon after a key is that key's activation. */
-const KEY_MS = 100;
+export const KEY_MS = 100;
 
 let lastRelease = Number.NEGATIVE_INFINITY;
 let lastKey = Number.NEGATIVE_INFINITY;

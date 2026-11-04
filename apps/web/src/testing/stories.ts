@@ -841,13 +841,25 @@ export function mockApi(handlers: Route[]) {
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
- * Two frames: by then the page has drawn what it was given and its effects and observers have run,
- * so what they would send has been sent. The wait after a positive sign, before a story says
- * something did not happen.
+ * How long the mock API must hear nothing before a story says nothing more was sent: longer than
+ * every wait the client makes before it sends (live checks rest 400 ms, the decision's dry run and
+ * a search 300 ms and 250 ms), and than every fixed sleep it replaced (quality C-16).
+ */
+const QUIET_MS = 500;
+
+/**
+ * Two frames, by which the page has drawn what it was given and run its effects, then until the
+ * mock API has heard no new request for `QUIET_MS`: the wait after a positive sign, before a story
+ * says something did not happen. A send that comes late, a debounced one included, lands inside
+ * the quiet it waits for and fails the story rather than passing unseen.
  */
 export async function settled() {
   await frame();
   await frame();
+  for (let seen = -1, rounds = 0; seen !== exchanges.length && rounds < 10; rounds++) {
+    seen = exchanges.length;
+    await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
+  }
 }
 
 /**

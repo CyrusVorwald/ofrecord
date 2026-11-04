@@ -763,7 +763,7 @@ export const ListRefused: Story = {
     await waitFor(() => expect(checked).toHaveLength(2), { timeout: 2000 });
     await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
     await userEvent.type(vendorField(canvas), "!");
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settled();
     await expect(checked).toHaveLength(2);
   },
 };
@@ -796,7 +796,7 @@ export const OfflineChecks: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText("You are offline. Checks need a connection.")).toBeVisible();
     await userEvent.type(vendorField(canvas), "TBD");
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settled();
     await expect(checked).toEqual([]);
   },
 };

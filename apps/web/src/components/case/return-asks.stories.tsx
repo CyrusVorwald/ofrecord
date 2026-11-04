@@ -10,6 +10,7 @@ import {
   offline,
   preview,
   requirementOf,
+  settled,
   storyCase,
   suggestAnswer,
   untilAnswered,
@@ -241,7 +242,7 @@ export const OwnWords: Story = {
     // nothing (review S10); a new line is a new ask, which does.
     const asked = dryRuns.length;
     await userEvent.type(words, " the second page.");
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settled();
     await expect(dryRuns).toHaveLength(asked);
     await userEvent.type(words, "{Enter}Date it.");
     await expect(canvas.getByRole("button", { name: "Return · 2 asks" })).toBeVisible();
@@ -292,7 +293,7 @@ export const Offline: Story = {
     return offline();
   },
   play: async ({ canvas }) => {
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await settled();
     await expect(suggested).toEqual([]);
     await expect(canvas.getByRole("button", { name: "Return" })).toHaveAttribute(
       "aria-disabled",
@@ -366,7 +367,7 @@ export const NoAsks: Story = {
   args: { detail: storyCase(), requirement: requirementOf(storyCase(), "budget") },
   beforeEach: answering(() => json(200, suggestAnswer())),
   play: async (context) => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settled();
     await expect(suggested).toEqual([]);
     const layer = await open(context);
     await expect(within(layer).queryByRole("region", { name: "Asks" })).toBeNull();
