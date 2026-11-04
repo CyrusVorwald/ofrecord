@@ -113,11 +113,10 @@ export function WrittenCitation({
       >
         {children}
       </button>
-      {note && (
-        <span id={noteId} role="status" className="text-muted-foreground">
-          {` ${note}`}
-        </span>
-      )}
+      {/* On the page empty from the first render, so the note filling it is announced. */}
+      <span id={noteId} role="status" className="text-muted-foreground">
+        {note && ` ${note}`}
+      </span>
       <AnchoredLayer
         open={failed !== null}
         onOpenChange={(open) => !open && setSaid(null)}

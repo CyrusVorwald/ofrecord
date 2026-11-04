@@ -67,15 +67,23 @@ const targets = (answer: () => Response | Promise<Response>) => () => {
   mockApi([[/GET .*\/reference-targets\//, answer]]);
 };
 
-/** Follows the citation and waits for the note beside it. */
+/**
+ * Follows the citation and waits for the note beside it. The note's live region is on the page,
+ * empty, before the note fills it, since a region inserted already filled is not announced by
+ * every screen reader.
+ */
 const followToNote = async (
   canvasElement: HTMLElement,
   userEvent: { click: (element: Element) => Promise<void> },
   note: string,
 ) => {
   const link = await citation(canvasElement);
+  const region = link.nextElementSibling;
+  await expect(region).toHaveAttribute("role", "status");
+  await expect(region).toBeEmptyDOMElement();
   await userEvent.click(link);
-  await waitFor(() => expect(within(canvasElement).getByText(note)).toBeVisible());
+  await waitFor(() => expect(region).toHaveTextContent(note));
+  await expect(within(canvasElement).getByText(note)).toBeVisible();
   return link;
 };
 
