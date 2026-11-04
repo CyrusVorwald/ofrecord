@@ -34,9 +34,12 @@ export function useSuggestionMenu<Q extends Suggesting, T>(
   // What the menu shows, in order, which the list gives once it has drawn; the keys read it.
   const shown = useRef<readonly T[]>([]);
   const [count, setCount] = useState(0);
-  const offer = (items: readonly T[]) => {
+  // Whether the list is drawn, so the editor names it only while it is in the page.
+  const [drawn, setDrawn] = useState(false);
+  const offer = (items: readonly T[], showing: boolean) => {
     shown.current = items;
     setCount(items.length);
+    setDrawn(showing);
   };
   const latest = useRef({ at, active });
   useLayoutEffect(() => {
@@ -77,9 +80,9 @@ export function useSuggestionMenu<Q extends Suggesting, T>(
       onKeyDown: ({ event }: SuggestionKeyDownProps) => key(event),
     };
   };
-  /** The editor's attributes while the menu is open: its listbox, and its active option. */
+  /** The editor's attributes while the menu is drawn: its listbox, and its active option. */
   const attributes: Record<string, string> =
-    at === null
+    at === null || !drawn
       ? {}
       : {
           "aria-controls": listId,
@@ -122,8 +125,9 @@ export function SuggestionList<Q extends Suggesting, T>({
 }) {
   const phone = useIsMobile();
   const items = groups?.flatMap((g) => g.items);
+  const open = menu.at !== null && (items !== undefined || reading !== undefined);
   useLayoutEffect(() => {
-    menu.offer(items ?? []);
+    menu.offer(items ?? [], open);
   });
   const { at, active, listId } = menu;
   const option = (item: T, i: number) => (
@@ -163,7 +167,7 @@ export function SuggestionList<Q extends Suggesting, T>({
   return (
     <>
       <CaretPopover
-        open={at !== null && (items !== undefined || reading !== undefined)}
+        open={open}
         anchor={{ getBoundingClientRect: () => menu.last?.rect() ?? new DOMRect() }}
         side={phone ? "top" : "bottom"}
         align="start"
@@ -171,7 +175,9 @@ export function SuggestionList<Q extends Suggesting, T>({
         className={cn("gap-0 p-1", className)}
       >
         {items === undefined ? (
-          <p className="px-2 py-1.5 text-sm text-muted-foreground">{reading}</p>
+          <p id={listId} className="px-2 py-1.5 text-sm text-muted-foreground">
+            {reading}
+          </p>
         ) : items.length > 0 ? (
           <div id={listId} role="listbox" aria-label={listLabel}>
             {list}
