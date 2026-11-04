@@ -206,12 +206,14 @@ export const PickADate: Story = {
       expect(document.querySelector(`[data-day="${day.toLocaleDateString()}"]`)).not.toBeNull(),
     );
     // By the keyboard, as the package's calendar test does, through the chooser's own layer and
-    // keys, which could take the arrows or Enter: ArrowRight moves focus from tomorrow to the day
-    // after, and Enter picks that day, its node still the one focused (quality sweep ui A-1).
+    // keys, which could take the arrows or Enter: ArrowRight moves focus from the month's last day
+    // to the next month's first, whatever today is, and Enter picks that day, its node still the
+    // one focused (quality sweep ui A-1).
     const dayNode = (date: Date) =>
       document.querySelector<HTMLElement>(`button[data-day="${date.toLocaleDateString()}"]`);
-    (dayNode(day) as HTMLElement).focus();
-    const after = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    const last = new Date(day.getFullYear(), day.getMonth() + 1, 0);
+    (dayNode(last) as HTMLElement).focus();
+    const after = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
     await userEvent.keyboard("{ArrowRight}");
     await waitFor(() => expect(dayNode(after)).toHaveFocus());
     const picked = dayNode(after);
