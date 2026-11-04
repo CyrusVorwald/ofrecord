@@ -9,8 +9,10 @@ import {
   caseQueries,
   commenter,
   mockApi,
+  never,
   PROJECT_ID,
   people,
+  settled,
   unsentSaved,
 } from "@/testing/stories";
 import { CommentComposer } from "./comment-composer";
@@ -341,5 +343,90 @@ export const KeepsWhatIsTyped: Story = {
     await expect(unsentSaved.at(-1)).toMatchObject({ place: "comment" });
     await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
     await waitFor(() => expect(unsentSaved.at(-1)).toMatchObject({ body: "" }));
+  },
+};
+
+const citable = [
+  {
+    target_kind: "policy_version" as const,
+    target_id: "0190a000-0000-7000-8000-00000000c101",
+    target_version: 3,
+    target_block_id: null,
+    label: "Procurement policy, version 3",
+    detail: null,
+    quotable: true,
+    href: null,
+  },
+  {
+    target_kind: "decision" as const,
+    target_id: "0190a000-0000-7000-8000-00000000c102",
+    target_version: null,
+    target_block_id: null,
+    label: "Sentinel approval",
+    detail: "Approved",
+    quotable: false,
+    href: null,
+  },
+];
+
+/**
+ * "[[" in a comment on a case opens the cite menu with focus kept in the field, which names the
+ * menu and its active option; Down moves and Enter cites the one it moved to.
+ */
+export const CiteWithKeys: Story = {
+  name: "Cite with keys",
+  ...ownCase(5),
+  parameters: {
+    queries: [
+      ...ownCase(5).parameters.queries,
+      [
+        keys.referenceTargets("0190a000-0000-7000-8000-0000000000e5", { q: "" }),
+        { items: citable },
+      ],
+    ],
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    const textbox = await field(canvasElement);
+    // "[[" types one "[" in userEvent's syntax.
+    await userEvent.type(textbox, "See [[[[");
+    const listbox = await within(document.body).findByRole("listbox", {
+      name: "What you can cite",
+    });
+    await expect(textbox).toHaveFocus();
+    await expect(textbox).toHaveAttribute("aria-controls", listbox.id);
+    const [first, second] = within(listbox).getAllByRole("option");
+    await waitFor(() => expect(textbox).toHaveAttribute("aria-activedescendant", first?.id));
+    await expect(canvasElement.ownerDocument.body).toHaveTextContent("2 sources match.");
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(textbox).toHaveAttribute("aria-activedescendant", second?.id));
+    await userEvent.keyboard("{Enter}");
+    await expect(await within(textbox).findByText("Sentinel approval")).toBeVisible();
+    await waitFor(() => expect(textbox).not.toHaveAttribute("aria-activedescendant"));
+    await expect(textbox).not.toHaveAttribute("aria-controls");
+  },
+};
+
+/** While whom "@" offers is still read, no menu shows, and the field names none. */
+export const MentionWhileReading: Story = {
+  name: "Mention while reading",
+  args: { place: place("0190a000-0000-7000-8000-0000000000e6") },
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), commenter()],
+      [
+        commentList({ case_id: "0190a000-0000-7000-8000-0000000000e6" }).queryKey,
+        { items: [], next_cursor: null },
+      ],
+    ],
+  },
+  beforeEach: () => mockApi([[/readers/, never]]),
+  play: async ({ canvasElement, userEvent }) => {
+    const textbox = await field(canvasElement);
+    await userEvent.type(textbox, "Over to @");
+    await settled();
+    await expect(within(document.body).queryByRole("listbox")).toBeNull();
+    await expect(textbox).not.toHaveAttribute("aria-controls");
+    await expect(textbox).not.toHaveAttribute("aria-activedescendant");
   },
 };
