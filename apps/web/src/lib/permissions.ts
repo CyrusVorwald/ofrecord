@@ -6,8 +6,14 @@ import {
 } from "@ofrecord/schemas/lists";
 import { operationTitle } from "@ofrecord/schemas/operation-text";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
-import type { ChipOption } from "@/components/chip-picker";
 import type { Input, Output } from "./api";
+
+/** One choice a picker offers, by its value, its label and its group, as `ChipPicker` takes it. */
+interface Choice {
+  value: string;
+  label: string;
+  group?: string;
+}
 
 // The words the Permissions page and Connected clients use for permission rules, modes, and
 // channels (ADR 0013, section 9), so a rule reads as a sentence and no machine name reaches a person.
@@ -93,7 +99,7 @@ export const ruleOperationWords = (name: string): string => {
 };
 
 /** The registry's writes, which a rule or a check names, each by its words, in the words' order. */
-export const writeOperations = (): ChipOption[] =>
+export const writeOperations = (): Choice[] =>
   (Object.keys(operations) as OperationName[])
     .filter((name) => operations[name].method !== "GET")
     .map((name) => ({ value: name, label: ruleOperationWords(name) }))
@@ -126,7 +132,7 @@ export function channelWordsOf(channel: string, clients: readonly ClientName[]):
 }
 
 /** The channels a rule or a check may name: each kind, then each client still allowed, by name. */
-export const channelOptions = (clients: readonly ClientName[]): ChipOption[] => [
+export const channelOptions = (clients: readonly ClientName[]): Choice[] => [
   ...channelKinds.map((k) => ({ value: k as string, label: channelWordsOf(k, clients) })),
   ...clients.filter((c) => c.revoked_at === null).map((c) => ({ value: c.channel, label: c.name })),
 ];
