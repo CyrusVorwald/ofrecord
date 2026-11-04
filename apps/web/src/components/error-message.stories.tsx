@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { ErrorMessage, LoadError, Pending } from "./error-message";
 
@@ -186,12 +186,13 @@ export const Placeholder: StoryObj = {
       "hidden",
       "hidden",
     ]);
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await expect(blocks.map((b) => getComputedStyle(b).visibility)).toEqual([
-      "visible",
-      "visible",
-      "visible",
-    ]);
+    await waitFor(() =>
+      expect(blocks.map((b) => getComputedStyle(b).visibility)).toEqual([
+        "visible",
+        "visible",
+        "visible",
+      ]),
+    );
     await expect(Math.round(box.getBoundingClientRect().height)).toBe(3 * 44);
     await expect(blocks.flatMap((b) => b.getAnimations())).toEqual([]);
   },

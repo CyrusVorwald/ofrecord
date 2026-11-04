@@ -14,6 +14,7 @@ import {
   people,
   phone,
   purchasing,
+  untilAnswered,
   wide,
 } from "@/testing/stories";
 import { ImportJobView } from "./import-job";
@@ -579,7 +580,7 @@ export const ReplansInOrder: Story = {
   play: async ({ canvas, userEvent }) => {
     const notes = canvas.getByRole("combobox", { name: "Attribute for Notes" });
     await userEvent.selectOptions(notes, "site.city");
-    await new Promise((done) => setTimeout(done, 350));
+    await untilAnswered(/PATCH .*\/imports\//);
     await userEvent.selectOptions(notes, "site.postal_code");
     await userEvent.selectOptions(notes, "");
     const importButton = await canvas.findByRole(

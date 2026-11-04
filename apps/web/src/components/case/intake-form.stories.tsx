@@ -25,6 +25,7 @@ import {
   recordId,
   recordRow,
   release,
+  settled,
   storyCase,
   unsentSaved,
   vendorNamed,
@@ -401,7 +402,7 @@ export const ReadAgain: Story = {
     await waitFor(() => expect(canvas.getByRole("textbox", { name: "Amount" })).toHaveFocus());
     await userEvent.click(reason);
     window.dispatchEvent(new Event("read-again"));
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settled();
     await expect(reason).toHaveFocus();
   },
 };
@@ -455,7 +456,7 @@ export const Offline: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: /^Vendor/ }), "Northwind");
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settled();
     await expect(sent).toBeUndefined();
   },
 };

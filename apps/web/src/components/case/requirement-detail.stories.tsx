@@ -23,6 +23,7 @@ import {
   purchasing,
   recordId,
   requirementOf,
+  settled,
   storyCase,
 } from "@/testing/stories";
 import { fakeUploads } from "@/testing/uploads";
@@ -519,7 +520,7 @@ export const NotCheckedFor: Story = {
   name: "Not checked for",
   args: { detail: checking, requirement: requirementOf(checking, "budget") },
   play: async ({ canvas }) => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settled();
     await expect(canvas.queryByText("Sentinel what you submit is checked for.")).toBeNull();
   },
 };

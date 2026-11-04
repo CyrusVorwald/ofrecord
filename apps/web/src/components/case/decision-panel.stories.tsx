@@ -26,8 +26,10 @@ import {
   release,
   requirement,
   requirementOf,
+  settled,
   storyCase,
   unsentSaved,
+  untilAnswered,
   vendorNamed,
 } from "@/testing/stories";
 import { DecisionPanel } from "./decision-panel";
@@ -300,7 +302,7 @@ export const KeysOff: Story = {
     try {
       canvas.getByRole("button", { name: "Approve" }).focus();
       await userEvent.keyboard("3");
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await settled();
       await expect(screen.queryByRole("dialog")).toBeNull();
       await expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus();
     } finally {
@@ -435,7 +437,7 @@ export const Checking: Story = {
     release();
     const ready = await canvas.findByRole("button", { name: "Approve" });
     await expect(ready.getBoundingClientRect().width).toBe(width);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await untilAnswered(/\?dry_run=true$/);
     await expect(posted).toEqual([]);
     await userEvent.click(ready);
     await waitFor(() => expect(posted).toHaveLength(1));
@@ -455,7 +457,7 @@ export const PressBeganWhileChecking: Story = {
     release();
     await canvas.findByRole("button", { name: "Approve" });
     await userEvent.pointer({ keys: "[/MouseLeft]", target: button });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await untilAnswered(/\?dry_run=true$/);
     await expect(posted).toEqual([]);
   },
 };
@@ -483,7 +485,7 @@ export const DraggedOffThenKey: Story = {
     await userEvent.keyboard("Wrong desks.");
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
     await waitFor(() => expect(posted).toHaveLength(1));
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settled();
     await expect(posted).toHaveLength(1);
     await closed();
   },
@@ -524,7 +526,7 @@ export const SwallowedThenConflict: Story = {
     await within(box).findByRole("button", { name: "Checking…" });
     within(box).getByRole("textbox", { name: "Reason" }).focus();
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settled();
     await expect(posted).toHaveLength(1);
     await userEvent.keyboard("{Escape}");
     await closed();
@@ -870,12 +872,12 @@ export const ArrivedByAutoAdvance: Story = {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     };
     press();
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await expect(posted).toEqual([]);
-    // It says why, under the row (review S9).
+    // It says why, under the row (review S9), and sends nothing.
     await expect(
       await canvas.findByText(/^Case \d+ is new here\. Press Approve again to decide it\.$/),
     ).toBeVisible();
+    await settled();
+    await expect(posted).toEqual([]);
     // A move from where the pointer stood as the case arrived.
     const { x, y } = button.getBoundingClientRect();
     button.dispatchEvent(

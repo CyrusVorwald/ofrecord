@@ -136,7 +136,7 @@ export const Pdf: Story = {
       const held = percent();
       heading.focus();
       await userEvent.keyboard("+");
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await settled();
       await expect(percent()).toBe(held);
     } finally {
       setSingleKeys(true);

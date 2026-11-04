@@ -411,8 +411,7 @@ export const ReplaceDraft: Story = {
     await waitFor(async () =>
       expect(canvas.getByRole("button", { name: "Edit from this version" })).toBeEnabled(),
     );
-    // The kept draft is read before the press asks.
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // The kept draft is read with the page, seeded as its read would leave it, so the press asks.
     await userEvent.click(canvas.getByRole("button", { name: "Edit from this version" }));
     // Asked in a dialog over the page, Cancel focused.
     const asked = await within(document.body).findByRole("alertdialog", {
