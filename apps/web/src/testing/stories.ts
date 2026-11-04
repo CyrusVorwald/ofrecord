@@ -844,8 +844,9 @@ const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => r
  * How long the mock API must hear nothing before a story says nothing more was sent: longer than
  * every wait the client makes before it sends (live checks rest 400 ms, the decision's dry run and
  * a search 300 ms and 250 ms), and than every fixed sleep it replaced (quality C-16).
+ * stories.test.ts holds it above those delays.
  */
-const QUIET_MS = 500;
+export const QUIET_MS = 500;
 
 /**
  * Two frames, by which the page has drawn what it was given and run its effects, then until the

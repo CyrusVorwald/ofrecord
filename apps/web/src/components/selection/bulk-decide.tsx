@@ -29,7 +29,7 @@ import { useOnline } from "@/lib/online";
 import { useActorNames } from "@/lib/tables";
 
 /** How long the reason rests before the confirmations are asked for again with it. */
-const REASON_REST_MS = 400;
+export const REASON_REST_MS = 400;
 
 /**
  * The body each row's decision sends: its requirement, the Outcome, the reason, if any, and the

@@ -94,7 +94,7 @@ function matchedSentence(job: ImportJob, mapping: readonly string[]) {
 }
 
 /** How long a run of mapping changes waits for the next before the plan is asked again. */
-const REPLAN_MS = 300;
+export const REPLAN_MS = 300;
 
 /**
  * The columns' attributes as a form, then the plan, asked again after each change (records-lists
