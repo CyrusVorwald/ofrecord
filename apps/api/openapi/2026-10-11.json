@@ -4373,6 +4373,7 @@
               "input_missing",
               "unsupported",
               "refused",
+              "configuration_error",
               null,
               "unknown"
             ],
@@ -24540,8 +24541,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "No value or default from before the email and phone check is kept, so nothing is left out of a new record (quality api R-1, owner).",
-      "date": "2026-11-01",
+      "reason": "No value or default from before the email and phone check is kept, so nothing is left out of a new record (quality api R-1, owner). Then a check run's unavailable_reason lists configuration_error, the reason for a key or request the provider refuses (quality, lane baseline, PR 6, ports C-2).",
+      "date": "2026-11-04",
       "allowed_breaking": {
         "reason": "No client is pinned before the public API ships; defaults_left_out leaves create-record and every import answer (quality api R-1, owner).",
         "changes": [
