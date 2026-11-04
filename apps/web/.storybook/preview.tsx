@@ -97,8 +97,11 @@ const preview: Preview = {
   },
   initialGlobals: { theme: "light" },
   parameters: {
-    // Every story is checked with axe, and a violation fails its test.
-    a11y: { test: "error" },
+    // Every story is checked with axe, and a violation fails its test. Base UI's focus guards are
+    // left out, as the browser tests' scan leaves them out (DECISIONS.md, The page scan leaves out
+    // Base UI's focus guards): a popup's closing frames can leave them in the page after the popup
+    // has gone, where axe's aria-hidden-focus fails them, though they only pass focus on.
+    a11y: { test: "error", context: { exclude: ["[data-base-ui-focus-guard]"] } },
     viewport: {
       options: {
         phone: {

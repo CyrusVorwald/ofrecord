@@ -2177,10 +2177,7 @@ export const menuClosed = () =>
     expect(document.body.querySelector("[data-base-ui-focus-guard], [role=menu]")).toBeNull(),
   );
 
-/**
- * Waits for a suggestion list and its focus guards to go, as they do once one is chosen: the
- * guards are aria-hidden yet focusable, so axe fails a story that ends while they unmount.
- */
+/** Waits for a suggestion list and its focus guards to go, as they do once one is chosen. */
 export const listboxClosed = () =>
   waitFor(() =>
     expect(document.body.querySelector("[data-base-ui-focus-guard], [role=listbox]")).toBeNull(),
