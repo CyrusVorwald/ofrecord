@@ -6590,6 +6590,12 @@
             },
             "type": "array"
           },
+          "noOneAble": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "remainsValid": {
             "items": {
               "type": "string"
@@ -6603,12 +6609,6 @@
             "type": "array"
           },
           "sentences": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "unattended": {
             "items": {
               "type": "string"
             },
@@ -21692,7 +21692,7 @@
               "case.ended",
               "case.reopened",
               "case.updated",
-              "case.requirement_unattended",
+              "case.requirement_no_one_able",
               "assignment.created",
               "assignment.reassigned",
               "assignment.closed",
@@ -23390,7 +23390,7 @@
         ],
         "type": "object"
       },
-      "ViewFavouriteRow": {
+      "ViewFavoriteRow": {
         "properties": {
           "folder": {
             "type": [
@@ -24322,8 +24322,8 @@
               "explain-permission": "What the assistant or an outside client calling an operation as the caller would get, act, draft, or deny, with why, the rule that decided it, every rule that matched, and each layer's part.",
               "export-cases": "The cases list-cases answers for the same filters, search, instant, and order, or only those of case_ids among them, as CSV: each case's number, title, process, state, active stages, the open steps with whom each waits on and when it is due, the soonest due day, whether it is overdue, when it started and last changed, and the Attribute columns asked for, a number as its numeral and a date as its day.",
               "export-records": "The records list-records answers for the same filter, search, instant, and order, or only those of record_ids among them, as CSV: each record's name, then the Attribute columns asked for, a number as its numeral and a date as its day, then when it was made.",
-              "favourite-view": "Adds a view the caller can read to their favourites, last; one there already is answered as it is.",
-              "file-favourite-view": "Files one of the caller's favourite views in a folder, by its name, or out of any with null, as Linear's favorite folders; a folder is the name its favourites share.",
+              "favorite-view": "Adds a view the caller can read to their favorites, last; one there already is answered as it is.",
+              "file-favorite-view": "Files one of the caller's favorite views in a folder, by its name, or out of any with null, as Linear's favorite folders; a folder is the name its favorites share.",
               "find-unlinked-mentions": "The names in a text that could be linked and are not: Policy names, the case's Evidence, Parties, and case numbers the caller may read, each matched whole and exactly but for case, as Obsidian's unlinked mentions are; no model, and nothing is linked until the writer chooses it.",
               "follow-case": "Follows a case: its decisions and comments reach the caller's inbox.",
               "freeze-page": "Freezes a page's head revision into a Version of the page's Document, once every reference resolves and every quote equals what it cites; a refusal names each that does not.",
@@ -24366,7 +24366,7 @@
               "get-rendition": "One derived form of a document version, such as its extracted text.",
               "get-sync-delta": "What changed since a sync id: the events the caller can read after it, oldest first, at most `limit`; each row they name as it stands now, read as the caller; a tombstone for each named row that is gone or the caller can no longer read; the sync id to ask from next; and whether more wait.",
               "get-view": "One view.",
-              "get-view-reach": "How many other people keep a view among their favourites or subscribe to it, and how many pages it is pinned on: what making it private or deleting it takes from them.",
+              "get-view-reach": "How many other people keep a view among their favorites or subscribe to it, and how many pages it is pinned on: what making it private or deleting it takes from them.",
               "get-webhook": "One webhook its owner or an administrator reads.",
               "import-source-item": "Creates a version from one exact external version, recording where it came from.",
               "keep-query-run": "Keeps a reading as a query run: computes it again at the instant it was about, under the caller's access, and stores the query, the rows it counted, the numbers, and their hashes, so it can be replayed.",
@@ -24395,7 +24395,7 @@
               "list-documents": "The documents the caller can see.",
               "list-drafts": "The caller's own Drafts, newest first, a page at a time: the open ones unless a status is named.",
               "list-evidence": "Everything added to the case as evidence.",
-              "list-favourite-views": "The caller's favourite views in every project they read, in their order, as the sidebar lists them.",
+              "list-favorite-views": "The caller's favorite views in every project they read, in their order, as the sidebar lists them.",
               "list-form-versions": "Every version a form has had, oldest first.",
               "list-forms": "The forms the caller can see.",
               "list-imports": "The imports of an object's records, newest first, as an import history lists them: drafts not discarded, those applied with what they did and until when they may be undone, and those undone.",
@@ -24457,7 +24457,7 @@
               "redeliver-webhook": "Sends a delivery again now, with the same message id so a receiver can tell it apart from a new one, and a fresh timestamp and signature.",
               "remind": "Reminds the people an open step waits on, with a notice now, recorded on the case.",
               "remind-me": "Sets the caller's reminder about a case they read, replacing any they had: at that time a notice in their Inbox says they asked to be reminded about it.",
-              "rename-favourite-folder": "Renames one of the caller's favourite folders: every favourite filed in it moves to the new name, joining a folder of that name if there is one.",
+              "rename-favorite-folder": "Renames one of the caller's favorite folders: every favorite filed in it moves to the new name, joining a folder of that name if there is one.",
               "rename-form": "Renames a form.",
               "rename-policy": "Renames a policy.",
               "rename-process": "Renames a process.",
@@ -24496,7 +24496,7 @@
               "try-process": "Runs a process definition on a case of the process or on sample facts, as the engine would, and says for each step whether it applies and why, whom it asks now, and when it is due, with each milestone and the checks that would run.",
               "undo-import": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again).",
               "undo-inbox-done": "Puts back the Done mark each group had before `mark-inbox-done`, as its answer gave it, so the group shows again.",
-              "unfavourite-view": "Removes a view from the caller's favourites; the view stays.",
+              "unfavorite-view": "Removes a view from the caller's favorites; the view stays.",
               "unfollow-case": "Stops following a case, even one the caller takes part in: its decisions and comments no longer reach their inbox.",
               "unlink-context": "Removes an item pulled in from another app from the case, or dismisses a suggestion, which is not suggested again.",
               "unpin-view": "Removes a view's tab from its page; the view stays.",
@@ -24541,19 +24541,18 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "No value or default from before the email and phone check is kept, so nothing is left out of a new record (quality api R-1, owner). Then a check run's unavailable_reason lists configuration_error, the reason for a key or request the provider refuses (quality, lane baseline, PR 6, ports C-2).",
+      "reason": "No one can act is case.requirement_no_one_able and Difference.noOneAble, and favorites are spelt American, in place before the public API ships (engine K-5, schemas D-16).",
       "date": "2026-11-04",
       "allowed_breaking": {
-        "reason": "No client is pinned before the public API ships; defaults_left_out leaves create-record and every import answer (quality api R-1, owner).",
+        "reason": "No client is pinned before the public API ships: the five favourite operations and paths are renamed favorite, and the webhook events value case.requirement_unattended is renamed case.requirement_no_one_able (engine K-5, schemas D-16).",
         "changes": [
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed",
-          "response-required-property-removed"
+          "api-path-removed-without-deprecation",
+          "api-path-removed-without-deprecation",
+          "api-path-removed-without-deprecation",
+          "api-path-removed-without-deprecation",
+          "api-path-removed-without-deprecation",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed"
         ]
       }
     }
@@ -86829,10 +86828,10 @@
         "x-ofrecord-tier": 1
       }
     },
-    "/api/v1/projects/{project_id}/view-favourites": {
+    "/api/v1/projects/{project_id}/view-favorites": {
       "post": {
-        "description": "Adds a view the caller can read to their favourites, last; one there already is answered as it is.",
-        "operationId": "favourite-view",
+        "description": "Adds a view the caller can read to their favorites, last; one there already is answered as it is.",
+        "operationId": "favorite-view",
         "parameters": [
           {
             "in": "path",
@@ -86889,7 +86888,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/ViewFavouriteRow"
+                      "$ref": "#/components/schemas/ViewFavoriteRow"
                     },
                     {
                       "properties": {
@@ -87022,7 +87021,7 @@
           },
           {
             "app": [
-              "favourite-view"
+              "favorite-view"
             ]
           }
         ],
@@ -87036,10 +87035,10 @@
         "x-ofrecord-tier": 1
       }
     },
-    "/api/v1/projects/{project_id}/view-favourites/{view_id}": {
+    "/api/v1/projects/{project_id}/view-favorites/{view_id}": {
       "delete": {
-        "description": "Removes a view from the caller's favourites; the view stays.",
-        "operationId": "unfavourite-view",
+        "description": "Removes a view from the caller's favorites; the view stays.",
+        "operationId": "unfavorite-view",
         "parameters": [
           {
             "in": "path",
@@ -87086,7 +87085,7 @@
                   "allOf": [
                     {
                       "properties": {
-                        "favourite": {
+                        "favorited": {
                           "enum": [
                             false
                           ],
@@ -87098,7 +87097,7 @@
                       },
                       "required": [
                         "view_id",
-                        "favourite"
+                        "favorited"
                       ],
                       "type": "object"
                     },
@@ -87233,7 +87232,7 @@
           },
           {
             "app": [
-              "unfavourite-view"
+              "unfavorite-view"
             ]
           }
         ],
@@ -87247,8 +87246,8 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Files one of the caller's favourite views in a folder, by its name, or out of any with null, as Linear's favorite folders; a folder is the name its favourites share.",
-        "operationId": "file-favourite-view",
+        "description": "Files one of the caller's favorite views in a folder, by its name, or out of any with null, as Linear's favorite folders; a folder is the name its favorites share.",
+        "operationId": "file-favorite-view",
         "parameters": [
           {
             "in": "path",
@@ -87318,7 +87317,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/ViewFavouriteRow"
+                      "$ref": "#/components/schemas/ViewFavoriteRow"
                     },
                     {
                       "properties": {
@@ -87451,7 +87450,7 @@
           },
           {
             "app": [
-              "file-favourite-view"
+              "file-favorite-view"
             ]
           }
         ],
@@ -90478,7 +90477,7 @@
     },
     "/api/v1/projects/{project_id}/views/{view_id}/reach": {
       "get": {
-        "description": "How many other people keep a view among their favourites or subscribe to it, and how many pages it is pinned on: what making it private or deleting it takes from them. Only for whoever may change the view.",
+        "description": "How many other people keep a view among their favorites or subscribe to it, and how many pages it is pinned on: what making it private or deleting it takes from them. Only for whoever may change the view.",
         "operationId": "get-view-reach",
         "parameters": [
           {
@@ -96026,10 +96025,10 @@
         "x-ofrecord-tier": 1
       }
     },
-    "/api/v1/view-favourite-folders/rename": {
+    "/api/v1/view-favorite-folders/rename": {
       "post": {
-        "description": "Renames one of the caller's favourite folders: every favourite filed in it moves to the new name, joining a folder of that name if there is one.",
-        "operationId": "rename-favourite-folder",
+        "description": "Renames one of the caller's favorite folders: every favorite filed in it moves to the new name, joining a folder of that name if there is one.",
+        "operationId": "rename-favorite-folder",
         "parameters": [
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
@@ -96229,7 +96228,7 @@
           },
           {
             "app": [
-              "rename-favourite-folder"
+              "rename-favorite-folder"
             ]
           }
         ],
@@ -96243,10 +96242,10 @@
         "x-ofrecord-tier": 1
       }
     },
-    "/api/v1/view-favourites": {
+    "/api/v1/view-favorites": {
       "get": {
-        "description": "The caller's favourite views in every project they read, in their order, as the sidebar lists them. Nobody else reads them.",
-        "operationId": "list-favourite-views",
+        "description": "The caller's favorite views in every project they read, in their order, as the sidebar lists them. Nobody else reads them.",
+        "operationId": "list-favorite-views",
         "parameters": [
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
@@ -96269,7 +96268,7 @@
                       "properties": {
                         "items": {
                           "items": {
-                            "$ref": "#/components/schemas/ViewFavouriteRow"
+                            "$ref": "#/components/schemas/ViewFavoriteRow"
                           },
                           "type": "array"
                         }
@@ -96338,7 +96337,7 @@
           },
           {
             "app": [
-              "list-favourite-views"
+              "list-favorite-views"
             ]
           }
         ],
@@ -96502,7 +96501,7 @@
                         "case.ended",
                         "case.reopened",
                         "case.updated",
-                        "case.requirement_unattended",
+                        "case.requirement_no_one_able",
                         "assignment.created",
                         "assignment.reassigned",
                         "assignment.closed",
@@ -97072,7 +97071,7 @@
                         "case.ended",
                         "case.reopened",
                         "case.updated",
-                        "case.requirement_unattended",
+                        "case.requirement_no_one_able",
                         "assignment.created",
                         "assignment.reassigned",
                         "assignment.closed",
