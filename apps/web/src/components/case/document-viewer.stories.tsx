@@ -667,7 +667,7 @@ export const TipKeysAreNamed: Story = {
     const viewer = await region();
     await firstPage(viewer);
     const named: [string, "button" | "link", string][] = [
-      ["Zoom in", "button", "+"],
+      ["Zoom in", "button", "Plus"],
       ["Zoom out", "button", "-"],
       ["Search", "button", "/"],
       ["Previous document", "button", "K"],
