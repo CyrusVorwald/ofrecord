@@ -79,6 +79,7 @@
     "@vitejs/plugin-react": "catalog:",
     "@vitest/browser": "catalog:",
     "@vitest/browser-playwright": "catalog:",
+    "axe-core": "catalog:",
     "jsdom": "catalog:",
     "playwright": "catalog:",
     "storybook": "catalog:",
