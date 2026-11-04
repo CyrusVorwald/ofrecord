@@ -220,19 +220,25 @@ export const WhyIsThisHere: Story = {
   },
 };
 
+/** The brief, with the cited transcript line not yet read. */
+const unread = queries(brief()).filter(([key]) => !JSON.stringify(key).includes(SEGMENT));
+
+/** Asks why the second line is here, and returns the page body its answer opens in. */
+const askWhy = async (canvas: ReturnType<typeof within>, canvasElement: HTMLElement) => {
+  const lines = await canvas.findAllByRole("button", { name: "Why is this here" });
+  await userEvent.click(lines[1] as HTMLElement);
+  return within(canvasElement.ownerDocument.body);
+};
+
 /** A source read that fails on the connection says why, not that the source is unavailable. */
 export const WhyIsThisHereOffline: Story = {
-  parameters: {
-    queries: queries(brief()).filter(([key]) => !JSON.stringify(key).includes(SEGMENT)),
-  },
+  parameters: { queries: unread },
   beforeEach: () =>
     mockApi([
       [/GET .*\/reference-targets\//, () => Promise.reject(new TypeError("Failed to fetch"))],
     ]),
   play: async ({ canvas, canvasElement }) => {
-    const lines = await canvas.findAllByRole("button", { name: "Why is this here" });
-    await userEvent.click(lines[1] as HTMLElement);
-    const body = within(canvasElement.ownerDocument.body);
+    const body = await askWhy(canvas, canvasElement);
     await expect(await body.findByRole("alert", {}, { timeout: 4000 })).toBeVisible();
     await expect(body.queryByText("Source unavailable")).toBeNull();
   },
@@ -240,17 +246,13 @@ export const WhyIsThisHereOffline: Story = {
 
 /** A source gone since, or no longer the reader's, is unavailable. */
 export const WhyIsThisHereGone: Story = {
-  parameters: {
-    queries: queries(brief()).filter(([key]) => !JSON.stringify(key).includes(SEGMENT)),
-  },
+  parameters: { queries: unread },
   beforeEach: () =>
     mockApi([
       [/GET .*\/reference-targets\//, () => json(404, failure("not_found", "That was not found."))],
     ]),
   play: async ({ canvas, canvasElement }) => {
-    const lines = await canvas.findAllByRole("button", { name: "Why is this here" });
-    await userEvent.click(lines[1] as HTMLElement);
-    const body = within(canvasElement.ownerDocument.body);
+    const body = await askWhy(canvas, canvasElement);
     const note = await body.findByText("Source unavailable", {}, { timeout: 4000 });
     await waitFor(() => expect(note).toBeVisible());
     await expect(body.queryByRole("alert")).toBeNull();
