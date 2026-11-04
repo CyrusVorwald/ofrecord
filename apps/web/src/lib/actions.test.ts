@@ -99,6 +99,11 @@ describe("an action's key", () => {
     expect(keyParts(GO_KEYS.work)).toEqual(["G", "W"]);
   });
 
+  it("names the plus key Plus for aria-keyshortcuts, where '+' joins keys, and shows it as typed", () => {
+    expect(bind("+")).toMatchObject({ display: "+", aria: "Plus" });
+    expect(bind("+", { mod: true }).aria).toMatch(/^(Meta|Control)\+Plus$/);
+  });
+
   it("answers a letter or a named key with Shift exactly, and a sign however it is typed", () => {
     expect(answers(bind("t"), chord("t"))).toBe(true);
     expect(answers(bind("t"), chord("T", true))).toBe(false);

@@ -107,7 +107,8 @@ export function bind(key: string, options: Omit<Partial<ActionKey>, "key"> = {})
   const name = NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key);
   const held = heldKeys(options);
   const shown = `${held.shown}${name}`;
-  const aria = `${held.aria}${key.length === 1 ? key.toUpperCase() : key}`;
+  // "+" joins the keys of a combination in aria-keyshortcuts, so the plus key itself is "Plus".
+  const aria = `${held.aria}${key === "+" ? "Plus" : key.length === 1 ? key.toUpperCase() : key}`;
   return {
     key,
     ...options,
