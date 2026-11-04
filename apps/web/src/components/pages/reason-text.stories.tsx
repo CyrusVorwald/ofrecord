@@ -75,7 +75,13 @@ export const FollowCitationOffline: Story = {
   play: async ({ canvasElement, userEvent }) => {
     await userEvent.click(await citation(canvasElement));
     const body = within(canvasElement.ownerDocument.body);
-    await expect(await body.findByRole("alert", {}, { timeout: 4000 })).toBeVisible();
+    // In the layer anchored to the citation, not a toast.
+    const layer = await body.findByRole(
+      "dialog",
+      { name: "Open what this cites" },
+      { timeout: 4000 },
+    );
+    await expect(within(layer).getByRole("alert")).toBeVisible();
     await expect(body.queryByText("Source unavailable")).toBeNull();
   },
 };
@@ -86,7 +92,8 @@ export const FollowCitationGone: Story = {
     mockApi([
       [
         /GET .*\/reference-targets\//,
-        () => json(404, failure("not_found", "Sentinel no such policy version.")),
+        // As the server answers a target gone or no longer the reader's.
+        () => json(404, failure("not_found", "That was not found.")),
       ],
     ]);
   },
@@ -97,5 +104,56 @@ export const FollowCitationGone: Story = {
       expect(within(canvasElement).getByText("Source unavailable")).toBeVisible(),
     );
     await expect(link).toHaveAccessibleDescription("Source unavailable");
+  },
+};
+
+/** A citation the reader may no longer read says the same, beside it. */
+export const FollowCitationNotPermitted: Story = {
+  beforeEach: () => {
+    mockApi([
+      [
+        /GET .*\/reference-targets\//,
+        () => json(403, failure("not_permitted", "Sentinel you may not read this.")),
+      ],
+    ]);
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    await userEvent.click(await citation(canvasElement));
+    await waitFor(() =>
+      expect(within(canvasElement).getByText("Source unavailable")).toBeVisible(),
+    );
+    await expect(within(canvasElement.ownerDocument.body).queryByRole("alert")).toBeNull();
+  },
+};
+
+/** A citation of something with no page of its own says so beside it, and goes nowhere. */
+export const FollowCitationNoPage: Story = {
+  beforeEach: () => {
+    mockApi([
+      [
+        /GET .*\/reference-targets\//,
+        () =>
+          json(200, {
+            target_kind: "policy_version",
+            target_id: POLICY,
+            target_version: 3,
+            target_block_id: null,
+            label: "Procurement policy, version 3",
+            detail: null,
+            quotable: true,
+            href: null,
+            text: "Sentinel two written quotes.",
+            moment: null,
+          }),
+      ],
+    ]);
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    const link = await citation(canvasElement);
+    await userEvent.click(link);
+    await waitFor(() =>
+      expect(within(canvasElement).getByText("This has no page of its own.")).toBeVisible(),
+    );
+    await expect(link).toHaveAccessibleDescription("This has no page of its own.");
   },
 };

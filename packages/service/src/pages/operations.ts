@@ -5,7 +5,7 @@ import * as contracts from "@ofrecord/schemas/contracts/pages";
 import { sql } from "drizzle-orm";
 import { loadCase } from "../cases/load-state.ts";
 import { caseFacts } from "../cases/summary.ts";
-import { idTaken, invalidFields, refused, ServiceError } from "../errors.ts";
+import { idTaken, invalidFields, notFound, refused, ServiceError } from "../errors.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
 import { caseIn } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -337,7 +337,8 @@ const getReferenceTarget = implement(contracts.getReferenceTarget, {
     await caseIn(ctx.tx, input);
     const target = { ...input, target_block_id: null };
     const found = (await resolveTargets(ctx.tx, [target])).get(targetKey(target));
-    if (!found) throw invalidFields([{ path: ["target_id"], message: "That was not found." }]);
+    // Gone, or no longer the caller's to read: not found, as every read answers such a row.
+    if (!found) throw notFound();
     return targetWithText(found);
   },
 });

@@ -4,8 +4,7 @@ import { useMatch, useParams, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { AnchoredLayer } from "@/components/anchored-form";
 import { ErrorMessage } from "@/components/error-message";
-import { ApiError } from "@/lib/api";
-import { followsInPlace, type WrittenTarget } from "@/lib/citations";
+import { followsInPlace, sourceUnavailable, type WrittenTarget } from "@/lib/citations";
 import { referenceTargetText } from "@/lib/pages";
 
 /**
@@ -57,10 +56,6 @@ function useCaseHere() {
 /** What following a citation said: a quiet note beside it, or a failure anchored to it. */
 type Said = { note: string } | { error: unknown } | null;
 
-/** A failed read of a citation's target: unavailable when it is gone or no longer the reader's. */
-const unavailable = (error: unknown) =>
-  error instanceof ApiError && (error.code === "not_found" || error.code === "not_permitted");
-
 /**
  * A citation written into text (a reason's, a comment's), which carries only what it names: asked
  * of the server when followed, as the reader reads it now, then opened where every citation opens.
@@ -98,7 +93,7 @@ export function WrittenCitation({
         referenceTargetText(at, target.target_kind, target.target_id),
       ));
     } catch (error) {
-      setSaid(unavailable(error) ? { note: SOURCE_UNAVAILABLE } : { error });
+      setSaid(sourceUnavailable(error) ? { note: SOURCE_UNAVAILABLE } : { error });
       return;
     }
     if (href) await router.navigate({ href });
@@ -118,9 +113,11 @@ export function WrittenCitation({
       >
         {children}
       </button>
-      <span id={noteId} aria-live="polite" className="text-muted-foreground">
-        {note && ` ${note}`}
-      </span>
+      {note && (
+        <span id={noteId} role="status" className="text-muted-foreground">
+          {` ${note}`}
+        </span>
+      )}
       <AnchoredLayer
         open={failed !== null}
         onOpenChange={(open) => !open && setSaid(null)}

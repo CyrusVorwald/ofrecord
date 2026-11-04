@@ -7,7 +7,7 @@ import { TextSearchIcon } from "lucide-react";
 import { useState } from "react";
 import { AnchoredLayer } from "@/components/anchored-form";
 import { CitationLink } from "@/components/citation-link";
-import { Pending } from "@/components/error-message";
+import { ErrorMessage, Pending } from "@/components/error-message";
 import { textLink } from "@/components/tab-link";
 import { apiFetch } from "@/lib/api";
 import { useAssistantAvailable } from "@/lib/assistant";
@@ -20,7 +20,7 @@ import {
   useBriefStream,
   writingText,
 } from "@/lib/brief";
-import { citationKinds } from "@/lib/citations";
+import { citationKinds, sourceUnavailable } from "@/lib/citations";
 import { keys } from "@/lib/keys";
 import { offsetWords } from "@/lib/meetings";
 import { referenceTargetText } from "@/lib/pages";
@@ -40,7 +40,7 @@ function CitedSource({ at, source }: { at: OnCase; source: ReferenceAttrs }) {
       <p className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
         <span>{citationKinds[source.target_kind].one}</span>
         <span aria-hidden>·</span>
-        {read.isError ? (
+        {read.isError && sourceUnavailable(read.error) ? (
           <span>{SOURCE_UNAVAILABLE}</span>
         ) : (
           <CitationLink href={read.data?.href ?? null} className={textLink}>
@@ -48,6 +48,7 @@ function CitedSource({ at, source }: { at: OnCase; source: ReferenceAttrs }) {
           </CitationLink>
         )}
       </p>
+      {read.isError && !sourceUnavailable(read.error) && <ErrorMessage error={read.error} />}
       {read.data?.text ? (
         <blockquote className="line-clamp-6 border-l-2 pl-2 text-sm text-pretty whitespace-pre-line">
           {read.data.text}

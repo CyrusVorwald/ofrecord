@@ -1,4 +1,5 @@
 import type { CiteTarget, ReferenceTargetKind } from "@ofrecord/schemas";
+import { ApiError } from "@/lib/api";
 
 /**
  * What a cited thing is, in the words every surface uses for it: one, on a source line or a chip,
@@ -33,3 +34,11 @@ export const followsInPlace = (e: {
   shiftKey: boolean;
   altKey: boolean;
 }) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+/**
+ * Whether a failed read of a cited thing means it is unavailable: gone, or no longer the reader's
+ * to read, which the server answers as not found or not permitted. Any other failure, a lost
+ * connection or a server fault, says so instead (docs/client/pages.md, Pages and references).
+ */
+export const sourceUnavailable = (error: unknown) =>
+  error instanceof ApiError && (error.code === "not_found" || error.code === "not_permitted");
