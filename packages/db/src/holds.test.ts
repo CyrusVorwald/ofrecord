@@ -276,24 +276,30 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
 
   /**
    * True once the pending `work` of the backend `pid` waits on an advisory lock; false if it ends
-   * first or never waits within 10 s. Run while the lock is held, then await `work` once it is let
-   * go, so no client is left mid-query.
+   * first or never waits within 10 s. It polls on the file's `client`, and answers only once that
+   * poll has stopped: a poll left running after the answer sent queries into later tests while
+   * theirs ran (the quality sweep's db flake). Run while the lock is held, then await `work` once
+   * it is let go, so no client is left mid-query; a failed `work` answers false here and throws
+   * there.
    */
   const backend = async (c: Client) =>
     (await c.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid ?? 0;
   async function waitsOnLock(pid: number, work: Promise<unknown>) {
-    const blocked = async () => {
-      for (let i = 0; i < 100; i++) {
-        const { rows: waiting } = await client.query(
-          "SELECT 1 FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock' AND wait_event = 'advisory'",
-          [pid],
-        );
-        if (waiting.length) return true;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      return false;
+    let ended = false;
+    const end = () => {
+      ended = true;
     };
-    return Promise.race([blocked(), work.then(() => false)]);
+    work.then(end, end);
+    const deadline = Date.now() + 10_000;
+    while (!ended && Date.now() < deadline) {
+      const { rows: waiting } = await client.query(
+        "SELECT 1 FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock' AND wait_event = 'advisory'",
+        [pid],
+      );
+      if (waiting.length) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return false;
   }
 
   describe("the one hold check", () => {
