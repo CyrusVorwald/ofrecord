@@ -582,7 +582,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       process_version_id: v2.id,
     });
     for (const answer of [preview, migrated]) {
-      expect(answer.difference.unattended).toEqual([]);
+      expect(answer.difference.noOneAble).toEqual([]);
     }
     expect(migrated.case.process_version_id).toBe(v2.id);
     expect(status(migrated.evaluation, "inventory")).toBe("blocked");

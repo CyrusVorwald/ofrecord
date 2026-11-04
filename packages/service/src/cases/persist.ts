@@ -31,6 +31,7 @@ import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { withHistorySentences } from "./history-names.ts";
 import { identificationOf, restsOnSignIn } from "./identification.ts";
 import type { LoadedCase } from "./load-state.ts";
+import { writeNoOneAble } from "./no-one-able.ts";
 import {
   assignmentEvents,
   type Reconciled,
@@ -43,7 +44,6 @@ import {
   updateRequirementRows,
 } from "./requirement-rows.ts";
 import { historyColumns } from "./rows.ts";
-import { writeUnattended } from "./unattended.ts";
 
 export interface PersistInput {
   ctx: OperationContext;
@@ -157,7 +157,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
   };
   const done = await reconcileAssignments(w.tx, w.scope, reconcile);
   // Whether no one can act on each requirement now, the engine's verdict (CL-1).
-  await writeUnattended(ctx, w.scope, {
+  await writeNoOneAble(ctx, w.scope, {
     caseId: w.caseId,
     projectId: w.projectId,
     evaluation: result.after,

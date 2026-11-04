@@ -28,7 +28,7 @@ import { isSendKey } from "@/lib/send-keys";
 import { useUnsentText } from "@/lib/unsent";
 import { HeldChecks } from "./held-checks";
 import { ReturnAsks } from "./return-asks";
-import { Unattended } from "./route-command";
+import { NoOneAbleSentences } from "./route-command";
 import { DraftConflict } from "./your-draft";
 
 type Outcome = RequirementEvaluation["outcomes"][number];
@@ -619,7 +619,7 @@ export function DecisionPanel({
           className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
         >
           {confirmation(o.name)}
-          <Unattended sentences={askedFor(o.name)?.data?.difference.unattended} />
+          <NoOneAbleSentences sentences={askedFor(o.name)?.data?.difference.noOneAble} />
         </div>
       </div>
     </>
@@ -714,7 +714,7 @@ export function DecisionPanel({
               missing={missing}
               fileLeads={fileLeads}
             />
-            <Unattended sentences={askedFor(primary.name)?.data?.difference.unattended} />
+            <NoOneAbleSentences sentences={askedFor(primary.name)?.data?.difference.noOneAble} />
           </div>
         )}
       </div>

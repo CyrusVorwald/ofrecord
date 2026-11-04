@@ -29,7 +29,7 @@ import { displayNameOf } from "../records/display-name.ts";
 import { optionsOf } from "../records/values.ts";
 import { jsonb, textArray } from "../sql.ts";
 import { asksAnyone } from "./eligibility.ts";
-import { unattendedAt } from "./unattended-at.ts";
+import { noOneAbleAt } from "./no-one-able-at.ts";
 
 /**
  * How `list-cases` orders and groups its rows (docs/api-surface.md, `list-cases`; design 4.2): a
@@ -99,7 +99,7 @@ const everyWaitedOn = (time: QueryTime, alias: SQL) =>
         UNION ALL
         SELECT 'none', 'No one can act', 2
          WHERE NOT ${endedAt(time)} AND EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id
-                 AND ${unattendedAt(time.asOf ? time.at : undefined)})) w) ${alias} ON true`;
+                 AND ${noOneAbleAt(time.asOf ? time.at : undefined)})) w) ${alias} ON true`;
 
 /** The Requirements of Case `c` still to be worked at the list's instant, as `r`. */
 const toWork = (time: QueryTime) =>

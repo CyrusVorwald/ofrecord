@@ -13,12 +13,12 @@ import { causesOf, type StoredCause } from "./no-one.ts";
  * "No one can act" (wave 7, CL-1), the engine's one verdict: each Case Requirement keeps since when
  * the evaluation reads it as pending and asking no one (`noOneCanAct`), written wherever the
  * evaluation is, after a command and in a projection repair, which a Role grant or a Member change
- * runs for every open Case it touches. Each change is a `case.requirement_unattended` event, which a
+ * runs for every open Case it touches. Each change is a `case.requirement_no_one_able` event, which a
  * read as of an instant follows, and each time one starts, whoever manages assignments in its
  * Project is told once, at once. The case list's mark, filter, View and count, the Requirements
  * list, and that notice read it, never a second opinion of their own.
  */
-export async function writeUnattended(
+export async function writeNoOneAble(
   ctx: { tx: Tx; emit: (events: OutboundEvent[]) => void },
   scope: Scope,
   input: { caseId: string; projectId: string; evaluation: Evaluation; at: Date },
@@ -27,7 +27,7 @@ export async function writeUnattended(
   const causes = await causesOf(ctx.tx, input.caseId, input.evaluation, stuck);
   const verdicts = input.evaluation.requirements.map((r) => ({
     requirement_id: r.id,
-    unattended: causes.has(r.id),
+    no_one_able: causes.has(r.id),
     cause: causes.get(r.id) ?? null,
   }));
   if (verdicts.length === 0) return;
@@ -42,17 +42,17 @@ export async function writeUnattended(
     ctx.tx,
     sql`WITH old AS (SELECT id, no_one_able_since IS NOT NULL AS was FROM case_requirements WHERE case_id = ${input.caseId})
         UPDATE case_requirements cr
-           SET no_one_able_since = CASE WHEN v.unattended THEN COALESCE(cr.no_one_able_since, ${input.at}) ELSE NULL END,
-               no_one_able_cause = CASE WHEN v.unattended THEN v.cause END
-          FROM jsonb_to_recordset(${jsonb(verdicts)}) AS v(requirement_id text, unattended boolean, cause jsonb), old
+           SET no_one_able_since = CASE WHEN v.no_one_able THEN COALESCE(cr.no_one_able_since, ${input.at}) ELSE NULL END,
+               no_one_able_cause = CASE WHEN v.no_one_able THEN v.cause END
+          FROM jsonb_to_recordset(${jsonb(verdicts)}) AS v(requirement_id text, no_one_able boolean, cause jsonb), old
          WHERE cr.case_id = ${input.caseId} AND cr.requirement_id = v.requirement_id AND old.id = cr.id
-           AND (old.was IS DISTINCT FROM v.unattended OR cr.no_one_able_cause IS DISTINCT FROM v.cause)
+           AND (old.was IS DISTINCT FROM v.no_one_able OR cr.no_one_able_cause IS DISTINCT FROM v.cause)
      RETURNING cr.id, cr.requirement_id, cr.no_one_able_since AS since, cr.no_one_able_cause AS cause, old.was`,
   );
   if (changed.length === 0) return;
   ctx.emit(
     changed.map((c) => ({
-      type: "case.requirement_unattended" as const,
+      type: "case.requirement_no_one_able" as const,
       subjectId: c.id,
       projectId: input.projectId,
       caseId: input.caseId,
@@ -60,7 +60,7 @@ export async function writeUnattended(
       payload: {
         case_id: input.caseId,
         requirement_id: c.requirement_id,
-        unattended: c.since !== null,
+        no_one_able: c.since !== null,
         cause: c.cause,
       },
     })),
@@ -91,7 +91,7 @@ async function tellManagers(
     const name = input.evaluation.requirements.find((r) => r.id === c.requirement_id)?.name;
     return managers.map((actorId) => ({
       kind: "no_one_able" as const,
-      key: noticeKey.unattended(c.id, c.since, actorId),
+      key: noticeKey.noOneAble(c.id, c.since, actorId),
       actorId,
       projectId: input.projectId,
       caseId: input.caseId,

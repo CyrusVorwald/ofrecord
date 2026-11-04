@@ -29,6 +29,7 @@ import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { repairInstant } from "./instant.ts";
 import { type LoadedCase, loadCase } from "./load-state.ts";
+import { writeNoOneAble } from "./no-one-able.ts";
 import {
   differingColumns,
   type RequirementRow,
@@ -37,7 +38,6 @@ import {
   requirementRows,
   updateRequirementRows,
 } from "./requirement-rows.ts";
-import { writeUnattended } from "./unattended.ts";
 
 /**
  * The projections (docs/data-model.md, Projections): `case_requirements.status`, open
@@ -410,7 +410,7 @@ export async function repairProjections(
   );
   await applyAssignments(tx, rowsAt, reconcile, report.assignments);
   // Whether no one can act on each requirement now: a grant or a member changed may have moved it.
-  await writeUnattended(ctx, scope, {
+  await writeNoOneAble(ctx, scope, {
     caseId: loaded.row.id,
     projectId: loaded.row.project_id,
     evaluation,

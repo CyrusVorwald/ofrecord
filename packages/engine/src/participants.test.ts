@@ -140,7 +140,7 @@ describe("an External Participant", () => {
       rowan,
       now,
     );
-    expect(adding.ok && adding.difference.unattended).toEqual([
+    expect(adding.ok && adding.difference.noOneAble).toEqual([
       "No one at Marrow Hill Senior Services is invited.",
     ]);
   });

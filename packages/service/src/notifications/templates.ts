@@ -263,7 +263,7 @@ export interface ViewMatchedNotice extends Addressed {
  * its Project: the engine's sentence of which and why under the case, and a button to it through
  * sign-in, where whoever manages assignments reassigns it or fixes who holds its Role.
  */
-export interface UnattendedNotice extends Addressed {
+export interface NoOneAbleNotice extends Addressed {
   kind: "no_one_able";
   case: SubjectCase;
   requirement: string;
@@ -327,7 +327,7 @@ export type NoticeContent =
   | CommentNotice
   | DecisionNotice
   | ViewMatchedNotice
-  | UnattendedNotice
+  | NoOneAbleNotice
   | CeilingNotice
   | DigestNotice;
 
@@ -652,7 +652,7 @@ const viewMatchedParts = (c: ViewMatchedNotice, footer: string[]): NoticeParts =
 });
 
 /** What no one can act on, and why, under the case, and a button to the requirement. */
-const unattendedParts = (c: UnattendedNotice, footer: string[]): NoticeParts => ({
+const noOneAbleParts = (c: NoOneAbleNotice, footer: string[]): NoticeParts => ({
   subject: subjectOf(c.case),
   lead: [inboxReason("no_one_able", { requirement: c.requirement, what: c.cause })],
   heading: headingOf(c.case),
@@ -755,7 +755,7 @@ function memberParts(
     case "view_matched":
       return viewMatchedParts(c, footer);
     case "no_one_able":
-      return unattendedParts(c, footer);
+      return noOneAbleParts(c, footer);
     case "mentioned":
     case "replied":
     case "commented":

@@ -36,8 +36,8 @@ import { evidenceItems } from "./evidence-items.ts";
 import { factSources } from "./fact-sources.ts";
 import type { LoadedCase } from "./load-state.ts";
 import { causeSentence, type StoredCause } from "./no-one.ts";
+import { noOneAbleAt, noOneAbleCauseAt } from "./no-one-able-at.ts";
 import { caseFacts } from "./summary.ts";
-import { unattendedAt, unattendedCauseAt } from "./unattended-at.ts";
 
 /**
  * The Checks a submission runs, the Requirement's own then each document type's it asks for, each
@@ -127,9 +127,9 @@ async function noOneAbleOn(
 ) {
   const found = await rows<{ requirement_id: string; cause: StoredCause | null }>(
     ctx.tx,
-    sql`SELECT cr.requirement_id, ${unattendedCauseAt(input.asOf)} AS cause
+    sql`SELECT cr.requirement_id, ${noOneAbleCauseAt(input.asOf)} AS cause
           FROM case_requirements cr
-         WHERE cr.case_id = ${input.caseId} AND ${unattendedAt(input.asOf)}
+         WHERE cr.case_id = ${input.caseId} AND ${noOneAbleAt(input.asOf)}
          ORDER BY cr.requirement_id`,
   );
   const workable = input.evaluation.requirements.filter(

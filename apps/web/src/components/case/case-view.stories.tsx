@@ -726,7 +726,7 @@ export const CaseActionsMenu: Story = {
 };
 
 /** The story case with Budget review asking no one, so no one can act on it. */
-const unattendedCase = (actions: CaseDetail["evaluation"]["actions"], manages = true) => {
+const noOneAbleCase = (actions: CaseDetail["evaluation"]["actions"], manages = true) => {
   const base = storyCase();
   const detail = storyCase({
     evaluation: {
@@ -759,7 +759,7 @@ const unattendedCase = (actions: CaseDetail["evaluation"]["actions"], manages = 
  */
 export const NoOneCanActForAManager: Story = {
   name: "No one can act, to a manager",
-  args: { detail: unattendedCase([{ command: "reassign", requirementId: "budget" }]) },
+  args: { detail: noOneAbleCase([{ command: "reassign", requirementId: "budget" }]) },
   parameters: { queries: [...meta.parameters.queries, definitionQueries[0]] },
   play: async ({ canvas, userEvent }) => {
     await expect(
@@ -776,7 +776,7 @@ export const NoOneCanActForAManager: Story = {
 /** To a reader who may not reassign, the line says who may; there is nothing to press. */
 export const NoOneCanActForARequester: Story = {
   name: "No one can act, to a requester",
-  args: { detail: unattendedCase([{ command: "add-evidence" }], false) },
+  args: { detail: noOneAbleCase([{ command: "add-evidence" }], false) },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByText(

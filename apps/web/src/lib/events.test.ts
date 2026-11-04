@@ -95,7 +95,7 @@ const expected: Record<
   "case.ended": caseChanged,
   "case.reopened": caseChanged,
   "case.updated": caseChanged,
-  "case.requirement_unattended": [
+  "case.requirement_no_one_able": [
     ...caseChanged,
     keys.lists("view-shown", { project_id: projectId, view: "no-one" }),
   ],

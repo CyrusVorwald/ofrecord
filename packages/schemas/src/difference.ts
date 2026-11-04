@@ -14,7 +14,7 @@ export const Difference = z
     ended: z.enum(finalStates).optional(),
     sentences: z.array(z.string()),
     /** "No one is currently able to act on Insurance check.", apart from `sentences` so it stands out; absent from a migration recorded before it was kept. */
-    unattended: z.array(z.string()).optional(),
+    noOneAble: z.array(z.string()).optional(),
   })
   .meta({ id: "Difference" });
 export type Difference = z.infer<typeof Difference>;

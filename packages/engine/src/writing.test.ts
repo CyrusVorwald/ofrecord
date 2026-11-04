@@ -272,7 +272,7 @@ describe("how the engine writes", () => {
       const r = run(states[0] as CaseState, input, actors.kim, at(9));
       sentences.push(
         ...(r.ok
-          ? [...r.difference.sentences, ...(r.difference.unattended ?? [])]
+          ? [...r.difference.sentences, ...(r.difference.noOneAble ?? [])]
           : [r.refusal.message]),
       );
     }

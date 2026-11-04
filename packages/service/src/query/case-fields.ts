@@ -9,9 +9,9 @@ import { isRowId } from "@ofrecord/schemas/uuid";
 import { type SQL, sql } from "drizzle-orm";
 import { caseDeliveryFailed, caseOverdue, requirementToWork } from "../cases/case-predicates.ts";
 import { asksAnyone, uuid, waitingOn } from "../cases/eligibility.ts";
+import { noOneAbleAt } from "../cases/no-one-able-at.ts";
 import { assignmentOpenAt as openAt } from "../cases/rows.ts";
 import { starterOf } from "../cases/starter.ts";
-import { unattendedAt } from "../cases/unattended-at.ts";
 import { followedCases } from "../notifications/follow.ts";
 import { archivedAt } from "../records/display-name.ts";
 import { textArray } from "../sql.ts";
@@ -218,7 +218,7 @@ const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
   no_one_able: {
     custom: yesNo(
       (env) =>
-        sql`EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND ${unattendedAt(env.asOf ? env.at : undefined)})`,
+        sql`EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND ${noOneAbleAt(env.asOf ? env.at : undefined)})`,
     ),
   },
   started_by: { column: () => sql`${starterOf(sql`c`)}::text`, uuid: () => starterOf(sql`c`) },

@@ -6,7 +6,7 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { Unattended } from "@/components/case/route-command";
+import { NoOneAbleSentences } from "@/components/case/route-command";
 import { Check, TextareaField } from "@/components/fields";
 import { DialogForm, FormDialog, LayerFooter } from "@/components/form-dialog";
 import { RadioChoice } from "@/components/radio-choice";
@@ -558,7 +558,7 @@ function ConfirmationLines({ confirmation }: { confirmation: Confirmation }) {
           {difference.sentences.length > 0 && (
             <p className="text-pretty text-muted-foreground">{difference.sentences.join(" ")}</p>
           )}
-          <Unattended sentences={difference.unattended} />
+          <NoOneAbleSentences sentences={difference.noOneAble} />
         </div>
       );
     }
