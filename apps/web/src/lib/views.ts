@@ -183,7 +183,7 @@ export function useConfirmedViewWrites(projectId: string) {
 
 /**
  * Whom a View reaches beyond its owner, read afresh each time its confirmation opens
- * (`get-view-reach`; review R2-S1): others favour and follow it at any time, and the question's
+ * (`get-view-reach`; review R2-S1): others favorite and follow it at any time, and the question's
  * stated consequence must be true as it is asked.
  */
 export const viewReach = (projectId: string, viewId: string) =>

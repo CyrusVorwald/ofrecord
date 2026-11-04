@@ -5,7 +5,7 @@ import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts"
 
 /**
  * Whom a View reaches beyond its owner (wave 7, records-lists part 3, review B1): the other people
- * who favour or subscribe to it, each once, and the pages it is pinned on, which the confirmation
+ * who favorite or subscribe to it, each once, and the pages it is pinned on, which the confirmation
  * names before it is made private or deleted. Only whoever may change it asks.
  */
 const definition = { sort: "updated", direction: "desc", group: "none" };
@@ -36,7 +36,7 @@ describe.skipIf(!hasDatabase())("get-view-reach", () => {
       view_id: shared.id,
     });
 
-  it("counts each other person once, whether they favour it, subscribe, or both, and its pages", async () => {
+  it("counts each other person once, whether they favorite it, subscribe, or both, and its pages", async () => {
     expect(await reach("admin")).toEqual({ people: 0, pages: 0 });
     const of = { project_id: projectId, view_id: shared.id };
     await h.run("favorite-view", "requester", of);
