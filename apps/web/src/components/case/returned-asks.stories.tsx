@@ -13,6 +13,7 @@ import {
   preview,
   recordRow,
   returnedAsks,
+  settled,
   storyCase,
 } from "@/testing/stories";
 import { ReturnedAsks } from "./returned-asks";
@@ -339,7 +340,7 @@ export const CaseValueWaitsForItsLine: Story = {
     await userEvent.type(field, "Furniture");
     await expect(await layer.findByRole("button", { name: "Checking…" })).toBeVisible();
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settled();
     await expect(commands).toEqual([]);
     answerPreview();
     await expect(

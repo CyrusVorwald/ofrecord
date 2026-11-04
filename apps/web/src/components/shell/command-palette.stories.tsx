@@ -228,7 +228,7 @@ export const Opens: Story = {
     press({ key: "л" });
     await waitFor(() => expect(field()).toHaveFocus());
     press({ key: "л", repeat: true });
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await settled();
     await expect(field()).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await closed();
@@ -371,7 +371,7 @@ export const HeldWhileOpen: Story = {
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     await waitFor(() => expect(highlighted()).toBe("Open Legal review"));
     offer(["Case 12", ["Open Approval", "Open Budget review", "Open Legal review"]]);
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await settled();
     await expect(options().slice(0, 3)).toEqual([
       "Open Budget review",
       "Open Legal review",
@@ -904,7 +904,7 @@ export const DisabledWithReason: Story = {
     await expect(save).toHaveAttribute("aria-disabled", "true");
     await expect(save).toHaveTextContent("Sentinel saving needs a connection.");
     await userEvent.keyboard("{Enter}");
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await settled();
     await expect(screen.getByRole("dialog", { name: "Search or go to" })).toBeVisible();
     await expect(ran).toEqual([]);
   },

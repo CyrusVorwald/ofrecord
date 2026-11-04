@@ -12,6 +12,7 @@ import {
   requirementOf,
   storyCase,
   suggestAnswer,
+  untilAnswered,
 } from "@/testing/stories";
 import { DecisionPanel } from "./decision-panel";
 
@@ -231,8 +232,11 @@ export const OwnWords: Story = {
     const { userEvent, canvas } = context;
     const layer = await open(context, "See the asks.");
     const words = within(layer).getByRole("textbox", { name: "Anything else to fix" });
+    const before = dryRuns.length;
     await userEvent.type(words, "Sign");
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // A new ask is asked about once the words rest.
+    await waitFor(() => expect(dryRuns.length).toBeGreaterThan(before));
+    await untilAnswered(/\?dry_run=true$/);
     // The words of an ask change nothing the confirmation says, so typing them asks again for
     // nothing (review S10); a new line is a new ask, which does.
     const asked = dryRuns.length;

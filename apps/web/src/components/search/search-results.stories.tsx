@@ -1,7 +1,7 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import type { Project } from "@/lib/tables";
 import { caseRow, openRequirement, PROJECT_ID, wide } from "@/testing/stories";
@@ -191,8 +191,7 @@ export const Field: StoryObj<typeof SearchField> = {
     await step("typed", async () => {
       await userEvent.clear(field);
       await userEvent.type(field, "bar");
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      await expect(args.onSearch).toHaveBeenLastCalledWith("bar");
+      await waitFor(() => expect(args.onSearch).toHaveBeenLastCalledWith("bar"));
     });
   },
 };

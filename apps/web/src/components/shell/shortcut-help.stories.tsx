@@ -4,7 +4,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { apple } from "@/lib/platform";
 import type { Project } from "@/lib/tables";
-import { PROJECT_ID, session, withShell } from "@/testing/stories";
+import { PROJECT_ID, session, settled, withShell } from "@/testing/stories";
 import { GlobalKeys } from "./shortcut-help";
 
 const purchasing: Project = {
@@ -127,7 +127,7 @@ export const GoToKeys: Story = {
     await waitFor(() => expect(address).toHaveTextContent("/projects/purchasing/cases"));
     await userEvent.click(canvas.getByRole("textbox", { name: "A field" }));
     await userEvent.keyboard("gw");
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await settled();
     await expect(address).toHaveTextContent("/projects/purchasing/cases");
   },
 };
@@ -180,14 +180,14 @@ export const SingleKeysOff: Story = {
     const before = address.textContent;
     canvas.getByRole("button", { name: "Somewhere on the page" }).focus();
     await userEvent.keyboard("gw?");
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await settled();
     await expect(address).toHaveTextContent(before ?? "");
     await expect(help()).toBeNull();
     await userEvent.keyboard(apple ? "{Meta>}/{/Meta}" : "{Control>}/{/Control}");
     const dialog = within(
       (await screen.findByRole("dialog", { name: "Keyboard shortcuts" })) as HTMLElement,
     );
-    await expect(dialog.getByText(/Single-key shortcuts are off/)).toBeVisible();
+    await waitFor(() => expect(dialog.getByText(/Single-key shortcuts are off/)).toBeVisible());
     await expect(dialog.getByRole("link", { name: "Turn them on in Preferences" })).toBeVisible();
     const labels = dialog
       .queryAllByRole("listitem")

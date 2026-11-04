@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
 import { tabLink } from "@/components/tab-link";
-import { phone } from "@/testing/stories";
+import { phone, settled } from "@/testing/stories";
 
 const names = ["Requirements", "Evidence", "Brief", "Pages", "Context", "History", "Meetings"];
 
@@ -83,7 +83,7 @@ export const TapHoldsStill: Story = {
     tab.dispatchEvent(new PointerEvent("pointerout", { ...touch, relatedTarget: document.body }));
     tab.click();
     await waitFor(() => expect(tab).toHaveAttribute("aria-current", "page"));
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settled();
     await expect(strip.scrollLeft).toBe(was);
   },
 };
