@@ -114,7 +114,7 @@ describe.skipIf(!hasDatabase())("audit log views", () => {
       ["update-view", { ...at, name: "Moved" }],
       ["delete-view", at],
       ["pin-view", { ...at, process_id: processId }],
-      ["favourite-view", at],
+      ["favorite-view", at],
       ["subscribe-view", at],
     ] as const)
       await fails(h.run(operation, "admin", input), "not_found");

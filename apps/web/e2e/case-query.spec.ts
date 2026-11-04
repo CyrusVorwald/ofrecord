@@ -351,7 +351,7 @@ test("shows a case in each group of a field of several values, and says so in th
   }
 });
 
-test("keeps a favourite View in the sidebar, and a subscription tells the Inbox of a newly matching case", async ({
+test("keeps a favorite View in the sidebar, and a subscription tells the Inbox of a newly matching case", async ({
   page,
   person,
   signedIn,

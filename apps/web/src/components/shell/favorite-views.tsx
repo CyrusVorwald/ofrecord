@@ -23,37 +23,37 @@ import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { RowMenu } from "@/components/row-menu";
 import type { Action } from "@/lib/actions";
 import type { Output } from "@/lib/api";
-import { favouriteViews, filedFavourites, useFavouriteFiling } from "@/lib/follows";
+import { favoriteViews, filedFavorites, useFavoriteFiling } from "@/lib/follows";
 
-type Favourite = Output<"list-favourite-views">["items"][number];
+type Favorite = Output<"list-favorite-views">["items"][number];
 
-/** What the folder dialog asks for: a new folder for one favourite, or a folder's new name. */
-type Naming = { kind: "new"; favourite: Favourite } | { kind: "rename"; folder: string };
+/** What the folder dialog asks for: a new folder for one favorite, or a folder's new name. */
+type Naming = { kind: "new"; favorite: Favorite } | { kind: "rename"; folder: string };
 
-/** A favourite's and a folder's control in the sidebar, where focus returns from its menu's dialog. */
-const favouriteId = (viewId: string) => `favourite-${viewId}`;
-const folderId = (name: string) => `favourite-folder-${encodeURIComponent(name)}`;
+/** A favorite's and a folder's control in the sidebar, where focus returns from its menu's dialog. */
+const favoriteId = (viewId: string) => `favorite-${viewId}`;
+const folderId = (name: string) => `favorite-folder-${encodeURIComponent(name)}`;
 
 /**
- * The reader's favourite Views in the sidebar (docs/client/lists.md, Favorites and
+ * The reader's favorite Views in the sidebar (docs/client/lists.md, Favorites and
  * subscriptions), as Linear's Favorites section: each by name, with its Project's where the reader
  * has several, opening its list; those filed in a folder under it, which folds, as Linear's
- * favorite folders. A favourite's menu (a right press) files it in a folder or out of one; a
+ * favorite folders. A favorite's menu (a right press) files it in a folder or out of one; a
  * folder's renames it. Nothing while there are none.
  */
-export function FavouriteViews({ projectCount }: { projectCount: number }) {
-  const items = useQuery(favouriteViews).data?.items ?? [];
-  const filing = useFavouriteFiling();
+export function FavoriteViews({ projectCount }: { projectCount: number }) {
+  const items = useQuery(favoriteViews).data?.items ?? [];
+  const filing = useFavoriteFiling();
   const [naming, setNaming] = useState<Naming | null>(null);
   if (items.length === 0) return null;
-  const { top, folders } = filedFavourites(items);
+  const { top, folders } = filedFavorites(items);
   const names = folders.map((f) => f.name);
-  const item = (f: Favourite) => (
-    <FavouriteItem
+  const item = (f: Favorite) => (
+    <FavoriteItem
       key={f.view_id}
-      favourite={f}
+      favorite={f}
       projectCount={projectCount}
-      actions={fileActions(f, names, filing.file, () => setNaming({ kind: "new", favourite: f }))}
+      actions={fileActions(f, names, filing.file, () => setNaming({ kind: "new", favorite: f }))}
     />
   );
   return (
@@ -62,20 +62,20 @@ export function FavouriteViews({ projectCount }: { projectCount: number }) {
       <SidebarMenu aria-label="Favorites">
         {top.map(item)}
         {folders.map((folder) => (
-          <FavouriteFolder
+          <FavoriteFolder
             key={folder.name}
             name={folder.name}
             onRename={() => setNaming({ kind: "rename", folder: folder.name })}
           >
             {folder.items.map(item)}
-          </FavouriteFolder>
+          </FavoriteFolder>
         ))}
       </SidebarMenu>
       <FolderDialog
         naming={naming}
         onClose={() => setNaming(null)}
         onName={(name) => {
-          if (naming?.kind === "new") filing.file(naming.favourite, name);
+          if (naming?.kind === "new") filing.file(naming.favorite, name);
           if (naming?.kind === "rename") filing.rename(naming.folder, name);
           setNaming(null);
         }}
@@ -84,11 +84,11 @@ export function FavouriteViews({ projectCount }: { projectCount: number }) {
   );
 }
 
-/** A favourite's menu: into each folder it is not in, a new one, or out of its own. */
+/** A favorite's menu: into each folder it is not in, a new one, or out of its own. */
 function fileActions(
-  f: Favourite,
+  f: Favorite,
   folders: string[],
-  file: (f: Favourite, folder: string | null) => void,
+  file: (f: Favorite, folder: string | null) => void,
   newFolder: () => void,
 ): Action[] {
   return [
@@ -118,8 +118,8 @@ function fileActions(
   ];
 }
 
-/** A folder: its name, folding its favourites under it, and a menu to rename it. */
-function FavouriteFolder({
+/** A folder: its name, folding its favorites under it, and a menu to rename it. */
+function FavoriteFolder({
   name,
   onRename,
   children,
@@ -162,13 +162,13 @@ function FavouriteFolder({
   );
 }
 
-/** One favourite: its name, its Project's where there are several, opening its list. */
-function FavouriteItem({
-  favourite: f,
+/** One favorite: its name, its Project's where there are several, opening its list. */
+function FavoriteItem({
+  favorite: f,
   projectCount,
   actions,
 }: {
-  favourite: Favourite;
+  favorite: Favorite;
   projectCount: number;
   actions: Action[];
 }) {
@@ -199,7 +199,7 @@ function FavouriteItem({
             />
           )
         }
-        id={favouriteId(f.view_id)}
+        id={favoriteId(f.view_id)}
         isActive={shown}
         onClick={() => setOpenMobile(false)}
         className="max-md:h-11"
@@ -216,7 +216,7 @@ function FavouriteItem({
 
 /**
  * The folder's name, for a new folder or a rename, in a small `FormDialog`; a folder is the name its
- * favourites share. Opened from a row's menu, focus goes back to that row (the folder by its new
+ * favorites share. Opened from a row's menu, focus goes back to that row (the folder by its new
  * name, once it is shown). Escape keeps the name typed for the same row; Cancel discards it.
  */
 function FolderDialog({
@@ -233,7 +233,7 @@ function FolderDialog({
   if (naming !== null && naming !== shown) setShown(naming);
   const [named, setNamed] = useState<string | null>(null);
   const row =
-    shown?.kind === "new" ? favouriteId(shown.favourite.view_id) : folderId(shown?.folder ?? "");
+    shown?.kind === "new" ? favoriteId(shown.favorite.view_id) : folderId(shown?.folder ?? "");
   return (
     <FormDialog
       open={naming !== null}

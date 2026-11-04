@@ -3,13 +3,13 @@ import { apiFetch } from "./api";
 import { keys } from "./keys";
 import { useWrite } from "./writes";
 
-// A reader's favourite Views and subscriptions to Views (docs/client/lists.md, Favorites
+// A reader's favorite Views and subscriptions to Views (docs/client/lists.md, Favorites
 // and subscriptions), as Linear's favorites and view notifications: their own, read from the
 // server, and written as soft writes that read the lists again.
 
-export const favouriteViews = queryOptions({
-  queryKey: keys.favouriteViews(),
-  queryFn: ({ signal }) => apiFetch("list-favourite-views", {}, { signal }),
+export const favoriteViews = queryOptions({
+  queryKey: keys.favoriteViews(),
+  queryFn: ({ signal }) => apiFetch("list-favorite-views", {}, { signal }),
 });
 
 const viewSubscriptions = (projectId: string) =>
@@ -20,12 +20,12 @@ const viewSubscriptions = (projectId: string) =>
   });
 
 /**
- * Whether the reader keeps a View among their favourites and subscribes to it, to new matches and
+ * Whether the reader keeps a View among their favorites and subscribes to it, to new matches and
  * to a matching case's state changing (Linear's "issue status changed"), and the writes that
  * change each.
  */
 export function useViewFollows(projectId: string, viewId: string | undefined) {
-  const favourite = !!useQuery({ ...favouriteViews, enabled: !!viewId }).data?.items.some(
+  const favorite = !!useQuery({ ...favoriteViews, enabled: !!viewId }).data?.items.some(
     (f) => f.view_id === viewId,
   );
   const subscription = useQuery({
@@ -34,18 +34,18 @@ export function useViewFollows(projectId: string, viewId: string | undefined) {
   }).data?.items.find((s) => s.view_id === viewId);
   const subscribed = !!subscription;
   const statusChanges = subscription?.status_changes ?? false;
-  const favourites = { invalidates: [keys.favouriteViews()] };
+  const favorites = { invalidates: [keys.favoriteViews()] };
   const subscriptions = { invalidates: [keys.viewSubscriptions(projectId)] };
-  const add = useWrite("favourite-view", favourites);
-  const remove = useWrite("unfavourite-view", favourites);
+  const add = useWrite("favorite-view", favorites);
+  const remove = useWrite("unfavorite-view", favorites);
   const subscribe = useWrite("subscribe-view", subscriptions);
   const unsubscribe = useWrite("unsubscribe-view", subscriptions);
   const of = { project_id: projectId, view_id: viewId ?? "" };
   return {
-    favourite,
+    favorite,
     subscribed,
     statusChanges,
-    toggleFavourite: () => (favourite ? remove : add).mutate(of),
+    toggleFavorite: () => (favorite ? remove : add).mutate(of),
     toggleSubscription: () => (subscribed ? unsubscribe : subscribe).mutate(of),
     /** Status changes too, which subscribes; off again keeps the subscription to new matches. */
     toggleStatusChanges: () => subscribe.mutate({ ...of, status_changes: !statusChanges }),
@@ -53,8 +53,8 @@ export function useViewFollows(projectId: string, viewId: string | undefined) {
   };
 }
 
-/** Favourites as the sidebar lists them: those at the top, then each folder's, in their order. Pure. */
-export function filedFavourites<F extends { folder: string | null }>(items: readonly F[]) {
+/** Favorites as the sidebar lists them: those at the top, then each folder's, in their order. Pure. */
+export function filedFavorites<F extends { folder: string | null }>(items: readonly F[]) {
   const top = items.filter((f) => f.folder === null);
   const folders: { name: string; items: F[] }[] = [];
   for (const f of items) {
@@ -66,11 +66,11 @@ export function filedFavourites<F extends { folder: string | null }>(items: read
   return { top, folders };
 }
 
-/** Filing a favourite in a folder, or out of one, and renaming a folder (Linear's favorite folders). */
-export function useFavouriteFiling() {
-  const favourites = { invalidates: [keys.favouriteViews()] };
-  const file = useWrite("file-favourite-view", favourites);
-  const rename = useWrite("rename-favourite-folder", favourites);
+/** Filing a favorite in a folder, or out of one, and renaming a folder (Linear's favorite folders). */
+export function useFavoriteFiling() {
+  const favorites = { invalidates: [keys.favoriteViews()] };
+  const file = useWrite("file-favorite-view", favorites);
+  const rename = useWrite("rename-favorite-folder", favorites);
   return {
     file: (f: { project_id: string; view_id: string }, folder: string | null) =>
       file.mutate({ project_id: f.project_id, view_id: f.view_id, folder }),

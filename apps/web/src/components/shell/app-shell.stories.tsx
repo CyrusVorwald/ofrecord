@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
-import { favouriteViews } from "@/lib/follows";
+import { favoriteViews } from "@/lib/follows";
 import { setSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { workCount } from "@/lib/work-count";
@@ -128,7 +128,7 @@ export const WithObjects: Story = {
 };
 
 /**
- * The reader's favourite Views follow My work, as Linear's Favorites section does, each opening its
+ * The reader's favorite Views follow My work, as Linear's Favorites section does, each opening its
  * list: a View of Cases its case list, a View of Records its Object's page; one filed in a folder
  * under it, as Linear's favorite folders.
  */
@@ -137,7 +137,7 @@ export const WithFavorites: Story = {
   parameters: {
     queries: [
       [
-        favouriteViews.queryKey,
+        favoriteViews.queryKey,
         {
           items: [
             {

@@ -118,7 +118,7 @@ export function RecordViewsBar({
             </Link>
           ))}
         </ScrollStrip>
-        {current && !changed && <FavouriteToggle projectId={projectId} view={current} />}
+        {current && !changed && <FavoriteToggle projectId={projectId} view={current} />}
         {changed && (
           <div className="ml-auto flex items-center gap-1">
             {current?.may_change && (
@@ -176,17 +176,17 @@ export function RecordViewsBar({
 }
 
 /** A saved View of Records kept in the sidebar's Favorites, or not, as Linear's star toggles it. */
-function FavouriteToggle({ projectId, view }: { projectId: string; view: ViewRow }) {
+function FavoriteToggle({ projectId, view }: { projectId: string; view: ViewRow }) {
   const follows = useViewFollows(projectId, view.id);
   return (
     <Button
       variant="ghost"
       size="sm"
       touch
-      onClick={follows.toggleFavourite}
+      onClick={follows.toggleFavorite}
       className="ml-auto text-muted-foreground"
     >
-      {follows.favourite ? "Remove from favorites" : "Add to favorites"}
+      {follows.favorite ? "Remove from favorites" : "Add to favorites"}
     </Button>
   );
 }

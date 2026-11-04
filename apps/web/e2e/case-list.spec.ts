@@ -225,7 +225,7 @@ test("a shared View appears for another member and they cannot change it", async
       await openView(other, name);
     }
     await expect(other).toHaveURL(/overdue=true/);
-    // Another reader may keep it as a favourite or subscribe to it, but not share or delete it.
+    // Another reader may keep it as a favorite or subscribe to it, but not share or delete it.
     const theirs = await viewActs(other, name);
     await expect(viewItem(other, theirs, "check", "Favorite")).toBeVisible();
     await expect(viewItem(other, theirs, "act", "Delete view")).toHaveCount(0);

@@ -17,14 +17,14 @@ import { viewFilter } from "./judge.ts";
  * matches (judge.ts). Each is the reader's alone, soft, of a View they read.
  */
 
-type Favorite = z.input<typeof contracts.ViewFavouriteRow>;
+type Favorite = z.input<typeof contracts.ViewFavoriteRow>;
 
 const favoriteColumns = sql`f.view_id, f.project_id, p.slug AS project_slug, p.name AS project_name,
   v.name, v.target, v.object_id, o.slug AS object_slug, f.position, f.folder`;
 const favorites = sql`view_favorites f JOIN views v ON v.id = f.view_id JOIN projects p ON p.id = f.project_id
   LEFT JOIN objects o ON o.id = v.object_id`;
 
-const listFavouriteViews = implement(contracts.listFavouriteViews, {
+const listFavoriteViews = implement(contracts.listFavoriteViews, {
   scope: "handler",
   async handler(ctx) {
     const items = await rows<Favorite>(
@@ -44,7 +44,7 @@ async function favoriteOf(ctx: OperationContext, viewId: string) {
   );
 }
 
-const favouriteView = implement(contracts.favouriteView, {
+const favoriteView = implement(contracts.favoriteView, {
   scope: "project",
   async handler(ctx, input) {
     // A View the reader cannot read is not found.
@@ -59,13 +59,13 @@ const favouriteView = implement(contracts.favouriteView, {
   },
 });
 
-const unfavouriteView = implement(contracts.unfavouriteView, {
+const unfavoriteView = implement(contracts.unfavoriteView, {
   scope: "project",
   async handler(ctx, input) {
     await ctx.tx.execute(
       sql`DELETE FROM view_favorites WHERE actor_id = ${ctx.actor.id} AND view_id = ${input.view_id}`,
     );
-    return { view_id: input.view_id, favourite: false as const };
+    return { view_id: input.view_id, favorited: false as const };
   },
 });
 
@@ -133,11 +133,11 @@ const unsubscribeView = implement(contracts.unsubscribeView, {
 });
 
 /** Files a favorite in a folder, or out of one; a folder is the name its favorites share. */
-const fileFavouriteView = implement(contracts.fileFavouriteView, {
+const fileFavoriteView = implement(contracts.fileFavoriteView, {
   scope: "project",
   async handler(ctx, input) {
     const filed = await favoriteOf(ctx, input.view_id);
-    if (!filed) throw notFound("That view is not among your favourites.");
+    if (!filed) throw notFound("That view is not among your favorites.");
     await ctx.tx.execute(
       sql`UPDATE view_favorites SET folder = ${input.folder}
            WHERE actor_id = ${ctx.actor.id} AND view_id = ${input.view_id}
@@ -148,7 +148,7 @@ const fileFavouriteView = implement(contracts.fileFavouriteView, {
 });
 
 /** Renames a folder: its favorites move to the new name, joining one of that name. */
-const renameFavouriteFolder = implement(contracts.renameFavouriteFolder, {
+const renameFavoriteFolder = implement(contracts.renameFavoriteFolder, {
   scope: "own",
   async handler(ctx, input) {
     const moved = await rows<{ view_id: string }>(
@@ -162,11 +162,11 @@ const renameFavouriteFolder = implement(contracts.renameFavouriteFolder, {
 });
 
 export const viewFollowOperations = [
-  listFavouriteViews,
-  favouriteView,
-  unfavouriteView,
-  fileFavouriteView,
-  renameFavouriteFolder,
+  listFavoriteViews,
+  favoriteView,
+  unfavoriteView,
+  fileFavoriteView,
+  renameFavoriteFolder,
   listViewSubscriptions,
   subscribeView,
   unsubscribeView,
