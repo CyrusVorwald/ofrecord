@@ -6,6 +6,7 @@ import { Separator } from "@ofrecord/ui/components/separator";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@ofrecord/ui/components/sheet";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ofrecord/ui/components/tooltip";
+import { useAtOpen, useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
@@ -131,6 +132,10 @@ function Sidebar({
   label?: string;
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
+  // The phone's sheet takes a history entry, so Back closes it, as the other phone layers do;
+  // whether it does is decided as it opens.
+  const phone = useAtOpen(openMobile, isMobile);
+  useLayerEntry(collapsible !== "none" && phone && openMobile, () => setOpenMobile(false));
 
   if (collapsible === "none") {
     return (

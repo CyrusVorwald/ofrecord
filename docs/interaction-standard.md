@@ -596,7 +596,7 @@ A status is always a glyph and its word, never colour alone (WCAG 1.4.1) and nev
 **PH-1.** Below 768 px:
 - dialogs and popovers become sheets (CT-7);
 - the palette is full screen with Cancel (already client/command-palette.md, The command palette);
-- the sidebar is a drawer;
+- the sidebar is a drawer with a history entry of its own, so Back closes it, as Material's navigation drawer closes on Android's Back (CT-7);
 - columns drop in a fixed order and never wrap.
 - *Evidence:* Linear's sidebar becomes a drawer at 880 px, the date column drops at 768 px, and identifier and labels drop at 640 px.
 - *Check:* e2e `phone`. *Enforced by:* test.
