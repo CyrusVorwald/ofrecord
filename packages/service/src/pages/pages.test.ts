@@ -834,8 +834,9 @@ describe.skipIf(!hasDatabase())("pages", () => {
       const read = await h.run<{ text: string | null }>("get-reference-target", "reviewer", target);
       expect(read.text).toBe("The quote came in.");
       await h.run("delete-comment", "requester", { comment_id: comment.id });
+      // Followed once it is gone, it is not found, as any read of a missing row is.
       await expect(h.run("get-reference-target", "reviewer", target)).rejects.toSatisfy(
-        (e: unknown) => isServiceError(e, "invalid"),
+        (e: unknown) => isServiceError(e, "not_found"),
       );
     });
 

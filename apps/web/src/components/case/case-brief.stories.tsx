@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { Brief } from "@/lib/brief";
 import { keys } from "@/lib/keys";
+import { failure, json } from "@/testing/fixtures";
 import { CASE_ID, caseQueries, mockApi, never, PROJECT_ID, phone } from "@/testing/stories";
 import { CaseBrief } from "./case-brief";
 
@@ -216,6 +217,43 @@ export const WhyIsThisHere: Story = {
       "href",
       expect.stringContaining(`?segment=${SEGMENT}`),
     );
+  },
+};
+
+/** A source read that fails on the connection says why, not that the source is unavailable. */
+export const WhyIsThisHereOffline: Story = {
+  parameters: {
+    queries: queries(brief()).filter(([key]) => !JSON.stringify(key).includes(SEGMENT)),
+  },
+  beforeEach: () =>
+    mockApi([
+      [/GET .*\/reference-targets\//, () => Promise.reject(new TypeError("Failed to fetch"))],
+    ]),
+  play: async ({ canvas, canvasElement }) => {
+    const lines = await canvas.findAllByRole("button", { name: "Why is this here" });
+    await userEvent.click(lines[1] as HTMLElement);
+    const body = within(canvasElement.ownerDocument.body);
+    await expect(await body.findByRole("alert", {}, { timeout: 4000 })).toBeVisible();
+    await expect(body.queryByText("Source unavailable")).toBeNull();
+  },
+};
+
+/** A source gone since, or no longer the reader's, is unavailable. */
+export const WhyIsThisHereGone: Story = {
+  parameters: {
+    queries: queries(brief()).filter(([key]) => !JSON.stringify(key).includes(SEGMENT)),
+  },
+  beforeEach: () =>
+    mockApi([
+      [/GET .*\/reference-targets\//, () => json(404, failure("not_found", "That was not found."))],
+    ]),
+  play: async ({ canvas, canvasElement }) => {
+    const lines = await canvas.findAllByRole("button", { name: "Why is this here" });
+    await userEvent.click(lines[1] as HTMLElement);
+    const body = within(canvasElement.ownerDocument.body);
+    const note = await body.findByText("Source unavailable", {}, { timeout: 4000 });
+    await waitFor(() => expect(note).toBeVisible());
+    await expect(body.queryByRole("alert")).toBeNull();
   },
 };
 
