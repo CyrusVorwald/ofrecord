@@ -1468,7 +1468,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         "oauth_grants",
         until === null
           ? "UPDATE oauth_grants SET grace_hash = NULL, grace_answer = NULL, grace_until = NULL WHERE id = $1"
-          : `UPDATE oauth_grants SET grace_hash = 'h', grace_answer = 'sealed', grace_until = ${until} WHERE id = $1`,
+          : `UPDATE oauth_grants SET grace_hash = repeat('a', 64), grace_answer = 'sealed', grace_until = ${until} WHERE id = $1`,
         [grant.id],
       );
     await grace("now() - interval '1 minute'");

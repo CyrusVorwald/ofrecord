@@ -14,8 +14,8 @@ import { JUDGE_SUBSCRIPTIONS_JOB } from "./judge-queue.ts";
 type JudgeHandler = { handler(ctx: OperationContext, job: object): Promise<void> };
 
 /**
- * A reader's favourite Views and their subscriptions to Views (docs/api-surface.md, Collaboration;
- * wave 6): favourites in the sidebar, theirs alone across Projects; a subscription that tells their
+ * A reader's favorite Views and their subscriptions to Views (docs/api-surface.md, Collaboration;
+ * wave 6): favorites in the sidebar, theirs alone across Projects; a subscription that tells their
  * Inbox once when a case newly matches the View, judged at the change's instant, while they can
  * read the case.
  */
@@ -24,7 +24,7 @@ type Row = { case: { id: string } | null; main: Notice; others: Notice[] };
 
 const definition = { sort: "updated", direction: "desc", group: "none" };
 
-describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
+describe.skipIf(!hasDatabase())("favorite and subscribed views", () => {
   let h: Harness;
   let projectId: string;
   let large: ViewRow;
@@ -62,7 +62,7 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
       );
   };
 
-  it("keeps a reader's favourite Views theirs alone, with the Project they are in, once each", async () => {
+  it("keeps a reader's favorite Views theirs alone, with the Project they are in, once each", async () => {
     const added = await h.run("favourite-view", "requester", {
       project_id: projectId,
       view_id: large.id,
@@ -95,7 +95,7 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
     ).toEqual([]);
   });
 
-  it("files a reader's favourites in folders by name, and renames a folder with all it holds", async () => {
+  it("files a reader's favorites in folders by name, and renames a folder with all it holds", async () => {
     const of = { project_id: projectId, view_id: large.id };
     await h.run("favourite-view", "admin", of);
     const filed = await h.run<{ folder: string | null }>("file-favourite-view", "admin", {
@@ -115,7 +115,7 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
       {},
     );
     expect(listed.items.find((f) => f.view_id === large.id)?.folder).toBe("Reviews");
-    // Out of the folder again, and one not among the reader's favourites is refused.
+    // Out of the folder again, and one not among the reader's favorites is refused.
     expect(
       (
         await h.run<{ folder: string | null }>("file-favourite-view", "admin", {
@@ -218,7 +218,7 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
     expect((await matches("admin")).filter(([id]) => id === quiet.case.id)).toHaveLength(1);
   });
 
-  it("removes others' favourites and subscriptions of a View made private, and every one of a View deleted", async () => {
+  it("removes others' favorites and subscriptions of a View made private, and every one of a View deleted", async () => {
     const watched = await h.run<ViewRow>("create-view", "admin", {
       project_id: projectId,
       name: "Watched",
@@ -230,15 +230,15 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
       await h.run("favourite-view", person, of);
       await h.run("subscribe-view", person, of);
     }
-    const favourites = async (person: "requester" | "admin") =>
+    const favorites = async (person: "requester" | "admin") =>
       (await h.run<{ items: { view_id: string }[] }>("list-favourite-views", person, {})).items
         .map((f) => f.view_id)
         .filter((id) => id === watched.id);
     await h.run("update-view", "admin", { ...of, is_shared: false });
-    expect(await favourites("requester")).toEqual([]);
-    expect(await favourites("admin")).toEqual([watched.id]);
+    expect(await favorites("requester")).toEqual([]);
+    expect(await favorites("admin")).toEqual([watched.id]);
     await h.run("delete-view", "admin", of);
-    expect(await favourites("admin")).toEqual([]);
+    expect(await favorites("admin")).toEqual([]);
     expect(
       (
         await h.run<{ items: unknown[] }>("list-view-subscriptions", "admin", {

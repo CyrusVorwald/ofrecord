@@ -287,8 +287,11 @@ const createObject = implement(contracts.createObject, {
 const updateObject = implement(contracts.updateObject, {
   scope: "handler",
   async handler(ctx, input) {
-    // Locked, so two choices of the naming attribute close and open its rows one after the other.
-    const object = await loadObject(ctx, input.object_id, sql`FOR UPDATE`);
+    // Locked in a statement of its own, then read, so two choices of the naming attribute close and
+    // open its rows one after the other and the second reads the first's naming (the naming is a
+    // subquery on object_namings, which a FOR UPDATE on objects would read from before its wait).
+    await ctx.tx.execute(sql`SELECT 1 FROM objects WHERE id = ${input.object_id} FOR UPDATE`);
+    const object = await loadObject(ctx, input.object_id);
     await mayDefine(ctx, object.project_id);
     const naming = input.title_attribute_id;
     if (naming) await requireNamingAttribute(ctx, object.id, naming);
@@ -432,15 +435,14 @@ const createAttribute = implement(contracts.createAttribute, {
  * force is closed, each case is titled again, and the audit log says it.
  */
 async function nameByFirst(ctx: OperationContext, objectId: string, attributeId: string) {
+  // Locked in a statement of its own, so the naming read after it sees a choice the lock waited for.
+  await ctx.tx.execute(sql`SELECT 1 FROM objects WHERE id = ${objectId} FOR UPDATE`);
   const object = await one<{
     id: string;
     project_id: string | null;
     name: string;
     title_attribute_id: string | null;
-  }>(
-    ctx.tx,
-    sql`SELECT id, project_id, name, ${namingNow} FROM objects WHERE id = ${objectId} FOR UPDATE`,
-  );
+  }>(ctx.tx, sql`SELECT id, project_id, name, ${namingNow} FROM objects WHERE id = ${objectId}`);
   if (!object || object.title_attribute_id) return;
   const fits = await one<{ id: string }>(
     ctx.tx,

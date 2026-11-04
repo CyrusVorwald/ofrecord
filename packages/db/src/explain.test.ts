@@ -239,7 +239,9 @@ describe.skipIf(!databaseUrl())("the current references to a record", () => {
 
 /**
  * Maintenance purges what has expired or settled by an age column, oldest first, as the worker
- * (`service/src/maintenance.ts`): each statement reads an index on that column (db A-4).
+ * (`service/src/maintenance.ts`): each statement reads an index on that column (db A-4). Each
+ * predicate is the worker's own, the webhook purges' `EXISTS` clauses included (`purgeDeliveryLog`),
+ * restated since this package cannot import the service; change both together.
  */
 describe.skipIf(!databaseUrl())("the purges by age", () => {
   let client: Client;
@@ -265,13 +267,16 @@ describe.skipIf(!databaseUrl())("the purges by age", () => {
     ],
     [
       "webhook_deliveries",
-      "updated_at < now() - interval '30 days' AND status <> 'pending'",
+      `updated_at < now() - interval '30 days' AND status <> 'pending'
+       AND NOT EXISTS (SELECT 1 FROM webhook_delivery_attempts a WHERE a.delivery_id = webhook_deliveries.id)`,
       "updated_at",
       "webhook_deliveries_settled_idx",
     ],
     [
       "webhook_delivery_attempts",
-      "created_at < now() - interval '30 days'",
+      `created_at < now() - interval '30 days'
+       AND EXISTS (SELECT 1 FROM webhook_deliveries d
+                    WHERE d.id = webhook_delivery_attempts.delivery_id AND d.status <> 'pending')`,
       "created_at",
       "webhook_delivery_attempts_created_at_idx",
     ],

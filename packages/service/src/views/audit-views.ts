@@ -12,7 +12,7 @@ import { jsonb } from "../sql.ts";
  * Saved views of the audit log (owner, 22 October): Views of the `audit_events` target, the same
  * table, ownership, and sharing as a Project's Views, of no Project, read by whoever reads the
  * audit log (row-level security's `views` policy). A private one is its owner's; a shared one is
- * every reader's; each is changed by its owner or an organization administrator. Pins, favourites,
+ * every reader's; each is changed by its owner or an organization administrator. Pins, favorites,
  * and subscriptions stay with the case and record Views, which a list of rows can follow.
  */
 const columns = sql`id, name, definition, owner_actor_id, is_shared, created_at, updated_at`;
