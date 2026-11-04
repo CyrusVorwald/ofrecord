@@ -115,6 +115,9 @@ catalog:
   "@vitest/browser-playwright": 4.1.11
   playwright: 1.63.0
   "@axe-core/playwright": 4.13.0
+  # The stories' id-reference check runs axe itself (apps/web/.storybook/axe-references.ts), the
+  # same version addon-a11y and @axe-core/playwright bring.
+  axe-core: 4.13.0
   knip: 6.39.0
   jscpd: 5.4.0
   fast-check: 4.3.0
