@@ -1,3 +1,4 @@
+import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
@@ -173,6 +174,8 @@ export const Opens: Story = {
     const dialog = screen.getByRole("dialog", { name: "Search or go to" });
     await expect(canvasElement.contains(dialog)).toBe(false);
     await expect(field()).toHaveAttribute("placeholder", "Search or go to");
+    // What is typed is searched for, so it takes no more than a search may hold.
+    await expect(field()).toHaveAttribute("maxlength", String(SEARCH_QUERY_MAX));
     await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
     await expect(palette().getByRole("group", { name: "Case 12" })).toBeVisible();
     await expect(options()).toEqual([
