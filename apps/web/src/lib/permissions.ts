@@ -7,6 +7,7 @@ import {
 import { operationTitle } from "@ofrecord/schemas/operation-text";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
 import type { Input, Output } from "./api";
+import { byName } from "./order";
 
 /** One choice a picker offers, by its value, its label and its group, as `ChipPicker` takes it. */
 interface Choice {
@@ -103,7 +104,7 @@ export const writeOperations = (): Choice[] =>
   (Object.keys(operations) as OperationName[])
     .filter((name) => operations[name].method !== "GET")
     .map((name) => ({ value: name, label: ruleOperationWords(name) }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+    .sort((a, b) => byName(a.label, b.label));
 
 /** A slug as words, for a client or an App no list names: `claude-code` is "claude code". */
 const slugWords = (slug: string) => slug.replaceAll("-", " ");

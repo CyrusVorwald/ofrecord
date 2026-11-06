@@ -143,6 +143,13 @@ describe("the order shown", () => {
     ).toEqual(["a", "b"]);
   });
 
+  it("breaks a tie on when rows came in by id in code-unit order, never by locale", () => {
+    // Synthetic ids: real UUIDv7 ids are lowercase hex, on which both orders agree.
+    const upper = row("B", {});
+    const lower = row("a", {});
+    expect(orderInbox([lower, upper], {}).map((r) => r.id)).toEqual(["B", "a"]);
+  });
+
   it("holds a row read since it was first seen in an unread-only list", () => {
     const seen = snapshotRead([newer], new Map());
     const read = { ...newer, unread: false };

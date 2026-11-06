@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { formatAgo, formatDate, lastDayOf, readerZone } from "@/lib/format";
 import { administers, type Session } from "@/lib/session";
 import { grantList, type Member, memberList, projectList, roleList } from "@/lib/tables";
+import { byName } from "./order";
 import { searchText } from "./search-params";
 
 // The members table (wave 7, SA-2), as Linear's Members: search by name or email, a status
@@ -44,7 +45,7 @@ export const membersShown = (members: readonly Member[], { q, status }: MembersS
         m.display_name.toLowerCase().includes(words) ||
         m.email.toLowerCase().includes(words),
     )
-    .sort((a, b) => a.display_name.localeCompare(b.display_name));
+    .sort((a, b) => byName(a.display_name, b.display_name));
 };
 
 /** The members in groups by status, Active, Invited, then Removed, leaving out an empty one. */

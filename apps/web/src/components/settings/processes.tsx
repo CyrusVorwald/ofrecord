@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { rowStandard } from "@/components/list-rows";
+import { sortedByName } from "@/lib/order";
 import { mayRun, useSession } from "@/lib/session";
 import {
   type DefinitionSummary,
@@ -42,7 +43,7 @@ const row = (p: ProcessListItem, summary: DefinitionSummary | undefined) => ({
 export function Processes({ project }: { project: Project }) {
   const session = useSession();
   const all = useSuspenseQuery(processList(project.id)).data.items;
-  const processes = [...all].sort((a, b) => a.name.localeCompare(b.name));
+  const processes = sortedByName(all);
   const objects = useSuspenseQuery(objectList(project.id)).data.items.filter(
     (o) => !o.is_builtin && !o.archived_at,
   );

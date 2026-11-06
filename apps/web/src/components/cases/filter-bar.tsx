@@ -48,6 +48,7 @@ import { focusShown } from "@/lib/focus";
 import { grouped, noun } from "@/lib/format";
 import { drillWords } from "@/lib/insights";
 import { keys } from "@/lib/keys";
+import { byName } from "@/lib/order";
 import { type ListField, useProcessDefinitions } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
 import { useRecordSearch } from "@/lib/record-search";
@@ -649,7 +650,7 @@ function useAskedRoles(
       if (role !== null) named.add(role);
     }
     if (chosen) named.add(chosen);
-    return [...named].sort((a, b) => a.localeCompare(b));
+    return [...named].sort(byName);
   }, [totals, chosen]);
   return { roles, prefetchRoles };
 }

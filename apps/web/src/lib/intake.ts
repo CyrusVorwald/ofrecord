@@ -9,6 +9,7 @@ import type { Body } from "./command";
 import { instantOfInput } from "./format";
 import { keys } from "./keys";
 import { useOnline } from "./online";
+import { byName } from "./order";
 import { mayStartCase, useSession } from "./session";
 import { type Attribute, organizationProcessList, type Project, processes } from "./tables";
 
@@ -130,7 +131,7 @@ export function startableAcross(
         slug,
         ...(description ? { description } : {}),
       }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => byName(a.name, b.name));
     return startable.length
       ? [
           {

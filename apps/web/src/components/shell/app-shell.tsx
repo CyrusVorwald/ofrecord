@@ -83,6 +83,7 @@ const USER_MENU = "user-menu";
 import { Pending } from "@/components/error-message";
 import { HoverCard, ReadDialog } from "@/components/layers";
 import { counted } from "@/lib/format";
+import { byName } from "@/lib/order";
 import { CommandPalette, openPalette, PALETTE_KEY } from "./command-palette";
 import { FavoriteViews } from "./favorite-views";
 import { GlobalKeys, HELP_KEY, openShortcutHelp } from "./shortcut-help";
@@ -512,9 +513,7 @@ function ProjectPlaces({ project }: { project: Project }) {
   const objects = useQuery({
     ...objectList(project.id),
     select: (page) =>
-      page.items
-        .filter((o) => !o.archived_at)
-        .sort((a, b) => a.plural_name.localeCompare(b.plural_name)),
+      page.items.filter((o) => !o.archived_at).sort((a, b) => byName(a.plural_name, b.plural_name)),
   }).data;
   const place = "max-md:h-11 md:h-8";
   return (

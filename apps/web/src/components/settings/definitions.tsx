@@ -5,6 +5,7 @@ import { useId } from "react";
 import { TextField } from "@/components/fields";
 import { rowStandard } from "@/components/list-rows";
 import { keys } from "@/lib/keys";
+import { sortedByName } from "@/lib/order";
 import { mayRun, useSession } from "@/lib/session";
 import {
   bySlugProjectFirst,
@@ -33,8 +34,6 @@ const named = (d: { name: string }, summary?: DefinitionSummary) => (
   </>
 );
 
-const sortedByName = <T extends { name: string }>(rows: T[]) =>
-  [...rows].sort((a, b) => a.name.localeCompare(b.name));
 /**
  * The project's own rows, and the organization's that apply here, each by name (SA-10), for a
  * `DefinitionSection` that folds the organization's under one line.

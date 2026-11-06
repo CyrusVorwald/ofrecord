@@ -37,6 +37,7 @@ import {
   type InboxSearch,
   noticesOf,
 } from "@/lib/inbox";
+import { byName } from "@/lib/order";
 import { inboxCount, type Project } from "@/lib/tables";
 import { inboxTitle } from "@/lib/title";
 
@@ -90,7 +91,7 @@ function useFilters(rows: InboxRow[], projects: Project[]): Filter[] {
             name: "From",
             values: [...people]
               .map(([value, label]) => ({ value, label }))
-              .sort((a, b) => a.label.localeCompare(b.label)),
+              .sort((a, b) => byName(a.label, b.label)),
           },
         ]
       : []),

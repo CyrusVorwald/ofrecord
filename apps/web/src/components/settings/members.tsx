@@ -29,6 +29,7 @@ import {
   membersShown,
   standingOf,
 } from "@/lib/members";
+import { sortedByName } from "@/lib/order";
 import { saveText } from "@/lib/save-file";
 import { mayGrant, mayRun, useSession } from "@/lib/session";
 import {
@@ -78,9 +79,7 @@ const col = {
 export function MembersPage() {
   const session = useSession();
   const members = useSuspenseQuery(memberList).data.items;
-  const roles = [...useSuspenseQuery(roleList).data.items].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  const roles = sortedByName(useSuspenseQuery(roleList).data.items);
   const grants = useSuspenseQuery(grantList).data.items;
   const projects = useSuspenseQuery(projectList).data.items;
   const search = useSearch({ strict: false }) as MembersSearch;
