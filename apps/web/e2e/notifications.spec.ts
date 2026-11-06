@@ -77,18 +77,13 @@ test("a member chooses how they hear of each kind, and the choice holds", async 
 test("a mention held for the summary sends nothing at once, and the summary at 08:00 tells of it", {
   tag: "@once",
 }, async ({ person, organization }) => {
-  // Near the end of an hour the zone at 08:00 would change under the run: wait for the next, a
-  // wait the test's own time does not pay for.
-  const minute = new Date().getUTCMinutes();
-  const wait = minute >= 58 ? (61 - minute) * 60_000 : 0;
-  test.setTimeout(120_000 + wait);
+  test.setTimeout(120_000);
   const inbox = requireService("MAILPIT_URL");
   const databaseUrl = requireService("DATABASE_URL");
   test.skip(
     !inbox || !databaseUrl,
     "MAILPIT_URL and DATABASE_URL are needed to read the mail and run the hourly job now.",
   );
-  if (wait) await new Promise((r) => setTimeout(r, wait));
   const reader = await person("approver");
   const admin = await person("admin");
   const calls = api(reader.ctx);
@@ -97,6 +92,8 @@ test("a mention held for the summary sends nothing at once, and the summary at 0
     member: { email: string };
   }>("/api/v1/whoami");
   const before = await calls.get<Preferences>(PREFERENCES);
+  // The zone whose clock reads 08:xx in this hour, and the run for this hour's slot: the run
+  // judges each Member's 08:00 at the slot it names, so however late it runs, the zone holds.
   const now = new Date();
   const zone = zoneAtEight(now);
   const slot = new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000).toISOString();
@@ -132,7 +129,13 @@ test("a mention held for the summary sends nothing at once, and the summary at 0
     // Only the summary: no notice of the mention went at once.
     expect((await search(inbox as string, to)).length).toBe(1);
   } finally {
-    if (before.time_zone) await calls.patch(PREFERENCES, { time_zone: before.time_zone });
+    // A zone once set cannot be cleared through the API; the reader is the worker's own.
+    await calls.patch(PREFERENCES, {
+      mentioned: before.mentioned,
+      ...(before.time_zone && { time_zone: before.time_zone }),
+    });
     await cleanUp(admin.ctx, driven.casePath);
   }
+  // The reader hears of mentions as they did before the test.
+  expect((await calls.get<Preferences>(PREFERENCES)).mentioned).toBe(before.mentioned);
 });
