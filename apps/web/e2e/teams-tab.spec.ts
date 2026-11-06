@@ -29,7 +29,6 @@ test("Teams' own load, marked by the manifest, outside Teams says it is Teams' t
     timeout: 10_000,
   });
   await expect(page.getByRole("link", { name: "Open OfRecord" })).toHaveAttribute("href", "/work");
-  await page.screenshot({ path: test.info().outputPath("tab-outside.png") });
 });
 
 test("the tab's sign-in verifies Teams' token and names no one OfRecord has not seen sign in through the tenant", {

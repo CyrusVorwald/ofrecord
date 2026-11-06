@@ -237,7 +237,7 @@ test("a folded sidebar stays folded after a reload, and the header offers the pa
 test("in forced colours the palette's highlighted item and the current place stand out", async ({
   page,
   signedIn,
-}, testInfo) => {
+}) => {
   await signedIn("requester");
   await page.emulateMedia({ forcedColors: "active" });
   await page.goto("/work");
@@ -251,7 +251,6 @@ test("in forced colours the palette's highlighted item and the current place sta
     .locator('[data-slot="command-item"][data-highlighted]')
     .evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(highlighted).not.toBe(await background(1));
-  await page.screenshot({ path: testInfo.outputPath("forced-palette.png") });
   await page.keyboard.press("Escape");
   if (!phone(page)) {
     const current = page.locator('[data-slot="sidebar-menu-button"][data-active]');

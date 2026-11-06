@@ -250,10 +250,8 @@ test("an import of more than 2,000 values is applied in the background, followed
     await page.getByRole("alertdialog").getByRole("button", { name: "Undo import" }).click();
     await expect(toasts.getByText("Undoing the import…")).toBeVisible();
     await expect(page.getByText("Undoing it. Your Inbox says when it is done.")).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("import-undoing.png") });
     await expect(toasts.getByText("Undone the import")).toBeVisible({ timeout: 90_000 });
     await expect(page.getByText("Undone", { exact: true })).toBeVisible({ timeout: 10_000 });
-    await page.screenshot({ path: test.info().outputPath("import-undone.png") });
     await page.goto("/inbox");
     await expect(
       page.getByText(/Your import of bulk\.csv is done: 2,010 created/).first(),

@@ -86,7 +86,6 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
   await expect(
     page.getByText("This client named itself. OfRecord has not checked the name."),
   ).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("consent.png"), fullPage: true });
   const [back] = await Promise.all([
     page.waitForRequest(/^http:\/\/127\.0\.0\.1:43123\/callback/),
     page.getByRole("button", { name: "Connect" }).click(),
@@ -150,7 +149,6 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     await openPalette(page);
     await expect(page.getByRole("group", { name: "Needs attention" })).toContainText("Approve");
     await page.keyboard.press("Escape");
-    await page.screenshot({ path: test.info().outputPath("work-drafts.png") });
 
     // A decision opens in the case's own decision panel, prefilled, the conditions above it, and
     // the drafted Outcome sends the Draft as the approver.
@@ -160,7 +158,6 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     );
     await expect(page.getByText(`Drafted in ${NAME}`)).toBeVisible();
     await expect(page.getByRole("button", { name: "Discard draft" })).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("draft.png"), fullPage: true });
     // Discard is sent at once, and its Undo restores the Draft on the server, back in the panel
     // (final review C8).
     const discarded = page.waitForResponse((r) => r.url().endsWith(`/drafts/${draft.id}/discard`));
@@ -215,7 +212,6 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     await page.goto("/settings/connections");
     const apps = page.getByRole("list", { name: "Connected clients" });
     await expect(apps).toContainText(NAME);
-    await page.screenshot({ path: test.info().outputPath("connected-clients.png") });
     await apps.getByRole("button", { name: `Actions for ${NAME}` }).click();
     await page.getByRole("menuitem", { name: "Disconnect" }).click();
     await page
