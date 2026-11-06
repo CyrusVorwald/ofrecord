@@ -34,6 +34,8 @@ const emailedOnly = new RegExp(`${emailed}\\.spec\\.ts$`);
 
 export default defineConfig({
   testDir: "./e2e",
+  // The realm's bouncer, added to a Keycloak that started before it was in the realm file.
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   ...(workers && { workers }),
   reporter: process.env.CI ? "github" : "list",

@@ -47,7 +47,8 @@ describe.skipIf(!hasDatabase())("the development seed", () => {
       { display_name: "Ada Approver", role: "Approver", project: "purchasing" },
       { display_name: "Riley Requester", role: "Requester", project: "purchasing" },
     ]);
-    // Its Members are the compose Keycloak realm's users, each under the realm's name for them.
+    // Its Members are the compose Keycloak realm's users at example.com, each under the realm's
+    // name for them; the realm's bouncer is the browser tests' own, invited by the test that needs it.
     const realm = JSON.parse(
       readFileSync(new URL("../../../dev/keycloak/ofrecord-realm.json", import.meta.url), "utf8"),
     ) as { users: { email: string; firstName: string; lastName: string }[] };
@@ -61,6 +62,7 @@ describe.skipIf(!hasDatabase())("the development seed", () => {
     );
     expect(members.rows).toEqual(
       realm.users
+        .filter((u) => u.email.endsWith("@example.com"))
         .map((u) => ({ email: u.email, display_name: `${u.firstName} ${u.lastName}` }))
         .sort((a, b) => (a.email < b.email ? -1 : 1)),
     );

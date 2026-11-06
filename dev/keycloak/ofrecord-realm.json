@@ -129,6 +129,16 @@
       "lastName": "Approver",
       "credentials": [{ "type": "password", "value": "password", "temporary": false }],
       "requiredActions": []
+    },
+    {
+      "username": "bouncer",
+      "enabled": true,
+      "email": "approver@bounce.ofrecord.test",
+      "emailVerified": true,
+      "firstName": "Bo",
+      "lastName": "Bouncer",
+      "credentials": [{ "type": "password", "value": "password", "temporary": false }],
+      "requiredActions": []
     }
   ]
 }
