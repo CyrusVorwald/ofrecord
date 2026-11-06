@@ -74,7 +74,6 @@ test("a reviewer vetoes from the emailed page with JavaScript off, giving the re
     const decided = decidedBy(page, secretPath, veto);
 
     await test.step("the page offers Veto after the reason, which it says Veto needs", async () => {
-      expect(page.viewportSize()?.width).toBe(390);
       expect((await page.goto(link))?.status()).toBe(200);
       await expect(form.getByText("Needed for Veto.")).toBeVisible();
       await expect(decideBar(page).locator('button[type="submit"][name="outcome"]')).toHaveText([

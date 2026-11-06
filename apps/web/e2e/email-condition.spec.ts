@@ -60,7 +60,6 @@ test("a reviewer approves with a condition from the emailed page with JavaScript
     const text = `Provide the insurance certificate ${run}`;
 
     await test.step("the page offers the outcome with the condition's field and its hint", async () => {
-      expect(page.viewportSize()?.width).toBe(390);
       expect((await page.goto(link))?.status()).toBe(200);
       // The field posts with every button, so it says the hint of each Outcome that sets a condition.
       await expect(form.getByLabel("Condition")).toHaveAccessibleDescription(

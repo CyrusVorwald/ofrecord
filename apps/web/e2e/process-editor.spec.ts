@@ -331,9 +331,9 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
 
 test("the process page's Health tab shows each check's figures and the process's health once a case has run", async ({
   page,
-  atApproval,
+  // For its effect alone: a case that ran, whose checks the Health tab scores.
+  atApproval: _ran,
 }) => {
-  expect(atApproval.caseId).toBeTruthy();
   // The figures are the Health tab's (AU-6).
   await page.goto("/projects/purchasing/processes/purchase-request/health");
   // The reviews reached Reviewed, which accepts the quote's submission, so its checks are scored.

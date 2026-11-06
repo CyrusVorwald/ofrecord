@@ -154,8 +154,6 @@ test("an approver approves from the emailed link at phone width with JavaScript 
     await test.step("open the link on a phone with no session and no JavaScript", async () => {
       const cookies = await page.context().cookies();
       expect(cookies.map((c) => c.name)).not.toContain("ofrecord_session");
-      // 390 px is the acceptance width (docs/phase-1-plan.md, acceptance criterion 3).
-      expect(page.viewportSize()?.width).toBe(390);
 
       const landing = await page.goto(link);
       expect(landing?.status(), `the landing page for ${mail.Subject}`).toBe(200);

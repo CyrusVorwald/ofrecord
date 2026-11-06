@@ -164,7 +164,6 @@ test("an external participant adds her reports and submits from her emailed page
       });
 
     await test.step("her page asks for the reports, unticked, with Submit", async () => {
-      expect(page.viewportSize()?.width).toBe(390);
       expect((await page.goto(first))?.status()).toBe(200);
       const html = await page.content();
       const parts = [

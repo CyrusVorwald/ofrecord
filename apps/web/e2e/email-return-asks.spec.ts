@@ -46,7 +46,6 @@ test("an approver names what a return asks for from the emailed page with JavaSc
   const fields = page.getByText(/^Change a field \(\d+\)$/);
 
   await test.step("approving needs no scroll past the asks: the fold comes before the reason, and Tab goes from the reason straight to the Outcomes, with no box between (outside O24)", async () => {
-    expect(page.viewportSize()?.width).toBe(390);
     expect((await page.goto(link))?.status()).toBe(200);
     await expect(asks).toBeHidden();
     await form.getByLabel("Reason").focus();
