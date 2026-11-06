@@ -417,6 +417,30 @@ let pending: Pending | undefined;
 /** Whether an action writes: a soft write or a command, which a key held down sends once. */
 const writes = (action: Action) => action.kind === "soft" || action.kind === "command";
 
+/**
+ * Groups of actions as the palette opens, nothing that writes first: Enter on the list as it opens
+ * takes its first item (as Linear's and Slack's do), so that item only goes somewhere or moves
+ * focus, never downloads an export or signs out (DECISIONS.md, The command palette highlights its
+ * first item). In each group what goes or focuses leads, as a destructive act comes last in a menu,
+ * and the first group led by neither moves above any group of writes alone. `safe` says whether
+ * anything leads that is not a write; a list of writes alone highlights nothing until the reader
+ * moves or types.
+ */
+export function writesLast<Group extends { items: readonly Action[] }>(
+  groups: readonly Group[],
+): { groups: Group[]; safe: boolean } {
+  const sorted = groups.map((group) => ({
+    ...group,
+    items: [...group.items.filter((a) => !writes(a)), ...group.items.filter(writes)],
+  }));
+  const lead = sorted.findIndex((group) => group.items[0] && !writes(group.items[0]));
+  if (lead < 0) return { groups: sorted, safe: false };
+  return {
+    groups: [sorted[lead] as Group, ...sorted.slice(0, lead), ...sorted.slice(lead + 1)],
+    safe: true,
+  };
+}
+
 // Once, after React's own handlers, so a row or the document viewer that took the key has already
 // prevented it.
 if (typeof document !== "undefined") {
