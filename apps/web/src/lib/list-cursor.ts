@@ -101,11 +101,9 @@ function selectKeys(list: ListRef, any: boolean): Action[] {
   ];
 }
 
-let primary: object | undefined;
-
 /**
  * Makes `list` the page's primary list while the caller is shown, unless `list` is undefined. One
- * page has one; another registered beside it takes over, with a warning in development.
+ * page has one.
  */
 export function usePrimaryList(list: PrimaryList | undefined) {
   const latest = useRef(list);
@@ -117,16 +115,6 @@ export function usePrimaryList(list: PrimaryList | undefined) {
   // Made again as the selection starts or ends, so Escape answers only while rows are selected.
   const any = (list?.selection?.count ?? 0) > 0;
   useActions(on ? [...(selectable ? selectKeys(latest, any) : []), ...listKeys(latest)] : []);
-  useEffect(() => {
-    if (!on) return;
-    const registered = {};
-    if (primary && import.meta.env.DEV)
-      console.warn("A page has one primary list; this one replaced another.");
-    primary = registered;
-    return () => {
-      if (primary === registered) primary = undefined;
-    };
-  }, [on]);
 }
 
 /** Where the cursor was, by history entry, for the life of the tab. */
