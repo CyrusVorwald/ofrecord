@@ -98,7 +98,6 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
     await expect(
       approver.page.getByText("Connect this account. It can then decide as you on approval cards."),
     ).toBeVisible();
-    await approver.page.screenshot({ path: test.info().outputPath("connect.png") });
     await approver.page.getByRole("button", { name: "Continue" }).click();
     // The account proves itself: OfRecord posts a code to its own conversation (static review C-2).
     let code = "";
@@ -110,7 +109,6 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
       }, pollOptions)
       .toMatch(/^\d{3} \d{3}$/);
     await approver.page.getByLabel("Code").fill(code);
-    await approver.page.screenshot({ path: test.info().outputPath("connect-code.png") });
     await approver.page.getByRole("button", { name: "Connect" }).click();
     await expect(
       approver.page.getByRole("heading", { name: "Teams account connected" }),
@@ -178,8 +176,6 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
     const account = teams.getByRole("listitem").filter({ hasText: user.name });
     await expect(account).toBeVisible();
     await expect(account).toContainText(/Connected on \d+ \w+ \d{4}\./);
-    await teams.scrollIntoViewIfNeeded();
-    await approver.page.screenshot({ path: test.info().outputPath("settings.png") });
     await account.getByRole("button", { name: "Disconnect" }).click();
     await expect(account).toHaveCount(0);
   });

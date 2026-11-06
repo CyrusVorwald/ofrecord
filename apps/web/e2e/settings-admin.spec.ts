@@ -39,7 +39,6 @@ test("the audit log finds an act on one's own item, and exports it", async ({
   ).toBeVisible();
   const downloaded = page.waitForEvent("download", { timeout: 60_000 });
   await expect(page.getByRole("button", { name: "Download" })).toBeVisible({ timeout: 60_000 });
-  await page.screenshot({ path: test.info().outputPath("audit-export-ready.png") });
   await page.getByRole("button", { name: "Download" }).click();
   expect((await downloaded).suggestedFilename()).toMatch(/audit-log-.*\.zip$/);
   await page.goto("/settings/exports");

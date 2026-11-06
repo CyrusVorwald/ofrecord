@@ -57,9 +57,6 @@ test("an administrator adds Slack, an approver connects their account, approves 
     // The page is one browser's: the administrator's session first, the approver's after.
     const admin = await signedIn("admin");
     await addSlackWorkspace(admin.page);
-    const slack = admin.page.getByRole("region", { name: "Slack" });
-    await slack.scrollIntoViewIfNeeded();
-    await admin.page.screenshot({ path: test.info().outputPath("organization.png") });
   });
 
   const approver = await signedIn("approver");
@@ -83,8 +80,6 @@ test("an administrator adds Slack, an approver connects their account, approves 
       .filter({ hasText: `Slack user ${slackUser}` });
     await expect(account).toBeVisible();
     await expect(account).toContainText(/Connected on \d+ \w+ \d{4}\./);
-    await slack.scrollIntoViewIfNeeded();
-    await approver.page.screenshot({ path: test.info().outputPath("notifications.png") });
   });
 
   const driven = await driveToApproval({
