@@ -66,7 +66,9 @@ test("an outside participant enters the access code given another way before her
         await expect
           .poll(
             async () => {
-              for (const m of await search(inbox, "to:admin@example.com")) {
+              // By the case's id too: every worker's seed invites admin@example.com, so the
+              // administrator's mail alone could pass the inbox's first page.
+              for (const m of await search(inbox, `to:admin@example.com ${started.id}`)) {
                 if (!m.Subject.startsWith("Set Dana Reyes's access code: ")) continue;
                 const full = await message(inbox, m.ID);
                 if (full.Text.includes(started.id)) text = full.Text;

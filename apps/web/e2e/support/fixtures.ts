@@ -1,6 +1,9 @@
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { type APIRequestContext, test as base, type Page } from "@playwright/test";
-import { organizationSlug } from "./env.ts";
+import { sharedOrganizationSlug } from "./env.ts";
 import { cleanUp } from "./projects.ts";
 import { type DrivenCase, driveToApproval, driveToReviews, poolProject } from "./purchase.ts";
 import { type SignedIn, signIn } from "./session.ts";
@@ -77,8 +80,8 @@ async function forgetFilters(page: Page) {
 }
 
 /**
- * Keeps nothing a test types on an intake form: the people every worker signs in as are shared, so
- * an intake form one test filled and left would open filled on another's new case (wave 7, CP-5).
+ * Keeps nothing a test types on an intake form: the people a worker signs in as serve every test it
+ * runs, so an intake form one test filled and left would open filled on another's new case (wave 7, CP-5).
  * Its read answers no intake kept, an editor's draft of the process (the place `version`, AU-11)
  * read and kept as the server keeps it; an intake's save is answered as cleared and never sent.
  */
@@ -121,29 +124,67 @@ async function forgetIntake(page: Page) {
 /** How long a driven case may take to set up, apart from the test's own timeout. */
 const SETUP_MS = 90_000;
 
-export const test = base.extend<{
-  /**
-   * Whether the page keeps the filters a test chooses as the reader's remembered filter (wave 6,
-   * filter memory). Off by default: the people every worker signs in as are shared, so a filter
-   * one test left would come back on another's plain list; the test of the memory turns it on.
-   */
-  rememberFilters: boolean;
-  /**
-   * Whether the page keeps what a test types on an intake form on the server (wave 7, CP-5). Off by
-   * default, as filters are, since the people every worker signs in as are shared; the test of
-   * the kept form turns it on.
-   */
-  keepIntake: boolean;
-  origin: string;
-  person: (username: string, organization?: string) => Promise<SignedIn>;
-  signedIn: (username: string, organization?: string) => Promise<SignedIn & { page: Page }>;
-  atApproval: DrivenCase & { approver: SignedIn; run: string };
-  atReviews: DrivenCase & { reviewer: SignedIn; run: string };
-  /** A case of the test's own at its reviews, the admin signed in on the page; removed after. */
-  adminAtReviews: DrivenCase & { admin: SignedIn };
-  /** As `atApproval`, in a project whose Approval two people may decide, so a claim is offered. */
-  atPool: DrivenCase & { approver: SignedIn; run: string };
-}>({
+/**
+ * Seeds the worker's own Organization, `slug`, as the dev seed makes `example`: the realm's people
+ * invited, the purchase request template installed and its Roles granted. Run as a process, since
+ * the web app may not import the service, and safe to run again: a worker that replaces one that
+ * failed keeps its `parallelIndex`, so it finds its Organization made and adds nothing.
+ */
+async function seedOrganization(slug: string) {
+  await promisify(execFile)(process.execPath, ["src/seed.ts"], {
+    cwd: fileURLToPath(new URL("../../../api/", import.meta.url)),
+    env: { ...process.env, OFRECORD_ORGANIZATION: slug },
+  });
+}
+
+export const test = base.extend<
+  {
+    /**
+     * Whether the page keeps the filters a test chooses as the reader's remembered filter (wave 6,
+     * filter memory). Off by default: the people a worker signs in as serve every test it runs, so a filter
+     * one test left would come back on another's plain list; the test of the memory turns it on.
+     */
+    rememberFilters: boolean;
+    /**
+     * Whether the page keeps what a test types on an intake form on the server (wave 7, CP-5). Off by
+     * default, as filters are, since the people a worker signs in as serve every test it runs; the test of
+     * the kept form turns it on.
+     */
+    keepIntake: boolean;
+    origin: string;
+    person: (username: string, organization?: string) => Promise<SignedIn>;
+    signedIn: (username: string, organization?: string) => Promise<SignedIn & { page: Page }>;
+    atApproval: DrivenCase & { approver: SignedIn; run: string };
+    atReviews: DrivenCase & { reviewer: SignedIn; run: string };
+    /** A case of the test's own at its reviews, the admin signed in on the page; removed after. */
+    adminAtReviews: DrivenCase & { admin: SignedIn };
+    /** As `atApproval`, in a project whose Approval two people may decide, so a claim is offered. */
+    atPool: DrivenCase & { approver: SignedIn; run: string };
+  },
+  {
+    /**
+     * Whether the worker signs in to the shared seeded Organization rather than its own. Off by
+     * default; the Slack and Teams specs turn it on, and run in workers of their own for it.
+     */
+    sharedOrganization: boolean;
+    /**
+     * The Organization the worker's tests sign in to: its own, `e2e-w<parallelIndex>`, seeded at its
+     * first use (Playwright's one account per parallel worker), so no other worker running beside it
+     * changes what it reads; tests in one worker still share it one after another, in both projects.
+     */
+    organization: string;
+  }
+>({
+  sharedOrganization: [false, { scope: "worker", option: true }],
+  organization: [
+    async ({ sharedOrganization }, use, workerInfo) => {
+      if (sharedOrganization) return use(sharedOrganizationSlug());
+      const slug = `e2e-w${workerInfo.parallelIndex}`;
+      await seedOrganization(slug);
+      await use(slug);
+    },
+    { scope: "worker", timeout: SETUP_MS },
+  ],
   rememberFilters: [false, { option: true }],
   keepIntake: [false, { option: true }],
   // A list read that other workers' events start can still be in flight as a test ends.
@@ -157,9 +198,9 @@ export const test = base.extend<{
     if (!baseURL) throw new Error("The e2e projects set a baseURL.");
     await use(baseURL);
   },
-  person: async ({ playwright, origin }, use) => {
+  person: async ({ playwright, origin, organization: own }, use) => {
     const opened: APIRequestContext[] = [];
-    await use(async (username, organization = organizationSlug()) => {
+    await use(async (username, organization = own) => {
       const signedIn = await signIn(playwright, origin, organization, username);
       opened.push(signedIn.ctx);
       return signedIn;

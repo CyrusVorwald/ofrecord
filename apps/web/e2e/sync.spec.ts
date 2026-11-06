@@ -40,6 +40,7 @@ test("a decision in one browser changes another's list, unread and without a rel
   browser,
   playwright,
   origin,
+  organization,
 }) => {
   const admin = await person("admin");
   // A Project of the run's own, where the approver is granted a role while their list is open, as
@@ -50,7 +51,7 @@ test("a decision in one browser changes another's list, unread and without a rel
   const context = await browser.newContext();
   const other = await context.newPage();
   try {
-    await signedInPage({ playwright, page: other, baseURL: origin }, "approver");
+    await signedInPage({ playwright, page: other, baseURL: origin }, "approver", organization);
     await other.goto(listOf(atReviews.run));
     const row = rowOf(other, atReviews.caseNumber);
     await expect(row).toBeVisible();

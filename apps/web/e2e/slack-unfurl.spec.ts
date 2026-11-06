@@ -3,6 +3,10 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { pollOptions } from "./support/poll.ts";
 import { driveToApproval } from "./support/purchase.ts";
 
+// The fake Slack workspace and Teams tenant belong to one Organization in the deployment
+// (chat_workspaces_live_unique, the tenant's claim), so these tests sign in to the shared seeded one.
+test.use({ sharedOrganization: true });
+
 /**
  * A case's address posted in Slack is previewed (wave 7, CMP-7), the whole loop without a
  * workspace: the dev profile's fake Slack sends `link_shared`, signed as Slack signs it, to the

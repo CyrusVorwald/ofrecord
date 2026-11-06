@@ -182,3 +182,54 @@ test("the organization export asks first and is built in the background", {
     .first();
   await expect(mine.getByRole("button", { name: "Download" })).toBeVisible({ timeout: 120_000 });
 });
+
+/**
+ * The check ceiling (wave 7, SA-8): an administrator turns Checks off for the Organization, saved
+ * as chosen, and the process editor's check of the purchase request then says its Checks will not
+ * run; choosing the ceiling it had again is a loosening, asked first, and the warning goes. The
+ * worker's Organization is its own, so no other worker's Checks run under the ceiling while it is
+ * off.
+ */
+test("an administrator turns the check ceiling off, and a process's checks say they will not run", async ({
+  page,
+  signedIn,
+}) => {
+  const admin = await signedIn("admin");
+  const calls = api(admin.ctx);
+  const SETTINGS = "/api/v1/organization/settings";
+  const before = await calls.get<{
+    checks_ceiling: "off" | "advise" | "require" | "decide" | null;
+  }>(SETTINGS);
+  const labels = { off: "Off", advise: "Advise", require: "Require", decide: "Decide" };
+  const ceiling = page.getByRole("combobox", { name: "Check ceiling" });
+  const wontRun = page.getByText(/, so .+ will not run\.$/).first();
+  // The editor, once its first check of the draft has answered, which reads the ceiling in force.
+  const editor = async () => {
+    const checked = page.waitForResponse((r) => r.url().includes("/process-check"));
+    await page.goto("/projects/purchasing/processes/purchase-request/edit");
+    await checked;
+    await expect(page.locator("#editor-heading")).toBeVisible();
+  };
+  try {
+    await page.goto("/settings/organization");
+    await ceiling.selectOption({ label: "Off" });
+    await expect(page.getByRole("region", { name: "Notifications" })).toContainText(
+      "Check ceiling set to off",
+    );
+    await expect(page.getByText(/^Checks are off\./)).toBeVisible();
+    await expectNoAxeViolations(page);
+    await editor();
+    await expect(wontRun).toBeVisible();
+
+    await page.goto("/settings/organization");
+    await ceiling.selectOption({
+      label: before.checks_ceiling === null ? "Not set" : labels[before.checks_ceiling],
+    });
+    await page.getByRole("button", { name: "Allow" }).click();
+    await expect(page.getByText(/^Checks are off\./)).toHaveCount(0);
+    await editor();
+    await expect(wontRun).toHaveCount(0);
+  } finally {
+    await calls.patch(SETTINGS, { checks_ceiling: before.checks_ceiling });
+  }
+});

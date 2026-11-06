@@ -1,5 +1,4 @@
 import { type APIRequest, type APIRequestContext, expect, type Page } from "@playwright/test";
-import { organizationSlug } from "./env.ts";
 
 export interface SignedIn {
   ctx: APIRequestContext;
@@ -64,8 +63,8 @@ export async function signIn(
 }
 
 /**
- * Signs a realm user in to `organization`, the seeded one unless named, and gives `page` their
- * session cookie, so the page opens the app as them. Dispose of the returned context when done.
+ * Signs a realm user in to `organization` and gives `page` their session cookie, so the page opens
+ * the app as them. Dispose of the returned context when done.
  */
 export async function signedInPage(
   {
@@ -74,7 +73,7 @@ export async function signedInPage(
     baseURL,
   }: { playwright: { request: APIRequest }; page: Page; baseURL: string },
   username: string,
-  organization = organizationSlug(),
+  organization: string,
 ): Promise<SignedIn & { page: Page }> {
   const person = await signIn(playwright, baseURL, organization, username);
   await page.context().addCookies((await person.ctx.storageState()).cookies);

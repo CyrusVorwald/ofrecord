@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
-import { organizationSlug } from "./support/env.ts";
 import { test as base, expect, marker, onlyWorkOn } from "./support/fixtures.ts";
 import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { type DrivenCase, driveToApproval, poolProject } from "./support/purchase.ts";
@@ -36,12 +35,12 @@ const test = base.extend<
   { supply: Supply }
 >({
   supply: [
-    async ({ playwright }, use, workerInfo) => {
+    async ({ playwright, organization }, use, workerInfo) => {
       const origin = workerInfo.project.use.baseURL;
       if (!origin) throw new Error("The e2e projects set a baseURL.");
       const [requester, reviewer, admin] = await Promise.all(
         ["requester", "reviewer", "admin"].map((who) =>
-          signIn(playwright, origin, organizationSlug(), who),
+          signIn(playwright, origin, organization, who),
         ),
       );
       // A pool of two decides their Approval, so taking them changes who is asked (only-you).

@@ -27,8 +27,7 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
   origin,
 }) => {
   test.setTimeout(120_000);
-  // Each project's run registers its own client, so one run's Disconnect never ends another's.
-  const NAME = `Claude Code (e2e ${test.info().project.name})`;
+  const NAME = "Claude Code (e2e)";
   const { page } = atApproval.approver as typeof atApproval.approver & { page: Page };
   const admin = (await person("admin")).ctx;
 

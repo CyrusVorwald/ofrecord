@@ -187,11 +187,16 @@ test("a shared View appears for another member and they cannot change it", async
   playwright,
   signedIn,
   origin,
+  organization,
 }) => {
   const run = marker();
   const requester = await signedIn("requester");
   const other = await browser.newPage({ viewport: page.viewportSize() });
-  const approver = await signedInPage({ playwright, page: other, baseURL: origin }, "approver");
+  const approver = await signedInPage(
+    { playwright, page: other, baseURL: origin },
+    "approver",
+    organization,
+  );
   try {
     await page.goto(`${list}?view=active&final_state=active&overdue=true`);
     await saveNewView(page, `Team ${run}`);

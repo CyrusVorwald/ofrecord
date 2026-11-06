@@ -1,7 +1,7 @@
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
-import { organizationSlug, requireService } from "./support/env.ts";
+import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
 import { sendSummariesNow, sendWaitingNotices } from "./support/notices.ts";
@@ -36,8 +36,8 @@ test("a member chooses how they hear of each kind, and the choice holds", async 
   page,
   signedIn,
 }, testInfo) => {
-  // Check ceiling, which no other test reads, is offered to an administrator alone: the desktop
-  // changes the administrator's, and the phone, as the reviewer, is offered none and changes nothing.
+  // Check ceiling is offered to an administrator alone: the desktop changes the administrator's,
+  // and the phone, as the reviewer, is offered none.
   const onPhone = testInfo.project.name === "phone";
   await signedIn(onPhone ? "reviewer" : "admin");
   await page.goto("/work");
@@ -76,7 +76,7 @@ test("a member chooses how they hear of each kind, and the choice holds", async 
 
 test("a mention held for the summary sends nothing at once, and the summary at 08:00 tells of it", {
   tag: "@once",
-}, async ({ person }) => {
+}, async ({ person, organization }) => {
   // Near the end of an hour the zone at 08:00 would change under the run: wait for the next, a
   // wait the test's own time does not pay for.
   const minute = new Date().getUTCMinutes();
@@ -111,7 +111,7 @@ test("a mention held for the summary sends nothing at once, and the summary at 0
     // Nothing waits to be sent at once: moving the case's waiting notices on sends none to them.
     await sendWaitingNotices(databaseUrl as string, driven.caseId);
     await sendSummariesNow(databaseUrl as string, {
-      organizationSlug: organizationSlug(),
+      organizationSlug: organization,
       actorId: me.actor.id,
       day: dayIn(zone, now),
     });

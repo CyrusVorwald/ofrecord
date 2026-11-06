@@ -1,5 +1,9 @@
 import { expect, test } from "./support/fixtures.ts";
 
+// The fake Slack workspace and Teams tenant belong to one Organization in the deployment
+// (chat_workspaces_live_unique, the tenant's claim), so these tests sign in to the shared seeded one.
+test.use({ sharedOrganization: true });
+
 /**
  * OfRecord's tab in Teams (ADR 0014, Boundary installs), as far as a browser outside Teams can go:
  * the tab's page says what it is and links to OfRecord, since Teams' SDK finds no Teams around it;

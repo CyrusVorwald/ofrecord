@@ -3,6 +3,10 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanQuote, driveToApproval } from "./support/purchase.ts";
 
+// The fake Slack workspace and Teams tenant belong to one Organization in the deployment
+// (chat_workspaces_live_unique, the tenant's claim), so these tests sign in to the shared seeded one.
+test.use({ sharedOrganization: true });
+
 /**
  * Approving from Teams (ADR 0014), the whole loop without a tenant: the dev profile's local fake
  * Teams plays Microsoft's side, signing each activity with a JWT the real Teams adapter verifies.
