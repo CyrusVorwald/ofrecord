@@ -99,6 +99,7 @@ test("a mention held for the summary sends nothing at once, and the summary at 0
   const before = await calls.get<Preferences>(PREFERENCES);
   const now = new Date();
   const zone = zoneAtEight(now);
+  const slot = new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000).toISOString();
   await calls.patch(PREFERENCES, { mentioned: "daily", time_zone: zone });
   const run = marker();
   const requester = await person("requester");
@@ -114,6 +115,7 @@ test("a mention held for the summary sends nothing at once, and the summary at 0
       organizationSlug: organization,
       actorId: me.actor.id,
       day: dayIn(zone, now),
+      slot,
     });
     const to = `to:${me.member.email} ${run}`;
     await expect
