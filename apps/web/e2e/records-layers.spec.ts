@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./support/fixtures.ts";
+import { api } from "./support/api.ts";
+import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone } from "./support/page.ts";
+import { archiveParties, partyObjectId } from "./support/records.ts";
 
 // The layers of a list and a record that take a phone's history (re-check R2-N4, CT-7): Back
 // closes each and leaves the page where it was; and an address edited beside its value, where
@@ -81,13 +83,25 @@ test("an address opens beside its value, a sheet on a phone, and nothing below i
   page,
   signedIn,
 }) => {
-  await signedIn("admin");
-  await page.goto("/projects/purchasing/objects/party");
-  await page
-    .getByRole(phone(page) ? "list" : "table", { name: "Parties" })
-    .getByRole("link")
-    .first()
-    .click();
+  const admin = await signedIn("admin");
+  // A Party of the test's own, with an address: the browser tests' database is seeded without the
+  // demo's, and another test's Party is there only while that test runs.
+  const run = marker();
+  const parties = await partyObjectId(admin.ctx);
+  const party = await api(admin.ctx).post<{ id: string }>("/api/v1/records", {
+    object_id: parties,
+    values: { name: `Address party ${run}`, address: { line1: "12 Mill Road" } },
+  });
+  try {
+    await page.goto(`/projects/purchasing/objects/party/records/${party.id}`);
+    await addressInPlace(page);
+  } finally {
+    await archiveParties(admin.ctx, parties, run);
+  }
+});
+
+/** The record's Address opens beside its value, a sheet on a phone, and nothing below it moves. */
+async function addressInPlace(page: Page) {
   // By its label, which a phone's sheet leaves out of the accessible page while it is open.
   const below = page.getByText("External id", { exact: true });
   // Against the record's name, so a scroll that brings the layer into view is not a move.
@@ -111,4 +125,4 @@ test("an address opens beside its value, a sheet on a phone, and nothing below i
     await expect(page.getByRole("button", { name: /^Address: / })).toBeFocused();
   }
   expect(await y()).toBe(was);
-});
+}

@@ -246,18 +246,31 @@ test("New record opens over the list, which does not move, and Escape hands focu
   page,
   signedIn,
 }) => {
-  await signedIn("admin");
-  await page.goto("/projects/purchasing/objects/party");
-  const count = listCount(page, /^\d+ part(y|ies)$/);
-  const before = await count.boundingBox();
-  await page.locator("#new-record").click();
-  const dialog = page.getByRole("dialog", { name: "New party" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
-  // The list stays where it was: the form is a dialog, a sheet on a phone (CT-3, ST-1).
-  expect(await count.boundingBox()).toEqual(before);
-  expect(await axe(page)).toEqual([]);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(page.locator("#new-record")).toBeFocused();
+  const admin = await signedIn("admin");
+  // A Party of the test's own, so the list has rows and their count: the browser tests' database
+  // is seeded without the demo's, and another test's Party is there only while that test runs.
+  const run = marker();
+  const parties = await partyObjectId(admin.ctx);
+  await api(admin.ctx).post("/api/v1/records", {
+    object_id: parties,
+    values: { name: `Listed party ${run}` },
+  });
+  try {
+    await page.goto("/projects/purchasing/objects/party");
+    const count = listCount(page, /^\d+ part(y|ies)$/);
+    await expect(count).toBeVisible();
+    const before = await count.boundingBox();
+    await page.locator("#new-record").click();
+    const dialog = page.getByRole("dialog", { name: "New party" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
+    // The list stays where it was: the form is a dialog, a sheet on a phone (CT-3, ST-1).
+    expect(await count.boundingBox()).toEqual(before);
+    expect(await axe(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator("#new-record")).toBeFocused();
+  } finally {
+    await archiveParties(admin.ctx, parties, run);
+  }
 });
