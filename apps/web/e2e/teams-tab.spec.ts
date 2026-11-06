@@ -50,11 +50,9 @@ test("the tab's sign-in verifies Teams' token and names no one OfRecord has not 
   const { token } = (await issued.json()) as { token: string };
   const answered = await page.request.post(`${origin}/auth/teams`, { data: { token } });
   expect(answered.status()).toBe(404);
+  // Not found, and told to sign in once in a browser; the service's test pins the sentence.
   expect(await answered.json()).toMatchObject({
-    error: {
-      message:
-        "Sign in to OfRecord once in your browser with your Microsoft account, then open OfRecord in Teams again.",
-    },
+    error: { code: "not_found", message: expect.stringContaining("once in your browser") },
   });
   expect(answered.headers()["set-cookie"]).toBeUndefined();
   const elsewhere = await page.request.post(`${origin}/fake-teams/sso`, {

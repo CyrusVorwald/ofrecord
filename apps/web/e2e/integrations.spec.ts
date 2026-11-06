@@ -50,8 +50,9 @@ test("Add on Slack goes to Slack's consent and back to the directory, and Manage
     await page.getByLabel("Slack user id").fill(`U${run.slice(-12)}`);
     await page.getByRole("button", { name: "Continue as this user" }).click();
     await page.waitForURL(/\/settings\/integrations\?slack=connected$/);
+    // The web app's copy, which its stories hold: here, that the account is connected.
     await expect(
-      page.getByText("Your Slack account is connected. Cards that need you now come to Slack."),
+      page.getByRole("status").filter({ hasText: /^Your Slack account is connected\./ }),
     ).toBeVisible();
     await expect(list.getByRole("link", { name: "Connect Slack" })).toHaveCount(0);
   }

@@ -35,9 +35,7 @@ test("an administrator installs an app, then uninstalls it", async ({ page, sign
   await expect(consent.getByText("Find the purchase requests it filed.")).toBeVisible();
   // The tick names the operation plainly and which risk it carries (SA-11).
   await consent
-    .getByRole("checkbox", {
-      name: "Allow Create webhook. It reaches someone outside the organization.",
-    })
+    .getByRole("checkbox", { name: /^Allow Create webhook\. .*outside the organization/ })
     .check();
   const purchasing = consent.getByRole("checkbox", { name: "Purchasing", exact: true });
   await purchasing.check();

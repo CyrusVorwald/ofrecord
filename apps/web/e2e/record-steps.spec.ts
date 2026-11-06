@@ -229,11 +229,8 @@ test("Party's attributes say it is the organization's, under the organization", 
 }) => {
   await signedIn("admin");
   await page.goto("/projects/purchasing/objects/party/attributes");
-  await expect(
-    page.getByText(
-      "Parties are shared by every project in Example. Changes here apply everywhere.",
-    ),
-  ).toBeVisible();
+  // The web app's copy, which its stories hold: here, whose they are.
+  await expect(page.getByText(/^Parties are shared by every project in Example\./)).toBeVisible();
   if (!phone(page))
     await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText("Example");
   await expectNoAxeViolations(page);

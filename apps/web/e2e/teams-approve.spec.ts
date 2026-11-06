@@ -94,14 +94,12 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
       }, pollOptions)
       .toContain("/chat/connect/");
     await approver.page.goto(connect as string);
+    // Which account connects as whom, and what it may then do; the page's own copy is pinned by
+    // its server's page tests.
     await expect(
-      approver.page.getByText(
-        `Connect the Teams account ${user.name} to OfRecord as Ada Approver?`,
-      ),
+      approver.page.getByText(new RegExp(`account ${user.name} to OfRecord as Ada Approver\\?$`)),
     ).toBeVisible();
-    await expect(
-      approver.page.getByText("Connect this account. It can then decide as you on approval cards."),
-    ).toBeVisible();
+    await expect(approver.page.getByText(/It can then decide as you/)).toBeVisible();
     await approver.page.getByRole("button", { name: "Continue" }).click();
     // The account proves itself: OfRecord posts a code to its own conversation (static review C-2).
     let code = "";
