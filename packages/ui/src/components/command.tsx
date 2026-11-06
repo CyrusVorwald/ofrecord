@@ -45,8 +45,9 @@ function Command<Item extends CommandEntry>({
   /** The groups' order the reader moved the highlight in, which holds as more arrives (`rankGroups`). */
   hold?: readonly string[] | undefined;
   /**
-   * When the first item shown is highlighted, so Enter takes it: `always`, or once something is
-   * typed (`typed`), where an item at rest acts and Enter on an untouched list must do nothing.
+   * When the first item shown is highlighted, so Enter takes it: `always`, or only once something
+   * is typed (`typed`), for a list whose every item writes, where Enter on it untouched must do
+   * nothing.
    */
   highlight?: "always" | "typed";
   children: ReactNode;

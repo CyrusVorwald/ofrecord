@@ -21,6 +21,7 @@ import {
   SIDEBAR_KEY,
   setSingleKeys,
   useActions,
+  writesLast,
 } from "./actions";
 
 const of = (id: string, key?: ActionKey, fields: Partial<Action> = {}): Action => ({
@@ -85,6 +86,45 @@ describe("the registry", () => {
     ]);
     expect(plain).toMatchObject({ group: "Case 12", scope: "page", kind: "navigate" });
     expect(focus?.kind).toBe("focus");
+  });
+});
+
+describe("the palette's lead as it opens", () => {
+  const group = (value: string, ...items: Action[]) => ({ value, items });
+  const ids = (groups: { value: string; items: readonly Action[] }[]) =>
+    groups.map((g) => `${g.value}: ${g.items.map((a) => a.id).join(" ")}`);
+  const write = (id: string) => of(id, undefined, { kind: "soft" });
+  const send = (id: string) => of(id, undefined, { kind: "command" });
+
+  it("puts what goes or focuses before a write in its group, the rest in their order", () => {
+    const { groups, safe } = writesLast([
+      group(
+        "List",
+        write("export"),
+        of("overdue"),
+        send("take"),
+        of("mine", undefined, { kind: "focus" }),
+      ),
+    ]);
+    expect(safe).toBe(true);
+    expect(ids(groups)).toEqual(["List: overdue mine export take"]);
+  });
+
+  it("moves the first group led by neither above any group of writes alone", () => {
+    const { groups, safe } = writesLast([
+      group("Recent", write("export")),
+      group("Rows", send("take")),
+      group("Case 12", of("open")),
+      group("Go to", of("inbox")),
+    ]);
+    expect(safe).toBe(true);
+    expect(ids(groups)).toEqual(["Case 12: open", "Recent: export", "Rows: take", "Go to: inbox"]);
+  });
+
+  it("says nothing safe leads when every item writes, and leaves the groups as they are", () => {
+    const { groups, safe } = writesLast([group("2 cases", write("follow"), send("take"))]);
+    expect(safe).toBe(false);
+    expect(ids(groups)).toEqual(["2 cases: follow take"]);
   });
 });
 

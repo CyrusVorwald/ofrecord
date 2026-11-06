@@ -59,6 +59,7 @@ import {
   nearestFirst,
   ofCurrentRow,
   registered,
+  writesLast,
 } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import {
@@ -636,6 +637,17 @@ function attentionGroup(
   ];
 }
 
+/**
+ * The groups in the order shown, and when the first item is highlighted. As the palette opens the
+ * first item is highlighted and Enter takes it, so nothing that writes comes first (`writesLast`);
+ * once something is typed, the best match leads, whatever it does.
+ */
+function leading(listed: PaletteGroup[], typed: string) {
+  if (typed !== "") return { groups: listed, highlight: "always" as const };
+  const { groups, safe } = writesLast(listed);
+  return { groups, highlight: safe ? ("always" as const) : ("typed" as const) };
+}
+
 /** The field and what it finds, from a fresh start each time the palette opens. */
 function PaletteList({
   saved,
@@ -700,7 +712,7 @@ function PaletteList({
         ...processGroup(definable, projects, session, typed, go),
       ];
   const recent = typed === "" && !scoped ? recentGroup(offered) : { taken: new Set<string>() };
-  const groups: PaletteGroup[] = [
+  const listed: PaletteGroup[] = [
     ...(recent.group ? [recent.group] : []),
     ...offered
       .map((g) => ({
@@ -713,6 +725,7 @@ function PaletteList({
     ...(!scoped && records.group ? [records.group] : []),
     ...(typed && !scoped ? [searchAll(typed, go, found, records)] : []),
   ];
+  const { groups, highlight } = leading(listed, typed);
   const choose = (group: PaletteGroup, chosen: PaletteItem) => {
     const was = recentAt(chosen.value);
     if (was) onChoose(was.group, was.item, was.found);
@@ -720,9 +733,13 @@ function PaletteList({
   };
 
   return (
-    // Nothing that acts is chosen before the reader types or moves: Enter on the list as it opens
-    // does nothing, so it never downloads a file unasked (clarity critique, shell).
-    <Command items={groups} value={query} onValueChange={setQuery} hold={hold} highlight="typed">
+    <Command
+      items={groups}
+      value={query}
+      onValueChange={setQuery}
+      hold={hold}
+      highlight={highlight}
+    >
       {scoped && target && (
         <div className="flex px-3 pt-3">
           <span
