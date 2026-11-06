@@ -124,7 +124,8 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     await event.click();
     await log.getByRole("button", { name: "Send again" }).click();
     // The same delivery again, by its id: another worker's install in the Organization is an
-    // event this webhook takes too, so a count alone could be met by it.
+    // event this webhook takes too, so a count alone could be met by it. This receiver answers
+    // every try with 200, so nothing is retried, and an id seen twice is the one Send again sent.
     const twice = () => received.some((r, i) => received.findIndex((s) => s.id === r.id) !== i);
     await expect.poll(twice, { timeout: 30_000 }).toBe(true);
     await expect(log.getByText(/^Try 2/)).toBeVisible({ timeout: 30_000 });
