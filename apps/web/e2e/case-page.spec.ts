@@ -6,6 +6,7 @@ import { openDecision, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, isDecide, tabTo } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
+import { actAs } from "./support/session.ts";
 
 // The case page against the running app: the reader's own `get-case` sentences, deciding, and a case that moves.
 
@@ -236,7 +237,7 @@ test("a requirement no one can act on offers its manager Reassign, which opens t
 
   // The administrator is offered the fix beside the sentence.
   await page.context().clearCookies();
-  await page.context().addCookies((await admin.ctx.storageState()).cookies);
+  await actAs(page, admin);
   await page.reload();
   const reassign = page.getByRole("button", { name: `Reassign ${name}`, exact: true });
   await reassign.click();

@@ -5,6 +5,7 @@ import { askRow, openDecision, sendOf, shownLabel } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, isDecide } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
+import { actAs } from "./support/session.ts";
 import { boxOf, expectInPlace } from "./support/stability.ts";
 
 /**
@@ -26,7 +27,7 @@ async function asRequester(
 ) {
   const requester = await person("requester");
   const requesting = await browser.newContext();
-  await requesting.addCookies((await requester.ctx.storageState()).cookies);
+  await actAs(requesting, requester);
   const mine = await requesting.newPage();
   await mine.goto(casePage(caseId, "documents"));
   return { requester, requesting, mine };

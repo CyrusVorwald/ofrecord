@@ -3,6 +3,7 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
+import { actAs } from "./support/session.ts";
 
 /**
  * Acceptance criterion A3, the web half (docs/assisted-submission.md): the purchase request's
@@ -32,7 +33,7 @@ test("a requester starts a case past a held check with a reason the reviewer the
         checks: f.checks.map((c) => ({ ...c, setting: "require" as const })),
       })),
     }));
-    await page.context().addCookies((await requester.ctx.storageState()).cookies);
+    await actAs(page, requester);
     await page.goto(`/projects/${project.slug}/cases/new`);
     await page.getByRole("textbox", { name: "Item" }).fill(`Chairs ${run}`);
     await page.getByRole("textbox", { name: "Amount" }).fill("1,250.00");
@@ -80,7 +81,7 @@ test("a requester starts a case past a held check with a reason the reviewer the
     // Finance reads the reason beside the purchase request's response.
     const reviewer = await person("reviewer");
     const reviewing = await browser.newContext();
-    await reviewing.addCookies((await reviewer.ctx.storageState()).cookies);
+    await actAs(reviewing, reviewer);
     const finance = await reviewing.newPage();
     await finance.goto(`/projects/${project.slug}/cases/${caseId}?tab=evidence`);
     await expect(

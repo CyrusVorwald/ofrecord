@@ -5,6 +5,7 @@ import { expectPresses, filterByKeys } from "./support/presses.ts";
 import { cleanUp, ownProject, projectId } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { archiveParties } from "./support/records.ts";
+import { actAs } from "./support/session.ts";
 
 // The case query in the running app (wave 6): an Attribute's condition from the Filter menu, the
 // list as of an instant, a reader's own display over a View's, and a View pinned on a Process.
@@ -110,7 +111,7 @@ test("keeps a reader's display of a View their own, and the owner's default for 
     // Another reader sees the View's own display until its owner sets it for everyone.
     const other = await browser.newPage();
     const reviewer = await person("reviewer");
-    await other.context().addCookies((await reviewer.ctx.storageState()).cookies);
+    await actAs(other, reviewer);
     await other.goto(`${list}?view=${view.id}&q=${run}`);
     await expect(other.getByRole("list", { name: "Cases" })).toBeVisible();
     await expect(other.getByRole("heading", { name: /^Active \d+/ })).toHaveCount(0);
@@ -261,7 +262,7 @@ test("follows a reader's display from another of their open pages at once", {
   const run = marker();
   const reviewer = await signedIn("reviewer");
   const other = await browser.newPage();
-  await other.context().addCookies((await reviewer.ctx.storageState()).cookies);
+  await actAs(other, reviewer);
   try {
     await page.goto(`${list}?view=mine&assignee_actor_id=me&final_state=active&q=${run}`);
     await other.goto(`${list}?view=mine&assignee_actor_id=me&final_state=active&q=${run}`);

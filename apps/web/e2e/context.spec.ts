@@ -1,6 +1,7 @@
 import { expect, marker, test } from "./support/fixtures.ts";
 import { addToContext, expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
+import { actAs } from "./support/session.ts";
 
 // What is connected to a case from other apps (ADR 0016, section 1; ADR 0014, section 7), against
 // the running app and the dev profile's pretend connectors: the requester pastes a Teams link and a
@@ -17,7 +18,7 @@ test("links items from other apps to a case, grouped by app, and removes one", a
   test.setTimeout(90_000);
   const requester = await person("requester");
   const driven = await startPurchase({ requester: requester.ctx, marker: marker() });
-  await page.context().addCookies((await requester.ctx.storageState()).cookies);
+  await actAs(page, requester);
   await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=context`);
   await expect(page.getByText(/Nothing is connected yet/)).toBeVisible();
 

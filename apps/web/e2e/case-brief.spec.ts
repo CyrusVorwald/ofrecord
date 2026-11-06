@@ -4,6 +4,7 @@ import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { addToContext, expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
+import { actAs } from "./support/session.ts";
 
 // The case brief against the running app (ADR 0018, section 4; wave 6, slice E): the demo's
 // scripted meeting arrives on a case with mail and chat linked, the worker drafts the uploader's
@@ -30,7 +31,7 @@ test("the demo meeting's brief appears, cites its sources, sends a follow-up, an
     await client.post(`/api/v1/projects/${at.project_id}/cases/${at.case_id}/context`, {
       url: fixtureUrl(source, id),
     });
-  await page.context().addCookies((await requester.ctx.storageState()).cookies);
+  await actAs(page, requester);
 
   // The meeting arrives: its transcript, uploaded as Teams exports it.
   await page.goto(`/projects/purchasing/cases/${at.case_id}?tab=context`);

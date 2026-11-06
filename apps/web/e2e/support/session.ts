@@ -1,4 +1,10 @@
-import { type APIRequest, type APIRequestContext, expect, type Page } from "@playwright/test";
+import {
+  type APIRequest,
+  type APIRequestContext,
+  type BrowserContext,
+  expect,
+  type Page,
+} from "@playwright/test";
 
 export interface SignedIn {
   ctx: APIRequestContext;
@@ -62,6 +68,12 @@ export async function signIn(
   }
 }
 
+/** Puts `who`'s session cookie on `target`, a page's context or a context, so it opens the app as them. */
+export async function actAs(target: Page | BrowserContext, who: Pick<SignedIn, "ctx">) {
+  const context = "addCookies" in target ? target : target.context();
+  await context.addCookies((await who.ctx.storageState()).cookies);
+}
+
 /**
  * Signs a realm user in to `organization` and gives `page` their session cookie, so the page opens
  * the app as them. Dispose of the returned context when done.
@@ -76,6 +88,6 @@ export async function signedInPage(
   organization: string,
 ): Promise<SignedIn & { page: Page }> {
   const person = await signIn(playwright, baseURL, organization, username);
-  await page.context().addCookies((await person.ctx.storageState()).cookies);
+  await actAs(page, person);
   return { ...person, page };
 }

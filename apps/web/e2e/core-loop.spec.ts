@@ -8,6 +8,7 @@ import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { dropFiles, expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
 import { reviewerJoined } from "./support/purchase.ts";
+import { actAs } from "./support/session.ts";
 import { expectStill } from "./support/stability.ts";
 
 // The core loop's requester, from the purchase list to "Sent to ... for Budget review." (wave 7, core-loop
@@ -133,7 +134,7 @@ test("a requester asks for a purchase from the purchase list, the quote dropped 
   // the quote's type was set, and the Checks run at the submit beside the quote (review B2, B3).
   const reviewer = await person("reviewer");
   await page.context().clearCookies();
-  await page.context().addCookies((await reviewer.ctx.storageState()).cookies);
+  await actAs(page, reviewer);
   await page.goto(`/projects/purchasing/cases/${detail.case.id}?requirement=budget`);
   await expect(
     page.getByText("from the quote, accepted by Riley Requester").filter({ visible: true }).first(),
