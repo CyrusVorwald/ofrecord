@@ -8,6 +8,7 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
 import { awayOf, delegationReads } from "@/lib/delegations";
+import { counted, grouped } from "@/lib/format";
 import { mayDelegate, type Session } from "@/lib/session";
 import { delegationList, useActorNamesLater } from "@/lib/tables";
 import { say, unsay } from "@/lib/toasts";
@@ -122,7 +123,7 @@ export function AwayItems({
         revoke.mutateAsync({ project_id: d.project_id, delegation_id: d.id }),
       );
       const title = refusal
-        ? `${ended.length} of ${holding.length} delegations ended. ${refusal}`
+        ? `${grouped(ended.length)} of ${counted(holding.length, "delegation")} ended. ${refusal}`
         : "You are back. Your delegations ended.";
       const deadline = Math.max(0, UNDO_DEADLINE_MS - (Date.now() - pressed));
       say(title, ended.length ? { undo: () => redelegate(ended), deadline } : {});

@@ -6,7 +6,7 @@ import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt } from "@/components/fields";
 import { ValueControl } from "@/components/value-control";
-import { counted } from "@/lib/format";
+import { counted, grouped } from "@/lib/format";
 import { type ImportJob, importOptions } from "@/lib/imports";
 import { fieldOfAttribute, formValues } from "@/lib/intake";
 import { keys } from "@/lib/keys";
@@ -95,7 +95,7 @@ function ColumnValues({
           {" · "}
           {c.distinct === c.values.length
             ? counted(c.distinct, "value")
-            : `the ${c.values.length} values on the most rows, of ${c.distinct}`}
+            : `the ${counted(c.values.length, "value")} on the most rows, of ${grouped(c.distinct)}`}
         </span>
       </summary>
       <ul className="mt-2 flex flex-col divide-y">

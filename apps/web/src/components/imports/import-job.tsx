@@ -447,9 +447,7 @@ function Duplicates({
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 text-pretty">
-        {found.count === 1
-          ? `1 row matches a ${one} already here by name: ${listed}.`
-          : `${found.count} rows match ${names.many.toLowerCase()} already here by name: ${listed}${more}.`}
+        {`${counted(found.count, "row")} ${noun(found.count, "matches", "match")} ${noun(found.count, `a ${one}`, names.many.toLowerCase())} already here by name: ${listed}${more}.`}
       </legend>
       <div className="flex flex-wrap gap-x-6 gap-y-1">
         {matchChoices(found.count, names).map(([value, label]) => (

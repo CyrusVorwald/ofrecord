@@ -6,7 +6,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { useProblems } from "@/components/fields";
 import { ValueEdit } from "@/components/value-edit";
 import { focusShown } from "@/lib/focus";
-import { counted } from "@/lib/format";
+import { counted, noun } from "@/lib/format";
 import { listed } from "@/lib/history-groups";
 import type { ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
@@ -194,9 +194,7 @@ export type ValueEdits = ReturnType<typeof useValueEdits>;
 export const rechecksLine = (rechecks: Rechecks) => {
   const n = rechecks?.count;
   if (!n) return "Saving re-checks the open cases that use this record.";
-  return n === 1
-    ? "Saving re-checks the 1 open case that uses this record."
-    : `Saving re-checks the ${n} open cases that use this record.`;
+  return `Saving re-checks the ${counted(n, "open case")} that ${noun(n, "uses", "use")} this record.`;
 };
 
 /**
