@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import { commandBodies } from "../commands.ts";
 import { documentName, named } from "../inputs.ts";
-import { channelKinds } from "../lists.ts";
+import { channelKinds, type PermissionName } from "../lists.ts";
 import { pathFields } from "../registry.ts";
 import { listCases } from "./cases.ts";
 import { createComment, createView, listComments, updateView } from "./collaboration.ts";
@@ -18,7 +18,7 @@ import {
 import { createForm } from "./forms.ts";
 import { contracts } from "./index.ts";
 import { createMeeting } from "./meetings.ts";
-import { createProject, grantRole } from "./organization.ts";
+import { createProject, grantRole, RoleRow, type whoami } from "./organization.ts";
 import { explainPermission, savePermissionRule } from "./permissions.ts";
 import { createPolicy, savePolicyVersion } from "./policies.ts";
 import { createProcess, saveProcessVersion } from "./processes.ts";
@@ -66,6 +66,15 @@ describe("contracts", () => {
     expect(listCases.input.shape.limit.parse(undefined)).toBe(50);
     expect(listCases.input.shape.limit.safeParse(0).success).toBe(false);
     expect(listCases.input.shape.limit.safeParse(201).success).toBe(false);
+  });
+
+  it("type a role's and whoami's permissions as the product's permission names", () => {
+    expectTypeOf<z.output<typeof RoleRow>["permissions"]>().toEqualTypeOf<PermissionName[]>();
+    expectTypeOf<z.output<typeof whoami.output>["permissions"]>().toEqualTypeOf<{
+      organization: PermissionName[];
+      projects: Record<string, PermissionName[]>;
+    }>();
+    expect(RoleRow.shape.permissions.safeParse(["case.read", "nope"]).success).toBe(false);
   });
 });
 

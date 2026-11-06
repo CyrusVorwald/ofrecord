@@ -6,6 +6,7 @@ import { audit } from "../audit/log.ts";
 import { invalidFields, notFound, notPermitted } from "../errors.ts";
 import { idPage } from "../pagination.ts";
 import { participantOperations } from "../participants.ts";
+import { isPermission } from "../permissions.ts";
 import { implement } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
@@ -105,15 +106,26 @@ const listActors = implement(contracts.listActors, {
     ),
 });
 
+/** A Role as its row holds it: `permissions` is text, which may name one no release knows. */
+type StoredRole = Omit<z.input<typeof RoleRow>, "permissions"> & { permissions: string[] };
+
+/** A Role as answered: only the permissions the product knows (`isPermission`). */
+const answered = (role: StoredRole): z.input<typeof RoleRow> => ({
+  ...role,
+  permissions: role.permissions.filter(isPermission),
+});
+
 const listRoles = implement(contracts.listRoles, {
   scope: "organization",
-  handler: (ctx, input) =>
-    idPage<z.input<typeof RoleRow>>(
+  handler: async (ctx, input) => {
+    const page = await idPage<StoredRole>(
       ctx.tx,
       input,
       contracts.listRoles.name,
       sql`id, name, permissions, is_builtin, created_at FROM roles`,
-    ),
+    );
+    return { ...page, items: page.items.map(answered) };
+  },
 });
 
 /**
@@ -127,7 +139,7 @@ const updateRole = implement(contracts.updateRole, {
   async handler(ctx, input) {
     // After any demotion committed while this waited, as every administrator's write (review R4-1).
     await lockAndRecheck(ctx, (now) => now.organization.has("org.manage"), NO_LONGER_MANAGES_ORG);
-    const role = await one<z.input<typeof RoleRow>>(
+    const role = await one<StoredRole>(
       ctx.tx,
       sql`SELECT id, name, permissions, is_builtin, created_at FROM roles
            WHERE id = ${input.role_id} AND organization_id = ${ctx.session.organizationId} FOR UPDATE`,
@@ -143,7 +155,7 @@ const updateRole = implement(contracts.updateRole, {
     const held = new Set(role.permissions);
     const added = switched.filter(([p, on]) => on && !held.has(p)).map(([p]) => p);
     const removed = switched.filter(([p, on]) => !on && held.has(p)).map(([p]) => p);
-    if (added.length === 0 && removed.length === 0) return role;
+    if (added.length === 0 && removed.length === 0) return answered(role);
     // A role exports only where it reads, as the database's trigger holds (review R2-9).
     if (added.includes("project.export") && !held.has("project.read"))
       throw invalidFields([
@@ -179,7 +191,7 @@ const updateRole = implement(contracts.updateRole, {
         permissions_after: permissions,
       },
     });
-    return { ...role, permissions };
+    return answered({ ...role, permissions });
   },
 });
 

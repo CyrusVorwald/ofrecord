@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { slugOf } from "@ofrecord/schemas/slug";
 import { sql } from "drizzle-orm";
 import { ServiceError, slugTaken } from "../errors.ts";
@@ -20,7 +21,7 @@ export async function ensureRole(
   tx: Tx,
   scope: { organizationId: string; actorId: string },
   name: string,
-  permissions: readonly string[],
+  permissions: readonly PermissionName[],
   builtin = false,
 ): Promise<string> {
   const existing = await one<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = ${name}`);

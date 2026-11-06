@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -10,6 +11,7 @@ import {
   isNotFound,
   untilWaiting,
 } from "../testing/harness.ts";
+import { ensureRole } from "./writes.ts";
 
 describe.skipIf(!hasDatabase())("organization operations", () => {
   let h: Harness;
@@ -348,5 +350,32 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         admin: { email: "a@acme.example", displayName: "A" },
       }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+  });
+
+  // Last in the file: it leaves a Role granted to the requester.
+  it("answers a role whose stored permissions name one the product does not know without it", async () => {
+    // A role's permissions are text, so a name no release knows may be stored; it is dropped
+    // where it is read, never answered, so whoami and list-roles answer rather than fail.
+    const { organizationId, projectId } = h.organization;
+    await h.sql("admin", (tx) =>
+      ensureRole(tx, { organizationId, actorId: h.people.admin.id }, "Retired", [
+        "project.read",
+        "project.retired" as PermissionName,
+      ]),
+    );
+    await h.grantRole("requester", "Retired", projectId);
+    const me = await h.run<{ permissions: { projects: Record<string, string[]> } }>(
+      "whoami",
+      "requester",
+      {},
+    );
+    expect(me.permissions.projects[projectId]).toContain("project.read");
+    expect(me.permissions.projects[projectId]).not.toContain("project.retired");
+    const roles = await h.run<{ items: { name: string; permissions: string[] }[] }>(
+      "list-roles",
+      "requester",
+      { limit: 100 },
+    );
+    expect(roles.items.find((r) => r.name === "Retired")?.permissions).toEqual(["project.read"]);
   });
 });

@@ -1,3 +1,4 @@
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +19,7 @@ const archived = "0190a000-0000-7000-8000-0000000000ab";
 const reader = "0190a000-0000-7000-8000-0000000000ee";
 const other = "0190a000-0000-7000-8000-0000000000ef";
 
-const session = (projects: Record<string, string[]>): Session => ({
+const session = (projects: Record<string, PermissionName[]>): Session => ({
   actor: { id: reader, kind: "member", display_name: "Ada Approver" },
   organization: { id: "o", name: "Example", short_name: null, slug: "example", time_zone: null },
   member: null,
@@ -32,7 +33,7 @@ let fetch: ReturnType<typeof vi.fn>;
 const mounted: (() => void)[] = [];
 
 /** Runs `hook` with the reader's session and the projects, one of them archived, already read. */
-function run<T>(hook: () => T, held: Record<string, string[]>) {
+function run<T>(hook: () => T, held: Record<string, PermissionName[]>) {
   queryClient.setQueryData(sessionOptions.queryKey, session(held));
   queryClient.setQueryData(projectList.queryKey, {
     items: [
@@ -72,7 +73,10 @@ afterEach(() => {
 
 describe("who may comment", () => {
   it("is whoever may write in the project, while it is open", () => {
-    const writer = { [open]: ["project.read", "project.write"], [archived]: ["project.write"] };
+    const writer: Record<string, PermissionName[]> = {
+      [open]: ["project.read", "project.write"],
+      [archived]: ["project.write"],
+    };
     expect(run(() => useMayComment(open), writer).current).toBe(true);
     expect(run(() => useMayComment(archived), writer).current).toBe(false);
     expect(run(() => useMayComment(open), { [open]: ["project.read"] }).current).toBe(false);

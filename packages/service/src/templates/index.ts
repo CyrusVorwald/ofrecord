@@ -1,4 +1,5 @@
 import type { FormSchema, ProcessDefinition } from "@ofrecord/schemas";
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import type { ObjectSeed } from "../records/index.ts";
 import { purchaseRequestTemplate } from "./purchase-request.ts";
 import { singleAuditFollowUpTemplate } from "./single-audit-follow-up.ts";
@@ -21,7 +22,7 @@ export interface Template {
   whoReviews?: string;
   object: ObjectSeed;
   /** Each Role by name, with the permissions it is created with where the Organization has none. */
-  roles: Record<string, readonly string[]>;
+  roles: Record<string, readonly PermissionName[]>;
   /** `outside: true`: an outside party sends it, so their page offers it unasked (wave 7, ET-10). */
   documentTypes: { slug: string; name: string; outside?: boolean }[];
   policies: {

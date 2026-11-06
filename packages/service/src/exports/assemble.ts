@@ -6,6 +6,7 @@ import {
   listExportKinds,
 } from "@ofrecord/schemas/contracts/exports";
 import { listCases, listRecords } from "@ofrecord/schemas/contracts/index";
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -41,7 +42,7 @@ const EXPORT_REVOKED_REASON = "The person who asked for this export may no longe
 const tooLarge = `The export is larger than ${EXPORT_LIMIT_TEXT}. Export again without the files cited as evidence.`;
 
 /** What each kind of export needs of its requester, when asked for and again when built. */
-const NEEDS: Record<ExportKind, readonly string[]> = {
+const NEEDS: Record<ExportKind, readonly PermissionName[]> = {
   organization: ["org.manage", "org.audit.read"],
   audit_log: ["org.audit.read"],
   // A list's export needs only that its requester still reads where it was made (`readsList`).

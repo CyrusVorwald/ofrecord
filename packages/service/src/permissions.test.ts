@@ -1,3 +1,4 @@
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { operations } from "./index.ts";
@@ -17,7 +18,7 @@ import { asOwner, createHarness, type Harness, hasDatabase } from "./testing/har
 /** DECISIONS.md, the System Actor holds every named permission. */
 describe("the System Actor's permissions", () => {
   it("include every permission an operation names and every one the engine or service checks by name", () => {
-    const named = new Set<string>([
+    const named = new Set<PermissionName>([
       ...operations.flatMap((o) => o.permissions),
       // Checked by name outside `permissions[]`: the engine's route check, eligibility at send time,
       // and who a raised failure goes to.
@@ -45,7 +46,9 @@ describe("reading every case", () => {
 
   it("is held by the purchase request's reviewer and approver Roles, not its Requester Role", () => {
     const holders = Object.entries(purchaseRequestTemplate.roles)
-      .filter(([, permissions]) => permissions.includes(readAll))
+      .filter(([, permissions]: [string, readonly PermissionName[]]) =>
+        permissions.includes(readAll),
+      )
       .map(([name]) => name);
     expect(holders).toEqual(["Finance", "Legal", "Approver"]);
   });

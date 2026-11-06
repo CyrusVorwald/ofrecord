@@ -1,3 +1,4 @@
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ResolvedLink } from "../auth/magic-links.ts";
@@ -316,7 +317,11 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     const c = (await f.start(f.ferncliff)).id;
     await h.drain();
     const { organizationId } = h.organization;
-    const keeper = ["project.read", "project.cases.read_all", "project.assignments.manage"];
+    const keeper: PermissionName[] = [
+      "project.read",
+      "project.cases.read_all",
+      "project.assignments.manage",
+    ];
     await h.sql("admin", (tx) =>
       ensureRole(tx, { organizationId, actorId: h.people.admin.id }, "Code keeper", [
         ...keeper,

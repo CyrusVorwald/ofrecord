@@ -1,3 +1,4 @@
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
 import { sharesViews } from "@ofrecord/schemas/view-permissions";
 import type { QueryClient } from "@tanstack/react-query";
@@ -65,11 +66,17 @@ export const mayStartCase = (
   project: { id: string; archived_at: string | null },
 ) => !project.archived_at && mayRun(session, "start-case", project.id);
 
-const administering = ["org.manage", "org.members.manage", "org.definitions.manage"];
+const administering: readonly PermissionName[] = [
+  "org.manage",
+  "org.members.manage",
+  "org.definitions.manage",
+];
 
 /** Whether the reader holds a permission across the Organization or in some Project. */
-const holdsAnywhere = ({ permissions: { organization, projects } }: Session, permission: string) =>
-  [organization, ...Object.values(projects)].some((held) => held.includes(permission));
+const holdsAnywhere = (
+  { permissions: { organization, projects } }: Session,
+  permission: PermissionName,
+) => [organization, ...Object.values(projects)].some((held) => held.includes(permission));
 
 /**
  * Whether the reader may undo an import (owner, 31 October; final review C14): its importer, or an

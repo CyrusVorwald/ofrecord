@@ -1,3 +1,4 @@
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { createFileRoute } from "@tanstack/react-router";
 import { ProjectsPage } from "@/components/settings/projects";
 import { openSearch } from "@/lib/settings-sections";
@@ -13,9 +14,9 @@ export const Route = createFileRoute("/_app/settings/projects/")({
     Promise.all([
       queryClient.ensureQueryData(projectCounts),
       // New project's Start from, read before its dialog opens, so it lands under no one (review S15).
-      ...(["org.definitions.manage", "project.definitions.manage"].every((p) =>
-        session.permissions.organization.includes(p),
-      )
+      ...((
+        ["org.definitions.manage", "project.definitions.manage"] satisfies PermissionName[]
+      ).every((p) => session.permissions.organization.includes(p))
         ? [queryClient.ensureQueryData(templateList())]
         : []),
     ]),
