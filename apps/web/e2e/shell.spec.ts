@@ -72,8 +72,22 @@ test.describe("with the system set to dark", () => {
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
     expect(await background()).toBeLessThan(60);
     await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
-    // The script leaves no names behind.
-    expect(await page.evaluate("[typeof m, typeof s]")).toEqual(["undefined", "undefined"]);
+    // The script leaves no names behind, whatever it calls them: run alone on a bare page of the
+    // same origin, it adds nothing to the global object, and run again it declares nothing twice.
+    // Read as the server sent it: once run, the script takes itself off the page.
+    const served = await (await page.request.get("/work")).text();
+    const script = /<script[^>]*>([^<]*prefers-color-scheme[^<]*)<\/script>/.exec(served)?.[1];
+    expect(script, "the page's theme script").toBeTruthy();
+    const bare = await page.context().newPage();
+    const errors: string[] = [];
+    bare.on("pageerror", (error) => errors.push(error.message));
+    await bare.goto("/healthz");
+    const names = () => bare.evaluate(() => Object.getOwnPropertyNames(window));
+    const before = await names();
+    for (let i = 0; i < 2; i++) await bare.addScriptTag({ content: script ?? "" });
+    expect((await names()).filter((n) => !before.includes(n))).toEqual([]);
+    expect(errors).toEqual([]);
+    await bare.close();
     await page.emulateMedia({ colorScheme: "light" });
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
     expect(await background()).toBeGreaterThan(200);

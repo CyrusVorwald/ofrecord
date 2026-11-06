@@ -206,7 +206,7 @@ export const RowStandardPhone: Story = {
 
 /**
  * The row the address chooses shows beside the list with a header bar of Follow, Snooze, and Done,
- * at the comment it is about, outlined in the accent.
+ * at the comment it is about, outlined in the accent and marked current.
  */
 export const Selected: Story = {
   args: { search: { group: mention.id } },
@@ -221,8 +221,9 @@ export const Selected: Story = {
     const [outlined, other] = await pane.findAllByRole("article", {
       name: "Comment by Rowan Reviewer",
     });
-    await waitFor(() => expect(outlined?.className).toMatch(/ring-brand/));
-    await expect(other?.className).not.toMatch(/ring-brand/);
+    // Marked current, so a screen reader hears which comment the row is about.
+    await waitFor(() => expect(outlined).toHaveAttribute("aria-current", "true"));
+    await expect(other).toHaveAttribute("aria-current", "false");
   },
 };
 

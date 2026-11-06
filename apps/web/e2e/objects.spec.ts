@@ -55,7 +55,7 @@ test("an administrator creates an object, then adds a choice with two options, r
     await page.keyboard.type("High");
     await form.getByRole("button", { name: "Add attribute" }).click();
     await expect(row("Priority")).toBeFocused();
-    await expect(row("Priority")).toHaveText("PriorityChoiceLow, High");
+    await expect(row("Priority")).toHaveAccessibleName("Priority Choice Low, High");
     await expectNoAxeViolations(page);
 
     await row("Priority").click();
@@ -67,10 +67,10 @@ test("an administrator creates an object, then adds a choice with two options, r
     await open.getByRole("checkbox", { name: "Required" }).check();
     await page.getByRole("button", { name: "Save" }).click();
     await expect(row("Priority")).toBeFocused();
-    await expect(row("Priority")).toHaveText("PriorityChoiceLow, UrgentRequired");
+    await expect(row("Priority")).toHaveAccessibleName("Priority Choice Low, Urgent Required");
 
     await page.reload();
-    await expect(row("Priority")).toHaveText("PriorityChoiceLow, UrgentRequired");
+    await expect(row("Priority")).toHaveAccessibleName("Priority Choice Low, Urgent Required");
     await row("Priority").click();
     await expect(
       page.getByRole("group", { name: "Options" }).getByRole("textbox", { name: "Option 2" }),

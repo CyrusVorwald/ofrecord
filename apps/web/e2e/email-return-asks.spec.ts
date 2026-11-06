@@ -65,7 +65,7 @@ test("an approver names what a return asks for from the emailed page with JavaSc
     expect(foldAt?.y ?? 0, "the fold sits above the reason").toBeLessThan(reasonAt?.y ?? 0);
     // Focus is never under the bar held at the foot of the screen (WCAG 2.4.11): the bar is no
     // taller than the page's bottom scroll padding, and the last field above it stops above it.
-    const bar = page.locator("div.sticky");
+    const bar = decideBar(page);
     const padding = await page.evaluate(() =>
       Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
     );
