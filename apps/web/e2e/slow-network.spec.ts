@@ -60,17 +60,21 @@ test("under reduced motion nothing animates while a page loads, the loading bar 
     await held;
     await route.continue();
   });
-  await openSidebar(page);
-  await page.getByRole("navigation").getByRole("link", { name: "Cases" }).first().click();
-  await expect(page.getByRole("progressbar", { name: "Loading the page" })).toBeVisible();
-  // Two frames, so an animation the bar starts has begun to run.
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
-  const running = await page.evaluate(
-    () => document.getAnimations().filter((a) => a.playState === "running").length,
-  );
-  release();
+  let running: number;
+  try {
+    await openSidebar(page);
+    await page.getByRole("navigation").getByRole("link", { name: "Cases" }).first().click();
+    await expect(page.getByRole("progressbar", { name: "Loading the page" })).toBeVisible();
+    // Two frames, so an animation the bar starts has begun to run.
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    running = await page.evaluate(
+      () => document.getAnimations().filter((a) => a.playState === "running").length,
+    );
+  } finally {
+    release();
+  }
   expect(running).toBe(0);
   await expect(page.getByRole("heading", { name: "Cases", level: 1 })).toBeAttached();
 });
