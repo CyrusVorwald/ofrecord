@@ -268,6 +268,12 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     await set("approver", { mentioned: "daily", decided: "off" });
   });
 
+  it("refuses an hourly run that names no slot, since the hour it runs in may be the next", async () => {
+    await expect(
+      h.sql("admin", (tx) => sendDigests.enqueue(tx, adminScope(), {} as never)),
+    ).rejects.toThrow();
+  });
+
   it("refuses a kind always sent at once, and a time zone it does not know", async () => {
     const refusal = (input: Record<string, unknown>) =>
       failure(h.run("update-notification-preferences", "reviewer", input));

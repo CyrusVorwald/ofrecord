@@ -32,22 +32,22 @@ export async function sendWaitingNotices(databaseUrl: string, caseId: string): P
 }
 
 /**
- * Runs the hourly daily-summary job now for the Organization, as the next hour would, after
- * forgetting the person's summary for `day`: a rerun on the same day in the same database would
- * otherwise find that day's summary sent and hold what is new for the next. Run as the database's
- * owner, as above; the run schedules the next hour's as the chain does.
+ * Runs the hourly daily-summary job now for the Organization, for the hour `slot` names, as its
+ * chain would, after forgetting the person's summary for `day`: a rerun on the same day in the
+ * same database would otherwise find that day's summary sent and hold what is new for the next.
+ * Run as the database's owner, as above; the run schedules the next hour's as the chain does.
  */
 export async function sendSummariesNow(
   databaseUrl: string,
-  input: { organizationSlug: string; actorId: string; day: string },
+  input: { organizationSlug: string; actorId: string; day: string; slot: string },
 ): Promise<void> {
   await asOwner(databaseUrl, "DELETE FROM notifications WHERE kind = 'digest' AND key = $1", [
     `digest:${input.actorId}:${input.day}`,
   ]);
   await asOwner(
     databaseUrl,
-    "INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, created_by_actor_id) SELECT gen_random_uuid(), o.id, 'send-digests', '{}', 'send-digests:e2e:' || gen_random_uuid(), now(), o.system_actor_id FROM organizations o WHERE o.slug = $1",
-    [input.organizationSlug],
+    "INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, created_by_actor_id) SELECT gen_random_uuid(), o.id, 'send-digests', jsonb_build_object('slot', $2::text), 'send-digests:e2e:' || gen_random_uuid(), now(), o.system_actor_id FROM organizations o WHERE o.slug = $1",
+    [input.organizationSlug, input.slot],
   );
 }
 

@@ -188,24 +188,18 @@ export const sendDigest = defineJobKind({
   },
 });
 
-/**
- * The hour that `slot` names, to the hour: the one given, or, for a run asked with none (the browser tests'
- * `sendSummariesNow`, apps/web/e2e/support/notices.ts, which keys its own run), the hour it runs in.
- * Those tests time it in whole-hour `Etc/GMT` zones and wait out minutes 58 and 59, so the hour it
- * runs in is the hour they mean. The slot is read from the payload, never the job's `run_at`, which
- * a retry's wait moves on (queue.ts).
- */
-const slotOf = (payload: { slot?: string | undefined }, now: Date): Date =>
-  slotAt(payload.slot ? new Date(payload.slot) : now);
-
 export const sendDigests = defineJobKind({
   name: SEND_DIGESTS_JOB,
   failure: null,
   quiet:
     "Maintenance starts the hourly run again where none waits: telling an admin by mail would be mail about mail.",
-  payload: z.object({ slot: z.iso.datetime().exactOptional() }),
-  /** One per slot while it waits: the slot given, else the hour the run was asked in. */
-  key: (payload, scope) => `${SEND_DIGESTS_JOB}:${slotOf(payload, scope.now).toISOString()}`,
+  /**
+   * The slot is named by whoever asks for the run and read from the payload, never the job's
+   * `run_at`, which a retry's wait moves on (queue.ts), nor the hour it runs in.
+   */
+  payload: z.object({ slot: z.iso.datetime() }),
+  /** One per slot while it waits. */
+  key: (payload) => `${SEND_DIGESTS_JOB}:${slotAt(new Date(payload.slot)).toISOString()}`,
   maxAttempts: 3,
   leaseSeconds: 60,
   /**
@@ -214,7 +208,7 @@ export const sendDigests = defineJobKind({
    * slot's run. A late run schedules a slot already due, so the chain catches up slot by slot.
    */
   async handler(ctx, job) {
-    const slot = slotOf(job.payload, ctx.now);
+    const slot = slotAt(new Date(job.payload.slot));
     await scheduleDigests(ctx.tx, scopeOf(ctx), new Date(slot.getTime() + HOUR_MS));
     const waiting = await rows<{ actor_id: string; time_zone: string | null }>(
       ctx.tx,
