@@ -1,4 +1,4 @@
-import type { HistoryEntryPublic } from "@ofrecord/schemas";
+import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { delegateApprovals } from "./support/delegations.ts";
@@ -81,16 +81,13 @@ test("an approver delegates approvals in settings, and the delegate decides for 
         data: { requirement_id: "approval", outcome: "Approve", on_behalf_ofx: ada.actor.id },
       });
       expect(answer.status()).toBe(400);
+      // The refusal names the field and suggests the right one; its sentences are the API's to pin.
       expect(await answer.json()).toMatchObject({
-        error: {
-          code: "invalid",
-          message:
-            "This request has a field OfRecord does not accept: on_behalf_ofx. Did you mean on_behalf_of?",
-        },
+        error: { code: "invalid", message: expect.stringContaining("Did you mean on_behalf_of?") },
         issues: [
           {
             path: ["on_behalf_ofx"],
-            message: "OfRecord does not know this field. Did you mean on_behalf_of?",
+            message: expect.stringContaining("Did you mean on_behalf_of?"),
             code: "unknown_field",
           },
         ],
@@ -121,9 +118,16 @@ test("an approver delegates approvals in settings, and the delegate decides for 
       const entries = await api(admin.ctx).get<ListPage<HistoryEntryPublic>>(
         `${casePath}/history?limit=200`,
       );
-      expect(entries.items.at(-1)?.sentence).toBe(
-        "Rowan Reviewer chose Approve on Approval for Ada Approver. The case ended as approved.",
-      );
+      // Rowan's decision on Approval, recorded for Ada under the delegation, ended the case approved.
+      expect(entries.items.at(-1)).toMatchObject({
+        command: "decide",
+        requirement_id: "approval",
+        actor_id: reviewer.actorId,
+        on_behalf_of_actor_id: approver.actorId,
+        authority: "delegation",
+      });
+      const ended = await api(admin.ctx).get<CaseDetail>(`${casePath}`);
+      expect(ended.case.final_state).toBe("approved");
     });
   } finally {
     if (delegationId)

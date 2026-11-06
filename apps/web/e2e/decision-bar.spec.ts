@@ -227,8 +227,9 @@ test("in My work a press at the place of the case just decided decides nothing o
   // why under the row: the press is handled once that line shows.
   await page.mouse.down();
   await page.mouse.up();
+  // The web app's copy, which its stories hold: here, which case is new and which press decides it.
   await expect(
-    nextPane.getByText(`Case ${next.caseNumber} is new here. Press Approve again to decide it.`),
+    nextPane.getByText(new RegExp(`^Case ${next.caseNumber} is new here\\. Press Approve again`)),
   ).toBeVisible();
   expect(sent).toEqual([]);
   // A move over it, then a press, is the reader's: it decides the next case.
