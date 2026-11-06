@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { TabView } from "@/components/teams/tab-view";
+import { optionalString } from "@/lib/search-params";
 import { fromTeams, signInFromTeams, type TabState, tabTarget } from "@/lib/teams-tab";
 
 /**
@@ -10,8 +11,8 @@ import { fromTeams, signInFromTeams, type TabState, tabTarget } from "@/lib/team
  */
 export const Route = createFileRoute("/teams")({
   validateSearch: (search: Record<string, unknown>): { view?: string; host?: string } => ({
-    ...(typeof search.view === "string" ? { view: search.view } : {}),
-    ...(typeof search.host === "string" ? { host: search.host } : {}),
+    ...optionalString(search, "view"),
+    ...optionalString(search, "host"),
   }),
   component: TeamsTab,
 });

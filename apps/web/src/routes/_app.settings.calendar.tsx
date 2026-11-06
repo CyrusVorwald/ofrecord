@@ -4,6 +4,7 @@ import { CalendarConnectionsPage } from "@/components/settings/calendar-connecti
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { metaOptions } from "@/lib/assistant";
 import { calendarConnections } from "@/lib/meetings";
+import { optionalString } from "@/lib/search-params";
 import { isMember } from "@/lib/session";
 import { closedNow } from "@/lib/settings-sections";
 
@@ -13,7 +14,7 @@ import { closedNow } from "@/lib/settings-sections";
  */
 export const Route = createFileRoute("/_app/settings/calendar")({
   validateSearch: (search: Record<string, unknown>): { calendar?: string } =>
-    typeof search.calendar === "string" ? { calendar: search.calendar } : {},
+    optionalString(search, "calendar"),
   // While OfRecord's own meetings are paused, the address goes to Settings, as nothing lists it;
   // a description that cannot be read leaves the page to open (`closedNow`).
   beforeLoad: async ({ context: { queryClient } }) => {

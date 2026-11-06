@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { RouteLoadError } from "@/components/error-message";
 import { OrganizationPage } from "@/components/settings/organization";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
+import { optionalString } from "@/lib/search-params";
 import { administers } from "@/lib/session";
 import { documentTypeList, organizationSettingsOptions } from "@/lib/tables";
 
@@ -11,8 +12,8 @@ import { documentTypeList, organizationSettingsOptions } from "@/lib/tables";
  */
 export const Route = createFileRoute("/_app/settings/organization")({
   validateSearch: (search: Record<string, unknown>): { slack?: string; tenant?: string } => ({
-    ...(typeof search.slack === "string" ? { slack: search.slack } : {}),
-    ...(typeof search.tenant === "string" ? { tenant: search.tenant } : {}),
+    ...optionalString(search, "slack"),
+    ...optionalString(search, "tenant"),
   }),
   loader: async ({ context: { queryClient, session } }) => {
     if (!administers(session)) return;

@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { formatAgo, formatDate, lastDayOf, readerZone } from "@/lib/format";
 import { administers, type Session } from "@/lib/session";
 import { grantList, type Member, memberList, projectList, roleList } from "@/lib/tables";
+import { searchText } from "./search-params";
 
 // The members table (wave 7, SA-2), as Linear's Members: search by name or email, a status
 // filter, groups by status, and each member's standing, joined, and last seen in words.
@@ -23,7 +24,7 @@ export interface MembersSearch {
 
 /** The members table's address, read as `validateSearch` reads it. */
 export function validateMembersSearch(search: Record<string, unknown>): MembersSearch {
-  const q = typeof search.q === "string" && search.q.trim() ? search.q.trim() : undefined;
+  const q = searchText(search.q);
   const status = memberStatuses.find((s) => s === search.status);
   return {
     ...(q ? { q } : {}),

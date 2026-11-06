@@ -1,6 +1,6 @@
-import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import type { QueryFilter } from "@ofrecord/schemas/query";
 import { isFilter } from "@/lib/case-list";
+import { searchText } from "./search-params";
 
 /**
  * A records list as its address says (records-lists E-8, as the case list keeps its own,
@@ -17,13 +17,14 @@ export interface ObjectSearch {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** An object page's address read: what it does not hold is left out. */
-export const validateObjectSearch = (search: Record<string, unknown>): ObjectSearch => ({
-  ...(typeof search.view === "string" && UUID.test(search.view) ? { view: search.view } : {}),
-  ...(typeof search.q === "string" && search.q.trim() && search.q.length <= SEARCH_QUERY_MAX
-    ? { q: search.q }
-    : {}),
-  ...(isFilter(search.filter) ? { filter: search.filter } : {}),
-});
+export const validateObjectSearch = (search: Record<string, unknown>): ObjectSearch => {
+  const q = searchText(search.q);
+  return {
+    ...(typeof search.view === "string" && UUID.test(search.view) ? { view: search.view } : {}),
+    ...(q ? { q } : {}),
+    ...(isFilter(search.filter) ? { filter: search.filter } : {}),
+  };
+};
 
 /** No filter at all: an empty group, which the address keeps over a View that filters. */
 const NONE: QueryFilter = { and: [] };

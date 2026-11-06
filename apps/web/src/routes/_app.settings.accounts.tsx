@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { RouteLoadError } from "@/components/error-message";
 import { ConnectedAccountsPage } from "@/components/settings/connected-accounts";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
+import { optionalString } from "@/lib/search-params";
 import { isMember } from "@/lib/session";
 import { contextAccounts } from "@/lib/settings";
 
@@ -11,7 +12,7 @@ import { contextAccounts } from "@/lib/settings";
  */
 export const Route = createFileRoute("/_app/settings/accounts")({
   validateSearch: (search: Record<string, unknown>): { account?: string } =>
-    typeof search.account === "string" ? { account: search.account } : {},
+    optionalString(search, "account"),
   loader: async ({ context: { queryClient, session } }) => {
     if (isMember(session)) await queryClient.ensureQueryData(contextAccounts());
   },

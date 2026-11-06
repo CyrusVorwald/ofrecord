@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { RouteLoadError } from "@/components/error-message";
 import { IntegrationsPage } from "@/components/settings/integrations";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
+import { optionalString } from "@/lib/search-params";
 
 /**
  * Every integration in one directory, each linking where it is managed (wave 7, SA-5). A Slack trip
@@ -9,7 +10,7 @@ import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-
  */
 export const Route = createFileRoute("/_app/settings/integrations")({
   validateSearch: (search: Record<string, unknown>): { slack?: string } =>
-    typeof search.slack === "string" ? { slack: search.slack } : {},
+    optionalString(search, "slack"),
   errorComponent: ({ error }) => (
     <SettingsLayout section="Integrations">
       <RouteLoadError what="The integrations" error={error} className="p-0 md:p-0" />
