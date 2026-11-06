@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fromTeams, tabTarget, within } from "./teams-tab";
+import { fromTeams, tabTarget, withTimeout } from "./teams-tab";
 
 describe("the Teams tab", () => {
   it("runs Teams' sign-on only for the load the manifest marks, never by whether it is framed (ET-12)", () => {
@@ -26,10 +26,10 @@ describe("the Teams tab", () => {
 
   it("gives Teams a deadline to answer, after which the tab is outside Teams", async () => {
     vi.useFakeTimers();
-    const late = within(new Promise(() => {}), 3000);
+    const late = withTimeout(new Promise(() => {}), 3000);
     vi.advanceTimersByTime(3000);
     await expect(late).rejects.toThrow("timeout");
     vi.useRealTimers();
-    await expect(within(Promise.resolve(1), 3000)).resolves.toBe(1);
+    await expect(withTimeout(Promise.resolve(1), 3000)).resolves.toBe(1);
   });
 });

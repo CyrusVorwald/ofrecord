@@ -5,7 +5,7 @@ import { AskButton, useAssistantOpen, WithAssistant } from "@/components/assista
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { type CaseSearch, caseOptions } from "@/lib/case";
 import { useProject } from "@/lib/tables";
-import { within } from "@/lib/title";
+import { crumbPath } from "@/lib/title";
 
 /**
  * A page under a case, a meeting or a page, framed as the case is: its header, with Ask, and the
@@ -66,7 +66,7 @@ function CaseChildHeader({
   return (
     <PageHeader
       actions={actions}
-      title={number === undefined ? label : within(`Case ${number}`, label)}
+      title={number === undefined ? label : crumbPath(`Case ${number}`, label)}
       crumbs={[
         ...casesCrumbs(project),
         {

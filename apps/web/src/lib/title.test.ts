@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inboxTitle, pageTitle, within } from "./title";
+import { crumbPath, inboxTitle, pageTitle } from "./title";
 
 describe("pageTitle", () => {
   it("names the page by its last crumb, as Linear names a page", () => {
@@ -35,5 +35,5 @@ describe("inboxTitle", () => {
 });
 
 it("joins places with Linear's separator", () => {
-  expect(within("Case 9", "Minutes")).toBe("Case 9 › Minutes");
+  expect(crumbPath("Case 9", "Minutes")).toBe("Case 9 › Minutes");
 });

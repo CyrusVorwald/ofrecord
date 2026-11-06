@@ -5,7 +5,7 @@ import { renderHook } from "../testing/render-hook";
 import { ApiError, apiFetch, type Output } from "./api";
 import { LIVE_CHECKS_DELAY_MS } from "./live-checks";
 import { createQueryClient } from "./query-client";
-import { keyOf, useReturnAsks, useTickedAsks } from "./return-asks";
+import { candidateKey, useReturnAsks, useTickedAsks } from "./return-asks";
 import { setSessionEnded, useSessionEnded } from "./session";
 
 vi.mock("./api", async (original) => ({
@@ -151,8 +151,8 @@ describe("useReturnAsks", () => {
     await answer(0, answerOf());
     await wait(LIVE_CHECKS_DELAY_MS);
     await answer(1, answerOf("a"));
-    act(() => hook.result.current.toggle(keyOf(candidate("a", true))));
-    act(() => hook.result.current.toggle(keyOf(candidate("c", false))));
+    act(() => hook.result.current.toggle(candidateKey(candidate("a", true))));
+    act(() => hook.result.current.toggle(candidateKey(candidate("c", false))));
     act(() => hook.result.current.setOwn("  Sign it.  \n\n"));
     hook.rerender({ ...props, open: "Return", reason: "x" });
     expect(hook.result.current.count).toBe(3);
@@ -165,7 +165,7 @@ describe("useReturnAsks", () => {
     });
     expect(hook.result.current.extra("Approve")).toEqual({});
     // Ticked again, a row is untied.
-    act(() => hook.result.current.toggle(keyOf(candidate("c", false))));
+    act(() => hook.result.current.toggle(candidateKey(candidate("c", false))));
     expect(hook.result.current.count).toBe(2);
     act(() => hook.result.current.clear());
   });
@@ -180,7 +180,7 @@ describe("useReturnAsks", () => {
       (children) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
     );
     mounted.push(elsewhere.unmount);
-    act(() => elsewhere.result.current.toggle(keyOf(candidate("b", false))));
+    act(() => elsewhere.result.current.toggle(candidateKey(candidate("b", false))));
     hook.rerender({ ...props });
     expect(hook.result.current.rows.map((r) => r.ticked)).toEqual([false, true, false]);
     expect(hook.result.current.count).toBe(1);

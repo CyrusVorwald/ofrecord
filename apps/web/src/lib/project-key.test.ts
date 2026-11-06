@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { keyOf, projectKeys } from "./project-key";
+import { projectKeyOf, projectKeys } from "./project-key";
 
 const project = (id: string, name: string, slug: string) => ({ id, name, slug });
 
-describe("keyOf", () => {
+describe("projectKeyOf", () => {
   it("takes the initials of several words and a single word's first three letters", () => {
-    expect(keyOf("Purchasing")).toBe("PUR");
-    expect(keyOf("Finance office")).toBe("FO");
-    expect(keyOf("Subrecipient monitoring")).toBe("SM");
-    expect(keyOf("Youth works grants office")).toBe("YWG");
-    expect(keyOf("IT")).toBe("IT");
-    expect(keyOf("--")).toBe("P");
+    expect(projectKeyOf("Purchasing")).toBe("PUR");
+    expect(projectKeyOf("Finance office")).toBe("FO");
+    expect(projectKeyOf("Subrecipient monitoring")).toBe("SM");
+    expect(projectKeyOf("Youth works grants office")).toBe("YWG");
+    expect(projectKeyOf("IT")).toBe("IT");
+    expect(projectKeyOf("--")).toBe("P");
   });
 });
 
