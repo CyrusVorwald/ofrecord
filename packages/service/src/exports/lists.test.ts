@@ -1,7 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
-  LIST_EXPORT_MAX_PICKED,
-  LIST_EXPORT_MAX_ROWS,
+  LIST_EXPORT_PICKED_MAX,
+  LIST_EXPORT_ROWS_MAX,
   LIST_EXPORT_SYNC_ROWS,
   LIST_EXPORTS_PER_MINUTE,
 } from "@ofrecord/schemas/contracts/exports";
@@ -995,12 +995,12 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
   });
 
   it("refuses a list past the ceiling before recording anything, and finds no project the reader cannot read", async () => {
-    expect(LIST_EXPORT_MAX_ROWS).toBeGreaterThan(LIST_EXPORT_SYNC_ROWS);
+    expect(LIST_EXPORT_ROWS_MAX).toBeGreaterThan(LIST_EXPORT_SYNC_ROWS);
     const before = (await auditOf("cases.exported")).length;
     await expect(
       h.run("export-cases", "admin", {
         project_id: purchase.projectId,
-        case_ids: Array.from({ length: LIST_EXPORT_MAX_PICKED + 1 }, () => uuidv7()),
+        case_ids: Array.from({ length: LIST_EXPORT_PICKED_MAX + 1 }, () => uuidv7()),
       }),
     ).rejects.toSatisfy(
       (e: unknown) =>
@@ -1023,7 +1023,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
         }),
       ).rejects.toSatisfy(refusedWith("export-too-large"));
     } finally {
-      exportLimits.rows = LIST_EXPORT_MAX_ROWS;
+      exportLimits.rows = LIST_EXPORT_ROWS_MAX;
     }
     expect((await auditOf("cases.exported")).length).toBe(before);
     const elsewhere = await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" });

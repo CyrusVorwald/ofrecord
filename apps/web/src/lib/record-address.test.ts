@@ -1,3 +1,4 @@
+import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import type { QueryFilter } from "@ofrecord/schemas/query";
 import { describe, expect, it } from "vitest";
 import { addressOf, shownFilter, validateObjectSearch } from "./record-address";
@@ -17,6 +18,12 @@ describe("a records list's address (records-lists E-8)", () => {
       filter: urgent,
     });
     expect(validateObjectSearch({ view: "nope", q: " ", filter: { nope: 1 } })).toEqual({});
+  });
+
+  it("keeps a search of at most the search limit and drops a longer one", () => {
+    const longest = "q".repeat(SEARCH_QUERY_MAX);
+    expect(validateObjectSearch({ q: longest })).toEqual({ q: longest });
+    expect(validateObjectSearch({ q: `${longest}q` })).toEqual({});
   });
 
   it("shows the address's filter, else the View's own, and none for an empty group", () => {

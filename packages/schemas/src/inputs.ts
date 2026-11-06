@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { MAX_NAME_LENGTH } from "./limits.ts";
-import { MAX_SLUG_LENGTH } from "./slug.ts";
+import { NAME_LENGTH_MAX, SEARCH_QUERY_MAX } from "./limits.ts";
+import { SLUG_LENGTH_MAX } from "./slug.ts";
 import { fromYearOne, heldOffset, isInstantText } from "./wall-time.ts";
 
 // In the browser zod never tries `Function("")` to see whether it may compile its parsers: the
@@ -23,7 +23,7 @@ export const rowId = idOf("That is not an id.");
 export const key = z.string().min(1);
 
 /** What a person types to search a list, 1 to 100 characters, matched as typed. */
-export const searchQuery = z.string().min(1).max(MAX_SLUG_LENGTH);
+export const searchQuery = z.string().min(1).max(SEARCH_QUERY_MAX);
 
 /** What a field over its limit says: "A note is at most 1,000 characters." */
 const atMost = (what: string, max: number) =>
@@ -36,7 +36,7 @@ export const slug = z
     /^[a-z][a-z0-9_-]*$/,
     "A slug is lowercase letters, digits, dashes, and underscores, and starts with a letter.",
   )
-  .max(MAX_SLUG_LENGTH, atMost("slug", MAX_SLUG_LENGTH));
+  .max(SLUG_LENGTH_MAX, atMost("slug", SLUG_LENGTH_MAX));
 
 /**
  * Why an administration write was made, for the record (wave 7, SA-1): kept in its audit entry
@@ -73,7 +73,7 @@ export const named = (what = "name", max = NAMED_MAX) =>
     .refine((s) => !/\p{Cc}/u.test(s), `A ${what} cannot hold tabs or line breaks.`);
 
 /** A Document's name, as long as a file's. */
-export const documentName = named("name", MAX_NAME_LENGTH);
+export const documentName = named("name", NAME_LENGTH_MAX);
 
 /** Text a person writes, trimmed, on as many lines as they like: "Enter a reason." when not text. */
 export const written = (max: number, what: string) =>

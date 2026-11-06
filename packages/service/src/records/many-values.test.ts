@@ -18,7 +18,7 @@ const attribute = (slug: string, multi = false): AttributeDef => ({
   archived_at: null,
 });
 
-// What an import weighs against IMPORT_MAX_CELLS is what setManyValues would write (eow-b review
+// What an import weighs against IMPORT_CELLS_MAX is what setManyValues would write (eow-b review
 // R2-S2, N1): each value inserted, each element of a multi-value cell among them, and each closed.
 describe("the weight of a write", () => {
   const attributes = [attribute("code"), attribute("tags", true)];

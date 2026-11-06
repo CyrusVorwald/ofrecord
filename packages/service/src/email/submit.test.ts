@@ -1,4 +1,4 @@
-import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
+import { EMAIL_UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issueMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
@@ -123,7 +123,7 @@ describe.skipIf(!hasDatabase())("submitting from an emailed page", () => {
         decide: { outcome: "Approve", rationale: "Fine." },
         shown: await shownOn(link, started.case.id),
       }),
-    ).rejects.toThrow(`Choose a file up to ${fileSizeText(EMAIL_UPLOAD_MAX_BYTES)}.`);
+    ).rejects.toThrow(`Choose a file up to ${fileSizeText(EMAIL_UPLOAD_BYTES_MAX)}.`);
     expect(h.ports.storage.objects.has(staged.key)).toBe(false);
     expect(await outcomes(started.case.id)).toEqual([]);
   });

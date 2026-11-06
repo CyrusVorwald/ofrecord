@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { count } from "@ofrecord/engine";
 import { type ExtractedText, isPortError, type Ports, type StoragePort } from "@ofrecord/ports";
 import type { FileInfo } from "@ofrecord/schemas";
-import { fileName, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
+import { fileName, UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, invalidFields, refused, ServiceError } from "../errors.ts";
@@ -237,7 +237,7 @@ export async function putCapped(
   key: string,
   body: ReadableStream<Uint8Array>,
   contentType: string,
-  max = MAX_UPLOAD_BYTES,
+  max = UPLOAD_BYTES_MAX,
 ): Promise<Stored> {
   let size = 0;
   const capped = new TransformStream<Uint8Array, Uint8Array>({
@@ -270,7 +270,7 @@ export async function putAndReadBack(
   body: ReadableStream<Uint8Array>,
   contentType: string,
   retryLater = false,
-  max = MAX_UPLOAD_BYTES,
+  max = UPLOAD_BYTES_MAX,
 ): Promise<ReadBack> {
   await putCapped(ports, key, body, contentType, max);
   try {
@@ -353,14 +353,14 @@ export async function reservePendingUpload(
 
 /**
  * Reserves an upload and signs the link its bytes go to, as `create-document-version` and
- * `create-upload` answer it: a file that is empty or over `MAX_UPLOAD_BYTES` is refused first, and
+ * `create-upload` answer it: a file that is empty or over `UPLOAD_BYTES_MAX` is refused first, and
  * the link takes this type, at most this size, once.
  */
 export async function reserveUpload(
   ctx: OperationContext,
   input: Parameters<typeof reservePendingUpload>[1],
 ) {
-  checkFileSize(input.sizeBytes, MAX_UPLOAD_BYTES);
+  checkFileSize(input.sizeBytes, UPLOAD_BYTES_MAX);
   const reserved = await reservePendingUpload(ctx, input);
   const { expiresAt, ...upload } = await ctx.ports.storage
     .signedUploadUrl({

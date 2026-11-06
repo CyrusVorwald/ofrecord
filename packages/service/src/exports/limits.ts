@@ -1,7 +1,7 @@
 import { groupDigits } from "@ofrecord/engine";
 import { MAX_EXPORTED_EVENTS } from "@ofrecord/schemas/contracts/audit";
 import { MAX_EXPORT_BYTES } from "@ofrecord/schemas/contracts/exports";
-import { LIST_EXPORT_MAX_ROWS, LIST_EXPORT_SYNC_ROWS } from "@ofrecord/schemas/limits";
+import { LIST_EXPORT_ROWS_MAX, LIST_EXPORT_SYNC_ROWS } from "@ofrecord/schemas/limits";
 
 /**
  * The limits an export holds to (wave 7): the most bytes one file may hold, the most events one
@@ -12,7 +12,7 @@ import { LIST_EXPORT_MAX_ROWS, LIST_EXPORT_SYNC_ROWS } from "@ofrecord/schemas/l
 export const exportLimits = {
   bytes: MAX_EXPORT_BYTES,
   events: MAX_EXPORTED_EVENTS,
-  rows: LIST_EXPORT_MAX_ROWS,
+  rows: LIST_EXPORT_ROWS_MAX,
   syncRows: LIST_EXPORT_SYNC_ROWS,
 };
 

@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { rowId } from "../inputs.ts";
-import { IMPORT_MAX_BYTES } from "../limits.ts";
+import { IMPORT_BYTES_MAX } from "../limits.ts";
 import { addressParts, attributeTypeNames } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { MAX_SLUG_LENGTH } from "../slug.ts";
+import { SLUG_LENGTH_MAX } from "../slug.ts";
 
 /**
  * Imports (wave 7, OR-7; docs/api-surface.md, Data, Imports): a spreadsheet read into an Object's
@@ -22,7 +22,7 @@ import { MAX_SLUG_LENGTH } from "../slug.ts";
  */
 export const IMPORT_APPLY_AT_ONCE_CELLS = 2_000;
 
-/** The most rows and columns a file may hold; its size is `IMPORT_MAX_BYTES`. */
+/** The most rows and columns a file may hold; its size is `IMPORT_BYTES_MAX`. */
 export const IMPORT_MAX_ROWS = 5000;
 export const IMPORT_MAX_COLUMNS = 100;
 /** How long an applied import may be undone as one batch: a day, as Linear's deletion lasts days. */
@@ -65,7 +65,7 @@ const mappingKey = z
     "Choose an attribute, or a part of an address.",
   )
   // A key, and a part's name after it.
-  .max(MAX_SLUG_LENGTH + ".postal_code".length);
+  .max(SLUG_LENGTH_MAX + ".postal_code".length);
 
 /** A column of the file: its name in the header row, its first values, and the Attribute it fills. */
 const ImportColumn = z
@@ -247,7 +247,7 @@ export const ImportJob = z
       })
       .nullable(),
     /**
-     * Why a draft is too large to apply: what applying it would write against `IMPORT_MAX_CELLS`
+     * Why a draft is too large to apply: what applying it would write against `IMPORT_CELLS_MAX`
      * (each value written once, each replaced once more, one left as it is nothing) and the rows of
      * a part a split keeps under it, as `apply-import` refuses it; null when it is not, and once applied
      * (records-lists R4-N2).
@@ -270,7 +270,7 @@ export const createImport = contract({
     text: z
       .string()
       .refine(
-        (text) => new TextEncoder().encode(text).length <= IMPORT_MAX_BYTES,
+        (text) => new TextEncoder().encode(text).length <= IMPORT_BYTES_MAX,
         "A file to import is at most 2 MB. Split it and import each part.",
       ),
   }),
@@ -356,7 +356,7 @@ export const applyImport = contract({
   confirmation: "Import the rows as the plan says.",
   errors: ["project-archived", "import-done", "import-empty", "import-too-large"],
   description:
-    "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One counting more than `IMPORT_MAX_CELLS` (300,000: each value it writes once, each value it replaces once more, a value it leaves as it is nothing; under a minute in one transaction) is refused `import-too-large`, saying how many rows each part may hold. It may be undone as one batch for a day.",
+    "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One counting more than `IMPORT_CELLS_MAX` (300,000: each value it writes once, each value it replaces once more, a value it leaves as it is nothing; under a minute in one transaction) is refused `import-too-large`, saying how many rows each part may hold. It may be undone as one batch for a day.",
 });
 
 export const undoImport = contract({

@@ -10,7 +10,7 @@ import {
   stillNeeded,
 } from "@ofrecord/engine";
 import { scriptedModel } from "@ofrecord/ports/testing";
-import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
+import { EMAIL_UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issueMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
@@ -167,7 +167,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
           replaces: null,
         },
       ],
-      maxBytes: EMAIL_UPLOAD_MAX_BYTES,
+      maxBytes: EMAIL_UPLOAD_BYTES_MAX,
       stillNeeded: stillNeeded(["Quote"]),
     });
     expect(before.requirement.missing).toEqual([documentMissing("the quote", 1)]);
@@ -548,7 +548,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     await expect(
       addByEmail(h, link, { file: emailFile(""), documentTypeSlug: "quote" }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
-    const over = new Blob([new Uint8Array(EMAIL_UPLOAD_MAX_BYTES + 1)]);
+    const over = new Blob([new Uint8Array(EMAIL_UPLOAD_BYTES_MAX + 1)]);
     await expect(
       addByEmail(h, link, {
         file: { body: over.stream(), contentType: "text/plain", originalName: "big.txt" },

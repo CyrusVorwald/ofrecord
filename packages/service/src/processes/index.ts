@@ -24,7 +24,7 @@ import type {
 import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { pluralOf } from "@ofrecord/schemas/plural";
-import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
+import { SLUG_LENGTH_MAX } from "@ofrecord/schemas/slug";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -481,7 +481,7 @@ async function freeSlug(
   // The base is cut so the numbered slug stays within the limit a slug may be (review N3).
   while (taken.has(free)) {
     const suffix = `-${++n}`;
-    free = `${slug.slice(0, MAX_SLUG_LENGTH - suffix.length).replace(/-+$/, "")}${suffix}`;
+    free = `${slug.slice(0, SLUG_LENGTH_MAX - suffix.length).replace(/-+$/, "")}${suffix}`;
   }
   return free;
 }

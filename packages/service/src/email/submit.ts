@@ -1,5 +1,5 @@
 import { fileTarget, isSatisfying, requirementSpecOf } from "@ofrecord/engine";
-import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
+import { EMAIL_UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { checkMagicLink, consumeMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import {
   type BoundFile,
@@ -139,7 +139,7 @@ async function submitStaged(
     // Only an Outcome that satisfies takes the files; any other decides with none of them.
     const taken = outcome && isSatisfying(outcome.effect) ? input.files : [];
     // Its size is refused only when the decision takes it (D-4).
-    if (taken.some((f) => !isStaged(f.file))) throw fileTooLarge(EMAIL_UPLOAD_MAX_BYTES);
+    if (taken.some((f) => !isStaged(f.file))) throw fileTooLarge(EMAIL_UPLOAD_BYTES_MAX);
     // A participant adds by being asked, which add-evidence's own check holds them to (2).
     if (taken.length && link.actor.kind !== "external_participant")
       ctx.require("project.write", link.projectId);

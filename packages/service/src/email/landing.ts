@@ -27,7 +27,7 @@ import type {
 } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { threads } from "@ofrecord/schemas/comment-text";
-import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
+import { EMAIL_UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { linkLife, type ResolvedLink } from "../auth/magic-links.ts";
@@ -380,7 +380,7 @@ function uploadOf(
   return {
     allowed: signInSatisfied && adds,
     accepts: requirement.evidence.accepts,
-    maxBytes: EMAIL_UPLOAD_MAX_BYTES,
+    maxBytes: EMAIL_UPLOAD_BYTES_MAX,
     missingTypes,
     ...(missingTypes.length ? { stillNeeded: stillNeeded(missingTypes) } : {}),
   };

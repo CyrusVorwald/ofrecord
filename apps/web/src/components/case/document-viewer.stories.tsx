@@ -1,5 +1,5 @@
 import type { EvidenceItem } from "@ofrecord/schemas";
-import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
+import { PDF_READ_BYTES_MAX } from "@ofrecord/schemas/limits";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
@@ -251,7 +251,7 @@ export const OtherKindWithoutText: Story = {
 };
 
 const requested: string[] = [];
-const huge = { ...pdf, size_bytes: MAX_PDF_READ_BYTES + 1, has_text: false };
+const huge = { ...pdf, size_bytes: PDF_READ_BYTES_MAX + 1, has_text: false };
 
 /** A PDF larger than the server reads is not fetched; it is offered as a download. */
 export const TooLarge: Story = {

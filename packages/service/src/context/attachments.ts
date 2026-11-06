@@ -4,7 +4,7 @@ import {
   type ContextSourcePort,
   isPortError,
 } from "@ofrecord/ports";
-import { MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
+import { UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import {
   pendingUpload,
@@ -63,7 +63,7 @@ export async function fetchAttachments(
   const access = from.access;
   const wanted = (candidate.attachments ?? [])
     .slice(0, ATTACHMENTS_MAX)
-    .filter((a) => a.sizeBytes > 0 && a.sizeBytes <= MAX_UPLOAD_BYTES);
+    .filter((a) => a.sizeBytes > 0 && a.sizeBytes <= UPLOAD_BYTES_MAX);
   if (!wanted.length) return [];
   const reserved = await inTransaction(async (ctx) => {
     const out = [];

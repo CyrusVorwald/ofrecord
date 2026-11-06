@@ -10,7 +10,7 @@ import {
 } from "@ofrecord/engine";
 import type { OutcomeEffect } from "@ofrecord/schemas";
 import { NAMED_MAX } from "@ofrecord/schemas/inputs";
-import { CHECK_REASON_MAX, COMMENT_MAX, MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
+import { CHECK_REASON_MAX, COMMENT_MAX, NAME_LENGTH_MAX } from "@ofrecord/schemas/limits";
 import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import {
   type AccessGate,
@@ -418,7 +418,7 @@ ${
   upload.accepts.some((t) => !t.replaces)
     ? html`<div class="flex flex-col gap-2"><label for="upload-name" class="${ui.label}">Name</label>
 <p id="upload-name-help" class="text-sm text-muted-foreground">Leave it empty to use the file's name.</p>
-<input id="upload-name" type="text" name="name"${owned(owner)} maxlength="${MAX_NAME_LENGTH}" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
+<input id="upload-name" type="text" name="name"${owned(owner)} maxlength="${NAME_LENGTH_MAX}" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
     : ""
 }`,
     owner,

@@ -1,4 +1,5 @@
 import type { CaseViewDefinition, ViewRow } from "@ofrecord/schemas";
+import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import {
   caseColumns,
   caseGroups,
@@ -21,7 +22,7 @@ import {
   queryOperators,
   splitFlat,
 } from "@ofrecord/schemas/query";
-import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
+import { SLUG_LENGTH_MAX } from "@ofrecord/schemas/slug";
 import type { Input } from "./api";
 import { readInstant } from "./format";
 
@@ -141,7 +142,7 @@ export const listDefaults: ListDisplay = {
   finished: "all",
 };
 
-const text = (value: unknown, max = MAX_SLUG_LENGTH) =>
+const text = (value: unknown, max = SLUG_LENGTH_MAX) =>
   typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
 const oneOf = <T>(value: unknown, allowed: readonly T[]) =>
   allowed.includes(value as T) ? (value as T) : undefined;
@@ -201,7 +202,7 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     started_by: search.started_by === "me" ? "me" : id(search.started_by),
     following: typeof search.following === "boolean" ? search.following : undefined,
     party_record_id: id(search.party_record_id),
-    q: text(typeof search.q === "number" ? String(search.q) : search.q),
+    q: text(typeof search.q === "number" ? String(search.q) : search.q, SEARCH_QUERY_MAX),
     stage_id: text(search.stage_id),
     requirement_id: text(search.requirement_id),
     milestone_id: text(search.milestone_id),

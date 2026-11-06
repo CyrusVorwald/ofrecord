@@ -25,7 +25,7 @@ import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { checkSettings, outcomeEffects } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { ReturnedAsks } from "../return-asks.ts";
-import { MAX_SLUG_LENGTH } from "../slug.ts";
+import { SLUG_LENGTH_MAX } from "../slug.ts";
 import { versionStatuses } from "./documents.ts";
 
 /** Row shapes on the wire (docs/client-architecture.md: per-table rows; every Case carries `version`). */
@@ -440,7 +440,7 @@ export const CaseListItem = CaseRow.extend({
 export type CaseListItem = z.infer<typeof CaseListItem>;
 
 /** A definition id a filter names: a Stage's, Requirement's, or Milestone's. */
-const definitionId = z.string().min(1).max(MAX_SLUG_LENGTH);
+const definitionId = z.string().min(1).max(SLUG_LENGTH_MAX);
 
 /** `list-cases` filters as a query string carries them; a saved View derives its own (views.ts). */
 const caseFilters = {
@@ -648,9 +648,9 @@ export const valueCountInput = {
   field: z
     .string()
     .min(1)
-    .max(MAX_SLUG_LENGTH + 10),
+    .max(SLUG_LENGTH_MAX + 10),
   /** The values counted, each as a condition names it: an option's, a Process's, a person's, or a Record's id, `me`, or `true` and `false`. */
-  values: z.array(z.string().min(1).max(MAX_SLUG_LENGTH)).min(1).max(MAX_COUNTED_VALUES),
+  values: z.array(z.string().min(1).max(SLUG_LENGTH_MAX)).min(1).max(MAX_COUNTED_VALUES),
 };
 
 /** How many rows hold each value asked about, and none. */

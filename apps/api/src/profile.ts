@@ -54,7 +54,7 @@ import {
   type TextCompletionPort,
   type TranscriptionPort,
 } from "@ofrecord/ports";
-import { MAX_PDF_READ_BYTES, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
+import { PDF_READ_BYTES_MAX, UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults, SIGN_UP_PER_DAY } from "@ofrecord/service";
 import { type ProcessClock, processClock, startingShift } from "./clock.ts";
 import { DELIVERY_REPORTS_PATH } from "./delivery-reports.ts";
@@ -316,7 +316,7 @@ async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"
   for (const source of l.spec.adapters.document_sources) {
     sources[source] = await build("document_sources", source, {
       local: () =>
-        localFolderSource({ root: l.settings.OFRECORD_DOCUMENTS_DIR, maxBytes: MAX_UPLOAD_BYTES }),
+        localFolderSource({ root: l.settings.OFRECORD_DOCUMENTS_DIR, maxBytes: UPLOAD_BYTES_MAX }),
     });
   }
   return sources;
@@ -723,7 +723,7 @@ async function buildChat(
 /** Extend is the planned hosted choice (docs/documents.md); no build includes it yet. */
 const buildDocumentProcessing = (l: Loading) =>
   build("document_processing", l.spec.adapters.document_processing, {
-    local: () => localDocumentProcessing({ maxPdfBytes: MAX_PDF_READ_BYTES }),
+    local: () => localDocumentProcessing({ maxPdfBytes: PDF_READ_BYTES_MAX }),
   });
 
 /** The Audit package PDF; the browser starts on the first render, in the worker. */

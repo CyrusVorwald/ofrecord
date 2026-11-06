@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { ExtractedText } from "@ofrecord/ports";
 import type { DocumentRow, DocumentTypeRow, DocumentVersionRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/documents";
-import { fileName, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
+import { fileName, UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, notFound, refused, slugTaken } from "../errors.ts";
@@ -498,7 +498,7 @@ const importSourceItem = implement(contracts.importSourceItem, {
         projectId: document.project_id,
         contentType: fetched.contentType,
         // The most the bytes may hold: the size is known only once they are stored.
-        sizeBytes: MAX_UPLOAD_BYTES,
+        sizeBytes: UPLOAD_BYTES_MAX,
         originalName: fetched.name,
       });
     }).catch(async (error: unknown) => {

@@ -1,5 +1,5 @@
 /** The longest slug, and the length `slugOf` cuts to. */
-export const MAX_SLUG_LENGTH = 100;
+export const SLUG_LENGTH_MAX = 100;
 
 /**
  * A name as a slug: lowercase words joined by dashes, accents dropped, opening with a letter, else
@@ -15,5 +15,5 @@ export const slugOf = (name: string, prefix: string) => {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+/, "");
   const slug = /^[a-z]/.test(words) ? words : `${prefix}-${words}`;
-  return slug.slice(0, MAX_SLUG_LENGTH).replace(/-+$/, "");
+  return slug.slice(0, SLUG_LENGTH_MAX).replace(/-+$/, "");
 };
