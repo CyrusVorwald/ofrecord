@@ -17,17 +17,18 @@ import { inboxRow } from "./support/work.ts";
  */
 const SERVER_MS = 15_000;
 
-/** How long driving three cases may take, apart from the test's own timeout. */
-const SETUP_MS = 120_000;
+/** How long driving three cases one after another may take, apart from the test's own timeout. */
+const SETUP_MS = 180_000;
 
 /**
- * Three purchase requests at their Approval for each test, from a worker's own supply: the
- * requester and reviewer sign in once per worker, and the next three cases are driven while a test
- * runs, so a loaded machine's seconds of uploads, document checks,
- * and reviews never come out of a test's own budget.
+ * The people and project a worker's bulk tests drive their cases with: the requester and reviewer
+ * sign in once per worker, and a pool project of its own is made once.
  */
 interface Supply {
-  take(): Promise<DrivenCase[]>;
+  requester: SignedIn;
+  reviewer: SignedIn;
+  projectSlug: string;
+  origin: string;
 }
 
 const test = base.extend<
@@ -45,42 +46,33 @@ const test = base.extend<
       );
       // A pool of two decides their Approval, so taking them changes who is asked (only-you).
       const projectSlug = await poolProject((admin as SignedIn).ctx, marker());
-      // One case after another: three at once from each of four workers is load enough to make
-      // the database cut waits short.
-      const three = async () => {
-        const cases: DrivenCase[] = [];
-        for (let i = 0; i < 3; i++)
-          cases.push(
-            await driveToApproval({
-              requester: (requester as SignedIn).ctx,
-              reviewer: (reviewer as SignedIn).ctx,
-              marker: marker(),
-              baseURL: origin,
-              projectSlug,
-            }),
-          );
-        return cases;
-      };
-      let next = three();
-      // A supply no test takes, or whose driving failed, is not this worker's failure until taken.
-      next.catch(() => {});
       await use({
-        take: async () => {
-          const taken = await next;
-          next = three();
-          next.catch(() => {});
-          return taken;
-        },
+        requester: requester as SignedIn,
+        reviewer: reviewer as SignedIn,
+        projectSlug,
+        origin,
       });
-      await next.catch(() => {});
-      await Promise.all([requester, reviewer].map((p) => p?.ctx.dispose()));
+      await Promise.all([requester, reviewer, admin].map((p) => p?.ctx.dispose()));
     },
     { scope: "worker", timeout: SETUP_MS },
   ],
+  // Three purchase requests at their Approval for the test, driven one after another, since three
+  // at once from each worker is load enough to make the database cut waits short.
   threeAtApproval: [
     async ({ supply, signedIn }, use) => {
+      const cases: DrivenCase[] = [];
+      for (let i = 0; i < 3; i++)
+        cases.push(
+          await driveToApproval({
+            requester: supply.requester.ctx,
+            reviewer: supply.reviewer.ctx,
+            marker: marker(),
+            baseURL: supply.origin,
+            projectSlug: supply.projectSlug,
+          }),
+        );
       const approver = await signedIn("approver");
-      await use({ approver, cases: await supply.take() });
+      await use({ approver, cases });
     },
     { timeout: SETUP_MS },
   ],

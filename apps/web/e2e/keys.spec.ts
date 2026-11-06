@@ -1,4 +1,4 @@
-import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
+import { expect, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
 import { assignFromMenu, openWorkOn } from "./support/work.ts";
 
@@ -73,8 +73,8 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
   );
 });
 
-test("the palette leads with what was chosen last, under Recent", async ({ page, atApproval }) => {
-  await onlyWorkOn(page, atApproval.caseId);
+test("the palette leads with what was chosen last, under Recent", async ({ page, signedIn }) => {
+  await signedIn("approver");
   await page.goto("/work");
   await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
   await openPalette(page);
