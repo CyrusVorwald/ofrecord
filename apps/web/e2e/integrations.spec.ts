@@ -2,8 +2,8 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations } from "./support/page.ts";
 import { expectStill } from "./support/stability.ts";
 
-// The fake Slack workspace and Teams tenant belong to one Organization in the deployment
-// (chat_workspaces_live_unique, the tenant's claim), so these tests sign in to the shared seeded one.
+// The fake Slack workspace belongs to one Organization in the deployment at a time
+// (chat_workspaces_live_unique), so these tests sign in to the shared seeded one.
 test.use({ sharedOrganization: true });
 
 /**

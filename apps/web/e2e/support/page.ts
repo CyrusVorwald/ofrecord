@@ -226,6 +226,10 @@ export const isDecide = (url: string, dryRun = false) =>
 /** The emailed page's decide bar, held at the foot of the screen, where its Outcomes' buttons are. */
 export const decideBar = (page: Page) => page.getByRole("group", { name: "Decide" });
 
+/** The address the dev profile's pretend connectors recognize as `source`'s item `id`. */
+export const contextFixtureUrl = (source: string, id: string) =>
+  `https://context.ofrecord.test/${source}/${encodeURIComponent(id)}`;
+
 /** Opens the Context tab's "+" and chooses one of what it adds: "Paste a link", "Add meeting". */
 export async function addToContext(page: Page, act: string) {
   await page.getByRole("button", { name: "Add to the case's context" }).click();
