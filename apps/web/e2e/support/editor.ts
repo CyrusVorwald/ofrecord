@@ -1,3 +1,4 @@
+import type { DefinitionSentences, Finding } from "@ofrecord/schemas";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 // The process editor's parts, as its specs reach them.
@@ -81,4 +82,42 @@ export async function addRequirement(
   await card.getByRole("combobox", { name: "Kind" }).selectOption({ label: kind });
   await card.getByRole("combobox", { name: "Who is asked" }).selectOption(role);
   return await unfold(card);
+}
+
+/** What `check-process` answers of a draft: the engine's findings, and a sentence for each part. */
+export interface CheckAnswer {
+  findings: Finding[];
+  sentences: DefinitionSentences;
+}
+
+/**
+ * The editor's checks of its draft, as the page reads them, so a test asserts the page shows the
+ * engine's own sentences rather than pinning them. Start it before the page checks a draft.
+ */
+export function processChecks(page: Page) {
+  const answers: Promise<CheckAnswer>[] = [];
+  page.on("response", (r) => {
+    if (r.request().method() !== "POST" || !r.ok()) return;
+    if (new URL(r.url()).pathname.endsWith("/process-check")) answers.push(r.json());
+  });
+  return {
+    /** Waits until the latest check holds what `read` finds, and returns it. */
+    async until(read: (answer: CheckAnswer) => string | undefined, what: string) {
+      let found: string | undefined;
+      const now = async () => {
+        const answer = await answers.at(-1);
+        found = answer && read(answer);
+        return found;
+      };
+      await expect.poll(now, { message: `the editor's check answers ${what}` }).toBeTruthy();
+      return found as string;
+    },
+    /** The message of the latest check's finding of `code` that names `naming`. */
+    finding(code: Finding["code"], naming: string) {
+      return this.until(
+        (a) => a.findings.find((f) => f.code === code && f.message.includes(naming))?.message,
+        `${code} naming ${naming}`,
+      );
+    },
+  };
 }

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
-import { openCard, opened, toStack } from "./support/editor.ts";
+import { openCard, opened, processChecks, toStack } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations } from "./support/page.ts";
 import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
@@ -256,11 +256,10 @@ test.describe("a process's lifecycle", { tag: "@desktop" }, () => {
       const edit = page.getByRole("button", { name: "Edit from this version" });
       await expect(edit).toBeEnabled();
       await edit.click();
-      await expect(
-        page.getByText(
-          "Your draft will be replaced with version 1. Its unsaved changes will be lost.",
-        ),
-      ).toBeVisible();
+      // The web app's copy, which its stories hold: here, which version replaces the draft.
+      await expect(page.getByRole("alertdialog", { name: "Replace your draft?" })).toContainText(
+        "replaced with version 1",
+      );
       await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
       await page.getByRole("button", { name: "Replace draft" }).click();
       await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/edit`);
@@ -284,19 +283,21 @@ test("a step every case would skip blocks the save once the intake form no longe
       slug: "equipment-loan-request",
       schema: { schemaVersion: 1, fields: [{ slug: "item", label: "Item", type: "text" }] },
     });
+    const checks = processChecks(page);
     await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
     await page.getByRole("button", { name: /^Intake: / }).click();
     const intake = page.getByRole("combobox", { name: "Intake form" });
     const report = page.getByRole("region", { name: "Verification report" });
     const tryIt = page.getByRole("region", { name: "Try it" });
-    const skipped = report.getByRole("button", {
-      name: "Legal review applies when Amount is at least 25,000, but no case starts with Amount: Equipment loan request does not save an answer to it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
-    });
     await expect(tryIt.getByRole("textbox", { name: /^Amount/ })).toBeVisible();
 
     await intake.selectOption("equipment-loan-request");
-    // The report is in the rail, under the open card's panel: a press away.
+    // The report is in the rail, under the open card's panel: a press away. It says the engine's
+    // finding that every case skips Legal review, since the form saves no Amount.
     await toStack(page);
+    const skips = await checks.finding("never-applies", "Equipment loan request");
+    expect(skips).toContain("every case skips Legal review");
+    const skipped = report.getByRole("button", { name: skips });
     await expect(skipped).toBeVisible();
     await expect(report.getByRole("heading", { name: "Blocks saving" })).toBeVisible();
     await expect(report).not.toContainText("You can publish now.");

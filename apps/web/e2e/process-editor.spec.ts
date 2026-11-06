@@ -1,6 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { api } from "./support/api.ts";
-import { processIdOf, untilKept } from "./support/drafts.ts";
+import { processIdOf, savedVersion, untilKept } from "./support/drafts.ts";
 import {
   add,
   addRequirement,
@@ -8,6 +8,7 @@ import {
   closed,
   openCard,
   opened,
+  processChecks,
   toStack,
   unfold,
 } from "./support/editor.ts";
@@ -19,11 +20,7 @@ import { startPurchase } from "./support/purchase.ts";
 // The process editor against the running app, each test in a project of its own, so the shared
 // Purchasing process never gains a version under parallel workers.
 
-const bypass =
-  "A case can reach the Approved milestone without Legal review, which is marked as mandatory.";
 const holds = "Every approved case passes Legal review.";
-const unverified =
-  "Separation of duties is enforced when each decision is made. Whether enough eligible people exist is not verified.";
 
 test(
   "criterion 1: an administrator builds parallel reviews, a separation-of-duties rule, and a mandatory review, and the report names the milestone that bypasses it",
@@ -33,6 +30,7 @@ test(
     const admin = await signedIn("admin");
     const run = marker();
     const { slug } = await projectWithTemplate(admin.ctx, `Criterion ${run}`);
+    const checks = processChecks(page);
     try {
       await page.goto(`/settings/projects/${slug}`);
       await page.getByRole("button", { name: "New process" }).click();
@@ -108,6 +106,7 @@ test(
       await toStack(page);
       const report = page.getByRole("region", { name: "Verification report" });
       const save = page.getByRole("button", { name: "Publish version 1" });
+      const bypass = await checks.finding("mandatory-bypass", "Legal review");
       await expect(report).toContainText(bypass);
       await expect(save).toHaveAttribute("aria-disabled", "true");
       await testInfo.attach("report", { body: await report.innerText() });
@@ -130,7 +129,8 @@ test(
       await expect(version).toContainText(holds);
       // Separation of duties is counted against today's members, not left unverified (AU-8): each
       // separated review or approval is dated as too few to decide, or noted as naming no fallback.
-      await expect(version).not.toContainText(unverified);
+      const saved = await savedVersion(admin.ctx, slug, `purchase-approval-${run}`);
+      expect(saved.verification_report.findings.map((f) => f.code)).not.toContain("sod-unverified");
       await expect(version).toContainText(
         /As of \d+ \w+ \d{4}, .* may be left with no one to decide it|names no fallback: if /,
       );
@@ -148,6 +148,7 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
   const calls = api(admin.ctx);
   const run = marker();
   const { slug } = await projectWithTemplate(admin.ctx, `Editing ${run}`);
+  const checks = processChecks(page);
   let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
   try {
     started = await startPurchase({ requester: admin.ctx, marker: run, projectSlug: slug });
@@ -164,14 +165,17 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/edit`);
     await expect(page.locator("#editor-heading")).toBeFocused();
 
-    const budgetBefore =
-      "Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.";
+    // Budget review's card says the engine's sentence for it, as version 1 was saved with it.
+    const budgetBefore = (await savedVersion(admin.ctx, slug)).sentences.requirements
+      .budget as string;
+    expect(budgetBefore).toContain("due within 72 hours");
     await expect(page.getByRole("button", { name: budgetBefore, exact: true })).toBeVisible();
     const report = page.getByRole("region", { name: "Verification report" });
     const save = page.getByRole("button", { name: "Publish version 2" });
     await openCard(page, "Reviewed");
     await opened(page, "Reviewed").getByRole("button", { name: "Remove Legal review" }).click();
     await toStack(page);
+    const bypass = await checks.finding("mandatory-bypass", "Legal review");
     await expect(report).toContainText(bypass);
     await expect(save).toHaveAttribute("aria-disabled", "true");
 
@@ -192,9 +196,12 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
     const budget = opened(page, "Budget review");
     await budget.getByRole("spinbutton", { name: "Due within hours" }).fill("48");
     await budget.getByRole("spinbutton", { name: "Due within hours" }).press("Escape");
-    await expect(
-      page.getByRole("button", { name: budgetBefore.replace("72", "48"), exact: true }),
-    ).toBeFocused();
+    const budgetAfter = await checks.until(
+      ({ sentences }) =>
+        [sentences.requirements.budget].find((said) => said?.includes("due within 48 hours")),
+      "Budget review due within 48 hours",
+    );
+    await expect(page.getByRole("button", { name: budgetAfter, exact: true })).toBeFocused();
     await expect(page.getByRole("region", { name: "What changes" })).toHaveText(
       /Budget review is now due within 48 hours, not 72\.$/,
     );
@@ -252,6 +259,7 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
   const admin = await signedIn("admin");
   const run = marker();
   const { slug } = await projectWithTemplate(admin.ctx, `Checks ${run}`);
+  const checks = processChecks(page);
   /** Adds a check with Add check in `stack`, names it, asks `question`, and closes it. */
   const addCheck = async (stack: Locator, name: string, question: string) => {
     await stack.getByRole("button", { name: "Add check" }).click();
@@ -288,9 +296,10 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
     await choose(page, check, "Reads", "Amount (attribute)");
     await check.getByRole("combobox", { name: "Setting" }).selectOption({ label: "Decide" });
 
-    const decides =
-      "Within budget cannot decide Budget review, which is a review and must be decided by a person.";
-    const sends = "Within budget sends Amount to the model this deployment uses.";
+    // The engine's findings on the check, as the editor's check of the draft answers them.
+    const decides = await checks.finding("check-decides-judgement", "Within budget");
+    const sends = await checks.finding("check-reads", "Within budget");
+    expect(sends).toContain("Amount");
     // The open card's findings follow its fields, ok ones included.
     const card = opened(page, "Budget review");
     await expect(card.getByText(decides)).toBeVisible();

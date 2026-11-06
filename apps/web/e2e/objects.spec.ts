@@ -1,3 +1,7 @@
+import type { APIRequestContext } from "@playwright/test";
+import type { Page as ListPage } from "../src/lib/collections.ts";
+import type { AttributeUses } from "../src/lib/tables.ts";
+import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, typeInCombobox } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
@@ -5,15 +9,12 @@ import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 // An object's attributes against the running app, in a project of the test's own, so the shared
 // Purchasing object never gains or loses an attribute under parallel workers.
 
-const inUse =
-  "Purchase request uses Amount in Legal review. The form Purchase request sets Amount. Remove it there to archive Amount.";
-
 test("an administrator creates an object, then adds a choice with two options, renames one and makes it required, keeps it across a reload, and archives it, while Amount, which the process uses, is refused", async ({
   page,
   signedIn,
 }) => {
   const admin = await signedIn("admin");
-  const { slug } = await projectWithTemplate(admin.ctx, `Objects ${marker()}`);
+  const { id, slug } = await projectWithTemplate(admin.ctx, `Objects ${marker()}`);
   try {
     await page.goto(`/settings/projects/${slug}`);
     await page.getByRole("button", { name: "New object" }).click();
@@ -84,7 +85,7 @@ test("an administrator creates an object, then adds a choice with two options, r
     await row("Amount").click();
     const archiveAmount = page.getByRole("button", { name: "Archive", exact: true });
     await expect(archiveAmount).toBeDisabled();
-    await expect(archiveAmount).toHaveAccessibleDescription(inUse);
+    await expect(archiveAmount).toHaveAccessibleDescription(await archiveRefusal(admin.ctx, id));
     await page.keyboard.press("Escape");
 
     await row("Priority").click();
@@ -97,3 +98,21 @@ test("an administrator creates an object, then adds a choice with two options, r
     await cleanUp(admin.ctx, undefined, slug);
   }
 });
+
+/** Why archiving the purchase request's Amount is refused, as `list-attribute-uses` answers it. */
+async function archiveRefusal(ctx: APIRequestContext, projectId: string): Promise<string> {
+  const calls = api(ctx);
+  const { items: objects } = await calls.get<ListPage<{ id: string; slug: string }>>(
+    `/api/v1/objects?project_id=${projectId}`,
+  );
+  const object = objects.find((o) => o.slug === "purchase-request")?.id;
+  const [attributes, uses] = await Promise.all([
+    calls.get<ListPage<{ id: string; slug: string }>>(`/api/v1/attributes?object_id=${object}`),
+    calls.get<{ items: AttributeUses[] }>(`/api/v1/attribute-uses?object_id=${object}`),
+  ]);
+  const amount = attributes.items.find((a) => a.slug === "amount")?.id;
+  const refusal = uses.items.find((u) => u.attribute_id === amount)?.archive_refusal;
+  // Legal review names it, so the refusal says where, as the engine's sentence does.
+  expect(refusal, "Amount's archive refusal").toContain("Legal review");
+  return refusal as string;
+}
