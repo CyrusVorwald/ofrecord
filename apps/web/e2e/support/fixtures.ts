@@ -6,7 +6,7 @@ import { type APIRequestContext, test as base, type Page } from "@playwright/tes
 import { sharedOrganizationSlug } from "./env.ts";
 import { cleanUp } from "./projects.ts";
 import { type DrivenCase, driveToApproval, driveToReviews, poolProject } from "./purchase.ts";
-import { type SignedIn, signIn } from "./session.ts";
+import { actAs, type SignedIn, signIn } from "./session.ts";
 
 /** A marker for this test's case, in its title, so it can be told apart from every other run's. */
 export const marker = () => `e2e${randomBytes(4).toString("hex")}`;
@@ -154,12 +154,12 @@ export const test = base.extend<
     origin: string;
     person: (username: string, organization?: string) => Promise<SignedIn>;
     signedIn: (username: string, organization?: string) => Promise<SignedIn & { page: Page }>;
-    atApproval: DrivenCase & { approver: SignedIn; run: string };
+    atApproval: DrivenCase & { approver: SignedIn & { page: Page }; run: string };
     atReviews: DrivenCase & { reviewer: SignedIn; run: string };
     /** A case of the test's own at its reviews, the admin signed in on the page; removed after. */
     adminAtReviews: DrivenCase & { admin: SignedIn };
     /** As `atApproval`, in a project whose Approval two people may decide, so a claim is offered. */
-    atPool: DrivenCase & { approver: SignedIn; run: string };
+    atPool: DrivenCase & { approver: SignedIn & { page: Page }; run: string };
   },
   {
     /**
@@ -211,7 +211,7 @@ export const test = base.extend<
   signedIn: async ({ person, page }, use) => {
     await use(async (username, organization) => {
       const signedIn = await person(username, organization);
-      await page.context().addCookies((await signedIn.ctx.storageState()).cookies);
+      await actAs(page, signedIn);
       return { ...signedIn, page };
     });
   },

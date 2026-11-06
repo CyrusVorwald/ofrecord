@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { addToContext, expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
+import { actAs } from "./support/session.ts";
 import { boxOf, expectInPlace } from "./support/stability.ts";
 
 // Meetings on a case against the running app (ADR 0018; wave 6, slice C): a Teams meeting linked by
@@ -31,7 +32,7 @@ async function onMeetings(
   requester: { ctx: Parameters<typeof startPurchase>[0]["requester"] },
 ) {
   const driven = await startPurchase({ requester: requester.ctx, marker: marker() });
-  await page.context().addCookies((await requester.ctx.storageState()).cookies);
+  await actAs(page, requester);
   await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=context`);
   return driven.caseId;
 }
@@ -82,7 +83,7 @@ test("a Teams meeting linked to a case gets its transcript once Teams makes it a
   test.setTimeout(120_000);
   const requester = await person("requester");
   // The requester is invited to the recorded meeting, and proven so by their own account.
-  await page.context().addCookies((await requester.ctx.storageState()).cookies);
+  await actAs(page, requester);
   await connectMicrosoft(page);
   try {
     await linkedAndTranscribed(page, requester, baseURL);
@@ -211,7 +212,7 @@ test("Your notes are their writer's alone: another attendee reads none of them",
   await expect(page.getByRole("textbox", { name: "Your notes" })).toContainText(`private ${run}`);
 
   const other = await browser.newContext();
-  await other.addCookies((await reviewer.ctx.storageState()).cookies);
+  await actAs(other, reviewer);
   const theirs = await other.newPage();
   await theirs.goto(meetingUrl);
   await expect(theirs.getByRole("heading", { level: 1, name: `Notes ${run}` })).toBeVisible();
@@ -236,7 +237,7 @@ test("someone who did not attend reads that the transcript is the attendees', wi
   const meetingUrl = page.url();
 
   const other = await browser.newContext({ viewport: page.viewportSize() });
-  await other.addCookies((await admin.ctx.storageState()).cookies);
+  await actAs(other, admin);
   const theirs = await other.newPage();
   await theirs.goto(meetingUrl);
   await expect(theirs.getByRole("heading", { level: 1, name: `Upload ${run}` })).toBeVisible();

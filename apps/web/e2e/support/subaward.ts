@@ -7,6 +7,7 @@ import { pollOptions } from "./poll.ts";
 import { grantRole } from "./projects.ts";
 import { addFile } from "./purchase.ts";
 import type { SignedIn } from "./session.ts";
+import { actAs } from "./session.ts";
 
 /**
  * The Subaward monitoring template's cases against the running app (docs/subrecipient-monitoring-
@@ -264,7 +265,7 @@ export async function onDesktop(
     hasTouch: false,
   });
   try {
-    await context.addCookies((await as.ctx.storageState()).cookies);
+    await actAs(context, as);
     await act(await context.newPage());
   } finally {
     await context.close();

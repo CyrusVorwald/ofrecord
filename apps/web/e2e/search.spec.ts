@@ -1,6 +1,7 @@
 import { expect, marker, test } from "./support/fixtures.ts";
 import { addToContext, expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
+import { actAs } from "./support/session.ts";
 
 // Search for a case (ADR 0014, section 7), against the running app and the dev profile's fake
 // Microsoft 365, which answers from recorded Graph responses and reads no one's mail: the reviewer
@@ -16,7 +17,7 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
   const requester = await person("requester");
   const reviewer = await person("reviewer");
   const driven = await startPurchase({ requester: requester.ctx, marker: marker() });
-  await page.context().addCookies((await reviewer.ctx.storageState()).cookies);
+  await actAs(page, reviewer);
 
   await page.goto("/settings/accounts");
   const accounts = page.getByRole("list", { name: "Accounts" });

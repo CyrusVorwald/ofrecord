@@ -10,6 +10,7 @@ import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
 import type { SignedIn } from "./support/session.ts";
+import { actAs } from "./support/session.ts";
 import { noticeRow } from "./support/work.ts";
 
 // Comments on a case's History, between the admin and the requester, each on their own page: what
@@ -22,7 +23,7 @@ const rowBy = (page: Page, author: string) =>
 
 /** `who`'s page in `context`, opened on `address` beside `page`, as two people read one case. */
 async function besideAs(context: BrowserContext, who: SignedIn, page: Page, address: string) {
-  await context.addCookies((await who.ctx.storageState()).cookies);
+  await actAs(context, who);
   const theirs = await context.newPage();
   await Promise.all([page.goto(address), theirs.goto(address)]);
   return theirs;
@@ -506,7 +507,7 @@ test("a resolve in one tab folds the thread in another, and a reopen there opens
   const admin = (await signedIn("admin")).page;
   const other = await browser.newContext({ baseURL: origin, viewport: page.viewportSize() });
   try {
-    await other.addCookies((await requester.ctx.storageState()).cookies);
+    await actAs(other, requester);
     const theirs = await other.newPage();
     await Promise.all([admin.goto(said.history), theirs.goto(said.history)]);
     const words = (p: typeof admin) => p.getByText(said.body);

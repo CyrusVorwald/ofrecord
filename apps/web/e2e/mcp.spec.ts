@@ -5,7 +5,6 @@ import {
   UnauthorizedError,
 } from "@modelcontextprotocol/client";
 import type { CaseDetail } from "@ofrecord/schemas";
-import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { openPalette } from "./support/page.ts";
@@ -28,7 +27,7 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
 }) => {
   test.setTimeout(120_000);
   const NAME = "Claude Code (e2e)";
-  const { page } = atApproval.approver as typeof atApproval.approver & { page: Page };
+  const { page } = atApproval.approver;
   const admin = (await person("admin")).ctx;
 
   let info: { client_id: string } | undefined;

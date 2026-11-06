@@ -8,6 +8,7 @@ import { scanStatic } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { addFile } from "./support/purchase.ts";
+import { actAs } from "./support/session.ts";
 import {
   addOnPage,
   emailTo,
@@ -241,7 +242,7 @@ test("an external participant adds her reports and submits from her emailed page
 
     await test.step("with a member signed in here, the new page shows the ask, her two files, and the report asked for again", async () => {
       // Ada Approver, whom no page of hers names.
-      await page.context().addCookies((await approver.ctx.storageState()).cookies);
+      await actAs(page, approver);
       expect((await page.goto(second))?.status()).toBe(200);
       await expect(page.getByText("The performance report covers July only.")).toBeVisible();
       await expect(page.getByText("Send a performance report for the whole quarter")).toBeVisible();

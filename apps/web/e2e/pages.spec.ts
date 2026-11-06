@@ -2,6 +2,7 @@ import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
+import { actAs } from "./support/session.ts";
 
 // A page on a case against the running app (ADR 0016): the requester starts a determination, writes
 // a heading, a table, and a sentence citing a passage of the Procurement policy chosen from its
@@ -16,7 +17,7 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   const requester = await person("requester");
   const run = marker();
   const driven = await startPurchase({ requester: requester.ctx, marker: run });
-  await page.context().addCookies((await requester.ctx.storageState()).cookies);
+  await actAs(page, requester);
   await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=pages`);
 
   // 1. A new determination opens on its own page, its writer the one who started it.
