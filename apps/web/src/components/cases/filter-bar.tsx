@@ -45,6 +45,7 @@ import {
 } from "@/lib/case-list";
 import { partsOf } from "@/lib/filter-groups";
 import { focusShown } from "@/lib/focus";
+import { grouped, noun } from "@/lib/format";
 import { drillWords } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { type ListField, useProcessDefinitions } from "@/lib/query-fields";
@@ -530,7 +531,7 @@ function MoreChips({ count, children }: { count: number; children: ReactNode }) 
           variant="ghost"
           size="sm"
           className="shrink-0 text-muted-foreground tabular-nums max-md:hidden"
-          aria-label={`${count} more ${count === 1 ? "filter" : "filters"}`}
+          aria-label={`${grouped(count)} more ${noun(count, "filter")}`}
         >
           +{count}
         </Button>

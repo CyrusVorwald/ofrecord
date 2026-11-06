@@ -12,6 +12,7 @@ import { ListGroup } from "@/components/list-rows";
 import { PageLoading } from "@/components/page-loading";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { SEARCH_MS } from "@/lib/case-list";
+import { counted, noun } from "@/lib/format";
 import type { Project } from "@/lib/tables";
 
 /** The cases found, under each Project, the Project whose best match ranks first leading. */
@@ -138,8 +139,7 @@ function SearchEverything() {
 /** How many cases, or records, match, said once they have. */
 export const matchCount = (total: number | undefined, what: "cases" | "records" = "cases") => {
   if (total === undefined) return "";
-  const [one, many] = what === "cases" ? ["case", "cases"] : ["record", "records"];
-  return total === 1 ? `1 ${one} matches` : `${total} ${many} match`;
+  return `${counted(total, what === "cases" ? "case" : "record")} ${noun(total, "matches", "match")}`;
 };
 
 /**

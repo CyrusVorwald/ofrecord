@@ -2,6 +2,7 @@ import { API_VERSION_HEADER, newestApiVersion } from "@ofrecord/schemas/api-vers
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
+import { counted } from "./format";
 import { uuidv7 } from "./ids";
 import { keys } from "./keys";
 import { sessionOptions } from "./session";
@@ -114,7 +115,7 @@ export function segmentsOf(
 export function workedFor(ms: number): string {
   const seconds = Math.round(ms / 1000);
   if (seconds < 1) return "Worked for under a second";
-  if (seconds < 120) return `Worked for ${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+  if (seconds < 120) return `Worked for ${counted(seconds, "second")}`;
   return `Worked for ${Math.round(seconds / 60)} minutes`;
 }
 

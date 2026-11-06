@@ -44,7 +44,7 @@ import {
 } from "@/lib/case-list";
 import { shownDisplay, useListDisplay, useSetDefault, viewPreferences } from "@/lib/display";
 import { useFilterMemory } from "@/lib/filter-memory";
-import { formatInstant } from "@/lib/format";
+import { counted, formatInstant, grouped, noun } from "@/lib/format";
 import { hiddenCount, useListCount } from "@/lib/hidden";
 import { startableProcesses } from "@/lib/intake";
 import { newCaseOver } from "@/lib/new-case";
@@ -166,7 +166,7 @@ function CasesPage() {
     query.isPlaceholderData ? {} : { params: input },
   );
   const { hidesRows, beyond } = useHiddenRows(project.id, search, view, display, {
-    shown: isPlaceholderData ? undefined : counted(data?.pages[0]?.total, stored.hidden),
+    shown: isPlaceholderData ? undefined : countLeft(data?.pages[0]?.total, stored.hidden),
     go,
   });
   if (!data) {
@@ -361,8 +361,8 @@ function Page({
       >
         {total !== undefined && (
           <span className="text-sm text-muted-foreground tabular-nums">
-            {total}
-            <span className="sr-only"> {total === 1 ? "case" : "cases"}</span>
+            {grouped(total)}
+            <span className="sr-only"> {noun(total, "case")}</span>
           </span>
         )}
       </PageHeader>
@@ -508,7 +508,7 @@ function useHiddenRows(
 
 /** What an empty search says the View's filters leave out: "2 cases outside Active match." */
 const outsideWords = ({ count, where }: Beyond) =>
-  `${count} ${count === 1 ? "case" : "cases"} outside ${where} ${count === 1 ? "matches" : "match"}.`;
+  `${counted(count, "case")} outside ${where} ${noun(count, "matches", "match")}.`;
 
 /** On a phone, the current saved View's acts, first in the list's own "…" (review S9). */
 const leadOf = (phone: boolean, { view, items }: ViewMenuOf) =>
@@ -537,7 +537,7 @@ const settledTotal = (placeholder: boolean, total: number | null | undefined) =>
   placeholder ? undefined : (total ?? undefined);
 
 /** A first page's count less the rows that have left the list since it was read. */
-const counted = (total: number | null | undefined, left: number) =>
+const countLeft = (total: number | null | undefined, left: number) =>
   typeof total === "number" ? total - left : undefined;
 
 /** Whether the reader may start a case, which needs a process, or else enable a template. */

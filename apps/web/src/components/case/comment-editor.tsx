@@ -39,6 +39,7 @@ import { indexText, textblocks } from "@/components/pages/text-index";
 import type { MentionSource } from "@/components/pages/unlinked-mentions";
 import { type Suggesting, SuggestionList, useSuggestionMenu } from "@/components/suggestion-menu";
 import "./comment-editor.css";
+import { counted, noun } from "@/lib/format";
 
 const classes = (key: keyof typeof commentClasses) => ({
   HTMLAttributes: { class: commentClasses[key] },
@@ -420,7 +421,7 @@ export function CommentEditor({
         label="Mention"
         listLabel="People who can see this case"
         empty="No one matches."
-        count={(n) => (n === 1 ? "1 person matches." : `${n} people match.`)}
+        count={(n) => `${counted(n, "person", "people")} ${noun(n, "matches", "match")}.`}
         itemKey={(person) => person.actor_id}
         className="w-64"
         optionClassName="aria-selected:before:absolute aria-selected:before:inset-y-1 aria-selected:before:left-0 aria-selected:before:w-0.5 aria-selected:before:rounded-full aria-selected:before:bg-ring"

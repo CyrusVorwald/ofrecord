@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useState } from "react";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { apiFetch, type Output } from "@/lib/api";
 import { citationKinds } from "@/lib/citations";
+import { counted } from "@/lib/format";
 
 type Mention = Output<"find-unlinked-mentions">["items"][number];
 
@@ -62,9 +63,7 @@ export function UnlinkedMentions({
   };
   return (
     <Collapsible>
-      <DisclosureTrigger>
-        {items.length === 1 ? "1 unlinked mention" : `${items.length} unlinked mentions`}
-      </DisclosureTrigger>
+      <DisclosureTrigger>{counted(items.length, "unlinked mention")}</DisclosureTrigger>
       <CollapsibleContent className="pt-2">
         <ul className="flex flex-col gap-1 text-sm">
           {items.map((m) => (

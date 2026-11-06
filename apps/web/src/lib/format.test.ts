@@ -15,12 +15,14 @@ import {
   formatShortDate,
   formatTime,
   groupAmount,
+  grouped,
   holdReaderTime,
   inputOfInstant,
   instantOfInput,
   instantOfWall,
   lastDayOf,
   nextDay,
+  noun,
   readerZone,
   startingCurrency,
   utcDay,
@@ -166,6 +168,13 @@ describe("a counted noun (final review I12)", () => {
     expect(counted(2, "reply", "replies")).toBe("2 replies");
     expect(countedNames(3, { one: "Vendor", many: "Vendors" })).toBe("3 vendors");
     expect(countedNames(3, { one: "NASA grant", many: "NASA grants" })).toBe("3 NASA grants");
+  });
+
+  it("picks the noun or verb alone where the number stands elsewhere, and groups a count alone", () => {
+    expect(noun(1, "case")).toBe("case");
+    expect(noun(0, "case")).toBe("cases");
+    expect(noun(2, "is", "are")).toBe("are");
+    expect(grouped(1204)).toBe("1,204");
   });
 });
 

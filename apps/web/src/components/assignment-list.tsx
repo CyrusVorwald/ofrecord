@@ -35,6 +35,7 @@ import { type Action, inGroup, useActions } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import { awayOf } from "@/lib/delegations";
 import { focusShown, useFocusKept } from "@/lib/focus";
+import { counted } from "@/lib/format";
 import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
 import { type ProjectKey, projectKeys } from "@/lib/project-key";
@@ -491,7 +492,7 @@ function ConcernMark({ count }: { count: number }) {
   return (
     <span className="mr-1.5 inline-flex items-center gap-1 align-baseline">
       <TriangleAlertIcon aria-hidden className="size-3 self-center text-warning" />
-      {count === 1 ? "1 concern" : `${count} concerns`}
+      {counted(count, "concern")}
       <span aria-hidden> · </span>
       <span className="sr-only">. </span>
     </span>

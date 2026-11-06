@@ -24,7 +24,7 @@ import {
   useState,
 } from "react";
 import { folded } from "@/lib/folded";
-import { inputOfInstant, instantOfInput } from "@/lib/format";
+import { counted, inputOfInstant, instantOfInput } from "@/lib/format";
 import type { ListField } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
 import { useRecordSearch } from "@/lib/record-search";
@@ -580,7 +580,7 @@ export function Counted({
 
 /** A count as a value's description: "3 cases". */
 export const countWords = (n: number | undefined, noun: [string, string] = ["case", "cases"]) =>
-  n === undefined ? undefined : `${n} ${n === 1 ? noun[0] : noun[1]}`;
+  n === undefined ? undefined : counted(n, noun[0], noun[1]);
 
 function People(props: ValueProps) {
   const actors = useQuery(actorDirectory).data?.items ?? [];

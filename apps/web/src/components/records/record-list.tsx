@@ -20,6 +20,7 @@ import { inGroup, useActions } from "@/lib/actions";
 import type { Input } from "@/lib/api";
 import { useKeyedDisplay, useSetDefault } from "@/lib/display";
 import { focusShown } from "@/lib/focus";
+import { grouped, noun } from "@/lib/format";
 import { deliverExport } from "@/lib/list-export";
 import { useHeld } from "@/lib/pending";
 import { addressOf, type ObjectSearch, shownFilter } from "@/lib/record-address";
@@ -502,10 +503,10 @@ function RecordsHeader({
     >
       {total != null && (
         <span className="text-sm text-muted-foreground tabular-nums">
-          {total}
+          {grouped(total)}
           <span className="sr-only">
             {" "}
-            {(total === 1 ? object.name : object.plural_name).toLowerCase()}
+            {noun(total, object.name, object.plural_name).toLowerCase()}
           </span>
         </span>
       )}

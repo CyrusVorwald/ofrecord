@@ -5,6 +5,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { ClosedCard, OpenCard, StackedCard } from "@/components/card-stack";
 import { Select } from "@/components/fields";
+import { counted } from "@/lib/format";
 import { impactTriggers, setImpact, setIntake } from "@/lib/process-draft";
 import type { FormRow } from "@/lib/tables";
 import { INTAKE_CARD, SETTINGS_CARD } from "./card-ids";
@@ -14,7 +15,7 @@ import { RemindersField } from "./reminders-field";
 import { impactSummary, ProcessImpact } from "./requirement-settings";
 
 /** "1 check", "2 checks". */
-const checks = (n: number) => `${n} ${n === 1 ? "check" : "checks"}`;
+const checks = (n: number) => counted(n, "check");
 
 /**
  * The intake as the first card of the stack (AU-7), as Flow Designer puts the trigger first:

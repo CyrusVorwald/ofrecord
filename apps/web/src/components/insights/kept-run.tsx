@@ -1,6 +1,6 @@
 import { Button } from "@ofrecord/ui/components/button";
 import type { Output } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { counted, formatDateTime } from "@/lib/format";
 import type { Insight } from "@/lib/insights";
 
 export type QueryRun = Output<"get-query-run">;
@@ -26,7 +26,7 @@ export function KeptRun({ insight, run }: { insight: Insight; run: RunActions })
     <p role="status" className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
       <span>
         Kept · computed {formatDateTime(kept.computed_at)} by {kept.actor.name} over{" "}
-        {kept.row_ids.length} {kept.row_ids.length === 1 ? "row" : "rows"}
+        {counted(kept.row_ids.length, "row")}
       </span>
       <Button
         variant="link"

@@ -15,6 +15,7 @@ import { DialogForm } from "@/components/form-dialog";
 import { textLink } from "@/components/tab-link";
 import type { Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
+import { noun } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import {
@@ -285,7 +286,7 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
             onChange={setFallback}
             description={
               decides.length
-                ? `${fallback} already decides ${decides.join(" and ")}, so ${decides.length === 1 ? "its" : "their"} warning stays.`
+                ? `${fallback} already decides ${decides.join(" and ")}, so ${noun(decides.length, "its", "their")} warning stays.`
                 : "Asked when separation of duties leaves no one else to review or approve, as when the person who started a case is its only reviewer."
             }
           >

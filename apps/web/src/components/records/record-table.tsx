@@ -19,7 +19,7 @@ import { Overdue } from "@/components/status";
 import { textLink } from "@/components/tab-link";
 import type { RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
 import { useMedium } from "@/hooks/use-medium";
-import { countedNames } from "@/lib/format";
+import { countedNames, grouped, noun } from "@/lib/format";
 import { columnKey, ordersBy, type RecordDisplay } from "@/lib/record-display";
 import type { RecordListPlace } from "@/lib/record-steps";
 import type { Attribute, RecordRow } from "@/lib/tables";
@@ -375,8 +375,8 @@ function CaseCell({ shown }: { shown: ShownCase | undefined }) {
         <>
           <Dot />
           <span className="tabular-nums">
-            +{more}
-            <span className="sr-only"> more {more === 1 ? "case" : "cases"}</span>
+            +{grouped(more)}
+            <span className="sr-only"> more {noun(more, "case")}</span>
           </span>
         </>
       )}

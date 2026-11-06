@@ -19,6 +19,7 @@ import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
+import { counted } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { managesProject, mayRun, type Session, useSession } from "@/lib/session";
 import { type Project, projectCounts, projectList, roleList, templateList } from "@/lib/tables";
@@ -38,9 +39,9 @@ type Counts = Output<"list-project-counts">["items"][number];
 export const countsLine = (c: Counts | undefined): string =>
   c
     ? [
-        `${c.open_cases} open ${c.open_cases === 1 ? "case" : "cases"}`,
-        `${c.processes} ${c.processes === 1 ? "process" : "processes"}`,
-        `${c.people} ${c.people === 1 ? "person" : "people"}`,
+        counted(c.open_cases, "open case"),
+        counted(c.processes, "process", "processes"),
+        counted(c.people, "person", "people"),
       ].join(" · ")
     : "";
 

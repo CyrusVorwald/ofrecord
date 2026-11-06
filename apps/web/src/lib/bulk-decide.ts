@@ -1,6 +1,7 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { shownConcerns } from "@ofrecord/schemas/concerns";
 import type { DecideStatus } from "./bulk";
+import { grouped, noun } from "./format";
 
 // Deciding on many cases at once (docs/client/lists.md, Selection and bulk actions): which
 // rows one panel may decide on, the Outcomes they share, and what it says once done. Each decision
@@ -134,8 +135,8 @@ export function decidedSentence(outcome: string, statuses: readonly DecideStatus
   const done = statuses.filter((s) => s.state === "done").length;
   const refused = statuses.filter((s) => s.state === "refused").length;
   const parts = [
-    done > 0 ? `Chose ${outcome} on ${done}.` : "",
-    refused > 0 ? `${refused} ${refused === 1 ? "needs" : "need"} a look.` : "",
+    done > 0 ? `Chose ${outcome} on ${grouped(done)}.` : "",
+    refused > 0 ? `${grouped(refused)} ${noun(refused, "needs", "need")} a look.` : "",
   ];
   return parts.filter(Boolean).join(" ");
 }

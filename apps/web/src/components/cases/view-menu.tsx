@@ -18,6 +18,7 @@ import { inGroup, useActions } from "@/lib/actions";
 import { openView, searchOf } from "@/lib/case-list";
 import { copyLink } from "@/lib/copy-link";
 import { useViewFollows } from "@/lib/follows";
+import { counted, noun } from "@/lib/format";
 import { viewReach } from "@/lib/views";
 import type { ViewActs } from "./view-acts";
 
@@ -361,11 +362,11 @@ function reachWords(reach: ViewReach | undefined): string {
   if (!reach) return "Checking who follows it…";
   const people =
     reach.people > 0
-      ? `${reach.people} ${reach.people === 1 ? "person loses their" : "people lose their"} favorite or subscription.`
+      ? `${counted(reach.people, "person", "people")} ${noun(reach.people, "loses", "lose")} their favorite or subscription.`
       : "No one else follows it.";
   const pages =
     reach.pages > 0
-      ? ` It leaves the ${reach.pages === 1 ? "page" : `${reach.pages} pages`} it is pinned on.`
+      ? ` It leaves the ${reach.pages === 1 ? "page" : counted(reach.pages, "page")} it is pinned on.`
       : "";
   return `${people}${pages}`;
 }

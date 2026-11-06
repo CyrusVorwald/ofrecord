@@ -1,5 +1,6 @@
 import type { EvidenceItem } from "@ofrecord/schemas";
 import { citationsIn } from "@ofrecord/schemas/page-text";
+import { counted } from "./format";
 
 /**
  * Whether a comment cites a document version, or an evidence item, the case has since moved past
@@ -38,4 +39,4 @@ export function earlierVersionOf(
  * it and how many comments it holds, "Resolved by Ada Approver · 3 comments".
  */
 export const resolvedLine = (resolver: string, comments: number): string =>
-  `Resolved by ${resolver} · ${comments} ${comments === 1 ? "comment" : "comments"}`;
+  `Resolved by ${resolver} · ${counted(comments, "comment")}`;

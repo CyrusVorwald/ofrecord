@@ -17,7 +17,7 @@ import { openMenu, RowMenu } from "@/components/row-menu";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { useFocusOn } from "@/lib/focus";
-import { formatDate } from "@/lib/format";
+import { counted, formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { FinalFocus } from "@/lib/layer-focus";
 import {
@@ -196,8 +196,7 @@ function HoldItem({
             </a>
             <span className="text-muted-foreground">
               {" "}
-              · {download.items} {download.items === 1 ? "item" : "items"}. The link works for five
-              minutes.
+              · {counted(download.items, "item")}. The link works for five minutes.
             </span>
           </p>
         )}

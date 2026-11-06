@@ -106,7 +106,7 @@ export function BulkDecide({
       open={open}
       onOpenChange={onOpenChange}
       size="lg"
-      title={`Decide on ${shown.length} ${shown.length === 1 ? "case" : "cases"}`}
+      title={`Decide on ${counted(shown.length, "case")}`}
       description="Each case gets its own decision under your name, sent once its confirmation is shown."
     >
       <Panel
@@ -374,7 +374,7 @@ function Panel({
   return (
     <DialogForm
       form={{ handleSubmit: form.handleSubmit, reset: () => onClose(rows.map((r) => r.id)) }}
-      label={`Decide on ${rows.length} ${rows.length === 1 ? "case" : "cases"}`}
+      label={`Decide on ${counted(rows.length, "case")}`}
       act={`${outcome ?? "Decide"} ${count}`}
       pending={sending.sending}
       secondary={line}
@@ -490,7 +490,7 @@ function whyWaiting(state: {
   if (state.waiting.length > 0 || state.rested !== state.reason)
     return state.waiting.length === 0
       ? "Waiting for the confirmations."
-      : `Waiting for ${state.waiting.length} ${state.waiting.length === 1 ? "confirmation" : "confirmations"}.`;
+      : `Waiting for ${counted(state.waiting.length, "confirmation")}.`;
   return "";
 }
 

@@ -19,6 +19,7 @@ import {
 import { PinnedViews } from "@/components/views/pinned-views";
 import { everyCheck } from "@/lib/check-draft";
 import { focusShown } from "@/lib/focus";
+import { counted } from "@/lib/format";
 import { mayRun, useSession } from "@/lib/session";
 import {
   type ProcessListItem,
@@ -199,7 +200,7 @@ export function ProcessPage({
             search={{ process_id: process.id }}
             className={cn(textLink, "text-sm whitespace-nowrap")}
           >
-            {process.open_cases === 1 ? "1 open case" : `${process.open_cases} open cases`}
+            {counted(process.open_cases, "open case")}
           </Link>
           {edit}
           {lifecycle.menu}
@@ -256,7 +257,7 @@ function InUse({
 }) {
   const versions = useSuspenseQuery(versionList(project.id, process.id)).data.items;
   const earlier = versions.filter((v) => v.id !== current.id && v.open_cases > 0);
-  const cases = (n: number) => (n === 1 ? "1 open case" : `${n} open cases`);
+  const cases = (n: number) => counted(n, "open case");
   // An archived process starts no case, so no version is in use for new ones: only the open cases
   // still running on each, as its status line says they run on (clarity critique, authoring).
   if (process.archived_at) {

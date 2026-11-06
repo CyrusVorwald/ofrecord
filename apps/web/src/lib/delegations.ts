@@ -1,7 +1,7 @@
 import type { DelegationRow } from "@ofrecord/schemas";
 import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { localTime } from "@ofrecord/schemas/wall-time";
-import { formatDate, formatShortDate, lastDayOf, nextDay, readerZone } from "@/lib/format";
+import { formatDate, formatShortDate, lastDayOf, nextDay, noun, readerZone } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { Undo } from "@/lib/writes";
 
@@ -164,7 +164,7 @@ export function awayOf(
       ? delegates[0]
       : `${delegates.slice(0, -1).join(", ")} and ${delegates.at(-1)}`;
   return {
-    sentence: `Away until ${formatDate(lastDay, zone)}. ${who} ${delegates.length === 1 ? "decides" : "decide"} for you.`,
+    sentence: `Away until ${formatDate(lastDay, zone)}. ${who} ${noun(delegates.length, "decides", "decide")} for you.`,
     short: `Away until ${formatShortDate(lastDay, zone)}`,
     day: formatShortDate(lastDay, zone),
     delegations: mine,

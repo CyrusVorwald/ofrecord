@@ -5,6 +5,7 @@ import type { RowSelection } from "@/hooks/use-list-navigation";
 import { useActions } from "@/lib/actions";
 import { copyLinks, type Sorted } from "@/lib/bulk";
 import type { BulkRow } from "@/lib/bulk-decide";
+import { counted } from "@/lib/format";
 import { BulkDecide } from "./bulk-decide";
 import { type BarAction, barAction, SelectionBar } from "./selection-bar";
 
@@ -46,7 +47,7 @@ export function SelectedRows({
   decide?: { rows: () => BulkRow[]; reason: string | undefined } | undefined;
 }) {
   const [deciding, setDeciding] = useState<BulkRow[] | undefined>(undefined);
-  const target = `${count} ${count === 1 ? noun[0] : noun[1]}`;
+  const target = counted(count, noun[0], noun[1]);
   const decideActions = decide
     ? [
         barAction({

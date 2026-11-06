@@ -12,6 +12,7 @@ import { Check } from "@/components/fields";
 import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
+import { counted } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { grantList, memberList, projectList, roleList } from "@/lib/tables";
@@ -97,7 +98,7 @@ export function RolesPage() {
                     {role.name}
                   </span>
                   <span className={`ml-auto tabular-nums ${rowStandard.meta}`}>
-                    {holders.length === 1 ? "1 holder" : `${holders.length} holders`}
+                    {counted(holders.length, "holder")}
                   </span>
                 </span>
                 <span className={`pl-6 text-pretty ${rowStandard.meta}`}>

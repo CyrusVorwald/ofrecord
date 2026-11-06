@@ -61,7 +61,7 @@ const refusedSentence = (caseNumber: number, error: unknown) => {
   return `Case ${caseNumber}: ${message}`;
 };
 
-const cases = (n: number) => `${n} ${n === 1 ? "case" : "cases"}`;
+const cases = (n: number) => counted(n, "case");
 /** How many reasons a toast lists before it counts the rest. */
 const LISTED = 2;
 
@@ -320,7 +320,7 @@ export async function copyLinks(hrefs: string[]) {
   const links = hrefs.map((href) => new URL(href, window.location.origin).href);
   await copyText(
     links.join("\n"),
-    links.length === 1 ? copiedWords() : `Copied the links to ${links.length} cases.`,
+    links.length === 1 ? copiedWords() : `Copied the links to ${counted(links.length, "case")}.`,
     { refused: links.length === 1 ? undefined : "The links could not be copied." },
   );
 }

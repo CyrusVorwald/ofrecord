@@ -4,7 +4,7 @@
 // neither that zone's nor the device's daylight-saving change ever shifts the hour (review R3-S1);
 // and no guess at anything it does not know.
 
-import { clockWords, instantOfWall, pinnedZone, readerFormat, wallOf } from "./format";
+import { clockWords, counted, instantOfWall, pinnedZone, readerFormat, wallOf } from "./format";
 
 /** What a typed time chose: when, and how its choice reads ("In 2 minutes", "Friday at 14:00"). */
 export interface When {
@@ -116,14 +116,14 @@ function relative(text: string, now: Date): (When & { elapsed?: number }) | unde
     const ms = n * (unit === "minute" ? 60_000 : 3_600_000);
     return {
       until: new Date(now.getTime() + ms),
-      label: `In ${n} ${n === 1 ? unit : `${unit}s`}`,
+      label: `In ${counted(n, unit)}`,
       elapsed: ms,
     };
   }
   if (unit === "day") until.setUTCDate(until.getUTCDate() + n);
   else if (unit === "week") until.setUTCDate(until.getUTCDate() + 7 * n);
-  else return { until: addMonths(now, n), label: `In ${n} ${n === 1 ? "month" : "months"}` };
-  return { until, label: `In ${n} ${n === 1 ? unit : `${unit}s`}` };
+  else return { until: addMonths(now, n), label: `In ${counted(n, "month")}` };
+  return { until, label: `In ${counted(n, unit)}` };
 }
 
 /** Days named by a word of their own: the day from now, its hour without a time, its label. */

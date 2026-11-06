@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { KeyTip } from "@/components/key-tip";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
+import { grouped } from "@/lib/format";
 import { type RecordListPlace, type RecordStep, readsOnTo, stepOf } from "@/lib/record-steps";
 import { records } from "@/lib/tables";
 import { RECORD_HEADING } from "./record-list";
@@ -88,7 +89,7 @@ export function RecordStepper({
         Icon={ChevronDownIcon}
       />
       <span className="truncate text-sm text-muted-foreground tabular-nums max-md:sr-only">
-        {step.position.toLocaleString()} of {step.total.toLocaleString()} in {place.name}
+        {grouped(step.position)} of {grouped(step.total)} in {place.name}
       </span>
     </div>
   );

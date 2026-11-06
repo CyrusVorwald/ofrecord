@@ -8,6 +8,7 @@ import { useState } from "react";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { type Suggesting, SuggestionList, useSuggestionMenu } from "@/components/suggestion-menu";
 import { citationKinds } from "@/lib/citations";
+import { counted, noun } from "@/lib/format";
 import { type ReferenceTarget, referenceTargets, referenceTargetText } from "@/lib/pages";
 
 interface OnCase {
@@ -205,7 +206,7 @@ export function CitePopover({ at, citing }: { at: OnCase; citing: Citing }) {
       listLabel="What you can cite"
       reading="Reading…"
       empty="Nothing you can read matches."
-      count={(n) => (n === 1 ? "1 source matches." : `${n} sources match.`)}
+      count={(n) => `${counted(n, "source")} ${noun(n, "matches", "match")}.`}
       itemKey={(t) => `${t.target_kind}:${t.target_id}:${t.target_block_id ?? ""}`}
       className="w-80"
     >

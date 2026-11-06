@@ -30,7 +30,7 @@ import {
   onWhat,
   whoActed,
 } from "@/lib/audit-log";
-import { formatAgo, formatInstant } from "@/lib/format";
+import { counted, formatAgo, formatInstant } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { watchExport } from "@/lib/package-toast";
 import { useHeld } from "@/lib/pending";
@@ -338,7 +338,7 @@ function useExportCsv(filter: ReturnType<typeof auditFilter>) {
         watchExport(
           queryClient,
           export_id,
-          `Building the audit log export of ${count.toLocaleString("en-US")} ${count === 1 ? "event" : "events"}, a ZIP with the CSV. You are emailed a link too.`,
+          `Building the audit log export of ${counted(count, "event")}, a ZIP with the CSV. You are emailed a link too.`,
         ),
       )
       .catch(() => {});

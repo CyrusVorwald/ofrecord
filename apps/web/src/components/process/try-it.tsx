@@ -11,6 +11,7 @@ import { RadioChoice } from "@/components/radio-choice";
 import { textLink } from "@/components/tab-link";
 import { ValueControl } from "@/components/value-control";
 import { apiFetch, type Output } from "@/lib/api";
+import { counted } from "@/lib/format";
 import { fieldOfAttribute, formValues } from "@/lib/intake";
 import { keys } from "@/lib/keys";
 import { attributeList } from "@/lib/tables";
@@ -152,7 +153,7 @@ function TrySection({
       {shown.error && !problemAt(shown.error, "values") && <ErrorMessage error={shown.error} />}
       {(tried.data || replayed.data) && blocking > 0 && (
         <p className="text-xs text-muted-foreground">
-          {`This draft has ${blocking === 1 ? "1 blocking finding" : `${blocking} blocking findings`}; the try runs it as it stands.`}
+          {`This draft has ${counted(blocking, "blocking finding")}; the try runs it as it stands.`}
         </p>
       )}
       {stale && shown.data && (

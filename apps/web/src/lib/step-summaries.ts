@@ -1,4 +1,5 @@
 import type { Requirement } from "@ofrecord/schemas";
+import { counted } from "./format";
 
 // What each folded row of an open step says while closed (wave 7, authoring A15), as the step's
 // Outcomes already says "Approve, Return (the default)": its value where it holds one that is not
@@ -94,7 +95,7 @@ export const whenNeededSummary = (r: Requirement) =>
 /** How many Checks it has: "None", "1 check", "2 checks". */
 export const checksSummary = (r: Requirement) => {
   const n = r.checks?.length ?? 0;
-  return n ? `${n} ${n === 1 ? "check" : "checks"}` : "None";
+  return n ? counted(n, "check") : "None";
 };
 
 /** Its description's start, or "None". */

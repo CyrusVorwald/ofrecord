@@ -1,10 +1,10 @@
 import { auditKindNames } from "./audit-log";
-import { formatDate } from "./format";
+import { counted, formatDate, grouped } from "./format";
 import type { ExportRow } from "./tables";
 
 /** A file's size as a person reads it: "820 bytes", "14 KB", "4.2 MB". */
 export function sizeText(bytes: number): string {
-  if (bytes < 1024) return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
+  if (bytes < 1024) return counted(bytes, "byte");
   const kb = bytes / 1024;
   if (kb < 1024) return `${Math.round(kb)} KB`;
   const mb = kb / 1024;
@@ -75,9 +75,6 @@ export function exportStanding(e: ExportRow): string {
   }
 }
 
-const many = (n: number, one: string) =>
-  `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
-
 /**
  * A list's export as its toast and page say it: "Overdue, 12,340 cases" (second review N8); and
  * where the list changed between the request and the build, the count asked for too, "Overdue,
@@ -92,7 +89,7 @@ export function exportSaid(e: Pick<ExportRow, "kind" | "filters" | "counts">): s
   const asked = typeof e.filters.requested === "number" ? e.filters.requested : undefined;
   const when =
     asked !== undefined && held !== undefined && asked !== held
-      ? `, ${asked.toLocaleString("en-US")} when you asked`
+      ? `, ${grouped(asked)} when you asked`
       : "";
   return counts ? `${list}, ${counts}${when}` : list;
 }
@@ -113,9 +110,10 @@ export function exportCounts(
     const n = c.cases ?? c.records;
     if (n === undefined) return undefined;
     const noun = nounOf(e);
-    return `${n.toLocaleString("en-US")} ${n === 1 ? noun.one : noun.many}`;
+    return counted(n, noun.one, noun.many);
   }
-  if (e.kind === "audit_log") return c.events === undefined ? undefined : many(c.events, "event");
+  if (e.kind === "audit_log")
+    return c.events === undefined ? undefined : counted(c.events, "event");
   if (c.cases === undefined) return undefined;
-  return `${many(c.cases, "case")} in ${many(c.packages ?? 0, "audit package")}, ${many(c.members ?? 0, "member")}, ${many(c.audit_events ?? 0, "audit event")}`;
+  return `${counted(c.cases, "case")} in ${counted(c.packages ?? 0, "audit package")}, ${counted(c.members ?? 0, "member")}, ${counted(c.audit_events ?? 0, "audit event")}`;
 }

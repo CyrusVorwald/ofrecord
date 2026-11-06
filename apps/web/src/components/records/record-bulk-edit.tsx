@@ -8,7 +8,7 @@ import { ValueControl } from "@/components/value-control";
 import { useRested } from "@/hooks/use-rested";
 import { ApiError, apiFetch, type Input, type Output } from "@/lib/api";
 import { SEARCH_MS } from "@/lib/case-list";
-import { countedNames } from "@/lib/format";
+import { counted, countedNames, grouped, noun } from "@/lib/format";
 import { formValues, type ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
@@ -37,14 +37,15 @@ export function previewLine(
     ? ` ${preview.refused.length} of ${n} can't change: ${first.issues[0]?.message ?? first.message}`
     : "";
   const holding = n - preview.refused.length - changed;
-  const same = holding > 0 ? ` ${holding} already ${holding === 1 ? "holds" : "hold"} it.` : "";
+  const same =
+    holding > 0 ? ` ${grouped(holding)} already ${noun(holding, "holds", "hold")} it.` : "";
   if (changed === 0) return `Nothing to change.${same}${left}`;
   const { count, any } = preview.rechecks;
   const rechecks = !any
     ? "No open case uses them."
     : count === null
       ? "It re-checks the open cases that use them."
-      : `It re-checks ${count === 1 ? "1 open case" : `${count} open cases`}.`;
+      : `It re-checks ${counted(count, "open case")}.`;
   return `Changing ${countedNames(changed, names)}. ${rechecks}${same}${left}`;
 }
 

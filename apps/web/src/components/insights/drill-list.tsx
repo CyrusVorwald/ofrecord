@@ -1,7 +1,7 @@
 import type { QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { Link } from "@tanstack/react-router";
-import { formatHours } from "@/lib/format";
+import { counted, formatHours } from "@/lib/format";
 import { drillOf, type Insight, type Mark, pointsOf } from "@/lib/insights";
 
 /** How many rows a drill lists in the pane; the list it opens holds them all. */
@@ -36,8 +36,8 @@ export function DrillList({
     <section aria-labelledby="drill-title" className="flex flex-col gap-2 border-t pt-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 id="drill-title" className="flex-1 text-xs font-medium">
-          {[group, segment].filter(Boolean).join(" · ")}: {points.length}{" "}
-          {points.length === 1 ? noun.slice(0, -1) : noun}
+          {[group, segment].filter(Boolean).join(" · ")}:{" "}
+          {counted(points.length, noun.slice(0, -1), noun)}
         </h3>
         {drill && (
           <Button
