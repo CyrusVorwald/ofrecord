@@ -32,7 +32,7 @@ export function tabTarget(view: string | null, subPageId: string | undefined): s
 export const fromTeams = (host: string | undefined): boolean => host === "teams";
 
 /** Teams' answer within `ms`, or the tab is outside Teams. */
-export const within = <T>(promise: Promise<T>, ms: number): Promise<T> =>
+export const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
   Promise.race([
     promise,
     new Promise<T>((_, reject) => setTimeout(() => reject(new Error("timeout")), ms)),
@@ -46,7 +46,7 @@ export const within = <T>(promise: Promise<T>, ms: number): Promise<T> =>
 export async function signInFromTeams(view: string | null): Promise<string | TabState> {
   const teams = await import("@microsoft/teams-js");
   try {
-    await within(teams.app.initialize(), 3000);
+    await withTimeout(teams.app.initialize(), 3000);
   } catch {
     return { kind: "outside" };
   }

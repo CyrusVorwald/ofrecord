@@ -19,7 +19,7 @@ type Ask = NonNullable<Body<"decide">["asks"]>[number];
 type About = Candidate["about"];
 
 /** A candidate's key: what it is about. */
-export const keyOf = (c: { about: About }) => JSON.stringify(c.about);
+export const candidateKey = (c: { about: About }) => JSON.stringify(c.about);
 
 // The asks ticked for a requirement's Return, by case and requirement, each with the run that
 // suggested it when it was suggested as it was ticked: shared by the Return's layer and the "Ask
@@ -189,19 +189,19 @@ export function useReturnAsks({
   const base = listed.data?.candidates ?? [];
   const suggested = new Map(
     (suggesting ? (answer?.candidates ?? []) : []).flatMap((c) =>
-      c.suggested && c.check_run_id ? [[keyOf(c), c.check_run_id] as const] : [],
+      c.suggested && c.check_run_id ? [[candidateKey(c), c.check_run_id] as const] : [],
     ),
   );
   const rows = base.map((c) => ({
-    key: keyOf(c),
+    key: candidateKey(c),
     text: c.text,
-    suggested: suggested.has(keyOf(c)),
-    ticked: mine.has(keyOf(c)),
+    suggested: suggested.has(candidateKey(c)),
+    ticked: mine.has(candidateKey(c)),
   }));
   const own = kept.own.split("\n").filter((line) => line.trim() !== "");
   const asks: Ask[] = [
     ...base.flatMap((c): Ask[] => {
-      const key = keyOf(c);
+      const key = candidateKey(c);
       if (!mine.keys.has(key)) return [];
       const run = mine.keys.get(key);
       return [
@@ -253,13 +253,13 @@ export function useAskFor(scope: {
 }) {
   const listed = useReturnCandidates({ ...scope, outcome: scope.returning });
   const mine = useTickedAsks(scope.caseId, scope.requirementId);
-  const keys = new Set((listed.data?.candidates ?? []).map(keyOf));
+  const keys = new Set((listed.data?.candidates ?? []).map(candidateKey));
   if (!scope.enabled || !scope.returning) return null;
   return {
     ready: listed.data !== undefined,
-    can: (about: About) => keys.has(keyOf({ about })),
-    asked: (about: About) => mine.has(keyOf({ about })),
-    toggle: (about: About) => mine.toggle(keyOf({ about })),
+    can: (about: About) => keys.has(candidateKey({ about })),
+    asked: (about: About) => mine.has(candidateKey({ about })),
+    toggle: (about: About) => mine.toggle(candidateKey({ about })),
   };
 }
 export type AskFor = NonNullable<ReturnType<typeof useAskFor>>;

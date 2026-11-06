@@ -12,12 +12,12 @@ const FALLBACK = "OfRecord";
 export function pageTitle(crumbs: readonly { label: string }[], title?: string): string {
   if (title) return title;
   const [first, second] = crumbs;
-  if (crumbs.length === 2 && first && second) return within(first.label, second.label);
+  if (crumbs.length === 2 && first && second) return crumbPath(first.label, second.label);
   return crumbs.at(-1)?.label ?? FALLBACK;
 }
 
 /** A place within another, as Linear writes a team's page: "Purchasing › Cases". */
-export const within = (...parts: string[]) => parts.join(" › ");
+export const crumbPath = (...parts: string[]) => parts.join(" › ");
 
 /** The Inbox's title, with how many of its groups are unread, as Linear's "Inbox (3)", 99+ past 99. */
 export const inboxTitle = (unread: number | undefined) =>

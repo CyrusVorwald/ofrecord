@@ -25,7 +25,7 @@ import {
 import { firstView } from "@/lib/case-list";
 import { useRecordOpen } from "@/lib/opens";
 import { processList, useProject } from "@/lib/tables";
-import { within } from "@/lib/title";
+import { crumbPath } from "@/lib/title";
 
 /** One case; one that does not exist, an id that is not one, and one hidden all read as not found. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId")({
@@ -177,7 +177,7 @@ function Page({
           title !== undefined || number === undefined || caseTitle === undefined
             ? title
             : requirement
-              ? within(`Case ${number} ${caseTitle}`, requirement.name)
+              ? crumbPath(`Case ${number} ${caseTitle}`, requirement.name)
               : `Case ${number} ${caseTitle}`
         }
         actions={actions}

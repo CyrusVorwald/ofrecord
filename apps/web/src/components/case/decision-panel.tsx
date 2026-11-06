@@ -24,7 +24,7 @@ import { focusShown, keepInView } from "@/lib/focus";
 import { counted } from "@/lib/format";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
-import { keyOf, useReturnAsks } from "@/lib/return-asks";
+import { candidateKey, useReturnAsks } from "@/lib/return-asks";
 import { sameValue } from "@/lib/same-value";
 import { isSendKey } from "@/lib/send-keys";
 import { useUnsentText } from "@/lib/unsent";
@@ -791,7 +791,7 @@ const concernKeys = (detail: CaseDetail) =>
       ...Object.values(detail.requirement_checks).flat(),
     ]
       .filter((c) => c.result === "concern")
-      .map((c) => keyOf({ about: { check: c.check_id } })),
+      .map((c) => candidateKey({ about: { check: c.check_id } })),
   );
 
 /** What a press made before its confirmation showed says, for `outcome`. */
