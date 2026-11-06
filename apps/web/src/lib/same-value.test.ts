@@ -18,6 +18,13 @@ describe("sameValue", () => {
     expect(sameValue({ name: "A", description: undefined }, { name: "A" })).toBe(true);
   });
 
+  it("takes undefined alone or in an array as null, as JSON writes it, both being empty", () => {
+    expect(sameValue(undefined, null)).toBe(true);
+    expect(sameValue([undefined], [null])).toBe(true);
+    expect(sameValue({ name: null }, { name: undefined })).toBe(false);
+    expect(sameValue(null, "")).toBe(false);
+  });
+
   it("compares a page by what it holds, whatever the key order", () => {
     const page = {
       type: "doc",
