@@ -175,6 +175,72 @@ describe("a layer's history entry", () => {
     await expect.poll(() => at()).toBe(`${path}?page=4`);
   });
 
+  it("keeps the router off a Back during which a navigation was asked for, as a phone's menu in the sidebar sheet does", async () => {
+    // As the router's history works (TanStack's): a push is written in a microtask, and its
+    // popstate listener, added after this module's, reads where the tab is.
+    const path = at().split("?")[0];
+    let routerAt = at();
+    const routerPush = (to: string) => {
+      routerAt = to;
+      queueMicrotask(() => window.history.pushState({ page: to, __TSR_index: 9 }, "", to));
+    };
+    const routerHeard: string[] = [];
+    const routerListens = () => {
+      routerHeard.push(at());
+      routerAt = at();
+    };
+    window.addEventListener("popstate", routerListens);
+    try {
+      enterLayer("sheet");
+      enterLayer("menu");
+      // The menu's held item is pressed again once its entry is popped: it closes the sheet (React
+      // runs the sheet's cleanup in a microtask) and navigates.
+      const stop = onLayerPop(() => {
+        stop();
+        queueMicrotask(() => leaveLayer("sheet"));
+        routerPush(`${path}?page=7`);
+      });
+      leaveLayer("menu");
+      await expect.poll(() => at()).toBe(`${path}?page=7`);
+      await expect.poll(() => currentLayer()).toBeUndefined();
+      // The router never followed the Back to the page it was leaving, so it agrees with the tab.
+      expect(routerHeard).toEqual([]);
+      expect(routerAt).toBe(`${path}?page=7`);
+      // And Back from there returns to the page in one press, the router following.
+      window.history.back();
+      await expect.poll(() => [at(), routerAt]).toEqual([`${path}?page=1`, `${path}?page=1`]);
+    } finally {
+      window.removeEventListener("popstate", routerListens);
+    }
+  });
+
+  it("lets a navigation asked for during a Back, before the layer beneath closes, take that layer's entry", async () => {
+    const path = at().split("?")[0];
+    const routerHeard: string[] = [];
+    const routerListens = () => routerHeard.push(at());
+    window.addEventListener("popstate", routerListens);
+    try {
+      enterLayer("sheet");
+      enterLayer("menu");
+      // The other order: the push is written before the sheet's cleanup, so it replaces the
+      // sheet's entry, which is current, and the sheet's close then has nothing to step.
+      const stop = onLayerPop(() => {
+        stop();
+        queueMicrotask(() => {
+          window.history.pushState({ page: 8, __TSR_index: 9 }, "", `${path}?page=8`);
+          leaveLayer("sheet");
+        });
+      });
+      leaveLayer("menu");
+      await expect.poll(() => [currentLayer(), at()]).toEqual([undefined, `${path}?page=8`]);
+      window.history.back();
+      await expect.poll(() => at()).toBe(`${path}?page=1`);
+      expect(routerHeard.at(-1)).toBe(`${path}?page=1`);
+    } finally {
+      window.removeEventListener("popstate", routerListens);
+    }
+  });
+
   it("takes the mark off an entry no open layer holds, as Forward onto a closed layer's lands", async () => {
     const page = at();
     enterLayer("a");
