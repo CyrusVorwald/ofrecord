@@ -2,7 +2,7 @@ import type { Page } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { keptDraft } from "./support/drafts.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
 // A form's editor against the running app, in a project of the test's own, so the shared
@@ -42,7 +42,7 @@ test("an administrator adds a required field, moves it above the last, keeps the
     await page.getByRole("checkbox", { name: "Required", exact: true }).check();
     const preview = page.getByRole("region", { name: "Preview" });
     await expect(preview.getByRole("textbox", { name: "Cost centre", exact: true })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.getByRole("textbox", { name: "Label" }).press("Escape");
     await expect(card("Cost centre")).toBeFocused();
     await page.keyboard.press("Alt+ArrowUp");
@@ -77,7 +77,7 @@ test("an administrator adds a required field, moves it above the last, keeps the
     await expect(page.getByRole("heading", { level: 1, name: "Purchase request" })).toBeFocused();
     await expect(page.getByRole("heading", { level: 2, name: "Version 2" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     await page.goto(`/projects/${slug}/cases/new`);
     await expect(page.getByRole("textbox", { name: "Cost centre", exact: true })).toBeVisible();

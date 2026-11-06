@@ -1,5 +1,5 @@
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
-import { axe, openPalette, phone } from "./support/page.ts";
+import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
 import { assignFromMenu, inboxRow } from "./support/work.ts";
 
 // One action registry behind the keys, the row menus, and the palette: G then W and G then C go,
@@ -30,7 +30,7 @@ test("G then W goes to My work, G then C to the cases, and ? lists the keys", as
     await expect(help.getByRole("heading", { name: heading })).toBeVisible();
   await expect(help.getByRole("listitem").filter({ hasText: "Search cases" })).toContainText("/");
   await expect(help.getByRole("listitem").filter({ hasText: "Go to My work" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.keyboard.press("Escape");
   await expect(help).toHaveCount(0);
 });
@@ -59,7 +59,7 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
     /^Assign to me/,
     "Copy link",
   ]);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await assignFromMenu(page, menu);
   await expect(row.getByRole("img", { name: "Assigned to you" })).toBeVisible();
 

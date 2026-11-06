@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 
 /**
@@ -26,7 +26,7 @@ test("a project made from a template lands on its cases in 3 presses", async ({
         // Blank is the default; the address follows the name under More.
         await expect(dialog.getByRole("radio", { name: /^Blank/ })).toBeChecked();
         await dialog.getByRole("radio", { name: /^Purchase request/ }).click();
-        expect(await axe(page)).toEqual([]);
+        await expectNoAxeViolations(page);
         await dialog.getByRole("button", { name: "Create project" }).click();
         // The template installs after the project is made; under load that takes a while.
         await expect(page).toHaveURL(/\/projects\/housing-grants-[a-z0-9-]+\/cases$/, {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Request } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { countPresses, dropFiles } from "./support/presses.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -41,7 +41,7 @@ test("a requester drops a PDF on the documents of a new case: one press, added a
   await expect(detail.getByText(before, { exact: true })).toBeVisible();
   // No "What is it?" first and no Name field: the file's type and name are read from it.
   await expect(detail.getByRole("combobox", { name: "What is it?" })).toHaveCount(0);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   const name = `northwind-quote-${run}.pdf`;
   const answered = page.waitForResponse(/\/add-evidence$/);
@@ -81,7 +81,7 @@ test("a requester drops a PDF on the documents of a new case: one press, added a
       command && at > command.at && at < answeredAt && request.url().includes(started.caseId),
   );
   expect(during.map(({ request }) => request.url())).toEqual([]);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   // Adding left no history entry behind: one Back leaves the case, and Forward returns (R2-B2).
   await page.goBack();

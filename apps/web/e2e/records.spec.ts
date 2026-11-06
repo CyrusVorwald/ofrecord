@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openSidebar, openValueHistory, toast } from "./support/page.ts";
+import { expectNoAxeViolations, openSidebar, openValueHistory, toast } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -52,7 +52,7 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     const heading = page.getByRole("heading", { level: 1 });
     await expect(heading).toHaveText(`Northwind ${run}`);
     await expect(page.getByText("30,000.00 USD").first()).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // Each value is edited where it stands. Its open case is re-checked by a change, so the
     // changes collect and are saved together, the case re-checked once.
@@ -88,7 +88,7 @@ test("an administrator opens a case's record, changes it, reads it as it was bef
     await expect(code).toBeFocused();
     await code.press("Escape");
     await expect(value("Code")).toBeFocused();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // History as acts, newest first, the two values one change.
     const history = page.getByRole("list", { name: "History" });

@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { organizationSlug } from "./support/env.ts";
 import { test as base, expect, marker, onlyWorkOn } from "./support/fixtures.ts";
-import { axe, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { type DrivenCase, driveToApproval, poolProject } from "./support/purchase.ts";
 import { type SignedIn, signIn } from "./support/session.ts";
 import { inboxRow } from "./support/work.ts";
@@ -154,7 +154,7 @@ test("a press with Shift extends the selection to a row, selects no text, and dr
   await expect(
     page.getByRole("region", { name: "Waiting on you" }).getByRole("checkbox"),
   ).toHaveCount(0);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("rows taken stay selected, as Linear's do, so Release can follow on the same rows", async ({
@@ -215,7 +215,7 @@ test("Decide on 3 shows each confirmation, approves each case, and all three lea
     await expect(item).toContainText(confirmations[index] as string, { timeout: SERVER_MS });
     await expect(item).toContainText("30,000.00 USD");
   }
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   const approve = panel.getByRole("button", { name: "Approve 3 cases" });
   await expect(approve).toBeEnabled({ timeout: SERVER_MS });
   await approve.click();

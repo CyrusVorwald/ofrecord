@@ -1,6 +1,6 @@
 import { openDecision } from "./support/decide.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
-import { axe, openPalette, phone } from "./support/page.ts";
+import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
 import { inboxRow } from "./support/work.ts";
 
 // The command palette against the running app: opened with Ctrl or Cmd with K on a desktop and
@@ -156,7 +156,7 @@ test("the open palette passes an accessibility scan", async ({ page, atApproval 
   const field = await openPalette(page);
   await field.fill("approval");
   await expect(page.getByRole("option", { name: "Decide on Approval" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await field.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

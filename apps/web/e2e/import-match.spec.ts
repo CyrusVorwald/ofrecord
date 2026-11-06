@@ -3,7 +3,7 @@ import type { api } from "./support/api.ts";
 import { measureCls } from "./support/cls.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { vendorProject } from "./support/imports.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp } from "./support/projects.ts";
 import { expectStill } from "./support/stability.ts";
@@ -106,7 +106,7 @@ test("a spreadsheet maps by itself, skips a duplicate and a bad email, imports i
         });
         await expect(duplicates.getByRole("radio", { name: "Skip it" })).toBeChecked();
         await expect(page.getByText(/Email must be an email address/).first()).toBeVisible();
-        expect(await axe(page)).toEqual([]);
+        await expectNoAxeViolations(page);
         await page.getByRole("button", { name: "Import 1 vendor" }).click();
         await expect(page.getByText(/confirmed it/)).toBeVisible();
       },
@@ -122,7 +122,7 @@ test("a spreadsheet maps by itself, skips a duplicate and a bad email, imports i
         await page.getByRole("link", { name: "Import vendors" }).click();
         const past = page.getByRole("region", { name: "Past imports" });
         await expect(past.getByText(/^1 created · 2 skipped · 3 rows · /)).toBeVisible();
-        expect(await axe(page)).toEqual([]);
+        await expectNoAxeViolations(page);
         await past.getByRole("button", { name: "Undo import" }).click();
         await expect(past.getByText(/^Undone: 1 created taken back · 3 rows · /)).toBeVisible();
       },
@@ -162,7 +162,7 @@ test("each mapping change plans again with no second press, a duplicate may upda
     await expect(
       page.getByText("2 vendors will be created · 1 will be updated", { exact: true }),
     ).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.getByRole("button", { name: "Import 3 vendors" }).click();
     await expect(page.getByText(/confirmed it/)).toBeVisible();
     await page.goto(`/projects/${project.slug}/objects/vendor`);
@@ -219,7 +219,7 @@ test("a draft left at its mapping is discarded from Past imports in one press an
       },
       2,
     );
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     await cleanUp(admin.ctx, undefined, project.slug);
   }
@@ -241,7 +241,7 @@ test("an import of more than 2,000 values is applied in the background, followed
     const toasts = page.getByRole("region", { name: "Notifications" });
     await expect(toasts.getByText("Importing 2,010 vendors…")).toBeVisible();
     await expect(page.getByText("Importing 2,010 vendors", { exact: true })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await expect(toasts.getByText("Imported 2,010 vendors")).toBeVisible({ timeout: 90_000 });
     await expect(page.getByText(/confirmed it/)).toBeVisible({ timeout: 10_000 });
     // Its Undo is as large, so it is made in the background too, followed in a toast to its end

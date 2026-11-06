@@ -7,8 +7,16 @@ declare global {
   }
 }
 
+/**
+ * No accessibility violation on the page once its finite animations end: fails with each one, by
+ * rule and element, under `label` when given.
+ */
+export async function expectNoAxeViolations(page: Page, label?: string) {
+  expect(await violations(page), label).toEqual([]);
+}
+
 /** Each accessibility violation on the page once its finite animations end, by rule and element. */
-export async function axe(page: Page) {
+async function violations(page: Page) {
   await page.evaluate(() =>
     Promise.allSettled(
       document

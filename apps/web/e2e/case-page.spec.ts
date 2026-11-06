@@ -4,7 +4,7 @@ import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { openDecision, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
-import { axe, isDecide, tabTo } from "./support/page.ts";
+import { expectNoAxeViolations, isDecide, tabTo } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
 
 // The case page against the running app: the reader's own `get-case` sentences, deciding, and a case that moves.
@@ -356,7 +356,7 @@ test("j moves through the requirements from the page as it loads", async ({
 test("passes an accessibility scan with a requirement open", async ({ page, atApproval }) => {
   await page.goto(casePage(atApproval.caseId, "approval"));
   await confirmed(page, "Approve");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("the case's crumb closes the requirement onto its row", async ({ page, atReviews }) => {

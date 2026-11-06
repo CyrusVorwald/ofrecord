@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { savedDefinition } from "./support/drafts.ts";
 import { choose, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
 // Every requirement setting the process editor once left to the API (wave 7, AUT-X2), each edited
@@ -73,7 +73,7 @@ test("each requirement setting is edited in its card and saved: whom it asks by 
     await closeSheet(page);
     const save = page.getByRole("button", { name: "Publish version 2" });
     await expect(save).not.toHaveAttribute("aria-disabled", "true", { timeout: 15_000 });
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await save.click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
 

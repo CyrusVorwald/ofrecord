@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { archiveParties, partyObjectId } from "./support/records.ts";
@@ -82,10 +82,10 @@ async function expectLayerInPlace(
 
 /** axe passes on the page as it stands, in light and in dark (DK-1, checklist 42). */
 async function expectAxeLightAndDark(page: Page) {
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.emulateMedia({ colorScheme: "dark" });
   try {
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page, "dark");
   } finally {
     await page.emulateMedia({ colorScheme: "light" });
   }

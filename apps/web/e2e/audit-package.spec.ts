@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { inflateRawSync } from "node:zlib";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openPalette, packageDownload } from "./support/page.ts";
+import { expectNoAxeViolations, openPalette, packageDownload } from "./support/page.ts";
 import { startPurchase, submitDocuments } from "./support/purchase.ts";
 
 // Generating a case's audit package from its History tab, against the running app, whose worker
@@ -57,14 +57,14 @@ test("an admin generates a package, it turns ready with no reload, and a contrib
   await section.getByRole("button", { name: "Generate audit package" }).click();
   const row = section.getByRole("listitem");
   await expect(row.getByText("Generating")).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   const download = await packageDownload(row, READY_MS);
   test.info().annotations.push({ type: "ready after", description: `${Date.now() - asked} ms` });
   expect(navigations).toBe(0);
   await expect(section.getByRole("status")).toHaveText("The audit package is ready to download.");
   await expect(row.getByText(/^[0-9a-f]{64}$/)).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   const saved = page.waitForEvent("download");
   await download.click();
@@ -105,7 +105,7 @@ test("an admin generates a package, it turns ready with no reload, and a contrib
   const again = page.waitForEvent("download");
   await section.getByRole("button", { name: /^Download/ }).click();
   expect((await again).suggestedFilename()).toMatch(/\.zip$/);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("the palette's Audit package leaves focus on Generate, in view, once the history has loaded", async ({

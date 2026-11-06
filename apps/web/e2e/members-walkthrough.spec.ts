@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import type { SignedIn } from "./support/session.ts";
 import { boxOf, expectInPlace } from "./support/stability.ts";
@@ -110,7 +110,7 @@ test("inviting one person takes 4 presses, and the table never moves", async ({
     );
     // Focus then moves to the new row, which may scroll the page to it.
     await expect(rows(page).filter({ hasText: email })).toContainText("Viewer · Purchasing");
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     await removeIfLeft(admin, [email]);
   }
@@ -137,7 +137,7 @@ test("a batch with one refused address invites no one and says why on its chip",
     );
     await expect(form).toBeVisible();
     expect(await memberByEmail(admin, fresh)).toBeUndefined();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     // Taking the refused address off sends the rest.
     await refused.click();
     await form.getByRole("button", { name: "Send invite" }).click();
@@ -170,7 +170,7 @@ test("a role changes in 2 presses, waits for the server, and Undo changes it bac
     );
     await expect(row).toContainText("Approver · Purchasing");
     await expect(row).not.toContainText("Requester · Purchasing");
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(row).toContainText("Requester · Purchasing");
   });
@@ -215,7 +215,7 @@ test("removing an active member names the open cases waiting on them before it a
   await page.getByRole("menuitem", { name: "Remove" }).click();
   const asked = page.getByRole("alertdialog");
   await expect(asked).toContainText(/can no longer sign in, and .*(open case|no open case)/);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   // Nothing is removed: the shared reviewer stays.
   await asked.getByRole("button", { name: "Cancel" }).click();
   await expect(asked).toHaveCount(0);
@@ -234,7 +234,7 @@ test("a member's page opens from their row and changes a role there", async ({
     await expect(
       page.getByRole("button", { name: "Approver in Purchasing. Change role" }),
     ).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   });
 });
 
@@ -303,7 +303,7 @@ test("changing your own administration away asks first", async ({ page, signedIn
   const asked = page.getByRole("alertdialog");
   await expect(asked).toContainText("you cannot change it back yourself");
   await expect(asked.getByRole("button", { name: "Cancel" })).toBeFocused();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   // The shared administrator stays one.
   await asked.getByRole("button", { name: "Cancel" }).click();
   await expect(asked).toHaveCount(0);
@@ -338,10 +338,10 @@ test("dark mode: Members, a role's popover, the invite with a refused address, a
   await page.emulateMedia({ colorScheme: "dark" });
   await withPat(page, admin, async (pat, row) => {
     await expect(row).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await row.getByRole("button", { name: "Requester in Purchasing. Change role" }).click();
     await expect(page.getByRole("menuitemradio", { name: /^Requester/ })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.keyboard.press("Escape");
     await page.goto("/settings/members?invite=true");
     const form = page.getByRole("form", { name: "Invite people" });
@@ -350,15 +350,15 @@ test("dark mode: Members, a role's popover, the invite with a refused address, a
     await form.getByRole("radio", { name: "Purchasing" }).click();
     await form.getByRole("button", { name: "Send invite" }).click();
     await expect(form.getByText(/is already a member/)).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.goto(`/settings/members?q=${encodeURIComponent(pat.email)}`);
     await rows(page).first().getByRole("link", { name: pat.name }).click();
     await expect(page.getByRole("heading", { level: 1, name: pat.name })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.goto("/settings/projects");
     await page.getByRole("button", { name: "New project" }).click();
     await expect(page.getByRole("group", { name: "Start from" })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   });
 });
 

@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openPalette, openSidebar, phone } from "./support/page.ts";
+import { expectNoAxeViolations, openPalette, openSidebar, phone } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -99,7 +99,7 @@ test("a project address the reader cannot see keeps the shell, a way back, and p
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(main.getByRole("link", { name: "Back to inbox" })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   }
 });
 

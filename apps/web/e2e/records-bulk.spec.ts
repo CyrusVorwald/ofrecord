@@ -1,7 +1,7 @@
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { cleanUp, ownProject } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { archiveParties, partyObjectId } from "./support/records.ts";
@@ -50,7 +50,7 @@ test("ticks three requests, sets Urgent on them in one change that says what it 
     // 5: Urgent ticked; its dry run says what the change re-checks before anything is sent.
     await layer.getByRole("checkbox", { name: /^Urgent/ }).check();
     await expect(layer).toContainText("Changing 3 purchase requests. It re-checks 3 open cases.");
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     const sent = page.waitForResponse(
       (r) => r.url().endsWith("/api/v1/records/updates") && r.request().method() === "POST",
     );
@@ -144,7 +144,7 @@ test("the search page finds a party under Records, and a search that finds no ca
     await expect(page).toHaveURL(/type=records/);
     const found = page.getByRole("list", { name: "Records" }).getByRole("link", { name });
     await expect(found).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await found.click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   } finally {

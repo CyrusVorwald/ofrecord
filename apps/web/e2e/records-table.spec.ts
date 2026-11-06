@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import type { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openPalette, openValueHistory, phone } from "./support/page.ts";
+import { expectNoAxeViolations, openPalette, openValueHistory, phone } from "./support/page.ts";
 import { filterByKeys } from "./support/presses.ts";
 import { cleanUp, ownProject } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -72,7 +72,7 @@ test("the records table shows each request's case, counts, orders by a column, h
       const rows = page.getByRole("list", { name: "Purchase requests" });
       await expect(rows.getByRole("link", { name: `Alder ${run}` })).toBeVisible();
       await expect(rows).toContainText(`Case ${small.caseNumber}`);
-      expect(await axe(page)).toEqual([]);
+      await expectNoAxeViolations(page);
       return;
     }
     const table = page.getByRole("table", { name: "Purchase requests" });
@@ -87,7 +87,7 @@ test("the records table shows each request's case, counts, orders by a column, h
     await zephyr.getByRole("link", { name: `Brindle ${run}` }).click();
     await expect(page).toHaveURL(new RegExp(`/objects/party/records/${party.id}`));
     await page.goBack();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // Ordering by a column is the reader's own display, kept across a reload.
     await table.getByRole("button", { name: "Amount" }).click();
@@ -180,7 +180,7 @@ test("the palette finds a record by name, and a record's side column is held at 
         expect(Math.abs(column - side.left)).toBeLessThanOrEqual(1);
       }
     }
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // An earlier value, used again from the value's own history, is one change.
     await calls.patch(`/api/v1/records/${recordId}`, { values: { vendor: `Later ${run}` } });
@@ -280,7 +280,7 @@ test("an administrator chooses the attribute that names each record, and the rec
     );
     await page.goto(`/projects/${slug}/cases/${started.caseId}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Northwind ${run}`);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     await cleanUp(admin.ctx, started?.casePath, slug);
   }

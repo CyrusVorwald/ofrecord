@@ -1,7 +1,7 @@
 import { api } from "./support/api.ts";
 import { openDecision } from "./support/decide.ts";
 import { expect, marker, onlyInboxOn, test } from "./support/fixtures.ts";
-import { axe, openSidebar, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, openSidebar, phone, toast } from "./support/page.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { driveToApproval, driveToReviews } from "./support/purchase.ts";
 import {
@@ -31,7 +31,7 @@ test("the Inbox is the first page and opens what a notice is about", async ({
   await openSidebar(page);
   await expect(page.getByRole("navigation", { name: "Main" })).toContainText(/\d+ unread/);
   await page.keyboard.press("Escape");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await row.click();
   if (phone(page)) {
     await expect(page).toHaveURL(
@@ -290,7 +290,7 @@ test("to a reader in two projects, a row and its pane name the case's project by
     await expect(row).toHaveAccessibleName(
       new RegExp(`^Unread\\s*Case ${atApproval.caseNumber}\\s+in Purchasing\\b`),
     );
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     if (phone(page)) return;
     await row.click();
     const pane = page.getByRole("region", {
@@ -372,7 +372,7 @@ test("a quote pressed in the pane opens beside the decision there, and the sideb
   await expect(noticeRow(page, atApproval.caseNumber)).toBeHidden();
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
   expect(await width()).toBe(before);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   // Escape closes it, focus back on the file's link.
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);

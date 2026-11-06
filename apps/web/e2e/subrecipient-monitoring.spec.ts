@@ -4,7 +4,7 @@ import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
 import { magicLink } from "./support/mailpit.ts";
-import { axe, chooseRecord, startFromIntake } from "./support/page.ts";
+import { chooseRecord, expectNoAxeViolations, startFromIntake } from "./support/page.ts";
 import { cleanUp, grantRole } from "./support/projects.ts";
 import { addFile } from "./support/purchase.ts";
 import {
@@ -62,7 +62,7 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
       await template.getByRole("button", { name: "Enable" }).click();
       await expect(page.getByRole("heading", { name, level: 1 })).toBeFocused({ timeout: 20_000 });
       await expect(page.getByRole("heading", { name: "Verification report" })).toBeVisible();
-      expect(await axe(page)).toEqual([]);
+      await expectNoAxeViolations(page);
     }
 
     const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
@@ -104,7 +104,7 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
       await page
         .getByRole("combobox", { name: label, exact: true })
         .selectOption({ label: option });
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     const { caseId, casePath } = await startFromIntake(page, slug, projectId);
     started.push(casePath);
     const { case: subaward } = await calls.get<CaseDetail>(casePath);
@@ -116,7 +116,7 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
         "Site visit applies when Monitoring level is high, under 2 CFR 200.332(f), Subrecipient monitoring procedures, and 2 CFR 200.332(c). Repeat finding is yes. Monitoring level is high: rule 5 matched. A repeat finding shows corrective action did not hold.",
       ),
     ).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // The subrecipient's fiscal year, started through the API, joins its subaward on its page.
     const processes = await calls.get<ListPage<{ id: string; slug: string }>>(
@@ -147,7 +147,7 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
     const saved = page.waitForEvent("download");
     await download.click();
     expect((await saved).suggestedFilename()).toMatch(/\.zip$/);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     for (const path of started) await cleanUp(admin.ctx, path);
     await cleanUp(admin.ctx, undefined, slug);
@@ -229,7 +229,7 @@ test("an audit year starts from the choice of process, its management decision r
     const choices = page.getByRole("list", { name: "Processes" });
     for (const name of ["Subaward monitoring", "Single audit follow-up"])
       await expect(choices.getByRole("link", { name })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     // Keyboard first: j to the first, j to the second, Enter to follow it.
     for (const key of ["j", "j", "Enter"]) await page.keyboard.press(key);
     await expect(page).toHaveURL(/\?process=single-audit-follow-up$/);
@@ -302,7 +302,7 @@ test("an audit year starts from the choice of process, its management decision r
     await signedIn("approver");
     await page.goto(`/projects/${slug}/cases/${caseId}?requirement=management-decision`);
     await expect(page.getByText(due as string)).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // A7: sustained with corrective action, the year is not resolved until the grants manager verifies it.
     const condition = `Carry out the corrective action for finding 2026-002 ${run}`;
@@ -453,7 +453,7 @@ test("the subrecipient's person sends returned reports again from her phone, the
       await onlyWorkOn(page, subaward.id);
       await page.goto("/work");
       await expect(inboxRow(page, subaward.number)).toContainText("Quarter 1 review");
-      expect(await axe(page)).toEqual([]);
+      await expectNoAxeViolations(page);
       await returnQuarter1(reviewer.ctx, subaward.path);
 
       // Ferncliff's page lists Dana among its People; Disable says the case that asks her would
@@ -471,7 +471,7 @@ test("the subrecipient's person sends returned reports again from her phone, the
           "Disable Dana Reyes. Their links stop working, and the open case that asks them waits on no one until someone else is invited.",
         ),
       ).toBeVisible();
-      expect(await axe(page)).toEqual([]);
+      await expectNoAxeViolations(page);
       await confirm.getByRole("button", { name: "Cancel" }).click();
       await expect(confirm).toBeHidden();
 
@@ -510,7 +510,7 @@ test("the subrecipient's person sends returned reports again from her phone, the
     await expect(
       page.getByRole("dialog", { name: "Invite someone" }).getByRole("textbox", { name: "Email" }),
     ).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     for (const path of started) await cleanUp(admin.ctx, path);
     await cleanUp(admin.ctx, undefined, slug);

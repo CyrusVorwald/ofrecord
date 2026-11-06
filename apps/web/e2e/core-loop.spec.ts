@@ -4,7 +4,7 @@ import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { dropFiles, expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
 import { reviewerJoined } from "./support/purchase.ts";
@@ -113,7 +113,7 @@ test("a requester asks for a purchase from the purchase list, the quote dropped 
       ).toBeVisible({
         timeout: 30_000,
       });
-      expect(await axe(page)).toEqual([]);
+      await expectNoAxeViolations(page);
       await finish(page, run);
     },
     5,
@@ -149,7 +149,7 @@ test("a requester asks for a purchase from the purchase list, the quote dropped 
     page.getByText("Vendor was taken from the quote.").filter({ visible: true }).first(),
   ).toBeVisible();
   await expect(page.getByText("The checks found no concern.")).toHaveCount(0);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("a justification dropped first is proposed as one, never filed as the quote; two dropped together are each read by name", async ({
@@ -287,7 +287,7 @@ test("New case's page loads within its layout shift budget, and its file control
   await use.first().click();
   await expect(page.getByRole("textbox", { name: "Amount" })).toHaveValue("1,050.00");
   expect((await vendor.boundingBox())?.y).toBeCloseTo(before?.y ?? 0, 0);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test.describe("New case is one address", () => {
@@ -343,7 +343,7 @@ async function keptForm(page: Page, run: string, slug: string) {
   expect((await dialog.boundingBox())?.width ?? 0).toBeGreaterThan(narrow);
   await expect(item).toHaveValue(`Kept ${run}`);
   await expect(item).toBeFocused();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   // Escape closes it, back to the list's own address, focus back on New case; the draft stays.
   await expect(dialog.getByText("Draft kept")).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press("Escape");

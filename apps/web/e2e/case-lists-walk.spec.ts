@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -177,7 +177,7 @@ test("a search says what the View's own filters leave out, with Show all (RL-19)
   await expect(rowOf(page, other.caseNumber)).toBeVisible();
   await expect(rowOf(page, followed.caseNumber)).toBeVisible();
   await expect(page).not.toHaveURL(/following=true/);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("adding chips moves neither the toolbar nor the list (RL-13)", async ({ page, signedIn }) => {
@@ -239,7 +239,7 @@ test("a View is saved shared in one form, its menu beside its tab, and the View 
     "aria-checked",
     "true",
   );
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   // A shared View is deleted only once asked, and comes back by no Undo (review S2).
   await page.getByRole("menuitem", { name: "Delete view" }).click();
   const asked = page.getByRole("alertdialog", { name: `Delete ${name}?` });
@@ -275,7 +275,7 @@ test("a colleague's private View, by its link, shows its filters and says so, ne
   await expect(page.getByRole("button", { name: "Save as my view" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset" })).toHaveCount(0);
   if (!phone(page)) await expect(views(page).getByRole("img", { name: "Changed" })).toHaveCount(0);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   expect((await view.remove()).ok()).toBe(true);
 });
 

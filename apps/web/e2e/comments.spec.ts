@@ -5,7 +5,7 @@ import { requireService } from "./support/env.ts";
 import { expect, marker, onlyInboxOn, test } from "./support/fixtures.ts";
 import { type MailpitMessage, message, search } from "./support/mailpit.ts";
 import { sendWaitingNotices } from "./support/notices.ts";
-import { axe, dismiss, toast } from "./support/page.ts";
+import { dismiss, expectNoAxeViolations, toast } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
@@ -89,7 +89,7 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     const nested = rowBy(page, "Riley Requester");
     await expect(nested).toContainText(`Attached now ${run}`);
     await expect(posted.locator("xpath=..").getByRole("article")).toHaveCount(2);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // 4. The admin deletes their comment, at once with Undo; dismissed, the delete is sent, and its
     // place stays, with the reply.
@@ -152,7 +152,7 @@ test("a comment is written where the case opens, counted there, and stands in Hi
   await expect(page.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
   await expect(rowBy(page, "Riley Requester")).toContainText(`Is this the only quote ${run}`);
   await expect(page.getByText(/^You started the case/).first()).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("a deleted comment comes back with Undo, and is deleted once its toast has gone", async ({
@@ -490,7 +490,7 @@ test("a thread resolves, folds to one line, opens in place, and reopens, with Un
   await expect(told.last()).toBeVisible();
   await told.last().getByRole("button", { name: "Show thread" }).click();
   await expect(page.getByText(asked.body)).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("a resolve in one tab folds the thread in another, and a reopen there opens it here, with no notice (MT-1)", async ({

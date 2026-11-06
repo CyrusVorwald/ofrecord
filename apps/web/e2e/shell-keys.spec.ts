@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openPalette, phone } from "./support/page.ts";
+import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
@@ -148,7 +148,7 @@ test("on a phone the tab bar holds the Inbox and My work with their counts, and 
   ).toHaveCount(0);
   for (const target of await bar.locator("a, button").all())
     expect((await target.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await bar.getByRole("link", { name: /^My work/ }).tap();
   await expect(page).toHaveURL(/\/work/);
   // Rows selected, their bar takes the foot and the tab bar steps aside (S3). The bar shows from

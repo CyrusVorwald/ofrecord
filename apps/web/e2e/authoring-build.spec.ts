@@ -1,7 +1,7 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { closed, openCard, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { expectStill } from "./support/stability.ts";
@@ -107,7 +107,7 @@ function walk(title: (path: Path) => string, project: string, body: (w: Walk) =>
       const { slug } = await projectWithTemplate(admin.ctx, `${project} ${run}`);
       try {
         await body({ page, path, slug, run, testInfo });
-        expect(await axe(page)).toEqual([]);
+        await expectNoAxeViolations(page);
       } finally {
         await cleanUp(admin.ctx, undefined, slug);
       }

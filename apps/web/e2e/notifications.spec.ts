@@ -5,7 +5,7 @@ import { organizationSlug, requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
 import { sendSummariesNow, sendWaitingNotices } from "./support/notices.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -50,7 +50,7 @@ test("a member chooses how they hear of each kind, and the choice holds", async 
   await expect(modes(page, "Mentions").getByRole("radio")).toHaveCount(3);
   await expect(page.getByText(/^Each morning at 08:00, /)).toBeVisible();
   await expect(page.getByText("Something is waiting on you")).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   if (onPhone) {
     await expect(modes(page, "Check ceiling")).toHaveCount(0);
     // A phone taps a choice at touch size.

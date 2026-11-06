@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { test as base, expect, marker } from "./support/fixtures.ts";
-import { axe, phone, typeInCombobox } from "./support/page.ts";
+import { expectNoAxeViolations, phone, typeInCombobox } from "./support/page.ts";
 
 type Rules = { rules: { rule_id: string; name: string }[] };
 
@@ -79,7 +79,7 @@ test("an administrator adds a permission rule, checks an operation against it, a
   await expect(check.getByRole("status")).toHaveText(
     `Delete view is refused, under the rule ${name}.`,
   );
-  await axe(page);
+  await expectNoAxeViolations(page);
 
   await rules.getByRole("button", { name: `Actions for ${name}` }).click();
   await page.getByRole("menuitem", { name: "Remove" }).click();

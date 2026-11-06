@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 
 /**
  * The public check of an Audit package (docs/security.md, Verifying a package; wave 7, CMP-10): a
@@ -20,7 +20,7 @@ test("the check answers a hash in its address, and a chosen package.json by its 
   await page.goto("/verify");
   await expect(page.getByRole("heading", { name: "Check an audit package" })).toBeVisible();
   // axe runs as a script in the page, which the no-script project turns off; the others scan.
-  if (test.info().project.name !== "phone-no-js") expect(await axe(page)).toEqual([]);
+  if (test.info().project.name !== "phone-no-js") await expectNoAxeViolations(page);
   await page.getByLabel("Or choose package.json").setInputFiles({
     name: "package.json",
     mimeType: "application/json",

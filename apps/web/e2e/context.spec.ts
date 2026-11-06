@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { addToContext, axe } from "./support/page.ts";
+import { addToContext, expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // What is connected to a case from other apps (ADR 0016, section 1; ADR 0014, section 7), against
@@ -36,7 +36,7 @@ test("links items from other apps to a case, grouped by app, and removes one", a
   await expect(
     page.getByRole("link", { name: /Second quote for the records retention review/ }),
   ).toHaveAttribute("href", /^https:\/\/context\.ofrecord\.test\/teams\//);
-  await axe(page);
+  await expectNoAxeViolations(page);
 
   // A link no app recognizes is said at the field.
   await paste("https://elsewhere.example/thread/1");

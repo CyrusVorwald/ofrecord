@@ -2,7 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openPalette, phone } from "./support/page.ts";
+import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
 import { reviewerJoined } from "./support/purchase.ts";
@@ -27,7 +27,7 @@ test("a requester starts a case from the list's header and lands on it", async (
   // What is bought comes first and names the case (OWN-4).
   const item = page.getByRole("textbox", { name: "Item" });
   await expect(item).toBeFocused();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   // Sent empty, the server names each field that needs a value; focus goes to the first.
   await page.getByRole("button", { name: "Submit request" }).click();
@@ -41,7 +41,7 @@ test("a requester starts a case from the list's header and lands on it", async (
   await expect(
     page.getByRole("textbox", { name: "Reason for the purchase" }),
   ).toHaveAccessibleDescription(/Reason for the purchase is required\.$/);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   await item.fill(`Chairs ${run}`);
   await amount.fill("1,250.00");
@@ -115,7 +115,7 @@ test("New case across the projects lists what the reader may start, and opens a 
     await expect(page.getByRole("heading", { level: 1, name: "New case" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Purchasing" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: `Catalog ${run}` })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // Each process says what it is for, its description, under its name (CMP-8).
     await expect(
@@ -210,7 +210,7 @@ test("an archived project offers no new case, in its list or at its address", as
       0,
     );
     await expect(page.getByRole("link", { name: "Back to cases" })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }

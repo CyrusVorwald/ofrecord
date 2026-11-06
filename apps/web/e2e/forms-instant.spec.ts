@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs";
 import type { Page, Request } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 
@@ -120,7 +120,7 @@ test("an empty New case shows every problem the browser finds at once, within 15
   // A field's problem goes as it is edited, and comes back only on the next submit.
   await item.fill("Chairs");
   await expect(item).not.toHaveAccessibleDescription(/Item is required\.$/);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("a valid New case shows Sending at the press, and is done when the server answers", async ({
@@ -244,7 +244,7 @@ test("a form the browser refuses also shows, in the same round, what only the se
       );
       await expect(page.getByText(`${process} is archived. Restore it first.`)).toBeVisible();
       expect(sent).toHaveLength(0);
-      expect(await axe(page)).toEqual([]);
+      await expectNoAxeViolations(page);
     },
   );
 });

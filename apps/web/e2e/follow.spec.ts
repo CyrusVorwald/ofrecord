@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, onlyInboxOn, test } from "./support/fixtures.ts";
-import { axe, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
 import { noticeRow } from "./support/work.ts";
@@ -60,7 +60,7 @@ test("⇧S on the case unfollows it in 1 press and says so; ⇧S again follows",
   await expect(
     page.getByRole("region", { name: /^Comments/ }).getByRole("button", { name: "Follow" }),
   ).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.keyboard.press("Shift+S");
   await expect(toast(page, `Following Case ${atApproval.caseNumber}`)).toBeVisible();
   await expect(header.getByRole("button", { name: "Unfollow" })).toBeVisible();

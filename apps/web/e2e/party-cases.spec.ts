@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, chooseRecord, startFromIntake } from "./support/page.ts";
+import { chooseRecord, expectNoAxeViolations, startFromIntake } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -65,7 +65,7 @@ test("a case names its party at intake, the party's page lists it, and the case 
     await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
     await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`E2E ${run}`);
     await chooseRecord(page.getByRole("combobox", { name: "Supplier (optional)" }), `Party ${run}`);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     const { caseId, casePath } = await startFromIntake(page, slug, projectId);
     started.push(casePath);
     const naming = { caseId, caseNumber: (await calls.get<CaseDetail>(casePath)).case.number };
@@ -81,7 +81,7 @@ test("a case names its party at intake, the party's page lists it, and the case 
     const cases = page.getByRole("region", { name: "Cases" });
     await expect(rowOf(page, naming.caseNumber)).toBeVisible();
     await expect(cases.getByRole("link", { name: /^Case / })).toHaveCount(1);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     // "Cases 1", and Open in case list: every state of the party's cases in the case list (RL-15).
     await expect(page.getByRole("heading", { name: "Cases 1" })).toBeVisible();
     await page.getByRole("link", { name: /^Open in case list/ }).click();
@@ -102,7 +102,7 @@ test("a case names its party at intake, the party's page lists it, and the case 
     await expect(page).toHaveURL(new RegExp(`party_record_id=${party.id}`));
     await expect(rowOf(page, naming.caseNumber)).toBeVisible();
     await expect(rowOf(page, other.caseNumber)).toHaveCount(0);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     for (const path of started) await cleanUp(admin.ctx, path);
     await cleanUp(admin.ctx, undefined, slug);

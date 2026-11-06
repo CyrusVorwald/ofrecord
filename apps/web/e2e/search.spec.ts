@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { addToContext, axe } from "./support/page.ts";
+import { addToContext, expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // Search for a case (ADR 0014, section 7), against the running app and the dev profile's fake
@@ -56,7 +56,7 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
     await expect(accounts).toContainText(app, { timeout: 15_000 });
     await page.waitForLoadState("networkidle");
   }
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=context`);
   await addToContext(page, "Search apps and OfRecord");
@@ -69,7 +69,7 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
   );
   const leads = page.getByRole("region", { name: "Leads" });
   await expect(leads).toContainText("Records retention policy 2026.docx");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   const lead = leads
     .getByRole("listitem")

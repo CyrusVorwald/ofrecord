@@ -6,7 +6,7 @@ import type { Page, Route } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
-import { axe, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { projectWithTemplate } from "./support/projects.ts";
 import { addFile, startPurchase } from "./support/purchase.ts";
@@ -40,7 +40,7 @@ test("a returned case stays in My work under Waiting on the requester, its deadl
   await expect(returned).toContainText("Waiting for Quote to be resubmitted.");
   await expect(returned).toContainText("Paused");
   await expect(returned).toContainText("Its deadline is paused until Quote is resubmitted.");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await returned.click();
   await expect(page).toHaveURL(
     `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`,
@@ -57,7 +57,7 @@ test("a returned case stays in My work under Waiting on the requester, its deadl
   await expect(row).toContainText("Approval was assigned to you.");
   await expect(row).toContainText("Waiting for Quote to be resubmitted.");
   await expect(row).not.toContainText("is waiting on you");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   // The requester resubmits and the reviews stand again: while My work is open, the case leaves
   // Waiting on the requester and waits on the approver once more, shown once.
@@ -203,7 +203,7 @@ test("My work groups by what the checks found, the quote's concern first, and ne
   });
   await expect(row).toContainText(/\d+ concerns?/);
   await expect(page.getByText(/ready to approve/i)).toHaveCount(0);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   if (!phone(page)) {
     // Back puts the deadline's groups back.
     await page.goBack();
@@ -227,7 +227,7 @@ test("the home view is the person's choice, set in Preferences, and / lands ther
     await select.selectOption("work");
     expect((await saved).ok()).toBe(true);
     await expect(page.getByRole("button", { name: /^Save/ })).toHaveCount(0);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.goto("/");
     await expect(page).toHaveURL(/\/work$/);
     // G then H goes home from anywhere.
@@ -321,7 +321,7 @@ test("My work marks a row changed since the last look, and the mark clears on th
   });
   await visit();
   await expect(row).toContainText(/(New|Changed) since you last looked/);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await visit();
   await expect(row).toBeVisible();
   await expect(row).not.toContainText("since you last looked");

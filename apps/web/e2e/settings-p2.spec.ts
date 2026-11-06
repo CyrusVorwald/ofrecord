@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openSettingsAt, phone, settingsNav } from "./support/page.ts";
+import { expectNoAxeViolations, openSettingsAt, phone, settingsNav } from "./support/page.ts";
 import { subawardProject } from "./support/subaward.ts";
 
 /**
@@ -19,7 +19,7 @@ test("the settings navigation takes the sidebar's place, searches, and goes back
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/settings\/webhooks$/);
   await expect(page.getByRole("heading", { name: "Webhooks", level: 1 })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await (await settingsNav(page)).getByRole("link", { name: "Back to app" }).click();
   await expect(page).toHaveURL("/work");
   // Out of Settings, the app's own navigation is back.
@@ -41,7 +41,7 @@ test("Profile holds the name, the address, the time zone, and the other sessions
   const asked = page.getByRole("alertdialog");
   await expect(asked).toContainText("Anyone signed in as you elsewhere must sign in again;");
   await asked.getByRole("button", { name: "Cancel" }).click();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 /**
@@ -77,7 +77,7 @@ test("a project's settings lead with its own work and its people", async ({
   const people = page.getByRole("list", { name: `People in ${project.name}` });
   await expect(people).toContainText("Viewer");
   await expect(people).toContainText("Riley Requester");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 /**
@@ -104,7 +104,7 @@ test("Members lists the people outside the organization and disables one", async
   await expect(outside).toContainText(name);
   await expect(outside).toContainText(`Brindle Creek ${run}`);
   await expect(outside).toContainText("Not asked yet");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await outside.getByRole("button", { name: `Actions for ${name}` }).click();
   await page.getByRole("menuitem", { name: "Disable" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Disable" }).click();
@@ -147,7 +147,7 @@ test("the audit log's filters are saved as a view and opened again", async ({ pa
   await page.getByRole("button", { name: "Delete view" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete view" }).click();
   await expect(page.getByText(`Deleted Own grants ${run}`)).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 /**
@@ -177,7 +177,7 @@ test.describe("in Los Angeles", () => {
     await expect(page.getByText("Deadlines now skip 24 December 2026")).toBeVisible();
     await expect(section.getByText("24 December 2026", { exact: true })).toBeVisible();
     // The page with the closed day added, every control named by a real label (review S9).
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     // The newest toast's Undo, the add's.
     await page.getByRole("button", { name: "Undo" }).last().click();
     await expect(section.getByText("24 December 2026", { exact: true })).toHaveCount(0);
