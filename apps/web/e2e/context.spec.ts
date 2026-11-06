@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { addToContext, expectNoAxeViolations } from "./support/page.ts";
+import { addToContext, contextFixtureUrl, expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { actAs } from "./support/session.ts";
 
@@ -7,9 +7,6 @@ import { actAs } from "./support/session.ts";
 // the running app and the dev profile's pretend connectors: the requester pastes a Teams link and a
 // mail's link, sees them grouped by app with who wrote them, the mail marked as written outside,
 // is told a link no app recognizes, and removes one from the case through its row menu.
-
-const fixtureUrl = (source: string, id: string) =>
-  `https://context.ofrecord.test/${source}/${encodeURIComponent(id)}`;
 
 test("links items from other apps to a case, grouped by app, and removes one", async ({
   page,
@@ -27,10 +24,10 @@ test("links items from other apps to a case, grouped by app, and removes one", a
     await page.getByRole("textbox", { name: "Link to an item in a connected app" }).fill(url);
     await page.getByRole("button", { name: "Link", exact: true }).click();
   };
-  await paste(fixtureUrl("teams", "19:procurement@thread.v2/1760000000001"));
+  await paste(contextFixtureUrl("teams", "19:procurement@thread.v2/1760000000001"));
   const teams = page.getByRole("region", { name: "Microsoft Teams" });
   await expect(teams).toContainText("Second quote for the records retention review");
-  await paste(fixtureUrl("outlook", "AAMkAGI2TG93AAA="));
+  await paste(contextFixtureUrl("outlook", "AAMkAGI2TG93AAA="));
   const outlook = page.getByRole("region", { name: "Outlook" });
   await expect(outlook).toContainText(/outside/);
   await expect(page.getByRole("tab", { name: /Context\s*2/ })).toBeVisible();

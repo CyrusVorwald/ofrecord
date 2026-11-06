@@ -3,10 +3,6 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanQuote, driveToApproval } from "./support/purchase.ts";
 
-// The fake Slack workspace and Teams tenant belong to one Organization in the deployment
-// (chat_workspaces_live_unique, the tenant's claim), so these tests sign in to the shared seeded one.
-test.use({ sharedOrganization: true });
-
 /**
  * Approving from Teams (ADR 0014), the whole loop without a tenant: the dev profile's local fake
  * Teams plays Microsoft's side, signing each activity with a JWT the real Teams adapter verifies.
@@ -32,6 +28,10 @@ function* objects(value: unknown): Generator<Json> {
 }
 const actionsOf = (card: unknown, type: string) =>
   [...objects((card as Json | undefined)?.body)].filter((o) => o.type === type);
+
+// The fake Teams tenant is claimed by one Organization in the deployment at a time, so these
+// tests sign in to the shared seeded one.
+test.use({ sharedOrganization: true });
 
 test("an approver connects Teams, approves from the card, and sees the card rewritten to the outcome", {
   tag: "@once",

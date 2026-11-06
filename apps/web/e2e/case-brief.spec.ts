@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { addToContext, expectNoAxeViolations } from "./support/page.ts";
+import { addToContext, contextFixtureUrl, expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { actAs } from "./support/session.ts";
 
@@ -11,8 +11,6 @@ import { actAs } from "./support/session.ts";
 // brief past the threshold with the committed replies, "Why is this here" opens the transcript line
 // a line rests on, a follow-up is sent in place, and the brief turns stale once new context arrives.
 
-const fixtureUrl = (source: string, id: string) =>
-  `https://context.ofrecord.test/${source}/${encodeURIComponent(id)}`;
 const VTT = readFileSync(fileURLToPath(new URL("../../../dev/demo-meeting.vtt", import.meta.url)));
 
 test("the demo meeting's brief appears, cites its sources, sends a follow-up, and turns stale", async ({
@@ -29,7 +27,7 @@ test("the demo meeting's brief appears, cites its sources, sends a follow-up, an
     ["teams", "19:procurement@thread.v2/1760000000001"],
   ] as const)
     await client.post(`/api/v1/projects/${at.project_id}/cases/${at.case_id}/context`, {
-      url: fixtureUrl(source, id),
+      url: contextFixtureUrl(source, id),
     });
   await actAs(page, requester);
 
@@ -75,7 +73,7 @@ test("the demo meeting's brief appears, cites its sources, sends a follow-up, an
 
   // New context arrives: the brief says it has changed since.
   await client.post(`/api/v1/projects/${at.project_id}/cases/${at.case_id}/context`, {
-    url: fixtureUrl("slack", "C024BE91L/1760000000.000100"),
+    url: contextFixtureUrl("slack", "C024BE91L/1760000000.000100"),
   });
   await expect(async () => {
     await page.reload();
