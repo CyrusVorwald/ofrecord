@@ -1,6 +1,7 @@
 import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
+import { defaultStringifySearch } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
-import { optionalString, searchText } from "./search-params";
+import { optionalString, parseSearch, searchText } from "./search-params";
 
 describe("an optional param of an address", () => {
   it("is read when it is text and left out when empty or not text", () => {
@@ -12,8 +13,20 @@ describe("an optional param of an address", () => {
 });
 
 describe("a search in an address", () => {
-  it("reads a number as the text it was typed as, so a search for a case number is kept", () => {
-    expect(searchText(1042)).toBe("1042");
+  it("reads q as the text written, where the router would read it as JSON", () => {
+    expect(parseSearch("?q=1042&page=2")).toEqual({ q: "1042", page: 2 });
+    expect(parseSearch("?q=1e3").q).toBe("1e3");
+    expect(parseSearch("?q=1.50").q).toBe("1.50");
+    expect(parseSearch("?q=12345678901234567890").q).toBe("12345678901234567890");
+    expect(parseSearch("?q=null").q).toBe("null");
+    expect(parseSearch("?q=true").q).toBe("true");
+    expect(parseSearch("?q=jun%20budget").q).toBe("jun budget");
+    expect(parseSearch("?type=records")).toEqual({ type: "records" });
+  });
+
+  it("reads back each q the router writes as it was given", () => {
+    for (const q of ["1042", "1e3", "null", "true", '"quoted"', "jun", '"', "{}"])
+      expect(parseSearch(defaultStringifySearch({ q })).q).toBe(q);
   });
 
   it("is trimmed, and dropped when blank or over the search limit", () => {

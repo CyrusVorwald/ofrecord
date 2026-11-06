@@ -24,6 +24,7 @@ import {
   withoutFilters,
   withTree,
 } from "./case-list";
+import { parseSearch } from "./search-params";
 
 const project = "0190a000-0000-7000-8000-0000000000aa";
 const process = "0190a000-0000-7000-8000-0000000000bb";
@@ -88,8 +89,8 @@ describe("the case list's search", () => {
     expect(validateCasesSearch({ process_id: process.replace("-7000-", "-9000-") })).toEqual({});
   });
 
-  it("reads a search of digits alone, which the address carries as a number, as text", () => {
-    expect(validateCasesSearch({ q: 42 })).toEqual({ q: "42" });
+  it("reads a search of digits alone as the text written, as the router's parseSearch keeps it", () => {
+    expect(validateCasesSearch(parseSearch("?q=042"))).toEqual({ q: "042" });
   });
 
   it("names every key, so the router's merge over the raw search drops what it cannot read", () => {
