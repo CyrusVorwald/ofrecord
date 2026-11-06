@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { startableAcross } from "./intake";
 import { recall } from "./remembered";
+import { optionalString } from "./search-params";
 import { mayStartCase, type Session } from "./session";
 import { organizationProcessList, type Project } from "./tables";
 
@@ -18,10 +19,8 @@ export interface NewCaseSearch {
 
 /** Reads `new` and `newProcess` from any page's search, as the signed-in layout does. */
 export const newCaseSearch = (search: Record<string, unknown>): NewCaseSearch => ({
-  ...(typeof search.new === "string" && search.new ? { new: search.new } : {}),
-  ...(typeof search.newProcess === "string" && search.newProcess
-    ? { newProcess: search.newProcess }
-    : {}),
+  ...optionalString(search, "new"),
+  ...optionalString(search, "newProcess"),
 });
 
 /** New case's own address, the page a reload or a link opens. */

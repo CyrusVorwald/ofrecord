@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { tabLink } from "@/components/tab-link";
 import { caseQuery } from "@/lib/case-list";
 import { useStoredRows } from "@/lib/replica";
+import { searchText } from "@/lib/search-params";
 import { caseSearchOptions, recordSearch } from "@/lib/tables";
 
 /** How many cases, and how many records, the page shows: the best of every Project's. */
@@ -21,10 +22,13 @@ type Tab = "cases" | "records";
  * (records-lists RL-10). The tab is in the address, so Back returns to it.
  */
 export const Route = createFileRoute("/_app/search")({
-  validateSearch: (search: Record<string, unknown>): { q?: string; type?: "records" } => ({
-    ...(typeof search.q === "string" && search.q.trim() !== "" ? { q: search.q.trim() } : {}),
-    ...(search.type === "records" ? { type: "records" as const } : {}),
-  }),
+  validateSearch: (search: Record<string, unknown>): { q?: string; type?: "records" } => {
+    const q = searchText(search.q);
+    return {
+      ...(q ? { q } : {}),
+      ...(search.type === "records" ? { type: "records" as const } : {}),
+    };
+  },
   component: SearchPage,
 });
 

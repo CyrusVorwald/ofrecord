@@ -26,6 +26,10 @@ describe("a records list's address (records-lists E-8)", () => {
     expect(validateObjectSearch({ q: `${longest}q` })).toEqual({});
   });
 
+  it("trims an object page's search as Search's is", () => {
+    expect(validateObjectSearch({ q: " jun " })).toEqual({ q: "jun" });
+  });
+
   it("shows the address's filter, else the View's own, and none for an empty group", () => {
     expect(shownFilter(undefined, urgent)).toBe(urgent);
     expect(shownFilter(urgent, undefined)).toBe(urgent);

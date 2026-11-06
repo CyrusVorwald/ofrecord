@@ -1,5 +1,4 @@
 import type { CaseViewDefinition, ViewRow } from "@ofrecord/schemas";
-import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import {
   caseColumns,
   caseGroups,
@@ -25,6 +24,7 @@ import {
 import { SLUG_LENGTH_MAX } from "@ofrecord/schemas/slug";
 import type { Input } from "./api";
 import { readInstant } from "./format";
+import { searchText } from "./search-params";
 
 // The case list's state in the URL, and the Views that save it (docs/client-architecture.md).
 // The filter is one case query (DECISIONS.md, The case query is one typed filter tree): the
@@ -202,7 +202,7 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     started_by: search.started_by === "me" ? "me" : id(search.started_by),
     following: typeof search.following === "boolean" ? search.following : undefined,
     party_record_id: id(search.party_record_id),
-    q: text(typeof search.q === "number" ? String(search.q) : search.q, SEARCH_QUERY_MAX),
+    q: searchText(search.q),
     stage_id: text(search.stage_id),
     requirement_id: text(search.requirement_id),
     milestone_id: text(search.milestone_id),

@@ -7,6 +7,7 @@ import { MeetingView } from "@/components/meetings/meeting-view";
 import { PageLoading } from "@/components/page-loading";
 import { caseOptions, loadOrNotFound } from "@/lib/case";
 import { meetingOptions } from "@/lib/meetings";
+import { optionalString } from "@/lib/search-params";
 import { useProject } from "@/lib/tables";
 
 /**
@@ -18,7 +19,7 @@ export const Route = createFileRoute(
 )({
   // The transcript segment a citation opened the meeting at (wave 6, slice E).
   validateSearch: (search: Record<string, unknown>): { segment?: string } =>
-    typeof search.segment === "string" ? { segment: search.segment } : {},
+    optionalString(search, "segment"),
   loader: async ({ context: { queryClient, project }, params }) => {
     await loadOrNotFound([
       queryClient.ensureQueryData(caseOptions(project.id, params.caseId)),
