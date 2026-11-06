@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRested } from "@/hooks/use-rested";
 import { apiFetch, type Output } from "./api";
 import type { Body } from "./command";
@@ -168,9 +168,14 @@ export function useReturnAsks({
   // online: a change to either waits again.
   const asked = suggesting && online ? JSON.stringify([outcome, reason]) : null;
   const rested = useRested(asked, LIVE_CHECKS_DELAY_MS);
+  // The last Outcome and reason asked about, so typing and coming back to them within 400 ms asks
+  // nothing again; forgotten once nothing is asked (the layer shut, or offline), so reopening asks.
+  const last = useRef<string | null>(null);
 
   useEffect(() => {
-    if (rested === null || rested !== asked) return;
+    if (asked === null) last.current = null;
+    if (rested === null || rested !== asked || rested === last.current) return;
+    last.current = rested;
     // An ask settles, never fails: its failure is its answer.
     void ask({
       project_id: projectId,

@@ -130,6 +130,24 @@ describe("useReturnAsks", () => {
     expect(requests[0]?.key).not.toBe(requests[1]?.key);
   });
 
+  it("asks nothing again for a reason typed and brought back within 400 ms, and asks again on reopening", async () => {
+    const hook = asks({ open: "Return", reason: "The quote" });
+    await answer(0, answerOf());
+    await wait(LIVE_CHECKS_DELAY_MS);
+    expect(requests).toHaveLength(2);
+    hook.rerender({ ...props, open: "Return", reason: "The quotes" });
+    await wait(LIVE_CHECKS_DELAY_MS - 1);
+    hook.rerender({ ...props, open: "Return", reason: "The quote" });
+    await wait(LIVE_CHECKS_DELAY_MS * 2);
+    expect(requests).toHaveLength(2);
+    hook.rerender({ ...props, open: undefined, reason: "The quote" });
+    await wait(LIVE_CHECKS_DELAY_MS);
+    hook.rerender({ ...props, open: "Return", reason: "The quote" });
+    await wait(LIVE_CHECKS_DELAY_MS);
+    expect(requests).toHaveLength(3);
+    expect(requests[2]?.body).toMatchObject({ rationale: "The quote" });
+  });
+
   it("never ticks a suggestion: it marks its row, in the list's order, for the reviewer to tick", async () => {
     const hook = asks({ open: "Return", reason: "x" });
     await answer(0, answerOf());
