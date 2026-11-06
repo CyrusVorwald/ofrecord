@@ -31,6 +31,16 @@ export const paneScroller = (page: Page, n: number) =>
   });
 
 /**
+ * The reader takes over case `n`'s pane with the wheel, as a person scrolling it does, which ends
+ * the pane keeping its decision in view at once (`keepInView`, src/lib/focus.ts) rather than at
+ * the end of its two seconds.
+ */
+export async function takeOverPane(page: Page, n: number) {
+  await page.getByRole("region", { name: `Case ${n}` }).hover();
+  await page.mouse.wheel(0, 1);
+}
+
+/**
  * Chooses the row `link` for case `n` and reads its pane in the same task the pane first shows
  * the case, before it settles and draws the rest: its scroll position, what the reader first sees,
  * and how far it could scroll then. The pane is named "Case 8", or "Case 8 in Purchasing" to a

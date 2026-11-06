@@ -1,7 +1,7 @@
 import { api } from "./support/api.ts";
 import { delegateApprovals } from "./support/delegations.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { openSidebar } from "./support/page.ts";
+import { nextFrames, openSidebar } from "./support/page.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 
 /**
@@ -27,7 +27,7 @@ test("Enter on a member opens its menu and never revokes", { tag: "@desktop" }, 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menu")).toBeVisible();
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(500);
+  await nextFrames(page);
   expect(revokes).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);

@@ -1,6 +1,6 @@
 import { openDecision } from "./support/decide.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
+import { expectNoAxeViolations, nextFrames, openPalette, phone } from "./support/page.ts";
 import { inboxRow } from "./support/work.ts";
 
 // The command palette against the running app: opened with Ctrl or Cmd with K on a desktop and
@@ -109,10 +109,12 @@ test("a search after the session ended leaves the page and what was typed in pla
   await expect(layer).toHaveCount(0);
   await page.context().clearCookies();
   const field = await openPalette(page);
+  const refused = page.waitForResponse((r) => /\/api\/v1\/cases\?/.test(r.url()));
   await field.fill("Case 1");
-  // The page says so, at every width.
+  expect((await refused).status()).toBe(401);
+  // The page says so, at every width, and stays where it was once the refusal is handled.
   await expect(page.getByText("Your session ended.").first()).toBeVisible();
-  await page.waitForTimeout(1000);
+  await nextFrames(page);
   await expect(page).toHaveURL(here);
   await expect(field).toHaveValue("Case 1");
   await field.press("Escape");

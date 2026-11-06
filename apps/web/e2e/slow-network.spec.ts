@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures.ts";
-import { openSidebar } from "./support/page.ts";
+import { nextFrames, openSidebar } from "./support/page.ts";
 
 /**
  * Chrome DevTools' Fast 3G: 562.5 ms of latency, 1.44 Mbps down, and 675 kbps up, the network the
@@ -66,9 +66,7 @@ test("under reduced motion nothing animates while a page loads, the loading bar 
     await page.getByRole("navigation").getByRole("link", { name: "Cases" }).first().click();
     await expect(page.getByRole("progressbar", { name: "Loading the page" })).toBeVisible();
     // Two frames, so an animation the bar starts has begun to run.
-    await page.evaluate(
-      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-    );
+    await nextFrames(page);
     running = await page.evaluate(
       () => document.getAnimations().filter((a) => a.playState === "running").length,
     );

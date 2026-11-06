@@ -1,7 +1,13 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { openOrganizationMenu, openPalette, openSidebar, phone } from "./support/page.ts";
+import {
+  nextFrames,
+  openOrganizationMenu,
+  openPalette,
+  openSidebar,
+  phone,
+} from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -97,6 +103,8 @@ test("the palette finds a case in another Project and searches every case", asyn
       projectSlug: slug,
       vendor: `Quillon ${run}`,
     });
+    // The page's timers on a clock the test runs past the search field's wait, installed first.
+    await page.clock.install();
     await page.goto("/projects/purchasing/cases");
     await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
     const field = await openPalette(page);
@@ -126,7 +134,9 @@ test("the palette finds a case in another Project and searches every case", asyn
     await page.getByRole("option", { name: `Search everything for yyy${run}` }).click();
     await expect(page).toHaveURL(new RegExp(`/search\\?q=yyy${run}`));
     await expect(searchbox).toHaveValue(`yyy${run}`);
-    await page.waitForTimeout(600);
+    // Past the 250 ms the field waits before it searches what was typed (SEARCH_MS).
+    await page.clock.runFor(1_000);
+    await nextFrames(page);
     await expect(page).toHaveURL(new RegExp(`/search\\?q=yyy${run}`));
 
     // Back shows the search before it, in the field and the list, and stays there.
@@ -134,7 +144,8 @@ test("the palette finds a case in another Project and searches every case", asyn
     await expect(page).toHaveURL(/\/search\?q=Quillon/);
     await expect(searchbox).toHaveValue(`Quillon ${run}`);
     await expect(page.getByRole("list", { name })).toContainText(`Case ${started.caseNumber}`);
-    await page.waitForTimeout(600);
+    await page.clock.runFor(1_000);
+    await nextFrames(page);
     await expect(page).toHaveURL(/\/search\?q=Quillon/);
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
