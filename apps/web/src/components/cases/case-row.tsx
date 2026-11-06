@@ -1,4 +1,5 @@
 import type { CaseListItem } from "@ofrecord/schemas";
+import { caseStateWords } from "@ofrecord/schemas/query";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ofrecord/ui/components/tooltip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
@@ -6,7 +7,6 @@ import { Dot, RowAge, rowLink, UnreadDot, WaitingOn } from "@/components/list-ro
 import { NoOneCanAct, Overdue, WaitingOnYou } from "@/components/status";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
 import { defaultColumns } from "@/lib/case-list";
-import { caseStateLabels } from "@/lib/format";
 
 /**
  * One case (product principle 1): its number and title, its process when the list holds several,
@@ -279,7 +279,7 @@ export function caseMarks(
         {waitsOnYou && <WaitingOnYou compact={compact} />}
         {noOne && <NoOneCanAct />}
         {overdue && <Overdue day={earliestLate(requirements)} />}
-        {row.final_state && <span>{caseStateLabels[row.final_state]}</span>}
+        {row.final_state && <span>{caseStateWords[row.final_state]}</span>}
       </>
     )
   );

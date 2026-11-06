@@ -5,7 +5,7 @@ import type {
   StageEvaluation,
 } from "@ofrecord/schemas";
 import { clockText } from "@ofrecord/schemas/clock";
-import type { AttributeTypeName, ChecksCeiling, caseStates } from "@ofrecord/schemas/lists";
+import type { AttributeTypeName, ChecksCeiling } from "@ofrecord/schemas/lists";
 import { instantOfWallTime, wallTime } from "@ofrecord/schemas/wall-time";
 
 // The little the client words itself: identifiers and instants, an instant in the reader's zone.
@@ -283,13 +283,6 @@ export const formatInstant = (instant: string, timeZone = readerZone()): string 
     second: "2-digit",
     hourCycle: "h23",
   }).format(new Date(instant))} ${zoneName(instant, timeZone)}`;
-
-export const caseStateLabels: Record<(typeof caseStates)[number], string> = {
-  active: "Active",
-  approved: "Approved",
-  closed: "Closed",
-  rejected: "Rejected",
-};
 
 export const kindLabels: Record<Requirement["kind"], string> = {
   review: "Review",
