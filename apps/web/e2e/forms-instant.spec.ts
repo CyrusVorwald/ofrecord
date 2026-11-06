@@ -11,8 +11,8 @@ import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 
 const list = "/projects/purchasing/cases";
 
-/** What a measure waits for: a text shown anywhere on the page, or a busy act. */
-type Until = { text: string } | { busy: true };
+/** What a measure waits for: a text shown anywhere on the page, a busy act, or a page opened. */
+type Until = { text: string } | { busy: true } | { at: string };
 
 /**
  * In the page: from the next press of the button labelled `name`, the milliseconds until each of
@@ -26,7 +26,11 @@ function watchFromPress([name, wanted]: [string, Record<string, Until>]) {
       new RegExp(pattern).test(e.textContent ?? ""),
     );
   const test = (u: Until) =>
-    "busy" in u ? !!document.querySelector("button[aria-busy=true]") : shown(u.text);
+    "busy" in u
+      ? !!document.querySelector("button[aria-busy=true]")
+      : "at" in u
+        ? new RegExp(u.at).test(location.pathname)
+        : shown(u.text);
   const w = window as unknown as { __timed?: Promise<Record<string, number>> };
   w.__timed = new Promise((resolve) => {
     let pressed = 0;
@@ -122,6 +126,7 @@ test("an empty New case shows every problem the browser finds at once, within 15
 test("a valid New case shows Sending at the press, and is done when the server answers", async ({
   page,
   signedIn,
+  isMobile,
 }) => {
   test.setTimeout(90_000);
   await signedIn("requester");
@@ -147,12 +152,20 @@ test("a valid New case shows Sending at the press, and is done when the server a
         ).toBeVisible({
           timeout: 30_000,
         });
+      // A proposed type binds only once the person confirms it (b81e7e78, CP-3), and both files
+      // are proposed as quotes.
+      for (const name of [quote, `notes-${run}.txt`])
+        await page.getByRole("button", { name: `Confirm ${name} is Quote` }).click();
     }
     await page.waitForLoadState("networkidle");
     const ms = await timed(
       page,
       "Submit request",
-      { sending: { busy: true }, done: { text: "(Sent to .+ for .+|Started Case \\d+)\\." } },
+      // In the dialog the start is said in a toast as the dialog closes; a phone has New case as
+      // its page, which says only whom the case went to and opens the case (the route's onStarted).
+      isMobile
+        ? { sending: { busy: true }, done: { at: "/cases/[0-9a-f-]{36}$" } }
+        : { sending: { busy: true }, done: { text: "(Sent to .+ for .+|Started Case \\d+)\\." } },
       () => page.getByRole("button", { name: "Submit request" }).click(),
     );
     // When the start's answer arrived, from the browser's own timing of the request.
