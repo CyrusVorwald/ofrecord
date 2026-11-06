@@ -1,6 +1,7 @@
 import type { Finding, ProcessDefinition } from "@ofrecord/schemas";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useRested } from "@/hooks/use-rested";
 import { ApiError, apiFetch, type Output } from "./api";
 import { checksAt, type Place } from "./check-draft";
 import { keys } from "./keys";
@@ -108,6 +109,12 @@ export function findingTarget(finding: Finding, def: ProcessDefinition): Target 
   return milestone ? { section: "milestones", id: milestone } : null;
 }
 
+/** The latest answer of `check-process`, and the draft it is about. */
+interface Latest {
+  answer?: Output<"check-process"> | undefined;
+  answered?: ProcessDefinition | undefined;
+}
+
 /**
  * The draft checked by `check-process` a moment after its last change: the latest answer, its
  * report, sentences, and changes from `base`, and the draft it is about; whether that answer is for the draft as
@@ -120,11 +127,7 @@ export function useProcessCheck(
   base: string | null,
   enabled = true,
 ) {
-  const [debounced, setDebounced] = useState(definition);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(definition), CHECK_MS);
-    return () => clearTimeout(timer);
-  }, [definition]);
+  const debounced = useRested(definition, CHECK_MS);
   const query = useQuery({
     queryKey: keys.processCheck(process.project_id, process.id, debounced, base),
     queryFn: ({ signal }) =>
@@ -143,17 +146,20 @@ export function useProcessCheck(
     placeholderData: keepPreviousData,
     enabled,
   });
-  const latest = useRef<Output<"check-process"> | undefined>(undefined);
-  // The draft the latest answer is about, so a part unchanged since keeps its sentence.
-  const answered = useRef<ProcessDefinition | undefined>(undefined);
-  if (query.data && query.data !== latest.current) {
-    latest.current = query.data;
-    if (!query.isPlaceholderData) answered.current = debounced;
+  // The latest answer, and the draft it is about, so a part unchanged since keeps its sentence:
+  // kept from render to render, set while rendering when a new answer comes (React's pattern
+  // for storing what a previous render saw).
+  const [latest, setLatest] = useState<Latest>({});
+  if (query.data && query.data !== latest.answer) {
+    setLatest({
+      answer: query.data,
+      answered: query.isPlaceholderData ? latest.answered : debounced,
+    });
   }
   const settled = debounced === definition && !query.isPlaceholderData && !query.isPending;
   return {
-    answer: latest.current,
-    answered: answered.current,
+    answer: latest.answer,
+    answered: latest.answered,
     current: settled && query.isSuccess,
     checking: !settled || query.isFetching,
     problems: settled ? problemsOf(query.error, debounced) : null,
