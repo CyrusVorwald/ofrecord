@@ -3,7 +3,7 @@ import { VERSION_DRAFT_MAX } from "@ofrecord/schemas/limits";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { apiFetch } from "./api";
 import { keys } from "./keys";
-import { sameDefinition } from "./process-draft";
+import { sameValue } from "./same-value";
 import { mayRun, type Session } from "./session";
 import { unsentList } from "./unsent";
 
@@ -106,7 +106,7 @@ export const keptDraft = <T>(
 
 /** Whether a draft is a change to publish: its value differs from its base, or it says why (review S2). */
 export const draftChanged = <T>(value: T, base: T, note: string) =>
-  !sameDefinition(value, base) || note.trim() !== "";
+  !sameValue(value, base) || note.trim() !== "";
 
 /** Why a kept draft's version is published, as typed so far; empty for none. */
 export const noteOf = (draft: { note?: string } | null) => draft?.note ?? "";
@@ -119,7 +119,7 @@ export const saveExtras = (restored: string | undefined, note: string) => ({
 
 /** The text that keeps `draft`, or empty, which clears it, once it equals `base`, what it was edited from. */
 export const draftText = <T>(draft: Draft<T>, base: T): string =>
-  sameDefinition(draft.value, base) && !draft.note ? "" : JSON.stringify(draft);
+  sameValue(draft.value, base) && !draft.note ? "" : JSON.stringify(draft);
 
 /** Whether a draft is past what the server keeps, which the editor then says rather than sends. */
 export const draftTooLong = (text: string): boolean => text.length > VERSION_DRAFT_MAX;

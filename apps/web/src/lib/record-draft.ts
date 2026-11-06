@@ -1,4 +1,5 @@
 import type { ValueField } from "./intake";
+import { sameValue } from "./same-value";
 
 // New record's form (wave 7, OR-9): which fields lead, and which changed since the server answered.
 // What was typed is kept on the server as the reader's unsent words (review S4).
@@ -22,6 +23,4 @@ export function fieldOrder(fields: readonly ValueField[], namingSlug: string | u
 
 /** The keys whose values differ between two sets of values. */
 export const changedKeys = (a: RecordValues, b: RecordValues) =>
-  [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
-    (key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]),
-  );
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => !sameValue(a[key], b[key]));

@@ -16,9 +16,10 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
-import { type AuditSearch, sameDefinition, viewDefinition } from "@/lib/audit-log";
+import { type AuditSearch, viewDefinition } from "@/lib/audit-log";
 import { uuidv7 } from "@/lib/ids";
 import { keys } from "@/lib/keys";
+import { sameValue } from "@/lib/same-value";
 import { type AuditView, auditViewList } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useWrite } from "@/lib/writes";
@@ -54,7 +55,7 @@ export function AuditViews({
   const offline = useOfflineReason();
   const current = views.find((v) => v.id === search.view);
   const shown = viewDefinition(search);
-  const changed = current && !sameDefinition(current.definition, shown);
+  const changed = current && !sameValue(current.definition, shown);
   const update = useWrite("update-audit-view", { invalidates });
   const remove = useWrite("delete-audit-view", { invalidates });
   return (

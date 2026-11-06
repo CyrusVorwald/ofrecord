@@ -26,6 +26,7 @@ import { underscoreSlug } from "@/lib/form-draft";
 import { attributeTypeLabels, startingCurrency } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { namingAttribute } from "@/lib/record-display";
+import { sameValue } from "@/lib/same-value";
 import { useSession } from "@/lib/session";
 import {
   type Attribute,
@@ -561,7 +562,7 @@ function AttributeForm({
     onSubmit: async ({ value: draft }) => {
       const { name, type, is_required, is_unique, config } = draft;
       // Nothing changed: there is nothing to send.
-      if (a && JSON.stringify(draft) === JSON.stringify(draftOf(a))) return onDone(a.id);
+      if (a && sameValue(draft, draftOf(a))) return onDone(a.id);
       const row = await round.send((key) =>
         a
           ? save.mutateAsync({ attribute_id: a.id, name, is_required, is_unique, config }, key)

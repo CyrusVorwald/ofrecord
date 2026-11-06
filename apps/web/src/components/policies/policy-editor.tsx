@@ -17,7 +17,7 @@ import {
 import { focusShown } from "@/lib/focus";
 import { formatDate, utcDay } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { sameDefinition } from "@/lib/process-draft";
+import { sameValue } from "@/lib/same-value";
 import type { PolicyVersion, Project } from "@/lib/tables";
 import { keptDraftList, type PolicyDraft, VERSION_PLACE } from "@/lib/version-drafts";
 import { useWrite } from "@/lib/writes";
@@ -151,7 +151,7 @@ function PolicyEditor({
   });
   // An undo, or a newer version the draft moved onto, changes the fields to match.
   useEffect(() => {
-    if (!sameDefinition(form.state.values, draft.value)) form.reset(draft.value);
+    if (!sameValue(form.state.values, draft.value)) form.reset(draft.value);
   }, [draft.value, form]);
   const problem = (path: keyof PolicyDraft) =>
     edited.has(path) ? undefined : problemAt(save.error, path);

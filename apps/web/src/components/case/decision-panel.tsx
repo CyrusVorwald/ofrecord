@@ -25,6 +25,7 @@ import { counted } from "@/lib/format";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
 import { keyOf, useReturnAsks } from "@/lib/return-asks";
+import { sameValue } from "@/lib/same-value";
 import { isSendKey } from "@/lib/send-keys";
 import { useUnsentText } from "@/lib/unsent";
 import { HeldChecks } from "./held-checks";
@@ -119,7 +120,7 @@ function digitOf(event: KeyboardEvent) {
 function useSettled<T>(value: T, ms: number, same: (a: T, b: T) => boolean) {
   const [settled, setSettled] = useState(value);
   const now = JSON.stringify(value);
-  if (now !== JSON.stringify(settled) && !same(value, settled)) setSettled(value);
+  if (!sameValue(value, settled) && !same(value, settled)) setSettled(value);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(JSON.parse(now) as T), ms);
     return () => clearTimeout(timer);
@@ -134,8 +135,7 @@ const discrete = (b: Decide | null) =>
     condition_text: b.condition_text ? "-" : "",
     check_overrides: b.check_overrides?.map(({ reason: _r, ...o }) => o),
   };
-const sameDiscrete = (a: Decide | null, b: Decide | null) =>
-  JSON.stringify(discrete(a)) === JSON.stringify(discrete(b));
+const sameDiscrete = (a: Decide | null, b: Decide | null) => sameValue(discrete(a), discrete(b));
 
 /**
  * A press sends only if what it confirms was on screen as it began: the state as the pointer went

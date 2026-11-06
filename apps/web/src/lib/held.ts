@@ -2,6 +2,7 @@ import type { CheckOverrideReasonKind, HeldCheck, Issue } from "@ofrecord/schema
 import { useState } from "react";
 import { ApiError } from "./api";
 import type { Body } from "./command";
+import { sameValue } from "./same-value";
 
 // A submit a Check holds, and the reasons to submit past it (docs/client/checks.md, Checks).
 
@@ -47,7 +48,7 @@ export function useHeldSubmit(
   const runOf = ({ path: [at, index, field] }: Issue, sent: Sent) => {
     const was = sent?.check_overrides?.[Number(index)];
     const now = overrides.find((o) => o.check_run_id === was?.check_run_id);
-    const same = JSON.stringify(was) === JSON.stringify(now);
+    const same = sameValue(was, now);
     return at === "check_overrides" && field === "reason" && same ? was?.check_run_id : undefined;
   };
   return {

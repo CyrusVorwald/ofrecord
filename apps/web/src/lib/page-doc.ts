@@ -148,19 +148,3 @@ export function toPageDoc(json: object): PageDoc {
   const content = (json as Json).content ?? [];
   return { type: "doc", content: content.flatMap((n) => blockOf(n) ?? []) };
 }
-
-/** JSON with every object's keys in order, so two documents compare by what they hold. */
-const ordered = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.map(ordered)
-    : value !== null && typeof value === "object"
-      ? Object.fromEntries(
-          Object.entries(value)
-            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-            .map(([k, v]) => [k, ordered(v)]),
-        )
-      : value;
-
-/** Whether two page documents hold the same blocks, ids, and text, whatever their key order. */
-export const sameDoc = (a: PageDoc, b: PageDoc): boolean =>
-  JSON.stringify(ordered(a)) === JSON.stringify(ordered(b));

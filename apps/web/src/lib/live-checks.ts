@@ -4,6 +4,7 @@ import { ApiError } from "./api";
 import { useLatestAsk } from "./latest-ask";
 import { useOnline } from "./online";
 import { usePendingIndicator } from "./pending";
+import { sameValue } from "./same-value";
 
 // The Checks of a form being filled (docs/client/checks.md, Checks).
 
@@ -22,7 +23,7 @@ const fieldsRead = (check: Check): string[] => [
 
 /** Whether every field `check` reads holds the value it was sent with, compared as sent. */
 const unchanged = (check: Check, sent: Values, now: Values) =>
-  fieldsRead(check).every((slug) => JSON.stringify(sent[slug]) === JSON.stringify(now[slug]));
+  fieldsRead(check).every((slug) => sameValue(sent[slug], now[slug]));
 
 type Answer = { sent: Values; runs: CheckRunView[]; summary: string };
 /** The last answer, with the values sent, and the failure of a request newer than it. */

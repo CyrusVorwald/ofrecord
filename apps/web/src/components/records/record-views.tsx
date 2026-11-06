@@ -21,6 +21,7 @@ import { useViewFollows } from "@/lib/follows";
 import { uuidv7 } from "@/lib/ids";
 import { useRecordQueryFields } from "@/lib/query-fields";
 import type { ObjectSearch } from "@/lib/record-address";
+import { sameValue } from "@/lib/same-value";
 import { useSession } from "@/lib/session";
 import { useRecordValueCounts } from "@/lib/value-counts";
 import { useViewWrites } from "@/lib/views";
@@ -30,9 +31,6 @@ export interface RecordListState {
   viewId: string | null;
   filter: QueryFilter | undefined;
 }
-
-const same = (a: QueryFilter | undefined, b: QueryFilter | undefined) =>
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
  * Views over an Object's Records (docs/client/lists.md, Views), as Linear keeps views over
@@ -74,7 +72,7 @@ export function RecordViewsBar({
   const [choosing, setChoosing] = useState(false);
   const countOf = useRecordValueCounts(objectId, state.filter, countedFieldsOf(fields), choosing);
   const current = saved.find((v) => v.id === state.viewId) ?? null;
-  const changed = !same(state.filter, current?.definition.filter);
+  const changed = !sameValue(state.filter, current?.definition.filter);
   const saveAs = (name: string) => {
     const id = uuidv7();
     writes.create.mutate({

@@ -1,4 +1,5 @@
 import type { Body } from "./command";
+import { sameValue } from "./same-value";
 
 // What a decision's dry run answers for (docs/client/case-page.md, The Case page): the Outcome,
 // the asks, the condition, and the reasons to submit past a held Check, never the reason's words,
@@ -22,4 +23,4 @@ export function consequenceOf(body: Decide): Omit<Decide, "rationale"> {
 
 /** Whether a dry run asked for `asked` answers a press that sends `body`. */
 export const sameConsequence = (asked: Decide | null | undefined, body: Decide) =>
-  !!asked && JSON.stringify(consequenceOf(asked)) === JSON.stringify(consequenceOf(body));
+  !!asked && sameValue(consequenceOf(asked), consequenceOf(body));
