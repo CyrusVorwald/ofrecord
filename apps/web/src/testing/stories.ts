@@ -162,6 +162,13 @@ export const administrator = (reader = people.ada) =>
     projects: {},
   });
 
+/** One who manages the story's project's assignments, and reads it, with nothing more. */
+export const manager = (reader = people.ada) =>
+  session(reader, {
+    organization: [],
+    projects: { [PROJECT_ID]: ["project.read", "project.assignments.manage"] },
+  });
+
 /** A project administrator: one who administers the story's project alone. */
 export const projectAdministrator = (reader = people.ada) =>
   session(reader, {
