@@ -51,6 +51,16 @@ export async function sendSummariesNow(
   );
 }
 
+/** How many failures are recorded of the case's notices, read as the database's owner. */
+export async function deliveryFailuresOf(databaseUrl: string, caseId: string): Promise<number> {
+  const found = await asOwner(
+    databaseUrl,
+    "SELECT count(*)::int AS n FROM delivery_failures WHERE case_id = $1",
+    [caseId],
+  );
+  return (found.rows[0] as { n: number }).n;
+}
+
 /**
  * Clears the failing standing of the address a case's bounced notice went to, as a corrected or
  * verified address does, so the notice may go again now. Run as the database's owner.

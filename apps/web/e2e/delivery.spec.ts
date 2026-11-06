@@ -3,7 +3,7 @@ import type { Page } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { clearBouncedAddress } from "./support/notices.ts";
+import { clearBouncedAddress, deliveryFailuresOf } from "./support/notices.ts";
 import { expectNoAxeViolations } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
@@ -45,20 +45,29 @@ async function bouncedAtApproval(
     ["reviewer@example.com", "Legal"],
   ] as const)
     await grantRole(admin.ctx, email, role, project.id);
-  const members = await calls.get<Page<{ email: string }>>("/api/v1/members?limit=200");
-  if (members.items.some((m) => m.email === BOUNCER))
-    await grantRole(admin.ctx, BOUNCER, "Approver", project.id);
-  else {
-    const roles = await calls.get<Page<{ id: string; name: string }>>("/api/v1/roles?limit=200");
-    await calls.post("/api/v1/members", {
+  const roles = await calls.get<Page<{ id: string; name: string }>>("/api/v1/roles?limit=200");
+  const approverRole = roles.items.find((r) => r.name === "Approver")?.id;
+  // Invited with the grant the first time; once they are an active Member the invitation is
+  // refused as a conflict, and the grant goes to them by their own member id.
+  const invited = await admin.ctx.post("/api/v1/members", {
+    data: {
       email: BOUNCER,
       display_name: "Bo Bouncer",
-      grants: [
-        { role_id: roles.items.find((r) => r.name === "Approver")?.id, project_id: project.id },
-      ],
+      grants: [{ role_id: approverRole, project_id: project.id }],
+    },
+  });
+  expect([200, 201, 409], "the bouncer is invited, or already a member").toContain(
+    invited.status(),
+  );
+  const bouncer = await person("bouncer");
+  if (invited.status() === 409) {
+    const me = await api(bouncer.ctx).get<{ member: { id: string } }>("/api/v1/whoami");
+    await calls.post("/api/v1/role-grants", {
+      member_id: me.member.id,
+      role_id: approverRole,
+      project_id: project.id,
     });
   }
-  await person("bouncer");
   const driven = await driveToApproval({
     requester,
     reviewer,
@@ -219,6 +228,14 @@ test("Send again's Reassign leaves no Back behind, and a send puts focus on what
     await expect(dialog).toHaveCount(0);
     const sent = page.getByRole("status").filter({ hasText: /^Sent again to / });
     await expect(sent).toBeFocused();
+    // Sent again, the notice bounces again a moment later: waited for here, so its report lands
+    // in this test, never in a later one's.
+    await expect
+      .poll(() => deliveryFailuresOf(databaseUrl as string, driven.caseId), {
+        message: "the notice sent again bounced too",
+        ...pollOptions,
+      })
+      .toBe(2);
   } finally {
     await cleanUp(admin.ctx, driven.casePath, project.slug);
   }
