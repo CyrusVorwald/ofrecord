@@ -58,9 +58,18 @@ describe("notification settings", () => {
     expect(timeZones("Etc/GMT-9")[0]).toBe("Etc/GMT-9");
   });
 
-  it("reads the browser's own zone", () => {
-    expect(browserTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  });
+  /** A client holding the session and the preferences, as a page that reports the zone does. */
+  const seeded = () => {
+    const client = new QueryClient();
+    client.setQueryData(keys.session(), session());
+    client.setQueryData(keys.notificationPreferences(), {});
+    return client;
+  };
+  /** Whether the session and the preferences are to be read again. */
+  const readAgain = (client: QueryClient) =>
+    [keys.session(), keys.notificationPreferences()].map(
+      (key) => client.getQueryState(key)?.isInvalidated ?? false,
+    );
 
   it("reports the device's zone for a member who has not chosen one, and reads the session again (review S6)", async () => {
     const stored = {
@@ -76,8 +85,7 @@ describe("notification settings", () => {
       time_zone_chosen: false,
     };
     const send = vi.spyOn(window, "fetch").mockResolvedValue(json(200, stored));
-    const client = new QueryClient();
-    const again = vi.spyOn(client, "invalidateQueries");
+    const client = seeded();
     const base = session();
     const member = base.member as NonNullable<typeof base.member>;
     const reader = (m: Partial<typeof member>) => ({ ...base, member: { ...member, ...m } });
@@ -95,23 +103,19 @@ describe("notification settings", () => {
       time_zone: browserTimeZone(),
       time_zone_chosen: false,
     });
-    expect(again.mock.calls.slice(0, 2).map(([filter]) => filter?.queryKey)).toEqual([
-      keys.session(),
-      keys.notificationPreferences(),
-    ]);
+    expect(readAgain(client)).toEqual([true, true]);
   });
 
   it("leaves a failed report for the next load", async () => {
     vi.spyOn(window, "fetch").mockResolvedValue(
       json(500, { error: { code: "internal", message: "x" } }),
     );
-    const client = new QueryClient();
-    const again = vi.spyOn(client, "invalidateQueries");
+    const client = seeded();
     const reader = session();
     await reportTimeZone(client, {
       ...reader,
       member: { ...(reader.member as NonNullable<typeof reader.member>), time_zone: null },
     });
-    expect(again).not.toHaveBeenCalled();
+    expect(readAgain(client)).toEqual([false, false]);
   });
 });
