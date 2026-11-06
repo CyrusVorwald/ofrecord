@@ -8,12 +8,10 @@ import { startPurchase } from "./support/purchase.ts";
 // from their mail, Teams, and files under the coverage note, attaches a mail lead, and finds it on
 // the case's Context tab, marked as written outside.
 
-test("connects Microsoft 365, searches a case as the person, and attaches a lead", {
-  tag: "@desktop",
-}, async ({ page, person }) => {
-  // One reviewer's grant: the desktop run alone connects it, so two runs never race over it; the
-  // panel at phone width is its stories' (context-list.stories.tsx, SearchPhone).
-  // The reviewer's one grant is desktop's.
+test("connects Microsoft 365, searches a case as the person, and attaches a lead", async ({
+  page,
+  person,
+}) => {
   test.setTimeout(120_000);
   const requester = await person("requester");
   const reviewer = await person("reviewer");
@@ -23,8 +21,9 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
   await page.goto("/settings/accounts");
   const accounts = page.getByRole("list", { name: "Accounts" });
   await expect(accounts).toContainText("Microsoft 365 account");
-  // An earlier run's grant is let go first, so this one connects afresh. The row shows Connect or
-  // its actions once the accounts are read; wait for either before choosing.
+  // A grant an earlier test of this worker left, in either project, is let go first, so this one
+  // connects afresh: the worker's Organization serves every test it runs, one after another. The
+  // row shows Connect or its actions once the accounts are read; wait for either before choosing.
   const connect = accounts.getByRole("button", { name: "Connect" });
   const actions = accounts.getByRole("button", { name: "Actions for Microsoft 365 account" });
   await expect(connect.or(actions)).toBeVisible();

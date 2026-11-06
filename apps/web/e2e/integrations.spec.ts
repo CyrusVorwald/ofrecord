@@ -2,6 +2,10 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations } from "./support/page.ts";
 import { expectStill } from "./support/stability.ts";
 
+// The fake Slack workspace and Teams tenant belong to one Organization in the deployment
+// (chat_workspaces_live_unique, the tenant's claim), so these tests sign in to the shared seeded one.
+test.use({ sharedOrganization: true });
+
 /**
  * The integrations directory is where integrations are done (wave 7, slice C; walkthrough admin
  * task 8): Add on Slack goes straight to Slack's page to allow it and comes back to the directory,

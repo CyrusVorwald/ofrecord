@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { api } from "./support/api.ts";
-import { organizationSlug, requireService } from "./support/env.ts";
+import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
 import {
@@ -88,6 +88,7 @@ test("an operator creates an organization, whose administrator starts with no pr
 test("an administrator invites a member, grants and revokes a role, and removes them", async ({
   page,
   signedIn,
+  organization,
 }) => {
   const inbox = requireService("MAILPIT_URL");
   test.skip(!inbox, "MAILPIT_URL is not set, so there is no inbox to read the invitation from.");
@@ -129,7 +130,7 @@ test("an administrator invites a member, grants and revokes a role, and removes 
       .toBe(1);
     const mail = await message(inbox as string, (sent[0] as { ID: string }).ID);
     expect(mail.Subject).toBe("Avery Admin invited you to Example");
-    expect(mail.Text).toContain(`/auth/sign-in?organization=${organizationSlug()}&login_hint=`);
+    expect(mail.Text).toContain(`/auth/sign-in?organization=${organization}&login_hint=`);
 
     /** Chooses `item` in Ines's menu, opened from her row's "..." control. */
     const choose = async (item: string) => {

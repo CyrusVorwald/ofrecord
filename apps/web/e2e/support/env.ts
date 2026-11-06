@@ -11,5 +11,9 @@ export function requireService(name: string): string | undefined {
   return undefined;
 }
 
-/** The Organization the dev seed creates and the tests sign in to. */
-export const organizationSlug = () => process.env.OFRECORD_ORGANIZATION ?? "example";
+/**
+ * The Organization the dev seed creates, which CI and the browser tests' database make before a
+ * run: the Slack and Teams specs sign in to it, since the fakes serve one workspace and one tenant
+ * in the deployment. Every other test signs in to its worker's own (`organization`, fixtures.ts).
+ */
+export const sharedOrganizationSlug = () => process.env.OFRECORD_ORGANIZATION ?? "example";
