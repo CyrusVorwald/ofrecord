@@ -1,6 +1,6 @@
 {
   "date": "2026-11-06",
-  "reason": "web-3 H-10: the veto and condition specs now share one setup call and the same imports, and veto-claim's Legal edit became vetoable, which reshapes two old clones; clones fall from 45 to 43",
+  "reason": "web-3: removing the dead sign-ins reshaped two listed clones (delegation and veto-claim's openings, the veto and condition specs' openings); the count stays 43",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
