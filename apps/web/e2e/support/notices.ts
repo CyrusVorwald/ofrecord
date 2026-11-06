@@ -52,28 +52,6 @@ export async function sendSummariesNow(
 }
 
 /**
- * Reports the newest sent notice to the approver on a case bounced, as the mail provider's webhook
- * would (docs/api-surface.md, Notices, Delivery failures): the dev profile's Mailpit reports
- * nothing after taking a message, so the recording job is queued for it, keyed as the webhook's
- * would be, and a hard bounce, so `permanent` as the job's payload requires. Run as the database's
- * owner, as above; answers whether its report is queued or was recorded, so asking again adds
- * nothing.
- */
-export async function reportBounce(databaseUrl: string, caseId: string): Promise<boolean> {
-  const found = await asOwner(
-    databaseUrl,
-    "INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, created_by_actor_id) SELECT gen_random_uuid(), n.organization_id, 'record-delivery-failure', jsonb_build_object('notification_id', n.id, 'failure', 'bounced', 'permanent', true, 'said', 'HardBounce: e2e', 'at', now()), 'record-delivery-failure:' || n.id || ':bounced', now(), o.system_actor_id FROM notifications n JOIN organizations o ON o.id = n.organization_id JOIN actors a ON a.id = n.actor_id WHERE n.case_id = $1 AND a.display_name = 'Ada Approver' AND n.sent_at IS NOT NULL AND n.assignment_id IS NOT NULL ORDER BY n.sent_at DESC LIMIT 1 ON CONFLICT DO NOTHING RETURNING id",
-    [caseId],
-  );
-  const queued = await asOwner(
-    databaseUrl,
-    "SELECT 1 FROM jobs j JOIN notifications n ON j.payload->>'notification_id' = n.id::text WHERE j.kind = 'record-delivery-failure' AND n.case_id = $1",
-    [caseId],
-  );
-  return (found.rowCount ?? 0) + (queued.rowCount ?? 0) > 0;
-}
-
-/**
  * Clears the failing standing of the address a case's bounced notice went to, as a corrected or
  * verified address does, so the notice may go again now. Run as the database's owner.
  */

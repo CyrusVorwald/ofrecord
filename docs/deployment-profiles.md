@@ -270,6 +270,8 @@ An email adapter may read its provider's delivery reports ([API and MCP surface]
 | `complaint.ofrecord.test` | complained, permanent | reported later |
 | `refused.ofrecord.test` | blocked, not permanent (a message rejected) | at send |
 
+The compose realm's `bouncer` (Bo Bouncer, `approver@bounce.ofrecord.test`) is the browser tests' person whose notices bounce: `apps/web/e2e/delivery.spec.ts` invites them to the worker's Organization as a project's one approver, and the report reaches `/hooks/email` as above. The seed does not invite them. The browser tests' global setup (`apps/web/e2e/global-setup.ts`) adds the user to a Keycloak started before the realm named them, and changes nothing else in the realm.
+
 Setting up the SNS topic for the `ses` adapter. An SNS topic signs with version 1 until told otherwise, and the adapter takes version 2 alone, so set these on the topic before subscribing the endpoint:
 
 1. The topic attribute `SignatureVersion` to `2` (`aws sns set-topic-attributes --topic-arn <arn> --attribute-name SignatureVersion --attribute-value 2`). Until it is set, every report answers 503 and the process log says why.
