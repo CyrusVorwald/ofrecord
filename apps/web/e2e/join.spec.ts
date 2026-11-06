@@ -45,6 +45,8 @@ test("a colleague joins by their address's domain, once; a removed one is refuse
   const admin = api(page.request);
   const { slug } = (await admin.get<{ organization: { slug: string } }>("/api/v1/whoami"))
     .organization;
+  // Whether the domain was added, so the cleanup deletes what exists and a refusal says so.
+  let added = false;
   try {
     await page.goto("/settings/sign-in");
     await page.getByRole("button", { name: "Add domain" }).click();
@@ -58,6 +60,7 @@ test("a colleague joins by their address's domain, once; a removed one is refuse
     await form.getByLabel("Domain").fill(DOMAIN);
     await form.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByText(`Anyone at ${DOMAIN} can now join`)).toBeVisible();
+    added = true;
     await expect(page.getByText("Verified by your address there.")).toBeVisible();
     await expectNoAxeViolations(page);
 
@@ -104,6 +107,6 @@ test("a colleague joins by their address's domain, once; a removed one is refuse
     expect(who.actor.id).toBe(invited.actor_id);
     await approver.context().close();
   } finally {
-    await page.request.delete(`/api/v1/organization/join-domains/${DOMAIN}`);
+    if (added) await admin.delete(`/api/v1/organization/join-domains/${DOMAIN}`);
   }
 });
