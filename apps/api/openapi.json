@@ -20891,7 +20891,28 @@
           },
           "permissions": {
             "items": {
-              "type": "string"
+              "enum": [
+                "org.manage",
+                "org.members.manage",
+                "org.definitions.manage",
+                "org.audit.read",
+                "org.records.manage",
+                "project.manage",
+                "project.definitions.manage",
+                "project.read",
+                "project.cases.read_all",
+                "project.write",
+                "project.assignments.complete",
+                "project.assignments.manage",
+                "project.route",
+                "project.waive",
+                "project.audit_package.generate",
+                "project.override",
+                "project.export",
+                "unknown"
+              ],
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           }
@@ -24153,14 +24174,56 @@
             "properties": {
               "organization": {
                 "items": {
-                  "type": "string"
+                  "enum": [
+                    "org.manage",
+                    "org.members.manage",
+                    "org.definitions.manage",
+                    "org.audit.read",
+                    "org.records.manage",
+                    "project.manage",
+                    "project.definitions.manage",
+                    "project.read",
+                    "project.cases.read_all",
+                    "project.write",
+                    "project.assignments.complete",
+                    "project.assignments.manage",
+                    "project.route",
+                    "project.waive",
+                    "project.audit_package.generate",
+                    "project.override",
+                    "project.export",
+                    "unknown"
+                  ],
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 },
                 "type": "array"
               },
               "projects": {
                 "additionalProperties": {
                   "items": {
-                    "type": "string"
+                    "enum": [
+                      "org.manage",
+                      "org.members.manage",
+                      "org.definitions.manage",
+                      "org.audit.read",
+                      "org.records.manage",
+                      "project.manage",
+                      "project.definitions.manage",
+                      "project.read",
+                      "project.cases.read_all",
+                      "project.write",
+                      "project.assignments.complete",
+                      "project.assignments.manage",
+                      "project.route",
+                      "project.waive",
+                      "project.audit_package.generate",
+                      "project.override",
+                      "project.export",
+                      "unknown"
+                    ],
+                    "type": "string",
+                    "x-ofrecord-open-enum": true
                   },
                   "type": "array"
                 },
