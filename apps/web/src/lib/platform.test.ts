@@ -12,20 +12,22 @@ afterEach(() => {
 });
 
 describe("apple", () => {
-  it("reads the platform the browser's client hints report before the older field", async () => {
-    expect(await appleOn({ platform: "Linux x86_64", userAgentData: { platform: "macOS" } })).toBe(
+  it("reads navigator.platform first, as an emulated device leaves it naming the host", async () => {
+    expect(await appleOn({ platform: "MacIntel", userAgentData: { platform: "Windows" } })).toBe(
       true,
     );
-    expect(await appleOn({ platform: "MacIntel", userAgentData: { platform: "Windows" } })).toBe(
+    expect(await appleOn({ platform: "Linux x86_64", userAgentData: { platform: "macOS" } })).toBe(
       false,
     );
-  });
-
-  it("reads the older field where the hints are missing or say nothing", async () => {
     expect(await appleOn({ platform: "MacIntel" })).toBe(true);
     expect(await appleOn({ platform: "iPhone" })).toBe(true);
-    expect(await appleOn({ platform: "MacIntel", userAgentData: { platform: "" } })).toBe(true);
     expect(await appleOn({ platform: "Win32" })).toBe(false);
     expect(await appleOn({ platform: "Linux x86_64" })).toBe(false);
+  });
+
+  it("reads the client hints, in any case, where navigator.platform is empty", async () => {
+    expect(await appleOn({ platform: "", userAgentData: { platform: "macOS" } })).toBe(true);
+    expect(await appleOn({ platform: "", userAgentData: { platform: "Windows" } })).toBe(false);
+    expect(await appleOn({ platform: "" })).toBe(false);
   });
 });
