@@ -1,6 +1,6 @@
 import type { CheckRunView, HistoryEntryPublic } from "@ofrecord/schemas";
 import type { Page } from "../src/lib/collections.ts";
-import { api } from "./support/api.ts";
+import { api, refusal } from "./support/api.ts";
 import { emailedReview } from "./support/emailed.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker as runMarker, test } from "./support/fixtures.ts";
@@ -16,7 +16,6 @@ import { cleanUp, projectWithTemplate } from "./support/projects.ts";
  * with a concern unless both the vendor and the quote name Acme.
  */
 const requesterAddress = "requester@example.com";
-const held = "This cannot be submitted yet. 1 check needs a fix or a reason.";
 const concern = "The check Vendor on quote found a concern.";
 
 test("a requester submits past a held check from the emailed page with JavaScript off", async ({
@@ -97,7 +96,15 @@ test("a requester submits past a held check from the emailed page with JavaScrip
 
     await test.step("submit: held, with a reason asked for under the check", async () => {
       await decided(422);
-      await expect(page.getByRole("alert")).toContainText(held);
+      // The same submit through the API is held as the page's was, and writes nothing: the page
+      // says the server's sentence for it.
+      const requester = await person("requester");
+      const held = await refusal(requester.ctx, `${casePath}/decide`, {
+        requirement_id: "documents",
+        outcome: "Submit",
+      });
+      expect(held.refusal?.code).toBe("check-held");
+      await expect(page.getByRole("alert")).toContainText(held.error.message);
       const group = form.getByRole("group", { name: "Vendor on quote" });
       await expect(group.getByText(concern)).toBeVisible();
       await expect(group.getByRole("radio")).toHaveCount(3);

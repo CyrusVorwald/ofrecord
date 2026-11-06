@@ -1,4 +1,4 @@
-import { api } from "./support/api.ts";
+import { api, type Refused } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
@@ -47,10 +47,14 @@ test("a requester starts a case past a held check with a reason the reviewer the
       timeout: 30_000,
     });
     const start = page.getByRole("button", { name: "Submit request" });
-    await start.click();
-    await expect(page.getByRole("alert")).toContainText(
-      "This cannot be submitted yet. 1 check needs a fix or a reason.",
+    // The start is held, and the alert says the server's own sentence for it.
+    const answered = page.waitForResponse(
+      (r) => r.request().method() === "POST" && /\/cases$/.test(new URL(r.url()).pathname),
     );
+    await start.click();
+    const held = (await (await answered).json()) as Refused;
+    expect(held.refusal?.code).toBe("check-held");
+    await expect(page.getByRole("alert")).toContainText(held.error.message);
     const group = page.getByRole("group", { name: "Vendor named" });
     await expect(group.getByRole("radio")).toHaveCount(3);
     await expectNoAxeViolations(page);

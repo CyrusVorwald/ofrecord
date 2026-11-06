@@ -97,9 +97,19 @@ test("a reviewer approves with a condition from the emailed page with JavaScript
       const entries = await api(admin.ctx).get<ListPage<HistoryEntryPublic>>(
         `${driven.casePath}/history?limit=200`,
       );
-      expect(entries.items.at(-1)?.sentence).toBe(
-        `Rowan Reviewer chose Approve until closed on Legal review by email: ${text}.`,
-      );
+      // Rowan's Approve until closed on Legal review, recorded by email.
+      const rowan = (await person("reviewer")).actorId;
+      const decision = detail.evaluation.requirements
+        .find((r) => r.id === "legal")
+        ?.satisfiedBy.at(-1);
+      expect(decision).toMatchObject({ actorId: rowan, outcome: "Approve until closed" });
+      expect(entries.items.at(-1)).toMatchObject({
+        command: "decide",
+        requirement_id: "legal",
+        decision_id: decision?.id,
+        actor_id: rowan,
+        channel: "email",
+      });
     });
   } finally {
     await cleanUp(admin.ctx, casePath, project.slug);
