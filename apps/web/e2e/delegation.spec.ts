@@ -103,10 +103,12 @@ test("an approver delegates approvals in settings, and the delegate decides for 
       await expect(
         approval.getByText(/^Ada Approver delegated approvals to you until \d{1,2} \w+ \d{4}\.$/),
       ).toBeVisible();
-      // Who decides is said above the conditions (CP-3), the delegate's turn in it, and the
-      // decision is labelled for whom it is made.
+      // Who decides is said above the conditions (CP-3), the Role first, so the delegate's turn is
+      // a sentence of its own (b4c928ea), and the decision is labelled for whom it is made.
       await expect(
-        approval.getByText(/^Ada Approver can decide\. You can decide for Ada Approver\./),
+        approval.getByText(
+          /^With the Approver role, Ada Approver can decide\. You can decide for Ada Approver\./,
+        ),
       ).toBeVisible();
       await expect(approval.getByText("Decide for Ada Approver", { exact: true })).toBeVisible();
       const approve = approval.getByRole("button", { name: "Approve" });
