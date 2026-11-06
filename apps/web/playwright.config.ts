@@ -28,6 +28,10 @@ const baseURL = `http://localhost:${port}`;
 // OFRECORD_TEST_WORKERS, from the environment or .env, caps the workers; unset, Playwright's default.
 const workers = testWorkers();
 
+// The specs of the emailed pages, judged on a phone with no script alone (K-18).
+const emailed = "email-(approve|held|return-asks|veto|condition|participant|access-code)";
+const emailedOnly = new RegExp(`${emailed}\\.spec\\.ts$`);
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -62,15 +66,13 @@ export default defineConfig({
       name: "desktop",
       use: { ...devices["Desktop Chrome"] },
       // The emailed page is judged on the phone only.
-      testIgnore:
-        /email-(approve|held|return-asks|veto|condition|participant|access-code)\.spec\.ts$/,
+      testIgnore: emailedOnly,
     },
     {
       // The main app at the acceptance width, 390 px, on a phone with JavaScript.
       name: "phone",
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
-      testIgnore:
-        /email-(approve|held|return-asks|veto|condition|participant|access-code)\.spec\.ts$/,
+      testIgnore: emailedOnly,
     },
     {
       // The emailed pages must work on a phone with no JavaScript, at the 390 px acceptance width.
@@ -81,8 +83,7 @@ export default defineConfig({
         javaScriptEnabled: false,
       },
       // Sign-up's pages are server pages too, which work with no script (wave 7, OWN-2).
-      testMatch:
-        /(email-(approve|held|return-asks|veto|condition|participant|access-code)|sign-up|verify)\.spec\.ts$/,
+      testMatch: new RegExp(`(${emailed}|sign-up|verify)\\.spec\\.ts$`),
     },
   ],
 });
