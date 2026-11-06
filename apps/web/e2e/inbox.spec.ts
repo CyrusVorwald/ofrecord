@@ -10,6 +10,7 @@ import {
   longVendor,
   noticeRow,
   paneScroller,
+  takeOverPane,
 } from "./support/work.ts";
 
 // The Inbox against the running app (docs/client/inbox.md, The Inbox): what happened that
@@ -22,6 +23,8 @@ test("the Inbox is the first page and opens what a notice is about", async ({
   atApproval,
 }) => {
   await onlyInboxOn(page, atApproval.caseId);
+  // The page's timers on a clock the test can run on, installed before it loads so all are on it.
+  await page.clock.install();
   await page.goto("/");
   await expect(page).toHaveURL(/\/inbox$/);
   const row = noticeRow(page, atApproval.caseNumber);
@@ -46,10 +49,13 @@ test("the Inbox is the first page and opens what a notice is about", async ({
   await expect(pane.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
   await expect(pane.getByRole("button", { name: "Approve", exact: true })).toBeInViewport();
   await expect(unreadDot(row)).toHaveCount(0);
-  // u marks it unread again, and the moment does not read it back.
+  // u marks it unread again, and the dwell does not read it back, once the server has answered
+  // and the page's clock has run well past its 300 ms (hooks/use-dwell-read.ts).
+  const marked = page.waitForResponse((r) => r.url().endsWith("/api/v1/inbox/unread"));
   await page.keyboard.press("u");
   await expect(unreadDot(row)).toBeVisible();
-  await page.waitForTimeout(800);
+  expect((await marked).ok()).toBe(true);
+  await page.clock.runFor(1_000);
   await expect(unreadDot(row)).toBeVisible();
   // Escape lets it go; the pane counts what is unread.
   await page.keyboard.press("Escape");
@@ -182,8 +188,8 @@ test("a row newly chosen opens its pane at its top, not where the last was scrol
   await expect(
     pane(atApproval.caseNumber).getByText("Checked line 12 of the quote"),
   ).toBeAttached();
-  // Once the pane has brought its decision into view, the reader scrolls it.
-  await page.waitForTimeout(2_100);
+  // The reader takes the pane over from its keeping of the decision in view, and scrolls it.
+  await takeOverPane(page, atApproval.caseNumber);
   await (await paneScroller(page, atApproval.caseNumber)).evaluate((el) => {
     el.scrollTop = 200;
   });

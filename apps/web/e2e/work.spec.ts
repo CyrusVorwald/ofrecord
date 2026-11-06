@@ -9,6 +9,7 @@ import {
   longVendor,
   openWorkOn,
   paneScroller,
+  takeOverPane,
 } from "./support/work.ts";
 
 // My work against the running app: what waits on the approver, and that deciding takes it off.
@@ -323,8 +324,8 @@ test("a row newly chosen opens its pane at its top, then lands on its decision",
   await expect(approve(second.caseNumber)).toBeVisible();
   await inboxRow(page, first.caseNumber).click();
   await expect(approve(first.caseNumber)).toBeVisible();
-  // Once the pane has stopped bringing its decision into view, the reader scrolls it.
-  await page.waitForTimeout(2_100);
+  // The reader takes the pane over from its keeping of the decision in view, and scrolls it.
+  await takeOverPane(page, first.caseNumber);
   await (await paneScroller(page, first.caseNumber)).evaluate((el) => {
     el.scrollTop = 200;
   });

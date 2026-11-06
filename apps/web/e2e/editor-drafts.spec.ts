@@ -115,6 +115,8 @@ test("typing on while each kept save echoes back shows no change from another de
     await expect
       .poll(async () => (await keptDraft(admin.ctx, await subject())) ?? "", { timeout: 15_000 })
       .toContain("seven eight");
+    // The last save's own event comes back to this tab with nothing on the page to mark it, so a
+    // wall-clock wait past its round trip stands in for it (quality web-2b, H-5).
     await page.waitForTimeout(1_500);
     await expect(page.getByText("This draft changed on another device.")).toHaveCount(0);
     await expect(description).toHaveValue(/one two three four five six seven eight$/);

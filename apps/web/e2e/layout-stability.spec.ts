@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, phone } from "./support/page.ts";
+import { expectNoAxeViolations, nextFrames, phone } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { archiveParties, partyObjectId } from "./support/records.ts";
@@ -499,7 +499,7 @@ test("a row menu's tap on a phone opens its question, and the lift's click does 
     await page.getByRole("menuitem", { name: "Remove" }).tap();
     const asked = page.getByRole("alertdialog", { name: `Remove ${name}?` });
     await expect(asked).toBeVisible();
-    await page.waitForTimeout(500);
+    await nextFrames(page);
     await expect(asked).toBeVisible();
     expect(removes).toEqual([]);
     await page.keyboard.press("Escape");
@@ -789,6 +789,20 @@ test("the editor's panel holds a part's name still as it is typed, and J and K s
   test.slow();
   const admin = await signedIn("admin");
   const { slug } = await projectWithTemplate(admin.ctx, `Panel ${marker()}`);
+  // The draft's checks in flight, so each step waits for its own to answer, or for none to be
+  // asked where the answer is already held; and the page's timers on a clock the test runs past
+  // the check's wait (process-check.ts, CHECK_MS), installed before it loads.
+  let checking = 0;
+  const isCheck = (r: { url: () => string }) => r.url().includes("/process-check");
+  page.on("request", (r) => {
+    if (isCheck(r)) checking += 1;
+  });
+  const ended = (r: { url: () => string }) => {
+    if (isCheck(r)) checking -= 1;
+  };
+  page.on("requestfinished", ended);
+  page.on("requestfailed", ended);
+  await page.clock.install();
   try {
     await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
     const row = page.locator("#card-budget");
@@ -799,8 +813,12 @@ test("the editor's panel holds a part's name still as it is typed, and J and K s
     const long = "Budget review of every purchase over the threshold, read by Finance first";
     for (const typed of [long, "", "Budget review"]) {
       await name.fill(typed);
-      // The check answers 400 ms after the last change; its findings land above the field.
-      await page.waitForTimeout(1500);
+      // The check is asked 400 ms after the last change; once it has answered, its findings have
+      // landed above the field.
+      await page.clock.runFor(1_000);
+      await nextFrames(page);
+      await expect.poll(() => checking, { message: "the draft's check answered" }).toBe(0);
+      await nextFrames(page);
       await expectInPlace(name, nameWas, `the name's field, holding "${typed}"`);
     }
 

@@ -73,6 +73,16 @@ export async function scanStatic(
 }
 
 /** Whether the page is at a phone's width, where the sidebar is a sheet. */
+/**
+ * Waits two animation frames: what an input's handler started has run and drawn. Enough to show
+ * a request was never sent only where the handler would send it at once, never where a timer
+ * would.
+ */
+export const nextFrames = (page: Page) =>
+  page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+
 export const phone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 
 /** On a phone the sidebar is a sheet, opened from the page header. */

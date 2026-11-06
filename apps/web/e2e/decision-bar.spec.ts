@@ -8,7 +8,7 @@ import {
   shownLabel,
 } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, isDecide } from "./support/page.ts";
+import { expectNoAxeViolations, isDecide, nextFrames } from "./support/page.ts";
 import { countPresses } from "./support/presses.ts";
 import { anotherAtApproval } from "./support/purchase.ts";
 import { expectStill } from "./support/stability.ts";
@@ -90,6 +90,8 @@ test("Reject is two presses and its reason; typing the reason asks for no dry ru
   page,
   atApproval,
 }) => {
+  // The page's timers on a clock the test runs past the dry run's wait, installed before it loads.
+  await page.clock.install();
   await page.goto(casePage(atApproval.caseId));
   await confirmed(page);
   const dryRuns: string[] = [];
@@ -103,7 +105,9 @@ test("Reject is two presses and its reason; typing the reason asks for no dry ru
     await layer
       .getByRole("textbox", { name: "Reason" })
       .pressSequentially(`Over budget ${atApproval.run}.`);
-    await page.waitForTimeout(800);
+    // Past the 300 ms a dry run waits after the last change (decision-panel.tsx, SETTLE_MS).
+    await page.clock.runFor(1_000);
+    await nextFrames(page);
     expect(dryRuns).toHaveLength(before);
     const answered = decided(page);
     await send.click();
@@ -219,15 +223,14 @@ test("in My work a press at the place of the case just decided decides nothing o
   page.on("request", (r) => {
     if (isDecide(r.url()) && r.url().includes(next.caseId)) sent.push(r.url());
   });
-  // A second press with no move, as an impatient double press makes, decides nothing.
+  // A second press with no move, as an impatient double press makes, decides nothing, and says
+  // why under the row: the press is handled once that line shows.
   await page.mouse.down();
   await page.mouse.up();
-  await page.waitForTimeout(800);
-  expect(sent).toEqual([]);
-  // It says why, under the row.
   await expect(
     nextPane.getByText(`Case ${next.caseNumber} is new here. Press Approve again to decide it.`),
   ).toBeVisible();
+  expect(sent).toEqual([]);
   // A move over it, then a press, is the reader's: it decides the next case.
   const nextBox = await nextApprove.boundingBox();
   if (!nextBox) throw new Error("The next Approve is not on screen.");
