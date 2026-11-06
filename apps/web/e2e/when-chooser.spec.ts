@@ -21,11 +21,10 @@ async function paneClock(page: Page, c: { caseId: string; caseNumber: number }) 
   return { row, clock };
 }
 
-test("H, a typed time and Enter snooze a notice: 2 presses and the typing", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(phone(page), "A phone has no keys; its bar's Snooze opens the same list as a sheet.");
+test("H, a typed time and Enter snooze a notice: 2 presses and the typing", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // A phone has no keys; its bar's Snooze opens the same list as a sheet.
   const { row } = await paneClock(page, atApproval);
   await expectPresses(
     page,
@@ -46,11 +45,10 @@ test("H, a typed time and Enter snooze a notice: 2 presses and the typing", asyn
   await expect(row).toHaveCount(0);
 });
 
-test("the chooser opens beside the pane's clock, moves nothing, and Escape hands focus back", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(phone(page), "The pane shows from 1280 px.");
+test("the chooser opens beside the pane's clock, moves nothing, and Escape hands focus back", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // The pane shows from 1280 px.
   const { clock } = await paneClock(page, atApproval);
   await expectStill(page, clock, "press");
   const field = page.getByRole("combobox", { name: "Snooze until…" });
@@ -81,11 +79,10 @@ test("⇧H on the case, a typed time and Enter set a reminder whose chip says wh
   await expect(page.getByRole("button", { name: "Remove reminder" })).toBeVisible();
 });
 
-test("on a phone, the bar's Snooze opens the list as a sheet, and a preset snoozes", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(!phone(page), "Narrower than the split, a row opens its case with the Inbox's bar.");
+test("on a phone, the bar's Snooze opens the list as a sheet, and a preset snoozes", {
+  tag: "@phone",
+}, async ({ page, atApproval }) => {
+  // Narrower than the split, a row opens its case with the Inbox's bar.
   await onlyInboxOn(page, atApproval.caseId);
   await page.goto("/inbox");
   await noticeRow(page, atApproval.caseNumber).tap();
@@ -104,11 +101,10 @@ test("on a phone, the bar's Snooze opens the list as a sheet, and a preset snooz
   ).toBeVisible();
 });
 
-test("opened above a row near the window's foot, the chooser keeps its field still while typing narrows the list (review S8)", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(phone(page), "A phone opens it as a sheet from the foot of the screen.");
+test("opened above a row near the window's foot, the chooser keeps its field still while typing narrows the list (review S8)", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // A phone opens it as a sheet from the foot of the screen.
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto("/work");
   const row = inboxRow(page, atApproval.caseNumber);

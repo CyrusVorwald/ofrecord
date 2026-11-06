@@ -338,8 +338,11 @@ test("New project moves nothing under the pointer or the focus", async ({ page, 
  * Creating a project takes 2 presses plus typing, by pointer and by keys (EF-2): open, then send.
  * Each path is held to the number measured in budgets.json, which only falls.
  */
-test("creating a project meets its press budget on both paths", async ({ page, signedIn }) => {
-  test.skip(phone(page), "A phone has no keys to press.");
+test("creating a project meets its press budget on both paths", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
+  // A phone has no keys to press.
   await signedIn("admin");
   for (const path of ["pointer", "keys"] as const) {
     await page.goto("/settings/projects");
@@ -421,8 +424,11 @@ test.describe("layout shift budgets", () => {
 });
 
 /** The keys path alone counts no pointer press: C opens the dialog and Cmd or Ctrl with Enter sends. */
-test("creating a project by keys presses nothing with the pointer", async ({ page, signedIn }) => {
-  test.skip(phone(page), "A phone has no keys to press.");
+test("creating a project by keys presses nothing with the pointer", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
+  // A phone has no keys to press.
   await signedIn("admin");
   await page.goto("/settings/projects");
   await expect(button("New project")(page)).toBeVisible();
@@ -440,11 +446,10 @@ test("creating a project by keys presses nothing with the pointer", async ({ pag
  * viewport cut to 390×500, as an on-screen keyboard leaves it, the focused field and the act are
  * both in view (CT-7). Back closes the sheet, on the same address, and keeps what was typed.
  */
-test("a phone's form sheet keeps its field and act above the keyboard, and Back closes it", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(!phone(page), "A phone's sheet only.");
+test("a phone's form sheet keeps its field and act above the keyboard, and Back closes it", {
+  tag: "@phone",
+}, async ({ page, signedIn }) => {
+  // A phone's sheet only.
   await signedIn("admin");
   await page.goto("/settings/projects");
   await button("New project")(page).click();
@@ -469,12 +474,10 @@ test("a phone's form sheet keeps its field and act above the keyboard, and Back 
  * A phone's row menu acts as the finger lifts; the click that follows lands on the question it
  * opened. That stray click neither closes the question nor sends its act.
  */
-test("a row menu's tap on a phone opens its question, and the lift's click does nothing in it", async ({
-  page,
-  person,
-  signedIn,
-}) => {
-  test.skip(!phone(page), "A phone's tap only.");
+test("a row menu's tap on a phone opens its question, and the lift's click does nothing in it", {
+  tag: "@phone",
+}, async ({ page, person, signedIn }) => {
+  // A phone's tap only.
   const admin = await person("admin");
   const name = `Stray tap ${marker()}`;
   const made = await api(admin.ctx).post<{ rule_id: string }>("/api/v1/permission-rules", {
@@ -562,8 +565,11 @@ test("the case page's acts open layers and nothing under them moves", async ({
  * Closing a case takes 3 presses plus the reason, by pointer (EF-2): Case actions, Close case, then
  * the act once its confirmation shows. Held to budgets.json, which only falls.
  */
-test("closing a case meets its press budget", async ({ page, adminAtReviews: driven }) => {
-  test.skip(phone(page), "Counted on the desktop.");
+test("closing a case meets its press budget", { tag: "@desktop" }, async ({
+  page,
+  adminAtReviews: driven,
+}) => {
+  // Counted on the desktop.
   await page.goto(`/projects/purchasing/cases/${driven.caseId}`);
   await expect(button("Case actions")(page)).toBeVisible();
   await expectPresses(
@@ -696,11 +702,11 @@ const measure = (page: Page) => async (task: string, run: () => Promise<void>) =
  * "open a step to edit": one press, then typing, which the editor saves as the draft. Held to
  * budgets.json, which only falls.
  */
-test("the case's route commands meet their press budgets", async ({
+test("the case's route commands meet their press budgets", { tag: "@desktop" }, async ({
   page,
   adminAtReviews: driven,
 }) => {
-  test.skip(phone(page), "Counted on the desktop.");
+  // Counted on the desktop.
   test.slow();
   const casePage = `/projects/purchasing/cases/${driven.caseId}`;
   const measured = measure(page);
@@ -737,8 +743,11 @@ test("the case's route commands meet their press budgets", async ({
   });
 });
 
-test("adding a requirement meets its press budget", async ({ page, adminAtReviews: driven }) => {
-  test.skip(phone(page), "Counted on the desktop.");
+test("adding a requirement meets its press budget", { tag: "@desktop" }, async ({
+  page,
+  adminAtReviews: driven,
+}) => {
+  // Counted on the desktop.
   const casePage = `/projects/purchasing/cases/${driven.caseId}`;
   await page.goto(casePage);
   await expect(button("Case actions")(page)).toBeVisible();
@@ -822,11 +831,10 @@ test("the editor's panel holds a part's name still as it is typed, and J and K s
   }
 });
 
-test("a bar of Insights narrows the list beside it, and the list does not move (review S7)", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(phone(page), "On a phone the pane is a sheet that closes after the press.");
+test("a bar of Insights narrows the list beside it, and the list does not move (review S7)", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // On a phone the pane is a sheet that closes after the press.
   await page.setViewportSize({ width: 1440, height: 900 });
   const reading = Buffer.from(JSON.stringify({ measure: "cases", slice: "stage" })).toString(
     "base64url",
@@ -845,11 +853,10 @@ test("a bar of Insights narrows the list beside it, and the list does not move (
   await expectInPlace(list, was, "The case list");
 });
 
-test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the rest behind +N, and the View's actions lie over no tab (review R3-3, R3-7)", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(phone(page), "On a phone the filters are the sheet's and the pane is a sheet.");
+test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the rest behind +N, and the View's actions lie over no tab (review R3-3, R3-7)", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // On a phone the filters are the sheet's and the pane is a sheet.
   const reading = Buffer.from(JSON.stringify({ measure: "cases", slice: "stage" })).toString(
     "base64url",
   );
@@ -913,12 +920,10 @@ test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the 
   }
 });
 
-test("a View opened from More views is brought into the tabs' view, and More views stays (records-lists part 3, R2-S3)", async ({
-  page,
-  person,
-  signedIn,
-}) => {
-  test.skip(phone(page), "The desktop's tabs; a phone chooses its View from a select.");
+test("a View opened from More views is brought into the tabs' view, and More views stays (records-lists part 3, R2-S3)", {
+  tag: "@desktop",
+}, async ({ page, person, signedIn }) => {
+  // The desktop's tabs; a phone chooses its View from a select.
   await page.setViewportSize({ width: 1280, height: 800 });
   const run = marker();
   // A project of the test's own: the reader's own Views take their first tabs by name, so another

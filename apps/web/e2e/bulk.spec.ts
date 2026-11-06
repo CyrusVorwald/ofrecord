@@ -136,11 +136,10 @@ async function includeFlagged(panel: Locator, cases: readonly DrivenCase[]) {
     await flagged.getByRole("checkbox", { name: `Include Case ${c.caseNumber}` }).check();
 }
 
-test("a press with Shift extends the selection to a row, selects no text, and draws no checkbox", async ({
-  page,
-  threeAtApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "A phone selects by a long press.");
+test("a press with Shift extends the selection to a row, selects no text, and draws no checkbox", {
+  tag: "@desktop",
+}, async ({ page, threeAtApproval }) => {
+  // A phone selects by a long press.
   const { cases } = threeAtApproval;
   const rows = await workOn(page, cases);
   const [first, , last] = rows as [Locator, Locator, Locator];

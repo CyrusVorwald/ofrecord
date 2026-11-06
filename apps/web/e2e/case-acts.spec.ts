@@ -1,6 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { openPalette, phone } from "./support/page.ts";
+import { openPalette } from "./support/page.ts";
 import { driveToReviews } from "./support/purchase.ts";
 
 /**
@@ -42,13 +42,10 @@ async function hold(page: Page, pattern: RegExp) {
   return held;
 }
 
-test("what was typed in a case's Add step never opens on the next case the page moves to (M1)", async ({
-  page,
-  person,
-  origin,
-  adminAtReviews: first,
-}) => {
-  test.skip(phone(page), "Moved between cases by the palette on the desktop.");
+test("what was typed in a case's Add step never opens on the next case the page moves to (M1)", {
+  tag: "@desktop",
+}, async ({ page, person, origin, adminAtReviews: first }) => {
+  // Moved between cases by the palette on the desktop.
   const run = marker();
   const second = await driveToReviews({
     requester: (await person("requester")).ctx,

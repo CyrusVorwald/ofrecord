@@ -7,11 +7,11 @@ import { inboxRow } from "./support/work.ts";
  * changes over the case as it now stands), and is told so even though the case it brings back no
  * longer asks it, so the decision panel has gone.
  */
-test("the tab that loses a race is told its decision was not sent", async ({
+test("the tab that loses a race is told its decision was not sent", { tag: "@desktop" }, async ({
   page,
   atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The split pane is a desktop layout.");
+}) => {
+  // The split pane is a desktop layout.
   const other = await page.context().newPage();
   for (const p of [page, other]) {
     await onlyWorkOn(p, atApproval.caseId);

@@ -92,12 +92,10 @@ test("Ask, a typed question and Enter: 2 presses and the typing, with focus in t
 
 // Ask stays beside the reader within the case, as Granola's chat sits on every note: open on the
 // case, it is still open on one of its pages, and the case's tabs beside it are never clipped.
-test("the assistant stays open from the case to its page, and the tabs beside it stay whole", async ({
-  page,
-  atApproval,
-  person,
-}) => {
-  test.skip(test.info().project.name !== "desktop", "The pane sits beside the case from 768 px.");
+test("the assistant stays open from the case to its page, and the tabs beside it stay whole", {
+  tag: "@desktop",
+}, async ({ page, atApproval, person }) => {
+  // The pane sits beside the case from 768 px.
   const requester = await person("requester");
   const { id } = await api(requester.ctx).post<{ id: string }>(
     `/api/v1/projects/${atApproval.projectId}/cases/${atApproval.caseId}/pages`,

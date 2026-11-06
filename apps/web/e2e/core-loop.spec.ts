@@ -295,12 +295,10 @@ test.describe("New case is one address", () => {
 
   // A project of the test's own: a kept draft is the requester's for one process, and every case
   // another worker starts as the requester in Purchasing spends theirs there.
-  test("opens over the list as a dialog with Expand, keeps its draft when closed, and opens as the page on a reload", async ({
-    page,
-    person,
-    signedIn,
-  }) => {
-    test.skip(phone(page), "A phone opens the page itself.");
+  test("opens over the list as a dialog with Expand, keeps its draft when closed, and opens as the page on a reload", {
+    tag: "@desktop",
+  }, async ({ page, person, signedIn }) => {
+    // A phone opens the page itself.
     const admin = await person("admin");
     const run = marker();
     const project = await projectWithTemplate(admin.ctx, `Kept form ${run}`);

@@ -122,12 +122,11 @@ test("a search after the session ended leaves the page and what was typed in pla
   );
 });
 
-test("Ctrl or Cmd with K pressed as the app loads opens the palette", async ({
+test("Ctrl or Cmd with K pressed as the app loads opens the palette", { tag: "@desktop" }, async ({
   page,
   atApproval,
-  isMobile,
 }) => {
-  test.skip(isMobile, "A phone opens the palette by its control.");
+  // A phone opens the palette by its control.
   await page.goto(casePage(atApproval.caseId));
   await page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
   await page.keyboard.press("ControlOrMeta+k");

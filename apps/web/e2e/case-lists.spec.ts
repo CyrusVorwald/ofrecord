@@ -76,12 +76,10 @@ test("a requester lists the cases they started, and a bare View link opens its o
   await expect(page).toHaveURL(/\/cases\/new/);
 });
 
-test("rows selected are named in the palette, and Follow and Mark as read undo (CL-3)", async ({
-  page,
-  signedIn,
-  person,
-}) => {
-  test.skip(phone(page), "The palette's keys are a desktop's.");
+test("rows selected are named in the palette, and Follow and Mark as read undo (CL-3)", {
+  tag: "@desktop",
+}, async ({ page, signedIn, person }) => {
+  // The palette's keys are a desktop's.
   const run = marker();
   const requester = await signedIn("requester");
   const first = await startPurchase({ requester: requester.ctx, marker: run });
@@ -118,12 +116,10 @@ test("rows selected are named in the palette, and Follow and Mark as read undo (
   void second;
 });
 
-test("the requester reminds whom a requirement waits on, recorded on the case, once a day (CL-3)", async ({
-  page,
-  signedIn,
-  origin,
-}) => {
-  test.skip(phone(page), "A right press is a desktop's.");
+test("the requester reminds whom a requirement waits on, recorded on the case, once a day (CL-3)", {
+  tag: "@desktop",
+}, async ({ page, signedIn, origin }) => {
+  // A right press is a desktop's.
   const run = marker();
   const requester = await signedIn("requester");
   const atReviews = await driveToReviews({

@@ -238,8 +238,11 @@ test("a member's page opens from their row and changes a role there", async ({
   });
 });
 
-test("by keys alone: inviting one person and changing a role", async ({ page, signedIn }) => {
-  test.skip(phone(page), "A phone has no keys to press.");
+test("by keys alone: inviting one person and changing a role", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
+  // A phone has no keys to press.
   const admin = await signedIn("admin");
   const email = `${marker()}@example.com`;
   try {
@@ -317,8 +320,11 @@ test("changing your own administration away asks first", async ({ page, signedIn
   await expect(row).toContainText("Admin · Organization");
 });
 
-test("on a phone, Back closes a role's sheet and stays on Members", async ({ page, signedIn }) => {
-  test.skip(!phone(page), "The sheet is a phone's.");
+test("on a phone, Back closes a role's sheet and stays on Members", { tag: "@phone" }, async ({
+  page,
+  signedIn,
+}) => {
+  // The sheet is a phone's.
   const admin = await signedIn("admin");
   await withPat(page, admin, async (_pat, row) => {
     const url = page.url();
@@ -379,11 +385,10 @@ test("the row's menu changes a role too, its popover or sheet opening once the m
   });
 });
 
-test("on a phone, after a role is changed or removed from its sheet, one Back leaves Members and a member's page", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(!phone(page), "The sheet is a phone's.");
+test("on a phone, after a role is changed or removed from its sheet, one Back leaves Members and a member's page", {
+  tag: "@phone",
+}, async ({ page, signedIn }) => {
+  // The sheet is a phone's.
   const admin = await signedIn("admin");
   await withPat(page, admin, async (pat, row) => {
     // Members, reached from My work: a change from the sheet leaves no entry of it (review R3-S1).

@@ -95,8 +95,11 @@ test("an administrator adds a permission rule, checks an operation against it, a
  * On a phone, `/settings` lists every section the reader sees, each within the screen's width, as
  * Linear's mobile settings open on their index (SET-X2).
  */
-test("a phone opens the settings on a list of every section", async ({ page, signedIn }) => {
-  test.skip(test.info().project.name !== "phone", "A phone's width only.");
+test("a phone opens the settings on a list of every section", { tag: "@phone" }, async ({
+  page,
+  signedIn,
+}) => {
+  // A phone's width only.
   await signedIn("admin");
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();

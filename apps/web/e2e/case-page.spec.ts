@@ -21,9 +21,8 @@ async function confirmed(page: Page, outcome: string) {
   await expect(button).toHaveAccessibleDescription(/\S/);
   return button;
 }
-/** Opens the case for a test of keyboard use, which the desktop alone judges. */
-async function forKeys(page: Page, caseId: string, project: string) {
-  test.skip(project !== "desktop", "Keyboard use is judged on the desktop.");
+/** Opens the case for a test of keyboard use, which the desktop alone judges (`@desktop`). */
+async function forKeys(page: Page, caseId: string) {
   await page.goto(casePage(caseId));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
@@ -278,11 +277,11 @@ test("a concurrent decision says what changed and asks again", async ({ page, at
   ).toHaveLength(1);
 });
 
-test("a decision made elsewhere appears without a reload", async ({
+test("a decision made elsewhere appears without a reload", { tag: "@desktop" }, async ({
   page,
   atReviews,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The list beside the panel is a wide screen's.");
+}) => {
+  // The list beside the panel is a wide screen's.
   await page.goto(casePage(atReviews.caseId, "budget"));
   const layer = await openDecision(page, "Return");
   const reason = layer.getByRole("textbox", { name: "Reason" });
@@ -316,11 +315,11 @@ test("the header opens the decision with focus on Approve", async ({ page, atApp
   expect(decided).toEqual([]);
 });
 
-test("an assignment can be completed with the keyboard alone", async ({
+test("an assignment can be completed with the keyboard alone", { tag: "@desktop" }, async ({
   page,
   atApproval,
-}, testInfo) => {
-  await forKeys(page, atApproval.caseId, testInfo.project.name);
+}) => {
+  await forKeys(page, atApproval.caseId);
   // What the focused control reads, not the labels a steady button keeps hidden for its width.
   const focusedText = () =>
     page.evaluate(() => (document.activeElement as HTMLElement | null)?.innerText ?? "");
@@ -338,11 +337,11 @@ test("an assignment can be completed with the keyboard alone", async ({
   await expect(page.getByRole("link", { name: /^Approval/ })).toBeFocused();
 });
 
-test("j moves through the requirements from the page as it loads", async ({
+test("j moves through the requirements from the page as it loads", { tag: "@desktop" }, async ({
   page,
   atApproval,
-}, testInfo) => {
-  await forKeys(page, atApproval.caseId, testInfo.project.name);
+}) => {
+  await forKeys(page, atApproval.caseId);
   const rows = page.locator('a[id^="requirement-"]');
   await page.keyboard.press("j");
   await expect(rows.first()).toBeFocused();
@@ -407,11 +406,10 @@ test("a decision whose document changed is reconfirmed in one press, its confirm
   expect(entries.filter((e) => e.command === "reconfirm")).toHaveLength(1);
 });
 
-test("on a phone the tab strip starts at its first tab and the Decide bar hides no row that has focus", async ({
-  page,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "The strip and the bar are a phone's.");
+test("on a phone the tab strip starts at its first tab and the Decide bar hides no row that has focus", {
+  tag: "@phone",
+}, async ({ page, atApproval }) => {
+  // The strip and the bar are a phone's.
   await page.goto(casePage(atApproval.caseId));
   // The first tab whole inside the screen, the rest past a faded edge (CP-8).
   const first = await page.getByRole("tab", { name: "Steps" }).boundingBox();

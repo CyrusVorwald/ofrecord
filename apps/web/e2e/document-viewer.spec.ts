@@ -211,14 +211,10 @@ test("with a document open, the session's end is said in view until a read succe
   await expect(page.getByText("Your session ended.")).toHaveCount(0);
 });
 
-test("the sidebar stays as the reader leaves it as a document opens and J moves on, and folded it takes no focus", async ({
-  page,
-  atApproval,
-  person,
-  isMobile,
-  origin,
-}) => {
-  test.skip(isMobile, "On a phone the sidebar is a sheet.");
+test("the sidebar stays as the reader leaves it as a document opens and J moves on, and folded it takes no focus", {
+  tag: "@desktop",
+}, async ({ page, atApproval, person, origin }) => {
+  // On a phone the sidebar is a sheet.
   const requester = await person("requester");
   const [first, second] = [`First quote ${atApproval.run}`, `Second quote ${atApproval.run}`];
   await addQuote(requester, origin, atApproval, first);

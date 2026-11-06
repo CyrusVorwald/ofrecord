@@ -29,12 +29,9 @@ function* objects(value: unknown): Generator<Json> {
 const actionsOf = (card: unknown, type: string) =>
   [...objects((card as Json | undefined)?.body)].filter((o) => o.type === type);
 
-test("an approver connects Teams, approves from the card, and sees the card rewritten to the outcome", async ({
-  page,
-  person,
-  signedIn,
-  origin,
-}) => {
+test("an approver connects Teams, approves from the card, and sees the card rewritten to the outcome", {
+  tag: "@once",
+}, async ({ page, person, signedIn, origin }) => {
   test.setTimeout(120_000);
   const run = marker();
   // The dev profile's bot hears only its own tenant (static review C-3).

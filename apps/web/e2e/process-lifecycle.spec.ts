@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
 import { openCard, opened, toStack } from "./support/editor.ts";
@@ -31,11 +31,9 @@ async function written(page: Page, write: RegExp, act: () => Promise<void>) {
 /** Runs `walk` as the admin in a project of its own with the purchase request, on the desktop. */
 async function inOwnProject(
   signedIn: (username: string) => Promise<SignedIn>,
-  testInfo: TestInfo,
   name: string,
   walk: (admin: SignedIn, slug: string) => Promise<void>,
 ) {
-  test.skip(testInfo.project.name !== "desktop", "The authoring pages are walked on the desktop.");
   // Each walks several pages and writes, as the editor's own specs do.
   test.slow();
   const admin = await signedIn("admin");
@@ -61,13 +59,14 @@ async function secondVersion(admin: SignedIn, slug: string) {
   return processId;
 }
 
-test.describe("a process's lifecycle", () => {
+// The authoring pages are walked on the desktop.
+test.describe("a process's lifecycle", { tag: "@desktop" }, () => {
   test("an earlier version is compared with the current one and restored as a new version", async ({
     page,
     signedIn,
-  }, testInfo) => {
+  }) => {
     const run = marker();
-    await inOwnProject(signedIn, testInfo, `Restore ${run}`, async (admin, slug) => {
+    await inOwnProject(signedIn, `Restore ${run}`, async (admin, slug) => {
       await secondVersion(admin, slug);
 
       await page.goto(`/projects/${slug}/processes/purchase-request/versions/1`);
@@ -97,9 +96,9 @@ test.describe("a process's lifecycle", () => {
   test("a process is renamed, archived and brought back with Undo, archived again and restored, and duplicated", async ({
     page,
     signedIn,
-  }, testInfo) => {
+  }) => {
     const run = marker();
-    await inOwnProject(signedIn, testInfo, `Lifecycle ${run}`, async (_admin, slug) => {
+    await inOwnProject(signedIn, `Lifecycle ${run}`, async (_admin, slug) => {
       await page.goto(`/projects/${slug}/processes/purchase-request`);
       const more = page.getByRole("button", { name: /^More actions for / });
 
@@ -160,9 +159,9 @@ test.describe("a process's lifecycle", () => {
   test("who is asked counts each role's people, and Try it runs the draft on sample facts without saving", async ({
     page,
     signedIn,
-  }, testInfo) => {
+  }) => {
     const run = marker();
-    await inOwnProject(signedIn, testInfo, `Try ${run}`, async (_admin, slug) => {
+    await inOwnProject(signedIn, `Try ${run}`, async (_admin, slug) => {
       await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
       await openCard(page, "Legal review");
       const asked = opened(page, "Legal review").getByRole("combobox", { name: "Who is asked" });
@@ -197,9 +196,9 @@ test.describe("a process's lifecycle", () => {
   test("Try it runs the draft on a real open case and replays it over the closed ones (final review AU-1)", async ({
     page,
     signedIn,
-  }, testInfo) => {
+  }) => {
     const run = marker();
-    await inOwnProject(signedIn, testInfo, `Real ${run}`, async (admin, slug) => {
+    await inOwnProject(signedIn, `Real ${run}`, async (admin, slug) => {
       const open = await startPurchase({
         requester: admin.ctx,
         marker: run,
@@ -244,9 +243,9 @@ test.describe("a process's lifecycle", () => {
   test("an earlier version's Edit from this version asks before it replaces a kept draft", async ({
     page,
     signedIn,
-  }, testInfo) => {
+  }) => {
     const run = marker();
-    await inOwnProject(signedIn, testInfo, `Replace ${run}`, async (admin, slug) => {
+    await inOwnProject(signedIn, `Replace ${run}`, async (admin, slug) => {
       const processId = await secondVersion(admin, slug);
       // A draft kept on the server.
       await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
@@ -273,12 +272,11 @@ test.describe("a process's lifecycle", () => {
   });
 });
 
-test("a step every case would skip blocks the save once the intake form no longer fills its condition, and Try it says what a case you start lacks (authoring B2)", async ({
-  page,
-  signedIn,
-}, testInfo) => {
+test("a step every case would skip blocks the save once the intake form no longer fills its condition, and Try it says what a case you start lacks (authoring B2)", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
   const run = marker();
-  await inOwnProject(signedIn, testInfo, `Skip ${run}`, async (admin, slug) => {
+  await inOwnProject(signedIn, `Skip ${run}`, async (admin, slug) => {
     // A form whose one field saves nowhere, as the walkthrough's Equipment loan request did.
     await api(admin.ctx).post("/api/v1/forms", {
       project_id: await projectId(admin.ctx, slug),

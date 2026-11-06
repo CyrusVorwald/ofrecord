@@ -154,11 +154,10 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
   }
 });
 
-test("the away dialog opens on Until, and its link to the full form closes it", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "The same dialog; one width is enough for this.");
+test("the away dialog opens on Until, and its link to the full form closes it", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // The same dialog; one width is enough for this.
   await signedIn("approver");
   await page.goto("/work");
   await page.getByRole("button", { name: /Ada Approver/ }).click();

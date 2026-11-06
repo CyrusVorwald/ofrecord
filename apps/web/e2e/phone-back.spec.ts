@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures.ts";
-import { openPalette, phone } from "./support/page.ts";
+import { openPalette } from "./support/page.ts";
 
 /**
  * On a phone, Back closes every layer and leaves the page as it was (interaction standard CT-7,
@@ -34,14 +34,11 @@ async function backCloses(page: Page, layer: Locator, address: string, at?: numb
 
 const here = (page: Page) => new URL(page.url()).pathname + new URL(page.url()).search;
 
-test.beforeEach(({ page }) => {
-  test.skip(!phone(page), "Back closes a layer on a phone; the desktop's layers keep their own.");
-});
+// Back closes a layer on a phone; the desktop's layers keep their own, so each test is the phone's.
 
-test("Back closes each kind of layer on a case and its list, and then leaves the page", async ({
-  page,
-  adminAtReviews: driven,
-}) => {
+test("Back closes each kind of layer on a case and its list, and then leaves the page", {
+  tag: "@phone",
+}, async ({ page, adminAtReviews: driven }) => {
   test.slow();
   const list = "/projects/purchasing/cases";
   const casePage = `/projects/purchasing/cases/${driven.caseId}`;
@@ -114,10 +111,9 @@ test("Back closes each kind of layer on a case and its list, and then leaves the
   await expect.poll(() => here(page)).not.toBe(list);
 });
 
-test("a question asked first closes by Back, and a layer that navigates returns to the page in one Back", async ({
-  page,
-  signedIn,
-}) => {
+test("a question asked first closes by Back, and a layer that navigates returns to the page in one Back", {
+  tag: "@phone",
+}, async ({ page, signedIn }) => {
   await signedIn("admin");
   await page.goto("/settings/profile");
   const atProfile = await position(page);

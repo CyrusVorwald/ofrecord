@@ -153,8 +153,8 @@ const ANY_SEED: Seed = {
 /** What a page breaks at the width shown. */
 const problems = layoutProblems;
 
-test("every route pattern is checked here or says why not", () => {
-  test.skip(test.info().project.name !== "phone", "One list is enough.");
+// One list is enough, so it is checked on the phone alone.
+test("every route pattern is checked here or says why not", { tag: "@phone" }, () => {
   expect(patterns.length).toBeGreaterThan(40);
   expect(patterns.filter((p) => !NOT_HERE[p] && !addressOf(p, ANY_SEED))).toEqual([]);
 });
@@ -163,11 +163,10 @@ for (const [width, height] of [
   [390, 844],
   [320, 256],
 ] as const) {
-  test(`every page at ${width}×${height}: no sideways scroll, its name in view, nothing under a bar`, async ({
-    page,
-    signedIn,
-  }) => {
-    test.skip(test.info().project.name !== "phone", "The phone's layout.");
+  test(`every page at ${width}×${height}: no sideways scroll, its name in view, nothing under a bar`, {
+    tag: "@phone",
+  }, async ({ page, signedIn }) => {
+    // The phone's layout.
     // Some sixty pages, each with every control focused, on a loaded machine.
     test.setTimeout(480_000);
     const admin = await signedIn("admin");
@@ -195,8 +194,11 @@ for (const [width, height] of [
  * A process page whose reader keeps a draft of it, which the seed has none of: the header's count,
  * Continue editing, and More fit 390 px (found by the inline-reveal-2 re-check at 448 px).
  */
-test("a process page with a kept draft fits the phone", async ({ page, signedIn }) => {
-  test.skip(test.info().project.name !== "phone", "The phone's layout.");
+test("a process page with a kept draft fits the phone", { tag: "@phone" }, async ({
+  page,
+  signedIn,
+}) => {
+  // The phone's layout.
   const admin = await signedIn("admin");
   const { slug } = await projectWithTemplate(admin.ctx, `Kept draft ${marker()}`);
   try {
@@ -212,8 +214,8 @@ test("a process page with a kept draft fits the phone", async ({ page, signedIn 
   }
 });
 
-test("a dialog's Close is at least 44 by 44", async ({ page, signedIn }) => {
-  test.skip(test.info().project.name !== "phone", "The phone's target (PH-3).");
+test("a dialog's Close is at least 44 by 44", { tag: "@phone" }, async ({ page, signedIn }) => {
+  // The phone's target (PH-3).
   await signedIn("admin");
   await page.goto("/settings/projects/purchasing");
   await page.getByRole("button", { name: "New object" }).click();
@@ -223,8 +225,8 @@ test("a dialog's Close is at least 44 by 44", async ({ page, signedIn }) => {
   expect(close?.height).toBeGreaterThanOrEqual(44);
 });
 
-test("a menu sheet's items read at 16 px", async ({ page, signedIn }) => {
-  test.skip(test.info().project.name !== "phone", "The phone's type (VS-2).");
+test("a menu sheet's items read at 16 px", { tag: "@phone" }, async ({ page, signedIn }) => {
+  // The phone's type (VS-2).
   await signedIn("admin");
   await page.goto("/projects/purchasing/cases");
   await page.getByRole("button", { name: "Case list actions" }).click();

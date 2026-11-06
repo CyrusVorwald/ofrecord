@@ -129,8 +129,11 @@ test("signed in, an unknown address is Not found in the shell, once", async ({
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeAttached();
 });
 
-test("on a phone the sheet's menus take the touch size", async ({ page, signedIn }, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "The touch size is a phone's.");
+test("on a phone the sheet's menus take the touch size", { tag: "@phone" }, async ({
+  page,
+  signedIn,
+}) => {
+  // The touch size is a phone's.
   const admin = await signedIn("admin");
   await page.goto("/projects/purchasing/cases");
   await openSidebar(page);
@@ -157,11 +160,10 @@ test("on a phone the sheet's menus take the touch size", async ({ page, signedIn
   expect((await signOut.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 });
 
-test("on a phone a place chosen in the sheet puts focus on the page, and Close on the toggle", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "The sheet is a phone's.");
+test("on a phone a place chosen in the sheet puts focus on the page, and Close on the toggle", {
+  tag: "@phone",
+}, async ({ page, signedIn }) => {
+  // The sheet is a phone's.
   const admin = await signedIn("admin");
   const name = `Elsewhere ${marker()}`;
   const { slug } = await projectWithTemplate(admin.ctx, name);

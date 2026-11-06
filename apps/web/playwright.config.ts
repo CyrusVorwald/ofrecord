@@ -67,12 +67,17 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       // The emailed page is judged on the phone only.
       testIgnore: emailedOnly,
+      // A test tagged @phone is the phone's alone; @desktop and @once run here.
+      grepInvert: /@phone/,
     },
     {
       // The main app at the acceptance width, 390 px, on a phone with JavaScript.
       name: "phone",
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
       testIgnore: emailedOnly,
+      // A test tagged @desktop is the desktop's alone, and one tagged @once, whose result does not
+      // depend on the width, runs on the desktop only.
+      grepInvert: /@desktop|@once/,
     },
     {
       // The emailed pages must work on a phone with no JavaScript, at the 390 px acceptance width.

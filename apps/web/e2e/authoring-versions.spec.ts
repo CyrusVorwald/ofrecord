@@ -35,11 +35,10 @@ async function expectHeldThroughEdit(page: Page, field: Locator, held: Locator[]
 // The editor's frame and what each version records (wave 7 p2-authoring: AU-7, AU-10, AU-13,
 // AUT-X4, authoring A20), in a project of the test's own.
 
-test("the editor keeps intake first and settings last, says what changes beside the open card without moving it, and publishes with why", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The editor is walked on the desktop.");
+test("the editor keeps intake first and settings last, says what changes beside the open card without moving it, and publishes with why", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // The editor is walked on the desktop.
   test.slow();
   const admin = await signedIn("admin");
   const { slug } = await projectWithTemplate(admin.ctx, `Frame ${marker()}`);
@@ -97,11 +96,10 @@ test("the editor keeps intake first and settings last, says what changes beside 
   }
 });
 
-test("on a phone the report's count sits beside Publish and takes the reader to the report", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "The count is the phone's way to the report.");
+test("on a phone the report's count sits beside Publish and takes the reader to the report", {
+  tag: "@phone",
+}, async ({ page, signedIn }) => {
+  // The count is the phone's way to the report.
   test.slow();
   const admin = await signedIn("admin");
   const { slug } = await projectWithTemplate(admin.ctx, `Count ${marker()}`);
@@ -124,11 +122,10 @@ test("on a phone the report's count sits beside Publish and takes the reader to 
   }
 });
 
-test("a form's version says what it changed and why, compares with another, and names the process that uses it", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The form's pages are walked on the desktop.");
+test("a form's version says what it changed and why, compares with another, and names the process that uses it", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // The form's pages are walked on the desktop.
   test.slow();
   const admin = await signedIn("admin");
   const { id: project, slug } = await projectWithTemplate(admin.ctx, `Form versions ${marker()}`);

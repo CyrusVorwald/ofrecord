@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, phone } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { grantRole, projectId } from "./support/projects.ts";
 import { projectWithTwoCases } from "./support/purchase.ts";
 
@@ -13,11 +13,10 @@ const ROLE = "Program officer";
 
 type Role = { id: string; name: string; permissions: string[] };
 
-test("an administrator takes export from a role, and its holder is offered no Export CSV", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "Settings › Roles is checked at the desktop; the menus are the same.");
+test("an administrator takes export from a role, and its holder is offered no Export CSV", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // Settings › Roles is checked at the desktop; the menus are the same.
   const admin = await signedIn("admin");
   const run = marker();
   const { slug, removeAll } = await projectWithTwoCases(admin.ctx, "Export rights", run);
