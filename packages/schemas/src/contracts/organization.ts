@@ -18,6 +18,7 @@ import {
   emailAddressStates,
   holidaySets,
   homeViews,
+  permissionNames,
   themes,
   timeFormats,
 } from "../lists.ts";
@@ -78,7 +79,7 @@ export const RoleRow = z
   .object({
     id: z.string(),
     name: z.string(),
-    permissions: z.array(z.string()),
+    permissions: z.array(z.enum(permissionNames)),
     is_builtin: z.boolean(),
     created_at: z.string(),
   })
@@ -214,8 +215,8 @@ const WhoamiOutput = z
     home: ResolvedHome,
     channel: z.string(),
     permissions: z.object({
-      organization: z.array(z.string()),
-      projects: z.record(z.string(), z.array(z.string())),
+      organization: z.array(z.enum(permissionNames)),
+      projects: z.record(z.string(), z.array(z.enum(permissionNames))),
     }),
   })
   .meta({ id: "WhoamiOutput" });

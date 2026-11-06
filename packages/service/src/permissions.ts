@@ -13,8 +13,8 @@ import { uuidArray } from "./sql.ts";
  * Project the Actor holds nothing in is not found, never forbidden (docs/api-surface.md).
  */
 export interface EffectivePermissions {
-  organization: ReadonlySet<string>;
-  project(projectId: string): ReadonlySet<string>;
+  organization: ReadonlySet<PermissionName>;
+  project(projectId: string): ReadonlySet<PermissionName>;
   require(permission: PermissionName, projectId: string | null): void;
   /**
    * The check for a row that may be Organization-level (DECISIONS.md): reading needs `project.read`
@@ -30,8 +30,15 @@ export interface EffectivePermissions {
     column?: ReturnType<typeof sql>,
   ): ReturnType<typeof sql>;
   /** The permissions granted in each Project by a Project grant, sorted; Organization-wide grants are in `organization`. */
-  projects(): Record<string, string[]>;
+  projects(): Record<string, PermissionName[]>;
 }
+
+const named: ReadonlySet<string> = new Set(permissionNames);
+/**
+ * Whether a stored name is one of the product's permissions: a Role's `permissions` column is text,
+ * so a name no release knows is dropped where it is read, never answered or checked against.
+ */
+export const isPermission = (p: string): p is PermissionName => named.has(p);
 
 /** The Organization's System Actor, which records what no person did; absent when not visible. */
 export async function systemActorOf(
@@ -165,19 +172,20 @@ export async function effectivePermissions(tx: Tx, actorId: string): Promise<Eff
           JOIN actors a ON a.id = s.assignee_actor_id AND a.kind = 'external_participant' AND a.disabled_at IS NULL
          WHERE s.assignee_actor_id = ${actorId} AND s.status = 'open'`,
   );
-  const organization = new Set<string>();
-  const byProject = new Map<string, Set<string>>();
+  const organization = new Set<PermissionName>();
+  const byProject = new Map<string, Set<PermissionName>>();
   // Any Organization-wide grant shows every Project, as `visible_project_ids()` reads it.
   const seesAll = grants.some((g) => g.project_id === null);
   for (const g of grants) {
-    if (g.project_id === null) for (const p of g.permissions) organization.add(p);
+    const known = g.permissions.filter(isPermission);
+    if (g.project_id === null) for (const p of known) organization.add(p);
     else {
-      const set = byProject.get(g.project_id) ?? new Set<string>();
-      for (const p of g.permissions) set.add(p);
+      const set = byProject.get(g.project_id) ?? new Set<PermissionName>();
+      for (const p of known) set.add(p);
       byProject.set(g.project_id, set);
     }
   }
-  const project = (projectId: string): ReadonlySet<string> =>
+  const project = (projectId: string): ReadonlySet<PermissionName> =>
     new Set([...organization, ...(byProject.get(projectId) ?? [])]);
   const require = (permission: PermissionName, projectId: string | null): void => {
     if (projectId === null) {
@@ -255,7 +263,7 @@ export const builtinRoles = {
  * service's own checks do.
  */
 export const systemPermissions = (): EffectivePermissions => {
-  const all: ReadonlySet<string> = new Set<string>(builtinRoles.Admin);
+  const all: ReadonlySet<PermissionName> = new Set(builtinRoles.Admin);
   return {
     organization: all,
     project: () => all,

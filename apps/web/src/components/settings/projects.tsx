@@ -1,3 +1,4 @@
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { operations } from "@ofrecord/schemas/operations";
 import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
@@ -123,7 +124,7 @@ const shownSlug = ({ name, slug }: { name: string; slug: string }) =>
 
 /** Whether the reader may start a project from a template: what enabling one takes, across the organization. */
 const startsFromTemplates = (session: Session) =>
-  ["org.definitions.manage", "project.definitions.manage"].every((p) =>
+  (["org.definitions.manage", "project.definitions.manage"] satisfies PermissionName[]).every((p) =>
     session.permissions.organization.includes(p),
   );
 

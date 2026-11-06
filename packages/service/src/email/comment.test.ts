@@ -1,5 +1,6 @@
 import { cantDo, stepAside } from "@ofrecord/engine";
 import { createComment as createCommentContract } from "@ofrecord/schemas/contracts/collaboration";
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ResolvedLink } from "../auth/magic-links.ts";
@@ -90,7 +91,7 @@ describe.skipIf(!hasDatabase())("commenting through an emailed link", () => {
 
   it("refuses a recipient who may complete assignments but not write in the project", async () => {
     const { organizationId } = h.organization;
-    const signer = ["project.read", "project.assignments.complete"];
+    const signer: PermissionName[] = ["project.read", "project.assignments.complete"];
     await h.sql("admin", (tx) =>
       ensureRole(tx, { organizationId, actorId: h.people.admin.id }, "Signer", signer),
     );
