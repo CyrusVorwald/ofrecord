@@ -4,12 +4,13 @@ language js
 // differs from code-unit order for ids that mix case or hold `_` and `-`, and from the database's C
 // collation (DECISIONS.md, order is by code unit). Sort with `byCodeUnit` from
 // `@ofrecord/schemas/order`, or `@ofrecord/ports`'s in ports and the adapters. An optional call and
-// an `Intl.Collator` sort by locale the same way.
+// an `Intl.Collator` sort by locale the same way. In the web app, a list of names a person reads
+// sorts by name with `byName` from `apps/web/src/lib/order.ts`, the one place it may.
 or {
   `$a.localeCompare($b)`,
   `$a?.localeCompare($b)`,
   `new Intl.Collator($...)`,
   `Intl.Collator($...)`
 } as $call where {
-  register_diagnostic(span=$call, message="Sort by code unit with byCodeUnit, never by locale (DECISIONS.md, order is by code unit).", severity="error")
+  register_diagnostic(span=$call, message="Sort by code unit with byCodeUnit, never by locale (DECISIONS.md, order is by code unit); in the web app, sort names a person reads with byName from lib/order.ts.", severity="error")
 }
