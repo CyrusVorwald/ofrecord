@@ -88,6 +88,10 @@ async function seedOf(ctx: Parameters<typeof api>[0]): Promise<Seed> {
     url: "http://127.0.0.1:9/phone-layout",
     description: `Layout ${run}`,
   });
+  // Turned off at once: its page is what is checked, and on, it would be sent every event of the
+  // worker's Organization for the rest of the run, to an address that never answers, and its
+  // retries would hold the jobs' slots that the other tests' checks wait on.
+  await call.patch(`/api/v1/webhooks/${webhook.id}`, { active: false });
   const meeting = await call.post<{ id: string }>(`/api/v1/projects/${project.id}/meetings`, {
     case_id: caseId,
     title: `Layout ${run}`,

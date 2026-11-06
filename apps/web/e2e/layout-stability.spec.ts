@@ -276,7 +276,9 @@ test("a webhook's Rotate secret shows the new secret in a dialog and moves nothi
     await expect(dialog).toHaveCount(0);
     await expect(control).toBeFocused();
   } finally {
-    await page.request.delete(`/api/v1/webhooks/${hook.id}`);
+    // Deleted, or it would be sent every event of the worker's Organization for the rest of the
+    // run, to an address that never answers, and its retries would hold the jobs' slots.
+    await api(page.request).delete(`/api/v1/webhooks/${hook.id}`);
   }
 });
 
