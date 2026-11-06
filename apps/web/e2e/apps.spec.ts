@@ -64,7 +64,8 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
 }) => {
   test.setTimeout(90_000);
   const run = marker();
-  const received: string[] = [];
+  // Each body with its webhook-id, which a delivery sent again keeps (deliveries.ts).
+  const received: { id: string; body: string }[] = [];
   const server: Server = createServer((req, res) => {
     let body = "";
     req.on("data", (c) => {
@@ -72,7 +73,8 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     });
     req.on("end", () => {
       // A new webhook's ping is not the event this test waits for.
-      if (req.headers["webhook-signature"] && !body.includes('"type":"ping"')) received.push(body);
+      if (req.headers["webhook-signature"] && !body.includes('"type":"ping"'))
+        received.push({ id: String(req.headers["webhook-id"]), body });
       res.end("ok");
     });
   });
@@ -108,7 +110,7 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
       project_ids: [project?.id],
     });
     await expect.poll(() => received.length, { timeout: 30_000 }).toBeGreaterThan(0);
-    expect(JSON.parse(received[0] as string)).toMatchObject({
+    expect(JSON.parse(received[0]?.body as string)).toMatchObject({
       type: "installation.changed",
       // The webhook's, its owner's newest when made.
       api_version: newestApiVersion,
@@ -121,7 +123,10 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     await expect(event).toContainText("Delivered");
     await event.click();
     await log.getByRole("button", { name: "Send again" }).click();
-    await expect.poll(() => received.length, { timeout: 30_000 }).toBeGreaterThan(1);
+    // The same delivery again, by its id: another worker's install in the Organization is an
+    // event this webhook takes too, so a count alone could be met by it.
+    const twice = () => received.some((r, i) => received.findIndex((s) => s.id === r.id) !== i);
+    await expect.poll(twice, { timeout: 30_000 }).toBe(true);
     await expect(log.getByText(/^Try 2/)).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Remove" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
