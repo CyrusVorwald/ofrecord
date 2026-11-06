@@ -2,8 +2,6 @@ import type { ViewRow } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { listDefaults, type View } from "./case-list";
 import { displays, shownDisplay } from "./display";
-import { attributeField } from "./query-fields";
-import type { Attribute } from "./tables";
 
 const saved: View = {
   id: "0190a000-0000-7000-8000-00000000e001",
@@ -39,32 +37,5 @@ describe("a reader's display over a View's", () => {
     expect(shownDisplay({}, { id: "active", name: "Active", search: {} }, undefined)).toEqual(
       listDefaults,
     );
-  });
-});
-
-describe("an Attribute as a field of the filter", () => {
-  const attribute = (fields: Partial<Attribute>) =>
-    ({
-      id: "a1",
-      name: "Category",
-      type: "select",
-      is_multi_value: false,
-      archived_at: null,
-      config: {},
-      ...fields,
-    }) as Attribute;
-
-  it("holds what its type holds, its options by label, and none for an address or one archived", () => {
-    expect(
-      attributeField(attribute({ config: { options: [{ id: "o1", label: "Equipment" }] } })),
-    ).toMatchObject({
-      key: "attribute:a1",
-      kind: "choice",
-      many: false,
-      options: [{ id: "o1", label: "Equipment" }],
-    });
-    expect(attributeField(attribute({ type: "currency" }))).toMatchObject({ kind: "number" });
-    expect(attributeField(attribute({ type: "location" }))).toBeNull();
-    expect(attributeField(attribute({ archived_at: "2026-10-01T00:00:00Z" }))).toBeNull();
   });
 });

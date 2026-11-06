@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { attributeRow } from "@/testing/stories";
-import { type ListField, withoutBuiltInName } from "./query-fields";
+import { attributeField, type ListField, withoutBuiltInName } from "./query-fields";
+import type { Attribute } from "./tables";
 
 const builtIn = { key: "title", name: "Name" } as ListField;
 const created = { key: "created", name: "Created" } as ListField;
@@ -26,5 +27,32 @@ describe("a records list's filter fields", () => {
     expect(withoutBuiltInName([builtIn], [party, code], null)).toEqual([builtIn]);
     expect(withoutBuiltInName([builtIn], [party, code], party.id)).toEqual([builtIn]);
     expect(withoutBuiltInName([builtIn], [party, code], code.id)).toEqual([]);
+  });
+});
+
+describe("an Attribute as a field of the filter", () => {
+  const attribute = (fields: Partial<Attribute>) =>
+    ({
+      id: "a1",
+      name: "Category",
+      type: "select",
+      is_multi_value: false,
+      archived_at: null,
+      config: {},
+      ...fields,
+    }) as Attribute;
+
+  it("holds what its type holds, its options by label, and none for an address or one archived", () => {
+    expect(
+      attributeField(attribute({ config: { options: [{ id: "o1", label: "Equipment" }] } })),
+    ).toMatchObject({
+      key: "attribute:a1",
+      kind: "choice",
+      many: false,
+      options: [{ id: "o1", label: "Equipment" }],
+    });
+    expect(attributeField(attribute({ type: "currency" }))).toMatchObject({ kind: "number" });
+    expect(attributeField(attribute({ type: "location" }))).toBeNull();
+    expect(attributeField(attribute({ archived_at: "2026-10-01T00:00:00Z" }))).toBeNull();
   });
 });
