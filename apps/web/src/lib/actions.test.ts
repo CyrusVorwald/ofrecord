@@ -248,6 +248,60 @@ describe("an action's key", () => {
   });
 });
 
+describe("where a key is the page's", () => {
+  const at = (html: string, selector: string) => {
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    document.body.append(host);
+    return host.querySelector(selector) as HTMLElement;
+  };
+
+  it("is anywhere but a field, a dialog, a menu, a list box, or what is inert, and from no control only on the page, its content, or a heading read from", () => {
+    // Each target, and the chord's noControl there, or null where the key is not the page's.
+    const targets: [string, () => HTMLElement, boolean | null][] = [
+      ["the page", () => document.body, true],
+      ["its content", () => at('<main id="main" tabindex="-1"></main>', "main"), true],
+      ["a heading read from", () => at('<h2 tabindex="-1">Approval</h2>', "h2"), true],
+      ["a heading in the tab order", () => at('<h2 tabindex="0">Approval</h2>', "h2"), false],
+      ["a button", () => at("<button>Save</button>", "button"), false],
+      ["a link", () => at('<a href="/">Case 12</a>', "a"), false],
+      ["an input", () => at("<input>", "input"), null],
+      ["a text area", () => at("<textarea></textarea>", "textarea"), null],
+      ["a select", () => at("<select></select>", "select"), null],
+      ["an editable", () => at('<div contenteditable="true"></div>', "div"), null],
+      ["a dialog", () => at('<div role="dialog"><button>Close</button></div>', "button"), null],
+      [
+        "a menu",
+        () => at('<div role="menu"><div role="menuitem">Open</div></div>', '[role="menuitem"]'),
+        null,
+      ],
+      [
+        "a list box",
+        () => at('<div role="listbox"><div role="option">One</div></div>', '[role="option"]'),
+        null,
+      ],
+      ["a combobox", () => at('<div role="combobox">Pick</div>', "div"), null],
+      ["what is inert", () => at("<div inert><button>Hidden</button></div>", "button"), null],
+    ];
+    for (const [where, target, noControl] of targets) {
+      const key = {
+        key: "j",
+        target: target(),
+        defaultPrevented: false,
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        isComposing: false,
+      };
+      expect(chordOf(key)?.noControl ?? null, where).toBe(noControl);
+      // Taken already, or composing text, a key is never the page's.
+      expect(chordOf({ ...key, defaultPrevented: true }), where).toBeUndefined();
+      expect(chordOf({ ...key, isComposing: true }), where).toBeUndefined();
+    }
+  });
+});
+
 describe("which action a key does", () => {
   it("is the highest rank in force, the latest of equals", () => {
     const low = of("low", bind("t"));
@@ -265,6 +319,42 @@ describe("which action a key does", () => {
     const visible = (element: HTMLElement | null) => element !== null;
     expect(actionFor([disabled, hidden, shown], chord("t"), visible)).toBe(shown);
     expect(actionFor([disabled], chord("t"), visible)).toBeUndefined();
+  });
+
+  it("acts on a row's control only while the row is the list's current row", () => {
+    const row = document.createElement("li");
+    row.innerHTML = "<button>Take</button>";
+    document.body.append(row);
+    const button = row.querySelector("button");
+    const take = of("take", bind("t"), { scope: "row", element: () => button });
+    const visible = (element: HTMLElement | null) => element !== null;
+    expect(actionFor([take], chord("t"), visible)).toBeUndefined();
+    row.setAttribute("data-active", "");
+    expect(actionFor([take], chord("t"), visible)).toBe(take);
+  });
+
+  it("is taken from the page while its control is shown, once for a write held down, and left once its caller is gone", () => {
+    const button = document.createElement("button");
+    // The test's document lays nothing out.
+    button.checkVisibility = () => true;
+    document.body.append(button);
+    const take = vi.fn();
+    const hook = renderHook(
+      () =>
+        useActions([of("take", bind("t"), { kind: "command", element: () => button, run: take })]),
+      undefined,
+    );
+    const keydown = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      document.body.dispatchEvent(event);
+      return event;
+    };
+    expect(keydown({ key: "t" }).defaultPrevented).toBe(true);
+    expect(keydown({ key: "t", repeat: true }).defaultPrevented).toBe(false);
+    expect(take).toHaveBeenCalledOnce();
+    hook.unmount();
+    expect(keydown({ key: "t" }).defaultPrevented).toBe(false);
+    expect(take).toHaveBeenCalledOnce();
   });
 
   it("closes the topmost layer with Escape: the document, the rows selected, the choice, the requirement, then back", () => {
