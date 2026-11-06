@@ -1,7 +1,7 @@
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, toast } from "./support/page.ts";
+import { expectNoAxeViolations, nextFrames, toast } from "./support/page.ts";
 import { cleanUp, ownProject } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { archiveParties, partyObjectId } from "./support/records.ts";
@@ -58,13 +58,18 @@ test("ticks three requests, sets Urgent on them in one change that says what it 
     const shownBefore = await rowsShown();
     const lastRow = table.getByRole("rowheader").last();
     const lastAt = (await lastRow.boundingBox())?.y;
+    // The list read again once the change answers (its write invalidates the records' lists).
+    const reread = page.waitForResponse(
+      (r) => /\/api\/v1\/records\?/.test(r.url()) && r.request().method() === "GET",
+    );
     // 6: Change.
     await layer.getByRole("button", { name: "Change 3 purchase requests" }).click();
     expect((await sent).ok()).toBe(true);
     const said = toast(page, "Changed Urgent of 3 purchase requests");
     await expect(said).toBeVisible();
     // Read again, the list keeps its order and place.
-    await page.waitForLoadState("networkidle");
+    await reread;
+    await nextFrames(page);
     expect(await rowsShown()).toEqual(shownBefore);
     expect((await lastRow.boundingBox())?.y).toBe(lastAt);
     const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
