@@ -1,10 +1,11 @@
 import type { Check, CheckRunView } from "@ofrecord/schemas";
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "../testing/render-hook";
 import { ApiError, apiFetch } from "./api";
 import { LIVE_CHECKS_DELAY_MS, useLiveChecks } from "./live-checks";
+import { createQueryClient } from "./query-client";
 
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -64,13 +65,18 @@ afterEach(() => {
 });
 
 function live() {
-  const hook = renderHook(useLiveChecks, {
-    projectId: "p",
-    processId: "q",
-    form: "purchase-request",
-    checks: [vendor, amount],
-    fields: ["amount", "vendor", "reason"],
-  });
+  const client = createQueryClient();
+  const hook = renderHook(
+    useLiveChecks,
+    {
+      projectId: "p",
+      processId: "q",
+      form: "purchase-request",
+      checks: [vendor, amount],
+      fields: ["amount", "vendor", "reason"],
+    },
+    (children) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  );
   mounted.push(hook.unmount);
   return hook.result;
 }
@@ -196,13 +202,14 @@ describe("useLiveChecks", () => {
     await change(result, { ...values, reason: "S" }, "reason");
     await change(result, { ...values, reason: "Changed" }, "reason");
     await wait(LIVE_CHECKS_DELAY_MS * 2);
-    act(() => result.current.ask({ ...values, reason: "Changed" }));
+    await act(async () => result.current.ask({ ...values, reason: "Changed" }));
     expect(requests).toHaveLength(1);
     expect(result.current.offline).toBe(true);
     expect(result.current.runsAt("vendor")).toHaveLength(1);
     expect(result.current.runsAt("amount")).toEqual([]);
     expect(result.current.list?.runs.map((r) => r.check_id)).toEqual(["vendor"]);
-    act(() => onlineManager.setOnline(true));
+    // An ask goes through TanStack Query, which sends it a moment later.
+    await act(async () => onlineManager.setOnline(true));
     expect(requests.map((r) => r.body.values)).toEqual([values, { ...values, reason: "Changed" }]);
   });
 
@@ -213,7 +220,7 @@ describe("useLiveChecks", () => {
     await fail(0, refused("checks-unavailable"));
     await change(result, { vendor: "Acme" }, "vendor");
     await wait(LIVE_CHECKS_DELAY_MS);
-    act(() => result.current.ask({ vendor: "Acme" }));
+    await act(async () => result.current.ask({ vendor: "Acme" }));
     expect(requests).toHaveLength(1);
     expect(result.current.list).toBeNull();
     expect(result.current.offline).toBe(false);
@@ -221,11 +228,11 @@ describe("useLiveChecks", () => {
 
   it("lists from the first answer, the summary only while every run holds, and asks on intent only for a change not yet sent", async () => {
     const result = live();
-    act(() => result.current.ask({ vendor: "TBD" }));
+    await act(async () => result.current.ask({ vendor: "TBD" }));
     expect(requests).toEqual([]);
     expect(result.current.list).toBeNull();
     await change(result, { vendor: "TBD" }, "vendor");
-    act(() => result.current.ask({ vendor: "TBD" }));
+    await act(async () => result.current.ask({ vendor: "TBD" }));
     expect(requests).toHaveLength(1);
     await answer(0, [run(vendor), run(amount, null)], "Before you submit: 1 thing.");
     expect(result.current.list).toEqual({
@@ -234,7 +241,7 @@ describe("useLiveChecks", () => {
       error: null,
     });
     await wait(LIVE_CHECKS_DELAY_MS);
-    act(() => result.current.ask({ vendor: "TBD", urgent: true }));
+    await act(async () => result.current.ask({ vendor: "TBD", urgent: true }));
     expect(requests).toHaveLength(1);
     // A corrected vendor: its run and the server's count no longer hold.
     await change(result, { vendor: "Acme" }, "vendor");
@@ -248,7 +255,7 @@ describe("useLiveChecks", () => {
     const limited = refused("checks-limited");
     await fail(0, limited);
     expect(result.current.list?.error).toBe(limited);
-    act(() => result.current.ask({ vendor: "TBD" }));
+    await act(async () => result.current.ask({ vendor: "TBD" }));
     expect(requests).toHaveLength(2);
   });
 

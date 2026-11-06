@@ -2,9 +2,13 @@ import {
   type DefaultError,
   type FetchQueryOptions,
   isCancelledError,
+  MutationCache,
+  QueryCache,
   QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
+import { retryTransient } from "./api";
+import { isSignedOut, setSessionEnded } from "./session";
 
 // A read a route's loader waits on must never fail because something else let go of it
 // (docs/client-architecture.md, Read path). TanStack Query cancels a read in flight once the last
@@ -43,4 +47,29 @@ export class LoaderQueryClient extends QueryClient {
   ): Promise<TData> {
     return despiteCancel(() => super.fetchQuery(options));
   }
+}
+
+/**
+ * The app's query client as the router makes it, and the tests that meet its handlers: a read, a
+ * write or an ask that finds the session over leaves the page, and what was typed, in place, and
+ * says the session ended; the next read that succeeds says it no longer is.
+ */
+export function createQueryClient(): QueryClient {
+  const signedOut = (error: unknown) => {
+    if (isSignedOut(error)) setSessionEnded(true);
+  };
+  return new LoaderQueryClient({
+    queryCache: new QueryCache({ onError: signedOut, onSuccess: () => setSessionEnded(false) }),
+    mutationCache: new MutationCache({ onError: signedOut }),
+    defaultOptions: {
+      queries: {
+        staleTime: 60_000,
+        refetchOnWindowFocus: false,
+        // The event stream resumes from its cursor and the store reads what it missed, so coming
+        // back online reads nothing else again (ADR 0011).
+        refetchOnReconnect: false,
+        retry: retryTransient,
+      },
+    },
+  });
 }

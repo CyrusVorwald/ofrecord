@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiError, apiFetch, type Output } from "./api";
 import { counted } from "./format";
 import { uuidv7 } from "./ids";
-import { useNewest } from "./newest";
+import { useLatestAsk } from "./latest-ask";
 import { isSignedOut, setSessionEnded } from "./session";
 import { putFile } from "./upload";
 
@@ -181,7 +181,7 @@ export function useIntakeFiles({
   current.current = files;
   const bytes = useRef(new Map<string, File>());
   const aborts = useRef(new Map<string, AbortController>());
-  const newest = useNewest();
+  const { ask } = useLatestAsk("run-checks");
   const latest = useRef<{ values: Record<string, unknown>; sources: Record<string, unknown> }>({
     values: {},
     sources: {},
@@ -211,20 +211,16 @@ export function useIntakeFiles({
       setRuns([]);
       return;
     }
-    const n = newest.next();
-    try {
-      const answer = await apiFetch(
-        "run-checks",
-        { project_id: projectId, process_id: processId, form, ...readOf(latest.current, ready) },
-        { idempotencyKey: uuidv7() },
-      );
-      if (!newest.apply(n)) return;
-      // A file typed by this answer is read again for its type's Checks, once.
-      if (apply(answer) && again < 1) await read(again + 1);
-    } catch (error) {
-      if (isSignedOut(error)) setSessionEnded(true);
-      if (uploadMissing(error)) recheck();
-    }
+    const { newest, answer, error } = await ask({
+      project_id: projectId,
+      process_id: processId,
+      form,
+      ...readOf(latest.current, ready),
+    });
+    if (uploadMissing(error)) recheck();
+    if (!newest || !answer) return;
+    // A file typed by this answer is read again for its type's Checks, once.
+    if (apply(answer) && again < 1) await read(again + 1);
   };
 
   /** Shows an answer; says whether it typed a file that had no type. */

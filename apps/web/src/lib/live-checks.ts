@@ -1,8 +1,7 @@
 import type { Check, CheckRunView } from "@ofrecord/schemas";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ApiError, apiFetch } from "./api";
-import { uuidv7 } from "./ids";
-import { useNewest } from "./newest";
+import { ApiError } from "./api";
+import { useLatestAsk } from "./latest-ask";
 import { useOnline } from "./online";
 import { usePendingIndicator } from "./pending";
 
@@ -59,7 +58,9 @@ export function useLiveChecks({
   // Each field changed since the last send, and each field whose request is out, by its number.
   const [out, setOut] = useState(new Map<string, number>());
   const changed = useRef(new Set<string>());
-  const newest = useNewest();
+  const { ask } = useLatestAsk("run-checks");
+  // Each request's number, so its fields are cleared when it settles.
+  const sent = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const late = usePendingIndicator(out.size > 0);
   const live = checks.length > 0 && !stopped;
@@ -67,26 +68,26 @@ export function useLiveChecks({
 
   const send = (values: Values) => {
     clearTimeout(timer.current);
-    const n = newest.next();
+    const n = ++sent.current;
     const fields = [...changed.current];
     changed.current = new Set();
     setOut((was) => new Map([...was, ...fields.map((slug) => [slug, n] as const)]));
-    apiFetch(
-      "run-checks",
-      { project_id: projectId, process_id: processId, form, values },
-      { idempotencyKey: uuidv7() },
-    )
-      .then(
-        ({ items, summary }) =>
-          newest.apply(n) &&
-          setShown({ answer: { sent: values, runs: items, summary }, error: null }),
-      )
-      .catch((failed: unknown) => {
-        if (failed instanceof ApiError && failed.refusal?.code === "checks-unavailable")
+    void ask({ project_id: projectId, process_id: processId, form, values }).then(
+      ({ newest, answer, error: failed }) => {
+        setOut((was) => new Map([...was].filter(([, at]) => at !== n)));
+        if (failed instanceof ApiError && failed.refusal?.code === "checks-unavailable") {
           setStopped(true);
-        else if (newest.apply(n)) setShown((was) => ({ ...was, error: failed }));
-      })
-      .finally(() => setOut((was) => new Map([...was].filter(([, at]) => at !== n))));
+          return;
+        }
+        if (!newest) return;
+        if (answer)
+          setShown({
+            answer: { sent: values, runs: answer.items, summary: answer.summary },
+            error: null,
+          });
+        else setShown((was) => ({ ...was, error: failed }));
+      },
+    );
   };
 
   // Back online, what changed while offline is sent, with the values as they are then.

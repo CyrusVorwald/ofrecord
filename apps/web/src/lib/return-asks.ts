@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useRested } from "@/hooks/use-rested";
 import { apiFetch, type Output } from "./api";
 import type { Body } from "./command";
 import { uuidv7 } from "./ids";
 import { keys } from "./keys";
+import { useLatestAsk } from "./latest-ask";
 import { LIVE_CHECKS_DELAY_MS } from "./live-checks";
-import { useNewest } from "./newest";
 import { useOnline } from "./online";
 import { usePendingIndicator } from "./pending";
 
@@ -156,42 +157,33 @@ export function useReturnAsks({
     enabled,
   });
   const online = useOnline();
-  const newest = useNewest();
+  const { ask, pending: asking } = useLatestAsk("suggest-return-asks");
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [out, setOut] = useState(0);
   const mine = useTickedAsks(caseId, requirementId);
   const live = enabled && outcome !== undefined;
   const suggesting = live && open === outcome && reason.trim() !== "";
-  const pending = usePendingIndicator(out > 0 || listed.isFetching);
+  const pending = usePendingIndicator(asking || listed.isFetching);
+  // What is asked, the Outcome and the reason, once it has rested 400 ms with the layer open and
+  // online: a change to either waits again.
+  const asked = suggesting && online ? JSON.stringify([outcome, reason]) : null;
+  const rested = useRested(asked, LIVE_CHECKS_DELAY_MS);
 
   useEffect(() => {
-    if (!suggesting || !online) return;
-    const send = () => {
-      const n = newest.next();
-      setOut((was) => was + 1);
-      apiFetch(
-        "suggest-return-asks",
-        {
-          project_id: projectId,
-          case_id: caseId,
-          requirement_id: requirementId,
-          outcome: outcome as string,
-          rationale: reason,
-        },
-        { idempotencyKey: uuidv7() },
-      )
-        .then((a) => {
-          if (!newest.apply(n)) return;
-          setAnswer(a);
-          setError(null);
-        })
-        .catch((failed: unknown) => newest.apply(n) && setError(failed))
-        .finally(() => setOut((was) => was - 1));
-    };
-    const timer = setTimeout(send, LIVE_CHECKS_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [suggesting, online, reason, outcome, newest, projectId, caseId, requirementId]);
+    if (rested === null || rested !== asked) return;
+    // An ask settles, never fails: its failure is its answer.
+    void ask({
+      project_id: projectId,
+      case_id: caseId,
+      requirement_id: requirementId,
+      outcome: outcome as string,
+      rationale: reason,
+    }).then(({ newest, answer, error }) => {
+      if (!newest) return;
+      if (answer) setAnswer(answer);
+      setError(answer ? null : error);
+    });
+  }, [rested, asked, ask, reason, outcome, projectId, caseId, requirementId]);
 
   // The rows are the closed list, in its order; the newest answer for the reason only marks them.
   const base = listed.data?.candidates ?? [];

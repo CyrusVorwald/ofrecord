@@ -2,9 +2,11 @@ import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "../testing/render-hook";
-import { apiFetch, type Output } from "./api";
+import { ApiError, apiFetch, type Output } from "./api";
 import { LIVE_CHECKS_DELAY_MS } from "./live-checks";
+import { createQueryClient } from "./query-client";
 import { keyOf, useReturnAsks, useTickedAsks } from "./return-asks";
+import { setSessionEnded, useSessionEnded } from "./session";
 
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -24,17 +26,23 @@ const answerOf = (...suggested: string[]): Answer => ({
   line: "Sentinel line.",
 });
 
-let requests: { body: Record<string, unknown>; key: string; settle: (r: unknown) => void }[];
+let requests: {
+  body: Record<string, unknown>;
+  key: string;
+  settle: (r: unknown) => void;
+  fail: (e: unknown) => void;
+}[];
 beforeEach(() => {
   vi.useFakeTimers();
   requests = [];
   vi.mocked(apiFetch).mockImplementation(
     (_name, input, options) =>
-      new Promise((resolve) => {
+      new Promise((resolve, reject) => {
         requests.push({
           body: input as never,
           key: options?.idempotencyKey ?? "",
           settle: resolve as never,
+          fail: reject,
         });
       }) as never,
   );
@@ -44,6 +52,7 @@ afterEach(() => {
   for (const unmount of mounted.splice(0)) unmount();
   vi.useRealTimers();
   onlineManager.setOnline(true);
+  setSessionEnded(false);
 });
 
 let own = "";
@@ -66,7 +75,8 @@ const props = {
 };
 function asks(overrides: Partial<typeof props> = {}) {
   own = "";
-  const client = new QueryClient();
+  // The app's own client, so an ask meets the handler that says the session ended.
+  const client = createQueryClient();
   const wrap = (children: ReactNode) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -189,6 +199,25 @@ describe("useReturnAsks", () => {
     expect(hook.result.current.rows.filter((r) => r.suggested).map((r) => r.text)).toEqual([
       "Sentinel change b.",
     ]);
+  });
+
+  it("says the session ended when a suggestion finds it over", async () => {
+    const ended = renderHook(useSessionEnded, undefined);
+    mounted.push(ended.unmount);
+    const hook = asks({ open: "Return", reason: "The quote" });
+    await answer(0, answerOf());
+    await wait(LIVE_CHECKS_DELAY_MS);
+    expect(requests[1]?.body).toMatchObject({ rationale: "The quote" });
+    await act(async () => {
+      requests[1]?.fail(
+        new ApiError(401, {
+          error: { code: "not_signed_in", message: "Sign in again.", request_id: null },
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(ended.result.current).toBe(true);
+    expect(hook.result.current.error).toBeInstanceOf(ApiError);
   });
 
   it("sends nothing offline", async () => {

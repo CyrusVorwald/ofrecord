@@ -1,17 +1,15 @@
 import { NONCE_HEADER } from "@ofrecord/schemas/http";
 import { installedFirst, installLayerHistory } from "@ofrecord/ui/lib/layer-history";
-import { MutationCache, QueryCache, type QueryClient } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { RoutePending } from "./components/page-loading";
 import { PageError } from "./components/shell/page-error";
-import { retryTransient } from "./lib/api";
 import { noteArrival } from "./lib/back";
 import { focusArrival, noteNavigationStart } from "./lib/focus";
-import { LoaderQueryClient } from "./lib/query-client";
-import { isSignedOut, loadFoundSignedOut, setSessionEnded, signInHere } from "./lib/session";
+import { createQueryClient } from "./lib/query-client";
+import { loadFoundSignedOut, signInHere } from "./lib/session";
 import { announceArrival } from "./lib/title";
 import { routeTree } from "./routeTree.gen";
 
@@ -21,24 +19,7 @@ const cspNonce = createIsomorphicFn()
   .client(() => undefined);
 
 export function getRouter() {
-  // A read or a command that finds the session over leaves the page, and what was typed, in place.
-  const signedOut = (error: unknown) => {
-    if (isSignedOut(error)) setSessionEnded(true);
-  };
-  const queryClient: QueryClient = new LoaderQueryClient({
-    queryCache: new QueryCache({ onError: signedOut, onSuccess: () => setSessionEnded(false) }),
-    mutationCache: new MutationCache({ onError: signedOut }),
-    defaultOptions: {
-      queries: {
-        staleTime: 60_000,
-        refetchOnWindowFocus: false,
-        // The event stream resumes from its cursor and the store reads what it missed, so coming
-        // back online reads nothing else again (ADR 0011).
-        refetchOnReconnect: false,
-        retry: retryTransient,
-      },
-    },
-  });
+  const queryClient = createQueryClient();
 
   const nonce = cspNonce();
   // Layers' history entries are wrapped before the router's history, so a navigation from an open
