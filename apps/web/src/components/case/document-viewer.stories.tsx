@@ -8,6 +8,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { setSingleKeys } from "@/lib/actions";
 import type { Openable } from "@/lib/files";
 import { keys } from "@/lib/keys";
+import { apple } from "@/lib/platform";
 import { failure, json } from "@/testing/fixtures";
 import {
   caseQueries,
@@ -157,9 +158,7 @@ export const Pdf: Story = {
 
     // Ctrl or Cmd with F opens the search, as the icon does.
     heading.focus();
-    await userEvent.keyboard(
-      /Mac/.test(navigator.platform) ? "{Meta>}f{/Meta}" : "{Control>}f{/Control}",
-    );
+    await userEvent.keyboard(apple ? "{Meta>}f{/Meta}" : "{Control>}f{/Control}");
     const field = viewer.getByRole("searchbox", { name: "Search in the document" });
     await waitFor(() => expect(field).toHaveFocus());
     await userEvent.keyboard("{Escape}");
