@@ -153,7 +153,10 @@ test("an approver approves from the emailed link at phone width with JavaScript 
 
     await test.step("open the link on a phone with no session and no JavaScript", async () => {
       const cookies = await page.context().cookies();
-      expect(cookies.map((c) => c.name)).not.toContain("ofrecord_session");
+      // The session cookie by either name: __Host- on HTTPS (SESSION_COOKIE, apps/api/src/caller.ts).
+      expect(
+        cookies.map((c) => c.name).filter((n) => /^(__Host-)?ofrecord_session$/.test(n)),
+      ).toEqual([]);
 
       const landing = await page.goto(link);
       expect(landing?.status(), `the landing page for ${mail.Subject}`).toBe(200);
