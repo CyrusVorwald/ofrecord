@@ -12,6 +12,7 @@ import type {
 } from "@ofrecord/schemas";
 import { API_VERSION_HEADER, newestApiVersion } from "@ofrecord/schemas/api-versions";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
+import { counted } from "./format";
 import { doubtConnection } from "./online";
 
 // Every call to the API, typed by its contract and addressed from the operation table (docs/client-architecture.md).
@@ -207,7 +208,9 @@ export function withServer(browser: ApiError, server: ApiError): ApiError {
 
 /** A 400's message, as the server's names it: the one problem's, else how many there are. */
 const fieldsSentence = (issues: readonly Issue[]) =>
-  issues.length === 1 && issues[0] ? issues[0].message : `${issues.length} fields need changes.`;
+  issues.length === 1 && issues[0]
+    ? issues[0].message
+    : `${counted(issues.length, "field")} need changes.`;
 
 /** The body as it is sent: what JSON keeps of it, so the check reads what the server reads. */
 const asSent = (input: unknown): unknown =>

@@ -18,6 +18,7 @@ import { useSteadyOrder } from "@/hooks/use-steady-order";
 import { useWide } from "@/hooks/use-wide";
 import { type Action, bind, inGroup, useActions } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
+import { counted } from "@/lib/format";
 import {
   anchorOf,
   filtered,
@@ -311,7 +312,7 @@ export function InboxView({
     picked.ids.has(row.id) ? shown.filter((r) => picked.ids.has(r.id)) : [row];
   const actionsOf = (row: InboxRow): Action[] => {
     const these = rowsFor(row);
-    const many = these.length > 1 ? ` ${these.length} notices` : "";
+    const many = these.length > 1 ? ` ${counted(these.length, "notice")}` : "";
     return [
       {
         id: "open",

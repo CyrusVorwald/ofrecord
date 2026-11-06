@@ -1,6 +1,6 @@
 import { type InboxNoticeKind, inboxNoticeKinds } from "@ofrecord/schemas/lists";
 import { byCodeUnit } from "@ofrecord/schemas/order";
-import { counted } from "@/lib/format";
+import { counted, grouped, noun } from "@/lib/format";
 import type { Input, Output } from "./api";
 import { clockWords, instantOfWall, pinnedZone, wallOf } from "./format";
 import { addMonths } from "./when";
@@ -206,9 +206,7 @@ export function remindersWords(summary: { count: number; still: number | undefin
   const still =
     summary.still === 0
       ? "None still waits on you"
-      : summary.still === 1
-        ? "1 still waits on you"
-        : `${summary.still} still wait on you`;
+      : `${grouped(summary.still)} still ${noun(summary.still, "waits", "wait")} on you`;
   return { count, still };
 }
 

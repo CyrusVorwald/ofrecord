@@ -68,7 +68,7 @@ export function SearchResults({
                 replace
                 className={buttonVariants({ variant: "outline", touch: true })}
               >
-                Show {records === 1 ? "the record" : "records"}
+                Show {noun(records, "the record", "records")}
               </Link>
             ) : undefined
           }
