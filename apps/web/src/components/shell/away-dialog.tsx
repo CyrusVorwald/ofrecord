@@ -1,4 +1,5 @@
 import { delegableKinds } from "@ofrecord/schemas/lists";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { Button } from "@ofrecord/ui/components/button";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -15,6 +16,7 @@ import { WhenList } from "@/components/when-chooser";
 import { cannotDelegateTo, delegationReads, zonedMidnight } from "@/lib/delegations";
 import { instantOfWall, nextDay, pinnedZone, readerZone, wallOf } from "@/lib/format";
 import type { SnoozeOption } from "@/lib/inbox";
+import { byName } from "@/lib/order";
 import { mayRun, useSession } from "@/lib/session";
 import { delegationList, projectList } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -157,10 +159,10 @@ function AwayForm({ onDone }: { onDone: () => void }) {
   const people = directory.members
     .filter((m) => m.status === "active" && m.actor_id !== session.actor.id)
     .filter((m) => projects.some((p) => !cannotDelegateTo(m.actor_id, p, directory)))
-    .sort((a, b) => a.display_name.localeCompare(b.display_name));
+    .sort((a, b) => byName(a.display_name, b.display_name));
   // The last person the reader delegated to, while they can still decide for them somewhere.
   const last = [...mine]
-    .sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+    .sort((a, b) => byCodeUnit(b.starts_at, a.starts_at))
     .find((d) => people.some((m) => m.actor_id === d.to_actor_id));
   const one = useWrite("delegate", { invalidates: delegationReads });
   const across = useWrite("delegate-across-projects", { invalidates: delegationReads });

@@ -1,4 +1,5 @@
 import type { CaseDetail } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import {
   Collapsible,
   CollapsibleContent,
@@ -31,7 +32,7 @@ const inResolved = (resolved: ReadonlySet<string>) => (c: Comment) =>
 const posted = (comments: Comment[]) =>
   comments
     .filter((c) => c.deleted_at === null)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    .sort((a, b) => byCodeUnit(a.created_at, b.created_at));
 
 /**
  * The case's newest live comments, `LATEST` of them in the order posted, and how many are left out;

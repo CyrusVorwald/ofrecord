@@ -1,4 +1,5 @@
 import type { Check, CheckInput, ProcessDefinition as Definition } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { patched, swapped, uniqueId } from "./process-draft";
 
 /**
@@ -95,7 +96,7 @@ export function moveCheck(def: Definition, place: Place, id: string, delta: -1 |
 
 /** A Check's input as one string a chip list holds, its keys in order, whatever they hold. */
 export const inputKey = (input: CheckInput): string =>
-  JSON.stringify(Object.entries(input).sort(([a], [b]) => a.localeCompare(b)));
+  JSON.stringify(Object.entries(input).sort(([a], [b]) => byCodeUnit(a, b)));
 
 /** The input `inputKey` wrote. */
 export const inputOf = (key: string) => Object.fromEntries(JSON.parse(key)) as CheckInput;

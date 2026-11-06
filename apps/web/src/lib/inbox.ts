@@ -1,4 +1,5 @@
 import { type InboxNoticeKind, inboxNoticeKinds } from "@ofrecord/schemas/lists";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { counted } from "@/lib/format";
 import type { Input, Output } from "./api";
 import { clockWords, instantOfWall, pinnedZone, wallOf } from "./format";
@@ -120,9 +121,7 @@ export function orderInbox(
   const sign = search.oldest ? 1 : -1;
   return [...rows].sort((a, b) => {
     if (search.unread_first && unread(a) !== unread(b)) return unread(a) ? -1 : 1;
-    return (
-      sign * a.moved_to_inbox_at.localeCompare(b.moved_to_inbox_at) || a.id.localeCompare(b.id)
-    );
+    return sign * byCodeUnit(a.moved_to_inbox_at, b.moved_to_inbox_at) || byCodeUnit(a.id, b.id);
   });
 }
 

@@ -21,6 +21,7 @@ import type { Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
 import { counted } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import { byName } from "@/lib/order";
 import { managesProject, mayRun, type Session, useSession } from "@/lib/session";
 import { type Project, projectCounts, projectList, roleList, templateList } from "@/lib/tables";
 import { useRoundKey, useWrite } from "@/lib/writes";
@@ -54,7 +55,7 @@ export function ProjectsPage() {
   const session = useSession();
   const listed = useSuspenseQuery(projectList)
     .data.items.filter((p) => managesProject(session, p.id))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => byName(a.name, b.name));
   const open = listed.filter((p) => !p.archived_at);
   const archived = listed.filter((p) => p.archived_at);
   const mayCreate = mayRun(session, "create-project");

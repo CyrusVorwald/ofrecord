@@ -12,6 +12,7 @@ import { apiFetch } from "@/lib/api";
 import { formatAgo, formatDate, formatInstant } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { lastSeenText, memberStatusNames, standingOf } from "@/lib/members";
+import { sortedByName } from "@/lib/order";
 import { mayRun, useSession } from "@/lib/session";
 import { grantList, type Member, memberList, projectList, roleList } from "@/lib/tables";
 import { REMOVED_HEADING, RemoveMember } from "./members";
@@ -44,9 +45,7 @@ type MemberRow = Member;
 function MemberSettings({ member }: { member: MemberRow }) {
   const session = useSession();
   const navigate = useNavigate();
-  const roles = [...useSuspenseQuery(roleList).data.items].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  const roles = sortedByName(useSuspenseQuery(roleList).data.items);
   const grants = useSuspenseQuery(grantList).data.items.filter((g) => g.member_id === member.id);
   const projects = useSuspenseQuery(projectList).data.items;
   const [removing, setRemoving] = useState(false);

@@ -1,3 +1,4 @@
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -51,7 +52,7 @@ export function usePolicy(project: Project, slug: string) {
     // The latest to start first, then the latest saved, as a regulation reads over time.
     versions: [...versions].sort(
       (a, b) =>
-        b.effective_from.localeCompare(a.effective_from) || b.version_number - a.version_number,
+        byCodeUnit(b.effective_from, a.effective_from) || b.version_number - a.version_number,
     ),
     params,
     crumb: {

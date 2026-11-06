@@ -14,6 +14,7 @@ import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { counted } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import { byName, sortedByName } from "@/lib/order";
 import { mayRun, useSession } from "@/lib/session";
 import { grantList, memberList, projectList, roleList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
@@ -37,7 +38,7 @@ function holdersOf(
       const where = projects.get(g.project_id);
       return where ? [`${who} in ${where}`] : [];
     })
-    .sort((a, b) => a.localeCompare(b));
+    .sort(byName);
 }
 
 /**
@@ -48,9 +49,7 @@ function holdersOf(
  * there, Export lists as CSV (owner, 27 October); editing roles otherwise is a later change.
  */
 export function RolesPage() {
-  const roles = [...useSuspenseQuery(roleList).data.items].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  const roles = sortedByName(useSuspenseQuery(roleList).data.items);
   const grants = useSuspenseQuery(grantList).data.items;
   const members = useSuspenseQuery(memberList).data.items;
   const projects = useSuspenseQuery(projectList).data.items;

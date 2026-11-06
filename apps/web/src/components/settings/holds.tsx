@@ -27,6 +27,7 @@ import {
   holdStanding,
   stillProtects,
 } from "@/lib/legal-holds";
+import { byName } from "@/lib/order";
 import { holdChoices, legalHoldList, memberList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import {
@@ -437,7 +438,7 @@ function PlaceHoldForm({ open, onPlaced }: { open: boolean; onPlaced: (id: strin
   const [checked, setChecked] = useState<HoldScopeProblem[]>([]);
   const people = (useQuery({ ...memberList, enabled: open }).data?.items ?? [])
     .map((m) => ({ value: m.actor_id, label: m.display_name }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+    .sort((a, b) => byName(a.label, b.label));
   const place = useWrite("place-legal-hold", { invalidates });
   const wholeConfirmed = useRef(false);
   const form = useForm({

@@ -6,6 +6,7 @@ import { FieldProblem } from "@/components/field-problem";
 import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { DialogForm } from "@/components/form-dialog";
 import { cannotDelegateTo, delegationFields, delegationReads } from "@/lib/delegations";
+import { byName } from "@/lib/order";
 import { heldIn, useSession } from "@/lib/session";
 import { grantList, memberList, roleList } from "@/lib/tables";
 import { useRoundKey, useWrite } from "@/lib/writes";
@@ -89,7 +90,7 @@ export function DelegateForm({
     heldIn(session, only).has("project.assignments.manage");
   const names = active
     .map((m) => [m.actor_id, m.display_name] as const)
-    .sort((a, b) => a[1].localeCompare(b[1]));
+    .sort((a, b) => byName(a[1], b[1]));
   function send(value: typeof values) {
     const ids = chosenOf(value.projects);
     if (ids.length === 0) {
