@@ -378,12 +378,12 @@ function stagesRefusal(spec: InsightSpec, m: MeasureDefinition): SpecRefusal | n
 }
 
 /** Values whose colours mean something, fixed in every chart (Linear's `dimensionsWithSemanticColors`). */
-export const semanticValues: Partial<Record<string, readonly string[]>> = {
+export const semanticValues = {
   timeliness: timelinessValues,
   evidence: evidenceStates,
   returned: fixedSegments.returned.values,
   draft_outcome: fixedSegments.draft_outcome.values,
-};
+} as const satisfies Partial<Record<string, readonly string[]>>;
 
 /** The words of a segment's fixed or semantic value. */
 export const fixedValueWords = (value: string) =>
