@@ -1,4 +1,3 @@
-import { respan } from "@ofrecord/schemas/provenance";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -78,7 +77,12 @@ describe("useDecideOrDraft", () => {
     const result = decide();
     const edited = "Within budget, and checked.";
     await press(result, edited);
-    const spans = respan("Within budget.", edited, draft.provenance[0]?.spans ?? []);
+    // The model's "Within budget" and full stop kept, the reader's ", and checked" between them.
+    const spans = [
+      { start: 0, end: 13, by: "model" },
+      { start: 13, end: 26, by: "person" },
+      { start: 26, end: 27, by: "model" },
+    ];
     expect(requests()).toEqual([
       {
         method: "PATCH",
