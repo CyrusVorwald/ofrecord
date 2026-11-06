@@ -95,18 +95,28 @@ export interface CheckAnswer {
  * engine's own sentences rather than pinning them. Start it before the page checks a draft.
  */
 export function processChecks(page: Page) {
-  const answers: Promise<CheckAnswer>[] = [];
+  // A body the page navigated away from before it was read is no answer, never an unhandled
+  // rejection that fails the test.
+  const answers: Promise<CheckAnswer | undefined>[] = [];
   page.on("response", (r) => {
     if (r.request().method() !== "POST" || !r.ok()) return;
-    if (new URL(r.url()).pathname.endsWith("/process-check")) answers.push(r.json());
+    if (new URL(r.url()).pathname.endsWith("/process-check"))
+      answers.push(r.json().catch(() => undefined));
   });
   return {
-    /** Waits until the latest check holds what `read` finds, and returns it. */
+    /**
+     * Waits until a check holds what `read` finds, the newest first, and returns it: a draft
+     * changed back to one already checked is answered from the page's cache, with no request, so
+     * the answer the page shows may be an earlier one. The test then asserts the page shows it.
+     */
     async until(read: (answer: CheckAnswer) => string | undefined, what: string) {
       let found: string | undefined;
       const now = async () => {
-        const answer = await answers.at(-1);
-        found = answer && read(answer);
+        found = undefined;
+        for (const answer of (await Promise.all(answers)).toReversed()) {
+          found = answer && read(answer);
+          if (found) break;
+        }
         return found;
       };
       await expect.poll(now, { message: `the editor's check answers ${what}` }).toBeTruthy();

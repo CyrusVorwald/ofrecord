@@ -459,6 +459,7 @@ test("the subrecipient's person's reports reach the grants manager's work, Disab
       },
     );
     expect(sent.status(), "her reports are taken").toBe(303);
+    expect(sent.headers().location, "sent on to the page that says so").toMatch(/\/decided$/);
 
     // The review waits in Rowan Reviewer's work.
     await signedIn("reviewer");
