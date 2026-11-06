@@ -7,7 +7,7 @@ import {
   participantPage,
 } from "@ofrecord/engine";
 import type { Requirement, RequirementEvaluation } from "@ofrecord/schemas";
-import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
+import { EMAIL_UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { linkLife, linkRejectionMessages, type ResolvedLink } from "../auth/magic-links.ts";
 import { proofHolds, requiresAccessCode } from "../cases/access-codes.ts";
@@ -230,7 +230,7 @@ async function participantUpload(
       .map((t) => ({ ...t, replaces: null }))
       .sort((a, b) => Number(b.returned) - Number(a.returned)),
     ...(chosen ? { chosen } : {}),
-    maxBytes: EMAIL_UPLOAD_MAX_BYTES,
+    maxBytes: EMAIL_UPLOAD_BYTES_MAX,
   };
 }
 

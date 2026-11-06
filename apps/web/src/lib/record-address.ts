@@ -1,5 +1,5 @@
+import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import type { QueryFilter } from "@ofrecord/schemas/query";
-import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
 import { isFilter } from "@/lib/case-list";
 
 /**
@@ -19,7 +19,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** An object page's address read: what it does not hold is left out. */
 export const validateObjectSearch = (search: Record<string, unknown>): ObjectSearch => ({
   ...(typeof search.view === "string" && UUID.test(search.view) ? { view: search.view } : {}),
-  ...(typeof search.q === "string" && search.q.trim() && search.q.length <= MAX_SLUG_LENGTH
+  ...(typeof search.q === "string" && search.q.trim() && search.q.length <= SEARCH_QUERY_MAX
     ? { q: search.q }
     : {}),
   ...(isFilter(search.filter) ? { filter: search.filter } : {}),

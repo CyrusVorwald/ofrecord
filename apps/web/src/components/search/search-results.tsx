@@ -1,5 +1,5 @@
 import type { CaseListItem } from "@ofrecord/schemas";
-import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
+import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
 import { Link } from "@tanstack/react-router";
@@ -169,7 +169,7 @@ export function SearchField({ q, onSearch }: { q: string; onSearch: (q: string) 
         role="searchbox"
         aria-label="Search cases and records"
         placeholder="Search cases and records in every project"
-        maxLength={MAX_SLUG_LENGTH}
+        maxLength={SEARCH_QUERY_MAX}
         value={text}
         autoFocus
         onChange={(event) => setText(event.target.value)}

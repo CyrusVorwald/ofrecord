@@ -4,8 +4,8 @@ import type { KmsPort } from "@ofrecord/ports";
 import {
   EMAIL_COMMENT_LIMIT,
   EMAIL_DECISION_LIMIT,
+  EMAIL_UPLOAD_BYTES_MAX,
   EMAIL_UPLOAD_LIMIT,
-  EMAIL_UPLOAD_MAX_BYTES,
   FORM_BODY_LIMIT,
 } from "@ofrecord/schemas/limits";
 import {
@@ -334,7 +334,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   const commentLimit = limit(EMAIL_COMMENT_LIMIT, "The comment is too large", "posted");
   /** A file too large for the request, said on the page itself, which the link still opens. */
   const tooLargeFile = (c: Context, o: Opened) =>
-    again(c, 413, o, { uploadRefusal: fileTooLarge(EMAIL_UPLOAD_MAX_BYTES).message });
+    again(c, 413, o, { uploadRefusal: fileTooLarge(EMAIL_UPLOAD_BYTES_MAX).message });
   /**
    * A body that may carry a file: one that says it is past `EMAIL_UPLOAD_LIMIT` is refused before a
    * byte is read; any other is read as it arrives and stopped there (`readUpload`), whether or not

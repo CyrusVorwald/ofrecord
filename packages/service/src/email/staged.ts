@@ -1,5 +1,5 @@
 import type { Ports } from "@ofrecord/ports";
-import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
+import { EMAIL_UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { checkMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import {
   putCapped,
@@ -29,7 +29,7 @@ export interface StagedFile {
   originalName: string;
 }
 
-/** A file part that passed `EMAIL_UPLOAD_MAX_BYTES`: nothing of it is kept. */
+/** A file part that passed `EMAIL_UPLOAD_BYTES_MAX`: nothing of it is kept. */
 export interface TooLargeFile {
   tooLarge: true;
 }
@@ -61,7 +61,7 @@ export async function emailStageFile(
       documentId: null,
       projectId: link.projectId,
       contentType,
-      sizeBytes: EMAIL_UPLOAD_MAX_BYTES,
+      sizeBytes: EMAIL_UPLOAD_BYTES_MAX,
     });
   });
   const stored = await putCapped(
@@ -69,7 +69,7 @@ export async function emailStageFile(
     reserved.key,
     body,
     contentType,
-    EMAIL_UPLOAD_MAX_BYTES,
+    EMAIL_UPLOAD_BYTES_MAX,
   );
   return { ...reserved, ...stored, contentType, originalName: input.originalName };
 }

@@ -64,7 +64,7 @@ export async function plannedWrites(
 }
 
 /**
- * What a plan weighs against `IMPORT_MAX_CELLS` (eow-b review R2-S2): the values its apply would
+ * What a plan weighs against `IMPORT_CELLS_MAX` (eow-b review R2-S2): the values its apply would
  * insert and close, read against the Records as they are, so a value it leaves as it is weighs
  * nothing, a blank cell of a created row nothing, and each element of a multi-value cell one.
  */

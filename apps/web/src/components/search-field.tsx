@@ -1,4 +1,4 @@
-import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
+import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import { Button } from "@ofrecord/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
 import { Kbd } from "@ofrecord/ui/components/kbd";
@@ -96,7 +96,7 @@ export function SearchField({
           aria-label={label}
           aria-keyshortcuts={SEARCH_KEY.aria}
           placeholder={placeholder}
-          maxLength={MAX_SLUG_LENGTH}
+          maxLength={SEARCH_QUERY_MAX}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {

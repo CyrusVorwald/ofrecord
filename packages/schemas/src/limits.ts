@@ -3,10 +3,21 @@
  * and Views against it (a query or a data migration), because API responses are checked against
  * the capped schemas (DECISIONS.md, the request-maxima entry; runtime R5-1).
  */
-/** Limits a browser reads as plain data, with no zod, and the server enforces. */
+/**
+ * Limits a browser reads as plain data, with no zod, and the server enforces. Each is named for what
+ * it bounds, then `MAX` (`COMMENT_MAX`, `UPLOAD_BYTES_MAX`). A cap one operation declares beside its
+ * contract, such as `MAX_EXPORTED_EVENTS` or `MAX_BUCKETS`, keeps its own name there: no other
+ * layer reads it as a limit of the product.
+ */
 
 /** The longest comment, in characters: a comment is a remark, and a longer text is a document. */
 export const COMMENT_MAX = 10_000;
+
+/**
+ * The longest search a person types, in characters: its own limit, though today it equals a slug's
+ * (`SLUG_LENGTH_MAX`). Search, the case list and the records lists cap their `q` at it.
+ */
+export const SEARCH_QUERY_MAX = 100;
 
 /** The longest reason given to submit past a held Check, in characters. */
 export const CHECK_REASON_MAX = 2000;
@@ -40,8 +51,14 @@ export const CHOICES_MAX = 1000;
  * list such as the 3,143 US counties. A stored select is read without it (`StoredOptions`).
  */
 export const OPTIONS_MAX = 5000;
-/** A form's fields [24]. */
+/**
+ * A form's fields [24], as a stored form reads them. A form an author saves holds fewer
+ * (`NEW_FORM_FIELDS_MAX`), each label at most `FORM_LABEL_MAX`, so one saved before those limits
+ * still reads.
+ */
 export const FORM_FIELDS_MAX = 300;
+export const NEW_FORM_FIELDS_MAX = 200;
+export const FORM_LABEL_MAX = 200;
 /** A request's values by name: an Attribute's settings, a Record's or form's values [17]. */
 export const VALUES_MAX = 1000;
 /**
@@ -88,31 +105,31 @@ export const EMAIL_COMMENT_LIMIT = COMMENT_MAX * 12 + FORM_BODY_LIMIT;
  * The largest PDF the product reads: the server extracts no text from a larger one, and the web app
  * draws none, since a reader's browser would hold it about three times over.
  */
-export const MAX_PDF_READ_BYTES = 64 * 1024 * 1024;
+export const PDF_READ_BYTES_MAX = 64 * 1024 * 1024;
 
 /** The largest file one upload may carry, refused before any of its bytes move (docs/api-surface.md). */
-export const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
+export const UPLOAD_BYTES_MAX = 64 * 1024 * 1024;
 
 /** The largest file the emailed page takes, refused before any of its bytes move. */
-export const EMAIL_UPLOAD_MAX_BYTES = 32 * 1024 * 1024;
+export const EMAIL_UPLOAD_BYTES_MAX = 32 * 1024 * 1024;
 /**
  * The emailed page's decision form: each cited item an id the page posts back (`evidence_id=<id>&`
  * is 49 bytes form-encoded, a multipart part with its boundary about 130, so 160 each), with the
  * reason as the comment form takes it. A decision with a file takes the file as well.
  */
 export const EMAIL_DECISION_LIMIT = EVIDENCE_PER_CASE_MAX * 160 + EMAIL_COMMENT_LIMIT;
-export const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_MAX_BYTES + EMAIL_DECISION_LIMIT;
+export const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_BYTES_MAX + EMAIL_DECISION_LIMIT;
 
 /** The longest name a file is stored under. */
-export const MAX_NAME_LENGTH = 255;
+export const NAME_LENGTH_MAX = 255;
 
 /** A file's name as stored: no control characters, trimmed, at most 255 keeping its extension. */
 export function fileName(raw: string): string {
   const name = raw.replace(/\p{Cc}/gu, "").trim();
-  if (name.length <= MAX_NAME_LENGTH) return name || "file";
+  if (name.length <= NAME_LENGTH_MAX) return name || "file";
   const extension = /\.[^.\s]{1,10}$/.exec(name)?.[0] ?? "";
   return `${name
-    .slice(0, MAX_NAME_LENGTH - extension.length)
+    .slice(0, NAME_LENGTH_MAX - extension.length)
     .replace(/[\uD800-\uDBFF]$/, "")
     .trimEnd()}${extension}`;
 }
@@ -121,7 +138,7 @@ export function fileName(raw: string): string {
  * The largest spreadsheet an import reads, in bytes of UTF-8 (wave 7, OR-7): its text sent as JSON
  * at most doubles, so it always fits the API's body, and the import names its own limit.
  */
-export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+export const IMPORT_BYTES_MAX = 2 * 1024 * 1024;
 
 /**
  * The most one import writes (records-lists R3-S1), weighed by what its apply does: each value it
@@ -138,7 +155,7 @@ export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
  * read had held the event loop, and every request of the process with it, 5 to 14 s at the
  * ceiling; the longest hold is now about a third of a second.
  */
-export const IMPORT_MAX_CELLS = 300_000;
+export const IMPORT_CELLS_MAX = 300_000;
 
 /** What an import's apply writes: the values it adds, those it replaces or clears, and its rows. */
 export interface ImportSize {
@@ -147,7 +164,7 @@ export interface ImportSize {
   rows: number;
 }
 
-/** An import's weight against `IMPORT_MAX_CELLS`: each value added once, each replaced once more. */
+/** An import's weight against `IMPORT_CELLS_MAX`: each value added once, each replaced once more. */
 export const importWeight = ({ added, replaced }: ImportSize): number => added + replaced;
 
 /**
@@ -156,30 +173,30 @@ export const importWeight = ({ added, replaced }: ImportSize): number => added +
  */
 export function importTooLarge(size: ImportSize): string | null {
   const weight = importWeight(size);
-  if (weight <= IMPORT_MAX_CELLS) return null;
-  const each = Math.max(1, Math.floor((IMPORT_MAX_CELLS * size.rows) / weight));
+  if (weight <= IMPORT_CELLS_MAX) return null;
+  const each = Math.max(1, Math.floor((IMPORT_CELLS_MAX * size.rows) / weight));
   const n = (v: number) => v.toLocaleString("en-US");
   const why = size.replaced
     ? "each value it writes counts once, and each value it replaces once more"
     : "each value it writes counts once";
-  return `This import counts ${n(weight)} against the ${n(IMPORT_MAX_CELLS)} one import writes at most: ${why}. Split the file into parts of ${n(each)} rows or fewer, or map fewer columns.`;
+  return `This import counts ${n(weight)} against the ${n(IMPORT_CELLS_MAX)} one import writes at most: ${why}. Split the file into parts of ${n(each)} rows or fewer, or map fewer columns.`;
 }
 
 /**
  * How many rows a list's CSV is answered at once with (wave 7, RL-1; export-standard.md): Linear's
  * at-once ceiling. A longer list is built in the background as an export, and one longer than
- * `LIST_EXPORT_MAX_ROWS` is refused, never cut short.
+ * `LIST_EXPORT_ROWS_MAX` is refused, never cut short.
  */
 export const LIST_EXPORT_SYNC_ROWS = 2000;
 /** The most rows a list's CSV holds, in the background; ten times ServiceNow's default. */
-export const LIST_EXPORT_MAX_ROWS = 100_000;
+export const LIST_EXPORT_ROWS_MAX = 100_000;
 /** How many list exports one person may ask for in a minute. */
 export const LIST_EXPORTS_PER_MINUTE = 10;
 /**
  * The most rows a selection names (second review N9): what a request carries well inside its
  * size limit; a selection past `LIST_EXPORT_SYNC_ROWS` is built in the background as a list is.
  */
-export const LIST_EXPORT_MAX_PICKED = 50_000;
+export const LIST_EXPORT_PICKED_MAX = 50_000;
 
 /** The most records one `update-records` changes: a list's bulk edit, and its Undo (records-lists RL-7). */
 export const UPDATE_RECORDS_MAX = 200;

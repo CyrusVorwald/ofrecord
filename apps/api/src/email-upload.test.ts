@@ -1,5 +1,5 @@
 import type { OutboundEmail, StoragePort } from "@ofrecord/ports";
-import { EMAIL_UPLOAD_MAX_BYTES, EVIDENCE_PER_CASE_MAX } from "@ofrecord/schemas/limits";
+import { EMAIL_UPLOAD_BYTES_MAX, EVIDENCE_PER_CASE_MAX } from "@ofrecord/schemas/limits";
 import { type Person, sql } from "@ofrecord/service/testing";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { UPLOADS_AT_ONCE } from "./at-most.ts";
@@ -239,7 +239,7 @@ describe.skipIf(!hasDatabase())("reading an emailed upload as it arrives", () =>
   it("refuses a file one byte over the limit, said or not, keeping none of it", async () => {
     spyPuts();
     const before = await evidence();
-    const file = { name: "over.txt", type: "text/plain", size: EMAIL_UPLOAD_MAX_BYTES + 1 };
+    const file = { name: "over.txt", type: "text/plain", size: EMAIL_UPLOAD_BYTES_MAX + 1 };
     // Unsaid, read as it streams; said, with its length under the request's limit (covering).
     const unsaid = await send(
       multipartBody({ fields: [["document_type_slug", "quote"]], file }),
@@ -267,7 +267,7 @@ describe.skipIf(!hasDatabase())("reading an emailed upload as it arrives", () =>
     const answer = await send(
       multipartBody({
         fields: [["document_type_slug", "quote"]],
-        file: { name: "exactly.txt", type: "text/plain", size: EMAIL_UPLOAD_MAX_BYTES },
+        file: { name: "exactly.txt", type: "text/plain", size: EMAIL_UPLOAD_BYTES_MAX },
       }),
     );
     expect(answer.status).toBe(303);
@@ -407,7 +407,7 @@ describe.skipIf(!hasDatabase())("reading an emailed upload as it arrives", () =>
   });
 
   it("records a Return with a file chosen, at the limit or past it, keeping none of it (covering)", async () => {
-    for (const size of [1024, EMAIL_UPLOAD_MAX_BYTES + 1]) {
+    for (const size of [1024, EMAIL_UPLOAD_BYTES_MAX + 1]) {
       const other = await t.harness.purchaseToApproval({ vendor: `Returned ${size}` });
       await t.harness.drain();
       const link = t.harness.linkIn(await messageTo((m) => m.text.includes(`Returned ${size}`)));

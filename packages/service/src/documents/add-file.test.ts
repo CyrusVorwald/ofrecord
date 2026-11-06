@@ -3,7 +3,7 @@ import { refusals, replacesSentence } from "@ofrecord/engine";
 import { PortError } from "@ofrecord/ports";
 import type { RequirementEvaluation } from "@ofrecord/schemas";
 import { documentName } from "@ofrecord/schemas/inputs";
-import { MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
+import { UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -139,7 +139,7 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
         JSON.stringify(e.details.issues) ===
           JSON.stringify([{ path: ["size_bytes"], message: "The file is empty." }]),
     );
-    await expect(reserve(MAX_UPLOAD_BYTES + 1)).rejects.toSatisfy(
+    await expect(reserve(UPLOAD_BYTES_MAX + 1)).rejects.toSatisfy(
       (e) => isServiceError(e, "invalid") && e.message === "Choose a file up to 64 MB.",
     );
     // Storage refuses a type it cannot sign for, as the local adapter refuses "text".
@@ -164,7 +164,7 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
       refuses.mockRestore();
     }
     // A new version of a document is held to the same limit, and so is an empty file.
-    for (const size of [0, MAX_UPLOAD_BYTES + 1])
+    for (const size of [0, UPLOAD_BYTES_MAX + 1])
       await expect(
         h.run("create-document-version", "requester", {
           document_id: document.documentId,

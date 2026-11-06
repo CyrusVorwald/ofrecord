@@ -5,9 +5,9 @@ import { blockId, PageDocument, SegmentMoment } from "../page.ts";
 import { referenceTargetKinds } from "../page-text.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { MAX_SLUG_LENGTH } from "../slug.ts";
+import { SLUG_LENGTH_MAX } from "../slug.ts";
 
-const definitionId = z.string().min(1).max(MAX_SLUG_LENGTH);
+const definitionId = z.string().min(1).max(SLUG_LENGTH_MAX);
 
 /**
  * The assistant (ADR 0013, section 2; docs/api-surface.md, wave 6): it acts as the person who asked,
@@ -268,7 +268,7 @@ export const draftCaseBrief = contract({
     project_id: rowId,
     case_id: rowId,
     /** Fill this Outline of the Case's Process version instead of the case brief. */
-    outline_id: key.max(MAX_SLUG_LENGTH).optional(),
+    outline_id: key.max(SLUG_LENGTH_MAX).optional(),
     /** The Meeting whose minutes it drafts, with an Outline of kind minutes. */
     meeting_id: rowId.optional(),
   }),
@@ -292,7 +292,7 @@ export const getCaseBrief = contract({
   input: z.strictObject({
     project_id: rowId,
     case_id: rowId,
-    outline_id: key.max(MAX_SLUG_LENGTH).optional(),
+    outline_id: key.max(SLUG_LENGTH_MAX).optional(),
     meeting_id: rowId.optional(),
   }),
   output: z.object({

@@ -31,7 +31,7 @@ import { exportColumns } from "./operations.ts";
  * list's size, as Attio's view export and Linear's at once do. A read of one row counts the list
  * (re-check R3-N7): up to `LIST_EXPORT_SYNC_ROWS` the file is answered at once, its rows read in
  * one statement so none is skipped or written twice (review S1), though its values and their
- * names are read in statements of their own; a longer list, up to `LIST_EXPORT_MAX_ROWS`, becomes
+ * names are read in statements of their own; a longer list, up to `LIST_EXPORT_ROWS_MAX`, becomes
  * an export the Exports job builds as its requester, in one snapshot and a page at a time (second
  * review B1), as the list stands when it is built, which the export says with the request's count
  * beside the file's (second review N3, re-check R3-S2; the list read as of the request instead is

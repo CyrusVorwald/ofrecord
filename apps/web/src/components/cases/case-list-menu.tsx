@@ -1,4 +1,4 @@
-import { LIST_EXPORT_MAX_PICKED, LIST_EXPORT_SYNC_ROWS } from "@ofrecord/schemas/limits";
+import { LIST_EXPORT_PICKED_MAX, LIST_EXPORT_SYNC_ROWS } from "@ofrecord/schemas/limits";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
 import { useQueryClient } from "@tanstack/react-query";
@@ -54,8 +54,8 @@ function useCaseExport(input: ListInput, listName: string) {
  * shown before the press rather than as the request's refusal (re-check R3-N2).
  */
 export const pickedExportRefused = (n: number) =>
-  n > LIST_EXPORT_MAX_PICKED
-    ? `Pick at most ${LIST_EXPORT_MAX_PICKED.toLocaleString("en-US")} cases to export, or export the whole list.`
+  n > LIST_EXPORT_PICKED_MAX
+    ? `Pick at most ${LIST_EXPORT_PICKED_MAX.toLocaleString("en-US")} cases to export, or export the whole list.`
     : undefined;
 
 /** What exporting a selection says past the threshold: it is built in the background. */

@@ -1,4 +1,4 @@
-import { MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
+import { UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { INTAKE_FILES_MAX, INTAKE_FILES_TOTAL_BYTES } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
 import {
@@ -77,7 +77,7 @@ export const dropOutline =
   "rounded-md data-over:outline-2 data-over:outline-offset-4 data-over:outline-ring data-over:outline-dashed";
 
 /** What a drop takes, said where files are chosen. */
-export const FILE_LIMITS = `Drop or paste files here. Up to ${MAX_UPLOAD_BYTES / 2 ** 20} MB each, ${INTAKE_FILES_MAX} files, ${INTAKE_FILES_TOTAL_BYTES / 2 ** 20} MB in all.`;
+export const FILE_LIMITS = `Drop or paste files here. Up to ${UPLOAD_BYTES_MAX / 2 ** 20} MB each, ${INTAKE_FILES_MAX} files, ${INTAKE_FILES_TOTAL_BYTES / 2 ** 20} MB in all.`;
 
 /**
  * "Choose files": the system's chooser for several files at once, its input kept hidden and

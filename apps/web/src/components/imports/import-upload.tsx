@@ -1,4 +1,4 @@
-import { IMPORT_MAX_BYTES } from "@ofrecord/schemas/limits";
+import { IMPORT_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { UploadIcon } from "lucide-react";
@@ -30,8 +30,8 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
   const [tooLarge, setTooLarge] = useState(false);
   const send = async (file: File) => {
     // A file over the import's size is said before it is read into memory (review S6).
-    setTooLarge(file.size > IMPORT_MAX_BYTES);
-    if (file.size > IMPORT_MAX_BYTES) return;
+    setTooLarge(file.size > IMPORT_BYTES_MAX);
+    if (file.size > IMPORT_BYTES_MAX) return;
     const text = decodeSpreadsheet(await file.arrayBuffer());
     create.mutate(
       { object_id: object.id, file_name: file.name, text },

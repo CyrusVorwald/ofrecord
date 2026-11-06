@@ -2,8 +2,8 @@ import { z } from "zod";
 import { attributeKey } from "../case-query.ts";
 import { rowId } from "../inputs.ts";
 import {
-  LIST_EXPORT_MAX_PICKED,
-  LIST_EXPORT_MAX_ROWS,
+  LIST_EXPORT_PICKED_MAX,
+  LIST_EXPORT_ROWS_MAX,
   LIST_EXPORT_SYNC_ROWS,
   LIST_EXPORTS_PER_MINUTE,
 } from "../limits.ts";
@@ -158,8 +158,8 @@ export const downloadExport = contract({
 });
 
 export {
-  LIST_EXPORT_MAX_PICKED,
-  LIST_EXPORT_MAX_ROWS,
+  LIST_EXPORT_PICKED_MAX,
+  LIST_EXPORT_ROWS_MAX,
   LIST_EXPORT_SYNC_ROWS,
   LIST_EXPORTS_PER_MINUTE,
 } from "../limits.ts";
@@ -169,8 +169,8 @@ const picked = (noun: string) =>
   z
     .array(rowId)
     .min(1)
-    .max(LIST_EXPORT_MAX_PICKED, {
-      error: `Pick at most ${LIST_EXPORT_MAX_PICKED.toLocaleString("en-US")} ${noun} to export, or export the whole list.`,
+    .max(LIST_EXPORT_PICKED_MAX, {
+      error: `Pick at most ${LIST_EXPORT_PICKED_MAX.toLocaleString("en-US")} ${noun} to export, or export the whole list.`,
     })
     .optional();
 
@@ -214,7 +214,7 @@ const listExport = {
 } as const;
 
 /** How the two list exports answer, said once in each description. */
-const delivered = `Up to ${LIST_EXPORT_SYNC_ROWS.toLocaleString("en-US")} rows it answers the file at once (delivery file); a longer list or selection, up to ${LIST_EXPORT_MAX_ROWS.toLocaleString("en-US")}, becomes an export built in the background as the caller, as the list stands when it is built, whose export.ready audit event names that instant and the file's count (delivery background), which get-export and download-export serve them while they still read every project whose rows it holds, one at a time per person (export-in-progress); one not built within two hours is failed and they are told. Past ${LIST_EXPORT_MAX_ROWS.toLocaleString("en-US")} it is refused before anything is recorded (export-too-large), never cut short. Recorded in the audit log with the count, the filters, the columns, and how it was delivered. At most ${LIST_EXPORTS_PER_MINUTE} a minute per person; more answer 503.`;
+const delivered = `Up to ${LIST_EXPORT_SYNC_ROWS.toLocaleString("en-US")} rows it answers the file at once (delivery file); a longer list or selection, up to ${LIST_EXPORT_ROWS_MAX.toLocaleString("en-US")}, becomes an export built in the background as the caller, as the list stands when it is built, whose export.ready audit event names that instant and the file's count (delivery background), which get-export and download-export serve them while they still read every project whose rows it holds, one at a time per person (export-in-progress); one not built within two hours is failed and they are told. Past ${LIST_EXPORT_ROWS_MAX.toLocaleString("en-US")} it is refused before anything is recorded (export-too-large), never cut short. Recorded in the audit log with the count, the filters, the columns, and how it was delivered. At most ${LIST_EXPORTS_PER_MINUTE} a minute per person; more answer 503.`;
 
 /**
  * The case list as CSV (wave 7, RL-1), as Attio's "Export view as CSV" and Linear's Export CSV: the

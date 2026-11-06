@@ -1,5 +1,5 @@
 import type { EvidenceItem } from "@ofrecord/schemas";
-import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
+import { PDF_READ_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { queryOptions, useMutation } from "@tanstack/react-query";
 import { ApiError, apiFetch } from "./api";
 import { keys } from "./keys";
@@ -18,7 +18,7 @@ export const canOpen = (item: EvidenceItem): item is Openable =>
 
 /** A PDF whose pages the page draws: one no larger than the server reads for its text. */
 export const drawsPages = (item: EvidenceItem) =>
-  item.content_type === "application/pdf" && (item.size_bytes ?? 0) <= MAX_PDF_READ_BYTES;
+  item.content_type === "application/pdf" && (item.size_bytes ?? 0) <= PDF_READ_BYTES_MAX;
 
 const failure = (status: number, code: "network" | "unreadable", message: string) =>
   new ApiError(status, { error: { code, message, request_id: null } });

@@ -2,8 +2,8 @@ import { once } from "node:events";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import {
+  EMAIL_UPLOAD_BYTES_MAX,
   EMAIL_UPLOAD_LIMIT,
-  EMAIL_UPLOAD_MAX_BYTES,
   EVIDENCE_PER_CASE_MAX,
 } from "@ofrecord/schemas/limits";
 import {
@@ -44,7 +44,7 @@ export interface UploadRoute {
   /** Whether the route reads a file field; only the first part of each such field is stored. */
   takes: (field: string) => boolean;
   /**
-   * Whether a file past `EMAIL_UPLOAD_MAX_BYTES` goes on as too large, for the route to judge once
+   * Whether a file past `EMAIL_UPLOAD_BYTES_MAX` goes on as too large, for the route to judge once
    * the rest is read (a decision, which takes it only with an Outcome that satisfies, D-4), or
    * refuses the post (a file added, which always takes it).
    */
@@ -91,7 +91,7 @@ export async function readUpload(
       preservePath: true,
       limits: {
         // One byte past the most a file may be, so a file at the limit is not cut and stored as whole.
-        fileSize: EMAIL_UPLOAD_MAX_BYTES + 1,
+        fileSize: EMAIL_UPLOAD_BYTES_MAX + 1,
         fieldSize: route.textLimit,
         fields: MOST_FIELDS,
         files: MOST_FILES,
@@ -212,7 +212,7 @@ function webOf(file: Readable & { truncated?: boolean }): ReadableStream<Uint8Ar
         file.once("end", () => {
           if (!open) return;
           open = false;
-          if (file.truncated) controller.error(fileTooLarge(EMAIL_UPLOAD_MAX_BYTES));
+          if (file.truncated) controller.error(fileTooLarge(EMAIL_UPLOAD_BYTES_MAX));
           else controller.close();
         });
         file.once("error", (error) => {
