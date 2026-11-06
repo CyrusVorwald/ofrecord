@@ -1,4 +1,5 @@
 import type { FinalState, RequirementStatus } from "@ofrecord/schemas";
+import { caseStateWords } from "@ofrecord/schemas/query";
 import { Badge } from "@ofrecord/ui/components/badge";
 import { cn } from "@ofrecord/ui/lib/utils";
 import {
@@ -14,7 +15,7 @@ import {
   UserRoundIcon,
   UserRoundXIcon,
 } from "lucide-react";
-import { caseStateLabels, requirementStatusLabels } from "@/lib/format";
+import { requirementStatusLabels } from "@/lib/format";
 
 // Each colour means one thing: amber overdue or to reconfirm, red vetoed or rejected, green done,
 // neutral open or ended, quiet what does not apply, and the brand what waits on the reader.
@@ -84,7 +85,7 @@ export const RequirementStatusBadge = ({ status }: { status: RequirementStatus }
 );
 
 export const CaseStateBadge = ({ state }: { state: FinalState | null }) => (
-  <Status mark={caseMarks[state ?? "active"]} label={caseStateLabels[state ?? "active"]} />
+  <Status mark={caseMarks[state ?? "active"]} label={caseStateWords[state ?? "active"]} />
 );
 
 /** A case's state as its glyph alone, 14 px, as Linear ends an inbox row; its name to a screen reader. */
@@ -102,7 +103,7 @@ export function CaseStateGlyph({ state }: { state: FinalState | "active" }) {
             : glyphColours[mark.tone],
         )}
       />
-      <span className="sr-only">{caseStateLabels[state]}</span>
+      <span className="sr-only">{caseStateWords[state]}</span>
     </span>
   );
 }

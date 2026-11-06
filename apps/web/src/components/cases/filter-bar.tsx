@@ -2,6 +2,7 @@ import { caseStates } from "@ofrecord/schemas/lists";
 import {
   builtInField,
   builtInFields,
+  caseStateWords,
   conditionsOf,
   isCondition,
   type QueryCondition,
@@ -44,7 +45,6 @@ import {
 } from "@/lib/case-list";
 import { partsOf } from "@/lib/filter-groups";
 import { focusShown } from "@/lib/focus";
-import { caseStateLabels } from "@/lib/format";
 import { drillWords } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { type ListField, useProcessDefinitions } from "@/lib/query-fields";
@@ -205,7 +205,7 @@ export function FilterBar({
         name: filterNames.final_state,
         items: caseStates.map((s) => ({
           key: "final_state",
-          label: caseStateLabels[s],
+          label: caseStateWords[s],
           patch: { final_state: s },
         })),
       },
@@ -571,7 +571,7 @@ function useAdvancedFields(
     });
     const base = [
       named("process", { options: known.processes.map((p) => ({ id: p.id, label: p.name })) }),
-      named("state", { options: caseStates.map((s) => ({ id: s, label: caseStateLabels[s] })) }),
+      named("state", { options: caseStates.map((s) => ({ id: s, label: caseStateWords[s] })) }),
       named("waiting_on"),
       named("no_one_able"),
       named("started_by"),
@@ -713,7 +713,7 @@ function useDrillLabel(
   const label = (v: string) =>
     parts.get(v) ??
     processes.find((p) => p.id === v)?.name ??
-    caseStateLabels[v as keyof typeof caseStateLabels] ??
+    caseStateWords[v as keyof typeof caseStateWords] ??
     (field ? nameOf(field, v) : v);
   return drillWords(drill, fieldOf, label);
 }

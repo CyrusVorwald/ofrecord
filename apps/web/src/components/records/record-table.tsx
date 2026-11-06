@@ -1,5 +1,6 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import type { AttributeTypeName } from "@ofrecord/schemas/lists";
+import { caseStateWords } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
@@ -18,7 +19,7 @@ import { Overdue } from "@/components/status";
 import { textLink } from "@/components/tab-link";
 import type { RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
 import { useMedium } from "@/hooks/use-medium";
-import { caseStateLabels, countedNames } from "@/lib/format";
+import { countedNames } from "@/lib/format";
 import { columnKey, ordersBy, type RecordDisplay } from "@/lib/record-display";
 import type { RecordListPlace } from "@/lib/record-steps";
 import type { Attribute, RecordRow } from "@/lib/tables";
@@ -350,7 +351,7 @@ function CaseCell({ shown }: { shown: ShownCase | undefined }) {
       </Link>
       <Dot />
       {row.final_state ? (
-        caseStateLabels[row.final_state]
+        caseStateWords[row.final_state]
       ) : first ? (
         <>
           <span className="text-foreground">{first.name}</span>
