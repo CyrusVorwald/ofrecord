@@ -417,13 +417,17 @@ let pending: Pending | undefined;
 /** Whether an action writes: a soft write or a command, which a key held down sends once. */
 const writes = (action: Action) => action.kind === "soft" || action.kind === "command";
 
+/** Whether Enter on an action at rest is safe: it goes somewhere or moves focus, and can run. */
+const leads = (action: Action) => !writes(action) && action.enabled !== false;
+
 /**
  * Groups of actions as the palette opens, nothing that writes first: Enter on the list as it opens
  * takes its first item (as Linear's and Slack's do), so that item only goes somewhere or moves
- * focus, never downloads an export or signs out (DECISIONS.md, The command palette highlights its
- * first item). In each group what goes or focuses leads, as a destructive act comes last in a menu,
- * and the first group led by neither moves above any group of writes alone. `safe` says whether
- * anything leads that is not a write; a list of writes alone highlights nothing until the reader
+ * focus, never downloads an export or signs out, and can run (DECISIONS.md, The command palette
+ * highlights its first item). In each group what goes or focuses leads, a disabled one after the
+ * rest, and a write comes last, as a destructive act does in a menu; the first group led by one
+ * that can run moves above the groups before it. `safe` says whether anything leads that can run
+ * and does not write; a list without one highlights nothing, and takes no Enter, until the reader
  * moves or types.
  */
 export function writesLast<Group extends { items: readonly Action[] }>(
@@ -431,9 +435,13 @@ export function writesLast<Group extends { items: readonly Action[] }>(
 ): { groups: Group[]; safe: boolean } {
   const sorted = groups.map((group) => ({
     ...group,
-    items: [...group.items.filter((a) => !writes(a)), ...group.items.filter(writes)],
+    items: [
+      ...group.items.filter(leads),
+      ...group.items.filter((a) => !writes(a) && !leads(a)),
+      ...group.items.filter(writes),
+    ],
   }));
-  const lead = sorted.findIndex((group) => group.items[0] && !writes(group.items[0]));
+  const lead = sorted.findIndex((group) => group.items[0] && leads(group.items[0]));
   if (lead < 0) return { groups: sorted, safe: false };
   return {
     groups: [sorted[lead] as Group, ...sorted.slice(0, lead), ...sorted.slice(lead + 1)],

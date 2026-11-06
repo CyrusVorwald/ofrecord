@@ -756,6 +756,12 @@ function PaletteList({
         aria-describedby={scoped ? "palette-target" : undefined}
         onKeyDown={(event) => {
           if (scoped && event.key === "Backspace" && query === "") setScoped(false);
+          // A list of writes alone, its field empty, takes no Enter until an arrow chose a row:
+          // a highlight left from a query typed and cleared is not the reader's choice.
+          if (event.key === "Enter" && highlight === "typed" && !hold) {
+            event.preventBaseUIHandler();
+            event.preventDefault();
+          }
           if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !hold)
             // The groups with rows shown; one still searching holds no place, so its rows arrive below.
             setHold(

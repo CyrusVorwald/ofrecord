@@ -121,6 +121,17 @@ describe("the palette's lead as it opens", () => {
     expect(ids(groups)).toEqual(["Case 12: open", "Recent: export", "Rows: take", "Go to: inbox"]);
   });
 
+  it("leads with an action that can run, a disabled one after the rest of its group", () => {
+    const off = of("next", undefined, { enabled: false });
+    const { groups, safe } = writesLast([
+      group("Record", off),
+      group("List", off, of("open"), write("export")),
+    ]);
+    expect(safe).toBe(true);
+    expect(ids(groups)).toEqual(["List: open next export", "Record: next"]);
+    expect(writesLast([group("Record", off)]).safe).toBe(false);
+  });
+
   it("says nothing safe leads when every item writes, and leaves the groups as they are", () => {
     const { groups, safe } = writesLast([group("2 cases", write("follow"), send("take"))]);
     expect(safe).toBe(false);
