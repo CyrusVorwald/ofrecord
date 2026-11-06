@@ -2,8 +2,14 @@ import { api } from "./support/api.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 import { openSidebar, phone } from "./support/page.ts";
 import { cleanUp } from "./support/projects.ts";
-import { driveToApproval } from "./support/purchase.ts";
-import { chooseAndReadTop, inboxRow, longVendor, paneScroller } from "./support/work.ts";
+import { anotherAtApproval, driveToApproval } from "./support/purchase.ts";
+import {
+  chooseAndReadTop,
+  inboxRow,
+  longVendor,
+  openWorkOn,
+  paneScroller,
+} from "./support/work.ts";
 
 // My work against the running app: what waits on the approver, and that deciding takes it off.
 
@@ -11,9 +17,7 @@ test("My work lists what is waiting on the approver and opens its requirement", 
   page,
   atApproval,
 }) => {
-  await onlyWorkOn(page, atApproval.caseId);
-  await page.goto("/work");
-  const row = inboxRow(page, atApproval.caseNumber);
+  const row = await openWorkOn(page, atApproval);
   await expect(row).toContainText("Approval");
   // What it asks, as the engine says it.
   await expect(row).toContainText("Decide on Approval.");
@@ -60,9 +64,7 @@ test("after approving, My work no longer lists it", async ({ page, atApproval })
 });
 
 test("Enter on a row opens it with focus on the page", async ({ page, atApproval }) => {
-  await onlyWorkOn(page, atApproval.caseId);
-  await page.goto("/work");
-  const row = inboxRow(page, atApproval.caseNumber);
+  const row = await openWorkOn(page, atApproval);
   await expect(row).toBeVisible();
 
   await row.press("Enter");
@@ -89,14 +91,8 @@ test("j from the page chooses a row beside the list, and a decision there goes o
   // The list and its pane are side by side from 1280 px.
   // It drives a second case to Approval in its own body, as many commands again as the fixture.
   test.slow();
-  const next = await driveToApproval({
-    requester: (await person("requester")).ctx,
-    reviewer: (await person("reviewer")).ctx,
-    marker: `${atApproval.run}n`,
-    baseURL: origin,
-  });
-  await onlyWorkOn(page, [atApproval.caseId, next.caseId]);
-  await page.goto("/work");
+  const next = await anotherAtApproval(person, origin, `${atApproval.run}n`);
+  await openWorkOn(page, atApproval, [next.caseId]);
   const first = inboxRow(page, atApproval.caseNumber);
   const second = inboxRow(page, next.caseNumber);
   await expect(second).toBeVisible();
@@ -138,9 +134,7 @@ test("Open case from the pane, then Back, returns to the row chosen", { tag: "@d
   atApproval,
 }) => {
   // The list and its pane are side by side from 1280 px.
-  await onlyWorkOn(page, atApproval.caseId);
-  await page.goto("/work");
-  const row = inboxRow(page, atApproval.caseNumber);
+  const row = await openWorkOn(page, atApproval);
   await row.click();
   const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
   await pane.getByRole("link", { name: "Open case" }).click();

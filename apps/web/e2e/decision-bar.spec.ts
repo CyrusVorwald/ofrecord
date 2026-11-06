@@ -7,12 +7,12 @@ import {
   sendOf,
   shownLabel,
 } from "./support/decide.ts";
-import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
+import { expect, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, isDecide } from "./support/page.ts";
 import { countPresses } from "./support/presses.ts";
-import { driveToApproval } from "./support/purchase.ts";
+import { anotherAtApproval } from "./support/purchase.ts";
 import { expectStill } from "./support/stability.ts";
-import { inboxRow } from "./support/work.ts";
+import { inboxRow, openWorkOn } from "./support/work.ts";
 
 // The decision bar (docs/client/case-page.md, The Case page; core-loop 1b): one row of
 // Outcomes that never moves, Approve on one press once confirmed, Return and Reject in a layer
@@ -185,14 +185,8 @@ test("in My work a press at the place of the case just decided decides nothing o
 }, async ({ page, person, origin, atApproval }) => {
   // My work moves on beside the list from 1280 px.
   test.slow();
-  const next = await driveToApproval({
-    requester: (await person("requester")).ctx,
-    reviewer: (await person("reviewer")).ctx,
-    marker: `${atApproval.run}b`,
-    baseURL: origin,
-  });
-  await onlyWorkOn(page, [atApproval.caseId, next.caseId]);
-  await page.goto("/work");
+  const next = await anotherAtApproval(person, origin, `${atApproval.run}b`);
+  await openWorkOn(page, atApproval, [next.caseId]);
   await inboxRow(page, atApproval.caseNumber).click();
   const firstPane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
   const approve = firstPane.getByRole("button", { name: "Approve", exact: true });

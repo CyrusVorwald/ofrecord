@@ -328,3 +328,17 @@ export async function projectWithTwoCases(ctx: APIRequestContext, name: string, 
   };
   return { slug, started, removeAll };
 }
+
+/** Another case driven to Approval in a test's own body, beside its fixture's, marked `marker`. */
+export async function anotherAtApproval(
+  person: (username: string) => Promise<{ ctx: APIRequestContext }>,
+  origin: string,
+  marker: string,
+): Promise<DrivenCase> {
+  return driveToApproval({
+    requester: (await person("requester")).ctx,
+    reviewer: (await person("reviewer")).ctx,
+    marker,
+    baseURL: origin,
+  });
+}

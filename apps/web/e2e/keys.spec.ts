@@ -1,6 +1,6 @@
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
-import { assignFromMenu, inboxRow } from "./support/work.ts";
+import { assignFromMenu, openWorkOn } from "./support/work.ts";
 
 // One action registry behind the keys, the row menus, and the palette: G then W and G then C go,
 // ? lists the keys, a row's menu takes and copies its link, and the palette leads with what the
@@ -38,9 +38,7 @@ test("G then W goes to My work, G then C to the cases, and ? lists the keys", as
 test("a row's menu takes the row and copies its link", async ({ page, context, atPool }) => {
   const atApproval = atPool;
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await onlyWorkOn(page, atApproval.caseId);
-  await page.goto("/work");
-  const link = inboxRow(page, atApproval.caseNumber);
+  const link = await openWorkOn(page, atApproval);
   const row = page
     .getByRole("region", { name: "Waiting on you" })
     .getByRole("listitem")

@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
-import { expect, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
+import { expect, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
-import { chooseInboxRow, inboxRow, noticeRow } from "./support/work.ts";
+import { chooseInboxRow, openInboxOn, openWorkOn } from "./support/work.ts";
 
 // Wave 7, daily walkthrough slice B (D-3, D-4): one When chooser for Snooze and Remind me, its
 // typed line at the top, as Linear's H and ⇧H open one command menu.
@@ -83,9 +83,7 @@ test("on a phone, the bar's Snooze opens the list as a sheet, and a preset snooz
   tag: "@phone",
 }, async ({ page, atApproval }) => {
   // Narrower than the split, a row opens its case with the Inbox's bar.
-  await onlyInboxOn(page, atApproval.caseId);
-  await page.goto("/inbox");
-  await noticeRow(page, atApproval.caseNumber).tap();
+  await (await openInboxOn(page, atApproval)).tap();
   const bar = page.getByRole("region", { name: "Inbox" });
   await bar.getByRole("button", { name: "Snooze" }).tap();
   const sheet = page.getByRole("dialog", { name: "Snooze until" });
@@ -105,9 +103,7 @@ test("opened above a row near the window's foot, the chooser keeps its field sti
   tag: "@desktop",
 }, async ({ page, atApproval }) => {
   // A phone opens it as a sheet from the foot of the screen.
-  await onlyWorkOn(page, atApproval.caseId);
-  await page.goto("/work");
-  const row = inboxRow(page, atApproval.caseNumber);
+  const row = await openWorkOn(page, atApproval);
   await expect(row).toBeVisible();
   // Down to the window's foot, so the layer has no room below and opens above its row.
   await row.evaluate((el) => {
