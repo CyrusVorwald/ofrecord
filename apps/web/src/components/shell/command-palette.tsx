@@ -1,4 +1,5 @@
 import type { CaseListItem, ViewRow } from "@ofrecord/schemas";
+import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   Command,
@@ -753,6 +754,8 @@ function PaletteList({
       )}
       <CommandInput
         aria-label="Search or go to"
+        // What is typed is searched for, so it may be no longer than a search (G-7).
+        maxLength={SEARCH_QUERY_MAX}
         placeholder={scoped ? "Act on the rows selected" : "Search or go to"}
         aria-describedby={scoped ? "palette-target" : undefined}
         onKeyDown={(event) => {
