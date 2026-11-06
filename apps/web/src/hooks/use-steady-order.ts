@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
+import { entryMemory } from "@/lib/entry-memory";
 
 /** The order each list was last shown in, by where it was shown, for the life of the tab. */
-const orders = new Map<string, { list: string; ids: string[] }>();
+const orders = entryMemory<{ list: string; ids: string[] }>();
 
 /**
  * Rows in the order they were shown, so a list that is read again under the reader does not move:

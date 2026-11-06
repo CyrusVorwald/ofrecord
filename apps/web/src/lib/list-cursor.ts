@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
+import { entryMemory } from "@/lib/entry-memory";
 
 /** The page's one list that keys pressed outside any list move through. */
 export interface PrimaryList {
@@ -118,4 +119,4 @@ export function usePrimaryList(list: PrimaryList | undefined) {
 }
 
 /** Where the cursor was, by history entry, for the life of the tab. */
-export const cursors = new Map<string, { id: string; index: number }>();
+export const cursors = entryMemory<{ id: string; index: number }>();
