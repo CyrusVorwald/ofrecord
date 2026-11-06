@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
-import { expect, marker, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
+import { expect, marker, onlyInboxOn, test } from "./support/fixtures.ts";
 import { remindApproverNow, reminderDueNow } from "./support/notices.ts";
 import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { driveToApproval } from "./support/purchase.ts";
-import { inboxRow, noticeRow } from "./support/work.ts";
+import { noticeRow, openInboxOn, openWorkOn } from "./support/work.ts";
 
 // Wave 7, p2-inbox: the automatic reminders fold into one Inbox row (IW-2); a person's own reminder
 // about a case lands in their Inbox at its time (IW-7); and a case opened from the Inbox on a phone
@@ -157,9 +157,7 @@ test("⇧H on a My work row sets a reminder about its case", { tag: "@desktop" }
   atApproval,
 }) => {
   // A phone has no keys; the row's menu offers it.
-  await onlyWorkOn(page, atApproval.caseId);
-  await page.goto("/work");
-  const row = inboxRow(page, atApproval.caseNumber);
+  const row = await openWorkOn(page, atApproval);
   await row.focus();
   await page.keyboard.press("Shift+H");
   const dialog = page.getByRole("dialog", { name: "Remind me at" });
@@ -176,9 +174,7 @@ test("Done on a phone goes to the Inbox, though the reader opened a file within 
   tag: "@phone",
 }, async ({ page, atApproval }) => {
   // Narrower than the split, a row opens its case.
-  await onlyInboxOn(page, atApproval.caseId);
-  await page.goto("/inbox");
-  await noticeRow(page, atApproval.caseNumber).tap();
+  await (await openInboxOn(page, atApproval)).tap();
   await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}\\?.*opened=inbox`));
   // On a phone the case opens at its requirement, whose files are listed with it.
   await page

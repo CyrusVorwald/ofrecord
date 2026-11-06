@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-01",
+  "date": "2026-11-06",
   "reason": "lowered",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",

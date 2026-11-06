@@ -1,3 +1,4 @@
+import type { APIRequestContext } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { expectPresses, filterByKeys } from "./support/presses.ts";
@@ -9,6 +10,20 @@ import { archiveParties } from "./support/records.ts";
 // list as of an instant, a reader's own display over a View's, and a View pinned on a Process.
 
 const list = "/projects/purchasing/cases";
+
+/**
+ * A View of Purchasing's cases shared with everyone, newest change first, filtered by `filter`;
+ * its id and its Project's.
+ */
+async function sharedView(ctx: APIRequestContext, name: string, filter: Record<string, unknown>) {
+  const project = (await projectId(ctx, "purchasing")) as string;
+  const view = await api(ctx).post<{ id: string }>(`/api/v1/projects/${project}/views`, {
+    name,
+    is_shared: true,
+    definition: { filter, sort: "updated", direction: "desc", group: "none" },
+  });
+  return { ...view, project };
+}
 
 test(
   "filters the list by an Attribute's condition, as a chip the address keeps",
@@ -122,16 +137,10 @@ test("keeps a reader's display of a View their own, and the owner's default for 
 test("pins a shared View as a tab on its Process's page", async ({ page, signedIn }) => {
   const run = marker();
   const admin = await signedIn("admin");
-  const project = (await projectId(admin.ctx, "purchasing")) as string;
-  const view = await api(admin.ctx).post<{ id: string }>(`/api/v1/projects/${project}/views`, {
-    name: `Pinned ${run}`,
-    is_shared: true,
-    definition: {
-      filter: { field: "overdue", op: "is", value: true },
-      sort: "updated",
-      direction: "desc",
-      group: "none",
-    },
+  const view = await sharedView(admin.ctx, `Pinned ${run}`, {
+    field: "overdue",
+    op: "is",
+    value: true,
   });
   try {
     // The "Case views" tabs are on the Process's Cases tab (process-page.tsx, `shown === "cases"`).
@@ -151,7 +160,7 @@ test("pins a shared View as a tab on its Process's page", async ({ page, signedI
     await page.reload();
     await expect(tabs.getByRole("button", { name: `Pinned ${run}` })).toBeVisible();
   } finally {
-    await admin.ctx.delete(`/api/v1/projects/${project}/views/${view.id}`, {
+    await admin.ctx.delete(`/api/v1/projects/${view.project}/views/${view.id}`, {
       headers: { "content-type": "application/json" },
     });
   }
@@ -343,16 +352,10 @@ test("keeps a favorite View in the sidebar, and a subscription tells the Inbox o
   // The sidebar and the View's menu are the desktop's here.
   const run = marker();
   const admin = await signedIn("admin");
-  const project = (await projectId(admin.ctx, "purchasing")) as string;
-  const view = await api(admin.ctx).post<{ id: string }>(`/api/v1/projects/${project}/views`, {
-    name: `Watched ${run}`,
-    is_shared: true,
-    definition: {
-      filter: { field: "title", op: "contains", value: run },
-      sort: "updated",
-      direction: "desc",
-      group: "none",
-    },
+  const view = await sharedView(admin.ctx, `Watched ${run}`, {
+    field: "title",
+    op: "contains",
+    value: run,
   });
   try {
     await page.goto(`${list}?view=${view.id}`);
@@ -376,7 +379,7 @@ test("keeps a favorite View in the sidebar, and a subscription tells the Inbox o
     await favorite.click();
     await expect(page).toHaveURL(new RegExp(`view=${view.id}`));
   } finally {
-    await admin.ctx.delete(`/api/v1/projects/${project}/views/${view.id}`, {
+    await admin.ctx.delete(`/api/v1/projects/${view.project}/views/${view.id}`, {
       headers: { "content-type": "application/json" },
     });
   }

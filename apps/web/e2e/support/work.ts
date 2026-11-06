@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { onlyInboxOn } from "./fixtures.ts";
+import { onlyInboxOn, onlyWorkOn } from "./fixtures.ts";
 
 /** A row's link on My work by its case's number, in the group the case is in. */
 const byCase = (caseNumber: number) => new RegExp(`Case ${caseNumber}(?!\\d)`);
@@ -59,11 +59,26 @@ export const chooseAndReadTop = (link: Locator, n: number) =>
     `Case ${n}`,
   );
 
-/** Opens the Inbox with only case `c`'s row, and chooses that row; its row. */
-export async function chooseInboxRow(page: Page, c: { caseId: string; caseNumber: number }) {
+/** A case as the fixtures drive it: its id and its number. */
+type Driven = { caseId: string; caseNumber: number };
+
+/** Opens My work with only case `c`'s row, or the cases `also` adds beside it; `c`'s row. */
+export async function openWorkOn(page: Page, c: Driven, also: string[] = []) {
+  await onlyWorkOn(page, [c.caseId, ...also]);
+  await page.goto("/work");
+  return inboxRow(page, c.caseNumber);
+}
+
+/** Opens the Inbox with only case `c`'s row; its row. */
+export async function openInboxOn(page: Page, c: Driven) {
   await onlyInboxOn(page, c.caseId);
   await page.goto("/inbox");
-  const row = noticeRow(page, c.caseNumber);
+  return noticeRow(page, c.caseNumber);
+}
+
+/** Opens the Inbox with only case `c`'s row, and chooses that row; its row. */
+export async function chooseInboxRow(page: Page, c: Driven) {
+  const row = await openInboxOn(page, c);
   await row.click();
   return row;
 }
