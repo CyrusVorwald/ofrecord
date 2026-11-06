@@ -89,4 +89,57 @@ describe("the dwell that reads the chosen row", () => {
     act(() => vi.advanceTimersByTime(DWELL_MS - 1));
     expect(read).not.toHaveBeenCalled();
   });
+
+  /** The row chosen and read, as the dwell leaves it, then whatever comes next. */
+  const chosenAndRead = (read: () => void) => {
+    const hook = renderHook(({ r }: { r: InboxRow }) => useDwellRead(r, read), { r: row() });
+    dwell();
+    hook.rerender({ r: row({ unread: false }) });
+    return hook;
+  };
+
+  it("keeps a row marked unread here unread, though the server's clock is behind the browser's", () => {
+    const read = vi.fn();
+    const { rerender } = chosenAndRead(read);
+    // u: the store marks it at once, then the server's answer stamps it 10 s behind this clock.
+    rerender({ r: row({ marked_unread_at: new Date().toISOString() }) });
+    rerender({ r: row({ marked_unread_at: new Date(Date.now() - 10_000).toISOString() }) });
+    dwell();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a row marked unread here unread, though the server answers after 700 ms", () => {
+    const read = vi.fn();
+    const { rerender } = chosenAndRead(read);
+    const pressed = new Date().toISOString();
+    rerender({ r: row({ marked_unread_at: pressed }) });
+    // The server stamped the mark as it took it, and its answer reaches the page 700 ms later.
+    act(() => vi.advanceTimersByTime(700));
+    rerender({ r: row({ marked_unread_at: new Date(Date.parse(pressed) + 5).toISOString() }) });
+    dwell();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a row marked unread on another device unread while it stays chosen here", () => {
+    const read = vi.fn();
+    const { rerender } = chosenAndRead(read);
+    // Heard from the other device, stamped there a while ago.
+    rerender({ r: row({ marked_unread_at: new Date(Date.now() - 5_000).toISOString() }) });
+    dwell();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a row marked unread once it is chosen afresh", () => {
+    const read = vi.fn();
+    const { rerender } = chosenAndRead(read);
+    const marked = row({ marked_unread_at: new Date(Date.now() - 5_000).toISOString() });
+    rerender({ r: marked });
+    dwell();
+    const other = row();
+    rerender({ r: { ...other, id: "case:c2", case: other.case && { ...other.case, id: "c2" } } });
+    dwell();
+    rerender({ r: marked });
+    dwell();
+    expect(read.mock.calls.map(([rows]) => rows[0].id)).toEqual(["case:c1", "case:c2", "case:c1"]);
+  });
 });
