@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
@@ -375,9 +376,8 @@ test("an audit year starts from the choice of process, its management decision r
   }
 });
 
-test("the subrecipient's person sends returned reports again from her phone, the grants manager's work shows the review, and a party with no one invited says so", async ({
+test("the subrecipient's person's reports reach the grants manager's work, Disable says whom it would leave unasked, and a party with no one invited says so", async ({
   page,
-  browser,
   person,
   signedIn,
   origin,
@@ -435,66 +435,58 @@ test("the subrecipient's person sends returned reports again from her phone, the
       ferncliffName,
     );
 
-    // Dana sends Quarter 1 reports from her phone, as the page her email opens shows them.
-    const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    try {
-      const hers = await phone.newPage();
-      const firstAsk = await emailTo(inbox, dana, subject);
-      // Who asks is who it is from, the organization's name while it has no short one (O1).
-      expect(firstAsk.From.Name).toBe(`${org} via OfRecord`);
-      await hers.goto(magicLink(firstAsk.Text) as string);
-      await addOnPage(hers, "financial.pdf", run, "Financial report");
-      await addOnPage(hers, "performance-july.pdf", run, "Performance report");
-      await hers.getByRole("button", { name: "Submit" }).click();
-      await expect(hers.getByRole("heading", { level: 1 })).toHaveText("Sent");
+    // Dana sends Quarter 1 reports from the page her email opens, posted as its form posts them;
+    // her page itself, and her sending again once returned, are email-participant's to walk.
+    const firstAsk = await emailTo(inbox, dana, subject);
+    // Who asks is who it is from, the organization's name while it has no short one (O1).
+    expect(firstAsk.From.Name).toBe(`${org} via OfRecord`);
+    const pdf = (name: string) => ({
+      name,
+      mimeType: "application/pdf",
+      buffer: Buffer.from(`%PDF-1.4 ${name} ${run}`),
+    });
+    const sent = await page.request.post(
+      `${new URL(magicLink(firstAsk.Text) as string).pathname}/decide`,
+      {
+        headers: { origin },
+        multipart: {
+          outcome: "Submit",
+          upload_key: randomUUID(),
+          "file[financial-report]": pdf("financial.pdf"),
+          "file[performance-report]": pdf("performance-july.pdf"),
+        },
+        maxRedirects: 0,
+      },
+    );
+    expect(sent.status(), "her reports are taken").toBe(303);
 
-      // The review waits in Rowan Reviewer's work.
-      await signedIn("reviewer");
-      await onlyWorkOn(page, subaward.id);
-      await page.goto("/work");
-      await expect(inboxRow(page, subaward.number)).toContainText("Quarter 1 review");
-      await expectNoAxeViolations(page);
-      await returnQuarter1(reviewer.ctx, subaward.path);
+    // The review waits in Rowan Reviewer's work.
+    await signedIn("reviewer");
+    await onlyWorkOn(page, subaward.id);
+    await page.goto("/work");
+    await expect(inboxRow(page, subaward.number)).toContainText("Quarter 1 review");
+    await expectNoAxeViolations(page);
+    // Returned, the case asks Dana again, so Disable below has an open ask to speak of.
+    await returnQuarter1(reviewer.ctx, subaward.path);
 
-      // Ferncliff's page lists Dana among its People; Disable says the case that asks her would
-      // wait on no one, and Cancel leaves her be.
-      await signedIn("admin");
-      await page.goto(`/projects/${slug}/objects/party/records/${ferncliff.id}`);
-      const people = page.getByRole("region", { name: /^People 1$/ });
-      await expect(people.getByRole("listitem")).toContainText(`Dana Reyes${dana}`);
-      await people.getByRole("button", { name: "Disable Dana Reyes" }).click();
-      await page.getByRole("menuitem", { name: "Disable" }).click();
-      // It asks first in a dialog over the page (wave 7, FB-4).
-      const confirm = page.getByRole("alertdialog");
-      await expect(
-        confirm.getByText(
-          "Disable Dana Reyes. Their links stop working, and the open case that asks them waits on no one until someone else is invited.",
-        ),
-      ).toBeVisible();
-      await expectNoAxeViolations(page);
-      await confirm.getByRole("button", { name: "Cancel" }).click();
-      await expect(confirm).toBeHidden();
-
-      // Her new link: the reason, the ask, her two files (the one sent back struck), then the
-      // report for the whole quarter.
-      // Her Return replies in the ask's thread, after her receipt, and says why (outside O1, O2).
-      const back = await emailTo(inbox, dana, /^Re: Submit: Quarter 1 reports for .*$/, 2);
-      expect(back.Text).toContain("> The performance report covers July only.");
-      await hers.goto(magicLink(back.Text) as string);
-      await expect(hers.getByText("The performance report covers July only.")).toBeVisible();
-      await expect(hers.getByText("Send a performance report for the whole quarter")).toBeVisible();
-      const asked = hers
-        .locator("section")
-        .filter({ has: hers.getByRole("heading", { name: "Asked for", exact: true }) });
-      for (const file of ["financial.pdf", "performance-july.pdf"])
-        await expect(asked.getByRole("link", { name: file })).toBeVisible();
-      await expect(asked.locator("del")).toContainText("performance-july.pdf");
-      await addOnPage(hers, "performance-quarter.pdf", run, "Performance report");
-      await hers.getByRole("button", { name: "Submit" }).click();
-      await expect(hers.getByRole("heading", { level: 1 })).toHaveText("Sent");
-    } finally {
-      await phone.close();
-    }
+    // Ferncliff's page lists Dana among its People; Disable says the case that asks her would
+    // wait on no one, and Cancel leaves her be.
+    await signedIn("admin");
+    await page.goto(`/projects/${slug}/objects/party/records/${ferncliff.id}`);
+    const people = page.getByRole("region", { name: /^People 1$/ });
+    await expect(people.getByRole("listitem")).toContainText(`Dana Reyes${dana}`);
+    await people.getByRole("button", { name: "Disable Dana Reyes" }).click();
+    await page.getByRole("menuitem", { name: "Disable" }).click();
+    // It asks first in a dialog over the page (wave 7, FB-4).
+    const confirm = page.getByRole("alertdialog");
+    await expect(
+      confirm.getByText(
+        "Disable Dana Reyes. Their links stop working, and the open case that asks them waits on no one until someone else is invited.",
+      ),
+    ).toBeVisible();
+    await expectNoAxeViolations(page);
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirm).toBeHidden();
 
     // Marrow Hill has no one invited: its Quarter 1 reports say so, linking to its People.
     const unasked = await award(marrow.id);
