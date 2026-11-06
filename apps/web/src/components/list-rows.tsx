@@ -397,6 +397,14 @@ export function TimeTip({ at, children }: { at: string; children: ReactElement }
 }
 
 /**
+ * The day a deadline falls due, as a column shows it ("31 Mar"): the day a deadline that is a day
+ * names (`dueOn`), since its instant is the midnight that ends that day; else the day of its
+ * instant in the Organization calendar's zone, as its sentence names it.
+ */
+export const dueDay = (dueAt: string | null, dueOn: string | null, zone: string) =>
+  dueOn ? formatShortDate(dueOn) : dueAt ? formatShortDate(dueAt, zone) : null;
+
+/**
  * A deadline as a column: its day, after the overdue mark once passed ("Overdue · 31 Mar"); the engine's sentence to a
  * screen reader. A deadline that is a day names it in `dueOn`, since its instant is the midnight
  * that ends the day in the calendar's zone; one that is an instant names its day in the
@@ -416,7 +424,7 @@ export function DueCell({
   className?: string;
 }) {
   const zone = useCalendarZone();
-  const day = dueOn ? formatShortDate(dueOn) : dueAt ? formatShortDate(dueAt, zone) : null;
+  const day = dueDay(dueAt, dueOn, zone);
   // Once passed, the day it was due beside the mark (IW-5), and the engine's sentence on hover.
   const shown: ReactNode = overdue ? <Overdue day={day} /> : day;
   const zoneSaid = day ? `Deadlines count in ${zone}` : undefined;
