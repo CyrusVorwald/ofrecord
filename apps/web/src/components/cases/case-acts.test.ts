@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { caseRow, openRequirement, PROJECT_ID, people, session } from "@/testing/stories";
+import { caseRow, manager, openRequirement, people, session } from "@/testing/stories";
 import { remindable, remindItem, toFollow, toRead, toRemind, toUnfollow } from "./case-acts";
 
 const waiting = openRequirement({ id: "budget", name: "Budget review" });
@@ -38,11 +38,7 @@ describe("what a list's acts apply to (CL-3)", () => {
       summary: summary(),
     });
     expect(toRemind([forDana], session(people.sam)).ok).toEqual([forDana]);
-    const manager = session(people.ada, {
-      organization: [],
-      projects: { [PROJECT_ID]: ["project.read", "project.assignments.manage"] },
-    });
-    expect(toRemind([followed, unfollowed], manager)).toMatchObject({
+    expect(toRemind([followed, unfollowed], manager())).toMatchObject({
       ok: [followed],
       skipped: [{ reason: "Case 2 waits on no one you can remind." }],
     });

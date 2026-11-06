@@ -18,6 +18,7 @@ import { viewShown } from "@/lib/shown-views";
 import { failure, json } from "@/testing/fixtures";
 import {
   listQueries,
+  manager,
   mockApi,
   offline,
   PROJECT_ID,
@@ -54,11 +55,6 @@ const gatedHolding = [STARTED_VIEW, FOLLOWING_VIEW, NO_ONE_VIEW].map((view) => [
   viewShown(PROJECT_ID, view).queryKey,
   { items: [{}], total: 1, next_cursor: null },
 ]);
-
-const manager = session(people.ada, {
-  organization: [],
-  projects: { [PROJECT_ID]: ["project.read", "project.assignments.manage"] },
-});
 
 /**
  * The bar as the page draws it: its acts and its View's menu from `useViewsBar`, the layers the
@@ -663,7 +659,7 @@ export const GatedViews: Story = {
     queries: [
       ...listQueries([]),
       // Whoever manages assignments, who alone is offered No one can act (CL-1).
-      [keys.session(), manager],
+      [keys.session(), manager()],
       ...gatedHolding,
     ],
   },
@@ -682,9 +678,12 @@ export const GatedViews: Story = {
       "All",
     ]);
     await userEvent.click(tabs(canvas).getByRole("link", { name: "No one can act" }));
-    await expect(address(canvas)).toHaveTextContent(
-      "?view=no-one&no_one_able=true&final_state=active",
-    );
+    const shown = new URLSearchParams(address(canvas).textContent ?? "");
+    await expect(Object.fromEntries(shown)).toEqual({
+      view: "no-one",
+      no_one_able: "true",
+      final_state: "active",
+    });
   },
 };
 

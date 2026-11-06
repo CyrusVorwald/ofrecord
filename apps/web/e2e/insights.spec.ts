@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { api } from "./support/api.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, phone, stepTwoRows } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
@@ -169,22 +170,29 @@ test("the Requirements and Decisions lists answer the keys from load and open th
   atApproval,
 }) => {
   const ofCase = ofRun(atApproval.run);
+  // Each requirement's name as the case's own explanation gives it, by the id the address names.
+  const explained = await api(atApproval.approver.ctx).get<{
+    requirements: { id: string; name: string }[];
+  }>(`${atApproval.casePath}/explain`);
+  const nameOf = (id: string | null) => explained.requirements.find((r) => r.id === id)?.name;
   for (const subject of ["requirements", "decisions"]) {
     await page.goto(`/projects/purchasing/${subject}?filter=${ofCase}`);
     const rows = page.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) });
     await expect(rows.first()).toBeVisible();
     // j from load puts focus on the first row, and on the next.
     await stepTwoRows(page, rows);
-    const name = (await rows.nth(1).locator("span").first().textContent()) ?? "";
     // Enter opens the case with the requirement open; Back returns to the row it left.
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/cases\/[^?]+\?requirement=/);
+    const name = nameOf(new URL(page.url()).searchParams.get("requirement"));
+    if (!name) throw new Error(`The case has no requirement ${page.url()} names.`);
     await expect(page.getByRole("heading", { name, exact: true }).first()).toBeVisible();
     await page.goBack();
     await expect(rows.nth(1)).toBeFocused();
   }
   // A row's menu opens from the keys, with Open and Copy link.
   await page.keyboard.press("Shift+F10");
+  await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
   await page.keyboard.press("Escape");
 });
