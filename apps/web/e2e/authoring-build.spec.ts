@@ -16,11 +16,15 @@ import { expectStill } from "./support/stability.ts";
  * presses each (presses.ts runs both paths, review N5). History: the object's rose from 27 to 28
  * on 31 October (eow-full, accepted by the coordinator): its page's Imports link (43712ff07, 28
  * October) is a Tab between the page's heading and Add attribute, and the leaders give an object an
- * import entry too (Attio's object settings, Airtable's import), so the press buys a feature.
+ * import entry too (Attio's object settings, Airtable's import), so the press buys a feature. On 6
+ * November the form's rose from 31 to 33 and the object's from 28 to 30 (owner, DECISIONS.md, The
+ * authoring walks start at the skip link): both had been measured with focus wrongly inside the
+ * page's main on load, which a2555452 ended, and a walk now starts as a person on the keys does,
+ * through the skip link, its Tab and Enter the two presses added.
  */
 const KEYS_TASK_4 = 23;
-const KEYS_FORM = 31;
-const KEYS_OBJECT = 28;
+const KEYS_FORM = 33;
+const KEYS_OBJECT = 30;
 
 const desktopOnly = (testInfo: TestInfo) =>
   test.skip(testInfo.project.name !== "desktop", "The authoring pages are walked on the desktop.");
@@ -56,6 +60,18 @@ async function tabTo(target: Locator, most = 60) {
     await page.keyboard.press("Tab");
   }
   await expect(target).toBeFocused();
+}
+
+/**
+ * From a page just loaded, where nothing holds focus, to its main content by the skip link, as a
+ * person on the keys starts: a Tab to the link and Enter, two presses. The page must be shown
+ * first, or the Tab lands in a document with nothing in it yet.
+ */
+async function skipToMain(page: Page) {
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#main")).toBeFocused();
 }
 
 /**
@@ -213,6 +229,7 @@ walk(
   async ({ page, path, slug, run, testInfo }) => {
     await page.goto(`/settings/projects/${slug}`);
     const forms = page.getByRole("region", { name: "Forms" });
+    await expect(forms.getByRole("button", { name: "New form" })).toBeVisible();
     const add = async (kind: string, label: string) => {
       const button = page.getByRole("button", { name: "Add field" });
       const item = page.getByRole("menuitem", { name: kind, exact: true });
@@ -233,6 +250,7 @@ walk(
     const presses = await expectPresses(
       page,
       async () => {
+        if (path === "keys") await skipToMain(page);
         await press(forms.getByRole("button", { name: "New form" }));
         const dialog = page.getByRole("dialog", { name: "New form" });
         await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
@@ -295,6 +313,7 @@ walk(
   async ({ page, path, slug, testInfo }) => {
     await page.goto(`/settings/projects/${slug}`);
     const objects = page.getByRole("region", { name: "Objects" });
+    await expect(objects.getByRole("button", { name: "New object" })).toBeVisible();
     const rows = page.getByRole("list", { name: "Attributes" });
     const add = async (name: string, kind?: { search: string; option: RegExp }) => {
       // The page's button: the closing dialog's act of the same name may still be fading out.
@@ -331,6 +350,7 @@ walk(
         const newObject = objects.getByRole("button", { name: "New object" });
         if (path === "pointer") await newObject.click();
         else {
+          await skipToMain(page);
           await tabTo(newObject);
           await page.keyboard.press("Enter");
         }
