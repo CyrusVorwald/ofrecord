@@ -874,7 +874,7 @@ export const Recents: Story = {
  * Nothing that writes leads the palette as it opens, since Enter takes the first item at once
  * (DECISIONS.md, The command palette highlights its first item): in its group a write comes after
  * what goes or focuses, a Recent group of writes alone comes below the first group led by neither,
- * and with the rows selected offering writes alone nothing is highlighted until the reader moves.
+ * and with the rows selected offering writes alone Enter runs nothing until the reader moves.
  */
 export const WritesNeverLead: Story = {
   name: "Writes never lead",
@@ -922,8 +922,20 @@ export const WritesNeverLead: Story = {
     await userEvent.keyboard("{Enter}");
     await settled();
     await expect(ran).toEqual(["export", "overdue"]);
+    // Typed, the match leads; cleared again, Enter still runs nothing until an arrow chooses.
+    await userEvent.keyboard("fo");
+    await waitFor(() => expect(highlighted()).toBe("Follow 2 cases"));
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    await waitFor(() => expect(field()).toHaveValue(""));
+    await userEvent.keyboard("{Enter}");
+    await settled();
+    await expect(ran).toEqual(["export", "overdue"]);
+    await expect(screen.getByRole("dialog", { name: "Search or go to" })).toBeVisible();
     await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(highlighted()).toBe("Follow 2 cases"));
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    await expect(ran).toEqual(["export", "overdue", "follow"]);
   },
 };
 
@@ -951,6 +963,9 @@ export const DisabledWithReason: Story = {
     const save = palette().getByRole("option", { name: /^Save changes/ });
     await expect(save).toHaveAttribute("aria-disabled", "true");
     await expect(save).toHaveTextContent("Sentinel saving needs a connection.");
+    // Found by name, it is highlighted; as the palette opens, an action that can run leads instead.
+    await userEvent.keyboard("save changes");
+    await waitFor(() => expect(highlighted()).toMatch(/^Save changes/));
     await userEvent.keyboard("{Enter}");
     await settled();
     await expect(screen.getByRole("dialog", { name: "Search or go to" })).toBeVisible();
