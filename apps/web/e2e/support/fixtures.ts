@@ -124,6 +124,9 @@ async function forgetIntake(page: Page) {
 /** How long a driven case may take to set up, apart from the test's own timeout. */
 const SETUP_MS = 90_000;
 
+/** The people `apps/api/src/seed.ts` invites, beside the administrator who owns the Organization. */
+const SEEDED_PEOPLE = ["requester", "reviewer", "approver"];
+
 /**
  * Seeds the worker's own Organization, `slug`, as the dev seed makes `example`: the realm's people
  * invited, the purchase request template installed and its Roles granted. Run as a process, since
@@ -177,10 +180,17 @@ export const test = base.extend<
 >({
   sharedOrganization: [false, { scope: "worker", option: true }],
   organization: [
-    async ({ sharedOrganization }, use, workerInfo) => {
+    async ({ sharedOrganization, playwright }, use, workerInfo) => {
       if (sharedOrganization) return use(sharedOrganizationSlug());
       const slug = `e2e-w${workerInfo.parallelIndex}`;
       await seedOrganization(slug);
+      // The seed invites its people; each signs in once, so every test finds them active Members
+      // whichever test runs first in the worker, as the shared Organization did once it was warm.
+      const origin = workerInfo.project.use.baseURL;
+      if (!origin) throw new Error("The e2e projects set a baseURL.");
+      for (const username of SEEDED_PEOPLE) {
+        await (await signIn(playwright, origin, slug, username)).ctx.dispose();
+      }
       await use(slug);
     },
     { scope: "worker", timeout: SETUP_MS },

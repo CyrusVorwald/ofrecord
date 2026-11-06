@@ -64,8 +64,12 @@ test("a PDF opens beside the decision", async ({ page, atApproval, person, isMob
   await page.goto(casePage(atApproval.caseId, "requirement=approval"));
   const opener = page.getByRole("link", { name, exact: true });
   await expect(opener).toBeVisible();
-  // The viewer is loaded only as a document's pane renders (case-document-pane.tsx, lazy), so
-  // once the case is drawn with its opener, a load it started would already be asked for.
+  // The viewer is loaded only as a document's pane renders (case-document-pane.tsx, lazy). Once
+  // the case is drawn with its opener and the page has had an idle moment, after any idle-time
+  // load queued before it (as api.ts preloads the checks), a load of the viewer would be asked for.
+  await page.evaluate(
+    () => new Promise<void>((done) => requestIdleCallback(() => done(), { timeout: 2_000 })),
+  );
   await nextFrames(page);
   expect(requests.map((r) => r.url()).filter(isViewer)).toEqual([]);
 

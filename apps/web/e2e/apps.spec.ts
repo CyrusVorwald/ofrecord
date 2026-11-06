@@ -134,6 +134,13 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     await expect(page).toHaveURL(/\/settings\/webhooks$/);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    // A test that stopped before Remove leaves no webhook retrying against the closed receiver.
+    const admin = api((await person("admin")).ctx);
+    const hooks = await admin.get<{ items: { id: string; description: string | null }[] }>(
+      "/api/v1/webhooks",
+    );
+    for (const hook of hooks.items.filter((h) => h.description === `Installs ${run}`))
+      await admin.delete(`/api/v1/webhooks/${hook.id}`);
   }
 });
 
