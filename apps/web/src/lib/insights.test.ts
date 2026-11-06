@@ -19,6 +19,7 @@ import {
   measureChoices,
   pointsOf,
   readReading,
+  type SemanticTones,
   saveInsightCsv,
   scaleOf,
   searchCondition,
@@ -312,6 +313,12 @@ describe("insights in the browser", () => {
     expect(markTone("evidence", "opened", 0)).toBe("success");
     expect(markTone("state", "active", 1)).toBe("chart-2");
     expect(markTone(null, "", 6)).toBe("chart-2");
+  });
+
+  it("is held by the typecheck to a tone for every value whose colour means something (A-14)", () => {
+    // @ts-expect-error: not_returned, a value the schemas list, has no tone.
+    const lacking: SemanticTones["returned"] = { returned: "warning" };
+    expect(lacking).toEqual({ returned: "warning" });
   });
 
   it("rounds an axis to 1, 2, or 5 times a power of ten", () => {
