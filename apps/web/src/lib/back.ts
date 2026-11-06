@@ -3,6 +3,8 @@
 // (docs/client-architecture.md, Keys, row menus, and the action registry). For the life of the tab:
 // nothing is persisted.
 
+import { entryMemory } from "./entry-memory";
+
 /** A history entry as the router's history holds it: its address, its key, and its place. */
 export interface Entry {
   pathname: string;
@@ -37,7 +39,7 @@ export function listBehind(
 }
 
 /** Each case entry's list, by the entry's key. */
-const lists = new Map<string, number>();
+const lists = entryMemory<number>();
 
 /** Notes the list a case's entry was opened from, as the router arrives at it. */
 export function noteArrival(from: Entry | undefined, to: Entry) {

@@ -7,6 +7,7 @@ import { getRequestHeader } from "@tanstack/react-start/server";
 import { RoutePending } from "./components/page-loading";
 import { PageError } from "./components/shell/page-error";
 import { noteArrival } from "./lib/back";
+import { installEntryMemory } from "./lib/entry-memory";
 import { focusArrival, noteNavigationStart } from "./lib/focus";
 import { createQueryClient } from "./lib/query-client";
 import { loadFoundSignedOut, signInHere } from "./lib/session";
@@ -51,6 +52,8 @@ export function getRouter() {
   });
 
   setupRouterSsrQueryIntegration({ router, queryClient });
+  // What the tab remembers of an entry follows it when it is replaced.
+  if (typeof window !== "undefined") installEntryMemory(router.history);
   // Only a page's load sends the browser to sign in; from the second page on, focus never falls to
   // the page's body.
   // What asked for a navigation, before it can move focus: a document's way back (document-viewer).

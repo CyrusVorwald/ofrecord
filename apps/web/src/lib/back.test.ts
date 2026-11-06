@@ -1,5 +1,7 @@
+import { createMemoryHistory } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 import { type Entry, isCase, isList, listBehind, noteArrival, stepsToList } from "./back";
+import { installEntryMemory } from "./entry-memory";
 
 const entry = (pathname: string, key: string, index: number): Entry => ({
   pathname,
@@ -53,5 +55,25 @@ describe("stepsToList", () => {
   it("is none for a case opened by its address", () => {
     noteArrival(undefined, caseAt("direct", 0));
     expect(stepsToList({ __TSR_key: "direct", __TSR_index: 0 })).toBeUndefined();
+  });
+});
+
+describe("a case's entry replaced", () => {
+  it("still knows the list the case was opened from", () => {
+    const history = createMemoryHistory({ initialEntries: ["/projects/p/cases"] });
+    const uninstall = installEntryMemory(history);
+    const here = (): Entry => ({
+      pathname: history.location.pathname,
+      state: history.location.state,
+    });
+    const list = here();
+    history.push("/projects/p/cases/c1");
+    const opened = here();
+    noteArrival(list, opened);
+    // The next case takes the entry's place, as moving through the list from a case does.
+    history.replace("/projects/p/cases/c2");
+    noteArrival(opened, here());
+    expect(stepsToList(history.location.state)).toBe(-1);
+    uninstall();
   });
 });
