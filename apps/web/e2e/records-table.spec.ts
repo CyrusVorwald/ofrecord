@@ -4,6 +4,7 @@ import type { Page as ListPage } from "../src/lib/collections.ts";
 import type { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, openPalette, openValueHistory, phone } from "./support/page.ts";
+import { pollOptions } from "./support/poll.ts";
 import { filterByKeys } from "./support/presses.ts";
 import { cleanUp, ownProject } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -277,6 +278,15 @@ test("an administrator chooses the attribute that names each record, and the rec
     await expect(page.getByRole("region", { name: "Notifications" })).toContainText(
       "Each purchase request is named by its Vendor",
     );
+    // Each case is titled again in a job of its own after the choice commits (records/index.ts,
+    // changeNaming), so the page is read once the case's title has followed.
+    const casePath = started.casePath;
+    await expect
+      .poll(async () => (await calls.get<CaseDetail>(casePath)).title, {
+        message: "the case was titled again",
+        ...pollOptions,
+      })
+      .toBe(`Northwind ${run}`);
     await page.goto(`/projects/${slug}/cases/${started.caseId}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Northwind ${run}`);
     await expectNoAxeViolations(page);
