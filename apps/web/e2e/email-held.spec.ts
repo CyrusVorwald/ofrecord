@@ -1,4 +1,4 @@
-import type { CheckRunView } from "@ofrecord/schemas";
+import type { CheckRunView, HistoryEntryPublic } from "@ofrecord/schemas";
 import type { Page } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { emailedReview } from "./support/emailed.ts";
@@ -134,6 +134,15 @@ test("a requester submits past a held check from the emailed page with JavaScrip
       // Recorded, the post sends the browser on to the page after it.
       await decided(303);
       await expect(page.getByRole("status")).toContainText("Decision recorded");
+      // Pressed with no file chosen on a page that takes files, the decision is the requester's,
+      // made by email (Q-nojs: no `required` file field holds the press in a real browser).
+      const entries = await calls.get<Page<HistoryEntryPublic>>(
+        `${started.casePath}/history?limit=200`,
+      );
+      expect(entries.items.findLast((e) => e.command === "decide")).toMatchObject({
+        requirement_id: "documents",
+        channel: "email",
+      });
     });
 
     await test.step("the reviewer sees the reason beside the run", async () => {
