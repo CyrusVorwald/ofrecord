@@ -48,8 +48,6 @@ test("the admin reassigns, waives, reopens, adds, removes, and closes on a case"
 }) => {
   test.setTimeout(120_000);
   const requester = await person("requester");
-  // Signed in once, so the reviewer is a member the reviews may ask.
-  await person("reviewer");
   const run = marker();
   const driven = await driveToReviews({
     requester: requester.ctx,

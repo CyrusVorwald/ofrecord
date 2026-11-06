@@ -242,7 +242,6 @@ test("a mention tells the person, an edit shows live with its history, and a rep
     "MAILPIT_URL and DATABASE_URL are needed to read the notices and send them without the wait.",
   );
   const requester = await person("requester");
-  // Signed in once, so Rowan is an active member, whom a comment may mention.
   const reviewer = await person("reviewer");
   // Each hears of these at once, not in the daily summary, so their notices arrive as sent.
   await api(reviewer.ctx).patch("/api/v1/notification-preferences", { mentioned: "immediate" });

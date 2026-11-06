@@ -23,7 +23,6 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
   const admin = await person("admin");
   const requester = await person("requester");
   const reviewer = await person("reviewer");
-  await person("approver");
   const project = await projectWithTemplate(admin.ctx, `Veto ${run}`);
   let casePath: string | undefined;
   try {

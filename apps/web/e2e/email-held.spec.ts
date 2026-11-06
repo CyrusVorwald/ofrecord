@@ -32,8 +32,6 @@ test("a requester submits past a held check from the emailed page with JavaScrip
   const reason = `Northwind trades as Acme ${run}.`;
   const admin = await person("admin");
   const calls = api(admin.ctx);
-  // Signed in once, so the requester is an active Member a role can be granted to.
-  await person("requester");
   const project = await projectWithTemplate(admin.ctx, `Held ${run}`);
   let casePath: string | undefined;
 
