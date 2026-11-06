@@ -9,7 +9,7 @@ import {
   measures,
   NO_SLICE,
   segmentOf,
-  semanticValues,
+  type semanticValues,
   sliceable,
   sliceOf,
 } from "@ofrecord/schemas/insights";
@@ -286,11 +286,12 @@ export const percentileName = (p: number) => (p === 50 ? "Median" : `${p}th`);
  * and Drafts (Linear's semantic colours), else the categorical series by order.
  */
 export function markTone(segment: string | null, value: string, index: number): string {
-  const fixed = segment ? semanticTones[segment]?.[value] : undefined;
+  const fixed = segment ? tonesBySegment[segment]?.[value] : undefined;
   return fixed ?? series[index % series.length] ?? "chart-1";
 }
 const series = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
-const semanticTones: Record<string, Record<string, string>> = {
+/** A tone for every value whose colour means something, which the typecheck holds to the schemas' list. */
+const semanticTones = {
   timeliness: {
     on_time: "success",
     late: "destructive",
@@ -303,11 +304,11 @@ const semanticTones: Record<string, Record<string, string>> = {
   evidence: { opened: "success", named_not_opened: "warning", none_named: "chart-5" },
   returned: { returned: "warning", not_returned: "chart-5" },
   draft_outcome: { sent_as_is: "success", sent_edited: "chart-1", discarded: "chart-5" },
+} satisfies {
+  [S in keyof typeof semanticValues]: Record<(typeof semanticValues)[S][number], string>;
 };
-// Held to the schemas' list, so a value added there gets a tone here.
-for (const [segment, values] of Object.entries(semanticValues))
-  for (const v of values ?? [])
-    if (!semanticTones[segment]?.[v]) throw new Error(`No tone for ${segment} ${v}.`);
+/** The tones as a segment read from a chart looks them up: by any name, and none for most. */
+const tonesBySegment: Record<string, Record<string, string> | undefined> = semanticTones;
 
 /** What a mark stands for: a group, and within it a segment's value. */
 export interface Mark {
