@@ -38,6 +38,24 @@ describe("a media query read in script", () => {
     }
   });
 
+  // The two sides of 768 px read the same under the older (max-width: 767px), so this is the line
+  // that fails if script and stylesheet part: the query is the stylesheet's own condition.
+  it("is the condition the stylesheet's max-md is written with", () => {
+    // Every media rule holding the class, whether the class is inside it or it inside the class.
+    const conditions: string[] = [];
+    const walk = (rules: CSSRuleList, inClass: boolean) => {
+      for (const rule of rules) {
+        const here =
+          inClass || (rule instanceof CSSStyleRule && rule.selectorText.includes("max-md"));
+        if (rule instanceof CSSMediaRule && (here || rule.cssText.includes("max-md")))
+          conditions.push(rule.conditionText);
+        if ("cssRules" in rule) walk((rule as CSSGroupingRule).cssRules, here);
+      }
+    };
+    for (const sheet of document.styleSheets) walk(sheet.cssRules, false);
+    expect(new Set(conditions)).toEqual(new Set([belowMd]));
+  });
+
   it("follows the window as it is resized", async () => {
     function Width() {
       return <output>{useMediaQuery(belowMd, false) ? "phone" : "wide"}</output>;
