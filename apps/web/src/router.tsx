@@ -10,6 +10,7 @@ import { noteArrival } from "./lib/back";
 import { installEntryMemory } from "./lib/entry-memory";
 import { focusArrival, noteNavigationStart } from "./lib/focus";
 import { createQueryClient } from "./lib/query-client";
+import { parseSearch } from "./lib/search-params";
 import { loadFoundSignedOut, signInHere } from "./lib/session";
 import { announceArrival } from "./lib/title";
 import { routeTree } from "./routeTree.gen";
@@ -38,6 +39,8 @@ export function getRouter() {
   const router = createTanStackRouter({
     routeTree,
     context: { queryClient },
+    // A search in an address is read as the text written (search-params.ts).
+    parseSearch,
     scrollRestoration: true,
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
