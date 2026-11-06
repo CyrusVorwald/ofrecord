@@ -82,6 +82,7 @@ const USER_MENU = "user-menu";
 
 import { Pending } from "@/components/error-message";
 import { HoverCard, ReadDialog } from "@/components/layers";
+import { counted } from "@/lib/format";
 import { CommandPalette, openPalette, PALETTE_KEY } from "./command-palette";
 import { FavoriteViews } from "./favorite-views";
 import { GlobalKeys, HELP_KEY, openShortcutHelp } from "./shortcut-help";
@@ -649,7 +650,7 @@ const connectionSentence = (connection: Connection, waiting: number): string => 
     connection === "offline" ? "You are offline." : "OfRecord can't be reached.",
     "What you see is what was loaded.",
     waiting > 0 &&
-      `${waiting} ${waiting === 1 ? "change" : "changes"} will be sent when you reconnect, if this tab stays open.`,
+      `${counted(waiting, "change")} will be sent when you reconnect, if this tab stays open.`,
   ]
     .filter(Boolean)
     .join(" ");

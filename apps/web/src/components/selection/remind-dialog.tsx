@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api";
 import { sendEach } from "@/lib/bulk";
 import { casePreviewOptions, type Preview } from "@/lib/case";
 import { commandInput } from "@/lib/command";
+import { counted, grouped } from "@/lib/format";
 
 /** One reminder to send: the case, its number and title, and the step whose people it reminds. */
 export interface RemindItem {
@@ -68,7 +69,7 @@ export function RemindDialog({
       title={
         shown.length === 1
           ? `Remind about ${shown[0]?.requirementName}`
-          : `Remind people on ${cases} ${cases === 1 ? "case" : "cases"}`
+          : `Remind people on ${counted(cases, "case")}`
       }
       description="Each person is sent a notice now. A notice cannot be unsent, so there is no undo."
     >
@@ -165,7 +166,7 @@ function Panel({
       </ul>
       {done && (
         <p role="status" className="text-sm">
-          Reminded about {reminded} of {items.length} {items.length === 1 ? "step" : "steps"}.
+          Reminded about {grouped(reminded)} of {counted(items.length, "step")}.
         </p>
       )}
     </>

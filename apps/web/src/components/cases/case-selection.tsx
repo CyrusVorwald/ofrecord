@@ -7,6 +7,7 @@ import type { RowSelection } from "@/hooks/use-list-navigation";
 import { ApiError } from "@/lib/api";
 import { availability, type Leaves, ofTotal, type Sorted, sortRows } from "@/lib/bulk";
 import type { BulkRow } from "@/lib/bulk-decide";
+import { counted } from "@/lib/format";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
 import { say } from "@/lib/toasts";
@@ -89,7 +90,7 @@ export function CaseSelection({
   const [busy, setBusy] = useState(false);
   const picked = rows.filter((row) => selection.ids.has(row.id));
   const n = picked.length;
-  const cases = `${n} ${n === 1 ? "case" : "cases"}`;
+  const cases = counted(n, "case");
   const decide = sortRows(
     picked,
     (row) => row.number,

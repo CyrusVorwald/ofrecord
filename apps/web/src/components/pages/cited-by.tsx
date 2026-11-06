@@ -6,7 +6,7 @@ import { ActorName } from "@/components/actor-name";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Section } from "@/components/section";
 import { textLink } from "@/components/tab-link";
-import { formatDate } from "@/lib/format";
+import { formatDate, grouped } from "@/lib/format";
 import { type CitedBy as CitedByPage, citedByOptions } from "@/lib/pages";
 import { projectList } from "@/lib/tables";
 
@@ -78,7 +78,7 @@ export function CitedByCount({ id }: { id: string }) {
   if (!read || total === 0) return null;
   return (
     <Collapsible>
-      <DisclosureTrigger>{total === 1 ? "Cited by 1" : `Cited by ${total}`}</DisclosureTrigger>
+      <DisclosureTrigger>{`Cited by ${grouped(total)}`}</DisclosureTrigger>
       <CollapsibleContent className="pt-2">
         <Citations items={read.items} />
       </CollapsibleContent>

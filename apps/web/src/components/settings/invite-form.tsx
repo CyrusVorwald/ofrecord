@@ -9,6 +9,7 @@ import { FieldProblem } from "@/components/field-problem";
 import { TextField, useProblems } from "@/components/fields";
 import { DialogForm } from "@/components/form-dialog";
 import type { Output } from "@/lib/api";
+import { counted } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { emailsOf } from "@/lib/members";
 import { isSendKey } from "@/lib/send-keys";
@@ -34,7 +35,8 @@ const ACROSS = "organization";
 function invitedText(items: Invited, role: string, project: string | undefined): string {
   const n = items.length;
   const again = items.filter((i) => i.outcome !== "invited").length;
-  const who = n === 1 ? (items[0]?.member.display_name ?? "1 person") : `${n} people`;
+  const who =
+    n === 1 ? (items[0]?.member.display_name ?? "1 person") : counted(n, "person", "people");
   const more = again === 0 ? "" : again === n ? " again" : ` (${again} invited again)`;
   return `Invited ${who} as ${grantLine(role, project)}${more}`;
 }

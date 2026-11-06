@@ -6,7 +6,7 @@ import { type RefObject, useId, useRef, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
 import { type LeadSection, ListMenu, type ListMenuItem } from "@/components/list-menu";
 import type { Input as OperationInput } from "@/lib/api";
-import { inputOfInstant, instantOfInput } from "@/lib/format";
+import { counted, inputOfInstant, instantOfInput } from "@/lib/format";
 import { deliverExport } from "@/lib/list-export";
 import { watchPackage } from "@/lib/package-toast";
 import { mayExport, mayRun, useSession } from "@/lib/session";
@@ -55,13 +55,13 @@ function useCaseExport(input: ListInput, listName: string) {
  */
 export const pickedExportRefused = (n: number) =>
   n > LIST_EXPORT_PICKED_MAX
-    ? `Pick at most ${LIST_EXPORT_PICKED_MAX.toLocaleString("en-US")} cases to export, or export the whole list.`
+    ? `Pick at most ${counted(LIST_EXPORT_PICKED_MAX, "case")} to export, or export the whole list.`
     : undefined;
 
 /** What exporting a selection says past the threshold: it is built in the background. */
 export const pickedExportDetail = (n: number) =>
   n > LIST_EXPORT_SYNC_ROWS
-    ? `More than ${LIST_EXPORT_SYNC_ROWS.toLocaleString("en-US")} cases are built in the background; you are told when the file is ready.`
+    ? `More than ${counted(LIST_EXPORT_SYNC_ROWS, "case")} are built in the background; you are told when the file is ready.`
     : undefined;
 
 /**
@@ -103,9 +103,7 @@ export function CaseListMenu({
   const [asking, setAsking] = useState(false);
   const exportItem: ListMenuItem = {
     id: "export-cases",
-    label: picked.length
-      ? `Export ${picked.length === 1 ? "1 case" : `${picked.length.toLocaleString("en-US")} cases`} as CSV`
-      : "Export CSV",
+    label: picked.length ? `Export ${counted(picked.length, "case")} as CSV` : "Export CSV",
     paletteLabel: picked.length ? "Export the cases picked as CSV" : "Export cases as CSV",
     keywords: ["csv", "spreadsheet", "download"],
     detail: pickedExportDetail(picked.length),

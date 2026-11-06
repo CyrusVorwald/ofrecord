@@ -23,7 +23,7 @@ import {
   undone,
 } from "@/lib/draft-history";
 import { focusShown, useFocusOn } from "@/lib/focus";
-import { formatAgo } from "@/lib/format";
+import { counted, formatAgo, grouped } from "@/lib/format";
 import { useOnline } from "@/lib/online";
 import { sameDefinition } from "@/lib/process-draft";
 import { mayRun, useSession } from "@/lib/session";
@@ -547,8 +547,8 @@ function ReportCount({
 }) {
   const { blocking, warnings } = findings ?? { blocking: 0, warnings: 0 };
   const words = [
-    ...(blocking ? [`${blocking} blocking`] : []),
-    ...(warnings ? [`${warnings} ${warnings === 1 ? "warning" : "warnings"}`] : []),
+    ...(blocking ? [`${grouped(blocking)} blocking`] : []),
+    ...(warnings ? [counted(warnings, "warning")] : []),
   ].join(", ");
   if (!words) return null;
   return (

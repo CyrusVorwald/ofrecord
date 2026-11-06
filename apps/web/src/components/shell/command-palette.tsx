@@ -93,6 +93,7 @@ import { caseSearchOptions, organizationProcessList, type Project } from "@/lib/
 
 type OrganizationProcess = Output<"list-organization-processes">["items"][number];
 
+import { counted, noun } from "@/lib/format";
 import { useViewRows, viewList } from "@/lib/views";
 
 /**
@@ -890,12 +891,12 @@ const NO_CASES = "No cases match";
 
 /** How many cases the search found, said once it has. */
 const matches = (total: number) =>
-  total === 0 ? NO_CASES : `${total} ${total === 1 ? "case matches" : "cases match"}`;
+  total === 0 ? NO_CASES : `${counted(total, "case")} ${noun(total, "matches", "match")}`;
 
 /** What the status says the search found: the cases, then the records the Project holds. */
 const statusOf = (cases: string, records: FoundRecords) => {
   const n = records.everywhere;
-  return n ? `${cases}. ${n === 1 ? "1 record matches" : `${n} records match`}` : cases;
+  return n ? `${cases}. ${counted(n, "record")} ${noun(n, "matches", "match")}` : cases;
 };
 
 /** The palette's records found, as `useFoundRecords` answers them. */

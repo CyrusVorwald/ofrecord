@@ -6,6 +6,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { useProblems } from "@/components/fields";
 import { ValueEdit } from "@/components/value-edit";
 import { focusShown } from "@/lib/focus";
+import { counted } from "@/lib/format";
 import { listed } from "@/lib/history-groups";
 import type { ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
@@ -248,7 +249,7 @@ function SaveBar({ edits, rechecks }: { edits: ValueEdits; rechecks: Rechecks })
           Discard
         </Button>
         <Button size="sm" touch onClick={edits.saveAll} disabled={write.pending || count === 0}>
-          {count === 1 ? "Save 1 change" : `Save ${count} changes`}
+          {`Save ${counted(count, "change")}`}
         </Button>
       </div>
     </section>

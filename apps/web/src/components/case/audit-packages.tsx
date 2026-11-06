@@ -11,7 +11,7 @@ import { ErrorMessage } from "@/components/error-message";
 import type { Output } from "@/lib/api";
 import { packageLink, useDownload } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
-import { formatInstant } from "@/lib/format";
+import { formatInstant, grouped, noun } from "@/lib/format";
 import { useOnline } from "@/lib/online";
 import { mayRun, useSession } from "@/lib/session";
 import { packageList } from "@/lib/tables";
@@ -107,7 +107,7 @@ export function AuditPackages({ detail }: { detail: CaseDetail }) {
       {earlier.length > 0 && (
         <Collapsible className="flex flex-col gap-1">
           <DisclosureTrigger>
-            {earlier.length} earlier {earlier.length === 1 ? "package" : "packages"}
+            {grouped(earlier.length)} earlier {noun(earlier.length, "package")}
           </DisclosureTrigger>
           <CollapsibleContent>
             <ol className="flex flex-col divide-y">

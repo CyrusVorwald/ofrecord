@@ -18,7 +18,7 @@ import { RadioChoice } from "@/components/radio-choice";
 import { textLink } from "@/components/tab-link";
 import { inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
-import { countedNames } from "@/lib/format";
+import { counted, countedNames, grouped, noun } from "@/lib/format";
 import { followImport } from "@/lib/import-toast";
 import {
   APPLYING_POLL_MS,
@@ -90,7 +90,7 @@ export function ImportJobView({
 function matchedSentence(job: ImportJob, mapping: readonly string[]) {
   const matched = job.columns.filter((c, n) => c.auto_mapped && mapping[n] === c.attribute).length;
   if (!matched) return null;
-  return `Matched by name: ${matched} of ${job.columns.length} ${job.columns.length === 1 ? "column" : "columns"}.`;
+  return `Matched by name: ${grouped(matched)} of ${counted(job.columns.length, "column")}.`;
 }
 
 /** How long a run of mapping changes waits for the next before the plan is asked again. */
@@ -670,7 +670,7 @@ function Skipped({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
   const total = job.counts.skip;
   return (
     <RowNotes
-      title={total === 1 ? "1 row is skipped" : `${total.toLocaleString("en-GB")} rows are skipped`}
+      title={`${counted(total, "row")} ${noun(total, "is", "are")} skipped`}
       rows={rows}
       noteOf={(r) => r.problems.map((p) => p.message).join(" ")}
       level={level}
@@ -678,8 +678,7 @@ function Skipped({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
       {/* Every skipped row is not drawn: the answer lists the first 200 (review N6). */}
       {rows.length < total && (
         <p className="text-sm text-muted-foreground">
-          The first {rows.length.toLocaleString("en-GB")} are listed. Fix them, and the plan shows
-          the next.
+          The first {grouped(rows.length)} are listed. Fix them, and the plan shows the next.
         </p>
       )}
     </RowNotes>
@@ -696,18 +695,14 @@ function LeftEmpty({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
   const total = job.counts.left_empty;
   return (
     <RowNotes
-      title={
-        total === 1
-          ? "1 row has a value left empty"
-          : `${total.toLocaleString("en-GB")} rows have a value left empty`
-      }
+      title={`${counted(total, "row")} ${noun(total, "has", "have")} a value left empty`}
       rows={rows}
       noteOf={(r) => r.left_empty.map((p) => p.message).join(" ")}
       level={level}
     >
       {rows.length < total && (
         <p className="text-sm text-muted-foreground">
-          The first {rows.length.toLocaleString("en-GB")} are listed.
+          The first {grouped(rows.length)} are listed.
         </p>
       )}
     </RowNotes>
@@ -877,16 +872,16 @@ function Undone({ job, names }: { job: ImportJob; names: Names }) {
       <p>The {many} it created are archived, and the values it changed are back as they were.</p>
       {kept.records > 0 && (
         <p className="text-muted-foreground">
-          {countedNames(kept.records, names)} {kept.records === 1 ? "was" : "were"} kept, since
-          someone changed {kept.records === 1 ? "it" : "them"} or a case names{" "}
-          {kept.records === 1 ? "it" : "them"}.
+          {countedNames(kept.records, names)} {noun(kept.records, "was", "were")} kept, since
+          someone changed {noun(kept.records, "it", "them")} or a case names{" "}
+          {noun(kept.records, "it", "them")}.
         </p>
       )}
       {kept.values > 0 && (
         <p className="text-muted-foreground">
-          {kept.values === 1 ? "1 value was" : `${kept.values} values were`} kept, since someone
-          changed {kept.values === 1 ? "it" : "them"} after the import, or{" "}
-          {kept.values === 1 ? "it" : "they"} could not be put back.
+          {counted(kept.values, "value")} {noun(kept.values, "was", "were")} kept, since someone
+          changed {noun(kept.values, "it", "them")} after the import, or{" "}
+          {noun(kept.values, "it", "they")} could not be put back.
         </p>
       )}
       {kept.problems.length > 0 && (

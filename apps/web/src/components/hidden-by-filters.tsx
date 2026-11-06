@@ -1,5 +1,6 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { XIcon } from "lucide-react";
+import { counted } from "@/lib/format";
 
 /** Rows a search finds outside the View's own filters, and the way to them (RL-19). */
 export interface Beyond {
@@ -38,7 +39,7 @@ export function HiddenByFilters({
         <>
           <span>
             <span className="font-medium text-foreground tabular-nums">
-              {count} {count === 1 ? noun[0] : noun[1]}
+              {counted(count, noun[0], noun[1])}
             </span>{" "}
             hidden by filters
           </span>

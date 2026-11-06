@@ -17,7 +17,7 @@ import { SearchField } from "@/components/search-field";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
 import { apiFetch, type Output } from "@/lib/api";
-import { formatMonth } from "@/lib/format";
+import { counted, formatMonth } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { FinalFocus } from "@/lib/layer-focus";
 import {
@@ -301,7 +301,7 @@ function ExportButton({ search }: { search: MembersSearch }) {
             })
             .then((made) => {
               saveText(made.filename, made.csv);
-              say(`Exported ${made.count} ${made.count === 1 ? "member" : "members"}`);
+              say(`Exported ${counted(made.count, "member")}`);
             })
             .catch(() => {})
         }

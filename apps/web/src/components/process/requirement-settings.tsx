@@ -184,7 +184,7 @@ export function PolicyField<P extends Policy>({
  * "Viewer · no one".
  */
 const roleWithPeople = (role: string, people: readonly string[] | undefined) =>
-  `${role} · ${!people?.length ? "no one" : people.length === 1 ? "1 person" : `${people.length} people`}`;
+  `${role} · ${people?.length ? counted(people.length, "person", "people") : "no one"}`;
 
 /**
  * Who a role pool asks now, under "Who is asked" as its description (AU-8): "Asked now: Fran

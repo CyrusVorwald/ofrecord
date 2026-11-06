@@ -1,8 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
-import { countedNames } from "@/lib/format";
+import { counted, countedNames, formatDateTime, grouped, noun } from "@/lib/format";
 import { apiFetch, type Output } from "./api";
 import { defineCollection } from "./collections";
-import { formatDateTime } from "./format";
 import { keys } from "./keys";
 
 /** An import of a spreadsheet into an Object's records, as `get-import` answers it (wave 7, OR-7). */
@@ -36,8 +35,7 @@ export const undoAsks = (counts: RowCounts | null) =>
  */
 export function undoConsequence({ create, update }: RowCounts, names: Names) {
   const parts = [
-    create &&
-      `The ${countedNames(create, names)} it created ${create === 1 ? "is" : "are"} archived`,
+    create && `The ${countedNames(create, names)} it created ${noun(create, "is", "are")} archived`,
     update && `the values it changed on ${countedNames(update, names)} are put back`,
   ].filter(Boolean);
   const said = parts.join(", and ");
@@ -50,21 +48,19 @@ export function undoConsequence({ create, update }: RowCounts, names: Names) {
  * "Undone: 2 created and 1 updated taken back · 4 rows", "Not imported · 4 rows".
  */
 export function importSummary(item: ImportSummary) {
-  const rows = `${n(item.row_count)} ${item.row_count === 1 ? "row" : "rows"}`;
+  const rows = counted(item.row_count, "row");
   const counts = item.counts ?? { create: 0, update: 0, skip: 0 };
   if (item.status === "draft")
     return `${item.applying_at ? "Importing" : "Not imported"} · ${rows}`;
   if (item.status === "undone") {
     const back = [
-      counts.create && `${n(counts.create)} created`,
-      counts.update && `${n(counts.update)} updated`,
+      counts.create && `${grouped(counts.create)} created`,
+      counts.update && `${grouped(counts.update)} updated`,
     ].filter(Boolean);
     return back.length ? `Undone: ${back.join(" and ")} taken back · ${rows}` : `Undone · ${rows}`;
   }
   return `${doneSentence(counts)} · ${rows}`;
 }
-
-const n = (count: number) => count.toLocaleString("en-GB");
 
 /**
  * What the plan will do, as Attio's preview counts it: "196 vendors will be created · 3 will be
@@ -75,7 +71,9 @@ export function planSentence({ create, update, skip }: RowCounts, names: Names) 
   const parts: string[] = [];
   const say = (count: number, what: string, kind: string) => {
     if (count || kind === first)
-      parts.push(kind === first ? `${countedNames(count, names)} ${what}` : `${n(count)} ${what}`);
+      parts.push(
+        kind === first ? `${countedNames(count, names)} ${what}` : `${grouped(count)} ${what}`,
+      );
   };
   say(create, "will be created", "create");
   say(update, "will be updated", "update");
@@ -91,7 +89,7 @@ export const doneSentence = ({ create, update, skip }: RowCounts) =>
     [skip, "skipped"],
   ]
     .filter(([count]) => count)
-    .map(([count, what]) => `${n(count as number)} ${what}`)
+    .map(([count, what]) => `${grouped(count as number)} ${what}`)
     .join(" · ");
 
 /** How rows find the records they update, or that every row makes a new one. */
@@ -113,8 +111,8 @@ export function matchSentence(job: ImportJob, names: Names) {
  */
 export const matchChoices = (count: number, { one, many }: Names) =>
   [
-    ["skip", count === 1 ? "Skip it" : "Skip them"],
-    ["update", `Update the ${(count === 1 ? one : many).toLowerCase()}`],
+    ["skip", `Skip ${noun(count, "it", "them")}`],
+    ["update", `Update the ${noun(count, one, many).toLowerCase()}`],
     ["create", "Create anyway"],
   ] as const;
 
@@ -142,7 +140,7 @@ export function missingRequired(job: ImportJob, names: Names): string | null {
   const list = new Intl.ListFormat("en", { type: "disjunction" }).format(
     missing.map((a) => a.name),
   );
-  return `Choose a column for ${list}. Every new ${names.one.toLowerCase()} needs ${missing.length === 1 ? "one" : "each"}.`;
+  return `Choose a column for ${list}. Every new ${names.one.toLowerCase()} needs ${noun(missing.length, "one", "each")}.`;
 }
 
 /**

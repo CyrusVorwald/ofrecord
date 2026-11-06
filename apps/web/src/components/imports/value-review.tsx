@@ -6,6 +6,7 @@ import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt } from "@/components/fields";
 import { ValueControl } from "@/components/value-control";
+import { counted } from "@/lib/format";
 import { type ImportJob, importOptions } from "@/lib/imports";
 import { fieldOfAttribute, formValues } from "@/lib/intake";
 import { keys } from "@/lib/keys";
@@ -93,7 +94,7 @@ function ColumnValues({
         <span className="font-normal text-muted-foreground">
           {" · "}
           {c.distinct === c.values.length
-            ? `${c.distinct} ${c.distinct === 1 ? "value" : "values"}`
+            ? counted(c.distinct, "value")
             : `the ${c.values.length} values on the most rows, of ${c.distinct}`}
         </span>
       </summary>
@@ -182,9 +183,7 @@ function ValueRow({
     <li className="flex flex-col gap-2 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className="font-medium">{value.raw}</span>
-        <span className="text-muted-foreground">
-          {value.rows === 1 ? "1 row" : `${value.rows.toLocaleString("en-GB")} rows`}
-        </span>
+        <span className="text-muted-foreground">{counted(value.rows, "row")}</span>
         <span className={said.problem ? "text-destructive" : "text-muted-foreground"}>
           {said.text}
         </span>

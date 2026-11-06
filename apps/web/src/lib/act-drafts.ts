@@ -3,6 +3,7 @@ import { draftReasonSentences } from "@ofrecord/schemas/lists";
 import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiFetch, type Output } from "./api";
+import { counted } from "./format";
 import { keys } from "./keys";
 import type { ProjectKey } from "./project-key";
 import { useUndoableWrite } from "./writes";
@@ -146,7 +147,7 @@ export const draftTitle = (draft: Pick<DraftDetail, "title">): string => draft.t
  * Attio's card counts.
  */
 export function sendLabel(draft: Pick<DraftDetail, "fields" | "act">, ticked: number): string {
-  if (setsValues(draft)) return `Update ${ticked} ${ticked === 1 ? "value" : "values"}`;
+  if (setsValues(draft)) return `Update ${counted(ticked, "value")}`;
   return draft.act ?? "Send";
 }
 

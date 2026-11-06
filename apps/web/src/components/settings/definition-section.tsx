@@ -14,7 +14,7 @@ import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
-import { counted, formatShortDate } from "@/lib/format";
+import { counted, formatShortDate, grouped, noun } from "@/lib/format";
 import { type DefinitionSummary, definitionSummaries } from "@/lib/tables";
 
 /** A row of a definitions section, by the key its page is found by. */
@@ -168,8 +168,9 @@ export function DefinitionSection({
       {inherited && others.length > 0 && (
         <Collapsible open={showing} onOpenChange={setShowing} className="flex flex-col gap-1">
           <DisclosureTrigger>
-            {others.length} organization {others.length === 1 ? inherited.one : inherited.noun}{" "}
-            {others.length === 1 ? "applies" : "apply"} here
+            {grouped(others.length)} organization{" "}
+            {noun(others.length, inherited.one, inherited.noun)}{" "}
+            {noun(others.length, "applies", "apply")} here
           </DisclosureTrigger>
           <CollapsibleContent>{list(`Organization ${inherited.noun}`, others)}</CollapsibleContent>
         </Collapsible>

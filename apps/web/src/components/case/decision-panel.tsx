@@ -21,6 +21,7 @@ import {
   useDecisionReason,
 } from "@/lib/draft-decision";
 import { focusShown, keepInView } from "@/lib/focus";
+import { counted } from "@/lib/format";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
 import { keyOf, useReturnAsks } from "@/lib/return-asks";
@@ -826,7 +827,7 @@ const consequenceBody = (b: Decide): Decide => {
 
 /** A returning Outcome's label says how many asks wait on it: "Return · 2 asks". */
 const labelOf = (o: Outcome, count: number, returns: boolean) =>
-  returns && count > 0 ? `${o.name} · ${count === 1 ? "1 ask" : `${count} asks`}` : o.name;
+  returns && count > 0 ? `${o.name} · ${counted(count, "ask")}` : o.name;
 
 /**
  * An Outcome's button is off while a press is sent, and a satisfying one while Evidence is missing:

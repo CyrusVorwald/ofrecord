@@ -25,6 +25,7 @@ import { useWide } from "@/hooks/use-wide";
 import { ApiError } from "@/lib/api";
 import { checksAt } from "@/lib/check-draft";
 import { focusShown, useFocusOn } from "@/lib/focus";
+import { counted, noun } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
 import { usePendingIndicator } from "@/lib/pending";
@@ -72,10 +73,8 @@ const statusOf = (report: { findings: Finding[] } | undefined, held: boolean): s
   const of = (level: Finding["level"]) => report.findings.filter((f) => f.level === level);
   const [blocking, warnings] = [of("blocking"), of("warning")];
   if (blocking[0])
-    return `${blocking.length} ${blocking.length === 1 ? "finding blocks" : "findings block"} publishing. ${blocking[0].message}`;
-  const warned = warnings.length
-    ? `${warnings.length} ${warnings.length === 1 ? "warning" : "warnings"}. `
-    : "";
+    return `${counted(blocking.length, "finding")} ${noun(blocking.length, "blocks", "block")} publishing. ${blocking[0].message}`;
+  const warned = warnings.length ? `${counted(warnings.length, "warning")}. ` : "";
   return held ? warned.trim() : `${warned}You can publish now.`;
 };
 

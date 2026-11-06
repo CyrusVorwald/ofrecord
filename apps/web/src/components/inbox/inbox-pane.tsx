@@ -36,6 +36,7 @@ import {
 import { type ActionKey, inGroup, useActions } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
+import { grouped, noun } from "@/lib/format";
 import {
   anchorOf,
   formatSnooze,
@@ -106,7 +107,7 @@ export function InboxPane({
           unread === undefined
             ? "Select a notice"
             : unread > 0
-              ? `${unread} unread ${unread === 1 ? "notice" : "notices"}`
+              ? `${grouped(unread)} unread ${noun(unread, "notice")}`
               : "No unread notices"
         }
       >
@@ -500,7 +501,7 @@ function WaitingOnYou() {
   if (!asks) return null;
   return (
     <>
-      {asks} {asks === 1 ? "waits" : "wait"} on you
+      {grouped(asks)} {noun(asks, "waits", "wait")} on you
       {overdue ? ` · ${overdue} overdue` : ""}.{" "}
       <Link to="/work" className={textLink}>
         Open My work

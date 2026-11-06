@@ -1,5 +1,5 @@
 import type { Output } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { counted, formatDate, grouped } from "@/lib/format";
 
 export type WorkingCalendar = NonNullable<Output<"get-organization-settings">["calendar"]>;
 export type HolidaySet = WorkingCalendar["holidays"];
@@ -79,10 +79,10 @@ export function remindedText(
   const sent = Math.max(0, ...assignments.map((a) => a.reminders_sent));
   if (sent === 0) return null;
   const max = Math.max(...assignments.map((a) => a.reminders_max));
-  return `Reminded ${sent} of ${max} ${max === 1 ? "time" : "times"}.`;
+  return `Reminded ${grouped(sent)} of ${counted(max, "time")}.`;
 }
 
-const days = (n: number) => `${n} business ${n === 1 ? "day" : "days"}`;
+const days = (n: number) => counted(n, "business day");
 
 /**
  * The default reminders in one sentence, as the engine says a Process's: "Reminders come first

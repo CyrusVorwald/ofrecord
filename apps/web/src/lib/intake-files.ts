@@ -3,6 +3,7 @@ import { guessedByRule } from "@ofrecord/schemas/file-type";
 import { INTAKE_FILES_MAX, INTAKE_FILES_TOTAL_BYTES } from "@ofrecord/schemas/lists";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiError, apiFetch, type Output } from "./api";
+import { counted } from "./format";
 import { uuidv7 } from "./ids";
 import { useNewest } from "./newest";
 import { isSignedOut, setSessionEnded } from "./session";
@@ -442,7 +443,7 @@ export function confirmAsk(file: IntakeFile, accepts: readonly Pick<Accepted, "s
  */
 export function filesHold(files: readonly IntakeFile[]): string | null {
   const uploading = files.filter((f) => f.status === "uploading").length;
-  if (uploading) return uploading === 1 ? "Waiting for 1 file." : `Waiting for ${uploading} files.`;
+  if (uploading) return `Waiting for ${counted(uploading, "file")}.`;
   if (files.some((f) => f.status === "failed" || f.status === "gone"))
     return "Try the file again, or remove it.";
   if (files.some((f) => !f.type)) return "Say what each file is.";

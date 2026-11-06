@@ -7,7 +7,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import type { Output } from "@/lib/api";
-import { clockWords } from "@/lib/format";
+import { clockWords, counted } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { browserTimeZone, notificationPreferencesOptions } from "@/lib/notifications";
 import { useSession } from "@/lib/session";
@@ -116,7 +116,7 @@ function OtherSessions() {
                   say(
                     ended === 0
                       ? "You were signed in nowhere else"
-                      : `Signed out of ${ended} other ${ended === 1 ? "session" : "sessions"}`,
+                      : `Signed out of ${counted(ended, "other session")}`,
                   );
                   close();
                 },

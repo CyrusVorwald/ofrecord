@@ -16,6 +16,7 @@ import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
 import { apiFetch, type Output } from "@/lib/api";
+import { grouped } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { ListField } from "@/lib/query-fields";
 import type { SubjectSearch } from "@/lib/subject-search";
@@ -101,7 +102,7 @@ export function SubjectListPage<I extends { id: string }>({
       <PageHeader crumbs={[{ label: project.name }, { label: title }]}>
         {typeof first?.total === "number" && (
           <span className="text-sm text-muted-foreground tabular-nums">
-            {first.total}
+            {grouped(first.total)}
             <span className="sr-only"> {first.total === 1 ? noun[0] : noun[1]}</span>
           </span>
         )}
