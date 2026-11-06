@@ -269,9 +269,8 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       ]);
       expect(answer.status()).toBe(303);
       await expect(page).toHaveURL(`${secretPath}#cant`);
-      await expect(page.getByRole("status")).toContainText(
-        "Avery Admin was told. You are still asked until someone else is.",
-      );
+      // Who was told, and that the approver stays asked; the page's own copy holds the wording.
+      await expect(page.getByRole("status")).toContainText(/Avery Admin was told\..*still asked/);
       const listed = await requesterApi.get<Page<{ body: string; channel: string }>>(
         `/api/v1/comments?case_id=${driven.caseId}&replies=true`,
       );

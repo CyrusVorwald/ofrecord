@@ -108,8 +108,9 @@ test("an outside participant enters the access code given another way before her
         // Avery types her own instead, so the test can enter it on Dana's page.
         await field.fill(code);
         await layer.getByRole("button", { name: "Set code" }).click();
+        // Set, and to be given to Dana another way; the web app's stories hold the wording.
         await expect(codes.getByRole("status")).toHaveText(
-          "Access code set. Give it to Dana Reyes by phone or in person. OfRecord never emails it.",
+          /^Access code set\. Give it to Dana Reyes\b/,
         );
         await expect(codes).toContainText("Dana Reyes's access code was set by Avery Admin");
         await expect(layer).toHaveCount(0);
@@ -118,10 +119,9 @@ test("an outside participant enters the access code given another way before her
 
     const link = await test.step("her email says she needs a code and carries none", async () => {
       const sent = await emailTo(inbox, dana, /^Submit: Quarter 1 reports for /);
-      // Who gives the code, by name (outside O17).
-      expect(sent.Text).toContain(
-        `You need an access code, which Avery Admin at ${org} gives you by phone or in person. It is not in this email.`,
-      );
+      // Who gives the code, by name (outside O17); the notice's template snapshot holds the wording.
+      expect(sent.Text).toContain("You need an access code");
+      expect(sent.Text).toContain(`Avery Admin at ${org} gives you`);
       expect(sent.Text).not.toContain(code);
       expect(sent.HTML).not.toContain(code);
       return magicLink(sent.Text) as string;

@@ -42,3 +42,26 @@ export function api(ctx: APIRequestContext) {
     },
   };
 }
+
+/**
+ * A refusal as the API answers it: its problem, with the sentence a person reads, and for a command
+ * the engine refuses, the engine's own code under `refusal`.
+ */
+export interface Refused {
+  error: { code: string; message: string };
+  refusal?: { code: string; message: string };
+}
+
+/**
+ * What the API answers a post it refuses, so a test asserts the page shows the server's own
+ * sentence rather than pinning it. A refused post writes nothing.
+ */
+export async function refusal(
+  ctx: APIRequestContext,
+  path: string,
+  body: Record<string, unknown> = {},
+): Promise<Refused> {
+  const response = await patiently(() => ctx.post(path, { data: body }));
+  expect(response.ok(), `POST ${path} is refused`).toBe(false);
+  return (await response.json()) as Refused;
+}
