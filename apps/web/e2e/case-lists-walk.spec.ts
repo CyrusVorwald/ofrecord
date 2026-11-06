@@ -266,8 +266,9 @@ test("a colleague's private View, by its link, shows its filters and says so, ne
       named.push(request.url());
   });
   await page.goto(`${list}?view=${view.id}&overdue=true`);
+  // The web app's copy, which its stories hold: here, that the link's filters are shown.
   await expect(
-    page.getByText("This view is private or was deleted. Showing the filters its link carries."),
+    page.getByRole("status").filter({ hasText: /private or was deleted\. Showing the filters/ }),
   ).toBeVisible();
   await expect(page.getByText(`Private ${run}`)).toHaveCount(0);
   expect(named).toEqual([]);

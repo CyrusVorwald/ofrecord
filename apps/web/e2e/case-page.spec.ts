@@ -230,9 +230,11 @@ test("a requirement no one can act on offers its manager Reassign, which opens t
   // The approver may not reassign: the page says who may.
   await page.goto(casePage(atApproval.caseId));
   await expect(page.getByText(`No one is currently able to act on ${name}.`).first()).toBeVisible();
-  await expect(
-    page.getByText(`Someone who manages assignments in Purchasing can reassign ${name}.`),
-  ).toBeVisible();
+  // Who may fix it, in the engine's words as the approver's case answer carries them.
+  const stuck = await api(atApproval.approver.ctx).get<CaseDetail>(atApproval.casePath);
+  const whoMay = stuck.no_one_able.find((n) => n.requirement_id === "site-report")?.who_may_fix;
+  expect(whoMay, "the case names who may fix Site report").toContain(name);
+  await expect(page.getByText(whoMay as string, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: `Reassign ${name}` })).toHaveCount(0);
 
   // The administrator is offered the fix beside the sentence.

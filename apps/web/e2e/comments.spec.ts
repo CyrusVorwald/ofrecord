@@ -332,8 +332,9 @@ test("a mention tells the person, an edit shows live with its history, and a rep
       run,
       "replied to your comment",
     );
-    expect(replied.Text).toContain(
-      `Rowan Reviewer replied to your comment on Case ${driven.caseNumber}.`,
+    // Who replied and on which case; the notice's wording is its template snapshot's to hold.
+    expect(replied.Text).toMatch(
+      new RegExp(`Rowan Reviewer replied\\b.*\\bCase ${driven.caseNumber}\\b`),
     );
     expect(replied.Text).toContain(`> Thanks, looks right ${run}`);
   } finally {

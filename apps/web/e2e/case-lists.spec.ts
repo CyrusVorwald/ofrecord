@@ -1,4 +1,6 @@
+import type { CaseListItem } from "@ofrecord/schemas";
 import type { Page } from "@playwright/test";
+import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, openView, phone, toast } from "./support/page.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
@@ -26,9 +28,17 @@ test("a case no one can act on is marked, says why, and has its own View and fil
   const row = rowOf(page, stuck.caseNumber);
   await expect(row.getByText("No one can act").filter({ visible: true })).toHaveCount(1);
   await expect(row).toContainText("No one");
-  await expect(row).toContainText(
-    "No one with the Requester role may read this case, which Avery Admin started.",
+  // Why, in the engine's words as the admin's list answer carries them for Quote.
+  const listed = await api(admin.ctx).get<{ items: CaseListItem[] }>(
+    `/api/v1/projects/${stuck.projectId}/cases?q=${run}`,
   );
+  const quote = listed.items
+    .find((c) => c.id === stuck.caseId)
+    ?.summary.open_requirements.find((r) => r.id === "documents");
+  expect(quote?.no_one_able_reason, "the list says why no one can act on Quote").toContain(
+    "Requester role",
+  );
+  await expect(row).toContainText(quote?.no_one_able_reason as string);
   // The View shows while the Project holds such a case, and lists it.
   await openView(page, "No one can act");
   await expect(page).toHaveURL(/view=no-one/);
@@ -131,10 +141,13 @@ test("the requester reminds whom a requirement waits on, recorded on the case, o
   await rowOf(page, atReviews.caseNumber).click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Remind about Budget review/ }).click();
   const dialog = page.getByRole("dialog", { name: "Remind about Budget review" });
-  // The server's dry run names whom it reminds before anything is sent.
-  await expect(dialog).toContainText(
-    "Reminding the Finance role about Budget review sends a notice now.",
+  // The server's dry run names whom it reminds, the pool by its Role, before anything is sent.
+  const { confirmation } = await api(requester.ctx).post<{ confirmation: string }>(
+    `${atReviews.casePath}/remind?dry_run=true`,
+    { requirement_id: "budget" },
   );
+  expect(confirmation).toContain("the Finance role");
+  await expect(dialog).toContainText(confirmation);
   await expect(dialog).toContainText("A notice cannot be unsent, so there is no undo.");
   await dialog.getByRole("button", { name: "Remind" }).click();
   await expect(dialog).toContainText("Reminded about 1 of 1 step.");

@@ -113,9 +113,14 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       // under it after the first press, so resting on it again means entering it again.
       await field.hover();
       await button.hover();
-      await expect(button).toHaveAccessibleDescription(
-        `Overriding the veto on Legal review returns Legal review to open. Waiting on Rowan Reviewer for Budget review and on Rowan Reviewer or Ada Approver for Legal review. Reason: ${reason}.`,
+      // It is described by the server's confirmation of the override, which names whom the case
+      // then waits on.
+      const { confirmation } = await api(admin.ctx).post<{ confirmation: string }>(
+        `${casePath}/override-veto?dry_run=true`,
+        { requirement_id: "legal", reason },
       );
+      expect(confirmation).toContain("Rowan Reviewer or Ada Approver for Legal review");
+      await expect(button).toHaveAccessibleDescription(confirmation);
       await button.click();
       await expect(form).toHaveCount(0);
       await expect(legal.getByText("Open", { exact: true })).toBeVisible();
