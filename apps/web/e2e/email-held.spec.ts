@@ -148,6 +148,7 @@ test("a requester submits past a held check from the emailed page with JavaScrip
       );
       expect(entries.items.findLast((e) => e.command === "decide")).toMatchObject({
         requirement_id: "documents",
+        actor_id: (await person("requester")).actorId,
         channel: "email",
       });
     });

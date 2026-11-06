@@ -56,6 +56,15 @@ export default async function globalSetup() {
     headers,
     body: JSON.stringify(bouncer),
   });
-  if (!made.ok && made.status !== 409)
+  if (made.ok) return;
+  if (made.status !== 409)
     throw new Error(`Keycloak would not add the bouncer (${made.status}): ${await made.text()}`);
+  // A 409 is another checkout's run adding it meanwhile, or another user holding its address.
+  const again = await reach("look up the bouncer", `${usersUrl}?username=bouncer&exact=true`, {
+    headers,
+  });
+  if (!again.ok || ((await again.json()) as unknown[]).length === 0)
+    throw new Error(
+      "Keycloak refused the bouncer as a conflict, yet has no user bouncer: another user may hold its address.",
+    );
 }
