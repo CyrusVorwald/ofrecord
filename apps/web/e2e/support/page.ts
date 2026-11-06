@@ -85,6 +85,20 @@ export const nextFrames = (page: Page) =>
 /** Whether the page is at a phone's width, where the sidebar is a sheet. */
 export const phone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 
+/**
+ * The modifier the page takes for a key it hears only with the platform's own (⌘K): Meta where its
+ * platform reads as Apple's, by the rule `lib/platform.ts` keeps, else Control. Playwright's
+ * ControlOrMeta follows the machine running the test, which an emulated device's client hints need
+ * not name; a key the browser handles itself (select all, copy) still takes ControlOrMeta.
+ */
+export const modifier = (page: Page) =>
+  page.evaluate(() => {
+    const hinted = (navigator as Navigator & { userAgentData?: { platform?: string } })
+      .userAgentData;
+    const platform = hinted?.platform || navigator.platform || "";
+    return /mac|iphone|ipad/i.test(platform) ? "Meta" : "Control";
+  });
+
 /** On a phone the sidebar is a sheet, opened from the page header. */
 export async function openSidebar(page: Page) {
   if (phone(page)) await page.getByRole("button", { name: "Toggle sidebar" }).click();
@@ -135,7 +149,7 @@ export async function openSettingsAt(page: Page, firstOnDesktop: string) {
  */
 export async function openPalette(page: Page, scope: Page | Locator = page.locator("#main")) {
   if (phone(page)) await scope.getByRole("button", { name: "Search or go to" }).click();
-  else await page.keyboard.press("ControlOrMeta+k");
+  else await page.keyboard.press(`${await modifier(page)}+k`);
   const field = page.getByRole("combobox", { name: "Search or go to" });
   await expect(field).toBeFocused();
   return field;

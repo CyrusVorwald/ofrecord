@@ -2,7 +2,7 @@ import type { CaseListItem } from "@ofrecord/schemas";
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, openView, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, modifier, openView, phone, toast } from "./support/page.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
 import { subawardIntake, subawardProject } from "./support/subaward.ts";
 
@@ -108,7 +108,7 @@ test("rows selected are named in the palette, and Follow and Mark as read undo (
   await page.keyboard.press("x");
   await page.keyboard.press("Shift+J");
   await expect(page.getByRole("region", { name: "Selected rows" })).toContainText("2 selected");
-  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.press(`${await modifier(page)}+k`);
   const palette = page.getByRole("dialog", { name: "Search or go to" });
   await expect(palette.getByText("2 cases", { exact: true })).toBeVisible();
   await expect(palette.getByRole("option", { name: /^Inbox/ })).toHaveCount(0);

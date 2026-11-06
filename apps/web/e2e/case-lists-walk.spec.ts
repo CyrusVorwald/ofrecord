@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, modifier, phone, toast } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -51,7 +51,7 @@ test("a bulk Unfollow is said at the press, before the server answers, and Undo 
     await page.keyboard.press("j");
     await page.keyboard.press("x");
     await page.keyboard.press("Shift+J");
-    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.press(`${await modifier(page)}+k`);
     await palette.getByRole("combobox").fill("unfollow");
     // Labelled by what it will do, the rest named together.
     const option = palette.getByRole("option", { name: /^Unfollow 1 of 2 cases/ });

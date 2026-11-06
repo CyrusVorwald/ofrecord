@@ -12,22 +12,21 @@ afterEach(() => {
 });
 
 describe("apple", () => {
-  it("reads navigator.platform first, as an emulated device leaves it naming the host", async () => {
-    expect(await appleOn({ platform: "MacIntel", userAgentData: { platform: "Windows" } })).toBe(
+  it("reads the client hints first, where the browser has them", async () => {
+    expect(await appleOn({ platform: "Linux x86_64", userAgentData: { platform: "macOS" } })).toBe(
       true,
     );
-    expect(await appleOn({ platform: "Linux x86_64", userAgentData: { platform: "macOS" } })).toBe(
+    expect(await appleOn({ platform: "MacIntel", userAgentData: { platform: "Windows" } })).toBe(
       false,
     );
-    expect(await appleOn({ platform: "MacIntel" })).toBe(true);
-    expect(await appleOn({ platform: "iPhone" })).toBe(true);
-    expect(await appleOn({ platform: "Win32" })).toBe(false);
-    expect(await appleOn({ platform: "Linux x86_64" })).toBe(false);
   });
 
-  it("reads the client hints, in any case, where navigator.platform is empty", async () => {
-    expect(await appleOn({ platform: "", userAgentData: { platform: "macOS" } })).toBe(true);
-    expect(await appleOn({ platform: "", userAgentData: { platform: "Windows" } })).toBe(false);
+  it("reads navigator.platform, in any case, where the client hints are missing or empty", async () => {
+    expect(await appleOn({ platform: "MacIntel" })).toBe(true);
+    expect(await appleOn({ platform: "iPhone" })).toBe(true);
+    expect(await appleOn({ platform: "macintel", userAgentData: { platform: "" } })).toBe(true);
+    expect(await appleOn({ platform: "Win32" })).toBe(false);
+    expect(await appleOn({ platform: "Linux x86_64" })).toBe(false);
     expect(await appleOn({ platform: "" })).toBe(false);
   });
 });

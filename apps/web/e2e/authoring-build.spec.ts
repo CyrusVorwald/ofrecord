@@ -1,7 +1,7 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { closed, openCard, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations } from "./support/page.ts";
+import { expectNoAxeViolations, modifier } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { expectStill } from "./support/stability.ts";
@@ -42,7 +42,7 @@ type Path = "pointer" | "keys";
 
 /** Runs the palette's action `label` on `page`: its key, the label typed, Enter, two presses. */
 async function fromPalette(page: Page, label: string) {
-  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.press(`${await modifier(page)}+k`);
   await expect(page.getByRole("combobox", { name: "Search or go to" })).toBeFocused();
   await page.keyboard.type(label);
   await expect(page.getByRole("option", { name: new RegExp(`^${label}`) }).first()).toBeVisible();
