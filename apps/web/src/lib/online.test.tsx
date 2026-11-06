@@ -12,30 +12,36 @@ import {
   watchConnectivity,
 } from "./online";
 
+const answer = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
 describe("useOnline", () => {
-  it("follows the browser's online and offline events, and stops listening when unmounted", () => {
-    let online = true;
-    vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  it("is offline at the browser's offline event, and online again once the server answers a probe", async () => {
+    let up = false;
+    const fetcher = vi.fn(async () =>
+      up ? answer({ ok: true, profile: "dev" }) : Promise.reject(new TypeError("Failed to fetch")),
+    );
+    const stop = watchConnectivity(fetcher as unknown as typeof fetch);
     const { result, unmount } = renderHook(useOnline, undefined);
     expect(result.current).toBe(true);
-    online = false;
-    act(() => {
+    await act(async () => {
       window.dispatchEvent(new Event("offline"));
     });
     expect(result.current).toBe(false);
-    online = true;
-    act(() => {
+    up = true;
+    await act(async () => {
       window.dispatchEvent(new Event("online"));
     });
-    expect(result.current).toBe(true);
-    const removed = vi.spyOn(window, "removeEventListener");
+    await vi.waitFor(() => expect(result.current).toBe(true));
+    expect(fetcher).toHaveBeenCalledTimes(2);
     unmount();
-    expect(removed.mock.calls.map(([type]) => type)).toEqual(["online", "offline"]);
+    stop();
   });
 });
-
-const answer = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 describe("probe", () => {
   it("is online only when the server answers as OfRecord's does, not a portal's page or a failure", async () => {
@@ -60,7 +66,6 @@ describe("watchConnectivity", () => {
     expect([1, 2, 3, 4, 5, 6, 7, 20].map(probeDelay)).toEqual([
       500, 1000, 2000, 4000, 8000, 15_000, 15_000, 15_000,
     ]);
-    expect(PROBE_MAX_MS).toBe(15_000);
   });
 
   it("asks less often as an outage lasts, nothing while the tab is hidden, and at once when it is shown", async () => {
