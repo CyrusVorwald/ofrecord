@@ -13,6 +13,9 @@ test("the tab that loses a race is told its decision was not sent", { tag: "@des
 }) => {
   // The split pane is a desktop layout.
   const other = await page.context().newPage();
+  // This tab hears nothing from the server after it loads, by the stream or a catch-up read, so
+  // it presses on the case as it first saw it.
+  await page.route(/\/api\/v1\/(events\/stream|sync\/delta)/, (route) => route.abort());
   for (const p of [page, other]) {
     await onlyWorkOn(p, atApproval.caseId);
     await p.goto("/work");
@@ -20,9 +23,10 @@ test("the tab that loses a race is told its decision was not sent", { tag: "@des
     const approve = p.getByRole("button", { name: "Approve", exact: true });
     await expect(approve).toHaveAccessibleDescription(/\S/);
   }
-  // The other tab wins; this one, not yet told by the stream, presses at once.
-  await page.route(/events\/stream/, (route) => route.abort());
+  // The other tab wins, its decision answered before this one presses.
+  const won = other.waitForResponse((r) => /\/decide$/.test(r.url()));
   await other.getByRole("button", { name: "Approve", exact: true }).click();
+  expect((await won).status()).toBe(200);
   await expect(other.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
   const lost = page.waitForResponse((r) => /\/decide$/.test(r.url()));
   await page.getByRole("button", { name: "Approve", exact: true }).click();
