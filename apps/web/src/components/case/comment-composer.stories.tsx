@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
+import { apple } from "@/lib/platform";
 import { commentList, readerList } from "@/lib/tables";
 import { unsentList } from "@/lib/unsent";
 import { failure, json } from "@/testing/fixtures";
@@ -162,9 +163,7 @@ export const ProblemAtBody: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const textbox = await field(canvasElement);
     await userEvent.type(textbox, "Far too long");
-    await userEvent.keyboard(
-      /Mac/.test(navigator.platform) ? "{Meta>}{Enter}{/Meta}" : "{Control>}{Enter}{/Control}",
-    );
+    await userEvent.keyboard(apple ? "{Meta>}{Enter}{/Meta}" : "{Control>}{Enter}{/Control}");
     await waitFor(() => expect(textbox).toHaveAttribute("aria-invalid", "true"));
     await expect(textbox).toHaveAccessibleDescription(
       "Markdown for formatting, @ to mention Sentinel the body is too long.",
