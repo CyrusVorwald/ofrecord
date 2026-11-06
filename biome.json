@@ -396,7 +396,9 @@
     {
       "includes": [
         "apps/api/src/**",
+        "apps/web/src/**",
         "packages/**/src/**",
+        "!apps/web/src/lib/order.ts",
         "!packages/ui/**",
         "!**/*.test.ts",
         "!**/*.test.tsx",

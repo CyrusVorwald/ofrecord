@@ -163,7 +163,7 @@ describe("the pure engine", () => {
 });
 
 describe("an order by locale", () => {
-  it("refuses localeCompare in product source, not in tests, test support, or the design system", () => {
+  it("refuses localeCompare in product source, the web app's included, not in tests, test support, the design system, or the web app's one order by name", () => {
     const sorts = "export const s = (x: string[]) => x.sort((a, b) => a.localeCompare(b));\n";
     const files = {
       "packages/engine/src/zz_sort.ts": sorts,
@@ -176,12 +176,17 @@ describe("an order by locale", () => {
         "export const s = (x: (string | undefined)[]) => x.sort((a, b) => a?.localeCompare(b ?? '') ?? 0);\n",
       "packages/service/src/zz_sort_collator.ts":
         "export const s = (x: string[]) => x.sort(new Intl.Collator('en').compare);\n",
+      "apps/web/src/zz_sort.ts": sorts,
+      "apps/web/src/zz_sort.test.ts": sorts,
+      "apps/web/src/lib/order.ts":
+        "export const s = (x: string[]) => x.sort(new Intl.Collator('en').compare);\n",
     };
     const refused = lintCopies(files)
       .diagnostics.filter((d) => d.category === "plugin")
       .map((d) => d.path);
     assert.deepEqual(refused.sort(), [
       "apps/api/src/zz_sort.ts",
+      "apps/web/src/zz_sort.ts",
       "packages/adapters/teams/src/zz_sort.ts",
       "packages/engine/src/zz_sort.ts",
       "packages/service/src/zz_sort_collator.ts",
