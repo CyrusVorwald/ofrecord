@@ -4,6 +4,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@ofrecord/ui/components/collapsible";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
@@ -14,7 +15,6 @@ import { AnchoredLayer } from "@/components/anchored-form";
 import { Pending } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import { textLink } from "@/components/tab-link";
-import { useMedium } from "@/hooks/use-medium";
 import { formatAgo, formatInstant } from "@/lib/format";
 import { type Act, actsOf, listed, madeIt } from "@/lib/history-groups";
 import { useHeld } from "@/lib/pending";
@@ -250,7 +250,7 @@ export function AttributeHistory({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const medium = useMedium();
+  const medium = !useIsMobile();
   const leaving = useRef(false);
   const values = open && (
     <AttributeValues

@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ArrowDownIcon, ArrowUpIcon, EyeOffIcon, type LucideIcon } from "lucide-react";
@@ -18,7 +19,6 @@ import { RowCheckbox } from "@/components/selection/row-checkbox";
 import { Overdue } from "@/components/status";
 import { textLink } from "@/components/tab-link";
 import type { RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
-import { useMedium } from "@/hooks/use-medium";
 import { countedNames, grouped, noun } from "@/lib/format";
 import { columnKey, ordersBy, type RecordDisplay } from "@/lib/record-display";
 import type { RecordListPlace } from "@/lib/record-steps";
@@ -103,7 +103,7 @@ export interface RecordTableProps {
  * is two lines: its name, then its case or first values.
  */
 export function RecordTable(props: RecordTableProps) {
-  const medium = useMedium();
+  const medium = !useIsMobile();
   return medium ? <Table {...props} /> : <Rows {...props} />;
 }
 

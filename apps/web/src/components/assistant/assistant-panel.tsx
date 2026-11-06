@@ -1,4 +1,5 @@
 import { Button } from "@ofrecord/ui/components/button";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { SparklesIcon, XIcon } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -10,7 +11,6 @@ import {
   useState,
 } from "react";
 import { SidePanel } from "@/components/layers";
-import { useMedium } from "@/hooks/use-medium";
 import { bind, useActions } from "@/lib/actions";
 import { type Scope, useAssistantAvailable } from "@/lib/assistant";
 import { Conversation } from "./conversation";
@@ -108,7 +108,7 @@ export function WithAssistant({
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
 }) {
-  const medium = useMedium();
+  const medium = !useIsMobile();
   // Opened by the reader, the field takes focus, ready to type (daily walkthrough D-18); a page
   // that comes back with it open leaves focus where the page puts it.
   const before = useRef(open);
