@@ -1,4 +1,5 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
+import { operations } from "@ofrecord/schemas/operations";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations } from "./support/page.ts";
@@ -49,9 +50,12 @@ test("an administrator creates a policy, saves a version in force today and one 
       "1 line added, 1 line removed.",
     );
     await page.getByLabel("In force from").fill("2099-01-01");
-    await expect(
-      page.getByText("Publish a new version of the policy, in force from 1 January 2099."),
-    ).toBeVisible();
+    // The save's confirmation, the registry's sentence with the day it is in force from.
+    const confirmation = operations["save-policy-version"].confirmation?.replace(
+      "{effective_from}",
+      "1 January 2099",
+    );
+    await expect(page.getByText(confirmation as string, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Publish version 2" }).click();
     await expect(page).toHaveURL(policyPage);
     await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
