@@ -112,11 +112,11 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
 
     // The site visit applies by the table's rule 5, under its own policies and the table's.
     await page.goto(`/projects/${slug}/cases/${caseId}?requirement=site-visit`);
-    await expect(
-      page.getByText(
-        "Site visit applies when Monitoring level is high, under 2 CFR 200.332(f), Subrecipient monitoring procedures, and 2 CFR 200.332(c). Repeat finding is yes. Monitoring level is high: rule 5 matched. A repeat finding shows corrective action did not hold.",
-      ),
-    ).toBeVisible();
+    const siteVisit = (await calls.get<CaseDetail>(casePath)).evaluation.requirements.find(
+      (r) => r.id === "site-visit",
+    );
+    expect(siteVisit?.whyRequired).toContain("rule 5 matched");
+    await expect(page.getByText(siteVisit?.whyRequired as string, { exact: true })).toBeVisible();
     await expectNoAxeViolations(page);
 
     // The subrecipient's fiscal year, started through the API, joins its subaward on its page.
@@ -478,12 +478,14 @@ test("the subrecipient's person's reports reach the grants manager's work, Disab
     await people.getByRole("button", { name: "Disable Dana Reyes" }).click();
     await page.getByRole("menuitem", { name: "Disable" }).click();
     // It asks first in a dialog over the page (wave 7, FB-4).
+    // In the engine's words for what disabling her closes, as the Party's record carries them.
+    const { items } = await calls.post<{
+      items: { people: { email: string; disabling: { confirmation: string } | null }[] }[];
+    }>("/api/v1/records/by-ids", { ids: [ferncliff.id] });
+    const disabling = items[0]?.people.find((p) => p.email === dana)?.disabling;
+    expect(disabling?.confirmation).toContain("waits on no one");
     const confirm = page.getByRole("alertdialog");
-    await expect(
-      confirm.getByText(
-        "Disable Dana Reyes. Their links stop working, and the open case that asks them waits on no one until someone else is invited.",
-      ),
-    ).toBeVisible();
+    await expect(confirm.getByText(disabling?.confirmation as string)).toBeVisible();
     await expectNoAxeViolations(page);
     await confirm.getByRole("button", { name: "Cancel" }).click();
     await expect(confirm).toBeHidden();

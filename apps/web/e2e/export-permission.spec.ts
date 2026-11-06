@@ -69,9 +69,11 @@ test("an administrator takes export from a role, and its holder is offered no Ex
       data: {},
     });
     expect(refused.status()).toBe(403);
-    expect((await refused.json()).error.message).toBe(
-      "Your role does not let you export this list. Ask an administrator.",
-    );
+    // Refused for export in particular; the service's test pins its sentence.
+    expect((await refused.json()).error).toMatchObject({
+      code: "not_permitted",
+      message: expect.stringContaining("export this list"),
+    });
   } finally {
     await calls.patch(`/api/v1/roles/${role.id}`, { permissions: { "project.export": true } });
     await removeAll();
