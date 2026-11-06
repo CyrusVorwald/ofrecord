@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Download, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { projectWithTwoCases } from "./support/purchase.ts";
@@ -60,7 +60,7 @@ test("the case list exports what it shows as CSV in 2 presses, and nothing moves
     expect(rows).toHaveLength(2);
     await expect(page.getByText("Exported 2 cases")).toBeVisible();
     await expect(page.getByRole("menu")).toHaveCount(0);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     await removeAll();
   }
@@ -95,7 +95,7 @@ test("the list as of a date is asked beside the menu and shown until Back to now
   const field = page.getByLabel("Date and time");
   await expect(field).toBeFocused();
   await field.fill("2026-01-05T09:00");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.getByRole("button", { name: "Show", exact: true }).click();
   await expect(page).toHaveURL(/as_of=/);
   // The list says what it counts and as of when, with the way back (as before the move).
@@ -173,7 +173,7 @@ async function expectLaidOut(page: Page) {
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(over, "sideways scroll").toBeLessThanOrEqual(1);
   await expect(page.getByText("Export", { exact: true }).first()).toBeInViewport();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 }
 
 test("a long list is built in the background: Download in its toast, 3 presses, and again from the Inbox in 3", async ({
@@ -212,7 +212,7 @@ test("a long list is built in the background: Download in its toast, 3 presses, 
     const exportId = ((await (await asked).json()) as { export: { id: string } }).export.id;
     expect(download.suggestedFilename()).toMatch(/\.csv$/);
     expect(await lines(download)).toHaveLength(2002);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // Having left: the Inbox row downloads it, the export's two presses then one.
     await page.goto(`/projects/${slug}/objects/${object.slug}`);
@@ -232,7 +232,7 @@ test("a long list is built in the background: Download in its toast, 3 presses, 
       },
       3,
     );
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // Its own page, as its email leads there: Download, laid out at the width (phone-layout leaves
     // this page to here, inline-reveal-2 R2-N3), and clean to axe.

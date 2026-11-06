@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { projectWithTwoCases } from "./support/purchase.ts";
 
 // An audit package over several cases against the running app (core depth plan, C7b), in a project
@@ -41,7 +41,7 @@ test("the case list packages the cases its filter shows, and a record's page the
     expect((await first.boundingBox())?.y).toBe(was?.y);
     const download = page.getByRole("button", { name: "Download" });
     await expect(page.getByText("Audit package ready")).toBeVisible({ timeout: READY_MS });
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     const saved = page.waitForEvent("download");
     await download.click();
     expect((await saved).suggestedFilename()).toMatch(
@@ -62,7 +62,7 @@ test("the case list packages the cases its filter shows, and a record's page the
     expect((await again).suggestedFilename()).toMatch(
       new RegExp(`^case-${one?.caseNumber}-audit-.*\\.zip$`),
     );
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     await removeAll();
   }

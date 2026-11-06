@@ -1,6 +1,6 @@
 import { expect, test } from "./support/fixtures.ts";
 import { vendorProject } from "./support/imports.ts";
-import { axe, toast } from "./support/page.ts";
+import { expectNoAxeViolations, toast } from "./support/page.ts";
 import { cleanUp } from "./support/projects.ts";
 
 // Importing an object's records from a spreadsheet (wave 7, OR-7), in a project of the test's own:
@@ -20,7 +20,7 @@ test("an administrator imports vendors from a CSV file, reads the plan, imports,
     await expect(page.getByText("No vendors yet")).toBeVisible();
     await page.getByRole("link", { name: "Import from a spreadsheet" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Import vendors");
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.getByLabel("CSV file", { exact: true }).setInputFiles({
       name: "vendors.csv",
       mimeType: "text/csv",
@@ -37,14 +37,14 @@ test("an administrator imports vendors from a CSV file, reads the plan, imports,
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     await page.getByRole("button", { name: "Import 2 vendors" }).click();
     await expect(toast(page, "Imported 2 vendors")).toBeVisible();
     await expect(page.getByText(/confirmed it/)).toBeVisible();
     const undo = page.getByRole("button", { name: "Undo import" });
     await expect(undo).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     await page.goto(`/projects/${project.slug}/objects/vendor`);
     await expect(page.getByText(`Acme ${run}`).first()).toBeVisible();
@@ -94,7 +94,7 @@ test("an administrator fixes a value the file names that the attribute lacks, in
     // Chosen in a popover beside Choose, over the page (wave 7, CT-2).
     const form = page.getByRole("form", { name: "What Bronze imports as" });
     await form.getByRole("combobox").selectOption("silver");
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await form.getByRole("button", { name: "Import as this" }).click();
     await expect(values.getByText("Imports as Silver")).toBeVisible();
     await expect(page.getByText("3 vendors will be created", { exact: true })).toBeVisible();

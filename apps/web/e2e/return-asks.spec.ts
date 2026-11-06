@@ -3,7 +3,7 @@ import type { APIRequestContext, Browser, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { askRow, openDecision, sendOf, shownLabel } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
-import { axe, isDecide } from "./support/page.ts";
+import { expectNoAxeViolations, isDecide } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
 import { boxOf, expectInPlace } from "./support/stability.ts";
 
@@ -60,7 +60,7 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   await (await row("Change Vendor\\.")).check();
   await asks.getByRole("textbox", { name: "Anything else to fix" }).fill("Sign the second page.");
   await expect.poll(() => shownLabel(page, "Return")).toBe("Return · 3 asks");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   const sent = answered(page, false);
   await (await sendOf(layer, "Return")).click();
   expect((await sent).status()).toBe(200);
@@ -74,7 +74,7 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   await expect(mine.getByText(/sent this back and asked for 3 things\./)).toBeVisible();
   for (const ask of ["Replace the quote.", "Change Vendor.", "Sign the second page."])
     await expect(mine.getByText(`Still to do: ${ask}`)).toBeVisible();
-  expect(await axe(mine)).toEqual([]);
+  await expectNoAxeViolations(mine);
 
   // A new version of the quote does the first; the case then reads it done.
   const detail = await api(requester.ctx).get<CaseDetail>(atApproval.casePath);
@@ -177,7 +177,7 @@ test("the requester answers a field's ask by changing the record's value in plac
         )?.text,
     )
     .toContain(`Contoso ${atApproval.run}`);
-  expect(await axe(mine)).toEqual([]);
+  await expectNoAxeViolations(mine);
   await requesting.close();
 });
 
@@ -193,7 +193,7 @@ test("an ask about the field that names the case opens it too, though no fact dr
   await change.click();
   const layer = mine.getByRole("dialog", { name: "Still to do: Change Item." });
   await expect(layer.getByRole("textbox", { name: /^Item/ })).toBeFocused();
-  expect(await axe(mine)).toEqual([]);
+  await expectNoAxeViolations(mine);
   await mine.keyboard.press("Escape");
   await expect(layer).toHaveCount(0);
   await expect(change).toBeFocused();

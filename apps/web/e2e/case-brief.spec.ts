@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { addToContext, axe } from "./support/page.ts";
+import { addToContext, expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // The case brief against the running app (ADR 0018, section 4; wave 6, slice E): the demo's
@@ -56,7 +56,7 @@ test("the demo meeting's brief appears, cites its sources, sends a follow-up, an
   }).toPass({ timeout: 90_000 });
   await expect(page.getByRole("heading", { name: "What conflicts" })).toBeVisible();
   await expect(page.getByText(/30 November 2026 \("the end of next month"\)/)).toBeVisible();
-  await axe(page);
+  await expectNoAxeViolations(page);
 
   // "Why is this here" opens the line of the transcript it rests on, with who said it.
   const line = page.getByRole("listitem").filter({ hasText: "the end of next month" });

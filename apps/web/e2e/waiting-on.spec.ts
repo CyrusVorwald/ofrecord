@@ -1,5 +1,5 @@
 import { expect, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 
 // Filtering a case list by the role a case waits on (wave 7, RL-4), against the running app: the
@@ -32,5 +32,5 @@ test("Filter, fin, Enter shows the cases waiting on the Finance role, in 3 press
   await expect(page.getByText("Waiting on: Finance role")).toBeVisible();
   await expect(page.getByRole("link").filter({ hasText: atReviews.run }).first()).toBeVisible();
   await expect(page.locator("[aria-busy=true]")).toHaveCount(0, { timeout: 15_000 });
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });

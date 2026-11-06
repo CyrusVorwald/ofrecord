@@ -3,7 +3,7 @@ import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { releaseJoinDomain } from "./support/notices.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 
 // Joining by email domain (owner, 22 October; review B1, B2, S1, S10): an administrator lets their
 // own address's domain join, never a public mail service's; a colleague joins from the sign-up
@@ -60,7 +60,7 @@ test("a colleague joins by their address's domain, once; a removed one is refuse
     await form.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByText(`Anyone at ${DOMAIN} can now join`)).toBeVisible();
     await expect(page.getByText("Verified by your address there.")).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // A colleague at the domain is offered it, and a double press joins once.
     const colleague = await atSignUp(browser, "requester");

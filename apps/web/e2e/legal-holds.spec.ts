@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, settingsNav } from "./support/page.ts";
+import { expectNoAxeViolations, settingsNav } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // Legal holds against the running app (wave 6, slice F; ADR 0018, section 8): a records officer
@@ -34,7 +34,7 @@ test("a records officer places a hold over a case, exports it, and releases it",
 
   const row = page.getByRole("listitem").filter({ hasText: name });
   await expect(row).toContainText(`Case ${driven.caseNumber} · In force`);
-  await axe(page);
+  await expectNoAxeViolations(page);
 
   await row.getByRole("button", { name: `Export what ${name} covers` }).click();
   await expect(row.getByRole("link", { name: "Download the export" })).toBeVisible();

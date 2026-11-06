@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { archiveParties, partyObjectId } from "./support/records.ts";
 
 // The layers of a list and a record that take a phone's history (re-check R2-N4, CT-7): Back
@@ -33,7 +33,7 @@ test('on a phone, Back closes a list\'s "…" and its as-of form, and Show moves
   await page.getByRole("menuitem", { name: "See this list as of a date…" }).click();
   const form = page.getByRole("form", { name: "See this list as of a date" });
   await expect(form).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.goBack();
   await expect(form).toHaveCount(0);
   expect(page.url()).toBe(before.url);
@@ -115,7 +115,7 @@ async function addressInPlace(page: Page) {
   const layer = page.getByRole("form", { name: "Edit Address" });
   await expect(layer).toBeVisible();
   expect(await y()).toBe(was);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   if (phone(page)) {
     await page.goBack();
     await expect(layer).toHaveCount(0);

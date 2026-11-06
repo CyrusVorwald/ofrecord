@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openView, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, openView, phone, toast } from "./support/page.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
 import { subawardIntake, subawardProject } from "./support/subaward.ts";
 
@@ -46,7 +46,7 @@ test("a case no one can act on is marked, says why, and has its own View and fil
     await expect(page).toHaveURL(/no_one_able=true/);
     await expect(rowOf(page, stuck.caseNumber)).toBeVisible();
   }
-  await axe(page);
+  await expectNoAxeViolations(page);
 });
 
 test("a requester lists the cases they started, and a bare View link opens its own list (CMP-1, CL-7)", async ({
@@ -267,5 +267,5 @@ test("the list groups by whom a case waits on, a case waiting on two roles in bo
   expect(at("Finance role")).toBeLessThan(at("No one can act"));
   expect(at("Legal role")).toBeLessThan(at("No one can act"));
   await expect(page.getByText("1 also in another group").first()).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });

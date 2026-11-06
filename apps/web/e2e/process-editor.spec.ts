@@ -12,7 +12,7 @@ import {
   unfold,
 } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openPalette } from "./support/page.ts";
+import { expectNoAxeViolations, openPalette } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -243,7 +243,7 @@ test("a read-only version page passes axe, its scrolling region reached by keybo
   await signedIn("requester");
   await page.goto("/projects/purchasing/processes/purchase-request/versions/1");
   await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("criterion A1: an author attaches a check to a form, a document type, and a requirement, is told a check cannot decide a review, and sees what it sends", async ({
@@ -300,7 +300,7 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
     await expect(
       page.getByRole("button", { name: "Publish version 2", includeHidden: true }),
     ).toHaveAccessibleDescription(/Fix the blocking findings to publish\.$/);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // Closed, the report reaches the check through its requirement, focus on its name.
     await page.keyboard.press("Escape");
@@ -355,7 +355,7 @@ test("the process page's Health tab shows each check's figures and the process's
   await expect(
     health.getByRole("list", { name: "Steps" }).getByRole("heading", { name: "Quote" }),
   ).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("the editor's Remove is said with Undo, which brings the requirement back so nothing is left to save, Cmd or Ctrl with Z and Shift undo and redo, and \"?\" lists the stack's keys", async ({
@@ -398,7 +398,7 @@ test("the editor's Remove is said with Undo, which brings the requirement back s
     await expect(help.getByText("Redo", { exact: true })).toHaveCount(0);
     for (const line of ["Open card", "Close card", "Move up", "Move down", "Undo"])
       await expect(help.getByText(line, { exact: true }).first()).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }

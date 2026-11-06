@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, typeInCombobox } from "./support/page.ts";
+import { expectNoAxeViolations, typeInCombobox } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
 // An object's attributes against the running app, in a project of the test's own, so the shared
@@ -56,7 +56,7 @@ test("an administrator creates an object, then adds a choice with two options, r
     await form.getByRole("button", { name: "Add attribute" }).click();
     await expect(row("Priority")).toBeFocused();
     await expect(row("Priority")).toHaveText("PriorityChoiceLow, High");
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     await row("Priority").click();
     // A row opens a dialog over the list (wave 7, CT-3).

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { addToContext, axe } from "./support/page.ts";
+import { addToContext, expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { boxOf, expectInPlace } from "./support/stability.ts";
 
@@ -139,7 +139,7 @@ async function linkedAndTranscribed(
   await expect(transcript.getByText("from Microsoft Teams").first()).toBeVisible();
   // OfRecord's own capture is paused: no way to start it from the page.
   await expect(page.getByRole("button", { name: "Capture" })).toHaveCount(0);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 }
 
 test("a transcript uploaded from a WebVTT file becomes the meeting's, and a page cites one of its segments", async ({
@@ -171,7 +171,7 @@ test("a transcript uploaded from a WebVTT file becomes the meeting's, and a page
   await expect(asking.getByRole("button", { name: "Cancel" })).toBeFocused();
   await expectInPlace(line, lineWas, "a transcript line, as its removal is asked");
   await expectInPlace(eraser, eraserWas, "the eraser, as its removal is asked");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.keyboard.press("Escape");
   await expect(asking).toHaveCount(0);
   await expect(eraser).toBeFocused();
@@ -290,5 +290,5 @@ test("drafted minutes are reviewed as a page in the page editor, then sent", asy
   const main = await page.locator("main").innerText();
   expect(main).not.toContain('"type":"doc"');
   expect(main).not.toMatch(/\bId\b/);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });

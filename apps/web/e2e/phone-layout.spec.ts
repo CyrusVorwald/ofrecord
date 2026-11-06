@@ -4,7 +4,7 @@ import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { layoutProblems } from "./support/layout.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -206,7 +206,7 @@ test("a process page with a kept draft fits the phone", async ({ page, signedIn 
     await page.goto(`/projects/${slug}/processes/purchase-request`);
     await expect(page.getByRole("link", { name: "Continue editing" })).toBeVisible();
     expect(await problems(page)).toEqual([]);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }

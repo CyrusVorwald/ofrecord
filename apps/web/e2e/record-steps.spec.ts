@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { archiveParties, listCount, partyObjectId } from "./support/records.ts";
@@ -39,7 +39,7 @@ test("a record opened from a searched list says where it stands, and J and K ste
     expect(new URL(page.url()).search).toBe("");
     if (!phone(page)) await expect(page.getByText("2 of 3 in Purchase requests")).toBeVisible();
     await expect(page.getByRole("button", { name: "Next record" })).toBeEnabled();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // The list runs last changed first (5.5): 3, 2, 1.
     await page.keyboard.press("j");
@@ -181,7 +181,7 @@ test("New record leads with the name, keeps a draft on Escape, makes several wit
     await form.getByRole("button", { name: "Create record" }).click();
     await expect(form.getByText("Name is required.")).toBeVisible();
     await expect(name).toBeFocused();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // Escape keeps what was typed for the next New record, on the server: a reload keeps it too (S4).
     await name.fill(`Kept ${run}`);
@@ -239,7 +239,7 @@ test("Party's attributes say it is the organization's, under the organization", 
   ).toBeVisible();
   if (!phone(page))
     await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText("Example");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("New record opens over the list, which does not move, and Escape hands focus back to New", async ({
@@ -266,7 +266,7 @@ test("New record opens over the list, which does not move, and Escape hands focu
     await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
     // The list stays where it was: the form is a dialog, a sheet on a phone (CT-3, ST-1).
     expect(await count.boundingBox()).toEqual(before);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(page.locator("#new-record")).toBeFocused();

@@ -6,7 +6,7 @@ import { organizationSlug, requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
 import {
-  axe,
+  expectNoAxeViolations,
   openSettings,
   openSettingsAt,
   openSidebar,
@@ -77,7 +77,7 @@ test("an operator creates an organization, whose administrator starts with no pr
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Getting started" })).toBeVisible();
     await expect(page.getByText("0 of 4 done.", { exact: false })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.getByRole("link", { name: "New project" }).click();
     await expect(page).toHaveURL("/settings/projects");
   } finally {
@@ -118,7 +118,7 @@ test("an administrator invites a member, grants and revokes a role, and removes 
     await expect(row.locator("> *").first()).toBeFocused();
     await expect(row).toContainText(/Invited (just now|\d+m ago)/);
     await expect(row).toContainText("Requester · Purchasing");
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     let sent: Awaited<ReturnType<typeof search>> = [];
     await expect
@@ -224,7 +224,7 @@ test("an administrator creates a project, renames it, enables a template, and ar
     });
     await expect(page.getByRole("heading", { name: "Purchase request", level: 1 })).toBeFocused();
     await expect(page.getByRole("main")).toContainText("Every approved case passes Legal review.");
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await page.goto(`/settings/projects/${slug}`);
 
     await page.goto("/work");

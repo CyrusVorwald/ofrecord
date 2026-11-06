@@ -3,7 +3,7 @@ import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
 import { openCard, opened, toStack } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import type { SignedIn } from "./support/session.ts";
@@ -77,7 +77,7 @@ test.describe("a process's lifecycle", () => {
       ).toHaveText("Version 2 (current)");
       await expect(compare).toContainText("From version 1 to version 2");
       await expect(compare).toContainText("The description of the process changed.");
-      expect(await axe(page)).toEqual([]);
+      await expectNoAxeViolations(page);
 
       await page.getByRole("button", { name: "Edit from this version" }).click();
       await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/edit`);
@@ -153,7 +153,7 @@ test.describe("a process's lifecycle", () => {
       await expect(page).toHaveURL(`/projects/${slug}/processes/travel-${run}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Travel ${run}`);
       await expect(page.getByRole("region", { name: "Version 1" })).toBeVisible();
-      expect(await axe(page)).toEqual([]);
+      await expectNoAxeViolations(page);
     });
   });
 
@@ -185,7 +185,7 @@ test.describe("a process's lifecycle", () => {
       await tryIt.getByRole("radio", { name: "Past cases" }).check();
       await tryIt.getByRole("button", { name: "Replay" }).click();
       await expect(tryIt).toContainText("This process has no closed case to replay.");
-      expect(await axe(page)).toEqual([]);
+      await expectNoAxeViolations(page);
       // Nothing was saved: the process is still on version 1, and Save has nothing to save.
       await expect(page.getByRole("button", { name: "Publish version 2" })).toHaveAttribute(
         "aria-disabled",
@@ -226,7 +226,7 @@ test.describe("a process's lifecycle", () => {
         await tryIt.getByRole("button", { name: "Try" }).click();
         await expect(tryIt).toContainText("Nothing was saved or sent.");
         await expect(tryIt).toContainText("Legal review applies when Amount is at least 25,000");
-        expect(await axe(page)).toEqual([]);
+        await expectNoAxeViolations(page);
 
         await tryIt.getByRole("radio", { name: "Past cases" }).check();
         await tryIt.getByRole("button", { name: "Replay" }).click();
@@ -234,7 +234,7 @@ test.describe("a process's lifecycle", () => {
           tryIt.getByText(/^Over the last 1 closed case, this draft would have changed nothing\./),
         ).toBeVisible();
         await expect(tryIt).not.toContainText("This process has no closed case to replay.");
-        expect(await axe(page)).toEqual([]);
+        await expectNoAxeViolations(page);
       } finally {
         await calls.post(`${open.casePath}/close-case`, { reason: "E2E cleanup" }).catch(() => {});
       }
@@ -312,7 +312,7 @@ test("a step every case would skip blocks the save once the intake form no longe
     await tryIt.getByRole("button", { name: "Try" }).click();
     const legal = tryIt.getByRole("listitem").filter({ hasText: /^Legal review does not apply/ });
     await expect(legal).toContainText("So every case skips Legal review");
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     // The finding is a way to the step.
     await skipped.click();
     await expect(opened(page, "Legal review").getByRole("textbox", { name: "Name" })).toBeFocused();

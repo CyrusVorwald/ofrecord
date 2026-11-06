@@ -3,7 +3,7 @@ import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
 import { remindApproverNow, reminderDueNow } from "./support/notices.ts";
-import { axe, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { driveToApproval } from "./support/purchase.ts";
 import { inboxRow, noticeRow } from "./support/work.ts";
 
@@ -70,7 +70,7 @@ test("the reminders of several cases are one Inbox row, whose pane lists each as
   // Neither case's own row repeats its reminder.
   for (const n of [atApproval.caseNumber, other.caseNumber])
     await expect(noticeRow(page, n)).not.toContainText("Reminder:");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await folded.click();
   if (phone(page)) {
     // Narrower than the split, it opens My work, which lists what it reminds of.
@@ -84,7 +84,7 @@ test("the reminders of several cases are one Inbox row, whose pane lists each as
       asks.getByRole("link").filter({ hasText: new RegExp(`Case ${n}(?!\\d)`) }),
     ).toContainText("Still waiting on you.");
   await expect(pane.getByRole("link", { name: "Open My work" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("Remind me sets a reminder on the case, which lands in the Inbox at its time", async ({
@@ -101,7 +101,7 @@ test("Remind me sets a reminder on the case, which lands in the Inbox at its tim
   const set = toast(page, /^Reminder set for/);
   await expect(set).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove reminder" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   // Undo takes it away again (review N9).
   await set.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("button", { name: "Remove reminder" })).toHaveCount(0);
@@ -137,7 +137,7 @@ test("a case opened from the Inbox on a phone offers Done and Snooze as buttons"
   const done = bar.getByRole("button", { name: "Done" });
   await expect(done).toBeVisible();
   expect((await done.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   // Held at the screen's top as the case scrolls, Done stays in reach (wave 7, D-9).
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(done).toBeInViewport();

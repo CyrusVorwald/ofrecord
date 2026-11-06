@@ -1,7 +1,7 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
 // A policy's pages against the running app, with a policy of the test's own project, never the
@@ -32,7 +32,7 @@ test("an administrator creates a policy, saves a version in force today and one 
     await expect(page.getByRole("heading", { level: 1, name: "Travel rule" })).toBeFocused();
     await expect(page.getByText("Rule 7")).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // The editor opens with focus on its name however it is reached, a link from the keyboard too.
     await page.getByRole("link", { name: "New version" }).press("Enter");
@@ -115,5 +115,5 @@ test("a policy's page lists the decisions made under the version in force, each 
   await all.click();
   await expect(page).toHaveURL(/\/projects\/purchasing\/decisions\?filter=/);
   await expect(page.getByText(/Policy version is Procurement policy, version \d+/)).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });

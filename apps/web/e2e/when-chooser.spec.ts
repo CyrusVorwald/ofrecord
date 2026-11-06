@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
-import { axe, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
 import { chooseInboxRow, inboxRow, noticeRow } from "./support/work.ts";
@@ -35,7 +35,7 @@ test("H, a typed time and Enter snooze a notice: 2 presses and the typing", asyn
       await expect(field).toBeFocused();
       await field.pressSequentially("tomorrow 9am");
       await expect(page.getByRole("option", { name: /^Tomorrow at 09:00/ })).toBeVisible();
-      expect(await axe(page)).toEqual([]);
+      await expectNoAxeViolations(page);
       await page.keyboard.press("Enter");
     },
     2,
@@ -96,7 +96,7 @@ test("on a phone, the bar's Snooze opens the list as a sheet, and a preset snooz
   const box = await sheet.boundingBox();
   // A bottom sheet: it meets the foot of the screen.
   expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(page.viewportSize()?.height);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await sheet.getByRole("option", { name: /^Tomorrow/ }).tap();
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(

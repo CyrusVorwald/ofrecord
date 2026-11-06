@@ -3,7 +3,7 @@ import type { Page as Listed } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { openCard, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { expectStill } from "./support/stability.ts";
 
@@ -85,7 +85,7 @@ test("the editor keeps intake first and settings last, says what changes beside 
       .fill("Finance asked for the new name.");
     const publish = page.getByRole("button", { name: "Publish version 2" });
     await expect(publish).not.toHaveAttribute("aria-disabled", "true", { timeout: 15_000 });
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await publish.click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
     await page.goto(`/projects/${slug}/processes/purchase-request/versions/2`);
@@ -174,7 +174,7 @@ test("a form's version says what it changed and why, compares with another, and 
     const compare = page.getByRole("region", { name: "Compare" });
     await expect(compare.getByText("From version 1 to version 2")).toBeVisible();
     await expect(compare).toContainText("Notes added, text.");
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }

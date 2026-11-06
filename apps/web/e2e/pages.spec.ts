@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // A page on a case against the running app (ADR 0016): the requester starts a determination, writes
@@ -68,7 +68,7 @@ test("a page is written, cites a policy's passage, freezes into evidence, is cit
   await expect(editor.locator("[data-reference]")).toHaveCount(2);
   await expect(page.getByText("Saving…")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByText("Not saved yet")).toHaveCount(0, { timeout: 15_000 });
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   // 4. Freeze waits for the server, then reads as the Version, which becomes evidence.
   await page.getByRole("button", { name: "Freeze" }).click();

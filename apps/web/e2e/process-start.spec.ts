@@ -1,7 +1,7 @@
 import type { TestInfo } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openPalette } from "./support/page.ts";
+import { expectNoAxeViolations, openPalette } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp } from "./support/projects.ts";
 
@@ -50,7 +50,7 @@ test("from scratch a process takes a name, makes its own object and intake form,
     await expect(
       page.getByText("Publishing makes version 1. New cases use it at once."),
     ).toBeVisible();
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
   } finally {
     await cleanUp(admin.ctx, undefined, project.slug);
   }
@@ -78,7 +78,7 @@ test("a template is read before it is enabled, and enabling opens its process", 
     await expect(
       purchase.getByRole("list", { name: "The steps of Purchase request" }).getByRole("listitem"),
     ).not.toHaveCount(0);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
     await purchase.getByRole("button", { name: "Enable" }).click();
     await expect(page).toHaveURL(`/projects/${project.slug}/processes/purchase-request`, {
       timeout: 20_000,

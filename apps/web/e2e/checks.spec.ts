@@ -3,7 +3,7 @@ import type { CheckRunView } from "@ofrecord/schemas";
 import type { Page } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { projectId } from "./support/projects.ts";
 
@@ -30,7 +30,7 @@ test("a concern shows beside the vendor while the requester types, and no case i
   // Under the field, and in the list above Start case.
   await expect(page.getByText(advice)).toHaveCount(2);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   // Nothing reached a case: no case carries the marker, and the run belongs to none.
   const project = await projectId(requester.ctx, "purchasing");
@@ -71,7 +71,7 @@ test("a concern shows beside the vendor while the requester types, and no case i
   // Offline, no check runs and the form says so.
   await page.context().setOffline(true);
   await expect(page.getByText("You are offline. Checks need a connection.")).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.context().setOffline(false);
 });
 
@@ -88,5 +88,5 @@ test("the reviewer sees a quote's check results beside it, with the advice once"
   await expect(
     page.getByText("A check is advice. Look at the file itself before you decide."),
   ).toHaveCount(1);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });

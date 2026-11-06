@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { expectStill } from "./support/stability.ts";
 
 /**
@@ -32,7 +32,7 @@ test("Add on Slack goes to Slack's consent and back to the directory, and Manage
     await expect(page.getByText("OfRecord is in your Slack workspace.")).toBeVisible();
   }
   await expect(list.getByText(/In Kettle Basin\. Added (by .+ )?on \d+ \w+ \d{4}\./)).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.screenshot({ path: test.info().outputPath("integrations.png") });
 
   // The second half, where the admin's own Slack is not connected yet: one press, then Slack's.

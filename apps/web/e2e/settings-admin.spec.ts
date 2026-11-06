@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { grantRole } from "./support/projects.ts";
 
 /**
@@ -24,7 +24,7 @@ test("the audit log finds an act on one's own item, and exports it", async ({
   const row = page.getByRole("button", { name: new RegExp(`Granted Viewer in ${project.name}`) });
   await expect(row).toBeVisible();
   await expect(row).toContainText("Own item");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await row.click();
   await expect(page.getByText("role.granted").first()).toBeVisible();
 
@@ -46,7 +46,7 @@ test("the audit log finds an act on one's own item, and exports it", async ({
   const exported = page.getByRole("list", { name: "Exports" }).getByRole("listitem").first();
   await expect(exported).toContainText("Audit log");
   await expect(exported.getByRole("button", { name: "Download" })).toBeVisible({ timeout: 30_000 });
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 /** Wave 7, SA-4: choosing Admin says what it allows and asks no project, granted across the organization. */
@@ -59,7 +59,7 @@ test("choosing an organization role asks no project", async ({ page, signedIn })
   await expect(form.getByRole("group", { name: "Where" })).toHaveCount(0);
   await expect(form.getByText("Admin is granted across the organization.")).toBeVisible();
   await expect(form.getByText(/^Administers the organization\./)).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 /**
@@ -129,14 +129,14 @@ test("roles, integrations, and sign-in read for an administrator", async ({ page
   const approver = page.getByRole("button", { name: /^Approver/ });
   await approver.click();
   await expect(page.getByRole("list", { name: "What Approver allows" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 
   await page.goto("/settings/integrations");
   const list = page.getByRole("list", { name: "Integrations" });
   await expect(list.getByText("Microsoft Teams")).toBeVisible();
   await expect(list.getByText("Webhooks", { exact: true })).toBeVisible();
   await expect(list.getByText("Checking")).toHaveCount(0);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await list.getByRole("link", { name: /Webhooks$/ }).click();
   await expect(page).toHaveURL(/\/settings\/webhooks$/);
 
@@ -146,7 +146,7 @@ test("roles, integrations, and sign-in read for an administrator", async ({ page
   // Scanned once Who can join has read its domains: until then the page's column, long enough to
   // scroll, holds nothing that takes focus, which axe refuses (scrollable-region-focusable).
   await expect(page.getByRole("button", { name: "Add domain" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 /**
@@ -174,7 +174,7 @@ test("the organization export asks first and is built in the background", async 
   await page.getByRole("button", { name: "Export organization" }).click();
   const asked = page.getByRole("dialog", { name: "Export the organization" });
   await expect(asked).toContainText("Each project whose every case you can read goes in");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await asked.getByRole("button", { name: "Export", exact: true }).click();
   await expect(
     page.getByText("Exporting the organization. You are emailed when it is ready."),

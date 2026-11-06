@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
 import {
-  axe,
+  expectNoAxeViolations,
   openView,
   phone,
   stepTwoRows,
@@ -396,10 +396,10 @@ test("the list and the inbox pass an accessibility scan", async ({ page, atAppro
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto(`${list}?q=${atApproval.run}`);
   await expect(page.getByRole("list", { name: "Cases" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.goto("/work");
   await expect(page.getByRole("region", { name: "Waiting on you" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("an address the list cannot read falls back to the list's defaults", async ({
@@ -450,7 +450,7 @@ test("the open Display menu passes an accessibility scan and Escape returns to i
   const display = page.getByRole("button", { name: "Display · Last changed first" });
   await display.click();
   await expect(page.getByRole("dialog", { name: "Display" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.keyboard.press("Escape");
   await expect(display).toBeFocused();
 });
@@ -476,7 +476,7 @@ test("offline, a changed search keeps the list shown at full contrast under its 
   // The rows keep their colours, so their text keeps its contrast (end of wave 7): the bar says it.
   await expect(page.getByRole("progressbar", { name: "Loading the cases" })).toBeVisible();
   expect(await busy.evaluate((element) => Number(getComputedStyle(element).opacity))).toBe(1);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await expect(page.locator("main header")).not.toContainText(/\d+ cases?/);
   await page.context().setOffline(false);
   await expect(page.getByRole("button", { name: "Clear search" })).toBeVisible();

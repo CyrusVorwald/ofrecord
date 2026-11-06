@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
 
@@ -52,7 +52,7 @@ test("a requester starts a case past a held check with a reason the reviewer the
     );
     const group = page.getByRole("group", { name: "Vendor named" });
     await expect(group.getByRole("radio")).toHaveCount(3);
-    expect(await axe(page)).toEqual([]);
+    await expectNoAxeViolations(page);
 
     // Other with no reason: the field says why.
     await group.getByRole("radio", { name: "Other" }).check();
@@ -86,7 +86,7 @@ test("a requester starts a case past a held check with a reason the reviewer the
     await expect(
       finance.getByText(`Riley Requester submitted despite this concern. Reason: Other. ${reason}`),
     ).toBeVisible();
-    expect(await axe(finance)).toEqual([]);
+    await expectNoAxeViolations(finance);
     await reviewing.close();
   } finally {
     await cleanUp(admin.ctx, casePath, project.slug);

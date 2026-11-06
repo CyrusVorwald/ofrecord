@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openSidebar, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, openSidebar, phone, toast } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 
@@ -77,7 +77,7 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
         await expect(page.getByRole("dialog", { name: "Sidebar" })).toHaveCount(0);
         const who = dialog.getByRole("combobox", { name: "Who decides for you" });
         await expect(who).toHaveValue("");
-        expect(await axe(page)).toEqual([]);
+        await expectNoAxeViolations(page);
         await dialog
           .getByRole("option", { name: /^End of (this|next) week/ })
           .first()

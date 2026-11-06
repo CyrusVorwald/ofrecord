@@ -4,7 +4,7 @@ import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { clearBouncedAddress, reportBounce } from "./support/notices.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { driveToApproval } from "./support/purchase.ts";
 import type { SignedIn } from "./support/session.ts";
@@ -63,7 +63,7 @@ test("a bounced notice asks the requester, and Delivery failed lists the case un
   );
   const row = page.getByRole("link", { name: new RegExp(run) }).first();
   await expect(row).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await row.click();
   // A nudge on the case for the requester, and its page says what happened in the engine's words.
   await page
@@ -132,7 +132,7 @@ test("whoever may reassign is told a member's still-bouncing address waits for t
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Reassign" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send again" })).toHaveCount(0);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 /**

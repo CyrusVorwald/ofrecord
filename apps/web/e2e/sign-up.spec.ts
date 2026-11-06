@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 
 /**
  * Self-serve sign-up (wave 7, OWN-2): the identity provider's sign-in proves the address, then the
@@ -13,7 +13,7 @@ test("a person signs up, names the organization, and lands on Getting started as
   const name = `Signup ${run}`;
   // axe runs as a script in the page, which the no-script project turns off; the others scan.
   const scanned = async () => {
-    if (test.info().project.name !== "phone-no-js") expect(await axe(page)).toEqual([]);
+    if (test.info().project.name !== "phone-no-js") await expectNoAxeViolations(page);
   };
   await page.goto("/auth/sign-up");
   // Keycloak's one screen: a sign-in, or in a realm that allows it, an account made there.

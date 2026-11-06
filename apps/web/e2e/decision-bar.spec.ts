@@ -8,7 +8,7 @@ import {
   shownLabel,
 } from "./support/decide.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
-import { axe, isDecide } from "./support/page.ts";
+import { expectNoAxeViolations, isDecide } from "./support/page.ts";
 import { countPresses } from "./support/presses.ts";
 import { driveToApproval } from "./support/purchase.ts";
 import { expectStill } from "./support/stability.ts";
@@ -69,7 +69,7 @@ test("Return never moves on hover, focus or press, and nothing renders above the
   const layer = page.getByRole("dialog", { name: "Return" });
   await expect(layer).toBeVisible();
   await expect(rowButton(page, "Return")).toHaveAttribute("aria-expanded", "true");
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   await page.keyboard.press("Escape");
   await expect(layer).toHaveCount(0);
   await expect(rowButton(page, "Return")).toBeFocused();

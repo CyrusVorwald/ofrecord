@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures.ts";
-import { axe, phone, stepTwoRows } from "./support/page.ts";
+import { expectNoAxeViolations, phone, stepTwoRows } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
 
@@ -36,7 +36,7 @@ test("the pane reads the list's own cases: time to decide by requirement, a dril
   await expect(insights.getByText("Counted over 2 decisions you can read now.")).toBeVisible();
   await expect(insights.getByRole("rowheader", { name: "Budget review" })).toBeVisible();
   await expect(insights.getByRole("rowheader", { name: "Legal review" })).toBeVisible();
-  await axe(page);
+  await expectNoAxeViolations(page);
 
   // A lane drills into its decision, which links to its case.
   await insights.getByRole("button", { name: /^Budget review/ }).click();
@@ -108,7 +108,7 @@ test("time in stage reads the stages chosen, a dot per case, and a stage ticked 
   await expect(stages).toBeVisible();
   // The one case the search keeps went through Review on its way to Approval.
   await expect(insights.getByText(/^Counted over 1 case you can read now/)).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
   // The Stages button holds still under hover, focus, and a press, which opens its menu over the pane.
   for (const act of ["hover", "focus", "press"] as const) await expectStill(page, stages, act);
   await page.getByRole("menuitemcheckbox", { name: "Decision" }).click();
@@ -133,7 +133,7 @@ test("the Decisions list shows how each decision was made, filtered by evidence 
   await page.getByRole("combobox", { name: "Filter by" }).fill("No evidence");
   await page.getByRole("option", { name: "No evidence named" }).click();
   await expect(page).toHaveURL(/evidence/);
-  await axe(page);
+  await expectNoAxeViolations(page);
 });
 
 test("a requirements bar opens the Requirements list, and the pane goes fullscreen and back", async ({
@@ -150,7 +150,7 @@ test("a requirements bar opens the Requirements list, and the pane goes fullscre
   const rows = page.getByRole("link", { name: new RegExp(`Case ${atApproval.caseNumber}`) });
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Budget review");
-  await axe(page);
+  await expectNoAxeViolations(page);
   if (phone(page)) return;
   await page.goto(`${list}?q=${atApproval.run}&insights=${reading({ measure: "time_to_decide" })}`);
   await pane(page).getByRole("button", { name: "Insights options" }).click();
@@ -208,5 +208,5 @@ test("cases by stage beside the list, whose rows stay one line at 1440 (RL-11)",
   await expect(insights.getByLabel("Slice")).toHaveValue("stage");
   const height = (await row.boundingBox())?.height ?? 0;
   expect(height).toBeLessThanOrEqual(44);
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });

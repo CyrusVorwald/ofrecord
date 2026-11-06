@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { openDecision, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { countPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
 
@@ -60,7 +60,7 @@ test("asks about a case and reads a cited answer, its coverage, and its work log
   await expect(
     answer.getByText(`Read Case ${atApproval.caseNumber}`, { exact: true }),
   ).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  await expectNoAxeViolations(page);
 });
 
 test("Ask, a typed question and Enter: 2 presses and the typing, with focus in the field and names, not markup", async ({
