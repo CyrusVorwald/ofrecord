@@ -1,6 +1,5 @@
 import type { CaseCommandName } from "@ofrecord/schemas";
 import { draftReasonSentences } from "@ofrecord/schemas/lists";
-import { respan } from "@ofrecord/schemas/provenance";
 import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiFetch, type Output } from "./api";
@@ -150,8 +149,6 @@ export function sendLabel(draft: Pick<DraftDetail, "fields" | "act">, ticked: nu
   if (setsValues(draft)) return `Update ${ticked} ${ticked === 1 ? "value" : "values"}`;
   return draft.act ?? "Send";
 }
-
-export { respan };
 
 /** The reader's changes as the Draft's input: edited values in, unticked optional fields out. */
 export function editedInput(

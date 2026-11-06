@@ -1,4 +1,5 @@
 import type { CaseCommandName, PageDoc } from "@ofrecord/schemas";
+import { respan } from "@ofrecord/schemas/provenance";
 import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
@@ -24,7 +25,6 @@ import {
   isCaseCommand,
   type Provenance,
   whyLines as reasonLines,
-  respan,
   STALE_LINE,
   sendLabel,
   shown,
