@@ -85,7 +85,7 @@ test("a mention opens at its comment, outlined; e marks it done and z brings it 
     .getByRole("article", { name: "Comment by Riley Requester" });
   await expect(comment).toContainText(note);
   await expect(comment).toBeInViewport();
-  await expect(comment).toHaveClass(/ring-brand/);
+  await expect(comment).toHaveAttribute("aria-current", "true");
 
   await page.keyboard.press("e");
   await expect(row).toHaveCount(0);
@@ -258,7 +258,7 @@ test("a followed case's comments reach the Inbox, and open at the reply", async 
     .getByRole("region", { name: `Case ${driven.caseNumber}` })
     .getByRole("article", { name: "Comment by Riley Requester" });
   await expect(reply).toContainText(answer);
-  await expect(reply).toHaveClass(/ring-brand/);
+  await expect(reply).toHaveAttribute("aria-current", "true");
 });
 
 test("a failing inbox read says so in the page", async ({ page, signedIn }) => {

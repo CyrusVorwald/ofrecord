@@ -482,6 +482,8 @@ function CommentRow({
           id={rowId(comment.id)}
           tabIndex={-1}
           aria-label={`Comment by ${name}`}
+          // The comment a notice points to, outlined, is marked current, so it is heard as well as seen.
+          aria-current={outlined}
           className={cn(
             "group/comment -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 outline-none transition-colors duration-1000 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
             { "bg-muted": highlighted, "-mx-3 px-3 py-2 ring-1 ring-brand": outlined },

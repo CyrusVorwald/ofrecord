@@ -166,26 +166,31 @@ test("an external participant adds her reports and submits from her emailed page
 
     await test.step("her page asks for the reports, unticked, with Submit", async () => {
       expect((await page.goto(first))?.status()).toBe(200);
-      const html = await page.content();
-      const parts = [
-        `For Dana Reyes · Not you? Close this page.`,
-        `${org} asks ${partyName} for Quarter 1 reports.</h1>`,
-        caseLine,
-        "Add the quarter's financial report and performance report, then submit.",
-        "Asked for",
-        'name="file[financial-report]"',
-        'name="file[performance-report]"',
-        "Add the financial report and performance report above, then Submit.",
-        ">Note</label>",
-        ">Submit</span></button>",
-        `Avery Admin at ${org} added you for ${partyName}.`,
-        "You can send this from this link until",
+      // What she reads, top to bottom.
+      const inOrder = [
+        page.getByText(/^For Dana Reyes · Not you\?/),
+        page.getByRole("heading", {
+          level: 1,
+          name: `${org} asks ${partyName} for Quarter 1 reports.`,
+        }),
+        page.getByText(caseLine, { exact: true }),
+        page.getByText("Add the quarter's financial report and performance report, then submit."),
+        page.getByText("Asked for", { exact: true }),
+        page.locator('input[name="file[financial-report]"]'),
+        page.locator('input[name="file[performance-report]"]'),
+        page.getByText("Add the financial report and performance report above, then Submit."),
+        page.getByLabel("Note"),
+        page.getByRole("button", { name: "Submit", exact: true }),
+        page.getByText(`Avery Admin at ${org} added you for ${partyName}.`),
+        page.getByText(/^You can send this from this link until/),
       ];
-      const at = parts.map((part) => [part, html.indexOf(part)] as const);
-      expect(at.filter(([, i]) => i < 0)).toEqual([]);
-      expect(at.map(([part]) => part)).toEqual(
-        [...at].sort((a, b) => a[1] - b[1]).map(([part]) => part),
-      );
+      const tops: number[] = [];
+      for (const [i, part] of inOrder.entries()) {
+        const box = await part.boundingBox();
+        expect(box, `part ${i + 1} of the page is shown`).toBeTruthy();
+        tops.push(box?.y ?? 0);
+      }
+      expect(tops).toEqual([...tops].sort((x, y) => x - y));
       await expect(needed.getByText(", still needed")).toHaveCount(2);
       await expect(page.getByText("Everything asked for is here.")).toHaveCount(0);
       const submit = await page.getByRole("button", { name: "Submit" }).boundingBox();
