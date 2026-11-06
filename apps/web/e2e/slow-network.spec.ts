@@ -42,3 +42,35 @@ test("on a slow network, going from My work to the cases loads them", async ({
   await expect(page.getByText("The cases could not be loaded")).toHaveCount(0);
   expect(failures).toEqual([]);
 });
+
+test("under reduced motion nothing animates while a page loads, the loading bar included", async ({
+  page,
+  signedIn,
+}) => {
+  // Every project runs with reduced motion (playwright.config.ts); the bar shows after a second.
+  await signedIn("approver");
+  await page.goto("/work");
+  await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+  // The cases' read is held until the bar has been looked at.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/api\/v1\/projects\/[^/]+\/cases(\?|$)/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openSidebar(page);
+  await page.getByRole("navigation").getByRole("link", { name: "Cases" }).first().click();
+  await expect(page.getByRole("progressbar", { name: "Loading the page" })).toBeVisible();
+  // Two frames, so an animation the bar starts has begun to run.
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  const running = await page.evaluate(
+    () => document.getAnimations().filter((a) => a.playState === "running").length,
+  );
+  release();
+  expect(running).toBe(0);
+  await expect(page.getByRole("heading", { name: "Cases", level: 1 })).toBeAttached();
+});
