@@ -11,6 +11,14 @@
  *   tick (records-lists R2-N4), and no caller waits for it by hand.
  * - An address a replace writes while a layer is open (a filter chosen in its popover) is written
  *   onto the page's entry beneath too, so Back closes the layer and keeps the change.
+ * - A navigation asked for while a Back is being heard, that waits for a step back (a menu's held
+ *   item, pressed again as the menu's entry is popped, that closes a layer beneath and goes
+ *   elsewhere), keeps the router from hearing that Back: the navigation is the router's, which
+ *   already shows where it is going, so following the Back would take it back to the page it is
+ *   leaving. The router's push and the layer's step are made in microtasks after the layers have
+ *   heard the Back, and a browser runs those between one listener of an event it dispatches and
+ *   the next (not of one a script dispatches), so a second capturing listener, added just after
+ *   the first, sees them before the router does.
  * - An entry whose layer closed while another sat above it is stepped over when it is reached, and
  *   a navigation from the top of a stack of layers closes every layer under it too, their entries
  *   stepped over, so Back from where it went returns to the page in one press.
@@ -48,6 +56,9 @@ let nativeReplace: Push = () => {};
 /** Steps back this module asked for that have not landed. */
 let stepping = 0;
 let stepTimer: ReturnType<typeof setTimeout> | undefined;
+/** The Back being heard now, while its listeners run, and the one a navigation was asked during. */
+let hearing: Event | null = null;
+let navigatedDuring: Event | null = null;
 /** What waits for the steps back to land, in the order it was asked for. */
 let waiting: { run: () => void; layer?: string; navigation?: boolean }[] = [];
 /** The address a replace wrote while a layer was open, for the entries beneath it. */
@@ -154,6 +165,8 @@ const carryBase = (state: unknown, mark: string | undefined) => {
 };
 
 const onPop = (event: PopStateEvent) => {
+  // Only a Back that goes on to the router is watched for a navigation (`afterPop`).
+  hearing = null;
   if (stepping > 0) stepping -= 1;
   const mark = markOf(event.state);
   const forward = wentForward(event.state);
@@ -172,8 +185,20 @@ const onPop = (event: PopStateEvent) => {
     // The navigation that waited is the router's, which already shows where it went: the step
     // back it waited for is not a Back the router should follow.
     event.stopImmediatePropagation();
-  }
+  } else hearing = event;
   for (const listener of [...listeners]) listener("pop");
+};
+
+/**
+ * After the layers have heard a Back, and the microtasks their listeners started have run: a
+ * navigation asked for meanwhile is the router's, waiting for a step back, so the router does not
+ * follow this Back to the page it is leaving.
+ */
+const afterPop = (event: PopStateEvent) => {
+  if (hearing === event) hearing = null;
+  if (navigatedDuring !== event) return;
+  navigatedDuring = null;
+  event.stopImmediatePropagation();
 };
 
 /**
@@ -184,6 +209,22 @@ const navigatedFromLayers = () => {
   open = [];
   closed.clear();
   for (const listener of [...listeners]) listener("navigate");
+};
+
+/**
+ * A navigation under a step back still on its way, or from a stack of layers: once the steps land
+ * on the page's own entry it is pushed from there, so no layer's entry is left in the tab to cost
+ * a Back or a Forward (review I2).
+ */
+const navigateOnceStepped = (depth: number, ...args: Parameters<Push>) => {
+  if (depth > 1 && stepping === 0) stepBack(depth);
+  const go = () => {
+    (currentLayer() ? nativeReplace : nativePush)(...args);
+    noteWhere();
+  };
+  waiting.push({ run: go, navigation: true });
+  if (hearing) navigatedDuring = hearing;
+  if (open.length) navigatedFromLayers();
 };
 
 /**
@@ -216,16 +257,7 @@ export function installLayerHistory() {
     base = null;
     const depth = depthOf(history.state);
     if (stepping > 0 || depth > 1) {
-      // Under a step back still on its way, or from a stack of layers: once the steps land on the
-      // page's own entry the navigation is pushed from it, so no layer's entry is left in the tab
-      // to cost a Back or a Forward (review I2).
-      if (depth > 1 && stepping === 0) stepBack(depth);
-      const go = () => {
-        (currentLayer() ? nativeReplace : nativePush)(data, unused, url);
-        noteWhere();
-      };
-      waiting.push({ run: go, navigation: true });
-      if (open.length) navigatedFromLayers();
+      navigateOnceStepped(depth, data, unused, url);
       return;
     }
     if (currentLayer()) {
@@ -251,6 +283,7 @@ export function installLayerHistory() {
     );
   };
   window.addEventListener("popstate", onPop, { capture: true });
+  window.addEventListener("popstate", afterPop, { capture: true });
 }
 
 /** Whether the module is installed over the browser's own history, before any router's. */
@@ -325,6 +358,8 @@ export function stepPageBack(): Promise<void> {
 export function resetLayerHistoryForTest() {
   stepping = 0;
   waiting = [];
+  hearing = null;
+  navigatedDuring = null;
   base = null;
   closed.clear();
   open = [];
