@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, nextFrames, phone } from "./support/page.ts";
+import { expectNoAxeViolations, modifier, nextFrames, phone } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { archiveParties, partyObjectId } from "./support/records.ts";
@@ -733,7 +733,7 @@ test("the case's route commands meet their press budgets", { tag: "@desktop" }, 
   await expect(button("Case actions")(page)).toBeVisible();
   await measured("close a case, by keys", async () => {
     await page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
-    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.press(`${await modifier(page)}+k`);
     await page.keyboard.type("Close case");
     await expect(page.getByRole("option").first()).toHaveAccessibleName(/^Close case/);
     await page.keyboard.press("Enter");

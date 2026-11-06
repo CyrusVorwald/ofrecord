@@ -1,6 +1,6 @@
 import { openDecision } from "./support/decide.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, nextFrames, openPalette, phone } from "./support/page.ts";
+import { expectNoAxeViolations, modifier, nextFrames, openPalette, phone } from "./support/page.ts";
 import { inboxRow } from "./support/work.ts";
 
 // The command palette against the running app: opened with Ctrl or Cmd with K on a desktop and
@@ -135,7 +135,7 @@ test("Ctrl or Cmd with K pressed as the app loads opens the palette", { tag: "@d
   // A phone opens the palette by its control.
   await page.goto(casePage(atApproval.caseId));
   await page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
-  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.press(`${await modifier(page)}+k`);
   await expect(page.getByRole("combobox", { name: "Search or go to" })).toBeFocused();
 });
 

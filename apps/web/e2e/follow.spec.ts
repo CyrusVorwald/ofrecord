@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, onlyInboxOn, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, modifier, phone, toast } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
 import { noticeRow } from "./support/work.ts";
@@ -75,7 +75,7 @@ test("the case's menu and the palette follow and unfollow it", async ({ page, at
     await page.getByRole("button", { name: "Case actions" }).click();
     await page.getByRole("menuitem", { name: "Follow case" }).click();
   } else {
-    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.press(`${await modifier(page)}+k`);
     await page.getByRole("combobox", { name: "Search or go to" }).fill("follow");
     await page.getByRole("option", { name: /^Follow case/ }).click();
   }
