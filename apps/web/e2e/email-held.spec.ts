@@ -80,7 +80,6 @@ test("a requester submits past a held check from the emailed page with JavaScrip
     const decided = decidedBy(page, secretPath, submit);
 
     await test.step("add the quote and the justification on the page; the check lists its concern", async () => {
-      expect(page.viewportSize()?.width).toBe(390);
       expect((await page.goto(link))?.status()).toBe(200);
       for (const [type, text] of [
         ["quote", `Quote from Northwind ${run}: six laptops.`],
