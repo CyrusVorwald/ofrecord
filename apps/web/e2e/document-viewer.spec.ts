@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Page, Request } from "@playwright/test";
 import { openDecision } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
-import { openPalette, policyViolations, watchPolicy } from "./support/page.ts";
+import { nextFrames, openPalette, policyViolations, watchPolicy } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
 import type { SignedIn } from "./support/session.ts";
 
@@ -64,7 +64,9 @@ test("a PDF opens beside the decision", async ({ page, atApproval, person, isMob
   await page.goto(casePage(atApproval.caseId, "requirement=approval"));
   const opener = page.getByRole("link", { name, exact: true });
   await expect(opener).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  // The viewer is loaded only as a document's pane renders (case-document-pane.tsx, lazy), so
+  // once the case is drawn with its opener, a load it started would already be asked for.
+  await nextFrames(page);
   expect(requests.map((r) => r.url()).filter(isViewer)).toEqual([]);
 
   await opener.click();

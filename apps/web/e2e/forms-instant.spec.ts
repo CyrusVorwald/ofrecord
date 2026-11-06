@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs";
 import type { Page, Request } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations } from "./support/page.ts";
+import { expectNoAxeViolations, nextFrames } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 
@@ -97,7 +97,8 @@ test("an empty New case shows every problem the browser finds at once, within 15
   await page.goto(`${list}/new`);
   const item = page.getByRole("textbox", { name: "Item" });
   await expect(item).toBeFocused();
-  // Let the contracts load as an idle page loads them.
+  // Let the contracts load as an idle page loads them (api.ts, preloadChecks, on an idle callback):
+  // the page's network gone quiet is that idle, which the press below is timed from.
   await page.waitForLoadState("networkidle");
   const { shown: ms } = await timed(
     page,
@@ -114,8 +115,9 @@ test("an empty New case shows every problem the browser finds at once, within 15
   await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveAccessibleDescription(
     "Vendor is required.",
   );
-  // Nothing was sent to start a case; only the dry run asked the server.
-  await page.waitForLoadState("networkidle");
+  // Nothing was sent to start a case; only the dry run asked the server. A start is sent from the
+  // press's own handler, so two frames after the problems show, it would have been asked for.
+  await nextFrames(page);
   expect(sent).toHaveLength(0);
   // A field's problem goes as it is edited, and comes back only on the next submit.
   await item.fill("Chairs");

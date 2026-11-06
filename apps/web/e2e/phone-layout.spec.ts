@@ -182,6 +182,7 @@ for (const [width, height] of [
       await expect(page.getByRole("progressbar", { name: "Loading the page" })).toHaveCount(0, {
         timeout: 15_000,
       });
+      // Every part of the page read, so the overflow scan reads the whole page, never a half.
       await page.waitForLoadState("networkidle");
       const found = await problems(page);
       if (found.length) failed[pattern] = found;
