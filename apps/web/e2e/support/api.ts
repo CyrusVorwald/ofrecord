@@ -35,5 +35,10 @@ export function api(ctx: APIRequestContext) {
     async patch<T = Record<string, unknown>>(path: string, body: Record<string, unknown> = {}) {
       return parsed<T>("PATCH", path, await patiently(() => ctx.patch(path, { data: body })));
     },
+    /** A delete, with the JSON content type the cross-site check asks of a call with no body. */
+    async delete<T = Record<string, unknown>>(path: string) {
+      const headers = { "content-type": "application/json" };
+      return parsed<T>("DELETE", path, await patiently(() => ctx.delete(path, { headers })));
+    },
   };
 }
