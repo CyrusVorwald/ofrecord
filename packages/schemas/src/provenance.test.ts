@@ -55,6 +55,17 @@ describe("respan", () => {
     expect(respan("Fine", "Fine.", [])).toEqual([{ start: 0, end: 5, by: "person" }]);
   });
 
+  it("keeps a passage that is part each, and shifts what follows an edit", () => {
+    const before = [
+      { start: 0, end: 4, by: "model" as const },
+      { start: 4, end: 7, by: "person" as const },
+    ];
+    expect(respan("Fine me", "Fine, me", before)).toEqual([
+      { start: 0, end: 4, by: "model" },
+      { start: 4, end: 8, by: "person" },
+    ]);
+  });
+
   it("answers no spans for an emptied text", () => {
     expect(respan("Fine.", "", model(5))).toEqual([]);
   });

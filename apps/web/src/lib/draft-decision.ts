@@ -1,4 +1,5 @@
 import { sameReviewedInput } from "@ofrecord/schemas/draft-input";
+import { respan } from "@ofrecord/schemas/provenance";
 import {
   notifyManager,
   type QueryClient,
@@ -6,7 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
-import { type DraftDetail, respan } from "./act-drafts";
+import type { DraftDetail } from "./act-drafts";
 import { ApiError, apiFetch, type Input } from "./api";
 import { writeCaseDetail } from "./case";
 import {
