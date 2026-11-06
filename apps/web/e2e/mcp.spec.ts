@@ -6,7 +6,7 @@ import {
 } from "@modelcontextprotocol/client";
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
-import { expect, test } from "./support/fixtures.ts";
+import { expect, marker, test } from "./support/fixtures.ts";
 import { openPalette } from "./support/page.ts";
 
 /**
@@ -26,7 +26,9 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
   origin,
 }) => {
   test.setTimeout(120_000);
-  const NAME = "Claude Code (e2e)";
+  // Each run registers its own client, so a run that stopped before Disconnect leaves no second
+  // client of the same name for the next run in this worker's Organization.
+  const NAME = `Claude Code (${marker()})`;
   const { page } = atApproval.approver;
   const admin = (await person("admin")).ctx;
 

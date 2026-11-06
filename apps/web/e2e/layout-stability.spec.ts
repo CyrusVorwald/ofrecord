@@ -791,19 +791,8 @@ test("the editor's panel holds a part's name still as it is typed, and J and K s
   test.slow();
   const admin = await signedIn("admin");
   const { slug } = await projectWithTemplate(admin.ctx, `Panel ${marker()}`);
-  // The draft's checks in flight, so each step waits for its own to answer, or for none to be
-  // asked where the answer is already held; and the page's timers on a clock the test runs past
-  // the check's wait (process-check.ts, CHECK_MS), installed before it loads.
-  let checking = 0;
-  const isCheck = (r: { url: () => string }) => r.url().includes("/process-check");
-  page.on("request", (r) => {
-    if (isCheck(r)) checking += 1;
-  });
-  const ended = (r: { url: () => string }) => {
-    if (isCheck(r)) checking -= 1;
-  };
-  page.on("requestfinished", ended);
-  page.on("requestfailed", ended);
+  // The page's timers on a clock the test runs past the check's wait (process-check.ts,
+  // CHECK_MS), installed before it loads.
   await page.clock.install();
   try {
     await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
@@ -813,13 +802,19 @@ test("the editor's panel holds a part's name still as it is typed, and J and K s
     await expect(name).toBeFocused();
     const nameWas = await boxOf(name);
     const long = "Budget review of every purchase over the threshold, read by Finance first";
+    const refused = page.getByText("Fix the marked fields to see the report.");
+    // The check is asked 400 ms after the last change. Each value waits for its own sign that the
+    // findings have landed above the field: the long name's answer from the server; the empty
+    // name's refusal, which the browser draws without asking; and the saved name's answer, which
+    // is still held from the page's load and is drawn without asking again.
     for (const typed of [long, "", "Budget review"]) {
       await name.fill(typed);
-      // The check is asked 400 ms after the last change; once it has answered, its findings have
-      // landed above the field.
+      const answered =
+        typed === long ? page.waitForResponse((r) => r.url().includes("/process-check")) : null;
       await page.clock.runFor(1_000);
-      await nextFrames(page);
-      await expect.poll(() => checking, { message: "the draft's check answered" }).toBe(0);
+      if (answered) await answered;
+      if (typed === "") await expect(refused).toBeVisible();
+      else await expect(refused).toHaveCount(0);
       await nextFrames(page);
       await expectInPlace(name, nameWas, `the name's field, holding "${typed}"`);
     }

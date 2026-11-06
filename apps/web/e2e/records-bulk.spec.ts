@@ -1,3 +1,4 @@
+import type { Request } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
@@ -58,9 +59,19 @@ test("ticks three requests, sets Urgent on them in one change that says what it 
     const shownBefore = await rowsShown();
     const lastRow = table.getByRole("rowheader").last();
     const lastAt = (await lastRow.boundingBox())?.y;
-    // The list read again once the change answers (its write invalidates the records' lists).
+    // The list read again once the change answers (its write invalidates the records' lists): a
+    // read asked after the change was sent, so none already in flight can stand in for it.
+    let changeSent = false;
+    const askedAfter = new Set<Request>();
+    page.on("request", (r) => {
+      if (r.url().endsWith("/api/v1/records/updates")) changeSent = true;
+      else if (changeSent) askedAfter.add(r);
+    });
     const reread = page.waitForResponse(
-      (r) => /\/api\/v1\/records\?/.test(r.url()) && r.request().method() === "GET",
+      (r) =>
+        askedAfter.has(r.request()) &&
+        /\/api\/v1\/records\?/.test(r.url()) &&
+        r.request().method() === "GET",
     );
     // 6: Change.
     await layer.getByRole("button", { name: "Change 3 purchase requests" }).click();

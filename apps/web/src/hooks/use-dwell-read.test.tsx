@@ -142,4 +142,29 @@ describe("the dwell that reads the chosen row", () => {
     dwell();
     expect(read.mock.calls.map(([rows]) => rows[0].id)).toEqual(["case:c1", "case:c2", "case:c1"]);
   });
+
+  it("reads a held row once a newer notice comes", () => {
+    const read = vi.fn();
+    const { rerender } = chosenAndRead(read);
+    const marked_unread_at = new Date(Date.now() - 5_000).toISOString();
+    rerender({ r: row({ marked_unread_at }) });
+    dwell();
+    expect(read).toHaveBeenCalledTimes(1);
+    const newer = { ...row().main, id: "n2", created_at: "2026-10-10T11:00:00.000Z" };
+    rerender({ r: row({ marked_unread_at, others: [newer] }) });
+    dwell();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads a row marked unread while another was chosen once it is chosen", () => {
+    const read = vi.fn();
+    const other = row();
+    const { rerender } = renderHook(({ r }: { r: InboxRow }) => useDwellRead(r, read), {
+      r: { ...other, id: "case:c2", unread: false },
+    });
+    dwell();
+    rerender({ r: row({ marked_unread_at: new Date(Date.now() - 5_000).toISOString() }) });
+    dwell();
+    expect(read.mock.calls.map(([rows]) => rows[0].id)).toEqual(["case:c1"]);
+  });
 });

@@ -109,7 +109,11 @@ test("a search after the session ended leaves the page and what was typed in pla
   await expect(layer).toHaveCount(0);
   await page.context().clearCookies();
   const field = await openPalette(page);
-  const refused = page.waitForResponse((r) => /\/api\/v1\/cases\?/.test(r.url()));
+  // The palette's own search, by its query: no other read of the cases carries one.
+  const refused = page.waitForResponse((r) => {
+    const url = new URL(r.url());
+    return url.pathname === "/api/v1/cases" && url.searchParams.has("q");
+  });
   await field.fill("Case 1");
   expect((await refused).status()).toBe(401);
   // The page says so, at every width, and stays where it was once the refusal is handled.
