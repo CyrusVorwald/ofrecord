@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupRuns, selectionRun } from "./list-rows";
+import { dueDay, groupRuns, selectionRun } from "./list-rows";
 
 describe("groupRuns", () => {
   const key = (row: { group: string }) => row.group;
@@ -45,5 +45,28 @@ describe("selectionRun", () => {
 
   it("places nothing for a row not selected", () => {
     expect(selectionRun(new Set(["a"]), order, "b")).toBeUndefined();
+  });
+});
+
+// A deadline that is a day (business days, or counted from a fact) falls due at the midnight that
+// ends the day in the calendar's zone, so `due_at` is the next day's date in UTC; the engine names
+// the day itself, and the column names the same day.
+describe("dueDay", () => {
+  it("is the day a deadline that is a day names, not the next day in UTC", () => {
+    expect(dueDay("2026-10-20T00:00:00.000Z", "2026-10-19", "UTC")).toBe("19 Oct");
+  });
+
+  it("is the day named in the calendar's own zone, west of UTC", () => {
+    expect(dueDay("2026-10-28T04:00:00.000Z", "2026-10-27", "America/New_York")).toBe("27 Oct");
+  });
+
+  it("is the day of a deadline that is an instant, as its sentence names it", () => {
+    expect(dueDay("2026-10-20T15:00:00.000Z", null, "UTC")).toBe("20 Oct");
+  });
+
+  it("is an instant deadline's day in the Organization calendar's zone", () => {
+    // 02:00 on 21 October in UTC is 22:00 on the 20th in New York, where the calendar counts.
+    expect(dueDay("2026-10-21T02:00:00.000Z", null, "America/New_York")).toBe("20 Oct");
+    expect(dueDay(null, null, "UTC")).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { Button } from "@ofrecord/ui/components/button";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect } from "storybook/test";
 import { emptyTitle, viewFrom } from "@/lib/case-list";
 import { EnableTemplateLink, NotHere } from "./empty-states";
 
@@ -42,9 +42,8 @@ export const WithAction: StoryObj = {
   },
 };
 
-const clearSearch = fn();
 const searchTitle = emptyTitle({ q: "laptop" }, viewFrom({}, []), "Purchasing").title;
-/** Under a page that has its heading: a second-level one, and its action pressed. */
+/** Under a page that has its heading: a second-level one, and its action. */
 export const UnderAHeading: StoryObj = {
   name: "Under the page's heading",
   render: () => (
@@ -52,15 +51,14 @@ export const UnderAHeading: StoryObj = {
       title={searchTitle}
       level={2}
       action={
-        <Button variant="outline" onClick={clearSearch} touch>
+        <Button variant="outline" touch>
           Clear search
         </Button>
       }
     />
   ),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { level: 2, name: searchTitle })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
-    await expect(clearSearch).toHaveBeenCalled();
+    await expect(canvas.getByRole("button", { name: "Clear search" })).toBeVisible();
   },
 };

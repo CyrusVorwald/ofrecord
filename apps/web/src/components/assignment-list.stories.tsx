@@ -513,6 +513,8 @@ export const OverdueSaysSinceWhen: Story = {
       .getByText("· 31 Mar")
       .closest("[title]");
     await expect(day?.getAttribute("title")).toMatch(/^Sentinel it was due on 31 March 2026\./);
+    // And the zone the deadline counts in.
+    await expect(day?.getAttribute("title")).toMatch(/ Deadlines count in \S+$/);
     const age = within(just as HTMLElement)
       .getByText(/^Waiting since/)
       .closest("time");
