@@ -23,8 +23,8 @@ import { SLUG_LENGTH_MAX } from "../slug.ts";
 export const IMPORT_APPLY_AT_ONCE_CELLS = 2_000;
 
 /** The most rows and columns a file may hold; its size is `IMPORT_BYTES_MAX`. */
-export const IMPORT_MAX_ROWS = 5000;
-export const IMPORT_MAX_COLUMNS = 100;
+export const IMPORT_ROWS_MAX = 5000;
+export const IMPORT_COLUMNS_MAX = 100;
 /** How long an applied import may be undone as one batch: a day, as Linear's deletion lasts days. */
 export const IMPORT_UNDO_MS = 24 * 60 * 60_000;
 /** The most distinct values one column's review lists, those on the most rows first. */
@@ -296,7 +296,7 @@ export const mapImport = contract({
      * Each column's attribute key in the file's order, or `<key>.<part>` for a part of an address,
      * null for a column not imported.
      */
-    mapping: z.array(mappingKey.nullable()).max(IMPORT_MAX_COLUMNS),
+    mapping: z.array(mappingKey.nullable()).max(IMPORT_COLUMNS_MAX),
     /** What a row whose name matches a record already there does; absent leaves it as it is. */
     on_match: z.enum(importOnMatch).optional(),
   }),
