@@ -86,10 +86,6 @@ export function viewDefinition(s: AuditSearch) {
   };
 }
 
-/** Whether the filters shown are a view's own, the order of their keys aside. */
-export const sameDefinition = (a: Record<string, unknown>, b: Record<string, unknown>) =>
-  JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-
 /** Whether any filter or words narrow the log. */
 export const narrowed = (s: AuditSearch) => Boolean(s.q || s.actor || s.kind || s.time || s.own);
 

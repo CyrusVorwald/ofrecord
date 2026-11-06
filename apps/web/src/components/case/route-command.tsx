@@ -14,6 +14,7 @@ import { type Body, type Result, useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import type { FinalFocus } from "@/lib/layer-focus";
 import { useOnline } from "@/lib/online";
+import { sameValue } from "@/lib/same-value";
 import { useUnsentText } from "@/lib/unsent";
 import { useHeldAct } from "./case-actions";
 
@@ -47,7 +48,7 @@ export function useRouteCommand<N extends RouteCommand>(
   const reason = "reason" in body ? String(body.reason) : null;
   const [asked, setAsked] = useState<Body<N> | null>(null);
   const previewed = reason === null ? body : asked;
-  const current = previewed !== null && JSON.stringify(previewed) === JSON.stringify(body);
+  const current = previewed !== null && sameValue(previewed, body);
   const preview = useQuery({
     ...casePreviewOptions(name, {
       ...(previewed ?? body),

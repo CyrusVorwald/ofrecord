@@ -8,6 +8,7 @@ import type {
   Stage,
   UnaryTest,
 } from "@ofrecord/schemas";
+import { sameValue } from "./same-value";
 
 /** Each part's fields an edit sets as given, deleted only when undefined; the rest are pruned. */
 const requirementKeys = new Set(
@@ -94,7 +95,7 @@ export function retiredHere(
     part !== undefined &&
     held.length > 0 &&
     of(base).length === 0 &&
-    !held.some((p) => sameDefinition(p, part))
+    !held.some((p) => sameValue(p, part))
   );
 }
 
@@ -490,21 +491,6 @@ export const satisfactionOf = (decisions: string): Requirement["satisfiedBy"] =>
     : decisions === "1"
       ? { any: true }
       : { atLeast: Number(decisions) };
-
-/** The same definition, whatever order its keys were written in. */
-export function sameDefinition(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const ka = Object.keys(a);
-  const kb = Object.keys(b);
-  return (
-    ka.length === kb.length &&
-    ka.every((k) =>
-      sameDefinition((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
-    )
-  );
-}
 
 /** Adds an empty stage, or milestone, with the id `id`, last, for its card to fill. */
 export const addPart = (def: Definition, section: Part, id: string): Definition => ({

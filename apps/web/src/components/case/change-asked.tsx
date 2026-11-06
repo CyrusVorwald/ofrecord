@@ -8,6 +8,7 @@ import { ValueControl } from "@/components/value-control";
 import { useCommand } from "@/lib/command";
 import { formValues, type ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
+import { sameValue } from "@/lib/same-value";
 import { beyondField, useCaseRecord, useFactPreview } from "./case-facts";
 
 /**
@@ -134,7 +135,7 @@ function RecordValue({ detail, field, open, onOpenChange: change, trigger, sente
       line={rechecksLine(rechecks)}
       onSave={() => {
         const value = held.now();
-        if (JSON.stringify(value) === JSON.stringify(was)) return onOpenChange(false);
+        if (sameValue(value, was)) return onOpenChange(false);
         write.send({ [field.slug]: value }, () => onOpenChange(false), { [field.slug]: was });
       }}
     />

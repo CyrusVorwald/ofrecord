@@ -25,7 +25,7 @@ import {
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { counted, formatAgo, grouped } from "@/lib/format";
 import { useOnline } from "@/lib/online";
-import { sameDefinition } from "@/lib/process-draft";
+import { sameValue } from "@/lib/same-value";
 import { mayRun, useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { afterLayers, say } from "@/lib/toasts";
@@ -324,7 +324,7 @@ export function useVersionDraft<K extends Kind>(
       { value: draft.value, note: noteOf(draft) },
       { value: latest.current.value, note: noteRef.current },
       changedHere.current,
-      (a, b) => a.note === b.note && sameDefinition(a.value, b.value),
+      (a, b) => a.note === b.note && sameValue(a.value, b.value),
     );
     if (what === "adopt") {
       take(draft, "Brought in your changes from another device");
@@ -337,7 +337,7 @@ export function useVersionDraft<K extends Kind>(
       : undefined;
   // The draft as it stands is the newer version, as when this person saved it in another tab: it
   // moves onto it and says so, never as a conflict with themselves (IN-3).
-  const savedElsewhere = newer !== undefined && changed && sameDefinition(value, read(newer.id));
+  const savedElsewhere = newer !== undefined && changed && sameValue(value, read(newer.id));
   if (newer && (!changed || savedElsewhere)) {
     restored.current = undefined;
     // The reason belonged to the version now published; the next one asks afresh (review S2).

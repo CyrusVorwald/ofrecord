@@ -48,4 +48,9 @@ describe("a records list's address (records-lists E-8)", () => {
       filter: { and: [] },
     });
   });
+
+  it("keeps a View's link bare while it shows its own filter with its keys in another order", () => {
+    const reordered: QueryFilter = { value: true, op: "is", field: urgent.field };
+    expect(addressOf({}, { viewId: view, filter: reordered }, urgent)).toEqual({ view });
+  });
 });

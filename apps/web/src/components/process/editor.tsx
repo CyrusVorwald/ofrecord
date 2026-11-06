@@ -39,11 +39,11 @@ import {
   type PartKind,
   renewId,
   retiredHere,
-  sameDefinition,
   setDescription,
   setIntake,
   stackOf,
 } from "@/lib/process-draft";
+import { sameValue } from "@/lib/same-value";
 import { formList, type Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { INTAKE_CARD, SETTINGS_CARD } from "./card-ids";
@@ -182,10 +182,10 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
       // While a 400 stands, a part unchanged since the last answer keeps that answer's sentence
       // rather than losing it and getting it back, which would move every card under it (ST-1);
       // a stage's never names its steps, so a step joining it changes nothing it says.
-      (sameDefinition(wordsOf(section, part), wordsOf(section, answered))
+      (sameValue(wordsOf(section, part), wordsOf(section, answered))
         ? check.answer?.sentences[section][id]
         : undefined) ??
-      (sameDefinition(wordsOf(section, part), wordsOf(section, saved))
+      (sameValue(wordsOf(section, part), wordsOf(section, saved))
         ? baseVersion?.sentences[section][id]
         : undefined) ??
       (part?.name || unnamed[section])

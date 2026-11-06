@@ -6,6 +6,7 @@ import { ApiError, apiFetch, type Output } from "./api";
 import { counted } from "./format";
 import { uuidv7 } from "./ids";
 import { useLatestAsk } from "./latest-ask";
+import { sameValue } from "./same-value";
 import { isSignedOut, setSessionEnded } from "./session";
 import { putFile } from "./upload";
 
@@ -380,8 +381,8 @@ export function useIntakeFiles({
       latest.current = { values, sources };
       const moved = watched.some(
         (slug) =>
-          JSON.stringify(was.values[slug]) !== JSON.stringify(values[slug]) ||
-          JSON.stringify(was.sources[slug]) !== JSON.stringify(sources[slug]),
+          !sameValue(was.values[slug], values[slug]) ||
+          !sameValue(was.sources[slug], sources[slug]),
       );
       if (moved && current.current.some((f) => f.status === "ready")) readSoon();
     },

@@ -20,6 +20,7 @@ import { useFocusOn } from "@/lib/focus";
 import { fieldOfAttribute, type ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
+import { sameValue } from "@/lib/same-value";
 import { mayRun, sessionOptions } from "@/lib/session";
 import { attributeList, objectList, processList, recordCases } from "@/lib/tables";
 
@@ -233,7 +234,7 @@ export function useFactPreview(
     const timer = setTimeout(() => setAsked({ value }), ASK_MS);
     return () => clearTimeout(timer);
   }, [value]);
-  const changed = JSON.stringify(value) !== JSON.stringify(detail.values[field.slug] ?? null);
+  const changed = !sameValue(value, detail.values[field.slug] ?? null);
   const preview = useQuery({
     ...casePreviewOptions("set-fact", {
       project_id: row.project_id,
@@ -243,7 +244,7 @@ export function useFactPreview(
     }),
     enabled: asked !== undefined && changed && online && !sending,
   });
-  const current = asked !== undefined && JSON.stringify(asked.value) === JSON.stringify(value);
+  const current = asked !== undefined && sameValue(asked.value, value);
   return {
     changed,
     current,
@@ -292,8 +293,7 @@ function ChangeFact({
   const error = sending.error ?? previewError;
   const send = async (held: unknown) => {
     setValue(held);
-    if (JSON.stringify(held) === JSON.stringify(detail.values[field.slug] ?? null))
-      return onClose();
+    if (sameValue(held, detail.values[field.slug] ?? null)) return onClose();
     // Sent only once what it does has shown, as a decision is.
     if (!said || !current) {
       ask(held);

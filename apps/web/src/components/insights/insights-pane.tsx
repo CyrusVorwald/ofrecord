@@ -37,6 +37,7 @@ import {
   useStageChoices,
 } from "@/lib/insights";
 import type { ListField } from "@/lib/query-fields";
+import { sameValue } from "@/lib/same-value";
 import { BarChart } from "./bar-chart";
 import { BurnUp } from "./burn-up";
 import { DotChart } from "./dot-chart";
@@ -210,8 +211,7 @@ function markOfDrill(insight: Insight, drill: QueryFilter): Mark | null {
     { group: g.key },
     ...g.segments.map((s) => ({ group: g.key, segment: s.key })),
   ]);
-  const key = JSON.stringify(drill);
-  return marks.find((m) => JSON.stringify(drillOf(insight, m)) === key) ?? null;
+  return marks.find((m) => sameValue(drillOf(insight, m), drill)) ?? null;
 }
 
 /** The ways an insight shows, in the order "Show as" offers them. */

@@ -19,7 +19,6 @@ import {
   removeStage,
   renewId,
   retiredHere,
-  sameDefinition,
   satisfactionOf,
   setDescription,
   setImpact,
@@ -373,17 +372,6 @@ describe("the process draft", () => {
     expect(mandatory.requirements[2]?.enforcement).toBe("mandatory");
   });
 
-  it("compares definitions whatever order their keys were written in", () => {
-    const reordered = JSON.parse(JSON.stringify(purchase), (_key, value) =>
-      value && typeof value === "object" && !Array.isArray(value)
-        ? Object.fromEntries(Object.entries(value).reverse())
-        : value,
-    );
-    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(purchase));
-    expect(sameDefinition(reordered, purchase)).toBe(true);
-    expect(sameDefinition(setDescription(purchase, "Why"), purchase)).toBe(false);
-    expect(sameDefinition({ requirements: [1, 2] }, { requirements: [2, 1] })).toBe(false);
-  });
   it("adds an empty stage and milestone for their fields to fill, and edits each in place", () => {
     const added = addPart(addPart(purchase, "stages", "stage"), "milestones", "milestone");
     expect(added.stages?.at(-1)).toEqual({

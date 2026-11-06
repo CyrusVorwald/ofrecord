@@ -3,8 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { keys } from "@/lib/keys";
-import { sameDoc, toPageDoc } from "@/lib/page-doc";
+import { toPageDoc } from "@/lib/page-doc";
 import { type PageDetail, SAVE_AFTER_MS } from "@/lib/pages";
+import { sameValue } from "@/lib/same-value";
 import { say } from "@/lib/toasts";
 import type { PageEditorHandle } from "./page-editor";
 
@@ -127,7 +128,7 @@ export function usePageWriting(
       // An update that leaves the text as the head has it, as the editor's own normalising makes on
       // opening, or an edit undone, is no change: nothing saves and no place is taken.
       const head = queryClient.getQueryData<PageDetail>(keys.page(at.case_id, at.page_id))?.head;
-      if (head && sameDoc(doc, toPageDoc(head.content))) {
+      if (head && sameValue(doc, toPageDoc(head.content))) {
         if (dirty.current) {
           dirty.current = false;
           clearTimeout(timer.current);

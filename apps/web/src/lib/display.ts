@@ -12,6 +12,7 @@ import {
 } from "./case-list";
 import { keys } from "./keys";
 import { useOnline } from "./online";
+import { sameValue } from "./same-value";
 import { useSession } from "./session";
 import { useViewWrites } from "./views";
 import { useWrite } from "./writes";
@@ -40,7 +41,7 @@ function changedFrom<D extends object>(display: D, base: D): Display {
   const changed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(display)) {
     const was = base[key as keyof D];
-    if (JSON.stringify(value) !== JSON.stringify(was)) changed[key] = value;
+    if (!sameValue(value, was)) changed[key] = value;
   }
   return changed as Display;
 }

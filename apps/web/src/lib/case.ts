@@ -5,6 +5,7 @@ import { notFound, type UseNavigateResult } from "@tanstack/react-router";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { focusShown } from "./focus";
 import { keys } from "./keys";
+import { sameValue } from "./same-value";
 
 /**
  * The case page's one read, held in the query cache alone: the delta answers a case's list row, not
@@ -98,7 +99,7 @@ export function awaitsConfirmation(
  * sends only on the confirmation of exactly its body.
  */
 export const previewFor = <P>(preview: P, asked: unknown, body: unknown) =>
-  asked !== null && JSON.stringify(asked) === JSON.stringify(body) ? preview : undefined;
+  asked !== null && sameValue(asked, body) ? preview : undefined;
 
 /**
  * The forms that change a requirement, each opened on the requirement in `requirement`; `set-code`

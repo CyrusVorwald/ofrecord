@@ -1,5 +1,6 @@
 import type { QueryFilter } from "@ofrecord/schemas/query";
 import { isFilter } from "@/lib/case-list";
+import { sameValue } from "./same-value";
 import { searchText } from "./search-params";
 
 /**
@@ -29,8 +30,6 @@ export const validateObjectSearch = (search: Record<string, unknown>): ObjectSea
 /** No filter at all: an empty group, which the address keeps over a View that filters. */
 const NONE: QueryFilter = { and: [] };
 const isNone = (f: QueryFilter) => "and" in f && f.and.length === 0;
-const same = (a: QueryFilter | undefined, b: QueryFilter | undefined) =>
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** The filter a list shows: the address's, else the View's own (`own`); none for an empty group. */
 export const shownFilter = (
@@ -49,5 +48,5 @@ export const addressOf = (
 ): ObjectSearch => ({
   ...(shown.viewId ? { view: shown.viewId } : {}),
   ...(search.q ? { q: search.q } : {}),
-  ...(same(shown.filter, own) ? {} : { filter: shown.filter ?? NONE }),
+  ...(sameValue(shown.filter, own) ? {} : { filter: shown.filter ?? NONE }),
 });

@@ -10,6 +10,7 @@ import { counted } from "@/lib/format";
 import { listed } from "@/lib/history-groups";
 import type { ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
+import { sameValue } from "@/lib/same-value";
 import { useUndoableWrite } from "@/lib/writes";
 
 // A record's values changed where they stand (wave 7, OR-4), the one way a record's value is
@@ -149,9 +150,7 @@ export function useValueEdits({
     if (write.pending) return;
     const now = JSON.parse(values) as Record<string, unknown>;
     const moved = [...open].filter(
-      (slug) =>
-        slug in opened.current &&
-        JSON.stringify(now[slug] ?? null) !== JSON.stringify(opened.current[slug]),
+      (slug) => slug in opened.current && !sameValue(now[slug] ?? null, opened.current[slug]),
     );
     if (moved.length) close(moved);
   });

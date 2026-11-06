@@ -4,6 +4,7 @@ import { ActionsMenu } from "@/components/actions-menu";
 import { ChipPicker } from "@/components/chip-picker";
 import { RadioChoice } from "@/components/radio-choice";
 import type { Act } from "@/lib/case";
+import { sameValue } from "@/lib/same-value";
 import { useActorNames } from "@/lib/tables";
 import { useActActions } from "./case-actions";
 import {
@@ -179,7 +180,7 @@ function ReassignForm({ detail, requirement, layer, onDone }: FormProps) {
         </fieldset>
       }
       command={command}
-      disabled={JSON.stringify(chosen) === JSON.stringify(named) || chosen?.length === 0}
+      disabled={sameValue(chosen, named) || chosen?.length === 0}
       {...layer}
     />
   );
