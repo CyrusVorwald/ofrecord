@@ -8,13 +8,13 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@ofrecord/ui/components/sidebar";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { PageHeader } from "@/components/shell/page-header";
-import { useMedium } from "@/hooks/use-medium";
 import { useNativeMeetings } from "@/lib/meetings";
 import { isMember, type Session, useSession } from "@/lib/session";
 import {
@@ -154,7 +154,7 @@ export function SettingsNav({ back }: { back: string }) {
 export function SettingsIndex() {
   const session = useSession();
   const native = useNativeMeetings();
-  const wide = useMedium();
+  const wide = !useIsMobile();
   const navigate = useNavigate();
   useEffect(() => {
     if (wide) void navigate({ to: firstSection(session), replace: true });

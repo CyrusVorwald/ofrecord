@@ -1,3 +1,4 @@
+import { md } from "@ofrecord/ui/hooks/use-media-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { SettingsIndex } from "@/components/shell/settings-nav";
 import { firstSection } from "@/lib/settings-sections";
@@ -8,7 +9,7 @@ import { firstSection } from "@/lib/settings-sections";
  */
 export const Route = createFileRoute("/_app/settings/")({
   beforeLoad: ({ context: { session } }) => {
-    if (typeof window !== "undefined" && window.matchMedia("(width >= 48rem)").matches)
+    if (typeof window !== "undefined" && window.matchMedia(md).matches)
       throw redirect({ to: firstSection(session), replace: true });
   },
   component: SettingsIndex,

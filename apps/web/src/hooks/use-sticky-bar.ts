@@ -1,3 +1,4 @@
+import { belowMd } from "@ofrecord/ui/hooks/use-media-query";
 import { useCallback, useEffect, useState } from "react";
 
 /** The elements mounted under each name, newest last, whose height the name holds. */
@@ -47,7 +48,7 @@ export function useStickyBar<T extends HTMLElement>() {
   useEffect(() => {
     if (!bar) return;
     // The scroll padding that stops it above the bar is a phone's (`__root.tsx`).
-    const phone = window.matchMedia("(max-width: 767px)");
+    const phone = window.matchMedia(belowMd);
     const clear = (event: FocusEvent) => {
       const target = event.target;
       if (!(target instanceof HTMLElement) || bar.contains(target) || !phone.matches) return;
