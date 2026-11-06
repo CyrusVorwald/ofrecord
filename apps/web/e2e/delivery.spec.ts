@@ -23,7 +23,12 @@ async function bouncedAtApproval(
   requester: Parameters<typeof driveToApproval>[0]["requester"],
   reviewer: Parameters<typeof driveToApproval>[0]["reviewer"],
   origin: string,
+  person: (username: string) => Promise<SignedIn>,
 ) {
+  // Ada Approver signs in once, as the atApproval fixture's approver does: the seed leaves her
+  // invited, and only an active member may decide, so without it the Approval waits on no one and
+  // she is sent nothing to bounce, whatever spec ran before this one.
+  await person("approver");
   const run = marker();
   const driven = await driveToApproval({ requester, reviewer, marker: run, baseURL: origin });
   // The approver's notice goes out from the worker; then the provider reports it bounced.
@@ -43,7 +48,7 @@ test("a bounced notice asks the requester, and Delivery failed lists the case un
   test.setTimeout(120_000);
   const reviewer = await person("reviewer");
   const requester = await signedIn("requester");
-  const { run, driven } = await bouncedAtApproval(requester.ctx, reviewer.ctx, origin);
+  const { run, driven } = await bouncedAtApproval(requester.ctx, reviewer.ctx, origin, person);
   const asRequester = api(requester.ctx);
   const listed = () =>
     asRequester
@@ -97,7 +102,7 @@ async function bouncedToAdmin({
   const reviewer = await person("reviewer");
   const requester = await person("requester");
   const admin = await signedIn("admin");
-  const { driven } = await bouncedAtApproval(requester.ctx, reviewer.ctx, origin);
+  const { driven } = await bouncedAtApproval(requester.ctx, reviewer.ctx, origin, person);
   const detail = () => api(admin.ctx).get<CaseDetail>(driven.casePath);
   await expect
     .poll(async () => Object.keys((await detail()).delivery_failures).length, pollOptions)
