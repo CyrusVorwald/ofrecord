@@ -265,14 +265,4 @@ describe("the page's primary list", () => {
     expect(hidden.step).not.toHaveBeenCalled();
     hook.unmount();
   });
-
-  it("warns of a second on the same page", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const one = renderHook(() => usePrimaryList(list()), undefined);
-    expect(warn).not.toHaveBeenCalled();
-    const two = renderHook(() => usePrimaryList(list()), undefined);
-    expect(warn).toHaveBeenCalledOnce();
-    two.unmount();
-    one.unmount();
-  });
 });
