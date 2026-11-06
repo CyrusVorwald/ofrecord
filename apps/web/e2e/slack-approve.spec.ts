@@ -26,12 +26,9 @@ const buttonsOf = (message: Json | undefined): Json[] =>
 const labels = (message: Json | undefined) =>
   buttonsOf(message).map((b) => String((b.text as Json).text));
 
-test("an administrator adds Slack, an approver connects their account, approves from the card, and sees it rewritten", async ({
-  page,
-  person,
-  signedIn,
-  origin,
-}) => {
+test("an administrator adds Slack, an approver connects their account, approves from the card, and sees it rewritten", {
+  tag: "@once",
+}, async ({ page, person, signedIn, origin }) => {
   test.setTimeout(120_000);
   const run = marker();
   // A Slack account of this run's own, so runs in parallel never share one.

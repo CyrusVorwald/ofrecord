@@ -122,11 +122,10 @@ test("Remind me sets a reminder on the case, which lands in the Inbox at its tim
   }).toPass({ timeout: 30_000 });
 });
 
-test("a case opened from the Inbox on a phone offers Done and Snooze as buttons", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(!phone(page), "Narrower than the split, a row opens its case.");
+test("a case opened from the Inbox on a phone offers Done and Snooze as buttons", {
+  tag: "@phone",
+}, async ({ page, atApproval }) => {
+  // Narrower than the split, a row opens its case.
   await onlyInboxOn(page, atApproval.caseId);
   await page.goto("/inbox");
   const row = noticeRow(page, atApproval.caseNumber);
@@ -153,8 +152,11 @@ test("a case opened from the Inbox on a phone offers Done and Snooze as buttons"
   await expect(row).toBeVisible();
 });
 
-test("⇧H on a My work row sets a reminder about its case", async ({ page, atApproval }) => {
-  test.skip(phone(page), "A phone has no keys; the row's menu offers it.");
+test("⇧H on a My work row sets a reminder about its case", { tag: "@desktop" }, async ({
+  page,
+  atApproval,
+}) => {
+  // A phone has no keys; the row's menu offers it.
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto("/work");
   const row = inboxRow(page, atApproval.caseNumber);
@@ -170,11 +172,10 @@ test("⇧H on a My work row sets a reminder about its case", async ({ page, atAp
   expect(mine.items.map((r) => r.case_id)).toContain(atApproval.caseId);
 });
 
-test("Done on a phone goes to the Inbox, though the reader opened a file within the case (review S4)", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(!phone(page), "Narrower than the split, a row opens its case.");
+test("Done on a phone goes to the Inbox, though the reader opened a file within the case (review S4)", {
+  tag: "@phone",
+}, async ({ page, atApproval }) => {
+  // Narrower than the split, a row opens its case.
   await onlyInboxOn(page, atApproval.caseId);
   await page.goto("/inbox");
   await noticeRow(page, atApproval.caseNumber).tap();

@@ -26,9 +26,6 @@ const KEYS_TASK_4 = 23;
 const KEYS_FORM = 33;
 const KEYS_OBJECT = 30;
 
-const desktopOnly = (testInfo: TestInfo) =>
-  test.skip(testInfo.project.name !== "desktop", "The authoring pages are walked on the desktop.");
-
 /**
  * Chooses `label` in a native select as a person does, a press to open it and one to choose:
  * Playwright's selectOption fires neither, so the choice is counted here.
@@ -98,9 +95,9 @@ interface Walk {
  * after, ending in an accessibility scan.
  */
 function walk(title: (path: Path) => string, project: string, body: (w: Walk) => Promise<void>) {
+  // The authoring pages are walked on the desktop.
   for (const path of ["pointer", "keys"] as Path[])
-    test(title(path), async ({ page, signedIn }, testInfo) => {
-      desktopOnly(testInfo);
+    test(title(path), { tag: "@desktop" }, async ({ page, signedIn }, testInfo) => {
       test.slow();
       const admin = await signedIn("admin");
       const run = marker();

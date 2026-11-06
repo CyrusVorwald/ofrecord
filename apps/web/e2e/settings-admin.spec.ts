@@ -1,6 +1,6 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, phone } from "./support/page.ts";
+import { expectNoAxeViolations } from "./support/page.ts";
 import { grantRole } from "./support/projects.ts";
 
 /**
@@ -95,11 +95,10 @@ test("a form the address opens leaves no history entry behind", async ({ page, s
  * and stays on the page; an item that goes somewhere goes from the page's own entry, so Back from
  * there returns to the page with no menu.
  */
-test("on a phone, Back closes a menu sheet, and Back from where its item went returns to the page", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(!phone(page), "A menu is a sheet below 768 px.");
+test("on a phone, Back closes a menu sheet, and Back from where its item went returns to the page", {
+  tag: "@phone",
+}, async ({ page, signedIn }) => {
+  // A menu is a sheet below 768 px.
   await signedIn("admin");
   await page.goto("/settings/roles");
   await page.goto("/settings/members");
@@ -154,12 +153,10 @@ test("roles, integrations, and sign-in read for an administrator", async ({ page
  * ready to download. One at a time: an export another run left building is waited out first, so
  * this test always asks for its own.
  */
-test("the organization export asks first and is built in the background", async ({
-  page,
-  person,
-  signedIn,
-}) => {
-  test.skip(phone(page), "One export at a time: the desktop run asks for it.");
+test("the organization export asks first and is built in the background", {
+  tag: "@desktop",
+}, async ({ page, person, signedIn }) => {
+  // One export at a time: the desktop run asks for it.
   test.setTimeout(240_000);
   const admin = await person("admin");
   const building = async () =>

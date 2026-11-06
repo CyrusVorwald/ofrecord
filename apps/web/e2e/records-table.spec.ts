@@ -193,11 +193,10 @@ test("the palette finds a record by name, and a record's side column is held at 
   }
 });
 
-test("Set default for everyone makes the reader's order a records View's, once the server has it", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "The table and its column menu are the desktop's.");
+test("Set default for everyone makes the reader's order a records View's, once the server has it", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // The table and its column menu are the desktop's.
   const admin = await signedIn("admin");
   const { run, calls, projectId, slug } = await ownProject(admin, "Default", marker());
   const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
@@ -293,11 +292,10 @@ async function openPurchaseRequests(page: Page) {
   await expect(page.getByRole("combobox", { name: "Filter", exact: true })).toBeVisible();
 }
 
-test("f opens Filter on a records list, and Enter chooses the first row", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "The f key is the desktop's; a phone opens the sheet.");
+test("f opens Filter on a records list, and Enter chooses the first row", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // The f key is the desktop's; a phone opens the sheet.
   await signedIn("approver");
   await openPurchaseRequests(page);
   await page.keyboard.press("f");
@@ -310,8 +308,11 @@ test("f opens Filter on a records list, and Enter chooses the first row", async 
   ).toBeVisible();
 });
 
-test("f, a records field's name, Enter applies its first value", async ({ page, signedIn }) => {
-  test.skip(phone(page), "The f key is the desktop's; a phone opens the sheet.");
+test("f, a records field's name, Enter applies its first value", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
+  // The f key is the desktop's; a phone opens the sheet.
   await signedIn("approver");
   await openPurchaseRequests(page);
   await filterByKeys(

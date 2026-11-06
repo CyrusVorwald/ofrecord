@@ -1,4 +1,3 @@
-import type { TestInfo } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, openPalette } from "./support/page.ts";
@@ -8,59 +7,58 @@ import { cleanUp } from "./support/projects.ts";
 // Starting a process and finding it again (wave 7 p2-authoring: AU-12, AU-5, authoring A1 to A11),
 // each test in a project of its own, so nothing another worker reads changes.
 
-const desktopOnly = (testInfo: TestInfo) =>
-  test.skip(testInfo.project.name !== "desktop", "The authoring pages are walked on the desktop.");
+// The authoring pages are walked on the desktop.
 
-test("from scratch a process takes a name, makes its own object and intake form, and opens on its first step", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  desktopOnly(testInfo);
-  test.slow();
-  const admin = await signedIn("admin");
-  const name = `Equipment loan ${marker()}`;
-  const project = await api(admin.ctx).post<{ id: string; slug: string }>("/api/v1/projects", {
-    name: `Start ${marker()}`,
-  });
-  try {
-    await page.goto(`/settings/projects/${project.slug}`);
-    const processes = page.getByRole("region", { name: "Processes" });
-    await expect(processes.getByText(/^No processes yet\./)).toBeVisible();
-    const presses = await expectPresses(
-      page,
-      async () => {
-        await processes.getByRole("button", { name: "New process" }).click();
-        const dialog = page.getByRole("dialog", { name: "New process" });
-        await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
-        await page.keyboard.type(name);
-        await page.keyboard.press("Enter");
-        // The editor, the intake taken in and one step to name, its name focused (A6).
-        await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused({ timeout: 15_000 });
-      },
-      3,
-    );
-    testInfo.annotations.push({
-      type: "presses",
-      description: `${presses.pointer} pointer, ${presses.keys} keys`,
+test(
+  "from scratch a process takes a name, makes its own object and intake form, and opens on its first step",
+  { tag: "@desktop" },
+  async ({ page, signedIn }, testInfo) => {
+    test.slow();
+    const admin = await signedIn("admin");
+    const name = `Equipment loan ${marker()}`;
+    const project = await api(admin.ctx).post<{ id: string; slug: string }>("/api/v1/projects", {
+      name: `Start ${marker()}`,
     });
-    await expect(page).toHaveURL(/\/processes\/equipment-loan-e2e[0-9a-f]+\/edit$/);
-    await expect(
-      page.getByRole("button", { name: /^Intake: Starts from .+ form\.$/ }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Publishing makes version 1. New cases use it at once."),
-    ).toBeVisible();
-    await expectNoAxeViolations(page);
-  } finally {
-    await cleanUp(admin.ctx, undefined, project.slug);
-  }
-});
+    try {
+      await page.goto(`/settings/projects/${project.slug}`);
+      const processes = page.getByRole("region", { name: "Processes" });
+      await expect(processes.getByText(/^No processes yet\./)).toBeVisible();
+      const presses = await expectPresses(
+        page,
+        async () => {
+          await processes.getByRole("button", { name: "New process" }).click();
+          const dialog = page.getByRole("dialog", { name: "New process" });
+          await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
+          await page.keyboard.type(name);
+          await page.keyboard.press("Enter");
+          // The editor, the intake taken in and one step to name, its name focused (A6).
+          await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused({
+            timeout: 15_000,
+          });
+        },
+        3,
+      );
+      testInfo.annotations.push({
+        type: "presses",
+        description: `${presses.pointer} pointer, ${presses.keys} keys`,
+      });
+      await expect(page).toHaveURL(/\/processes\/equipment-loan-e2e[0-9a-f]+\/edit$/);
+      await expect(
+        page.getByRole("button", { name: /^Intake: Starts from .+ form\.$/ }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Publishing makes version 1. New cases use it at once."),
+      ).toBeVisible();
+      await expectNoAxeViolations(page);
+    } finally {
+      await cleanUp(admin.ctx, undefined, project.slug);
+    }
+  },
+);
 
-test("a template is read before it is enabled, and enabling opens its process", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  desktopOnly(testInfo);
+test("a template is read before it is enabled, and enabling opens its process", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
   test.slow();
   const admin = await signedIn("admin");
   const project = await api(admin.ctx).post<{ id: string; slug: string }>("/api/v1/projects", {
@@ -90,43 +88,45 @@ test("a template is read before it is enabled, and enabling opens its process", 
   }
 });
 
-test("the palette edits a process by name, and a project's processes address opens its settings", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  desktopOnly(testInfo);
-  test.slow();
-  const admin = await signedIn("admin");
-  const calls = api(admin.ctx);
-  const project = await calls.post<{ id: string; slug: string }>("/api/v1/projects", {
-    name: `Palette ${marker()}`,
-  });
-  const name = `Loan ${marker()}`;
-  const process = await calls.post<{ slug: string }>(`/api/v1/projects/${project.id}/processes`, {
-    name,
-    slug: name.toLowerCase().replaceAll(" ", "-"),
-  });
-  try {
-    await page.goto("/inbox");
-    const presses = await expectPresses(
-      page,
-      async () => {
-        await openPalette(page);
-        await page.keyboard.type(name);
-        await expect(page.getByRole("option", { name: new RegExp(`^Edit ${name}`) })).toBeVisible();
-        await page.keyboard.press("Enter");
-        await expect(page).toHaveURL(`/projects/${project.slug}/processes/${process.slug}/edit`);
-      },
-      2,
-    );
-    testInfo.annotations.push({
-      type: "presses",
-      description: `${presses.pointer} pointer, ${presses.keys} keys`,
+test(
+  "the palette edits a process by name, and a project's processes address opens its settings",
+  { tag: "@desktop" },
+  async ({ page, signedIn }, testInfo) => {
+    test.slow();
+    const admin = await signedIn("admin");
+    const calls = api(admin.ctx);
+    const project = await calls.post<{ id: string; slug: string }>("/api/v1/projects", {
+      name: `Palette ${marker()}`,
     });
-    await page.goto(`/projects/${project.slug}/processes`);
-    await expect(page).toHaveURL(`/settings/projects/${project.slug}#processes`);
-    await expect(page.getByRole("region", { name: "Processes" })).toBeInViewport();
-  } finally {
-    await cleanUp(admin.ctx, undefined, project.slug);
-  }
-});
+    const name = `Loan ${marker()}`;
+    const process = await calls.post<{ slug: string }>(`/api/v1/projects/${project.id}/processes`, {
+      name,
+      slug: name.toLowerCase().replaceAll(" ", "-"),
+    });
+    try {
+      await page.goto("/inbox");
+      const presses = await expectPresses(
+        page,
+        async () => {
+          await openPalette(page);
+          await page.keyboard.type(name);
+          await expect(
+            page.getByRole("option", { name: new RegExp(`^Edit ${name}`) }),
+          ).toBeVisible();
+          await page.keyboard.press("Enter");
+          await expect(page).toHaveURL(`/projects/${project.slug}/processes/${process.slug}/edit`);
+        },
+        2,
+      );
+      testInfo.annotations.push({
+        type: "presses",
+        description: `${presses.pointer} pointer, ${presses.keys} keys`,
+      });
+      await page.goto(`/projects/${project.slug}/processes`);
+      await expect(page).toHaveURL(`/settings/projects/${project.slug}#processes`);
+      await expect(page.getByRole("region", { name: "Processes" })).toBeInViewport();
+    } finally {
+      await cleanUp(admin.ctx, undefined, project.slug);
+    }
+  },
+);

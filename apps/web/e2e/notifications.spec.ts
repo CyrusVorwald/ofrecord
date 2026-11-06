@@ -12,15 +12,11 @@ import { startPurchase } from "./support/purchase.ts";
 
 // Notification settings and the daily summary: a person sets how they hear of each kind, a mention
 // they hold for the summary sends nothing at once, and the hourly run at their 08:00 sends one
-// summary of it. Each project reads as its own person, so the desktop and the phone run side by
-// side without changing each other's settings; neither is the reviewer, whose mentions the
-// comments tests read at once.
+// summary of it. The summary runs once, as the approver, since its result does not depend on the
+// width; the approver is not the reviewer, whose mentions the comments tests read at once.
 
 type Preferences = { mentioned: string; time_zone: string | null };
 const PREFERENCES = "/api/v1/notification-preferences";
-
-/** The person a project's tests read as. */
-const readerOf = (project: string) => (project === "phone" ? "requester" : "approver");
 
 /** A fixed-offset IANA zone whose clock reads 08:xx now: `Etc/GMT-9` is nine hours ahead of UTC. */
 function zoneAtEight(now: Date): string {
@@ -78,9 +74,9 @@ test("a member chooses how they hear of each kind, and the choice holds", async 
   ).toBeChecked();
 });
 
-test("a mention held for the summary sends nothing at once, and the summary at 08:00 tells of it", async ({
-  person,
-}, testInfo) => {
+test("a mention held for the summary sends nothing at once, and the summary at 08:00 tells of it", {
+  tag: "@once",
+}, async ({ person }) => {
   // Near the end of an hour the zone at 08:00 would change under the run: wait for the next, a
   // wait the test's own time does not pay for.
   const minute = new Date().getUTCMinutes();
@@ -93,8 +89,7 @@ test("a mention held for the summary sends nothing at once, and the summary at 0
     "MAILPIT_URL and DATABASE_URL are needed to read the mail and run the hourly job now.",
   );
   if (wait) await new Promise((r) => setTimeout(r, wait));
-  const who = readerOf(testInfo.project.name);
-  const reader = await person(who);
+  const reader = await person("approver");
   const admin = await person("admin");
   const calls = api(reader.ctx);
   const me = await calls.get<{
@@ -106,7 +101,7 @@ test("a mention held for the summary sends nothing at once, and the summary at 0
   const zone = zoneAtEight(now);
   await calls.patch(PREFERENCES, { mentioned: "daily", time_zone: zone });
   const run = marker();
-  const requester = who === "requester" ? reader : await person("requester");
+  const requester = await person("requester");
   const driven = await startPurchase({ requester: requester.ctx, marker: run });
   try {
     await api(admin.ctx).post("/api/v1/comments", {

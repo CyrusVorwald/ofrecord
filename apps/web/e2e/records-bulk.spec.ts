@@ -1,7 +1,7 @@
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, phone, toast } from "./support/page.ts";
+import { expectNoAxeViolations, toast } from "./support/page.ts";
 import { cleanUp, ownProject } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { archiveParties, partyObjectId } from "./support/records.ts";
@@ -11,12 +11,11 @@ import { archiveParties, partyObjectId } from "./support/records.ts";
 // confirmed with Undo; a records list's filter in its address; and a Party found on the search
 // page's Records tab.
 
-test("ticks three requests, sets Urgent on them in one change that says what it re-checks, and Undo sets them back", async ({
-  page,
-  signedIn,
-}) => {
+test("ticks three requests, sets Urgent on them in one change that says what it re-checks, and Undo sets them back", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
   // A phone selects by a row's long press; the bar and its Edit are the same (stories).
-  test.skip(phone(page), "Selecting by pointer is the desktop's.");
+  // Selecting by pointer is the desktop's.
   test.setTimeout(120_000);
   const admin = await signedIn("admin");
   const { run, calls, projectId, slug } = await ownProject(admin, "Bulk", marker());

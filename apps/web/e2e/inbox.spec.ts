@@ -57,12 +57,10 @@ test("the Inbox is the first page and opens what a notice is about", async ({
   await expect(page.getByText(/^(\d+ unread notices?|No unread notices)$/)).toBeVisible();
 });
 
-test("a mention opens at its comment, outlined; e marks it done and z brings it back", async ({
-  page,
-  person,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+test("a mention opens at its comment, outlined; e marks it done and z brings it back", {
+  tag: "@desktop",
+}, async ({ page, person, atApproval }) => {
+  // The pane is beside the list from 1280 px.
   const requester = await person("requester");
   const note = `Is the quote current ${atApproval.run}?`;
   await api(requester.ctx).post("/api/v1/comments", {
@@ -123,11 +121,11 @@ test("a new notice arrives at the top as it happens, and the badge counts it", a
   await expect(nav.getByText(/\d+ unread/)).not.toHaveText(`${before} unread`);
 });
 
-test("deciding from the pane sends, then keeps the row, read", async ({
+test("deciding from the pane sends, then keeps the row, read", { tag: "@desktop" }, async ({
   page,
   atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+}) => {
+  // The pane is beside the list from 1280 px.
   const row = await chooseInboxRow(page, atApproval);
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   // The dry run's confirmation says what it will do before it is pressed.
@@ -140,13 +138,10 @@ test("deciding from the pane sends, then keeps the row, read", async ({
   await expect(unreadDot(row)).toHaveCount(0);
 });
 
-test("a row newly chosen opens its pane at its top, not where the last was scrolled", async ({
-  page,
-  person,
-  origin,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+test("a row newly chosen opens its pane at its top, not where the last was scrolled", {
+  tag: "@desktop",
+}, async ({ page, person, origin, atApproval }) => {
+  // The pane is beside the list from 1280 px.
   // A case the approver already approved, so its pane has no decision to bring into view, with a
   // title so long that even the outline the pane shows before it settles is taller than the pane:
   // were the scroll box kept from the last row, it could keep that row's position.
@@ -305,11 +300,10 @@ test("to a reader in two projects, a row and its pane name the case's project by
   }
 });
 
-test("J, Enter, Enter opens the row and decides nothing: focus is on the requirement's name", async ({
-  page,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+test("J, Enter, Enter opens the row and decides nothing: focus is on the requirement's name", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // The pane is beside the list from 1280 px.
   const decided: string[] = [];
   page.on("request", (request) => {
     if (request.method() === "POST" && /\/decide$|\/drafts\/[^/]+\/send$/.test(request.url()))
@@ -340,11 +334,10 @@ test("J, Enter, Enter opens the row and decides nothing: focus is on the require
   await expect(approve).toBeFocused();
 });
 
-test("a quote pressed in the pane opens beside the decision there, and the sidebar stays as it was", async ({
-  page,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+test("a quote pressed in the pane opens beside the decision there, and the sidebar stays as it was", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // The pane is beside the list from 1280 px.
   await page.setViewportSize({ width: 1440, height: 900 });
   const sidebar = page.locator('[data-slot="sidebar"][data-state]');
   await onlyInboxOn(page, atApproval.caseId);
@@ -382,11 +375,10 @@ test("a quote pressed in the pane opens beside the decision there, and the sideb
   expect(await width()).toBe(before);
 });
 
-test("Done says so at once, and z pressed before the server answers keeps the row", async ({
-  page,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+test("Done says so at once, and z pressed before the server answers keeps the row", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // The pane is beside the list from 1280 px.
   // The server is slow to answer Done, as the walkthrough measured (2 s).
   let release: () => void = () => {};
   const answered = new Promise<void>((resolve) => {
@@ -410,11 +402,10 @@ test("Done says so at once, and z pressed before the server answers keeps the ro
   await expect(noticeRow(page, atApproval.caseNumber)).toBeVisible();
 });
 
-test("Draft my reason in the pane opens the decision there with the Draft", async ({
-  page,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+test("Draft my reason in the pane opens the decision there with the Draft", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // The pane is beside the list from 1280 px.
   await chooseInboxRow(page, atApproval);
   const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
   await pane.getByRole("button", { name: "Draft my reason" }).click();

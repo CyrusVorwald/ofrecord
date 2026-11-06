@@ -25,117 +25,120 @@ const holds = "Every approved case passes Legal review.";
 const unverified =
   "Separation of duties is enforced when each decision is made. Whether enough eligible people exist is not verified.";
 
-test("criterion 1: an administrator builds parallel reviews, a separation-of-duties rule, and a mandatory review, and the report names the milestone that bypasses it", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The editor's walk is on the desktop.");
-  const admin = await signedIn("admin");
-  const run = marker();
-  const { slug } = await projectWithTemplate(admin.ctx, `Criterion ${run}`);
-  try {
-    await page.goto(`/settings/projects/${slug}`);
-    await page.getByRole("button", { name: "New process" }).click();
-    const form = page.getByRole("form", { name: "New process" });
-    await form.getByRole("textbox", { name: "Name" }).fill(`Purchase approval ${run}`);
-    // The address and what its cases are about wait under More (A6, A9).
-    await form.getByRole("button", { name: "More" }).click();
-    await expect(form.getByRole("textbox", { name: "Address" })).toHaveValue(
-      `purchase-approval-${run}`,
-    );
-    await form
-      .getByRole("combobox", { name: "Its cases are about" })
-      .selectOption({ label: "Purchase request" });
-    await form.getByRole("button", { name: "Create process" }).click();
-    await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-approval-${run}/edit`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Purchase approval ${run}`);
+test(
+  "criterion 1: an administrator builds parallel reviews, a separation-of-duties rule, and a mandatory review, and the report names the milestone that bypasses it",
+  { tag: "@desktop" },
+  async ({ page, signedIn }, testInfo) => {
+    // The editor's walk is on the desktop.
+    const admin = await signedIn("admin");
+    const run = marker();
+    const { slug } = await projectWithTemplate(admin.ctx, `Criterion ${run}`);
+    try {
+      await page.goto(`/settings/projects/${slug}`);
+      await page.getByRole("button", { name: "New process" }).click();
+      const form = page.getByRole("form", { name: "New process" });
+      await form.getByRole("textbox", { name: "Name" }).fill(`Purchase approval ${run}`);
+      // The address and what its cases are about wait under More (A6, A9).
+      await form.getByRole("button", { name: "More" }).click();
+      await expect(form.getByRole("textbox", { name: "Address" })).toHaveValue(
+        `purchase-approval-${run}`,
+      );
+      await form
+        .getByRole("combobox", { name: "Its cases are about" })
+        .selectOption({ label: "Purchase request" });
+      await form.getByRole("button", { name: "Create process" }).click();
+      await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-approval-${run}/edit`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Purchase approval ${run}`);
 
-    // The intake is the stack's first card (AU-7).
-    await page.getByRole("button", { name: /^Intake: / }).click();
-    await page.getByRole("combobox", { name: "Intake form" }).selectOption({
-      label: "Purchase request",
-    });
-    await addRequirement(page, "Quote", "Submission", "Requester");
-    // A step added runs after the one above it (A12): Budget review waits for the Quote.
-    const budget = await addRequirement(page, "Budget review", "Review", "Finance");
-    await expect(budget.getByRole("button", { name: "Remove Quote" })).toBeVisible();
-    // Two reviews that wait only for the submission: the parallel reviews.
-    const legal = await addRequirement(page, "Legal review", "Review", "Legal");
-    await legal.getByRole("checkbox", { name: "Mandatory" }).check();
-    await legal.getByRole("checkbox", { name: "At the same time as Budget review" }).check();
-    await expect(legal.getByRole("button", { name: "Remove Quote" })).toBeVisible();
+      // The intake is the stack's first card (AU-7).
+      await page.getByRole("button", { name: /^Intake: / }).click();
+      await page.getByRole("combobox", { name: "Intake form" }).selectOption({
+        label: "Purchase request",
+      });
+      await addRequirement(page, "Quote", "Submission", "Requester");
+      // A step added runs after the one above it (A12): Budget review waits for the Quote.
+      const budget = await addRequirement(page, "Budget review", "Review", "Finance");
+      await expect(budget.getByRole("button", { name: "Remove Quote" })).toBeVisible();
+      // Two reviews that wait only for the submission: the parallel reviews.
+      const legal = await addRequirement(page, "Legal review", "Review", "Legal");
+      await legal.getByRole("checkbox", { name: "Mandatory" }).check();
+      await legal.getByRole("checkbox", { name: "At the same time as Budget review" }).check();
+      await expect(legal.getByRole("button", { name: "Remove Quote" })).toBeVisible();
 
-    // Legal review is left out of what Reviewed requires.
-    const reviewed = await add(page, "Add milestone", "Unnamed milestone", "Reviewed");
-    await choose(page, reviewed, "Requires", "Quote", "Budget review");
-    // The separation-of-duties rule.
-    const approval = await addRequirement(page, "Approval", "Approval", "Approver");
-    // It waits for Reviewed alone, not the reviews above it.
-    await approval.getByRole("button", { name: "Remove Budget review" }).click();
-    await approval.getByRole("button", { name: "Remove Legal review" }).click();
-    await choose(page, approval, "Waits for", "Reviewed");
-    await choose(page, approval, "Different decider from", "Quote");
-    const approved = await add(page, "Add milestone", "Unnamed milestone", "Approved");
-    await choose(page, approved, "Requires", "Approval");
-    await approved.getByRole("combobox", { name: "Ends the case" }).selectOption("approved");
+      // Legal review is left out of what Reviewed requires.
+      const reviewed = await add(page, "Add milestone", "Unnamed milestone", "Reviewed");
+      await choose(page, reviewed, "Requires", "Quote", "Budget review");
+      // The separation-of-duties rule.
+      const approval = await addRequirement(page, "Approval", "Approval", "Approver");
+      // It waits for Reviewed alone, not the reviews above it.
+      await approval.getByRole("button", { name: "Remove Budget review" }).click();
+      await approval.getByRole("button", { name: "Remove Legal review" }).click();
+      await choose(page, approval, "Waits for", "Reviewed");
+      await choose(page, approval, "Different decider from", "Quote");
+      const approved = await add(page, "Add milestone", "Unnamed milestone", "Approved");
+      await choose(page, approved, "Requires", "Approval");
+      await approved.getByRole("combobox", { name: "Ends the case" }).selectOption("approved");
 
-    const review = await add(page, "Add stage", "Unnamed stage", "Review");
-    await review
-      .getByRole("combobox", { name: "Completes at" })
-      .selectOption({ label: "Reviewed" });
-    const decision = await add(page, "Add stage", "Unnamed stage", "Decision");
-    await decision
-      .getByRole("combobox", { name: "Entered at" })
-      .selectOption({ label: "Reviewed" });
-    await decision.getByRole("combobox", { name: "Completes at" }).selectOption({
-      label: "Approved",
-    });
-    for (const [name, stage] of [
-      ["Quote", "Review"],
-      ["Budget review", "Review"],
-      ["Legal review", "Review"],
-      ["Approval", "Decision"],
-    ] as const) {
-      await openCard(page, name);
-      await (await unfold(opened(page, name)))
-        .getByRole("combobox", { name: "Stage" })
-        .selectOption({
-          label: stage,
-        });
+      const review = await add(page, "Add stage", "Unnamed stage", "Review");
+      await review
+        .getByRole("combobox", { name: "Completes at" })
+        .selectOption({ label: "Reviewed" });
+      const decision = await add(page, "Add stage", "Unnamed stage", "Decision");
+      await decision
+        .getByRole("combobox", { name: "Entered at" })
+        .selectOption({ label: "Reviewed" });
+      await decision.getByRole("combobox", { name: "Completes at" }).selectOption({
+        label: "Approved",
+      });
+      for (const [name, stage] of [
+        ["Quote", "Review"],
+        ["Budget review", "Review"],
+        ["Legal review", "Review"],
+        ["Approval", "Decision"],
+      ] as const) {
+        await openCard(page, name);
+        await (await unfold(opened(page, name)))
+          .getByRole("combobox", { name: "Stage" })
+          .selectOption({
+            label: stage,
+          });
+      }
+
+      // The report is in the rail, under the open card's panel: a press away.
+      await toStack(page);
+      const report = page.getByRole("region", { name: "Verification report" });
+      const save = page.getByRole("button", { name: "Publish version 1" });
+      await expect(report).toContainText(bypass);
+      await expect(save).toHaveAttribute("aria-disabled", "true");
+      await testInfo.attach("report", { body: await report.innerText() });
+
+      await report.getByRole("button", { name: bypass }).click();
+      await expect(
+        opened(page, "Legal review").getByRole("textbox", { name: "Name" }),
+      ).toBeFocused();
+
+      await openCard(page, "Reviewed");
+      await choose(page, opened(page, "Reviewed"), "Requires", "Legal review");
+      await toStack(page);
+      await expect(report).not.toContainText(bypass);
+      await expect(save).not.toHaveAttribute("aria-disabled", "true");
+      await save.click();
+
+      await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-approval-${run}`);
+      await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+      const version = page.getByRole("region", { name: "Version 1" });
+      await expect(version).toContainText(holds);
+      // Separation of duties is counted against today's members, not left unverified (AU-8): each
+      // separated review or approval is dated as too few to decide, or noted as naming no fallback.
+      await expect(version).not.toContainText(unverified);
+      await expect(version).toContainText(
+        /As of \d+ \w+ \d{4}, .* may be left with no one to decide it|names no fallback: if /,
+      );
+    } finally {
+      await cleanUp(admin.ctx, undefined, slug);
     }
-
-    // The report is in the rail, under the open card's panel: a press away.
-    await toStack(page);
-    const report = page.getByRole("region", { name: "Verification report" });
-    const save = page.getByRole("button", { name: "Publish version 1" });
-    await expect(report).toContainText(bypass);
-    await expect(save).toHaveAttribute("aria-disabled", "true");
-    await testInfo.attach("report", { body: await report.innerText() });
-
-    await report.getByRole("button", { name: bypass }).click();
-    await expect(opened(page, "Legal review").getByRole("textbox", { name: "Name" })).toBeFocused();
-
-    await openCard(page, "Reviewed");
-    await choose(page, opened(page, "Reviewed"), "Requires", "Legal review");
-    await toStack(page);
-    await expect(report).not.toContainText(bypass);
-    await expect(save).not.toHaveAttribute("aria-disabled", "true");
-    await save.click();
-
-    await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-approval-${run}`);
-    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-    const version = page.getByRole("region", { name: "Version 1" });
-    await expect(version).toContainText(holds);
-    // Separation of duties is counted against today's members, not left unverified (AU-8): each
-    // separated review or approval is dated as too few to decide, or noted as naming no fallback.
-    await expect(version).not.toContainText(unverified);
-    await expect(version).toContainText(
-      /As of \d+ \w+ \d{4}, .* may be left with no one to decide it|names no fallback: if /,
-    );
-  } finally {
-    await cleanUp(admin.ctx, undefined, slug);
-  }
-});
+  },
+);
 
 test("an administrator edits the purchase request, sees a bypass appear and survive a reload, fixes it, and saves version 2 while a case stays on version 1", async ({
   page,
@@ -232,14 +235,10 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
   }
 });
 
-test("a read-only version page passes axe, its scrolling region reached by keyboard", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "desktop",
-    "The page scrolls in a region of its own from 768 px.",
-  );
+test("a read-only version page passes axe, its scrolling region reached by keyboard", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // The page scrolls in a region of its own from 768 px.
   await signedIn("requester");
   await page.goto("/projects/purchasing/processes/purchase-request/versions/1");
   await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();

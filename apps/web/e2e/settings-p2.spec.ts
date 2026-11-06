@@ -158,9 +158,12 @@ test("the audit log's filters are saved as a view and opened again", async ({ pa
 test.describe("in Los Angeles", () => {
   test.use({ timezoneId: "America/Los_Angeles" });
 
-  test("a closed day saves on its own and reads as the day typed", async ({ page, signedIn }) => {
+  test("a closed day saves on its own and reads as the day typed", { tag: "@desktop" }, async ({
+    page,
+    signedIn,
+  }) => {
     // The organization's calendar is one for every project of the run; one of them changes it.
-    test.skip(test.info().project.name !== "desktop", "The desktop project changes the calendar.");
+    // The desktop project changes the calendar.
     await signedIn("admin");
     await page.goto("/settings/organization");
     const section = page.getByRole("region", { name: "Working calendar" });

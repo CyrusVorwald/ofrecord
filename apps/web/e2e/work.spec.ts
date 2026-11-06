@@ -83,16 +83,10 @@ test("Enter on a row opens it with focus on the page", async ({ page, atApproval
   // A followed case's comments opened by Enter are the Inbox's (inbox.spec.ts).
 });
 
-test("j from the page chooses a row beside the list, and a decision there goes on to the next", async ({
-  page,
-  person,
-  origin,
-  atApproval,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "desktop",
-    "The list and its pane are side by side from 1280 px.",
-  );
+test("j from the page chooses a row beside the list, and a decision there goes on to the next", {
+  tag: "@desktop",
+}, async ({ page, person, origin, atApproval }) => {
+  // The list and its pane are side by side from 1280 px.
   // It drives a second case to Approval in its own body, as many commands again as the fixture.
   test.slow();
   const next = await driveToApproval({
@@ -139,14 +133,11 @@ test("j from the page chooses a row beside the list, and a decision there goes o
   ).toBeVisible();
 });
 
-test("Open case from the pane, then Back, returns to the row chosen", async ({
+test("Open case from the pane, then Back, returns to the row chosen", { tag: "@desktop" }, async ({
   page,
   atApproval,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "desktop",
-    "The list and its pane are side by side from 1280 px.",
-  );
+}) => {
+  // The list and its pane are side by side from 1280 px.
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto("/work");
   const row = inboxRow(page, atApproval.caseNumber);
@@ -219,14 +210,10 @@ test("I assigns the active row and the row shows you, and I again unassigns it",
   await expect(link).toBeFocused();
 });
 
-test("a file opened in the pane shows beside the decision, and Escape goes back", async ({
-  page,
-  atApproval,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "desktop",
-    "The list and its pane are side by side from 1280 px.",
-  );
+test("a file opened in the pane shows beside the decision, and Escape goes back", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // The list and its pane are side by side from 1280 px.
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto(`/work?case=${atApproval.caseId}&requirement=approval`);
   const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
@@ -313,16 +300,10 @@ test("Filter reaches a row past the pages read, as the server filters", async ({
   }
 });
 
-test("a row newly chosen opens its pane at its top, then lands on its decision", async ({
-  page,
-  person,
-  origin,
-  atApproval,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "desktop",
-    "The list and its pane are side by side from 1280 px.",
-  );
+test("a row newly chosen opens its pane at its top, then lands on its decision", {
+  tag: "@desktop",
+}, async ({ page, person, origin, atApproval }) => {
+  // The list and its pane are side by side from 1280 px.
   // It drives a second case to Approval in its own body, as many commands again as the fixture.
   test.slow();
   // Two cases at Approval whose titles alone are taller than the pane, so even the outline a pane

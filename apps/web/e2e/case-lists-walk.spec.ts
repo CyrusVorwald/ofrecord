@@ -18,11 +18,10 @@ const rowOf = (page: Page, caseNumber: number) =>
     .filter({ hasText: new RegExp(`^(Unread comments )?Case ${caseNumber}\\D`) });
 const views = (page: Page) => page.getByRole("navigation", { name: "Views" });
 
-test("a bulk Unfollow is said at the press, before the server answers, and Undo puts it back (RL-2, RL-14)", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "The palette's keys are a desktop's.");
+test("a bulk Unfollow is said at the press, before the server answers, and Undo puts it back (RL-2, RL-14)", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // The palette's keys are a desktop's.
   const run = marker();
   const { ctx } = await signedIn("requester");
   const [first, second] = await Promise.all([
@@ -75,11 +74,10 @@ test("a bulk Unfollow is said at the press, before the server answers, and Undo 
   await page.keyboard.press("Escape");
 });
 
-test("a text filter opens on its value: Filter, its name, Enter, the value, Enter (RL-9)", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "The phone's filters are a sheet.");
+test("a text filter opens on its value: Filter, its name, Enter, the value, Enter (RL-9)", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // The phone's filters are a sheet.
   const run = marker();
   const admin = await signedIn("admin");
   const mine = await startPurchase({
@@ -115,11 +113,10 @@ test("a text filter opens on its value: Filter, its name, Enter, the value, Ente
   await own.remove();
 });
 
-test("a grouping change keeps the rows' own headings until the new ones are read (RL-3)", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "Display is the desktop's popover.");
+test("a grouping change keeps the rows' own headings until the new ones are read (RL-3)", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // Display is the desktop's popover.
   const { ctx } = await signedIn("admin");
   // A case of the test's own in Equipment: a database seeded without the demo has no other.
   await startPurchase({ requester: ctx, marker: marker(), category: "equipment" });
@@ -180,8 +177,11 @@ test("a search says what the View's own filters leave out, with Show all (RL-19)
   await expectNoAxeViolations(page);
 });
 
-test("adding chips moves neither the toolbar nor the list (RL-13)", async ({ page, signedIn }) => {
-  test.skip(phone(page), "The phone's filters are a sheet.");
+test("adding chips moves neither the toolbar nor the list (RL-13)", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
+  // The phone's filters are a sheet.
   const run = marker();
   const admin = await signedIn("admin");
   const mine = await startPurchase({ requester: admin.ctx, marker: run });
@@ -195,11 +195,10 @@ test("adding chips moves neither the toolbar nor the list (RL-13)", async ({ pag
   expect(Math.abs(now.y - was.y), "the first row moved down").toBeLessThanOrEqual(1);
 });
 
-test("a View is saved shared in one form, its menu beside its tab, and the View saved from is not left changed (RL-8)", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "The desktop's tabs; the phone's select is the same form.");
+test("a View is saved shared in one form, its menu beside its tab, and the View saved from is not left changed (RL-8)", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // The desktop's tabs; the phone's select is the same form.
   const run = marker();
   await signedIn("reviewer");
   // A link that names a search is taken as it is, whatever filter the reader last used here.
@@ -317,12 +316,12 @@ async function makeView(
   };
 }
 
-test("changing between two saved tabs moves no tab (review B2)", async ({
+test("changing between two saved tabs moves no tab (review B2)", { tag: "@desktop" }, async ({
   page,
   person,
   signedIn,
 }) => {
-  test.skip(phone(page), "The desktop's tabs.");
+  // The desktop's tabs.
   const run = marker();
   // A project of the test's own: the reader's own Views take their first tabs by name, so another
   // worker's Views of the same reader in Purchasing would take these tabs' places as they come and go.
@@ -355,12 +354,10 @@ test("changing between two saved tabs moves no tab (review B2)", async ({
   }
 });
 
-test("making a followed shared View private asks first, naming whom it takes from, with no Undo (review B1)", async ({
-  page,
-  signedIn,
-  person,
-}) => {
-  test.skip(phone(page), "The desktop's View menu; the phone's sheet has the same items.");
+test("making a followed shared View private asks first, naming whom it takes from, with no Undo (review B1)", {
+  tag: "@desktop",
+}, async ({ page, signedIn, person }) => {
+  // The desktop's View menu; the phone's sheet has the same items.
   const run = marker();
   const { ctx } = await signedIn("reviewer");
   const name = `Followed ${run}`;

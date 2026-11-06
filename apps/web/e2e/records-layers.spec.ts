@@ -14,11 +14,10 @@ const at = async (page: Page) => ({
   entries: await page.evaluate(() => window.history.length),
 });
 
-test('on a phone, Back closes a list\'s "…" and its as-of form, and Show moves the address one entry', async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(!phone(page), "The history entry is a phone's sheet's.");
+test('on a phone, Back closes a list\'s "…" and its as-of form, and Show moves the address one entry', {
+  tag: "@phone",
+}, async ({ page, signedIn }) => {
+  // The history entry is a phone's sheet's.
   await signedIn("admin");
   await page.goto("/projects/purchasing/cases?view=all");
   const before = await at(page);
@@ -48,11 +47,10 @@ test('on a phone, Back closes a list\'s "…" and its as-of form, and Show moves
   await expect(page).not.toHaveURL(/as_of=/);
 });
 
-test("on a phone, Back closes the value a records list's Filter opens, and Apply filters in one entry", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(!phone(page), "The history entry is a phone's sheet's.");
+test("on a phone, Back closes the value a records list's Filter opens, and Apply filters in one entry", {
+  tag: "@phone",
+}, async ({ page, signedIn }) => {
+  // The history entry is a phone's sheet's.
   await signedIn("admin");
   await page.goto("/projects/purchasing/objects/purchase-request");
   const before = await at(page);

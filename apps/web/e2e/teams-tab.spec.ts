@@ -10,10 +10,9 @@ import { expect, test } from "./support/fixtures.ts";
 const DEV_TEAMS_APP_ID = "00000000-0000-4000-8000-0000000000aa";
 const DEV_TEAMS_TENANT = "00000000-0000-4000-8000-0000000000bb";
 
-test("the tab's address opened in a browser goes straight to OfRecord, with no wait on Teams (ET-12)", async ({
-  page,
-  signedIn,
-}) => {
+test("the tab's address opened in a browser goes straight to OfRecord, with no wait on Teams (ET-12)", {
+  tag: "@once",
+}, async ({ page, signedIn }) => {
   await signedIn("approver");
   const started = Date.now();
   await page.goto("/teams?view=work");
@@ -21,10 +20,9 @@ test("the tab's address opened in a browser goes straight to OfRecord, with no w
   expect(Date.now() - started).toBeLessThan(3_000);
 });
 
-test("Teams' own load, marked by the manifest, outside Teams says it is Teams' tab and links to OfRecord", async ({
-  page,
-  signedIn,
-}) => {
+test("Teams' own load, marked by the manifest, outside Teams says it is Teams' tab and links to OfRecord", {
+  tag: "@once",
+}, async ({ page, signedIn }) => {
   await signedIn("approver");
   await page.goto("/teams?host=teams&view=work");
   await expect(page.getByText("This page is OfRecord's tab in Microsoft Teams.")).toBeVisible({
@@ -34,10 +32,9 @@ test("Teams' own load, marked by the manifest, outside Teams says it is Teams' t
   await page.screenshot({ path: test.info().outputPath("tab-outside.png") });
 });
 
-test("the tab's sign-in verifies Teams' token and names no one OfRecord has not seen sign in through the tenant", async ({
-  page,
-  origin,
-}) => {
+test("the tab's sign-in verifies Teams' token and names no one OfRecord has not seen sign in through the tenant", {
+  tag: "@once",
+}, async ({ page, origin }) => {
   const host = new URL(origin).host;
   const issued = await page.request.post(`${origin}/fake-teams/sso`, {
     data: {

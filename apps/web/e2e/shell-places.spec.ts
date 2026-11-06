@@ -211,11 +211,10 @@ test("the Organization's menu opens Members with the invite form", async ({ page
   await expect(page.getByRole("textbox", { name: "Email" })).toBeFocused();
 });
 
-test("a folded sidebar stays folded after a reload, and the header offers the palette", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "Folding is the desktop sidebar's.");
+test("a folded sidebar stays folded after a reload, and the header offers the palette", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // Folding is the desktop sidebar's.
   await signedIn("requester");
   await page.goto("/work");
   const sidebar = page.locator('[data-slot="sidebar"][data-state]');
@@ -265,11 +264,10 @@ test("in forced colours the palette's highlighted item and the current place sta
   }
 });
 
-test("in forced colours a list's current row stands out from the rows beside it (SHE-X3)", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "A phone moves through a list by touch, with no current row.");
+test("in forced colours a list's current row stands out from the rows beside it (SHE-X3)", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // A phone moves through a list by touch, with no current row.
   await signedIn("admin");
   await page.emulateMedia({ forcedColors: "active" });
   await page.goto("/settings/members");

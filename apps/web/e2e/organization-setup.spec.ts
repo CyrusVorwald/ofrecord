@@ -332,11 +332,10 @@ test("a viewer, who may neither administer nor delegate, has their notifications
   await expect(page.getByText("Delegations is for members who decide")).toBeVisible();
 });
 
-test("on a phone an archive refused for open cases is brought into view, its link at touch size", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "The touch size is a phone's.");
+test("on a phone an archive refused for open cases is brought into view, its link at touch size", {
+  tag: "@phone",
+}, async ({ page, signedIn }) => {
+  // The touch size is a phone's.
   const admin = await signedIn("admin");
   const name = `Archive refused ${marker()}`;
   const { slug } = await projectWithTemplate(admin.ctx, name);

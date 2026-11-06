@@ -73,14 +73,12 @@ const VTT = `WEBVTT
 <v Ana Ruiz>We will send it on Friday.</v>
 `;
 
-test("a Teams meeting linked to a case gets its transcript once Teams makes it and says so", async ({
-  page,
-  person,
-  baseURL,
-}, testInfo) => {
+test("a Teams meeting linked to a case gets its transcript once Teams makes it and says so", {
+  tag: "@desktop",
+}, async ({ page, person, baseURL }) => {
   // The requester's one Microsoft account is the desktop run's, connected and disconnected here,
   // so the two runs never race over it; the phone's transcript sheet is the WebVTT test's.
-  test.skip(testInfo.project.name !== "desktop", "The requester's one account is desktop's.");
+  // The requester's one account is desktop's.
   test.setTimeout(120_000);
   const requester = await person("requester");
   // The requester is invited to the recorded meeting, and proven so by their own account.

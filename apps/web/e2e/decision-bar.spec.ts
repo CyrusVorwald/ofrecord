@@ -180,13 +180,10 @@ test("from the keyboard: D, then Enter approves; D, 3, the reason, and Cmd with 
   expect(presses).toEqual({ pointer: 0, keys: 3, total: 3 });
 });
 
-test("in My work a press at the place of the case just decided decides nothing on the next; a move, then a press, does", async ({
-  page,
-  person,
-  origin,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "My work moves on beside the list from 1280 px.");
+test("in My work a press at the place of the case just decided decides nothing on the next; a move, then a press, does", {
+  tag: "@desktop",
+}, async ({ page, person, origin, atApproval }) => {
+  // My work moves on beside the list from 1280 px.
   test.slow();
   const next = await driveToApproval({
     requester: (await person("requester")).ctx,
@@ -266,11 +263,10 @@ test("Ask for this beside a file adds its ask to the Return, which says so and c
   });
 });
 
-test("on a phone, with the keyboard up, Return's reason and its send stay in view", async ({
-  page,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "The sheet is a phone's.");
+test("on a phone, with the keyboard up, Return's reason and its send stay in view", {
+  tag: "@phone",
+}, async ({ page, atApproval }) => {
+  // The sheet is a phone's.
   await page.goto(casePage(atApproval.caseId));
   await confirmed(page);
   const layer = await openDecision(page, "Return");
@@ -282,11 +278,10 @@ test("on a phone, with the keyboard up, Return's reason and its send stay in vie
   await expect(layer.getByRole("button", { name: /^(Return|Checking…)$/ })).toBeInViewport();
 });
 
-test("on a phone, after Reject is sent from its sheet, Back reaches the page before the case", async ({
-  page,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "The sheet is a phone's.");
+test("on a phone, after Reject is sent from its sheet, Back reaches the page before the case", {
+  tag: "@phone",
+}, async ({ page, atApproval }) => {
+  // The sheet is a phone's.
   await page.goto("/work");
   await page.goto(casePage(atApproval.caseId));
   await confirmed(page);

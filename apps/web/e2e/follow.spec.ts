@@ -41,11 +41,10 @@ test("a mention leads the row before a later reply, which the row names", async 
   );
 });
 
-test("⇧S on the case unfollows it in 1 press and says so; ⇧S again follows", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(phone(page), "A phone has no keys; the case's menu offers it (next test).");
+test("⇧S on the case unfollows it in 1 press and says so; ⇧S again follows", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // A phone has no keys; the case's menu offers it (next test).
   await page.goto(`/projects/purchasing/cases/${atApproval.caseId}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const header = page.locator("#main header").first();

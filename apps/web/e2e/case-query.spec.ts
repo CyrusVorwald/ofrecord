@@ -1,6 +1,5 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { phone } from "./support/page.ts";
 import { expectPresses, filterByKeys } from "./support/presses.ts";
 import { cleanUp, ownProject, projectId } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -11,41 +10,41 @@ import { archiveParties } from "./support/records.ts";
 
 const list = "/projects/purchasing/cases";
 
-test("filters the list by an Attribute's condition, as a chip the address keeps", async ({
-  page,
-  person,
-  signedIn,
-}, testInfo) => {
-  test.skip(phone(page), "The Filter menu's editor is the desktop's; a phone reads the address.");
-  const run = marker();
-  const requester = await person("requester");
-  await startPurchase({ requester: requester.ctx, marker: `${run}a`, amount: "500.00" });
-  const large = await startPurchase({
-    requester: requester.ctx,
-    marker: `${run}b`,
-    amount: "90000.00",
-  });
-  await signedIn("approver");
-  await page.goto(`${list}?q=${run}`);
-  await expect(page.getByRole("list", { name: "Cases" }).getByRole("link")).toHaveCount(2);
-  await page.getByRole("combobox", { name: "Filter", exact: true }).click();
-  await page.getByRole("combobox", { name: "Filter by" }).fill("Amount");
-  await page.getByRole("option", { name: "Amount…" }).click();
-  const editor = page.getByRole("form", { name: "Filter by Amount" });
-  await editor.getByRole("combobox", { name: "Operator" }).selectOption({ label: "more than" });
-  await editor.getByRole("spinbutton", { name: "Value" }).fill("10000");
-  await editor.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByRole("button", { name: "Amount more than 10,000" })).toBeVisible();
-  await expect(page).toHaveURL(/filter=/);
-  const rows = page.getByRole("list", { name: "Cases" }).getByRole("link");
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText(`Case ${large.caseNumber}`);
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Amount more than 10,000" })).toBeVisible();
-  await page.getByRole("button", { name: "Clear Amount" }).click();
-  await expect(rows).toHaveCount(2);
-  testInfo.annotations.push({ type: "cases", description: `${large.caseNumber}` });
-});
+test(
+  "filters the list by an Attribute's condition, as a chip the address keeps",
+  { tag: "@desktop" },
+  async ({ page, person, signedIn }, testInfo) => {
+    // The Filter menu's editor is the desktop's; a phone reads the address.
+    const run = marker();
+    const requester = await person("requester");
+    await startPurchase({ requester: requester.ctx, marker: `${run}a`, amount: "500.00" });
+    const large = await startPurchase({
+      requester: requester.ctx,
+      marker: `${run}b`,
+      amount: "90000.00",
+    });
+    await signedIn("approver");
+    await page.goto(`${list}?q=${run}`);
+    await expect(page.getByRole("list", { name: "Cases" }).getByRole("link")).toHaveCount(2);
+    await page.getByRole("combobox", { name: "Filter", exact: true }).click();
+    await page.getByRole("combobox", { name: "Filter by" }).fill("Amount");
+    await page.getByRole("option", { name: "Amount…" }).click();
+    const editor = page.getByRole("form", { name: "Filter by Amount" });
+    await editor.getByRole("combobox", { name: "Operator" }).selectOption({ label: "more than" });
+    await editor.getByRole("spinbutton", { name: "Value" }).fill("10000");
+    await editor.getByRole("button", { name: "Apply" }).click();
+    await expect(page.getByRole("button", { name: "Amount more than 10,000" })).toBeVisible();
+    await expect(page).toHaveURL(/filter=/);
+    const rows = page.getByRole("list", { name: "Cases" }).getByRole("link");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(`Case ${large.caseNumber}`);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Amount more than 10,000" })).toBeVisible();
+    await page.getByRole("button", { name: "Clear Amount" }).click();
+    await expect(rows).toHaveCount(2);
+    testInfo.annotations.push({ type: "cases", description: `${large.caseNumber}` });
+  },
+);
 
 test("reads the list as of an instant, which says what it counted and goes back to now", async ({
   page,
@@ -68,16 +67,10 @@ test("reads the list as of an instant, which says what it counted and goes back 
   await expect(page.getByRole("list", { name: "Cases" }).getByRole("link")).toHaveCount(1);
 });
 
-test("keeps a reader's display of a View their own, and the owner's default for everyone", async ({
-  page,
-  browser,
-  person,
-  signedIn,
-}) => {
-  test.skip(
-    phone(page),
-    "The display is the sheet's on a phone; its parts are the popover's here.",
-  );
+test("keeps a reader's display of a View their own, and the owner's default for everyone", {
+  tag: "@desktop",
+}, async ({ page, browser, person, signedIn }) => {
+  // The display is the sheet's on a phone; its parts are the popover's here.
   const run = marker();
   const requester = await person("requester");
   await startPurchase({ requester: requester.ctx, marker: run });
@@ -164,12 +157,10 @@ test("pins a shared View as a tab on its Process's page", async ({ page, signedI
   }
 });
 
-test("counts each value in the Filter menu, and groups conditions in the advanced filter", async ({
-  page,
-  person,
-  signedIn,
-}) => {
-  test.skip(phone(page), "The Filter menu is the desktop's; a phone opens the sheet.");
+test("counts each value in the Filter menu, and groups conditions in the advanced filter", {
+  tag: "@desktop",
+}, async ({ page, person, signedIn }) => {
+  // The Filter menu is the desktop's; a phone opens the sheet.
   const run = marker();
   const requester = await person("requester");
   await startPurchase({ requester: requester.ctx, marker: `${run}a`, amount: "500.00" });
@@ -211,11 +202,10 @@ test("counts each value in the Filter menu, and groups conditions in the advance
 test.describe("filter memory", () => {
   test.use({ rememberFilters: true });
 
-  test("brings a reader's last filter back to a View's plain address, and Clear goes back to the View's", async ({
-    page,
-    signedIn,
-  }) => {
-    test.skip(phone(page), "The chips are the desktop's; a phone reads the address.");
+  test("brings a reader's last filter back to a View's plain address, and Clear goes back to the View's", {
+    tag: "@desktop",
+  }, async ({ page, signedIn }) => {
+    // The chips are the desktop's; a phone reads the address.
     await signedIn("reviewer");
     await page.goto(`${list}?view=overdue&final_state=active&overdue=true`);
     await page.getByRole("combobox", { name: "Filter", exact: true }).click();
@@ -255,15 +245,10 @@ test.describe("filter memory", () => {
   });
 });
 
-test("follows a reader's display from another of their open pages at once", async ({
-  page,
-  browser,
-  signedIn,
-}) => {
-  test.skip(
-    phone(page),
-    "The display is the sheet's on a phone; its parts are the popover's here.",
-  );
+test("follows a reader's display from another of their open pages at once", {
+  tag: "@desktop",
+}, async ({ page, browser, signedIn }) => {
+  // The display is the sheet's on a phone; its parts are the popover's here.
   const run = marker();
   const reviewer = await signedIn("reviewer");
   const other = await browser.newPage();
@@ -293,8 +278,11 @@ test("follows a reader's display from another of their open pages at once", asyn
   }
 });
 
-test("Shift V shows the display options, as Linear's does", async ({ page, signedIn }) => {
-  test.skip(phone(page), "A phone has no keyboard; its display is the sheet's.");
+test("Shift V shows the display options, as Linear's does", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
+  // A phone has no keyboard; its display is the sheet's.
   await signedIn("approver");
   await page.goto(`${list}?q=${marker()}`);
   await page.getByRole("searchbox", { name: "Search cases" }).blur();
@@ -304,12 +292,10 @@ test("Shift V shows the display options, as Linear's does", async ({ page, signe
   await expect(page.getByRole("dialog", { name: "Display" })).toHaveCount(0);
 });
 
-test("shows a case in each group of a field of several values, and says so in the headings", async ({
-  page,
-  person,
-  signedIn,
-}) => {
-  test.skip(phone(page), "The grouping is read through the address on both; one width is enough.");
+test("shows a case in each group of a field of several values, and says so in the headings", {
+  tag: "@desktop",
+}, async ({ page, person, signedIn }) => {
+  // The grouping is read through the address on both; one width is enough.
   const run = marker();
   const requester = await person("requester");
   const started = await startPurchase({ requester: requester.ctx, marker: run });
@@ -351,12 +337,10 @@ test("shows a case in each group of a field of several values, and says so in th
   }
 });
 
-test("keeps a favorite View in the sidebar, and a subscription tells the Inbox of a newly matching case", async ({
-  page,
-  person,
-  signedIn,
-}) => {
-  test.skip(phone(page), "The sidebar and the View's menu are the desktop's here.");
+test("keeps a favorite View in the sidebar, and a subscription tells the Inbox of a newly matching case", {
+  tag: "@desktop",
+}, async ({ page, person, signedIn }) => {
+  // The sidebar and the View's menu are the desktop's here.
   const run = marker();
   const admin = await signedIn("admin");
   const project = (await projectId(admin.ctx, "purchasing")) as string;
@@ -398,8 +382,11 @@ test("keeps a favorite View in the sidebar, and a subscription tells the Inbox o
   }
 });
 
-test("f, sta, Enter applies the first State value", async ({ page, signedIn }) => {
-  test.skip(phone(page), "The f key is the desktop's; a phone opens the sheet.");
+test("f, sta, Enter applies the first State value", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
+  // The f key is the desktop's; a phone opens the sheet.
   await signedIn("approver");
   await page.goto(list);
   await filterByKeys(page, "sta", page.getByRole("option", { name: "Active", exact: true }));
@@ -407,8 +394,11 @@ test("f, sta, Enter applies the first State value", async ({ page, signedIn }) =
   await expect(page.getByText("State: Active")).toBeVisible();
 });
 
-test("a reference filter finds a record by name in a long list", async ({ page, signedIn }) => {
-  test.skip(phone(page), "The f key is the desktop's; a phone opens the sheet.");
+test("a reference filter finds a record by name in a long list", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
+  // The f key is the desktop's; a phone opens the sheet.
   test.setTimeout(120_000);
   const admin = await signedIn("admin");
   const { run, calls, projectId: id, slug } = await ownProject(admin, "Long", marker());

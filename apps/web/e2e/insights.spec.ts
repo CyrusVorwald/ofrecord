@@ -189,11 +189,10 @@ test("the Requirements and Decisions lists answer the keys from load and open th
   await page.keyboard.press("Escape");
 });
 
-test("cases by stage beside the list, whose rows stay one line at 1440 (RL-11)", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(phone(page), "On a phone the pane is a sheet over the list.");
+test("cases by stage beside the list, whose rows stay one line at 1440 (RL-11)", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // On a phone the pane is a sheet over the list.
   await page.setViewportSize({ width: 1440, height: 900 });
   // The reading the pane opens on when the reader chose none is `firstReading` (unit-tested): the
   // people every worker signs in as are shared, so their own reading is not relied on here.

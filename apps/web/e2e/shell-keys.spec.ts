@@ -1,16 +1,15 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
+import { expectNoAxeViolations, openPalette } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
 // The shell's keys, its phone tab bar, and the palette's ranking (wave 7, p2-shell: SC-5, KB-7,
 // D-8, D-9, D-11, SHE-X4).
 
-test("C starts a case from the Inbox, G then S goes to Settings, and [ folds the sidebar and unfolds it", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "A phone has no keys.");
+test("C starts a case from the Inbox, G then S goes to Settings, and [ folds the sidebar and unfolds it", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // A phone has no keys.
   await signedIn("admin");
   await page.goto("/inbox");
   await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
@@ -44,11 +43,10 @@ test("C starts a case from the Inbox, G then S goes to Settings, and [ folds the
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
 });
 
-test("C from the Inbox opens New case in the Project the reader was last in, which names it and offers another (SC-4)", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "A phone has no keys.");
+test("C from the Inbox opens New case in the Project the reader was last in, which names it and offers another (SC-4)", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // A phone has no keys.
   const admin = await signedIn("admin");
   const { slug } = await projectWithTemplate(admin.ctx, `Last shown ${marker()}`);
   try {
@@ -70,11 +68,10 @@ test("C from the Inbox opens New case in the Project the reader was last in, whi
   }
 });
 
-test("with single-key shortcuts off, J, C and [ do nothing and Ctrl or Cmd with K still opens the palette", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "A phone has no keys.");
+test("with single-key shortcuts off, J, C and [ do nothing and Ctrl or Cmd with K still opens the palette", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // A phone has no keys.
   await signedIn("reviewer");
   // The person's preference, as whoami answers it to this page alone: the shared test people keep
   // theirs on for every other worker.
@@ -106,11 +103,10 @@ test("with single-key shortcuts off, J, C and [ do nothing and Ctrl or Cmd with 
   await openPalette(page);
 });
 
-test("⌘K, a case's word, Enter goes to the case: three presses, the case ranked above the filters (D-8)", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(phone(page), "The keys' path.");
+test("⌘K, a case's word, Enter goes to the case: three presses, the case ranked above the filters (D-8)", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // The keys' path.
   await page.goto("/inbox");
   await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
   // ⌘K and Enter, typing aside: the walkthrough's three with the typed word counted as one.
@@ -133,11 +129,10 @@ test("⌘K, a case's word, Enter goes to the case: three presses, the case ranke
   );
 });
 
-test("on a phone the tab bar holds the Inbox and My work with their counts, and Search", async ({
-  page,
-  atApproval,
-}) => {
-  test.skip(!phone(page), "The tab bar is a phone's.");
+test("on a phone the tab bar holds the Inbox and My work with their counts, and Search", {
+  tag: "@phone",
+}, async ({ page, atApproval }) => {
+  // The tab bar is a phone's.
   await page.goto("/inbox");
   const bar = page.getByRole("navigation", { name: "Places" });
   await expect(bar).toBeVisible();

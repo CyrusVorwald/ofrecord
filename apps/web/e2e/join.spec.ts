@@ -23,12 +23,11 @@ async function atSignUp(browser: Browser, username: string): Promise<Page> {
   return page;
 }
 
-test("a colleague joins by their address's domain, once; a removed one is refused, an invited one takes the invitation", async ({
-  page,
-  browser,
-}) => {
+test("a colleague joins by their address's domain, once; a removed one is refused, an invited one takes the invitation", {
+  tag: "@desktop",
+}, async ({ page, browser }) => {
   // The domain is the deployment's to give one organization, so one project runs this.
-  test.skip(test.info().project.name !== "desktop", "One organization holds a domain at a time.");
+  // One organization holds a domain at a time.
   test.skip(!databaseUrl, "Needs DATABASE_URL to free the domain an earlier run held.");
   test.setTimeout(120_000);
   await releaseJoinDomain(databaseUrl as string, DOMAIN);

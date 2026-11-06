@@ -8,13 +8,12 @@ import { startPurchase } from "./support/purchase.ts";
 // from their mail, Teams, and files under the coverage note, attaches a mail lead, and finds it on
 // the case's Context tab, marked as written outside.
 
-test("connects Microsoft 365, searches a case as the person, and attaches a lead", async ({
-  page,
-  person,
-}, testInfo) => {
+test("connects Microsoft 365, searches a case as the person, and attaches a lead", {
+  tag: "@desktop",
+}, async ({ page, person }) => {
   // One reviewer's grant: the desktop run alone connects it, so two runs never race over it; the
   // panel at phone width is its stories' (context-list.stories.tsx, SearchPhone).
-  test.skip(testInfo.project.name !== "desktop", "The reviewer's one grant is desktop's.");
+  // The reviewer's one grant is desktop's.
   test.setTimeout(120_000);
   const requester = await person("requester");
   const reviewer = await person("reviewer");

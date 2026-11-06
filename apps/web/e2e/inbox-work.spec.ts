@@ -101,11 +101,10 @@ async function openInPane(page: Page, c: { caseId: string; caseNumber: number })
   return { row, pane: page.getByRole("region", { name: `Case ${c.caseNumber}` }) };
 }
 
-test("deciding in the Inbox's pane marks the row Done in one press, says so with Undo, and never says the ask still waits", async ({
-  page,
-  atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+test("deciding in the Inbox's pane marks the row Done in one press, says so with Undo, and never says the ask still waits", {
+  tag: "@desktop",
+}, async ({ page, atApproval }) => {
+  // The pane is beside the list from 1280 px.
   const { row, pane } = await openInPane(page, atApproval);
   await expect(pane.getByText("Approval waits on you.")).toBeVisible();
   const approve = pane.getByRole("button", { name: "Approve", exact: true });
@@ -138,12 +137,10 @@ test("deciding in the Inbox's pane marks the row Done in one press, says so with
   expect(after.evaluation.requirements.filter((r) => r.waitingOn.includes(me))).toEqual([]);
 });
 
-test("deciding in the Inbox's pane with a question to the reader unread keeps the row, read, and says no Done (review R2-S4)", async ({
-  page,
-  atApproval,
-  person,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+test("deciding in the Inbox's pane with a question to the reader unread keeps the row, read, and says no Done (review R2-S4)", {
+  tag: "@desktop",
+}, async ({ page, atApproval, person }) => {
+  // The pane is beside the list from 1280 px.
   const { row, pane } = await openInPane(page, atApproval);
   // Read by dwelling on it, the row then hears a question while the pane is open.
   const ada = api(atApproval.approver.ctx);
@@ -249,13 +246,11 @@ test("the home view is the person's choice, set in Preferences, and / lands ther
  * administrator's default is where `/` lands for a person with no choice, and their own View,
  * once deleted, gives way to it. An organization has no delete, so each run adds one.
  */
-test("/ lands on the organization's default for a person with no choice, and falls back to it once their view is deleted", async ({
-  page,
-  playwright,
-  origin,
-}) => {
+test("/ lands on the organization's default for a person with no choice, and falls back to it once their view is deleted", {
+  tag: "@once",
+}, async ({ page, playwright, origin }) => {
   test.skip(!requireService("DATABASE_URL"), "The CLI needs DATABASE_URL.");
-  test.skip(phone(page), "Where / lands does not depend on the width.");
+  // Where / lands does not depend on the width, so it runs once.
   const slug = `home-${marker()}`;
   await promisify(execFile)(
     process.execPath,

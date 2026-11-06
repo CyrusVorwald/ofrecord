@@ -79,11 +79,10 @@ test("a record opened from a searched list says where it stands, and J and K ste
   }
 });
 
-test("the record page's keys edit, comment, and invite, and the help lists them", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(phone(page), "keys are for a keyboard");
+test("the record page's keys edit, comment, and invite, and the help lists them", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // keys are for a keyboard.
   const admin = await signedIn("admin");
   const run = marker();
   try {
@@ -117,11 +116,10 @@ test("the record page's keys edit, comment, and invite, and the help lists them"
   }
 });
 
-test("on a phone a record's cases come before its history, and its comments last", async ({
-  page,
-  signedIn,
-}) => {
-  test.skip(!phone(page), "the order below 1280 px");
+test("on a phone a record's cases come before its history, and its comments last", {
+  tag: "@phone",
+}, async ({ page, signedIn }) => {
+  // the order below 1280 px.
   const admin = await signedIn("admin");
   const run = marker();
   const { slug } = await projectWithTemplate(admin.ctx, `Phone order ${run}`);
@@ -151,14 +149,13 @@ test("on a phone a record's cases come before its history, and its comments last
   }
 });
 
-test("New record leads with the name, keeps a draft on Escape, makes several with Create more, and Discard asks first", async ({
-  page,
-  signedIn,
-}) => {
+test("New record leads with the name, keeps a draft on Escape, makes several with Create more, and Discard asks first", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
   // Several creates and a reload that waits for the draft's save.
   test.setTimeout(90_000);
   // The draft is the admin's own on Parties, which a phone run at once would share.
-  test.skip(phone(page), "one admin's draft, which the desktop run holds");
+  // one admin's draft, which the desktop run holds.
   const admin = await signedIn("admin");
   const run = marker();
   try {

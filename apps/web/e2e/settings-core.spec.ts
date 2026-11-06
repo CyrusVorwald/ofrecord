@@ -1,15 +1,18 @@
 import { api } from "./support/api.ts";
 import { delegateApprovals } from "./support/delegations.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { openSidebar, phone } from "./support/page.ts";
+import { openSidebar } from "./support/page.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 
 /**
  * Wave 7, SA-1 and SET-X1: on Members, j then Enter twice revokes nothing, since Enter opens the
  * row's menu and never a control in the row; Shift with F10 opens the current row's menu too.
  */
-test("Enter on a member opens its menu and never revokes", async ({ page, signedIn }) => {
-  test.skip(phone(page), "A phone has no keys to press.");
+test("Enter on a member opens its menu and never revokes", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
+  // A phone has no keys to press.
   await signedIn("admin");
   // Other tests grant and revoke at once, so what this page sends is what is counted.
   const revokes: string[] = [];

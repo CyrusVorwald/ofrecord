@@ -294,8 +294,11 @@ test("grouping by process counts each group and keeps it whole across Show more"
   await expect(group.getByRole("link").nth(2)).toBeFocused();
 });
 
-test("focus stays on the control a person used", async ({ page, signedIn }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "Focus is judged on the desktop.");
+test("focus stays on the control a person used", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
+  // Focus is judged on the desktop.
   const run = marker();
   const approver = await signedIn("approver");
   try {
@@ -331,11 +334,11 @@ test("focus stays on the control a person used", async ({ page, signedIn }, test
   }
 });
 
-test("the list and the inbox work with the keyboard alone", async ({
+test("the list and the inbox work with the keyboard alone", { tag: "@desktop" }, async ({
   page,
   atApproval,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "Keyboard use is judged on the desktop.");
+}) => {
+  // Keyboard use is judged on the desktop.
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto(`${list}?q=${atApproval.run}`);
   const focused = () =>
@@ -367,13 +370,10 @@ test("the list and the inbox work with the keyboard alone", async ({
   await expect(page.getByRole("heading", { level: 2, name: "Approval" })).toBeFocused();
 });
 
-test("j and Enter open a case from the page as it loads, and Back returns to its row", async ({
-  page,
-  person,
-  atApproval,
-  origin,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "Keyboard use is judged on the desktop.");
+test("j and Enter open a case from the page as it loads, and Back returns to its row", {
+  tag: "@desktop",
+}, async ({ page, person, atApproval, origin }) => {
+  // Keyboard use is judged on the desktop.
   await driveToReviews({
     requester: (await person("requester")).ctx,
     marker: `${atApproval.run}b`,
@@ -440,11 +440,10 @@ test("the empty list's clear puts focus on the Filter control", async ({ page, s
   }
 });
 
-test("the open Display menu passes an accessibility scan and Escape returns to it", async ({
-  page,
-  signedIn,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "On a phone the display is in the sheet.");
+test("the open Display menu passes an accessibility scan and Escape returns to it", {
+  tag: "@desktop",
+}, async ({ page, signedIn }) => {
+  // On a phone the display is in the sheet.
   await signedIn("reviewer");
   await page.goto(list);
   const display = page.getByRole("button", { name: "Display · Last changed first" });

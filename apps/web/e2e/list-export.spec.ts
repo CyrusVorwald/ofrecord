@@ -105,12 +105,12 @@ test("the list as of a date is asked beside the menu and shown until Back to now
   await expect(page).not.toHaveURL(/as_of=/);
 });
 
-test("a picked few cases export alone, in 2 presses", async ({ page, signedIn }) => {
+test("a picked few cases export alone, in 2 presses", { tag: "@desktop" }, async ({
+  page,
+  signedIn,
+}) => {
   // A phone has no row checkboxes, so no selection, and so no selection's export (parity.md).
-  test.skip(
-    phone(page),
-    "Rows are picked by their checkbox from 768 px; a phone picks with the keys.",
-  );
+  // Rows are picked by their checkbox from 768 px; a phone picks with the keys.
   const admin = await signedIn("admin");
   const run = marker();
   const { slug, removeAll } = await projectWithTwoCases(admin.ctx, "Picked", run);
