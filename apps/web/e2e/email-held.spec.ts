@@ -1,12 +1,12 @@
 import type { CheckRunView } from "@ofrecord/schemas";
 import type { Page } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
+import { emailedReview } from "./support/emailed.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker as runMarker, test } from "./support/fixtures.ts";
-import { decidedBy, emailedLink } from "./support/mailpit.ts";
+import { decidedBy } from "./support/mailpit.ts";
 import { scanStatic } from "./support/page.ts";
-import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
-import { startPurchase } from "./support/purchase.ts";
+import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
 /**
  * Acceptance criterion A3 (docs/assisted-submission.md): a `require` Check holds a submit from the
@@ -38,43 +38,43 @@ test("a requester submits past a held check from the emailed page with JavaScrip
   let casePath: string | undefined;
 
   try {
-    const started =
-      await test.step("the quote's check holds the submit; the requester is asked", async () => {
-        await grantRole(admin.ctx, requesterAddress, "Requester", project.id);
-        await saveDefinition(admin.ctx, project.id, "purchase-request", (current) => ({
-          ...current,
-          // Asked by name, so the Requester is asked though the Admin starts the case.
-          requirements: current.requirements.map((r) =>
-            r.id === "documents" ? { ...r, assignment: { members: [requesterAddress] } } : r,
-          ),
-          documentTypes: [
-            {
-              type: "quote",
-              checks: [
-                {
-                  id: "vendor-on-quote",
-                  name: "Vendor on quote",
-                  question: "Does the quote name the vendor of the request?",
-                  answer: { type: "yes_no" },
-                  reads: [{ document: "quote" }, { field: "vendor" }],
-                  setting: "require",
-                },
-              ],
-            },
-          ],
-        }));
-        // Started by the Admin, so the Requester is told by email.
-        const driven = await startPurchase({
-          requester: admin.ctx,
-          marker: run,
-          projectSlug: project.slug,
-        });
-        casePath = driven.casePath;
-        return driven;
-      });
-
-    const { link, secretPath } = await test.step("find the requester's email in Mailpit", () =>
-      emailedLink(inbox, requesterAddress, run, "requester"));
+    const started = await emailedReview({
+      admin: admin.ctx,
+      project,
+      step: "the quote's check holds the submit; the requester is asked",
+      grants: [{ address: requesterAddress, role: "Requester" }],
+      edit: (current) => ({
+        ...current,
+        // Asked by name, so the Requester is asked though the Admin starts the case.
+        requirements: current.requirements.map((r) =>
+          r.id === "documents" ? { ...r, assignment: { members: [requesterAddress] } } : r,
+        ),
+        documentTypes: [
+          {
+            type: "quote",
+            checks: [
+              {
+                id: "vendor-on-quote",
+                name: "Vendor on quote",
+                question: "Does the quote name the vendor of the request?",
+                answer: { type: "yes_no" },
+                reads: [{ document: "quote" }, { field: "vendor" }],
+                setting: "require",
+              },
+            ],
+          },
+        ],
+      }),
+      // Started by the Admin, so the Requester is told by email.
+      starter: admin.ctx,
+      started: (path) => {
+        casePath = path;
+      },
+      inbox,
+      run,
+      asked: { address: requesterAddress, who: "requester" },
+    });
+    const { link, secretPath } = started;
     const form = page.locator(`form[action="${secretPath}/decide#problems"]`);
     const submit = page.getByRole("button", { name: "Submit", exact: true });
     const decided = decidedBy(page, secretPath, submit);

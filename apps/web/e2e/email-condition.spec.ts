@@ -1,19 +1,19 @@
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
+import { emailedReview, legalReviewer } from "./support/emailed.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker as runMarker, test } from "./support/fixtures.ts";
-import { decidedBy, emailedLink } from "./support/mailpit.ts";
+import { decidedBy } from "./support/mailpit.ts";
 import { decideBar, scanStatic } from "./support/page.ts";
-import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
-import { conditional, startPurchase, submitDocuments } from "./support/purchase.ts";
+import { cleanUp, projectWithTemplate } from "./support/projects.ts";
+import { conditional } from "./support/purchase.ts";
 
 /**
  * Acceptance row C10 from the emailed page (docs/core-depth-plan.md; Principle 5): a reviewer
  * approves Legal review with the second of two conditions from the emailed link on a phone with
  * JavaScript off, the condition's text required as a reason is. Runs in the phone-no-js project only.
  */
-const reviewerAddress = "reviewer@example.com";
 
 test("a reviewer approves with a condition from the emailed page with JavaScript off", async ({
   page,
@@ -32,25 +32,19 @@ test("a reviewer approves with a condition from the emailed page with JavaScript
   const project = await projectWithTemplate(admin.ctx, `Email condition ${run}`);
   let casePath: string | undefined;
   try {
-    const driven = await test.step("Legal review approves with a condition", async () => {
-      await grantRole(admin.ctx, "requester@example.com", "Requester", project.id);
-      await grantRole(admin.ctx, reviewerAddress, "Legal", project.id);
-      await saveDefinition(admin.ctx, project.id, "purchase-request", (current) => ({
-        ...current,
-        requirements: current.requirements.map(conditional),
-      }));
-      const started = await startPurchase({
-        requester: requester.ctx,
-        marker: run,
-        projectSlug: project.slug,
-      });
-      casePath = started.casePath;
-      await submitDocuments({ requester: requester.ctx, marker: run, baseURL: origin, ...started });
-      return started;
+    const driven = await emailedReview({
+      admin: admin.ctx,
+      project,
+      step: "Legal review approves with a condition",
+      edit: (current) => ({ ...current, requirements: current.requirements.map(conditional) }),
+      ...legalReviewer(requester.ctx, origin),
+      started: (path) => {
+        casePath = path;
+      },
+      inbox,
+      run,
     });
-
-    const { link, secretPath } = await test.step("find the reviewer's email in Mailpit", () =>
-      emailedLink(inbox, reviewerAddress, run, "reviewer"));
+    const { link, secretPath } = driven;
     const form = page.locator("form#decision");
     const conditioned = decideBar(page).getByRole("button", {
       name: "Approve until closed",
