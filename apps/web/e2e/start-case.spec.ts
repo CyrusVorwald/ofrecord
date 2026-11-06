@@ -5,7 +5,6 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
-import { reviewerJoined } from "./support/purchase.ts";
 import type { SignedIn } from "./support/session.ts";
 
 // Starting a case from the purchase request's intake form, against the running app.
@@ -15,9 +14,7 @@ const list = "/projects/purchasing/cases";
 test("a requester starts a case from the list's header and lands on it", async ({
   page,
   signedIn,
-  person,
 }) => {
-  await reviewerJoined(person);
   const requester = await signedIn("requester");
   const run = marker();
   await page.goto(list);
@@ -227,7 +224,6 @@ test.describe("the intake form kept and the start's dry run", () => {
     signedIn,
   }) => {
     const admin = await person("admin");
-    await person("reviewer");
     const run = marker();
     const project = await projectWithTemplate(admin.ctx, `Kept ${run}`);
     try {

@@ -28,7 +28,6 @@ test("a reviewer approves with a condition from the emailed page with JavaScript
   const run = runMarker();
   const admin = await person("admin");
   const requester = await person("requester");
-  await person("reviewer");
   const project = await projectWithTemplate(admin.ctx, `Email condition ${run}`);
   let casePath: string | undefined;
   try {

@@ -20,7 +20,6 @@ test("a reviewer approves with a condition, and the case page lists its requirem
   const run = marker();
   const admin = await person("admin");
   const requester = await person("requester");
-  await person("reviewer");
   const project = await projectWithTemplate(admin.ctx, `Condition ${run}`);
   let casePath: string | undefined;
   try {

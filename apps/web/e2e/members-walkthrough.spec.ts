@@ -202,11 +202,10 @@ test("removing someone takes 3 presses and says first what it changes", async ({
 
 test("removing an active member names the open cases waiting on them before it acts", async ({
   page,
-  person,
   signedIn,
 }) => {
-  // Signed in once, the reviewer is an active member, whom Remove (not Cancel invitation) asks about.
-  await person("reviewer");
+  // The reviewer is an active member (the worker's Organization signs them in once), whom Remove,
+  // not Cancel invitation, asks about.
   await signedIn("admin");
   await page.goto("/settings/members?q=reviewer");
   const row = rows(page).filter({ hasText: "reviewer@example.com" });

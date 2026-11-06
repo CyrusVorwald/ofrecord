@@ -82,8 +82,8 @@ test("an approver approves from the emailed link at phone width with JavaScript 
         contexts.push(requester.ctx);
         const reviewer = await signInAs("reviewer");
         contexts.push(reviewer.ctx);
-        // One sign-in makes the invited approver an active Member who can be assigned. The session
-        // is then dropped, so the phone below carries no cookie of theirs.
+        // The approver's actor and address, read from a session then dropped, so the phone below
+        // carries no cookie of theirs.
         const approver = await signInAs("approver");
         expect(approver.memberEmail).toBe(approverAddress);
         await approver.ctx.dispose();

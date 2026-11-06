@@ -7,7 +7,6 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, phone } from "./support/page.ts";
 import { dropFiles, expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
-import { reviewerJoined } from "./support/purchase.ts";
 import { actAs } from "./support/session.ts";
 import { expectStill } from "./support/stability.ts";
 
@@ -65,12 +64,7 @@ async function finish(page: Page, run: string) {
 }
 
 /** The requester signed in on the purchase list, and this run's marker. */
-async function onTheList(
-  page: Page,
-  signedIn: (who: string) => Promise<unknown>,
-  person: (who: string) => Promise<unknown>,
-) {
-  await reviewerJoined(person);
+async function onTheList(page: Page, signedIn: (who: string) => Promise<unknown>) {
   await signedIn("requester");
   await page.goto("/projects/purchasing/cases");
   await expect(page.locator("#main h1", { hasText: /^Cases$/ })).toBeAttached();
@@ -93,7 +87,6 @@ test("a requester asks for a purchase from the purchase list, the quote dropped 
   signedIn,
   person,
 }) => {
-  await reviewerJoined(person);
   const requester = await signedIn("requester");
   const run = marker();
   await page.goto("/projects/purchasing/cases");
@@ -156,9 +149,8 @@ test("a requester asks for a purchase from the purchase list, the quote dropped 
 test("a justification dropped first is proposed as one, never filed as the quote; two dropped together are each read by name", async ({
   page,
   signedIn,
-  person,
 }) => {
-  const run = await onTheList(page, signedIn, person);
+  const run = await onTheList(page, signedIn);
   const item = await openNewCase(page);
   await item.fill(`Standing desks ${run}`);
   const justification = {
@@ -233,9 +225,8 @@ test.describe("the footer stays in view", () => {
 test("the same purchase with the quote chosen in the system's chooser, in 7 presses", async ({
   page,
   signedIn,
-  person,
 }) => {
-  const run = await onTheList(page, signedIn, person);
+  const run = await onTheList(page, signedIn);
   await expectPresses(
     page,
     async () => {

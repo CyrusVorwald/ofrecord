@@ -19,17 +19,6 @@ const documents = [
 ] as const;
 
 /**
- * Signs the reviewer in once, so they are a Member before a case asks them: the seed invites the
- * realm's people, and an invited person who has not signed in is asked nothing (only active
- * Members are eligible, `cases/eligibility.ts`), so on a fresh seed Budget review would wait on no
- * one. A spec that starts a case in the browser and expects it sent to the reviewer calls this
- * first, rather than relying on an earlier spec having signed them in.
- */
-export async function reviewerJoined(person: (username: string) => Promise<unknown>) {
-  await person("reviewer");
-}
-
-/**
  * Starts a purchase request of 30,000 USD from Northwind as the requester, with the run's marker in
  * its vendor and reason, so the case can be told apart from earlier runs' by its title.
  */

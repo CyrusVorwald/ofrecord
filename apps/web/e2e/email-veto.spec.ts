@@ -29,8 +29,6 @@ test("a reviewer vetoes from the emailed page with JavaScript off, giving the re
   const run = runMarker();
   const admin = await person("admin");
   const requester = await person("requester");
-  // Signed in once, so the reviewer is an active Member a role can be granted to.
-  await person("reviewer");
   const project = await projectWithTemplate(admin.ctx, `Email veto ${run}`);
   let casePath: string | undefined;
   try {

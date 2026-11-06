@@ -281,8 +281,6 @@ export const test = base.extend<
   adminAtReviews: [
     async ({ person, signedIn, origin }, use) => {
       const requester = await person("requester");
-      // Signed in once, so the reviewer is a member the reviews may ask.
-      await person("reviewer");
       const driven = await driveToReviews({
         requester: requester.ctx,
         marker: marker(),

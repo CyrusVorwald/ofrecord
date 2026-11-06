@@ -28,8 +28,6 @@ test("an approver names what a return asks for from the emailed page with JavaSc
   const marker = runMarker();
   const requester = await person("requester");
   const reviewer = await person("reviewer");
-  // One sign-in makes the invited approver an active Member who can be assigned.
-  await person("approver");
   const driven = await driveToApproval({
     requester: requester.ctx,
     reviewer: reviewer.ctx,
