@@ -3,7 +3,7 @@ import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
 import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
-import { startPurchase, submitDocuments } from "./support/purchase.ts";
+import { startPurchase, submitDocuments, vetoable } from "./support/purchase.ts";
 import { assignFromMenu } from "./support/work.ts";
 
 /**
@@ -36,17 +36,7 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       await grantRole(admin.ctx, email, role, project.id);
     await saveDefinition(admin.ctx, project.id, "purchase-request", (current) => ({
       ...current,
-      requirements: current.requirements.map((r) =>
-        r.id === "legal"
-          ? {
-              ...r,
-              outcomes: [
-                { name: "Approve", effect: "satisfies" },
-                { name: "Veto", effect: "vetoes" },
-              ],
-            }
-          : r,
-      ),
+      requirements: current.requirements.map(vetoable),
     }));
     const driven = await startPurchase({
       requester: requester.ctx,

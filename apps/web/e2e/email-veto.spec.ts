@@ -1,12 +1,13 @@
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
+import { emailedReview, legalReviewer } from "./support/emailed.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker as runMarker, test } from "./support/fixtures.ts";
-import { decidedBy, emailedLink } from "./support/mailpit.ts";
+import { decidedBy } from "./support/mailpit.ts";
 import { decideBar, scanStatic } from "./support/page.ts";
-import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
-import { startPurchase, submitDocuments } from "./support/purchase.ts";
+import { cleanUp, projectWithTemplate } from "./support/projects.ts";
+import { vetoable } from "./support/purchase.ts";
 
 /**
  * Acceptance row C6 from the emailed page (docs/core-depth-plan.md; Principle 5): a reviewer vetoes
@@ -14,7 +15,6 @@ import { startPurchase, submitDocuments } from "./support/purchase.ts";
  * any reason is. Runs in the phone-no-js project only, in a project of the test's own whose Legal
  * review takes a veto.
  */
-const reviewerAddress = "reviewer@example.com";
 
 test("a reviewer vetoes from the emailed page with JavaScript off, giving the reason it needs", async ({
   page,
@@ -34,41 +34,19 @@ test("a reviewer vetoes from the emailed page with JavaScript off, giving the re
   const project = await projectWithTemplate(admin.ctx, `Email veto ${run}`);
   let casePath: string | undefined;
   try {
-    const driven =
-      await test.step("Legal review takes a veto and asks the reviewer alone", async () => {
-        await grantRole(admin.ctx, "requester@example.com", "Requester", project.id);
-        await grantRole(admin.ctx, reviewerAddress, "Legal", project.id);
-        await saveDefinition(admin.ctx, project.id, "purchase-request", (current) => ({
-          ...current,
-          requirements: current.requirements.map((r) =>
-            r.id === "legal"
-              ? {
-                  ...r,
-                  outcomes: [
-                    { name: "Approve", effect: "satisfies" },
-                    { name: "Veto", effect: "vetoes" },
-                  ],
-                }
-              : r,
-          ),
-        }));
-        const started = await startPurchase({
-          requester: requester.ctx,
-          marker: run,
-          projectSlug: project.slug,
-        });
-        casePath = started.casePath;
-        await submitDocuments({
-          requester: requester.ctx,
-          marker: run,
-          baseURL: origin,
-          ...started,
-        });
-        return started;
-      });
-
-    const { link, secretPath } = await test.step("find the reviewer's email in Mailpit", () =>
-      emailedLink(inbox, reviewerAddress, run, "reviewer"));
+    const driven = await emailedReview({
+      admin: admin.ctx,
+      project,
+      step: "Legal review takes a veto and asks the reviewer alone",
+      edit: (current) => ({ ...current, requirements: current.requirements.map(vetoable) }),
+      ...legalReviewer(requester.ctx, origin),
+      started: (path) => {
+        casePath = path;
+      },
+      inbox,
+      run,
+    });
+    const { link, secretPath } = driven;
     const form = page.locator(`form[action="${secretPath}/decide#problems"]`);
     const veto = decideBar(page).getByRole("button", { name: "Veto", exact: true });
     const decided = decidedBy(page, secretPath, veto);

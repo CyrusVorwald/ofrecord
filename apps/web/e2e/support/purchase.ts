@@ -253,6 +253,18 @@ export async function driveToApproval(options: {
   return driven;
 }
 
+/** Legal review with a second Outcome that vetoes the case, the purchase request's own otherwise. */
+export const vetoable = (r: Requirement): Requirement =>
+  r.id === "legal"
+    ? {
+        ...r,
+        outcomes: [
+          { name: "Approve", effect: "satisfies" },
+          { name: "Veto", effect: "vetoes" },
+        ],
+      }
+    : r;
+
 /**
  * Legal review approves with a condition the requester provides and Legal verifies (2), blocking
  * the Approved milestone or, under the second Outcome, the end of the case.
