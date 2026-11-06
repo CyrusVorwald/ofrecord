@@ -10,7 +10,9 @@ export const closed = (page: Page, name: string) =>
  * a sheet narrower, and the whole screen on a phone; its Close closes each.
  */
 export async function toStack(page: Page) {
-  const sheet = page.locator("[data-card-panel]");
+  // A phone's card is a sheet that leaves through an exit (Base UI's data-ending-style): one
+  // already leaving is not open, and waiting for its Close would wait for a control that has gone.
+  const sheet = page.locator("[data-card-panel]:not([data-ending-style])");
   if ((await sheet.count()) === 0) return;
   // Its close control, by key: an Escape in a field of the card is the field's first, and after a
   // native select the emulated phone's visual viewport can sit off the layout one.
@@ -52,7 +54,9 @@ export async function choose(page: Page, card: Locator, label: string, ...option
     await input.click();
     await page.getByRole("option", { name: option, exact: true }).click();
   }
-  await input.press("Escape");
+  // Escape where focus is, as a person presses it: on a phone the list is a sheet with the field's
+  // input in it (a2555452), so pressing it on the card's field under the sheet closed the card too.
+  await page.keyboard.press("Escape");
 }
 
 /** Adds an empty part with `button`, names it, and answers its open card. */
