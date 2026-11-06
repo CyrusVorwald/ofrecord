@@ -20891,7 +20891,28 @@
           },
           "permissions": {
             "items": {
-              "type": "string"
+              "enum": [
+                "org.manage",
+                "org.members.manage",
+                "org.definitions.manage",
+                "org.audit.read",
+                "org.records.manage",
+                "project.manage",
+                "project.definitions.manage",
+                "project.read",
+                "project.cases.read_all",
+                "project.write",
+                "project.assignments.complete",
+                "project.assignments.manage",
+                "project.route",
+                "project.waive",
+                "project.audit_package.generate",
+                "project.override",
+                "project.export",
+                "unknown"
+              ],
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           }
@@ -24153,14 +24174,56 @@
             "properties": {
               "organization": {
                 "items": {
-                  "type": "string"
+                  "enum": [
+                    "org.manage",
+                    "org.members.manage",
+                    "org.definitions.manage",
+                    "org.audit.read",
+                    "org.records.manage",
+                    "project.manage",
+                    "project.definitions.manage",
+                    "project.read",
+                    "project.cases.read_all",
+                    "project.write",
+                    "project.assignments.complete",
+                    "project.assignments.manage",
+                    "project.route",
+                    "project.waive",
+                    "project.audit_package.generate",
+                    "project.override",
+                    "project.export",
+                    "unknown"
+                  ],
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 },
                 "type": "array"
               },
               "projects": {
                 "additionalProperties": {
                   "items": {
-                    "type": "string"
+                    "enum": [
+                      "org.manage",
+                      "org.members.manage",
+                      "org.definitions.manage",
+                      "org.audit.read",
+                      "org.records.manage",
+                      "project.manage",
+                      "project.definitions.manage",
+                      "project.read",
+                      "project.cases.read_all",
+                      "project.write",
+                      "project.assignments.complete",
+                      "project.assignments.manage",
+                      "project.route",
+                      "project.waive",
+                      "project.audit_package.generate",
+                      "project.override",
+                      "project.export",
+                      "unknown"
+                    ],
+                    "type": "string",
+                    "x-ofrecord-open-enum": true
                   },
                   "type": "array"
                 },
@@ -24541,18 +24604,83 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "No one can act is case.requirement_no_one_able and Difference.noOneAble, and favorites are spelt American, in place before the public API ships (engine K-5, schemas D-16).",
-      "date": "2026-11-04",
+      "reason": "RoleRow's and whoami's permissions are the open enum of the product's permission names, and apply-import's description names IMPORT_CELLS_MAX (quality web-4, schemas:A-12, schemas:C-9)",
+      "date": "2026-11-06",
       "allowed_breaking": {
-        "reason": "No client is pinned before the public API ships: the five favourite operations and paths are renamed favorite, and the webhook events value case.requirement_unattended is renamed case.requirement_no_one_able (engine K-5, schemas D-16).",
+        "reason": "A text array answered as the open enum of the names it always held: every value a client read before is in the enum, and a name no release knows is dropped rather than answered; oasdiff reads a string given an enum as values added (quality web-4, schemas:A-12)",
         "changes": [
-          "api-path-removed-without-deprecation",
-          "api-path-removed-without-deprecation",
-          "api-path-removed-without-deprecation",
-          "api-path-removed-without-deprecation",
-          "api-path-removed-without-deprecation",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed"
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added"
         ]
       }
     }
@@ -41161,7 +41289,7 @@
     },
     "/api/v1/imports/{import_id}/apply": {
       "post": {
-        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One counting more than `IMPORT_MAX_CELLS` (300,000: each value it writes once, each value it replaces once more, a value it leaves as it is nothing; under a minute in one transaction) is refused `import-too-large`, saying how many rows each part may hold. It may be undone as one batch for a day.",
+        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One counting more than `IMPORT_CELLS_MAX` (300,000: each value it writes once, each value it replaces once more, a value it leaves as it is nothing; under a minute in one transaction) is refused `import-too-large`, saying how many rows each part may hold. It may be undone as one batch for a day.",
         "operationId": "apply-import",
         "parameters": [
           {
