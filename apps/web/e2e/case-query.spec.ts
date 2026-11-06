@@ -303,46 +303,52 @@ test("Shift V shows the display options, as Linear's does", { tag: "@desktop" },
 
 test("shows a case in each group of a field of several values, and says so in the headings", {
   tag: "@desktop",
-}, async ({ page, person, signedIn }) => {
-  // The grouping is read through the address on both; one width is enough.
-  const run = marker();
-  const requester = await person("requester");
-  const started = await startPurchase({ requester: requester.ctx, marker: run });
+}, async ({ page, signedIn }) => {
+  // The grouping is read through the address on both; one width is enough. In a project of its
+  // own, so the attribute it adds never shows in another test's Filter menu or columns.
   const admin = await signedIn("admin");
-  const calls = api(admin.ctx);
-  const project = (await projectId(admin.ctx, "purchasing")) as string;
-  const objects = await calls.get<{ items: { id: string; slug: string }[] }>(
-    `/api/v1/objects?project_id=${project}&limit=200`,
-  );
-  const object = objects.items.find((o) => o.slug === "purchase-request") as { id: string };
-  const areas = await calls.post<{ id: string; slug: string }>("/api/v1/attributes", {
-    object_id: object.id,
-    name: `Areas ${run}`,
-    slug: `areas_${run}`,
-    type: "multi_select",
-    config: {
-      options: [
-        { id: "north", label: "North" },
-        { id: "south", label: "South" },
-      ],
-    },
-  });
-  const detail = await calls.get<{ case: { record_id: string } }>(started.casePath);
-  await calls.patch(`/api/v1/records/${detail.case.record_id}`, {
-    values: { [areas.slug]: [{ option_id: "north" }, { option_id: "south" }] },
-  });
-  await page.goto(
-    `${list}?q=${run}&group=attribute&group_attribute=${encodeURIComponent(`attribute:${areas.id}`)}`,
-  );
-  for (const area of ["North", "South"]) {
-    await expect(
-      page.getByRole("heading", { name: `${area} 1 · 1 also in another group` }),
-    ).toBeVisible();
-    await expect(
-      page
-        .getByRole("list", { name: area })
-        .getByRole("link", { name: new RegExp(`Case ${started.caseNumber}\\b`) }),
-    ).toBeVisible();
+  const { run, calls, projectId: project, slug } = await ownProject(admin, "Areas", marker());
+  try {
+    const started = await startPurchase({
+      requester: admin.ctx,
+      marker: run,
+      projectSlug: slug,
+    });
+    const objects = await calls.get<{ items: { id: string; slug: string }[] }>(
+      `/api/v1/objects?project_id=${project}&limit=200`,
+    );
+    const object = objects.items.find((o) => o.slug === "purchase-request") as { id: string };
+    const areas = await calls.post<{ id: string; slug: string }>("/api/v1/attributes", {
+      object_id: object.id,
+      name: `Areas ${run}`,
+      slug: `areas_${run}`,
+      type: "multi_select",
+      config: {
+        options: [
+          { id: "north", label: "North" },
+          { id: "south", label: "South" },
+        ],
+      },
+    });
+    const detail = await calls.get<{ case: { record_id: string } }>(started.casePath);
+    await calls.patch(`/api/v1/records/${detail.case.record_id}`, {
+      values: { [areas.slug]: [{ option_id: "north" }, { option_id: "south" }] },
+    });
+    await page.goto(
+      `/projects/${slug}/cases?q=${run}&group=attribute&group_attribute=${encodeURIComponent(`attribute:${areas.id}`)}`,
+    );
+    for (const area of ["North", "South"]) {
+      await expect(
+        page.getByRole("heading", { name: `${area} 1 · 1 also in another group` }),
+      ).toBeVisible();
+      await expect(
+        page
+          .getByRole("list", { name: area })
+          .getByRole("link", { name: new RegExp(`Case ${started.caseNumber}\\b`) }),
+      ).toBeVisible();
+    }
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
   }
 });
 
