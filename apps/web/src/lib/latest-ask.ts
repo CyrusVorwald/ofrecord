@@ -26,6 +26,9 @@ export function useLatestAsk<N extends OperationName>(operation: N) {
     mutationFn: (input: Input<N>) => apiFetch(operation, input, { idempotencyKey: uuidv7() }),
     retry: false,
     networkMode: "always",
+    // An ask settled is read from its promise, so the cache lets it go at once rather than holding
+    // its input five minutes for the offline notice's scans to pass over.
+    gcTime: 0,
   });
   const ask = useCallback(
     async (input: Input<N>): Promise<Asked<N>> => {
