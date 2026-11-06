@@ -1,5 +1,5 @@
 import { count, groupDigits } from "@ofrecord/engine";
-import { IMPORT_MAX_COLUMNS, IMPORT_MAX_ROWS } from "@ofrecord/schemas/contracts/imports";
+import { IMPORT_COLUMNS_MAX, IMPORT_ROWS_MAX } from "@ofrecord/schemas/contracts/imports";
 import { unguarded } from "@ofrecord/schemas/csv";
 
 /**
@@ -109,13 +109,13 @@ export function readSheet(text: string): Sheet {
     .filter((row) => !blank(row.cells));
   const [header, ...rows] = all;
   if (!header) throw new SheetProblem("The file is empty.");
-  if (header.cells.length > IMPORT_MAX_COLUMNS)
-    throw new SheetProblem(`A file to import has at most ${IMPORT_MAX_COLUMNS} columns.`);
+  if (header.cells.length > IMPORT_COLUMNS_MAX)
+    throw new SheetProblem(`A file to import has at most ${IMPORT_COLUMNS_MAX} columns.`);
   const named = header.cells.map((name, n) => name || `Column ${n + 1}`);
   if (rows.length === 0) throw new SheetProblem("The file has a header row and no rows under it.");
-  if (rows.length > IMPORT_MAX_ROWS)
+  if (rows.length > IMPORT_ROWS_MAX)
     throw new SheetProblem(
-      `A file to import has at most ${count(IMPORT_MAX_ROWS, "row")}. This one has ${groupDigits(String(rows.length))}. Split it and import each part.`,
+      `A file to import has at most ${count(IMPORT_ROWS_MAX, "row")}. This one has ${groupDigits(String(rows.length))}. Split it and import each part.`,
     );
   // A row shorter than the header has blanks at its end; one longer keeps its extra cells, which
   // the plan skips it for, so nothing in the file is dropped unsaid. Each row keeps the number the
