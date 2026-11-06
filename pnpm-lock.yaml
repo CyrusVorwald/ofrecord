@@ -874,6 +874,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.4
+      '@types/pg':
+        specifier: 'catalog:'
+        version: 8.23.1
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
@@ -895,6 +898,9 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 30.0.1
+      pg:
+        specifier: 'catalog:'
+        version: 8.23.0
       playwright:
         specifier: 'catalog:'
         version: 1.63.0
