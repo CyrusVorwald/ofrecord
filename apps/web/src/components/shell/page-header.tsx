@@ -77,6 +77,21 @@ export function ProjectPage({
   );
 }
 
+/**
+ * A project's list while it is read, for a route's pending state: its header with `actions`, its
+ * name for a screen reader, and the loading bar.
+ */
+export function ProjectListLoading({ title, actions }: { title: string; actions?: ReactNode }) {
+  const project = useProject();
+  return (
+    <>
+      <PageHeader crumbs={[{ label: project.name }, { label: title }]} actions={actions} />
+      <h1 className="sr-only">{title}</h1>
+      <PageLoading />
+    </>
+  );
+}
+
 /** A project page's states while it loads and when its address names nothing, under `useCrumbs`. */
 export function projectPageStates(useCrumbs: (project: Project) => Crumb[], missing: string) {
   const Placeholder = ({ missing }: { missing?: string }) => (
