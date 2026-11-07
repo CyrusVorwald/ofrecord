@@ -7,7 +7,7 @@ import type { MenuAction } from "@/components/actions-menu";
 import { SidePanel } from "@/components/layers";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import { useWide } from "@/hooks/use-wide";
-import { bind, ESCAPE_RANK, useActions } from "@/lib/actions";
+import { bind, commandOrAlt, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { type CasesSearch, isDrill, type ListDisplay, treeOf, type View } from "@/lib/case-list";
 import { copyLink } from "@/lib/copy-link";
 import { type Reading, setDefaultLabel, useOwnReading } from "@/lib/display";
@@ -300,8 +300,11 @@ function useMenu({
   return actions;
 }
 
-/** ⌘⇧I, Linear's key for its Insights tab (Alt⇧I where there is no Command key). */
-const INSIGHTS_KEY = bind("i", { mod: true, shift: true });
+/**
+ * ⌘⇧I, Linear's key for its Insights tab; Alt Shift I off a Mac, where Ctrl Shift I opens the
+ * browser's developer tools.
+ */
+export const INSIGHTS_KEY = commandOrAlt("i", { shift: true });
 
 /** The header's switch for the Insights pane, and its key. */
 export function InsightsToggle({
