@@ -279,16 +279,16 @@ export const keys = {
   /** Who may join by email domain (owner, 22 October). */
   joinDomains: () => key(["join-domains"]),
   /**
-   * A reading of a list (wave 6), under the Project's processes, which every change to a case
-   * makes stale, as process health is.
-   */
-  /**
    * The Roles a case list's cases wait on, its grouping by whom read for the Filter menu (review
    * N9); not under the list's own key, whose entries are the list's pages.
    */
   waitingOnRoles: (input: Params) => key(["waiting-on-roles", input]),
   /** Every list's Roles, which a case's change makes stale (review R2-7). */
   everyWaitingOnRoles: () => key(["waiting-on-roles"]),
+  /**
+   * A reading of a list (wave 6), under the Project's processes, which every change to a case
+   * makes stale, as process health is.
+   */
   insight: (projectId: string, input: Params) =>
     key(["processes", { project_id: projectId }, "insight", input]),
   /** The decisions or requirements a filter keeps (wave 6), under the same, for the same reason. */
