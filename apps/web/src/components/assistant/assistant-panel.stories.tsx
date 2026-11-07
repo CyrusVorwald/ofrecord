@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
-import type { Turn } from "@/lib/assistant";
+import { latestConversation, type Turn } from "@/lib/assistant";
 import { keys } from "@/lib/keys";
 import { forgetBrowser } from "@/lib/remembered";
-import { json } from "@/testing/fixtures";
-import { CASE_ID, comment, mockApi, PROJECT_ID, phone } from "@/testing/stories";
+import { failure, json } from "@/testing/fixtures";
+import { CASE_ID, comment, mockApi, PROJECT_ID, phone, untilAnswered } from "@/testing/stories";
 import { AssistantAnswer } from "./assistant-answer";
 import { Conversation } from "./conversation";
 
@@ -98,6 +99,7 @@ const conversation = (turns: Turn[]) => [
 ];
 
 const shell = { projectSlug: "operations" };
+const PARTY_ID = "0190a000-0000-7000-8000-0000000000dd";
 
 export default {
   title: "Assistant/Conversation",
@@ -130,6 +132,116 @@ export const Empty: Story = {
   parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   play: async ({ canvasElement }) => {
     await within(canvasElement).findByRole("textbox", { name: "Ask the assistant" });
+  },
+};
+
+/** Whether the reads of the conversation fail, as a server that cannot answer them. */
+let readsFail = true;
+/** `list-conversations` and `get-conversation`, failing with 500 while `readsFail` says so. */
+const conversationReads: Parameters<typeof mockApi>[0] = [
+  [
+    /GET \/api\/v1\/conversations\?/,
+    () =>
+      readsFail
+        ? json(500, failure("internal", "Sentinel the conversation could not be read."))
+        : json(200, { items: [conversation([])[1]], next_cursor: null }),
+  ],
+  [
+    /GET \/api\/v1\/conversations\/[^/?]+$/,
+    () => json(200, conversation([asked("What is missing?"), answer()])[1]),
+  ],
+];
+
+/** The conversation's answer shown, no word that it could not be read, and Ask ready. */
+async function expectShownAndReady(canvas: ReturnType<typeof within>) {
+  await expect(canvas.getByText(/Based on Case 35 at version 12/)).toBeVisible();
+  await expect(canvas.queryByText("The conversation could not be loaded")).toBeNull();
+  await expect(canvas.getByRole("button", { name: "Ask" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+}
+
+/** The story's query client, kept for a play that waits on a read's state the page does not show. */
+let kept: QueryClient | undefined;
+function KeepClient() {
+  kept = useQueryClient();
+  return null;
+}
+
+/**
+ * The conversation could not be read: it says so, with Try again, in place of what it can do, and
+ * Ask waits, so no question starts a second conversation beside the one unread (f-4). Try again
+ * reads it.
+ */
+export const ConversationReadFails: Story = {
+  parameters: { queries: [meta(true)] },
+  beforeEach: () => {
+    readsFail = true;
+    mockApi(conversationReads);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("The conversation could not be loaded", {}, { timeout: 4000 });
+    await expect(canvas.queryByRole("list", { name: "Suggested questions" })).toBeNull();
+    await expect(canvas.queryByText(/Ask what this case still needs/)).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Ask" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    readsFail = false;
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await canvas.findByText(/Based on Case 35 at version 12/);
+    await expectShownAndReady(canvas);
+  },
+};
+
+/**
+ * A conversation already shown whose read again fails, as after an answer, keeps its turns, and
+ * Ask stays ready (f-4).
+ */
+export const ReadAgainFails: Story = {
+  parameters: { queries: [meta(true), conversation([asked("What is missing?"), answer()])] },
+  render: (args) => (
+    <>
+      <KeepClient />
+      <Conversation {...args} />
+    </>
+  ),
+  beforeEach: () => {
+    readsFail = true;
+    mockApi([
+      ...conversationReads,
+      [
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        streaming([
+          ["turn", { turn_id: TURN }],
+          ["done", {}],
+        ]),
+      ],
+    ]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await untilAnswered(/GET \/api\/v1\/conversations\?/, 2);
+    // The read again has failed, not only been answered, before the page is judged.
+    await waitFor(() =>
+      expect(kept?.getQueryState(latestConversation(scope).queryKey)?.status).toBe("error"),
+    );
+    await expectShownAndReady(canvas);
+  },
+};
+
+/** Empty on a party's cases, it says what it can do in their words, not a case's (f-5). */
+export const EmptyOnAParty: Story = {
+  args: { scope: { kind: "party", record_id: PARTY_ID } },
+  parameters: { queries: [meta(true), [keys.conversations({ record_id: PARTY_ID }), null]] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(
+      "Ask what these cases still need, what a document says, or what was decided before. Answers cite what they rest on.",
+    );
+    await expect(canvas.queryByText(/this case/)).toBeNull();
   },
 };
 
