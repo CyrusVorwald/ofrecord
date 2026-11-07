@@ -102,7 +102,8 @@ export interface Harness {
   seedDocument(input: {
     name: string;
     typeSlug: string;
-    projectId: string;
+    /** The Document's Project, or null for one of the Organization. */
+    projectId: string | null;
     versions?: number;
     by?: Person;
     documentId?: string;

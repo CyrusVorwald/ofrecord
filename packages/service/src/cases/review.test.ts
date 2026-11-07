@@ -1,3 +1,4 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import { HistoryEntryPublic } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -166,6 +167,40 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       rows(tx, sql`SELECT id FROM decisions WHERE case_id = ${c.case.id}`),
     );
     expect(decisions).toHaveLength(1);
+  });
+
+  it("cites only a Document of the case's own project or of the organization, another project's not found (owner, 2026-11-07)", async () => {
+    const c = await start("110");
+    const elsewhere = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
+            VALUES (${elsewhere}, ${h.organization.organizationId}, 'Elsewhere', ${`else-${elsewhere.slice(-6)}`}, ${h.people.admin.id})`,
+      ),
+    );
+    const cite = (versionId: string) =>
+      h.run("add-evidence", "admin", {
+        project_id: projectId,
+        case_id: c.case.id,
+        kind: "document",
+        document_version_id: versionId,
+        requirement_id: "documents",
+      });
+    const theirs = await h.seedDocument({
+      name: "Quote elsewhere",
+      typeSlug: "quote",
+      projectId: elsewhere,
+      by: "admin",
+    });
+    await expect(cite(theirs.versionIds[0] as string)).rejects.toSatisfy(isNotFound);
+    // The Organization's own Document, which every reader of the case reads, is cited.
+    const shared = await h.seedDocument({
+      name: "Quote of the organization",
+      typeSlug: "quote",
+      projectId: null,
+      by: "admin",
+    });
+    await expect(cite(shared.versionIds[0] as string)).resolves.toBeDefined();
   });
 
   it("refuses evidence that is not ready or belongs to another project, and a non-person deciding a review", async () => {
