@@ -96,7 +96,7 @@ const rowOf = <K extends keyof Rows>(tx: Tx, table: K, id: string) =>
     table,
   );
 
-type AdministrationSubject = "member" | "role_grant" | "project" | "organization";
+type AdministrationSubject = "member" | "role_grant" | "role" | "project" | "organization";
 
 /**
  * What an administration event says, so a reader checks again only what it changes for them
@@ -104,7 +104,9 @@ type AdministrationSubject = "member" | "role_grant" | "project" | "organization
  * change names the Member's Actor, a grant's names its Member's Actor and Project, both at the
  * Organization level, so the Member hears of it even once the change hides the Project from them; a
  * Project's is the Project's own, read by whoever sees it, and says `archived` when it was archived
- * or restored; the Organization's names nothing.
+ * or restored; a Role's names nothing beyond the Role, read by every Member of its Organization,
+ * since the session names permissions, not Roles, so each reads their session again; the
+ * Organization's names nothing.
  */
 async function eventOf(
   tx: Tx,
@@ -116,7 +118,8 @@ async function eventOf(
     const payload = "archived" in detail ? { archived: detail.archived } : {};
     return { projectId: subjectId, payload };
   }
-  if (subjectKind === "organization") return { projectId: null, payload: {} };
+  if (subjectKind === "organization" || subjectKind === "role")
+    return { projectId: null, payload: {} };
   const memberId = subjectKind === "member" ? subjectId : String(detail.member_id);
   const member = await exactlyOne<{ actor_id: string }>(
     tx,

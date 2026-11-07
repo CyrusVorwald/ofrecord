@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../organization/writes.ts";
 import type { CallerContext } from "../registry/definition.ts";
-import { rows } from "../session/index.ts";
+import { rows, withSession } from "../session/index.ts";
 import {
   createHarness,
   fails,
@@ -250,6 +250,81 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect(await auditOf("role.revoked", only?.id as string)).toHaveLength(1);
     // One event for the grant and one for the revocation.
     expect(await eventsOf("role_grant.changed", only?.id as string)).toHaveLength(2);
+  });
+
+  it("update-role tells the Organization's readers that the Role changed, naming the Role alone, and records it once", async () => {
+    const scope = { organizationId: h.organization.organizationId, actorId: h.people.admin.id };
+    const role = await h.sql("admin", (tx) =>
+      ensureRole(tx, scope, "Exporter", ["project.read", "project.export"]),
+    );
+    await h.run("update-role", "admin", {
+      role_id: role,
+      permissions: { "project.export": false },
+    });
+    expect(await eventsOf("role.changed", role)).toEqual([{ project_id: null, payload: {} }]);
+    expect((await auditOf("role.updated", role)).map((a) => a.detail)).toEqual([
+      {
+        role_id: role,
+        role_name: "Exporter",
+        added: [],
+        removed: ["project.export"],
+        permissions_before: ["project.read", "project.export"],
+        permissions_after: ["project.read"],
+      },
+    ]);
+    // A change that changes nothing tells no one.
+    await h.run("update-role", "admin", {
+      role_id: role,
+      permissions: { "project.export": false },
+    });
+    expect(await eventsOf("role.changed", role)).toHaveLength(1);
+  });
+
+  it("a Role's change is read by every Member of its Organization, and by no outside participant or other Organization", async () => {
+    const scope = { organizationId: h.organization.organizationId, actorId: h.people.admin.id };
+    const role = await h.sql("admin", (tx) =>
+      ensureRole(tx, scope, "Auditor", ["project.read", "project.export"]),
+    );
+    roles.Auditor = role;
+    await grant("admin", h.people.approver.memberId, "Auditor", projectId);
+    // An outside participant of the same Organization.
+    const [org, admin, outsider] = [h.organization.organizationId, h.people.admin.id, uuidv7()];
+    await h.sql("admin", (tx) =>
+      tx.execute(sql`INSERT INTO actors (id, organization_id, kind, display_name, created_by_actor_id)
+          VALUES (${outsider}, ${org}, 'external_participant', 'Olive Outside', ${admin})`),
+    );
+    // An administrator of another Organization.
+    const slug = `roles-${h.slug}`;
+    await h.service.createOrganization({
+      name: "Elsewhere",
+      slug,
+      admin: { email: "elsie.where@example.com", displayName: "Elsie Where" },
+    });
+    const elsewhere = await h.service.signIn({
+      organizationSlug: slug,
+      claims: {
+        issuer: "https://idp.test",
+        subject: "elsie-where",
+        email: "elsie.where@example.com",
+        emailVerified: true,
+      },
+    });
+    await h.run("update-role", "admin", {
+      role_id: role,
+      permissions: { "project.export": false },
+    });
+    const readBy = (session: { organizationId: string; actorId: string }) =>
+      withSession(h.db, session, (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM events WHERE type = 'role.changed' AND subject_id = ${role}`,
+        ),
+      );
+    const member = (id: string) => ({ organizationId: org, actorId: id });
+    expect(await readBy(member(h.people.approver.id))).toHaveLength(1);
+    expect(await readBy(member(h.people.requester.id))).toHaveLength(1);
+    expect(await readBy(member(outsider))).toEqual([]);
+    expect(await readBy(elsewhere.session)).toEqual([]);
   });
 
   it("a grant crossed with a removal leaves the removed member holding nothing", async () => {

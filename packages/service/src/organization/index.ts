@@ -2,13 +2,11 @@ import type { ActorRow, MemberRow, ProjectRow, RoleRow } from "@ofrecord/schemas
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { audit } from "../audit/log.ts";
 import { invalidFields, notFound, notPermitted } from "../errors.ts";
 import { idPage } from "../pagination.ts";
 import { participantOperations } from "../participants.ts";
 import { isPermission } from "../permissions.ts";
 import { implement } from "../registry/definition.ts";
-import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { textArray, uuidArray, visibleProject } from "../sql.ts";
 import {
@@ -18,6 +16,7 @@ import {
   NO_LONGER_MANAGES_ORG,
   permittedOrRefused,
   projectColumns,
+  record,
   seenBy,
 } from "./admin.ts";
 import { auditWatchOperations, projectDetail } from "./audit-watch.ts";
@@ -175,21 +174,15 @@ const updateRole = implement(contracts.updateRole, {
       NO_LONGER_MANAGES_ORG,
     );
     if (!changed) throw notPermitted(NO_LONGER_MANAGES_ORG);
-    await audit(ctx.tx, scopeOf(ctx), {
-      kind: "role.updated",
-      actorId: ctx.actor.id,
-      channel: ctx.channel,
-      subjectKind: "role",
-      subjectId: role.id,
-      // The whole set before and after, so who could do what on a day reads from one entry (N2).
-      detail: {
-        role_id: role.id,
-        role_name: role.name,
-        added,
-        removed,
-        permissions_before: role.permissions,
-        permissions_after: permissions,
-      },
+    // Recorded, and told as `role.changed`, so every holder's open pages read their session again.
+    // The whole set before and after, so who could do what on a day reads from one entry (N2).
+    await record(ctx, "role.updated", "role", role.id, {
+      role_id: role.id,
+      role_name: role.name,
+      added,
+      removed,
+      permissions_before: role.permissions,
+      permissions_after: permissions,
     });
     return answered({ ...role, permissions });
   },

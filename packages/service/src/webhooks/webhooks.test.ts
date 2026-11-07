@@ -11,6 +11,7 @@ import { isServiceError } from "../errors.ts";
 import type { JobKind } from "../jobs/kind.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { createWorker } from "../jobs/worker.ts";
+import { ensureRole } from "../organization/writes.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import {
@@ -119,6 +120,16 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
       })
     ).items;
   const types = () => hooks.received.map((r) => JSON.parse(r.body).type as string);
+  /** A Role whose export permission a test switches, so no other test's Role changes. */
+  const exporter = () =>
+    h.sql("admin", (tx) =>
+      ensureRole(
+        tx,
+        { organizationId: h.organization.organizationId, actorId: h.people.admin.id },
+        "Exporter",
+        ["project.read", "project.export"],
+      ),
+    );
 
   let n = 0;
   async function asApp(patch: Partial<AppManifest> = {}): Promise<CallerContext> {
@@ -420,13 +431,38 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     await h.drain();
     hooks.received.length = 0;
     await h.addMember("newcomer", "Nia Newcomer", "Requester");
+    await h.run("update-role", "admin", {
+      role_id: await exporter(),
+      permissions: { "project.export": false },
+    });
     await h.startPurchase({ amount: "620" });
     await h.drain();
     const heard = types();
     expect(heard).not.toContain("member.changed");
     expect(heard).not.toContain("role_grant.changed");
+    expect(heard).not.toContain("role.changed");
     expect(heard.length).toBeGreaterThan(0);
     await h.run("delete-webhook", app, { webhook_id: made.id });
+  });
+
+  it("sends a Member's webhook that asks for it a Role's change, as its owner reads the Role", async () => {
+    hooks.received.length = 0;
+    hooks.answer = () => 200;
+    const made = await h.run<{ id: string }>("create-webhook", "admin", {
+      url: hooks.url,
+      events: ["role.changed"],
+    });
+    const role = await exporter();
+    await h.run("update-role", "admin", { role_id: role, permissions: { "project.export": true } });
+    await h.drain();
+    const sent = hooks.received.map((r) => JSON.parse(r.body)).filter((e) => e.type !== "ping");
+    expect(sent).toEqual([
+      expect.objectContaining({
+        type: "role.changed",
+        data: { subject_id: role, project_id: null, case_id: null },
+      }),
+    ]);
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
   });
 
   it("keeps a callback's address sealed, shows it without its query, and forgets it once the wait is over", async () => {
