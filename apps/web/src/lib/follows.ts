@@ -68,15 +68,24 @@ export function filedFavorites<F extends { folder: string | null }>(items: reado
   return { top, folders };
 }
 
-/** Filing a favorite in a folder, or out of one, and renaming a folder (Linear's favorite folders). */
-export function useFavoriteFiling() {
+/**
+ * The writes that file a favorite in a folder, or out of one, and rename a folder (Linear's
+ * favorite folders), each call's its own: the folder dialog's refusal is never the menu's.
+ */
+export function useFolderWrites() {
   const favorites = { invalidates: [keys.favoriteViews()] };
-  const file = useWrite("file-favorite-view", favorites);
-  const rename = useWrite("rename-favorite-folder", favorites);
+  return {
+    file: useWrite("file-favorite-view", favorites),
+    rename: useWrite("rename-favorite-folder", favorites),
+  };
+}
+
+/** Filing a favorite from its menu, at once: a refusal is said as a write's is once it has gone. */
+export function useFavoriteFiling() {
+  const file = useWrite("file-favorite-view", { invalidates: [keys.favoriteViews()] });
   return {
     file: (f: { project_id: string; view_id: string }, folder: string | null) =>
       file.mutate({ project_id: f.project_id, view_id: f.view_id, folder }),
-    rename: (from: string, to: string) => rename.mutate({ from, to }),
-    error: file.error ?? rename.error,
+    error: file.error,
   };
 }
