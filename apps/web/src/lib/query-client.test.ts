@@ -1,6 +1,7 @@
 import { CancelledError, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { despiteCancel, LoaderQueryClient } from "./query-client";
+import { keys } from "./keys";
+import { createQueryClient, despiteCancel, LoaderQueryClient } from "./query-client";
 
 /** A read that takes the request's signal, as every read of the app's does, answering its call's number. */
 const counted = () => {
@@ -72,5 +73,24 @@ describe("despiteCancel", () => {
       }, 3),
     ).rejects.toBeInstanceOf(CancelledError);
     expect(calls).toBe(3);
+  });
+});
+
+describe("createQueryClient", () => {
+  it("a read answered two minutes ago is not read again when a component mounts", () => {
+    const client = createQueryClient();
+    const queryKey = keys.inboxCount();
+    client.setQueryData(queryKey, 3, { updatedAt: Date.now() - 2 * 60_000 });
+    let calls = 0;
+    const observer = new QueryObserver(client, {
+      queryKey,
+      queryFn: () => {
+        calls += 1;
+        return 4;
+      },
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    unsubscribe();
+    expect(calls).toBe(0);
   });
 });
