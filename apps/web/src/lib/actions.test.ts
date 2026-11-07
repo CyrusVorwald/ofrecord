@@ -8,6 +8,7 @@ import {
   bind,
   type Chord,
   chordOf,
+  commandOrAlt,
   ESCAPE_RANK,
   GO_KEYS,
   heard,
@@ -196,6 +197,19 @@ describe("an action's key", () => {
     expect(answers(bind("u"), under)).toBe(false);
     expect(answers(allRead, chord("u"))).toBe(false);
     expect(allRead.aria).toBe("Alt+U");
+  });
+
+  it("binds Cmd on an Apple platform and Alt elsewhere, where Ctrl's chord is the browser's", () => {
+    const insights = commandOrAlt("i", { shift: true }, false);
+    const placed = { key: "Î", shift: true, mod: false, alt: true, code: "KeyI", noControl: true };
+    expect(answers(insights, placed)).toBe(true);
+    expect(answers(insights, chord("I", true, true))).toBe(false);
+    expect(insights).toMatchObject({ alt: true, display: "Alt Shift I", aria: "Alt+Shift+I" });
+    expect(insights.mod).toBeUndefined();
+    const toggle = commandOrAlt("j", {}, true);
+    expect(toggle).toMatchObject({ key: "j", mod: true });
+    expect(toggle.alt).toBeUndefined();
+    expect(answers(toggle, chord("j", false, true))).toBe(true);
   });
 
   it("answers a sequence only after its keys, and the key alone only without them", () => {
