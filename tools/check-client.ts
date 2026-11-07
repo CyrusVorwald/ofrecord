@@ -154,11 +154,15 @@ const KiB = 1024;
  * paths, path fields and permissions, and splitting out its words awaits the owner. Measured on
  * main 37402c12e with web-7: a page under a case 565.48 to 553.14, the median 450.19 to 437.89, so
  * 554.
+ * 2026-11-07, quality web-8 (the assistant's pane in every route's shell: its scroll that follows
+ * the answer, its unread conversation, Share's write under a round and its pending row, the round's
+ * kept key, the palette's floor, and the keys off a Mac): on main 66432ad4e a page under a case
+ * rose 553.20 KiB to 554.60 and the median route 437.94 to 439.28, so 555.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 554 * KiB,
+  route: 555 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
