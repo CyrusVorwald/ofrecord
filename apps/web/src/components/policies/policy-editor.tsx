@@ -2,9 +2,9 @@ import { operations } from "@ofrecord/schemas/operations";
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt, TextareaField, TextField } from "@/components/fields";
+import { TextareaField, TextField, useProblems } from "@/components/fields";
 import { useDefinitionCrumbs } from "@/components/shell/page-header";
 import { TextDiff } from "@/components/text-diff";
 import {
@@ -118,15 +118,15 @@ function PolicyEditor({
   );
   const cited = useCitingRequirements(project, policy.slug);
   useTodayForAKeptDay(draft);
-  // Each field's problem from the last refused save, until that field changes.
-  const [edited, setEdited] = useState<Set<string>>(new Set());
+  // Each field's problem from the last refused save, the dry run's merged in, until it changes.
+  const { problems, unshown } = useProblems(
+    save.error,
+    paths.map((path) => [path, fieldId(path)]),
+  );
   const form = useForm({
     defaultValues: draft.value,
     listeners: {
-      onChange: ({ formApi, fieldApi }) => {
-        setEdited((was) => new Set(was).add(fieldApi.name));
-        draft.change(() => ({ ...formApi.state.values }));
-      },
+      onChange: ({ formApi }) => draft.change(() => ({ ...formApi.state.values })),
     },
     onSubmit: ({ value }) =>
       save.mutate(
@@ -139,23 +139,14 @@ function PolicyEditor({
           base_version_id: draft.base,
           ...draft.restoring,
         },
-        {
-          onSuccess: leave,
-          onError: (error) => {
-            setEdited(new Set());
-            const first = paths.find((p) => problemAt(error, p));
-            if (first) focusShown(document.getElementById(fieldId(first)));
-          },
-        },
+        { onSuccess: leave },
       ),
   });
   // An undo, or a newer version the draft moved onto, changes the fields to match.
   useEffect(() => {
     if (!sameValue(form.state.values, draft.value)) form.reset(draft.value);
   }, [draft.value, form]);
-  const problem = (path: keyof PolicyDraft) =>
-    edited.has(path) ? undefined : problemAt(save.error, path);
-  const unshown = save.error && !paths.some((p) => problemAt(save.error, p)) ? save.error : null;
+  const problem = (path: keyof PolicyDraft) => problems[path];
   async function leave() {
     draft.clear();
     await navigate({ to: "/projects/$projectSlug/policies/$policySlug", params });

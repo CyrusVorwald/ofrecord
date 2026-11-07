@@ -199,6 +199,49 @@ export const DateProblem: Story = {
   },
 };
 
+/**
+ * The browser refuses the dates at once; the server's dry run of the same save finds the source
+ * too, and its problem joins at that field (owner, 24 October). Nothing is saved.
+ */
+export const TheDryRunsProblemJoins: Story = {
+  beforeEach: () => {
+    sent = undefined;
+    return mockApi([
+      [
+        new RegExp(`POST /api/v1/policies/${POLICY_ID}/versions\\?dry_run=true$`),
+        () =>
+          json(
+            400,
+            failure("invalid", "2 fields need changes.", {
+              issues: [
+                { path: ["effective_until"], message: "Sentinel the version must end later." },
+                { path: ["source_url"], message: "Sentinel the source cannot be reached." },
+              ],
+            }),
+          ),
+      ],
+      [
+        saving,
+        (_request, body) => {
+          sent = body;
+          return never();
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas }) => {
+    fireEvent.change(canvas.getByLabelText("In force until"), { target: { value: "2020-01-01" } });
+    await userEvent.click(save(canvas));
+    await waitFor(() =>
+      expect(canvas.getByRole("textbox", { name: "Source" })).toHaveAccessibleDescription(
+        "Optional. Where the text is published. Sentinel the source cannot be reached.",
+      ),
+    );
+    await expect(canvas.getByLabelText("In force until")).toHaveFocus();
+    await expect(sent).toBeUndefined();
+  },
+};
+
 /** A 400 at the text and the source: each problem at its field, and focus on the text. */
 export const FieldProblems: Story = {
   beforeEach: api(() =>

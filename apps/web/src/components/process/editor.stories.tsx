@@ -1040,3 +1040,37 @@ export const TryItSaysWhatACaseStartsWithout: Story = {
     await expect(why.closest("li")).toHaveTextContent(skipped.message);
   },
 };
+
+/**
+ * A sample fact the server refuses shows at its field alone: the request's general sentence is not
+ * said beside it, and the problem clears as the field changes (D-7).
+ */
+export const ASampleFactsProblemShowsAtItsFieldAlone: Story = {
+  beforeEach: api(
+    [
+      [
+        /^POST .*\/process-try$/,
+        () =>
+          json(
+            400,
+            failure("invalid", "The request is not valid.", {
+              issues: [{ path: ["values", "amount"], message: "Sentinel enter a smaller amount." }],
+            }),
+          ),
+      ],
+    ],
+    { draft: whenLarge },
+  ),
+  play: async ({ canvas }) => {
+    const tryIt = within(canvas.getByRole("region", { name: "Try it" }));
+    const amount = await tryIt.findByRole("textbox", { name: /Sentinel amount/ });
+    await userEvent.type(amount, "5");
+    await userEvent.click(tryIt.getByRole("button", { name: "Try" }));
+    await waitFor(() =>
+      expect(amount).toHaveAccessibleDescription(/Sentinel enter a smaller amount\./),
+    );
+    await expect(tryIt.queryByText("The request is not valid.")).toBeNull();
+    await userEvent.type(amount, "0");
+    await waitFor(() => expect(amount).not.toHaveAttribute("aria-invalid"));
+  },
+};

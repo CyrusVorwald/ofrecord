@@ -6,7 +6,7 @@ import { type FormEvent, Fragment, type ReactNode, useRef, useState } from "reac
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt, Select, selectOptions } from "@/components/fields";
+import { Select, selectOptions, useProblems } from "@/components/fields";
 import { RadioChoice } from "@/components/radio-choice";
 import { textLink } from "@/components/tab-link";
 import { ValueControl } from "@/components/value-control";
@@ -150,7 +150,8 @@ function TrySection({
           Replay
         </CommandButton>
       )}
-      {shown.error && !problemAt(shown.error, "values") && <ErrorMessage error={shown.error} />}
+      {/* Sample facts say their own refusal, each problem at its field (`SampleFacts`). */}
+      {source !== "facts" && shown.error && <ErrorMessage error={shown.error} />}
       {(tried.data || replayed.data) && blocking > 0 && (
         <p className="text-xs text-muted-foreground">
           {`This draft has ${counted(blocking, "blocking finding")}; the try runs it as it stands.`}
@@ -236,27 +237,24 @@ function SampleFacts({
   });
   const atStart = holds ? fields.filter((f) => holds.includes(f.slug)) : fields;
   const later = holds ? fields.filter((f) => !holds.includes(f.slug)) : [];
-  const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
+  // Each value's problem at its field until it changes; what no field shows, said above them.
+  const { problems, unshown } = useProblems(
+    error,
+    fields.map((f) => [`values.${f.slug}`, `try-${f.slug}`]),
+  );
   const form = useForm({
     defaultValues: {} as Record<string, unknown>,
-    onSubmit: ({ value }) => {
-      setEdited(new Set());
-      onTry(value);
-    },
+    onSubmit: ({ value }) => onTry(value),
   });
   // The controls keep their own text; each change is read into the form's values.
-  const changed = (event: FormEvent<HTMLFormElement>) => {
-    const values = formValues(fields, new FormData(event.currentTarget));
-    const name = (event.target as { name?: string }).name;
-    if (name) setEdited((was) => new Set(was).add(name.split(".")[0] ?? name));
-    form.reset(values, { keepDefaultValues: true });
-  };
+  const changed = (event: FormEvent<HTMLFormElement>) =>
+    form.reset(formValues(fields, new FormData(event.currentTarget)), { keepDefaultValues: true });
   const control = (f: (typeof fields)[number]) => (
     <ValueControl
       key={f.slug}
       field={f}
       id={`try-${f.slug}`}
-      problem={edited.has(f.slug) ? undefined : problemAt(error, `values.${f.slug}`)}
+      problem={problems[`values.${f.slug}`]}
     />
   );
   return (
@@ -271,6 +269,7 @@ function SampleFacts({
       }}
     >
       <p className="text-xs text-muted-foreground">Tried as a case you start.</p>
+      {unshown && <ErrorMessage error={unshown} />}
       {fields.length === 0 && (
         <p className="text-muted-foreground">No rule of this draft reads a fact.</p>
       )}
