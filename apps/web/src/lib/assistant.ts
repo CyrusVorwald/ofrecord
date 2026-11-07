@@ -55,6 +55,14 @@ export type Task = Pick<
   "task" | "requirement_id" | "outcome" | "page_id" | "block_id" | "action"
 >;
 
+/** Where a question is asked: the conversation named, else a new one about the case or the record. */
+const askWhere = (scope: Scope, conversationId: string | undefined) =>
+  conversationId !== undefined
+    ? { conversation_id: conversationId }
+    : scope.kind === "case"
+      ? { scope_kind: "case" as const, project_id: scope.project_id, case_id: scope.case_id }
+      : { scope_kind: "party" as const, record_id: scope.record_id };
+
 /**
  * Asks the assistant in the scope's conversation, or a new one; once answered, the conversation
  * is read again and the reader's Drafts, which the turn may have made, are listed again.
@@ -64,13 +72,11 @@ export function useAsk(scope: Scope) {
   return useMutation({
     mutationFn: (ask: { text: string; conversationId?: string | undefined } & Task) => {
       const { text, conversationId, ...task } = ask;
-      const where =
-        conversationId !== undefined
-          ? { conversation_id: conversationId }
-          : scope.kind === "case"
-            ? { scope_kind: "case" as const, project_id: scope.project_id, case_id: scope.case_id }
-            : { scope_kind: "party" as const, record_id: scope.record_id };
-      return apiFetch("ask-assistant", { ...where, ...task, text }, { idempotencyKey: uuidv7() });
+      return apiFetch(
+        "ask-assistant",
+        { ...askWhere(scope, conversationId), ...task, text },
+        { idempotencyKey: uuidv7() },
+      );
     },
     onSuccess: async () => {
       await Promise.all([
@@ -395,15 +401,9 @@ export function useAskStream(scope: Scope) {
       ]),
   );
   const ask = async (text: string, conversationId: string | undefined): Promise<Asked | null> => {
-    const where =
-      conversationId !== undefined
-        ? { conversation_id: conversationId }
-        : scope.kind === "case"
-          ? { scope_kind: "case", project_id: scope.project_id, case_id: scope.case_id }
-          : { scope_kind: "party", record_id: scope.record_id };
     return (await turn.start(
       "/api/v1/conversations/ask/stream",
-      { ...where, text },
+      { ...askWhere(scope, conversationId), text },
       text,
     )) as Asked | null;
   };

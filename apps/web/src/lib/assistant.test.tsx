@@ -1,5 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { segmentsOf, splitEvents, startersFor, workedFor } from "./assistant";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { renderHook } from "@/testing/render-hook";
+import {
+  type Scope,
+  segmentsOf,
+  splitEvents,
+  startersFor,
+  useAsk,
+  useAskStream,
+  workedFor,
+} from "./assistant";
 
 describe("an answer's citations", () => {
   it("cuts the text at each span, numbering each cited run by its citation", () => {
@@ -85,5 +96,49 @@ describe("the questions an empty conversation offers", () => {
       "Summarize this party's cases.",
       "Which of its cases are still open?",
     ]);
+  });
+});
+
+describe("where a question is asked", () => {
+  const [project, kase, record, conversation] = ["a1", "a2", "a3", "a4"].map(
+    (end) => `0190a000-0000-7000-8000-0000000000${end}`,
+  ) as [string, string, string, string];
+  const onCase: Scope = { kind: "case", project_id: project, case_id: kase };
+  const onRecord: Scope = { kind: "party", record_id: record };
+
+  /** The body each ask sends, through `useAsk` and `useAskStream`, for a scope and conversation. */
+  async function bodiesOf(scope: Scope, conversationId: string | undefined) {
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ error: { code: "refused", message: "No." } }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const hooks = renderHook(
+      () => ({ ask: useAsk(scope), stream: useAskStream(scope) }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    );
+    await act(async () => {
+      await hooks.result.current.ask.mutateAsync({ text: "Why?", conversationId }).catch(() => {});
+      await hooks.result.current.stream.ask("Why?", conversationId);
+    });
+    hooks.unmount();
+    return sent;
+  }
+
+  it("names a conversation, else the case's or the record's scope", async () => {
+    const byConversation = { conversation_id: conversation, text: "Why?" };
+    expect(await bodiesOf(onCase, conversation)).toEqual([byConversation, byConversation]);
+    const byCase = { scope_kind: "case", project_id: project, case_id: kase, text: "Why?" };
+    expect(await bodiesOf(onCase, undefined)).toEqual([byCase, byCase]);
+    const byRecord = { scope_kind: "party", record_id: record, text: "Why?" };
+    expect(await bodiesOf(onRecord, undefined)).toEqual([byRecord, byRecord]);
   });
 });
