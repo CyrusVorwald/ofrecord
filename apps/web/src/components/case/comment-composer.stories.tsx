@@ -1,8 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useQuery } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { apple } from "@/lib/platform";
-import { commentList, readerList } from "@/lib/tables";
+import { useStoredRows } from "@/lib/replica";
+import { scopeOf } from "@/lib/store";
+import { type Comment, type CommentSubject, commentList, readerList } from "@/lib/tables";
 import { unsentList } from "@/lib/unsent";
 import { failure, json } from "@/testing/fixtures";
 import { expectCoarse } from "@/testing/stability";
@@ -23,6 +26,21 @@ import { CommentComposer } from "./comment-composer";
 const listKey = commentList({ case_id: CASE_ID }).queryKey;
 /** The story case's place, or a case of the story's own by its id. */
 const place = (id = CASE_ID) => ({ subject: { case_id: id }, projectId: PROJECT_ID });
+const noComments: Comment[] = [];
+/** A subject's comments as the store holds them, as the feed reads them, each marked when pending. */
+function Stored({ subject }: { subject: CommentSubject }) {
+  const listed = useQuery(commentList(subject));
+  const { rows } = useStoredRows<Comment>("comment", listed.data?.items ?? noComments, {
+    scope: scopeOf("comment", subject),
+  });
+  return (
+    <ul aria-label="Stored comments">
+      {rows.map((c) => (
+        <li key={c.id}>{`${c.body}${c.pending ? " (pending)" : ""}`}</li>
+      ))}
+    </ul>
+  );
+}
 /** What a story posted, read by its play. */
 const posted: Record<string, unknown>[] = [];
 /** Who can read the case: everyone in the story's directory, the reader, Ada, included. */
@@ -452,5 +470,100 @@ export const MentionWhileReading: Story = {
     await expect(within(document.body).queryByRole("listbox")).toBeNull();
     await expect(textbox).not.toHaveAttribute("aria-controls");
     await expect(textbox).not.toHaveAttribute("aria-activedescendant");
+  },
+};
+
+/** Each comment sent, its id and its idempotency key, read by a story's play. */
+const sends: { id: unknown; key: string | null; body: unknown }[] = [];
+/**
+ * The story's comments: none read, and each one sent heard in `sends`, then, once `before` lets it,
+ * answered as posted.
+ */
+function commentsApi(before: (body: Record<string, unknown>) => Promise<void>) {
+  const none = { items: [], next_cursor: null, read_through: null };
+  const answer = async (request: Request, body: Record<string, unknown>) => {
+    sends.push({ id: body.id, key: request.headers.get("idempotency-key"), body: body.body });
+    await before(body);
+    return json(201, { ...body, edited_at: null });
+  };
+  mockApi([
+    [/GET .*\/comments\?/, () => json(200, none)],
+    [/POST .*\/comments$/, answer],
+  ]);
+}
+
+/**
+ * The connection drops before the answer (the send and its one retry): the text comes back, and a
+ * second press sends the same comment again, the same id under the same key, which the server
+ * replays rather than posting twice (f-6).
+ */
+export const SendsTheSameCommentAfterADroppedAnswer: Story = {
+  ...ownCase(7),
+  beforeEach: () => {
+    sends.length = 0;
+    let calls = 0;
+    commentsApi(async () => {
+      if (calls++ < 2) throw new TypeError("Failed to fetch");
+    });
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const textbox = await field(canvasElement);
+    await userEvent.type(textbox, "Sentinel the quote is attached.");
+    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
+    await waitFor(() => expect(sends).toHaveLength(2), { timeout: 4000 });
+    await waitFor(() => expect(textbox).toHaveTextContent("Sentinel the quote is attached."));
+    const send = canvas.getByRole("button", { name: "Comment" });
+    await waitFor(() => expect(send).not.toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(send);
+    await waitFor(() => expect(sends).toHaveLength(3));
+    await expect(new Set(sends.map((s) => s.id)).size).toBe(1);
+    await expect(new Set(sends.map((s) => s.key)).size).toBe(1);
+  },
+};
+
+/** Lets the first comment `firstHeld` held answer. */
+let answerBoth = () => {};
+
+/**
+ * A second comment typed and sent while the first is still out is its own comment: its own id
+ * under its own key, never the first's, and both are drawn at once while both are out (f-6).
+ */
+export const TwoCommentsQuickly: Story = {
+  ...ownCase(8),
+  render: (args) => (
+    <>
+      <CommentComposer {...args} />
+      <Stored subject={args.place.subject} />
+    </>
+  ),
+  beforeEach: () => {
+    sends.length = 0;
+    const gate = new Promise<void>((resolve) => {
+      answerBoth = resolve;
+    });
+    commentsApi(() => gate);
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const textbox = await field(canvasElement);
+    await userEvent.type(textbox, "Sentinel first.");
+    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
+    await waitFor(() => expect(sends).toHaveLength(1));
+    await userEvent.type(textbox, "Sentinel second.");
+    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
+    await waitFor(() => expect(sends).toHaveLength(2));
+    // Both are drawn at once, before either is answered.
+    const stored = canvas.getByRole("list", { name: "Stored comments" });
+    await waitFor(() =>
+      expect(
+        within(stored)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual(["Sentinel first. (pending)", "Sentinel second. (pending)"]),
+    );
+    answerBoth();
+    await settled();
+    await expect(sends.map((s) => s.body)).toEqual(["Sentinel first.", "Sentinel second."]);
+    await expect(sends[1]?.id).not.toBe(sends[0]?.id);
+    await expect(sends[1]?.key).not.toBe(sends[0]?.key);
   },
 };
