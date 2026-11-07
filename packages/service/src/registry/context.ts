@@ -1,7 +1,15 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
-import { busyDatabase, cleanError, databaseCode, isServiceError, ServiceError } from "../errors.ts";
+import {
+  busyDatabase,
+  cleanError,
+  databaseCode,
+  isServiceError,
+  notPermitted,
+  refusedByDatabase,
+  ServiceError,
+} from "../errors.ts";
 import { EVENTS_CHANNEL, type EventNotification, type OutboundEvent } from "../events.ts";
 import {
   asActor,
@@ -334,6 +342,9 @@ async function recordFailure(
 export function translateDatabaseError(error: unknown): unknown {
   const busy = busyDatabase(error);
   if (busy) return busy;
+  // A write the session may no longer make, refused by the database's own check rather than
+  // matching no row: said as the service says it, never as a failed query (owner, 2026-11-07).
+  if (refusedByDatabase(error)) return notPermitted();
   const code = databaseCode(error);
   if (code === "23505") return new ServiceError("conflict", "That already exists.");
   if (code === "22P02" || code === "22008" || code === "22021" || code === "22P05") {

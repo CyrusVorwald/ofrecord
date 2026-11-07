@@ -379,7 +379,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       as(fx.B.admin).rows<{ name: string }>("SELECT name FROM organizations WHERE id = $1", [
         fx.B.id,
       ]);
-    expect(await rename(fx.B.limited.session, "Taken")).toBeNull();
+    // Refused loudly, in the new row's check, never by matching no row (owner, 2026-11-07).
+    expect(await rename(fx.B.limited.session, "Taken")).toBe("42501");
     expect(await named()).toEqual([{ name: `Org ${fx.B.slug}` }]);
     expect(await rename(fx.B.admin, "Renamed")).toBeNull();
     expect(await named()).toEqual([{ name: "Renamed" }]);
@@ -410,8 +411,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
           [roleId],
         )
       )[0]?.permissions;
-    // A Member who does not manage the Organization finds no row to change.
-    expect(await set(fx.B.limited.session, roleId, ["project.read"])).toBeNull();
+    // A Member who does not manage the Organization is refused loudly (owner, 2026-11-07).
+    expect(await set(fx.B.limited.session, roleId, ["project.read"])).toBe("42501");
     expect(await held()).toEqual(reads);
     // Another Organization's administrator neither.
     expect(await set(fx.A.admin, roleId, ["project.read"])).toBeNull();
@@ -508,14 +509,15 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     const join = "UPDATE organization_settings SET join_role_id = $1 WHERE organization_id = $2";
     expect(await limited.state(join, [fx.B.adminRoleId, fx.B.id])).toBe("42501");
     expect(await admin.state(join, [fx.B.adminRoleId, fx.B.id])).toBe("23514");
-    // Revoking: a Member who may not grant finds no grant to revoke, the Admin's included.
+    // Revoking: a Member who may not grant is refused loudly, the Admin's grant included (owner,
+    // 2026-11-07).
     const held = await admin.rows<{ id: string }>(
       "SELECT id FROM role_grants WHERE member_id = $1 AND project_id IS NULL AND revoked_at IS NULL",
       [fx.B.adminMemberId],
     );
     const ids = held.map((g) => g.id);
     const revoke = "UPDATE role_grants SET revoked_at = now() WHERE id = ANY($1::uuid[])";
-    expect(await limited.state(revoke, [ids])).toBeNull();
+    expect(await limited.state(revoke, [ids])).toBe("42501");
     // The last administrator's own grant is never revoked, by anyone.
     expect(await admin.state(revoke, [ids])).toBe("23514");
     expect(
@@ -1363,6 +1365,23 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await tried(member, revoke, [appGrant])).toBe("42501");
       expect(await tried(fx.B.admin, revoke, [appGrant])).toBe(1);
       expect(await tried({ actorId: app, organizationId: fx.B.id }, revoke, [appGrant])).toBe(1);
+    });
+
+    it("refuses a change of a join domain or of an App's Installation, by anyone who may not make it, loudly (owner, 2026-11-07)", async () => {
+      const member = await memberWith(["project.read", "project.write"]);
+      const domain = ofB("join_domains").id;
+      const unverify =
+        "UPDATE join_domains SET verified_at = NULL, verified_by = NULL WHERE id = $1";
+      expect(await tried(member, unverify, [domain])).toBe("42501");
+      expect(await tried(fx.B.admin, unverify, [domain])).toBe(1);
+      const installation = ofB("installations").id;
+      const rename = "UPDATE installations SET name = 'Renamed' WHERE id = $1";
+      expect(await tried(member, rename, [installation])).toBe("42501");
+      expect(await tried(fx.B.admin, rename, [installation])).toBe(1);
+      const app = ofB("installations").values.actor_id as string;
+      expect(await tried({ actorId: app, organizationId: fx.B.id }, rename, [installation])).toBe(
+        1,
+      );
     });
 
     it("lets only whoever manages members, or a Project's assignments, correct a participant's address", async () => {
