@@ -149,6 +149,20 @@ interface Sent<I> {
   problems?: readonly Issue[];
 }
 
+/**
+ * The scopes of the reader's soft writes to one row or one toggle of theirs (sweep web A-2, runtime
+ * R1-10): writes in one scope run one after another, an Undo included, so they land in the order
+ * the reader made them and a later one never lands first.
+ */
+export const scopes = {
+  /** The reader's display, reading and remembered filter of one list, all one preference row. */
+  viewPreference: (projectId: string, key: string) => `view-preference:${projectId}:${key}`,
+  /** Whether the reader follows a case. */
+  follow: (caseId: string) => `follow:${caseId}`,
+  /** The reader's notification preferences. */
+  notificationPreferences: () => "notification-preferences",
+};
+
 interface WriteOptions<N extends OperationName> {
   invalidates: QueryKey[];
   /** Writes that share a scope run one after another, so a later one never lands first. */
@@ -280,27 +294,26 @@ export const refusedSentence = (error: unknown): string =>
 const invalidate = (queryClient: QueryClient, keys: QueryKey[]) =>
   Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
-/** Where a write sent from no component reads again once answered. */
-interface Reads {
-  invalidates: QueryKey[];
-  unechoed?: QueryKey[] | undefined;
-}
+/** Where a write sent from no component reads again once answered, and the scope it waits in. */
+type Reads<N extends OperationName> = Pick<WriteOptions<N>, "invalidates" | "unechoed" | "scope">;
 
 /**
  * Sends a soft write from no component, as an undo does once its control has gone: retried as a
  * write is, waiting for a connection, until its own change reaches the store (settle on echo), so
  * a View made again is there to open; then `invalidates` read again before it resolves, and
- * `unechoed` too when the change did not arrive in time.
+ * `unechoed` too when the change did not arrive in time. With a `scope`, it waits for the writes
+ * before it in that scope, as `useWrite`'s do.
  */
 export async function sendWrite<N extends OperationName>(
   queryClient: QueryClient,
   operation: N,
   input: Input<N>,
-  reads: Reads,
+  reads: Reads<N>,
   key: string = uuidv7(),
 ): Promise<Output<N>> {
   let echoed = false;
   const mutation = queryClient.getMutationCache().build(queryClient, {
+    ...(reads.scope ? { scope: { id: reads.scope } } : {}),
     mutationFn: async () => {
       const sent = await sendEchoed(queryClient, operation, input, {
         idempotencyKey: key,
@@ -390,8 +403,8 @@ export function useUndoableWrite<N extends OperationName>(
 ) {
   const queryClient = useQueryClient();
   const { undo, ...rest } = options;
-  const send: Send = (next, input) =>
-    sendWrite(queryClient, next, input, { invalidates: rest.invalidates, unechoed: rest.unechoed });
+  // An undo reads again what its write does, in its write's scope, so it lands in order.
+  const send: Send = (next, input) => sendWrite(queryClient, next, input, rest);
   const write = useWrite(operation, {
     ...rest,
     onSuccess: (output, input, context) => {
