@@ -1,8 +1,10 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { act, createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json } from "@/testing/fixtures";
+import { renderHook } from "@/testing/render-hook";
 import { assignmentRow, caseRow, comment, PROJECT_ID } from "@/testing/stories";
-import { caseMeets, hold, keeps, needsRead, overlay, replicaOf } from "./replica";
+import { caseMeets, hold, keeps, needsRead, overlay, replicaOf, useStoredRows } from "./replica";
 import type { Held } from "./store";
 import { PULL_MS } from "./sync";
 import { cases, workList } from "./tables";
@@ -365,5 +367,87 @@ describe("replicaOf", () => {
     expect(store.size()).toBe(0);
     expect(sync.cursor).toBeUndefined();
     expect(queryClient.getQueryState(list.queryKey)?.isInvalidated).toBe(true);
+  });
+});
+
+describe("useStoredRows", () => {
+  it("useHeld returns the held rows by id and scope and updates on a change", () => {
+    const queryClient = new QueryClient();
+    const { store } = replicaOf(queryClient);
+    const wrap = (children: ReactNode) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
+    // A case held by id, and a subject's comments held as a whole list under its scope.
+    hold(queryClient, ["cases"], "case", [{ id: one.id, data: one }], "1");
+    const first = comment(1);
+    const scope = `case:${first.case_id}`;
+    hold(queryClient, ["comments"], "comment", [{ id: first.id, data: first }], "1", { scope });
+    const cases = renderHook(() => useStoredRows("case", [one]), undefined, wrap);
+    const comments = renderHook(
+      () => useStoredRows("comment", [first], { scope }),
+      undefined,
+      wrap,
+    );
+    expect(cases.result.current.rows).toEqual([one]);
+    expect(comments.result.current.rows).toEqual([first]);
+    // A change to the case, and a comment new to the scope, reach the lists that hold them.
+    const renamed = { ...one, title: "Renamed" };
+    const posted = comment(2);
+    act(() => {
+      store.apply({
+        rows: [
+          { model: "case", id: one.id, data: renamed },
+          { model: "comment", id: posted.id, data: posted },
+        ],
+        tombstones: [],
+        sync_id: "2",
+      } as never);
+    });
+    expect(cases.result.current.rows).toEqual([renamed]);
+    expect(comments.result.current.rows.map((row) => row.id)).toEqual([first.id, posted.id]);
+    cases.unmount();
+    comments.unmount();
+    queryClient.clear();
+  });
+
+  it("drops a row that left the scope, hides one the delta tombstoned, and lets go on unmount", () => {
+    const queryClient = new QueryClient();
+    const { store } = replicaOf(queryClient);
+    const wrap = (children: ReactNode) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
+    const subscribe = vi.spyOn(store.collections.comment, "subscribeChanges");
+    hold(queryClient, ["cases"], "case", [{ id: one.id, data: one }], "1");
+    const first = comment(1);
+    const scope = `case:${first.case_id}`;
+    hold(queryClient, ["comments"], "comment", [{ id: first.id, data: first }], "1", { scope });
+    const cases = renderHook(() => useStoredRows("case", [one]), undefined, wrap);
+    const comments = renderHook(
+      () => useStoredRows("comment", [first], { scope }),
+      undefined,
+      wrap,
+    );
+    const posted = comment(2);
+    const apply = (delta: object) => act(() => void store.apply(delta as never));
+    apply({
+      rows: [{ model: "comment", id: posted.id, data: posted }],
+      tombstones: [],
+      sync_id: "2",
+    });
+    expect(comments.result.current.rows.map((row) => row.id)).toEqual([first.id, posted.id]);
+    // Moved to another case's comments, it leaves this list's scope.
+    const moved = { ...posted, case_id: "0190a000-0000-7000-8000-00000000ffff" };
+    apply({
+      rows: [{ model: "comment", id: posted.id, data: moved }],
+      tombstones: [],
+      sync_id: "3",
+    });
+    expect(comments.result.current.rows.map((row) => row.id)).toEqual([first.id]);
+    // A tombstone empties the case's row, which leaves the list unread.
+    apply({ rows: [], tombstones: [{ model: "case", id: one.id }], sync_id: "4" });
+    expect(cases.result.current).toEqual({ rows: [], hidden: 1 });
+    const unsubscribe = vi.spyOn(subscribe.mock.results[0]?.value, "unsubscribe");
+    comments.unmount();
+    expect(unsubscribe).toHaveBeenCalled();
+    cases.unmount();
+    queryClient.clear();
   });
 });
