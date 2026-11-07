@@ -1,7 +1,6 @@
-import { API_VERSION_HEADER, newestApiVersion } from "@ofrecord/schemas/api-versions";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ApiError, apiFetch, type Input, type Output } from "./api";
+import { ApiError, apiFetch, apiStream, type Input, type Output, streams } from "./api";
 import { counted } from "./format";
 import { uuidv7 } from "./ids";
 import { keys, readFreshness } from "./keys";
@@ -190,17 +189,15 @@ function endOf(event: StreamEvent): Ended | null {
   return null;
 }
 
-/** Why a response is no stream of the turn: forgotten, or refused in the API's shape. */
-async function refusalOf(response: Response): Promise<Ended | null> {
-  if (response.status === 404) {
-    const body = (await response.json().catch(() => null)) as {
-      error?: { message?: string };
-    } | null;
-    return { kind: "forgotten", message: body?.error?.message ?? forgotten };
-  }
-  if (response.ok && response.body) return null;
-  const failure = await response.json().catch(() => null);
-  return { kind: "error", error: new ApiError(response.status, failure ?? unreadable) };
+/**
+ * Why a turn's stream did not open: forgotten, for a turn the server no longer follows; a drop, for
+ * a request that never reached it or was aborted; else the server's refusal.
+ */
+function unopened(error: unknown): Ended {
+  if (!(error instanceof ApiError) || error.code === "network") return { kind: "dropped" };
+  if (error.status === 404)
+    return { kind: "forgotten", message: error.code === "unreadable" ? forgotten : error.message };
+  return { kind: "error", error };
 }
 
 /** Reads one response of a turn's stream to its end, or to its drop. */
@@ -208,8 +205,6 @@ async function readTurn(
   response: Response,
   on: { turn: (id: string) => void; heard: (event: StreamEvent) => void },
 ): Promise<Ended> {
-  const refused = await refusalOf(response);
-  if (refused) return refused;
   const reader = (response.body as ReadableStream<Uint8Array<ArrayBuffer>>)
     .pipeThrough(new TextDecoderStream())
     .getReader();
@@ -239,16 +234,11 @@ async function reattach(
   read: (response: Response) => Promise<Ended>,
 ): Promise<Ended> {
   if (!at || signal.aborted) return { kind: "stopped" };
-  const response = await fetch(`/api/v1/conversations/turns/${at.id}/stream`, {
-    headers: { ...headers, "last-event-id": String(at.lastId) },
-    signal,
-  }).catch(() => null);
-  return response ? read(response) : { kind: "dropped" };
+  return apiStream(streams.turn(at.id), { lastEventId: at.lastId, signal }).then(read, unopened);
 }
 
 /** How long to wait before each attempt to come back to a dropped turn. */
 const BACK_OFF_MS = [500, 1000, 2000, 4000, 8000, 15000];
-const headers = { [API_VERSION_HEADER]: newestApiVersion };
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, ms);
@@ -336,16 +326,14 @@ export function useTurnStream(
     return controller.signal;
   };
 
-  /** Starts a turn at `url` with `body` and follows it to its end. */
-  const start = async (url: string, body: object, asked: string): Promise<unknown> => {
+  /** Starts a turn at `path` (`streams`) with `body` and follows it to its end. */
+  const start = async (path: string, body: object, asked: string): Promise<unknown> => {
     const signal = begin(asked);
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { ...headers, "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal,
-    }).catch(() => null);
-    return settle(response ? await read(response, asked) : { kind: "dropped" }, asked, signal);
+    const first = await apiStream(path, { body, signal }).then(
+      (response) => read(response, asked),
+      unopened,
+    );
+    return settle(first, asked, signal);
   };
 
   // A turn this tab was following when the pane closed is come back to on reopening.
@@ -366,12 +354,7 @@ export function useTurnStream(
   const stop = () => {
     const at = turn.current;
     stopped.current = true;
-    if (at)
-      void fetch(`/api/v1/conversations/turns/${at.id}/stop`, {
-        method: "POST",
-        headers: { ...headers, "content-type": "application/json" },
-        body: "{}",
-      }).catch(() => undefined);
+    if (at) void apiStream(streams.stop(at.id), { body: {} }).catch(() => undefined);
     turn.current = null;
     kept.remove();
     reading.current?.abort();
@@ -404,7 +387,7 @@ export function useAskStream(scope: Scope) {
   );
   const ask = async (text: string, conversationId: string | undefined): Promise<Asked | null> => {
     return (await turn.start(
-      "/api/v1/conversations/ask/stream",
+      streams.ask(),
       { ...askWhere(scope, conversationId), text },
       text,
     )) as Asked | null;
@@ -422,13 +405,6 @@ function step(now: Following, event: StreamEvent): Following {
   return now;
 }
 
-const unreadable = {
-  error: {
-    code: "unreadable" as const,
-    message: "The answer stopped before it finished. Try again.",
-    request_id: null,
-  },
-};
 const forgotten =
   "That answer is no longer being followed. If it is not in the conversation, ask again.";
 const dropped = {

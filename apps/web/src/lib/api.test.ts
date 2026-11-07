@@ -1,3 +1,4 @@
+import { API_VERSION_HEADER, newestApiVersion } from "@ofrecord/schemas/api-versions";
 import { describe, expect, it, vi } from "vitest";
 import {
   caseDetail,
@@ -7,7 +8,8 @@ import {
   json,
   PROJECT_ID as projectId,
 } from "../testing/fixtures";
-import { ApiError, answerOf, apiFetch, withServer } from "./api";
+import { ApiError, answerOf, apiFetch, apiStream, streams, withServer } from "./api";
+import { watchConnectivity } from "./online";
 
 function answer(response: Response | Error) {
   const fetch = vi.fn(async () => {
@@ -295,5 +297,39 @@ describe("the browser's check, against the server", () => {
       "/api/v1/projects?dry_run=true",
       "/api/v1/projects",
     ]);
+  });
+});
+
+describe("apiStream", () => {
+  it("sends as an operation is sent, and answers a stream's response for its caller to read", async () => {
+    const stream = new Response("event: turn\ndata: {}\n\n", {
+      headers: { "content-type": "text/event-stream" },
+    });
+    const fetch = answer(stream);
+    expect(await apiStream(streams.ask(), { body: { text: "Why?" } })).toBe(stream);
+    const { url, init, headers } = sent(fetch);
+    expect(url).toBe("/api/v1/conversations/ask/stream");
+    expect(init.method).toBe("POST");
+    expect(headers["content-type"]).toBe("application/json");
+    expect(headers[API_VERSION_HEADER]).toBe(newestApiVersion);
+  });
+
+  it("throws the server's refusal, and doubts the connection when the server is not reached", async () => {
+    answer(json(404, failure("not_found", "That turn is not followed.")));
+    await expect(apiStream(streams.turn("t1"), { lastEventId: 3 })).rejects.toMatchObject({
+      status: 404,
+      message: "That turn is not followed.",
+    });
+    const asked = vi.fn(async () => new Response(JSON.stringify({ ok: true })));
+    const stop = watchConnectivity(asked as unknown as typeof fetch);
+    try {
+      answer(new TypeError("Failed to fetch"));
+      await expect(apiStream(streams.stop("t1"), { body: {} })).rejects.toMatchObject({
+        code: "network",
+      });
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    } finally {
+      stop();
+    }
   });
 });

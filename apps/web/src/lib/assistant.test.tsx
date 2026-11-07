@@ -11,6 +11,7 @@ import {
   useAskStream,
   workedFor,
 } from "./assistant";
+import { watchConnectivity } from "./online";
 
 describe("an answer's citations", () => {
   it("cuts the text at each span, numbering each cited run by its citation", () => {
@@ -140,5 +141,34 @@ describe("where a question is asked", () => {
     expect(await bodiesOf(onCase, undefined)).toEqual([byCase, byCase]);
     const byRecord = { scope_kind: "party", record_id: record, text: "Why?" };
     expect(await bodiesOf(onRecord, undefined)).toEqual([byRecord, byRecord]);
+  });
+});
+
+describe("a followed turn's connection", () => {
+  it("doubts the connection when the turn cannot be started, as any request does", async () => {
+    // The app's watch on its connection, which asks the server once a request doubts it.
+    const asked = vi.fn(async () => new Response(JSON.stringify({ ok: true })));
+    const stop = watchConnectivity(asked as unknown as typeof fetch);
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw new TypeError("Failed to fetch");
+        }),
+      );
+      const queryClient = new QueryClient();
+      const hooks = renderHook(
+        () => useAskStream({ kind: "party", record_id: "0190a000-0000-7000-8000-0000000000a3" }),
+        undefined,
+        (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+      );
+      await act(async () => {
+        await hooks.result.current.ask("Why?", undefined);
+      });
+      hooks.unmount();
+      await vi.waitFor(() => expect(asked).toHaveBeenCalledWith("/healthz", expect.anything()));
+    } finally {
+      stop();
+    }
   });
 });
