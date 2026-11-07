@@ -148,7 +148,10 @@ const RULE_WRITER = `(layer = 'person' AND owner_actor_id = ${ACTOR}) OR (layer 
 const PROJECT_MANAGER = `${permitted("project.manage")} AND (${PROJECTS})`;
 /** The two inbox events, written as the System Actor and read by the Member their payload names. */
 const INBOX_EVENTS = "('notification.created', 'inbox_state.changed')";
-/** The Member the payload names: the inbox's two events and a person's own preferences. */
+/**
+ * The Member the payload names: the inbox's two events, a person's own preferences, and the end of
+ * a brief job drafting for them.
+ */
 const INBOX_READER = `(payload->>'actor_id')::uuid = ${ACTOR}`;
 /** A kind read by whoever reads the event's scope: its Project, its Case, or its Organization. */
 export const SCOPE_READERS = "true";
@@ -195,6 +198,13 @@ export const eventSubjectRules: readonly (readonly [prefix: string, condition: s
   ["inbox_state", INBOX_READER],
   // A person's own preferences, read by that person alone, as the inbox's events are.
   ["preferences", INBOX_READER],
+  // A background job's end (quality web-5b, A-5): a case brief's by the person it drafts for alone,
+  // as `case_briefs` is; an export's as its row is, by its requester and an auditor; an import's by
+  // whoever reads the import, through `readable_import_ids()` (sql/session.sql), one step of the
+  // plan where `import_jobs`' own policy inline added 22 and passed the ceiling (explain.test.ts).
+  ["brief", INBOX_READER],
+  ["export", "subject_id IN (SELECT id FROM exports)"],
+  ["import", "subject_id = ANY((SELECT readable_import_ids())::uuid[])"],
 ];
 /** `type LIKE` a kind's prefix, its underscores matched as themselves. */
 const ofKind = (prefix: string) => `'${prefix.replaceAll("_", "\\_")}.%'`;
@@ -210,9 +220,19 @@ const EVENT_SUBJECT = [
     .filter(([, condition]) => condition === SCOPE_READERS)
     .map(([prefix]) => ofKind(prefix))
     .join(", ")}])`,
-  ...eventSubjectRules
-    .filter(([, condition]) => condition !== SCOPE_READERS)
-    .map(([prefix, condition]) => `(type LIKE ${ofKind(prefix)} AND (${condition}))`),
+  // The kinds that share a condition are tested once, as the scope's kinds are: each
+  // `(SELECT app_actor_id())` a condition repeats is another step of every read's plan, and the
+  // four the payload's Member reads cost three more than one (explain.test.ts, its ceiling).
+  ...[
+    ...Map.groupBy(
+      eventSubjectRules.filter(([, condition]) => condition !== SCOPE_READERS),
+      ([, condition]) => condition,
+    ),
+  ].map(([condition, rules]) =>
+    rules.length === 1
+      ? `(type LIKE ${ofKind(rules[0]?.[0] ?? "")} AND (${condition}))`
+      : `(type LIKE ANY (ARRAY[${rules.map(([prefix]) => ofKind(prefix)).join(", ")}]) AND (${condition}))`,
+  ),
 ].join(" OR ");
 /** The worker, on an unsent text untouched for 30 days. */
 const WORKER_STALE = `${WORKER} AND updated_at < now() - interval '30 days'`;

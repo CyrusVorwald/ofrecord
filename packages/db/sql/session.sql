@@ -149,6 +149,18 @@ CREATE OR REPLACE FUNCTION public.own_case_ids()
 AS $function$ BEGIN RETURN ARRAY(SELECT p.case_id FROM case_participants p WHERE p.actor_id = (SELECT app_actor_id())); END $function$;
 GRANT EXECUTE ON FUNCTION own_case_ids() TO ofrecord_app;
 
+-- The imports the session reads, as `import_jobs`' own policy says (quality web-5b, A-5): with the
+-- caller's rights, not SECURITY DEFINER, so that policy decides. An import's end
+-- (`import.changed`) is read by whoever reads the import; the events policy asks this once, where
+-- reading `import_jobs` there would put its whole policy into every read of the events.
+CREATE OR REPLACE FUNCTION public.readable_import_ids()
+ RETURNS uuid[]
+ LANGUAGE plpgsql
+ STABLE PARALLEL SAFE
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$ BEGIN RETURN ARRAY(SELECT id FROM import_jobs); END $function$;
+GRANT EXECUTE ON FUNCTION readable_import_ids() TO ofrecord_app;
+
 -- Wave 5 fixes (static review C-1, X-N9, chat_identities): a chat workspace is claimed across every
 -- Organization, an Add to Slack state works once, and a chat account is read by its owner, an
 -- administrator, and the System alone. `member_holds_organization_permission` is the database's own

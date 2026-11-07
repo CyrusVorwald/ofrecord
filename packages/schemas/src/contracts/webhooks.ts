@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eventTypes } from "../events.ts";
+import { eventTypes, privateEventTypes } from "../events.ts";
 import { rowId } from "../inputs.ts";
 import { pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -22,19 +22,8 @@ const webhookUrl = z
     "Enter a full address, such as https://hooks.example.com/ofrecord.",
   );
 
-/**
- * Every event but those that never leave OfRecord: a person's own Drafts and preferences, a
- * meeting's capture and words, and a Case's linked context.
- */
-const webhookEvent = z
-  .enum(eventTypes)
-  .exclude([
-    "draft.changed",
-    "meeting.changed",
-    "transcript.changed",
-    "context.changed",
-    "preferences.changed",
-  ]);
+/** Every event but those that never leave OfRecord (`privateEventTypes`). */
+const webhookEvent = z.enum(eventTypes).exclude(privateEventTypes);
 /** The events chosen, at least one; leaving `events` out sends every event (wave 7: an empty list was read as every event). */
 const events = z
   .array(webhookEvent, { error: "Choose the events to send." })

@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { sessionSettings } from "@ofrecord/db/session";
 import { databaseUrl } from "@ofrecord/db/testing";
-import type { AppManifest } from "@ofrecord/schemas";
+import { type AppManifest, privateEventTypes } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ import { createWorker } from "../jobs/worker.ts";
 import { ensureRole } from "../organization/writes.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
+import { textArray, uuidArray } from "../sql.ts";
 import {
   asOwner,
   atOnce,
@@ -471,6 +472,46 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
       }),
     ]);
     await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+
+  it("never sends a private event to a webhook with All events, whose owner reads it", async () => {
+    hooks.received.length = 0;
+    hooks.answer = () => 200;
+    const { displayName } = h.people.admin;
+    const made = await h.run<{ id: string }>("create-webhook", "admin", { url: hooks.url });
+    try {
+      await h.drain();
+      hooks.received.length = 0;
+      // One event of each private type in the administrator's Project, which they read as its
+      // writer, context.changed among them (a case's linked item).
+      const told = await h.sql("admin", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, occurred_at, created_by_actor_id)
+              SELECT gen_random_uuid(), ${h.organization.organizationId}, ${h.organization.projectId}, type,
+                     gen_random_uuid(), '{}', now(), ${h.people.admin.id}
+                FROM unnest(${textArray([...privateEventTypes])}) AS type
+              RETURNING id`,
+        ),
+      );
+      await h.run("update-my-profile", "admin", { display_name: "Renamed Administrator" });
+      await h.drain();
+      const read = await h.sql("admin", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM events WHERE id = ANY(${uuidArray(told.map((e) => e.id))})`,
+        ),
+      );
+      expect(read).toHaveLength(privateEventTypes.length);
+      // The hook is live and heard the rename that came after.
+      expect(types()).toContain("member.changed");
+      for (const type of privateEventTypes) expect(types()).not.toContain(type);
+    } finally {
+      await h.run("delete-webhook", "admin", { webhook_id: made.id });
+      await h.run("update-my-profile", "admin", { display_name: displayName });
+      await h.drain();
+      hooks.received.length = 0;
+    }
   });
 
   it("never sends a person's own preference change, even to their own webhook with All events", async () => {

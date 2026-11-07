@@ -168,6 +168,16 @@ const stale: Record<EventType, (event: Event) => Key[]> = {
   "transcript.changed": (event) => [
     keys.lists("transcript-segments", { meeting_id: event.subject_id }),
   ],
+  // A background job ended (quality web-5b, A-5), so nothing polls: a brief job for the reader on
+  // the case, which their Brief tab reads as drafting until then; an export's status, in the list
+  // and the export's own read; an import's apply or undo, in the list and the import's own read,
+  // which is under it.
+  "brief.changed": (event) => (event.case_id ? [keys.briefs(event.case_id)] : []),
+  "export.changed": (event) => [
+    keys.lists("exports"),
+    keys.lists("export", { export_id: event.subject_id }),
+  ],
+  "import.changed": () => [keys.lists("imports")],
 };
 
 function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): Key {

@@ -36,6 +36,13 @@
       "when": 1794032347376,
       "tag": "0004_preference_events",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794045905304,
+      "tag": "0005_job_events",
+      "breakpoints": true
     }
   ]
 }

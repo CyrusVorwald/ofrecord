@@ -23,6 +23,8 @@ import {
   auditPackage,
   commentList,
   commentVersions,
+  exportList,
+  exportRow,
   formList,
   formVersionList,
   grantList,
@@ -239,6 +241,20 @@ const expected: Record<
     reaches: [keys.lists("transcript-segments", { meeting_id: subject })],
     misses: [keys.transcript("another-meeting"), keys.meeting(subject)],
   },
+  // A background job's end: the reader's briefs on the case, an export's row and the list, and the
+  // imports (quality web-5b, A-5).
+  "brief.changed": {
+    reaches: [keys.briefs(caseId)],
+    misses: [keys.briefs("case-2"), keys.caseDetail(caseId)],
+  },
+  "export.changed": {
+    reaches: [exportList.queryKey, exportRow(subject).queryKey],
+    misses: [exportRow("another-export").queryKey],
+  },
+  "import.changed": {
+    reaches: [keys.lists("imports"), keys.lists("imports", { import_id: subject })],
+    misses: [keys.lists("records")],
+  },
 };
 
 /** Whether any of the marked invalidations reaches the read, as the cache matches them. */
@@ -263,6 +279,19 @@ describe("invalidationsFor", () => {
       expect(misses.filter(hits)).toEqual([]);
     },
   );
+
+  it("a background job's end makes its reads stale (brief, export, import)", () => {
+    const reaches = (type: EventType, read: QueryKey, caseScoped = true) =>
+      reaching(invalidationsFor(message(type, caseScoped)))(read);
+    expect(reaches("brief.changed", keys.brief(caseId, null, "meeting-1"))).toBe(true);
+    expect(reaches("export.changed", exportRow(subject).queryKey, false)).toBe(true);
+    expect(reaches("export.changed", exportList.queryKey, false)).toBe(true);
+    expect(reaches("import.changed", keys.lists("imports", { import_id: subject }))).toBe(true);
+    // An audit package's end reaches it as before.
+    expect(reaches("audit_package.generated", auditPackage(projectId, subject).queryKey)).toBe(
+      true,
+    );
+  });
 
   /**
    * A definition's change reaches, in another tab, what its kind is read in: a process's page, the
