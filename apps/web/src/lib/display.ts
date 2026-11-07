@@ -1,6 +1,7 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import type { QueryFilter } from "@ofrecord/schemas/query";
-import { queryOptions, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { apiFetch, type Input, type Output } from "./api";
 import {
   type CasesSearch,
@@ -12,10 +13,11 @@ import {
 } from "./case-list";
 import { keys } from "./keys";
 import { useOnline } from "./online";
+import { forgetOnSignOut } from "./remembered";
 import { sameValue } from "./same-value";
 import { useSession } from "./session";
 import { useViewWrites } from "./views";
-import { scopes, useWrite } from "./writes";
+import { scopes, usePendingValue, useWrite } from "./writes";
 
 // A reader's own display of a list (docs/client/lists.md, Display): their order, groupings,
 // columns, and finished Cases, kept on the server for them alone, over the View's default for
@@ -80,67 +82,80 @@ const changed = (key: string, was: Preference | undefined, change: Change): Pref
 });
 
 /**
+ * The filters remembered while offline, by Project and list, kept in this tab alone and not queued
+ * (`useRememberedFilter`): a filter is a convenience, not a change waiting to be sent. One goes once
+ * a later filter of the same list is sent, and all go as the reader signs out.
+ */
+const keptOffline = new Map<string, QueryFilter | null>();
+const keptListeners = new Set<() => void>();
+const keepOffline = (at: string, filter: QueryFilter | null | undefined) => {
+  if (filter === undefined ? !keptOffline.delete(at) : keptOffline.get(at) === filter) return;
+  if (filter !== undefined) keptOffline.set(at, filter);
+  for (const listener of keptListeners) listener();
+};
+forgetOnSignOut(() => {
+  if (keptOffline.size === 0) return;
+  keptOffline.clear();
+  for (const listener of keptListeners) listener();
+});
+const keptSubscribe = (listener: () => void) => {
+  keptListeners.add(listener);
+  return () => keptListeners.delete(listener);
+};
+
+/**
  * The reader's row of a list, by its key, as the cache holds it, with the writes still being sent
- * in its scope laid over it in the order they were made: a read answered meanwhile, as the first of
- * two quick changes settles, never shows an earlier change over a later one (sweep web A-2; RL-8a,
- * review N2). This is TanStack's pattern of showing a mutation's own variables while it is pending,
- * with no state of our own. A reset names none of a row's parts and puts its display back.
+ * in its scope laid over it in the order they were made (`usePendingValue`, web A-3), then a filter
+ * remembered offline in this tab: a read answered meanwhile, as the first of two quick changes
+ * settles, never shows an earlier change over a later one (sweep web A-2; RL-8a, review N2). A
+ * reset names none of a row's parts and puts its display back.
  */
 function usePreference(projectId: string, key: string) {
   const held = useQuery(viewPreferences(projectId)).data?.items.find((p) => p.view_key === key);
-  const sending = useMutationState({
-    filters: {
-      status: "pending",
-      predicate: (m) => m.options.scope?.id === scopes.viewPreference(projectId, key),
-    },
-    select: (m) => (m.state.variables as { input?: Change } | undefined)?.input,
-  });
-  return sending.reduce<Preference | undefined>(
-    (row, input) =>
-      !input
-        ? row
-        : changed(
-            key,
-            row,
-            "display" in input || "filter" in input || "insight" in input ? input : { display: {} },
-          ),
+  const sending = usePendingValue<Change>(scopes.viewPreference(projectId, key));
+  const at = `${projectId}:${key}`;
+  const offline = useSyncExternalStore(
+    keptSubscribe,
+    () => keptOffline.get(at),
+    () => undefined,
+  );
+  const row = sending.reduce<Preference | undefined>(
+    (was, input) =>
+      changed(
+        key,
+        was,
+        "display" in input || "filter" in input || "insight" in input ? input : { display: {} },
+      ),
     held,
   );
-}
-
-/**
- * Puts the reader's row of a list in the cache as it is sent, so the list answers at once; the
- * parts not named stay as they are, and a row that keeps nothing leaves.
- */
-function useStore(projectId: string, key: string) {
-  const queryClient = useQueryClient();
-  return (change: Change) =>
-    queryClient.setQueryData<Preferences>(keys.viewPreferences(projectId), (held) => {
-      const others = (held?.items ?? []).filter((p) => p.view_key !== key);
-      const row = changed(
-        key,
-        held?.items.find((p) => p.view_key === key),
-        change,
-      );
-      const empty = Object.keys(row.display).length === 0 && row.filter === null;
-      return { items: empty && !row.insight ? others : [...others, row] };
-    });
+  return offline === undefined ? row : changed(key, row, { filter: offline });
 }
 
 /**
  * The writes to the reader's row of a list, all in its one scope, so they land in the order the
- * reader made them, whichever part of the row each changes (sweep web A-2): `save` and `reset`, and
- * `store`, which puts the row in the cache as it is sent.
+ * reader made them, whichever part of the row each changes (sweep web A-2): `save` and `reset`.
+ * Sending a filter ends one remembered offline, which it replaces; a change of the display or a
+ * reset leaves it.
  */
 function usePreferenceWrites(projectId: string, key: string) {
   const options = {
     invalidates: [keys.viewPreferences(projectId)],
     scope: scopes.viewPreference(projectId, key),
   };
+  const save = useWrite("set-view-preference", options);
+  const reset = useWrite("reset-view-preference", options);
+  const sent = () => keepOffline(`${projectId}:${key}`, undefined);
   return {
-    save: useWrite("set-view-preference", options),
-    reset: useWrite("reset-view-preference", options),
-    store: useStore(projectId, key),
+    save: {
+      ...save,
+      mutate: (input: Input<"set-view-preference">) => {
+        if ("filter" in input) sent();
+        save.mutate(input);
+      },
+    },
+    reset,
+    /** Keeps `filter` in this tab alone, while offline. */
+    keepOffline: (filter: QueryFilter | null) => keepOffline(`${projectId}:${key}`, filter),
   };
 }
 
@@ -161,7 +176,7 @@ export function useKeyedDisplay<D extends object>(projectId: string, key: string
   const preference = usePreference(projectId, key);
   const own = { ...base, ...(preference?.display ?? {}) } as D;
   const differs = Object.keys(changedFrom(own, base)).length > 0;
-  const { save, reset, store } = usePreferenceWrites(projectId, key);
+  const { save, reset } = usePreferenceWrites(projectId, key);
   return {
     base,
     display: own,
@@ -169,12 +184,10 @@ export function useKeyedDisplay<D extends object>(projectId: string, key: string
     /** Changes the reader's own display: what `change` names over theirs now. */
     change(change: Partial<D>) {
       const display = changedFrom({ ...own, ...change }, base);
-      store({ display });
       save.mutate({ project_id: projectId, view_key: key, display });
     },
     /** Puts the reader's display back to the View's; a remembered filter stays. */
     reset() {
-      store({ display: {} });
       reset.mutate({ project_id: projectId, view_key: key });
     },
     error: save.error ?? reset.error,
@@ -189,7 +202,7 @@ export function useKeyedDisplay<D extends object>(projectId: string, key: string
  */
 export function useRememberedFilter(projectId: string, view: View) {
   const key = viewKeyOf(view);
-  const { save, store } = usePreferenceWrites(projectId, key);
+  const { save, keepOffline } = usePreferenceWrites(projectId, key);
   // A filter remembered or forgotten and still being sent is the one that holds, whatever a read
   // answered meanwhile brings back (`usePreference`). A read is not cancelled: one still on its
   // first answer would leave the page with nothing to show.
@@ -198,8 +211,8 @@ export function useRememberedFilter(projectId: string, view: View) {
   return {
     remembered,
     remember(filter: QueryFilter | null) {
-      store({ filter });
       if (online) save.mutate({ project_id: projectId, view_key: key, filter });
+      else keepOffline(filter);
     },
     error: save.error,
   };
@@ -213,9 +226,8 @@ export function useRememberedFilter(projectId: string, view: View) {
 export function useOwnReading(projectId: string, view: View, fallback: Reading) {
   const own = usePreference(projectId, viewKeyOf(view))?.insight;
   const shared = view.row?.definition.insight;
-  const { save, store } = usePreferenceWrites(projectId, viewKeyOf(view));
+  const { save } = usePreferenceWrites(projectId, viewKeyOf(view));
   const write = (insight: Reading | null) => {
-    store({ insight });
     save.mutate({ project_id: projectId, view_key: viewKeyOf(view), insight });
   };
   return {

@@ -1,11 +1,18 @@
 import type { ViewRow } from "@ofrecord/schemas";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { json } from "@/testing/fixtures";
 import { renderHook } from "@/testing/render-hook";
 import { listDefaults, type View } from "./case-list";
-import { displays, shownDisplay, useListDisplay, useOwnReading } from "./display";
+import {
+  displays,
+  shownDisplay,
+  useListDisplay,
+  useOwnReading,
+  useRememberedFilter,
+} from "./display";
+import { forgetBrowser } from "./remembered";
 
 const saved: View = {
   id: "0190a000-0000-7000-8000-00000000e001",
@@ -147,5 +154,76 @@ describe("a reader's changes to one list", () => {
       display: { group: "stage" },
       insight: { measure: "decisions" },
     });
+  });
+});
+
+describe("a filter remembered offline", () => {
+  const filter = { and: [{ field: "stage", op: "is", value: "Review" }] } as never;
+
+  it("is kept in this tab alone, sent nowhere, and given up for a later one sent online", async () => {
+    const server = slowServer();
+    const wrap = withClient();
+    const shown = () =>
+      renderHook(() => useRememberedFilter(PROJECT, saved), undefined, wrap).result;
+    const first = shown();
+    await moment();
+    act(() => onlineManager.setOnline(false));
+    try {
+      act(() => first.current.remember(filter));
+      await moment();
+      expect(first.current.remembered).toEqual(filter);
+      expect(server.waiting).toEqual([]);
+      // Another part of the page reading the same list sees it too.
+      const other = shown();
+      expect(other.current.remembered).toEqual(filter);
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    act(() => first.current.remember(null));
+    await moment();
+    expect(server.waiting.map((w) => w.body.filter)).toEqual([null]);
+    expect(first.current.remembered).toBeNull();
+    await server.answerAll();
+    expect(first.current.remembered).toBeNull();
+  });
+
+  /** The list's remembered filter and its display, as one page shows both, kept offline. */
+  async function keptOffline() {
+    slowServer();
+    const wrap = withClient();
+    const result = renderHook(
+      () => ({
+        filter: useRememberedFilter(PROJECT, saved),
+        display: useListDisplay(PROJECT, saved),
+      }),
+      undefined,
+      wrap,
+    ).result;
+    await moment();
+    act(() => onlineManager.setOnline(false));
+    try {
+      act(() => result.current.filter.remember(filter));
+      await moment();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    expect(result.current.filter.remembered).toEqual(filter);
+    return result;
+  }
+
+  it("stays while a change that carries no filter is sent, a change of the display or a reset", async () => {
+    const result = await keptOffline();
+    act(() => result.current.display.change({ group: "stage" } as never));
+    await moment();
+    expect(result.current.filter.remembered).toEqual(filter);
+    act(() => result.current.display.reset());
+    await moment();
+    expect(result.current.filter.remembered).toEqual(filter);
+  });
+
+  it("is forgotten as the reader signs out, with all this browser keeps for them", async () => {
+    const result = await keptOffline();
+    act(() => forgetBrowser());
+    expect(result.current.filter.remembered).toBeNull();
   });
 });

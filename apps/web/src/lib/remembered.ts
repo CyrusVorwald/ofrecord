@@ -100,11 +100,26 @@ function sweep(forgets: (key: string) => boolean) {
   }
 }
 
+/** What a part of the app keeps in this tab's memory alone, forgotten with the browser's storage. */
+const inMemory = new Set<() => void>();
+
 /**
- * Forgets everything OfRecord keeps in this browser, in both storages, as the person signs out:
- * every reader's keys and the theme, so the next person here starts from nothing of theirs.
+ * Has `forget` run as the person signs out: a page the browser restores on Back keeps what its
+ * modules held, so what they hold of the reader is forgotten with the storages.
  */
-export const forgetBrowser = () => sweep(() => true);
+export const forgetOnSignOut = (forget: () => void) => {
+  inMemory.add(forget);
+};
+
+/**
+ * Forgets everything OfRecord keeps in this browser, in both storages and in this tab's memory, as
+ * the person signs out: every reader's keys and the theme, so the next person here starts from
+ * nothing of theirs.
+ */
+export const forgetBrowser = () => {
+  sweep(() => true);
+  for (const forget of inMemory) forget();
+};
 
 /**
  * Forgets, in both storages, every key kept for anyone but `reader`, as their session loads: other
