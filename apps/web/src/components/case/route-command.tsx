@@ -3,7 +3,15 @@ import { operations } from "@ofrecord/schemas/operations";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { AnchoredForm } from "@/components/anchored-form";
 import { problemAt, TextareaField } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
@@ -54,7 +62,7 @@ export function useRouteCommand<N extends RouteCommand>(
   const reason = "reason" in body ? String(body.reason) : null;
   const [asked, setAsked] = useState<Body<N> | null>(null);
   const previewed = reason === null ? body : asked;
-  const current = previewed !== null && sameValue(previewed, body);
+  const current = previewed !== null && sameValue(asRead(previewed), asRead(body));
   const preview = useQuery({
     ...casePreviewOptions(name, {
       ...(previewed ?? body),
@@ -71,6 +79,9 @@ export function useRouteCommand<N extends RouteCommand>(
   // Asks for the dry run of the body as it is, once; true until it answers.
   const ask = () => awaitsConfirmation(current ? preview : undefined, () => setAsked(body));
   const error = sending.error;
+  // The dry run's refusal the reason was edited past, which shows no more; the next press asks again.
+  const [editedPast, setEditedPast] = useState<unknown>(null);
+  const { answer, answered } = answerTo(error, current ? preview : undefined, editedPast);
   return {
     name,
     confirmation,
@@ -84,11 +95,38 @@ export function useRouteCommand<N extends RouteCommand>(
     },
     pending: sending.isPending,
     error,
-    reset: sending.reset,
+    /** Clears what was refused, as the reason is edited. */
+    reset: () => {
+      setEditedPast(preview.error);
+      sending.reset();
+    },
+    answered,
     // From the dry run or the command, it stands until the reason is edited.
-    missingReason: reasonProblem(error ?? (current ? preview.error : null)),
+    missingReason: reasonProblem(answer),
   };
 }
+
+/**
+ * What answers the body shown: `answer`, the refusal its reason's problem is read from, the
+ * command's, else the dry run's (`preview`, while it is for this body) unless the reason was edited
+ * past it; `answered`, the latest answer, a confirmation or a refusal.
+ */
+function answerTo(
+  error: Error | null,
+  preview: { data?: unknown; error: unknown } | undefined,
+  editedPast: unknown,
+) {
+  const refused = preview?.error === editedPast ? null : preview?.error;
+  const answer = error ?? refused ?? null;
+  return { answer, answered: answer ?? preview?.data };
+}
+
+/**
+ * A body as the server reads it, its reason trimmed: a blank reason is an empty one, so the dry run
+ * asked for the one stays the answer for the other, as the reason's kept words come back cleared.
+ */
+const asRead = <B extends object>(body: B) =>
+  "reason" in body ? { ...body, reason: String(body.reason).trim() } : body;
 
 /** The problem at the reason a dry run or a command met: the refusal of none, or the field's. */
 function reasonProblem(failed: unknown) {
@@ -165,7 +203,25 @@ export function RouteCommandLayer({
     wasOpen.current = open;
   }, [open, command.pending, reopen]);
   const conflict = error instanceof ApiError && error.code === "conflict" ? error : undefined;
-  const form = { handleSubmit: () => command.send(), reset: onReset };
+  // A press the answer refuses at the reason puts focus there, once per answer (IN-5), as
+  // `useProblems` does; a dry run asked on hover or focus moves nothing.
+  const pressed = useRef(false);
+  const focusRefused = useEffectEvent(() => {
+    if (pressed.current && reason?.problem) focusShown(document.getElementById(`${id}-reason`));
+    pressed.current = false;
+  });
+  // Any answer ends the press, a confirmation too, so a later dry run asked on hover or focus and
+  // refused at the reason leaves focus where it is.
+  useEffect(() => {
+    if (command.answered) focusRefused();
+  }, [command.answered]);
+  const form = {
+    handleSubmit: () => {
+      pressed.current = true;
+      return command.send();
+    },
+    reset: onReset,
+  };
   const shown = !conflict && error && !reason?.problem && error.message !== confirmation;
   const actProps = {
     id: ROUTE_ACT,
