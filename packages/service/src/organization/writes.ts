@@ -3,6 +3,7 @@ import type { PermissionName } from "@ofrecord/schemas/lists";
 import { slugOf } from "@ofrecord/schemas/slug";
 import { sql } from "drizzle-orm";
 import { ServiceError, slugTaken } from "../errors.ts";
+import type { OutboundEvent } from "../events.ts";
 import { reprojectOpenCases } from "../jobs/kinds/rebuild-projections.ts";
 import type { Scope } from "../scope.ts";
 import { one, type Tx } from "../session/index.ts";
@@ -102,6 +103,18 @@ export async function reprojectForGrants(
     options.runAt ? { runAt: options.runAt } : {},
   );
 }
+
+/**
+ * A Member's change, read by every Member of the Organization (docs/api-surface.md, Events): the
+ * shape `record` gives a member, for the writes outside an operation, a domain join and an
+ * invitation taken at first sign-in, which write it with `writeEvents`.
+ */
+export const memberChanged = (memberId: string, actorId: string): OutboundEvent => ({
+  type: "member.changed",
+  subjectId: memberId,
+  projectId: null,
+  payload: { actor_id: actorId },
+});
 
 export async function insertMember(
   tx: Tx,

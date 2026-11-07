@@ -10,11 +10,13 @@ import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { findOrganization, type SignedIn, signedInAs, signIn } from "../bootstrap.ts";
 import { databaseCode, invalid, notFound, refused } from "../errors.ts";
+import { eventFollowers } from "../event-followers.ts";
+import { writeEvents } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { NO_LONGER_MANAGES_ORG, permittedOrRefused, record } from "./admin.ts";
 import { SIGN_UP_PER_DAY } from "./sign-up.ts";
-import { insertMember, nameFromEmail } from "./writes.ts";
+import { insertMember, memberChanged, nameFromEmail } from "./writes.ts";
 
 /**
  * Joining by email domain (owner, 22 October; review B1 to S3), as Linear's allowed email domains
@@ -392,7 +394,8 @@ async function checkJoinLimits(tx: Tx, j: Joining) {
 /**
  * The joining transaction, under the sign-up's lock on the identity and a lock on the domain, taken
  * in one order so none waits crosswise: who the address already is, the day's limits, then the
- * member, its grant of the join role across the organization, and `member.joined`.
+ * member, its grant of the join role across the organization, `member.joined`, and the
+ * Organization's `member.changed`.
  */
 async function joinIn(tx: Tx, j: Joining) {
   for (const key of [
@@ -421,18 +424,17 @@ async function joinIn(tx: Tx, j: Joining) {
     status: "active",
     grants: [{ roleId, projectId: null }],
   });
-  await audit(
-    tx,
-    { organizationId: j.organizationId, actorId: j.systemActorId, now: j.now },
-    {
-      kind: "member.joined",
-      actorId: made.actorId,
-      channel: j.channel,
-      subjectKind: "member",
-      subjectId: made.memberId,
-      detail: { email_domain: j.domain, role_id: roleId },
-    },
-  );
+  const scope = { organizationId: j.organizationId, actorId: j.systemActorId, now: j.now };
+  await audit(tx, scope, {
+    kind: "member.joined",
+    actorId: made.actorId,
+    channel: j.channel,
+    subjectKind: "member",
+    subjectId: made.memberId,
+    detail: { email_domain: j.domain, role_id: roleId },
+  });
+  // The other Members' Members and Role grants pages read again; written last, as writeEvents asks.
+  await writeEvents(tx, scope, [memberChanged(made.memberId, made.actorId)], eventFollowers);
   return made;
 }
 

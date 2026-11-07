@@ -173,6 +173,34 @@ describe.skipIf(!hasDatabase())("joining by email domain", () => {
     expect("signedIn" in again && again.signedIn.actor.id).toBe(joined.signedIn.actor.id);
   });
 
+  it("a join tells the Organization's Members member.changed, naming the new member's Actor", async () => {
+    const kim = claims("kim@example.com", { name: "Kim Lee" });
+    const joined = await join(kim);
+    if (!("signedIn" in joined)) throw new Error(JSON.stringify(joined));
+    const actorId = joined.signedIn.actor.id;
+    const [member] = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(tx, sql`SELECT id FROM members WHERE actor_id = ${actorId}`),
+    );
+    const changes = (at: Harness, by: "approver" | "admin") =>
+      at.sql(by, (tx) =>
+        rows<{ project_id: string | null; payload: Record<string, unknown> }>(
+          tx,
+          sql`SELECT project_id, payload FROM events
+               WHERE type = 'member.changed' AND subject_id = ${member?.id ?? ""}
+               ORDER BY sequence`,
+        ),
+      );
+    // Another Member reads it; another Organization's administrator does not.
+    expect(await changes(h, "approver")).toEqual([
+      { project_id: null, payload: { actor_id: actorId } },
+    ]);
+    expect(await changes(other, "admin")).toEqual([]);
+    // A second press signs in and tells no one again.
+    const again = await join(kim);
+    expect("signedIn" in again && again.signedIn.actor.id).toBe(actorId);
+    expect(await changes(h, "approver")).toHaveLength(1);
+  });
+
   it("joins once on a double press (review S1)", async () => {
     const mo = claims("mo@example.com");
     const both = await Promise.all([join(mo), join(mo)]);
