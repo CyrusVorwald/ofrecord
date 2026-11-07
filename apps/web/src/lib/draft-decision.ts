@@ -1,25 +1,22 @@
 import { sameReviewedInput } from "@ofrecord/schemas/draft-input";
 import { respan } from "@ofrecord/schemas/provenance";
-import {
-  notifyManager,
-  type QueryClient,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { useState } from "react";
+import { notifyManager, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import type { DraftDetail } from "./act-drafts";
 import { ApiError, apiFetch, type Input } from "./api";
-import { writeCaseDetail } from "./case";
 import {
   type Body,
+  type CommandRequest,
   commandInput,
   type Result,
   readAfter,
-  readRefused,
+  retryInFlight,
+  sendCommand,
   useCommand,
 } from "./command";
 import { uuidv7 } from "./ids";
 import { keys } from "./keys";
+import { useUnsentText } from "./unsent";
 
 /** A decision another press beat: what the reader pressed, and the server's conflict and its changes. */
 export interface LostRace {
@@ -27,8 +24,6 @@ export interface LostRace {
   message: string;
   changes: string[];
 }
-
-import { useUnsentText } from "./unsent";
 
 // A decision drafted for the reader, sent from the case's own decision panel (P-A4; ADR 0013,
 // section 5): the panel the reader decides from every day, prefilled, its conditions and evidence
@@ -46,50 +41,82 @@ export const draftedOutcome = (draft: DraftDetail): string =>
 const draftedReason = (draft: DraftDetail): string => String(heldInput(draft).rationale ?? "");
 
 /**
- * Sends the Draft with `input`, the decision as the panel shows it: the reader's changes kept on
- * the Draft first, with who wrote which part of the reason, then the send against the case's
- * version the panel showed, which reviews a stale Draft again (ADR 0013, section 5). The case it
- * answers goes into the cache as any command's does; a refusal reads the case again.
+ * One press's sending of a decision body, kept across a press again of the same body as
+ * `useCommand` keeps its key, and ended by any answer the server stored. The reader's changes go
+ * to the Draft first, under their own key and exactly as first asked: the request is hashed with
+ * its key, and a Draft read again meanwhile would change the spans it carries. Once that is
+ * answered, a press again sends only the Draft.
  */
-async function sendDrafted(
-  queryClient: QueryClient,
+interface Press {
+  body: string;
+  /** The reader's changes to keep on the Draft, or null when it holds what the panel shows. */
+  update: Input<"update-draft"> | null;
+  updateKey: string;
+  sendKey: string;
+  updated: boolean;
+}
+
+/** A refusal to keep the reader's changes: the Draft is closed, which no other decision did. */
+const keepRefused = new WeakSet<ApiError>();
+
+/**
+ * How `update-draft` refuses a Draft no longer open (the service's drafts/operations.ts): after a
+ * send whose answer was lost, the reader's own send closed it. Any other conflict is a race lost.
+ */
+const CLOSED = "This draft was already sent or discarded.";
+
+/** What a press of `shown`, the decision as the panel shows it, keeps on `draft` first, if anything. */
+function updateOf(
   draft: DraftDetail,
-  input: Input<"decide">,
-  key: string,
-): Promise<Result> {
-  const { expected_version: base, ...shown } = input as Input<"decide"> & {
-    expected_version?: number;
+  shown: Record<string, unknown>,
+): Input<"update-draft"> | null {
+  // Compared as the server compares it, so what it holds as unchanged is sent as the drafter's.
+  if (sameReviewedInput(shown, heldInput(draft))) return null;
+  const before = draftedReason(draft);
+  const spans = draft.provenance.find((p) => p.field === "rationale")?.spans ?? [];
+  const after = String(shown.rationale ?? "");
+  return {
+    draft_id: draft.id,
+    input: shown,
+    provenance: after ? [{ field: "rationale", spans: respan(before, after, spans) }] : [],
   };
-  try {
-    // Compared as the server compares it, so what it holds as unchanged is sent as the drafter's.
-    if (!sameReviewedInput(shown, heldInput(draft))) {
-      const before = draftedReason(draft);
-      const spans = draft.provenance.find((p) => p.field === "rationale")?.spans ?? [];
-      const after = String(shown.rationale ?? "");
-      await apiFetch("update-draft", {
-        draft_id: draft.id,
-        input: shown,
-        provenance: after ? [{ field: "rationale", spans: respan(before, after, spans) }] : [],
+}
+
+/**
+ * Sends the Draft with `shown`, the decision as the panel shows it: the reader's changes kept on
+ * the Draft first, with who wrote which part of the reason, then the send against the case's
+ * version the panel showed, `base`, which reviews a stale Draft again (ADR 0013, section 5).
+ *
+ * A press again after a send whose answer was lost is safe because the server answers a sent Draft
+ * whose input matches again as it was sent (drafts/send.ts, `ready`'s replay), with no feed
+ * position; the send's key is not what makes it safe, since `send-draft` keeps no answer by key.
+ */
+const draftRequest =
+  (
+    press: Press,
+    draftId: string,
+    shown: Record<string, unknown>,
+    base: number | undefined,
+  ): CommandRequest =>
+  async (onSyncId) => {
+    const update = press.update;
+    if (update && !press.updated) {
+      await retryInFlight(() =>
+        apiFetch("update-draft", update, { idempotencyKey: press.updateKey }),
+      ).catch((error: unknown) => {
+        if (error instanceof ApiError && error.code === "conflict" && error.message === CLOSED)
+          keepRefused.add(error);
+        throw error;
       });
+      press.updated = true;
     }
     const sent = await apiFetch(
       "send-draft",
-      { draft_id: draft.id, input: shown, base_version: base ?? null },
-      { idempotencyKey: key },
+      { draft_id: draftId, input: shown, base_version: base ?? null },
+      { idempotencyKey: press.sendKey, onSyncId },
     );
-    const result = sent.result as Result;
-    queryClient.removeQueries({ queryKey: keys.casePreviews(result.case.id) });
-    await writeCaseDetail(queryClient, result);
-    return result;
-  } catch (error) {
-    if (error instanceof ApiError && error.code !== "network")
-      await readRefused(queryClient, error, input.case_id);
-    throw error;
-  } finally {
-    void queryClient.invalidateQueries({ queryKey: keys.lists("drafts") });
-    void queryClient.invalidateQueries({ queryKey: keys.draft(draft.id) });
-  }
-}
+    return sent.result as Result;
+  };
 
 /**
  * The decision panel's command: `decide`, or, for the drafted Outcome of the Draft the panel opened
@@ -112,15 +139,46 @@ export function useDecideOrDraft(
   };
   const plain = useCommand("decide", { ...scope, onRefused });
   const [via, setVia] = useState<"plain" | "draft">("plain");
+  const pressed = useRef<Press | null>(null);
   const drafted = useMutation({
     networkMode: "always",
-    mutationFn: ({ input, key }: { input: Input<"decide">; key: string }) =>
-      sendDrafted(queryClient, draft as DraftDetail, input, key),
-    onError: (error, { input }) => {
-      if (error instanceof ApiError) onRefused(error, input);
+    mutationFn: async ({ input }: { input: Input<"decide"> }) => {
+      const shownDraft = draft as DraftDetail;
+      const { expected_version: base, ...shown } = input as Input<"decide"> & {
+        expected_version?: number;
+      };
+      const body = JSON.stringify(shown);
+      if (pressed.current?.body !== body)
+        pressed.current = {
+          body,
+          update: updateOf(shownDraft, shown),
+          updateKey: uuidv7(),
+          sendKey: uuidv7(),
+          updated: false,
+        };
+      try {
+        return await sendCommand(
+          queryClient,
+          draftRequest(pressed.current, shownDraft.id, shown, base),
+          input.case_id,
+        );
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: keys.lists("drafts") });
+        void queryClient.invalidateQueries({ queryKey: keys.draft(shownDraft.id) });
+      }
     },
-    onSuccess: async (result) => {
-      void readAfter(queryClient, [{ result, echoed: Promise.resolve(false) }]);
+    onError: (error, { input }) => {
+      // The reader's own earlier send closed the Draft: the server's sentence says so, and no other
+      // decision beat them.
+      if (error instanceof ApiError && !keepRefused.has(error)) onRefused(error, input);
+      // Every answer the server stored ends the press, as `useCommand`'s key ends.
+      if (!(error instanceof ApiError) || error.code === "network") return;
+      if (error.status < 500 && error.code !== "in_flight" && error.code !== "unreadable")
+        pressed.current = null;
+    },
+    onSuccess: async (sent) => {
+      pressed.current = null;
+      void readAfter(queryClient, [sent]);
       await new Promise<void>((resolve) => notifyManager.schedule(resolve));
     },
   });
@@ -133,7 +191,10 @@ export function useDecideOrDraft(
       }
       setVia("draft");
       const input = commandInput(body, { ...scope, ...options });
-      return drafted.mutateAsync({ input, key: uuidv7() }).catch(() => null);
+      return drafted
+        .mutateAsync({ input })
+        .then(({ result }) => result)
+        .catch(() => null);
     },
     isPending: plain.isPending || drafted.isPending,
     /** Whether the last press sent the Draft itself, not the reader's own decision. */

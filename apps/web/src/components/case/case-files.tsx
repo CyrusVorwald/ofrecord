@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { OfflineNote } from "@/components/command-button";
 import { Section } from "@/components/section";
 import { ApiError, apiFetch, type Output } from "@/lib/api";
-import { sendCommand } from "@/lib/command";
+import { commandRequest, sendCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { uuidv7 } from "@/lib/ids";
 import { isSignedOut, setSessionEnded } from "@/lib/session";
@@ -116,11 +116,11 @@ export function useCaseFiles({
       if (!f?.fileId || !f.type) return;
       set((was) => upd(was, key, { status: "adding", problem: null }));
       try {
+        const input = addBody(detail, requirement.id, f, f.fileId, f.type);
         const { result } = await sendCommand(
           queryClient,
-          "add-evidence",
-          addBody(detail, requirement.id, f, f.fileId, f.type),
-          uuidv7(),
+          commandRequest("add-evidence", input, uuidv7()),
+          input.case_id,
         );
         set((was) => was.filter((x) => x.key !== key));
         bytes.current.delete(key);

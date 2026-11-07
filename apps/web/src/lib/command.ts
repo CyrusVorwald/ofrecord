@@ -31,7 +31,7 @@ export type Result = Extract<Output<"decide">, { history_id: string | null }>;
 export const IN_FLIGHT_RETRY_MS = 1000;
 
 /** Sends once, and once more after `IN_FLIGHT_RETRY_MS` when the server still holds the first. */
-async function retryInFlight<R>(send: () => Promise<R>): Promise<R> {
+export async function retryInFlight<R>(send: () => Promise<R>): Promise<R> {
   try {
     return await send();
   } catch (error) {
@@ -60,29 +60,54 @@ export interface Answered {
 }
 
 /**
- * Sends one command under `key`, the one path every command takes, a single one or a bulk action's
- * (docs/client-architecture.md, Write paths). The answer is the server's, confirmed: the case's
- * previews are dropped, the case goes into its cache entry, and each assignment it closed leaves the
- * store at the answer's position; the wait for its own change is asked for first, which holding the
- * answer would otherwise make look arrived. After any other answer but a network failure the case is
- * read again, as it now stands where the refusal carries it, and a conflict drops its previews.
+ * A command's request: it sends, tells `onSyncId` the feed position its answer reflects, and
+ * resolves to the case as the command left it.
  */
-export async function sendCommand<N extends CommandName>(
+export type CommandRequest = (onSyncId: (syncId: string) => void) => Promise<Result>;
+
+/** `command` with `input` under `key`, sent once more when the server still holds the first. */
+export const commandRequest =
+  <N extends CommandName>(
+    command: N,
+    input: Input<N>,
+    key: string,
+    problems?: readonly Issue[],
+  ): CommandRequest =>
+  (onSyncId) =>
+    retryInFlight(() =>
+      apiFetch(command, input, {
+        idempotencyKey: key,
+        onSyncId,
+        ...(problems?.length ? { problems } : {}),
+      }),
+    ) as Promise<Result>;
+
+/**
+ * The sync id of an answer that names no feed position: a replayed `send-draft`, which the server
+ * answers from the Draft without reading the feed (drafts/send.ts).
+ */
+const NO_POSITION = "0";
+
+/**
+ * Sends one command by `request`, the one path every command takes, a single one, a bulk action's,
+ * or a Draft's send (docs/client-architecture.md, Write paths). The answer is the server's,
+ * confirmed: the case's previews are dropped, the case goes into its cache entry, and each
+ * assignment it closed leaves the store at the answer's position; the wait for its own change is
+ * asked for first, which holding the answer would otherwise make look arrived. An answer with no
+ * position confirms nothing and waits for nothing, so what only the server can judge is read again.
+ * After any other answer but a network failure the case, `caseId`, is read again, as it now stands
+ * where the refusal carries it, and a conflict drops its previews.
+ */
+export async function sendCommand(
   queryClient: QueryClient,
-  command: N,
-  input: Input<N>,
-  key: string,
-  problems?: readonly Issue[],
+  request: CommandRequest,
+  caseId: string | undefined,
 ): Promise<Answered> {
   let syncId: string | undefined;
   try {
-    const result = (await retryInFlight(() =>
-      apiFetch(command, input, {
-        idempotencyKey: key,
-        onSyncId: (id) => (syncId = id),
-        ...(problems?.length ? { problems } : {}),
-      }),
-    )) as Result;
+    const result = await request((id) => {
+      syncId = id === NO_POSITION ? undefined : id;
+    });
     const { sync, store } = replicaOf(queryClient);
     const echoed = syncId === undefined ? Promise.resolve(false) : sync.settle(syncId, ECHO_MS);
     queryClient.removeQueries({ queryKey: keys.casePreviews(result.case.id) });
@@ -91,17 +116,13 @@ export async function sendCommand<N extends CommandName>(
     return { result, echoed };
   } catch (error) {
     if (error instanceof ApiError && error.code !== "network")
-      await readRefused(queryClient, error, (input as { case_id?: string }).case_id);
+      await readRefused(queryClient, error, caseId);
     throw error;
   }
 }
 
 /** A refused command's case, as the refusal carries it, read again, its previews gone on a conflict. */
-export async function readRefused(
-  queryClient: QueryClient,
-  error: ApiError,
-  caseId: string | undefined,
-) {
+async function readRefused(queryClient: QueryClient, error: ApiError, caseId: string | undefined) {
   if (error.current) await writeCaseDetail(queryClient, error.current);
   if (!caseId) return;
   if (error.code === "conflict") queryClient.removeQueries({ queryKey: keys.casePreviews(caseId) });
@@ -163,7 +184,11 @@ export function useCommand<N extends CommandName>(
       const { expected_version: _version, ...rest } = input as Record<string, unknown>;
       const body = JSON.stringify(rest);
       if (armed.current?.body !== body) armed.current = { key: uuidv7(), body };
-      return sendCommand(queryClient, command, input, armed.current.key, found.current);
+      return sendCommand(
+        queryClient,
+        commandRequest(command, input, armed.current.key, found.current),
+        (input as { case_id?: string }).case_id,
+      );
     },
     // "Sending" ends at once; what only the server can judge arrives with the delta, asked for now.
     onSuccess: async (sent) => {

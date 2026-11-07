@@ -6,6 +6,7 @@ import {
   type Answered,
   type Body,
   commandInput,
+  commandRequest,
   type Result,
   readAfter,
   sendCommand,
@@ -98,9 +99,14 @@ export async function sendEach<T, N extends "claim-assignment" | "decide" | "rem
   inputOf: (row: T) => Input<N>,
   limit = SOFT_LIMIT,
 ): Promise<Sent<T>[]> {
-  const settled = await eachLimited(rows, limit, (row) =>
-    sendCommand(queryClient, command, inputOf(row), uuidv7()),
-  );
+  const settled = await eachLimited(rows, limit, (row) => {
+    const input = inputOf(row);
+    return sendCommand(
+      queryClient,
+      commandRequest(command, input, uuidv7()),
+      (input as { case_id?: string }).case_id,
+    );
+  });
   return settled.map((result, index) => {
     const row = rows[index] as T;
     return result.status === "fulfilled"
@@ -210,9 +216,8 @@ export async function sendDecisions(
     try {
       const { result, echoed } = await sendCommand(
         queryClient,
-        "decide",
-        commandInput(item.body, item),
-        uuidv7(),
+        commandRequest("decide", commandInput(item.body, item), uuidv7()),
+        item.caseId,
       );
       tell(item.id, { state: "sent" });
       const done = echoed.then((arrived) => {
