@@ -13,7 +13,6 @@ import {
 import { Tip } from "@ofrecord/ui/components/tip";
 import { Toggle } from "@ofrecord/ui/components/toggle";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, MailOpenIcon } from "lucide-react";
 import { KeyHint } from "@/components/key-hint";
@@ -37,8 +36,9 @@ import {
   type InboxSearch,
   noticesOf,
 } from "@/lib/inbox";
+import { useInboxBadge } from "@/lib/inbox-writes";
 import { byName } from "@/lib/order";
-import { inboxCount, type Project } from "@/lib/tables";
+import type { Project } from "@/lib/tables";
 import { inboxTitle } from "@/lib/title";
 
 /** Each kind of notice as Filter names it, Linear's notification types in the product's words. */
@@ -158,7 +158,7 @@ export function InboxHeader({
       },
     ]),
   );
-  const unread = useQuery(inboxCount).data;
+  const unread = useInboxBadge();
   return (
     <PageHeader
       crumbs={[{ label: "Inbox" }]}

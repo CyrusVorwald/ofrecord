@@ -5,6 +5,7 @@ import {
   type QueryClient,
   type QueryKey,
   useMutation,
+  useMutationState,
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
@@ -120,26 +121,90 @@ function editStore<M extends SoftModel, I>(
 }
 
 /**
- * Sends a write and answers whether its own change reached the store before `ECHO_MS` (settle on
- * echo), so its lists need not be read again.
+ * Sends a write and answers with the feed position its answer reflects, kept by `made`, the input
+ * the write was made with, while it is still pending (`answeredAt`).
  */
-async function sendEchoed<N extends OperationName>(
-  queryClient: QueryClient,
+async function sendAnswered<N extends OperationName>(
   operation: N,
   input: Input<N>,
-  options: { idempotencyKey: string; echo: boolean; problems?: readonly Issue[] | undefined },
-): Promise<{ output: Output<N>; echoed: boolean }> {
+  options: {
+    idempotencyKey: string;
+    made: object;
+    problems?: readonly Issue[] | undefined;
+  },
+): Promise<{ output: Output<N>; syncId: string | undefined }> {
   let syncId: string | undefined;
   const output = await apiFetch(operation, input, {
     idempotencyKey: options.idempotencyKey,
     onSyncId: (id) => (syncId = id),
     ...(options.problems?.length ? { problems: options.problems } : {}),
   });
-  const echoed =
-    options.echo &&
-    syncId !== undefined &&
-    (await replicaOf(queryClient).sync.settle(syncId, ECHO_MS));
-  return { output, echoed };
+  if (syncId !== undefined) {
+    answered.set(options.made, syncId);
+    changed();
+  }
+  return { output, syncId };
+}
+
+/** Whether a write's own change, answered at `syncId`, reached the store before `ECHO_MS`. */
+const echoOf = (queryClient: QueryClient, syncId: string | undefined): Promise<boolean> =>
+  syncId === undefined
+    ? Promise.resolve(false)
+    : replicaOf(queryClient).sync.settle(syncId, ECHO_MS);
+
+/**
+ * The feed position each write's answer reflects, by the input it was made with (before any
+ * `resolve`), from its answer on: a read at or after it holds the write (ADR 0011).
+ */
+const answered = new WeakMap<object, string>();
+
+/** Where the server answered the write made with `input`, once it has; undefined before. */
+export const answeredAt = (input: object): string | undefined => answered.get(input);
+
+/**
+ * The inputs of the writes answered whose echo and reads are still to come, by client and scope,
+ * for a write whose scope lets the next go at its answer (`releaseOnAnswer`): shown while sent, as
+ * a pending one.
+ */
+const settling = new WeakMap<QueryClient, Map<string, object[]>>();
+
+/** `queryClient`'s settling writes by scope: a reader's own, never another's on the same page. */
+const settlingOf = (queryClient: QueryClient) => {
+  const held = settling.get(queryClient) ?? new Map<string, object[]>();
+  settling.set(queryClient, held);
+  return held;
+};
+
+/** Heard by `usePendingValue`, so what it shows moves the moment a write is answered or settles. */
+const listeners = new Set<() => void>();
+let version = 0;
+const changed = () => {
+  version += 1;
+  for (const listener of listeners) listener();
+};
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+/** Holds `input` in `scope`'s settling writes of `queryClient` until `settled` ends. */
+async function settleOutside(
+  queryClient: QueryClient,
+  scope: string,
+  input: object,
+  settled: () => Promise<void>,
+) {
+  const held = settlingOf(queryClient);
+  held.set(scope, [...(held.get(scope) ?? []), input]);
+  changed();
+  try {
+    await settled();
+  } finally {
+    const left = (held.get(scope) ?? []).filter((one) => one !== input);
+    if (left.length > 0) held.set(scope, left);
+    else held.delete(scope);
+    changed();
+  }
 }
 
 /** One send of a write: its input, its key, and the problems the form's own check found in it. */
@@ -161,7 +226,39 @@ export const scopes = {
   follow: (caseId: string) => `follow:${caseId}`,
   /** The reader's notification preferences. */
   notificationPreferences: () => "notification-preferences",
+  /** The reader's Inbox: every write to its groups, so they reach the server in the order made. */
+  inbox: () => "inbox",
+  /** One Draft of the reader's: its discard, and the restore that undoes it. */
+  draft: (draftId: string) => `draft:${draftId}`,
 };
+
+/**
+ * The inputs of the writes still being sent in `scope`, in the order they were made (web A-3):
+ * what a write not on a replicated model shows while it is sent, laid over what a read answered,
+ * TanStack's pattern of showing a mutation's own variables, which never writes the cache. A write
+ * stops pending once its `invalidates` are read again, so what it showed never flickers back
+ * between its answer and that read; a refused one stops pending and the read shows again.
+ */
+export function usePendingValue<I>(scope: string): I[] {
+  const queryClient = useQueryClient();
+  // A write answered and settling outside its scope, or answered at all, shows at once.
+  useSyncExternalStore(subscribe, () => version);
+  // The mutations themselves, which TanStack compares by reference, so each input is the very one
+  // sent (a selected plain object comes back a structural copy).
+  const sending = useMutationState({
+    filters: { status: "pending", predicate: (m) => m.options.scope?.id === scope },
+    select: (m) => m,
+  });
+  const answeredHere = (settling.get(queryClient)?.get(scope) ?? []) as I[];
+  // A write an undo sends (`sendWrite`) is sent with no variables: it shows nothing while sent.
+  return [
+    ...answeredHere,
+    ...sending.flatMap((m) => {
+      const sent = m.state.variables as { input?: I } | undefined;
+      return sent?.input === undefined || answeredHere.includes(sent.input) ? [] : [sent.input];
+    }),
+  ];
+}
 
 interface WriteOptions<N extends OperationName> {
   invalidates: Key[];
@@ -188,16 +285,26 @@ interface WriteOptions<N extends OperationName> {
    * after, since a try under the same key must send the same body.
    */
   resolve?: (input: Input<N>, queryClient: QueryClient) => Input<N>;
+  /**
+   * Lets the next write in the scope go once the server answers this one, rather than once its echo
+   * and its reads are in: the order the server hears them is kept, and a run of quick writes is not
+   * held back behind each echo's wait. While its echo and reads are still to come it shows in
+   * `usePendingValue` as a write still being sent.
+   */
+  releaseOnAnswer?: true;
 }
 
 export function useWrite<N extends OperationName>(operation: N, options: WriteOptions<N>) {
   const queryClient = useQueryClient();
-  const { invalidates, scope, store, unechoed, onSuccess, resolve } = options;
+  const { invalidates, scope, store, unechoed, onSuccess, resolve, releaseOnAnswer } = options;
   // The writes, by key, whose own change reached the store before they settled.
   const echoes = useRef(new Set<string>());
+  // Where each write released at its answer was answered, by key, for its echo outside the scope.
+  const answers = useRef(new Map<string, string | undefined>());
   // Each write's input as first sent, which a retry sends again.
   const resolved = useRef(new WeakMap<Sent<Input<N>>, Input<N>>());
   const shown = useShown();
+  const echoing = store !== undefined || unechoed !== undefined;
   const mutation = useMutation({
     ...(scope ? { scope: { id: scope } } : {}),
     // A write the store does not paint first waits for the server, as a setting that changes who
@@ -211,12 +318,13 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
         input = resolve ? resolve(sent.input, queryClient) : sent.input;
         resolved.current.set(sent, input);
       }
-      const { output, echoed } = await sendEchoed(queryClient, operation, input, {
+      const { output, syncId } = await sendAnswered(operation, input, {
         idempotencyKey: key,
-        echo: store !== undefined || unechoed !== undefined,
+        made: sent.input,
         problems,
       });
-      if (echoed) echoes.current.add(key);
+      if (releaseOnAnswer) answers.current.set(key, syncId);
+      else if (echoing && (await echoOf(queryClient, syncId))) echoes.current.add(key);
       return output;
     },
     retry: retryTransient,
@@ -239,11 +347,19 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
       if (error instanceof ApiError && error.code === "not_permitted")
         void queryClient.invalidateQueries({ queryKey: keys.session() });
     },
-    onSettled: async (_output, error, { key }, applied) => {
-      const echoed = echoes.current.delete(key);
-      await invalidate(queryClient, echoed ? invalidates : [...invalidates, ...(unechoed ?? [])]);
-      if (error) applied?.settle?.reject(error);
-      else applied?.settle?.resolve();
+    onSettled: async (_output, error, { key, input }, applied) => {
+      const syncId = answers.current.get(key);
+      answers.current.delete(key);
+      const settled = async (echoed: boolean) => {
+        await invalidate(queryClient, echoed ? invalidates : [...invalidates, ...(unechoed ?? [])]);
+        if (error) applied?.settle?.reject(error);
+        else applied?.settle?.resolve();
+      };
+      if (!(releaseOnAnswer && scope) || error) return settled(echoes.current.delete(key));
+      // The scope lets the next write go now; this one's echo and reads come outside it.
+      void settleOutside(queryClient, scope, input as object, async () =>
+        settled(echoing && (await echoOf(queryClient, syncId))),
+      );
     },
   });
   // A refusal the browser made, with what the server's dry run found merged in (owner, 24 October).
@@ -309,7 +425,10 @@ const invalidate = (queryClient: QueryClient, keys: QueryKey[]) =>
   Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
 /** Where a write sent from no component reads again once answered, and the scope it waits in. */
-type Reads<N extends OperationName> = Pick<WriteOptions<N>, "invalidates" | "unechoed" | "scope">;
+type Reads<N extends OperationName> = Pick<
+  WriteOptions<N>,
+  "invalidates" | "unechoed" | "scope" | "releaseOnAnswer"
+>;
 
 /**
  * Sends a soft write from no component, as an undo does once its control has gone: retried as a
@@ -326,20 +445,22 @@ export async function sendWrite<N extends OperationName>(
   key: string = uuidv7(),
 ): Promise<Output<N>> {
   let echoed = false;
+  let syncId: string | undefined;
   const mutation = queryClient.getMutationCache().build(queryClient, {
     ...(reads.scope ? { scope: { id: reads.scope } } : {}),
     mutationFn: async () => {
-      const sent = await sendEchoed(queryClient, operation, input, {
-        idempotencyKey: key,
-        echo: true,
-      });
-      echoed = sent.echoed;
+      const sent = await sendAnswered(operation, input, { idempotencyKey: key, made: input });
+      syncId = sent.syncId;
+      // Released at its answer, its echo is waited for once its scope lets the next write go.
+      if (!reads.releaseOnAnswer) echoed = await echoOf(queryClient, syncId);
       return sent.output;
     },
     retry: retryTransient,
   });
   try {
-    return await mutation.execute(undefined);
+    const output = await mutation.execute(undefined);
+    if (reads.releaseOnAnswer) echoed = await echoOf(queryClient, syncId);
+    return output;
   } finally {
     await invalidate(queryClient, [
       ...reads.invalidates,

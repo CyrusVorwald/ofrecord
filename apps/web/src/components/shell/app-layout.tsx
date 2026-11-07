@@ -1,16 +1,17 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
-import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, useParams, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { NewCaseDialog } from "@/components/cases/new-case-dialog";
 import { NotHere } from "@/components/empty-states";
 import { type StreamStatus, subscribeToEvents } from "@/lib/events";
+import { useInboxBadge } from "@/lib/inbox-writes";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useReportTimeZone } from "@/lib/notifications";
 import { doubtConnection, useOnline, useWaitingWrites, watchConnectivity } from "@/lib/online";
 import { recall, remember, shownProject } from "@/lib/remembered";
 import { useSession, useSessionEnded } from "@/lib/session";
-import { inboxCount, projectList } from "@/lib/tables";
+import { projectList } from "@/lib/tables";
 import { AppShell } from "./app-shell";
 import { useInShell } from "./command-palette";
 import { PageHeader } from "./page-header";
@@ -32,7 +33,7 @@ function Shell({ children }: { children: ReactNode }) {
   // Archived projects are read by address, never offered or defaulted to.
   const open = projects.filter((p) => !p.archived_at);
   const { projectSlug } = useParams({ strict: false });
-  const unread = useQuery(inboxCount).data;
+  const unread = useInboxBadge();
   const [stream, setStream] = useState<StreamStatus>("open");
   const online = useOnline();
   const sessionEnded = useSessionEnded();

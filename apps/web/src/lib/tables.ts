@@ -1,5 +1,6 @@
 import type { OperationName } from "@ofrecord/schemas/operations";
 import {
+  type QueryClient,
   queryOptions,
   useQuery,
   useSuspenseQueries,
@@ -340,10 +341,30 @@ export const inboxGroups = defineCollection("inbox", "list-inbox", {
   model: "inbox",
   scope: () => "inbox",
 });
+/** The feed position of the count's last read, by client (ADR 0011). */
+const countRead = new WeakMap<QueryClient, string>();
+
+/**
+ * Where the badge's count was last read in the change feed: it holds every write answered at or
+ * before it. Undefined for a count no read gave, as a story's.
+ */
+export const inboxCountAt = (queryClient: QueryClient): string | undefined =>
+  countRead.get(queryClient);
+
 /** How many inbox groups are unread, not snoozed, and not Done: the badge beside Inbox. */
 export const inboxCount = queryOptions({
   queryKey: keys.inboxCount(),
-  queryFn: async ({ signal }) => (await apiFetch("get-inbox-count", {}, { signal })).unread,
+  queryFn: async ({ signal, client }) => {
+    let at: string | undefined;
+    const { unread } = await apiFetch(
+      "get-inbox-count",
+      {},
+      { signal, onSyncId: (id) => (at = id) },
+    );
+    if (at === undefined) countRead.delete(client);
+    else countRead.set(client, at);
+    return unread;
+  },
 });
 
 /** The Organization's Actor directory, read whole; reads name Actors by bare id (DECISIONS.md). */
