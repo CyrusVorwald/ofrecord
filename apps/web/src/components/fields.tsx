@@ -68,6 +68,36 @@ export function TextField({
   );
 }
 
+/**
+ * An act's optional reason, kept in the audit log with it: Grant a role's and a delegation's.
+ * `field` is the form's field of it.
+ */
+export function ReasonField({
+  id,
+  field,
+  problem,
+  placeholder,
+  description,
+}: {
+  id: string;
+  field: { state: { value: string }; handleChange: (value: string) => void };
+  problem: string | undefined;
+  placeholder?: string;
+  description?: string;
+}) {
+  return (
+    <TextField
+      id={id}
+      label="Reason (optional)"
+      placeholder={placeholder}
+      description={description}
+      value={field.state.value}
+      onChange={(event) => field.handleChange(event.target.value)}
+      problem={problem}
+    />
+  );
+}
+
 /** A labelled textarea, as `TextField` is an input. */
 export function TextareaField({
   id,

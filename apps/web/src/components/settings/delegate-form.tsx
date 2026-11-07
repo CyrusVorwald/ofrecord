@@ -3,7 +3,14 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
-import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
+import {
+  Check,
+  ReasonField,
+  Select,
+  selectOptions,
+  TextField,
+  useProblems,
+} from "@/components/fields";
 import { DialogForm } from "@/components/form-dialog";
 import { cannotDelegateTo, delegationFields, delegationReads } from "@/lib/delegations";
 import { byName } from "@/lib/order";
@@ -256,14 +263,12 @@ export function DelegateForm({
       </div>
       <form.Field name="reason">
         {(field) => (
-          <TextField
+          <ReasonField
             id={`${id}-reason`}
-            label="Reason (optional)"
+            field={field}
+            problem={problems.reason}
             placeholder="Annual leave"
             description="Kept in the audit log with who delegated and when."
-            value={field.state.value}
-            onChange={(event) => field.handleChange(event.target.value)}
-            problem={problems.reason}
           />
         )}
       </form.Field>

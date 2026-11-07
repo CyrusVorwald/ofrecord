@@ -4,7 +4,7 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useId } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { problemAt, Select, selectOptions, TextField, useProblems } from "@/components/fields";
+import { problemAt, ReasonField, Select, selectOptions, useProblems } from "@/components/fields";
 import { DialogForm } from "@/components/form-dialog";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
@@ -85,11 +85,9 @@ export function GrantForm({
       </form.Field>
       <form.Field name="reason">
         {(field) => (
-          <TextField
+          <ReasonField
             id={`${id}-reason`}
-            label="Reason (optional)"
-            value={field.state.value}
-            onChange={(event) => field.handleChange(event.target.value)}
+            field={field}
             problem={problemAt(grant.error, "reason")}
           />
         )}
