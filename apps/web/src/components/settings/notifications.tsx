@@ -18,7 +18,7 @@ import {
   summaryLine,
 } from "@/lib/notifications";
 import { useSession } from "@/lib/session";
-import { useWrite } from "@/lib/writes";
+import { scopes, useWrite } from "@/lib/writes";
 import { ChatAccountsSection } from "./chat-accounts";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
@@ -46,8 +46,10 @@ export function NotificationsPage({
   const preferences = useSuspenseQuery(notificationPreferencesOptions).data;
   const kinds = kindsFor(useSession());
   const queryClient = useQueryClient();
+  // One after another, so two quick choices are stored in the order made.
   const save = useWrite("update-notification-preferences", {
     invalidates: [keys.notificationPreferences(), keys.session()],
+    scope: scopes.notificationPreferences(),
   });
   const [failed, setFailed] = useState<{ on: keyof Change; error: Error }>();
   const offline = useOfflineReason();

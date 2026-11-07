@@ -8,7 +8,7 @@ import { counted } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, type Session } from "@/lib/session";
 import { say, unsay } from "@/lib/toasts";
-import type { StoreEdits } from "@/lib/writes";
+import { type StoreEdits, scopes } from "@/lib/writes";
 
 // What the reader does to cases from a list, beside opening and deciding (wave 7, CL-3): follow or
 // unfollow, mark read, remind, and reassign, each from a row's menu, the keys, or the palette on
@@ -174,6 +174,8 @@ export function useCaseActs(projectSlug: string): {
     const send = (of: Row[], op: string, mark: boolean) =>
       writeEach(queryClient, of, op as "follow-case" | "unfollow-case", body, lists, {
         store: followEdit(mark),
+        // Each case's in its Follow's own scope, so a case's own Follow lands in order with it.
+        scopeOf: (r) => scopes.follow(r.id),
       });
     sayBulk({
       rows,

@@ -116,7 +116,8 @@ export type Wrote<T, O> = { row: T; ok: true; output: O } | { row: T; ok: false;
  * the path a single soft write takes (`sendWrite`), then reads `invalidates` again once. With
  * `store`, each row's change is painted in the client store as the call begins, before any answer
  * (FB-1, RL-2): a refused row's is rolled back at its answer, and the rest stand once the lists
- * are read again, so nothing flickers back while its own change is on its way.
+ * are read again, so nothing flickers back while its own change is on its way. With `scopeOf`, each
+ * row's write waits in that row's scope (`scopes` in writes.ts), behind the single writes to it.
  */
 export async function writeEach<T, N extends OperationName>(
   queryClient: QueryClient,
@@ -124,13 +125,16 @@ export async function writeEach<T, N extends OperationName>(
   operation: N,
   inputOf: (row: T) => Input<N>,
   invalidates: readonly QueryKey[] = [],
-  options: { store?: StoreEdit<Input<N>> } = {},
+  options: { store?: StoreEdit<Input<N>>; scopeOf?: (row: T) => string } = {},
 ): Promise<Wrote<T, Output<N>>[]> {
-  const { store } = options;
+  const { store, scopeOf } = options;
   const painted = store ? rows.map((row) => applyEdit(queryClient, store, inputOf(row))) : [];
   const settled = await eachLimited(rows, SOFT_LIMIT, async (row, index) => {
     try {
-      return await sendWrite(queryClient, operation, inputOf(row), { invalidates: [] });
+      return await sendWrite(queryClient, operation, inputOf(row), {
+        invalidates: [],
+        ...(scopeOf ? { scope: scopeOf(row) } : {}),
+      });
     } catch (error) {
       painted[index]?.settle?.reject(error);
       throw error;
