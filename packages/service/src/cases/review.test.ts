@@ -169,7 +169,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     expect(decisions).toHaveLength(1);
   });
 
-  it("cites only a Document of the case's own project or of the organization, another project's not found (owner, 2026-11-07)", async () => {
+  it("cites only a Document of the case's own project or of the organization, another project's not found (the owner's delegate, 2026-11-07)", async () => {
     const c = await start("110");
     const elsewhere = uuidv7();
     await h.sql("admin", (tx) =>

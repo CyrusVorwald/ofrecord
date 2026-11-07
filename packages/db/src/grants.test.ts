@@ -242,7 +242,8 @@ describe.skipIf(!databaseUrl())("grants", () => {
   });
 
   // The closure above passes over a policy's own table, so a policy reading its own table by a
-  // subquery is held here: under row security it would recurse into itself (owner, 2026-11-07).
+  // subquery is held here: under row security it would recurse into itself (the owner's delegate,
+  // 2026-11-07).
   it("holds that no policy reads its own table by a subquery", async () => {
     expect(await policiesNamingOwnTable(client)).toEqual([]);
     // The check finds one when there is one, so a pattern that reads nothing fails here.

@@ -328,7 +328,7 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
       expect(await notice(p.caseId)).toBeNull();
     });
 
-    it("refuses Evidence, or an open of a cited Version, naming another Project's Document, and takes the Organization's (owner, 2026-11-07)", async () => {
+    it("refuses Evidence, or an open of a cited Version, naming another Project's Document, and takes the Organization's (the owner's delegate, 2026-11-07)", async () => {
       const [p, other] = fx.B.projects;
       const system = actingAs(client, fx.B.system);
       type Statement = { state(text: string, values: unknown[]): Promise<string | null> };

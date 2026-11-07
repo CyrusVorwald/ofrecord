@@ -544,7 +544,8 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(
       `(${ADMINISTERS} OR (${holds("org.definitions.manage")} AND ${TEMPLATE_ROLE})) AND (NOT is_builtin OR ${SYSTEM_ACTOR}) AND (${HOME})`,
     ),
-    // In the new row's check, so a refused change raises instead of matching no row (owner, 2026-11-07).
+    // In the new row's check, so a refused change raises instead of matching no row (the owner's
+    // delegate, 2026-11-07).
     update: both(HOME, `${ADMINISTERS} AND (${HOME})`),
   },
   /**
@@ -612,7 +613,8 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(`(${GRANTS}) AND (${HOME})`),
     /**
      * Revoked by whoever may grant it (review R2-5), in the new row's check, so a refused revoke
-     * raises instead of matching no row (owner, 2026-11-07); `revoked_at` once, by trigger.
+     * raises instead of matching no row (the owner's delegate, 2026-11-07); `revoked_at` once, by
+     * trigger.
      */
     update: both(HOME, `(${GRANTS}) AND (${HOME})`),
   },
@@ -1419,7 +1421,8 @@ export const ownerScopes: Partial<Record<TableName, readonly OwnerScope[]>> = {
   decisions: [["case_id", "cases", "case"]],
   evidence: [
     ["case_id", "cases", "case"],
-    // A Case cites only a Document of its own Project or of the Organization (owner, 2026-11-07).
+    // A Case cites only a Document of its own Project or of the Organization (the owner's delegate,
+    // 2026-11-07).
     ["document_id", "documents", "document", true],
   ],
   attribute_values: [
@@ -1491,7 +1494,8 @@ export const ownerScopes: Partial<Record<TableName, readonly OwnerScope[]>> = {
   case_callbacks: [["case_id", "cases", "case"]],
   case_opens: [
     ["case_id", "cases", "case"],
-    // A Case cites only a Document of its own Project or of the Organization (owner, 2026-11-07).
+    // A Case cites only a Document of its own Project or of the Organization (the owner's delegate,
+    // 2026-11-07).
     ["document_id", "documents", "document", true],
   ],
   draft_outcomes: [["case_id", "cases", "case"]],

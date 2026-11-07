@@ -165,7 +165,7 @@ const updateRole = implement(contracts.updateRole, {
       ]);
     const permissions = [...role.permissions.filter((p) => !removed.includes(p)), ...added];
     // The row policy refuses, loudly, a caller who may no longer manage the organization, before
-    // anything is recorded (review R4-1; owner, 2026-11-07).
+    // anything is recorded (review R4-1; the owner's delegate, 2026-11-07).
     await permittedOrRefused(
       ctx.tx.execute(
         sql`UPDATE roles SET permissions = ${textArray(permissions)} WHERE id = ${role.id}`,

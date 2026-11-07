@@ -337,7 +337,8 @@ async function recordFailure(
  * cannot read as its column's type, such as an id that is not a UUID, or an instant outside the
  * range it holds, or a NUL character, which text and jsonb cannot hold, on a path outside the
  * registry's own refusal of one, is a request that is not valid; a wait the pool's limits cut short
- * is busy, to try again.
+ * is busy, to try again; the database's own refusal of a write the session may not make, a row
+ * policy's new-row check or a guard trigger's, is not permitted (`refusedByDatabase`).
  */
 export function translateDatabaseError(error: unknown): unknown {
   const busy = busyDatabase(error);

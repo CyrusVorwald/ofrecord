@@ -104,12 +104,14 @@ const databaseRoutine = (error: unknown): string | undefined =>
   (error as { routine?: string })?.routine;
 /**
  * The database's own refusal of a write the session may not make (SQLSTATE 42501): a row policy's
- * new-row check, or a guard trigger that checks a permission (ADR 0008, section 1). A missing table
- * privilege raises the same SQLSTATE from `aclcheck_error`, a fault of the code, so it is not one.
- * Told by the routine, never the message, which follows the server's language.
+ * new-row check (`ExecWithCheckOptions`), or a guard trigger that checks a permission and raises
+ * (`exec_stmt_raise`; ADR 0008, section 1). Any other 42501, such as a missing table privilege
+ * (`aclcheck_error`) or a setting the role may not set, is a fault of the code and stays one. Told
+ * by the routine, never the message, which follows the server's language.
  */
 export const refusedByDatabase = (error: unknown): boolean =>
-  databaseCode(error) === "42501" && databaseRoutine(error) !== "aclcheck_error";
+  databaseCode(error) === "42501" &&
+  ["ExecWithCheckOptions", "exec_stmt_raise"].includes(databaseRoutine(error) ?? "");
 /** The constraint a database error names, on it or on its cause. */
 export const databaseConstraint = (error: unknown): string | undefined =>
   (error as { cause?: { constraint?: string } })?.cause?.constraint ??
