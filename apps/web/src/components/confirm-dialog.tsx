@@ -12,7 +12,7 @@ import { useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt, TextField } from "@/components/fields";
+import { TextField, useProblems } from "@/components/fields";
 import { type FinalFocus, useReturnFocus } from "@/lib/layer-focus";
 import { onSendKey } from "@/lib/send-keys";
 import { useStrayGuard } from "@/lib/stray-press";
@@ -94,7 +94,11 @@ export function ConfirmDialog({
   useEffect(() => {
     if (!pending || !open) sent.current = false;
   }, [pending, open]);
-  const reasonProblem = reason ? problemAt(error, "reason") : undefined;
+  // The Reason's problem at it until it is typed in; any other refusal said whole, under it.
+  const { problems, unshown } = useProblems(
+    error ?? null,
+    reason ? [["reason", `${id}-reason`]] : [],
+  );
   const confirm = () => {
     if (sent.current || pending || disabled) return;
     sent.current = true;
@@ -144,11 +148,11 @@ export function ConfirmDialog({
               id={`${id}-reason`}
               name="reason"
               label={reason}
-              problem={reasonProblem}
+              problem={problems.reason}
               aria-required={reasonRequired || undefined}
             />
           )}
-          {error && !reasonProblem && <ErrorMessage error={error}>{errorAction}</ErrorMessage>}
+          {unshown && <ErrorMessage error={unshown}>{errorAction}</ErrorMessage>}
           <AlertDialogFooter>
             {alternative}
             <Button
