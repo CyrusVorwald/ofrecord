@@ -21748,6 +21748,7 @@
               "check_run.completed",
               "member.changed",
               "role_grant.changed",
+              "role.changed",
               "delegation.changed",
               "project.changed",
               "organization.changed",
@@ -24607,17 +24608,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "a view preference's insight is typed as InsightSettingRead (quality web-5a, schemas:D-9)",
-      "date": "2026-11-07",
-      "allowed_breaking": {
-        "reason": "oasdiff reads the free-form object narrowed to the InsightSetting its only writer already parsed as a type change; no client is pinned before the public API ships and the database starts clean",
-        "changes": [
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed"
-        ]
-      }
+      "reason": "role.changed joins the sync feed's open event types and the webhook event lists before the public API ships, with one API version",
+      "date": "2026-11-07"
     }
   },
   "openapi": "3.1.0",
@@ -94543,7 +94535,7 @@
     },
     "/api/v1/roles/{role_id}": {
       "patch": {
-        "description": "Switches a permission on a role: project.export, exporting lists of cases and records and their insights as CSV, the one an administrator may take away in this version. Every holder of the role is held to it from their next request, and an export of theirs not yet downloaded is refused once they no longer hold it. The Admin role holds every permission and is refused. Recorded in the audit log.",
+        "description": "Switches a permission on a role: project.export, exporting lists of cases and records and their insights as CSV, the one an administrator may take away in this version. Every holder of the role is held to it from their next request, and their open pages read it again. An export of theirs not yet downloaded is refused once they no longer hold it. The Admin role holds every permission and is refused. Recorded in the audit log.",
         "operationId": "update-role",
         "parameters": [
           {
@@ -96599,6 +96591,7 @@
                         "check_run.completed",
                         "member.changed",
                         "role_grant.changed",
+                        "role.changed",
                         "delegation.changed",
                         "project.changed",
                         "organization.changed",
@@ -96610,7 +96603,7 @@
                       ],
                       "type": "string"
                     },
-                    "maxItems": 51,
+                    "maxItems": 52,
                     "minItems": 1,
                     "type": "array"
                   },
@@ -97169,6 +97162,7 @@
                         "check_run.completed",
                         "member.changed",
                         "role_grant.changed",
+                        "role.changed",
                         "delegation.changed",
                         "project.changed",
                         "organization.changed",
@@ -97180,7 +97174,7 @@
                       ],
                       "type": "string"
                     },
-                    "maxItems": 51,
+                    "maxItems": 52,
                     "minItems": 1,
                     "type": "array"
                   },
