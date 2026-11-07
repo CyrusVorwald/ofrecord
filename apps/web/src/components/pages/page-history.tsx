@@ -108,7 +108,7 @@ function RevisionRow({
       aria-current={chosen ? "true" : undefined}
       onClick={onChoose}
       className={cn(
-        "flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left text-sm outline-none max-md:min-h-11",
+        "flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left text-sm outline-none pointer-coarse:min-h-11",
         "hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent",
       )}
     >

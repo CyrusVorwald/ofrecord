@@ -202,7 +202,7 @@ const rowClasses = {
     hint: "flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground max-md:hidden @max-sm:sr-only",
   },
   standing: {
-    row: "pointer-events-none -mt-11 flex h-11 items-center self-end pr-1 md:-mt-9 md:h-9",
+    row: "pointer-events-none -mt-9 flex h-9 items-center self-end pr-1 pointer-coarse:-mt-11 pointer-coarse:h-11",
     send: "pointer-events-auto",
     hint: "sr-only",
   },
@@ -269,7 +269,7 @@ function CommentField({
             className={cn(
               textareaClasses,
               "text-muted-foreground",
-              standing && "min-h-9 max-md:min-h-11",
+              standing && "min-h-9 pointer-coarse:min-h-11",
             )}
           >
             {placeholder}

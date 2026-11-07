@@ -83,7 +83,7 @@ export function SearchField({
         // Beside other controls on a row it gives way first, down to its icon (review R3-3).
         className={
           shown
-            ? "w-full max-md:order-last max-md:h-11 md:w-64 md:min-w-9 md:shrink-8 md:overflow-hidden"
+            ? "w-full max-md:order-last pointer-coarse:h-11 md:w-64 md:min-w-9 md:shrink-8 md:overflow-hidden"
             : "w-64 max-md:hidden md:min-w-9 md:shrink-8 md:overflow-hidden"
         }
       >

@@ -217,7 +217,7 @@ function AsOfForm({
           type="datetime-local"
           defaultValue={localOf(asOf)}
           max={localOf(new Date().toISOString())}
-          className="max-md:h-11"
+          className="pointer-coarse:h-11"
         />
       </Field>
     </AnchoredForm>

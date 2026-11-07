@@ -717,7 +717,7 @@ function OfferLine({
             type="button"
             variant="link"
             onClick={() => offer && onUse(offer)}
-            className="h-auto p-0 max-md:min-h-11"
+            className="h-auto p-0 pointer-coarse:min-h-11"
             aria-label={`Use what the file says: ${text}`}
           >
             Use

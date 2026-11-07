@@ -31,7 +31,7 @@ export function BarChart({
               type="button"
               aria-pressed={chosen}
               onClick={() => onMark({ group: g.key })}
-              className="flex min-h-7 items-center justify-between gap-3 rounded-sm px-1 text-left text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent max-md:min-h-11"
+              className="flex min-h-7 items-center justify-between gap-3 rounded-sm px-1 text-left text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent pointer-coarse:min-h-11"
             >
               <span className="truncate">{g.name}</span>
               <span className="tabular-nums text-muted-foreground">{g.count}</span>

@@ -31,14 +31,14 @@ export function RowCheckbox({
       data-slot="row-checkbox"
       data-selecting={selecting ? "" : undefined}
       className={cn(
-        "flex shrink-0 items-center justify-center max-md:size-11 max-md:not-data-selecting:hidden md:opacity-0 md:group-hover/row:opacity-100 md:group-focus-within/row:opacity-100 md:group-data-active/row:opacity-100 md:data-selecting:opacity-100",
+        "flex shrink-0 items-center justify-center pointer-coarse:size-11 max-md:not-data-selecting:hidden md:opacity-0 md:group-hover/row:opacity-100 md:group-focus-within/row:opacity-100 md:group-data-active/row:opacity-100 md:data-selecting:opacity-100",
         className,
       )}
     >
       <Checkbox
         aria-label={label}
         checked={checked}
-        className="max-md:after:-inset-3.5"
+        className="pointer-coarse:after:-inset-3.5"
         tabIndex={tabIndex}
         onCheckedChange={(_, details) => {
           const { event } = details as { event: Event };

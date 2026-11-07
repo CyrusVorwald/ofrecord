@@ -225,7 +225,7 @@ export function RecordBulkEdit({
                   attribute.handleChange(event.target.value);
                   form.setFieldValue("value", undefined);
                 }}
-                className="w-full max-md:h-11"
+                className="w-full pointer-coarse:h-11"
               >
                 {settable.map((f) => (
                   <NativeSelectOption key={f.slug} value={f.slug}>

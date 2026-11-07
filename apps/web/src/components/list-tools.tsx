@@ -89,11 +89,14 @@ export function filterActions<K extends string>(
   ];
 }
 
-/** A round icon control of a list's header, 28 px, 44 px on a phone. */
+/** A round icon control of a list's header, 28 px, 44 px under a coarse pointer. */
 export const headerIcon = "rounded-full text-muted-foreground";
 
-/** A round icon `Toggle` of a header, as `headerIcon` draws a button: 28 px, 44 px on a phone. */
-export const headerToggle = cn(headerIcon, "size-7 min-w-7 px-0 max-md:size-11");
+/**
+ * A round icon `Toggle` of a header, as `headerIcon` draws a button: 28 px, 44 px under a coarse
+ * pointer.
+ */
+export const headerToggle = cn(headerIcon, "size-7 min-w-7 px-0 pointer-coarse:size-11");
 
 /**
  * Each filter set, as a chip with its name and value, which clears it and returns focus to

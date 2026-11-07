@@ -69,7 +69,7 @@ export function TypePicker({
           onKeyDown={passEscapeWhenClosed}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${id}-error` : undefined}
-          className="w-full max-md:h-11"
+          className="w-full pointer-coarse:h-11"
         >
           <InputGroupAddon align="inline-start">
             <ChosenIcon aria-hidden />
@@ -81,7 +81,7 @@ export function TypePicker({
             {(o: TypeOption) => {
               const Icon = typeIcons[o.value];
               return (
-                <ComboboxItem key={o.value} value={o} className="max-md:min-h-11">
+                <ComboboxItem key={o.value} value={o}>
                   <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate">{o.label}</span>{" "}

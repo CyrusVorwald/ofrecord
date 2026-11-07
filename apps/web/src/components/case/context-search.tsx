@@ -140,7 +140,7 @@ function LeadRow({ at, lead }: { at: OnCase; lead: Lead }) {
   );
   return (
     <div className="flex flex-col gap-1 rounded-md px-2 py-1 text-sm hover:bg-accent">
-      <div className="flex min-h-9 items-center gap-3 max-md:min-h-11">
+      <div className="flex min-h-9 items-center gap-3 pointer-coarse:min-h-11">
         <span className="shrink-0 text-muted-foreground">{appOf(lead.source)}</span>
         <span className="min-w-0 flex-1 truncate">{title}</span>
         <span className="shrink-0 truncate text-muted-foreground max-md:hidden">

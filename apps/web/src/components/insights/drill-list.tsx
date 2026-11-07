@@ -65,7 +65,7 @@ export function DrillList({
             <Link
               to="/projects/$projectSlug/cases/$caseId"
               params={{ projectSlug, caseId: p.case_id }}
-              className="flex min-h-8 items-center gap-2 rounded-sm px-1 text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring max-md:min-h-11"
+              className="flex min-h-8 items-center gap-2 rounded-sm px-1 text-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
             >
               <span className="text-muted-foreground tabular-nums">Case {p.case_number}</span>
               <span className="flex-1 truncate">{p.case_title}</span>

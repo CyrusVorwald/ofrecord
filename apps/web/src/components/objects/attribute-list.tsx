@@ -114,7 +114,7 @@ const Words = ({ words }: { words: unknown[] }) => (
  */
 const rowGrid =
   "flex flex-wrap items-baseline gap-x-3 gap-y-0.5 md:grid md:grid-cols-12 md:gap-x-4";
-const rowPad = "px-3 py-2 max-md:min-h-11";
+const rowPad = "px-3 py-2 pointer-coarse:min-h-11";
 /** Each column's share of the twelve: Name, Type, Flags, Used by. */
 const cols = ["md:col-span-4", "md:col-span-2", "md:col-span-3", "md:col-span-3"] as const;
 

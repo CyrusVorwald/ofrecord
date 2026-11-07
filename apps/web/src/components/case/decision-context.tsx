@@ -117,7 +117,7 @@ function ResolvedThreads({ threads, comments }: { threads: number; comments: Com
   const [open, setOpen] = useState(false);
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="flex flex-col gap-2">
-      <CollapsibleTrigger className="flex w-fit items-center gap-1.5 rounded-xs text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11">
+      <CollapsibleTrigger className="flex w-fit items-center gap-1.5 rounded-xs text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
         <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success" />
         {counted(threads, "resolved thread")}
       </CollapsibleTrigger>

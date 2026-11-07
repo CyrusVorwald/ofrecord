@@ -231,7 +231,7 @@ function FormEditor({
                   key={p.id}
                   to="/projects/$projectSlug/processes/$processSlug/edit"
                   params={{ projectSlug: project.slug, processSlug: p.slug }}
-                  className="inline-flex items-center text-foreground underline underline-offset-4 max-md:min-h-11"
+                  className="inline-flex items-center text-foreground underline underline-offset-4 pointer-coarse:min-h-11"
                 >
                   {p.name}
                 </Link>

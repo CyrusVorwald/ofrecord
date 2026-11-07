@@ -218,7 +218,7 @@ function AddToContext({
 }
 
 const rowClasses =
-  "flex min-h-9 items-center gap-3 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11";
+  "flex min-h-9 items-center gap-3 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11";
 
 /**
  * Who wrote it, folded away on a phone, and "outside" when it was written outside the organization,

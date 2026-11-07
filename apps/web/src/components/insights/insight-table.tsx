@@ -125,7 +125,7 @@ function Count({
           type="button"
           aria-pressed={chosen}
           onClick={onPress}
-          className="min-h-6 rounded-sm px-1 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent max-md:min-h-11 max-md:min-w-11"
+          className="min-h-6 rounded-sm px-1 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         >
           {value}
         </button>

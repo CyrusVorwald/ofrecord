@@ -125,7 +125,7 @@ export function PagesList({ at, processVersionId }: { at: OnCase; processVersion
 }
 
 const rowClasses =
-  "flex min-h-9 items-center gap-3 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11";
+  "flex min-h-9 items-center gap-3 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11";
 
 /** One page's row: a link to it once the Project's address is known. */
 function PageRow({

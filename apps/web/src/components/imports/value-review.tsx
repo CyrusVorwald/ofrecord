@@ -89,7 +89,7 @@ function ColumnValues({
       onToggle={(event) => setOpen(event.currentTarget.open)}
       className="rounded-lg border px-3 py-2"
     >
-      <summary className="cursor-pointer font-medium max-md:min-h-11 max-md:py-2">
+      <summary className="cursor-pointer font-medium pointer-coarse:min-h-11 pointer-coarse:py-2">
         {name} → {c.attribute.name}
         <span className="font-normal text-muted-foreground">
           {" · "}

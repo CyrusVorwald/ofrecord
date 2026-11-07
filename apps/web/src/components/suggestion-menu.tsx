@@ -143,7 +143,7 @@ export function SuggestionList<Q extends Suggesting, T>({
         if (at) menu.choose(item, at);
       }}
       className={cn(
-        "relative flex min-h-8 cursor-default flex-col justify-center rounded-md px-2 py-1 text-sm max-md:min-h-11",
+        "relative flex min-h-8 cursor-default flex-col justify-center rounded-md px-2 py-1 text-sm pointer-coarse:min-h-11",
         "aria-selected:bg-accent aria-selected:text-accent-foreground",
         optionClassName,
       )}

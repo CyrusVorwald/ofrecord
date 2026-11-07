@@ -744,7 +744,7 @@ function SearchField({
   const count = state.total ? `${state.activeResultIndex + 1} of ${state.total}` : "No matches";
 
   return (
-    <InputGroup className="w-64 min-w-48 bg-background max-md:h-11 @max-3xl:absolute @max-3xl:inset-x-2 @max-3xl:bottom-1.5 @max-3xl:z-10 @max-3xl:w-auto">
+    <InputGroup className="w-64 min-w-48 bg-background pointer-coarse:h-11 @max-3xl:absolute @max-3xl:inset-x-2 @max-3xl:bottom-1.5 @max-3xl:z-10 @max-3xl:w-auto">
       <InputGroupAddon>
         <TextSearchIcon aria-hidden />
       </InputGroupAddon>
@@ -781,7 +781,7 @@ function SearchField({
             <InputGroupButton
               size="icon-xs"
               aria-label="Previous match"
-              className="max-md:size-11"
+              className="pointer-coarse:size-11"
               onClick={() => move(-1)}
             >
               <ChevronUpIcon aria-hidden />
@@ -789,7 +789,7 @@ function SearchField({
             <InputGroupButton
               size="icon-xs"
               aria-label="Next match"
-              className="max-md:size-11"
+              className="pointer-coarse:size-11"
               onClick={() => move(1)}
             >
               <ChevronDownIcon aria-hidden />
@@ -799,7 +799,7 @@ function SearchField({
         <InputGroupButton
           size="icon-xs"
           aria-label="Close search"
-          className="max-md:size-11"
+          className="pointer-coarse:size-11"
           onClick={onClose}
         >
           <XIcon aria-hidden />

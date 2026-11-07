@@ -69,16 +69,16 @@ export function NewProcess({
     // One height for every tab, so the dialog does not jump as one is chosen (review N9).
     <Tabs defaultValue="scratch" className="gap-4 md:min-h-96">
       <TabsList variant="line" className="-ml-1.5">
-        <TabsTrigger value="scratch" className="max-md:h-11">
+        <TabsTrigger value="scratch" className="pointer-coarse:h-11">
           Start from scratch
         </TabsTrigger>
         {templates && (
-          <TabsTrigger value="template" className="max-md:h-11">
+          <TabsTrigger value="template" className="pointer-coarse:h-11">
             From a template
           </TabsTrigger>
         )}
         {copies.length > 0 && (
-          <TabsTrigger value="copy" className="max-md:h-11">
+          <TabsTrigger value="copy" className="pointer-coarse:h-11">
             Copy a process
           </TabsTrigger>
         )}
