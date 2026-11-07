@@ -510,6 +510,41 @@ describe("browser storage outside its owners (quality web-5a2, 6)", () => {
   });
 });
 
+describe("a timed re-read (quality web-5b, A-5)", () => {
+  const refusedIn = (files: Record<string, string>) =>
+    lintCopies(files).diagnostics.filter(
+      (d) => d.category === "plugin" && d.message.includes("refetch-interval"),
+    );
+
+  it("refuses refetchInterval and refetchIntervalInBackground in the web app and the ui package, written any way, a computed key included, and passes other packages, a string and a property read", () => {
+    const hits = {
+      "apps/web/src/zz_poll.ts": 'export const o = { queryKey: ["a"], refetchInterval: 5_000 };\n',
+      "apps/web/src/zz_poll_fn.ts":
+        "export const o = { refetchInterval: (q: { state: unknown }) => (q.state ? 1 : false) };\n",
+      "apps/web/src/zz_poll_background.ts":
+        "export const o = { refetchIntervalInBackground: true };\n",
+      "apps/web/src/zz_poll_quoted.ts": 'export const o = { "refetchInterval": 1 };\n',
+      "apps/web/src/zz_poll_computed.ts": 'export const o = { ["refetchInterval"]: 1 };\n',
+      "apps/web/src/zz_poll_computed_template.ts":
+        "export const o = { [`refetchIntervalInBackground`]: true };\n",
+      "apps/web/src/zz_poll_shorthand.ts":
+        "const refetchInterval = 1;\nexport const o = { refetchInterval };\n",
+      "apps/web/src/zz_poll.test.ts": "export const o = { refetchInterval: 1 };\n",
+      "apps/web/src/zz_poll.stories.tsx": "export const o = { refetchInterval: 1 };\n",
+      "packages/ui/src/lib/zz_poll.ts": "export const o = { refetchInterval: 1 };\n",
+    };
+    const misses = {
+      "packages/service/src/zz_poll.ts": "export const o = { refetchInterval: 1 };\n",
+      "apps/web/src/zz_text.ts": 'export const a = "refetchInterval";\n',
+      "apps/web/src/zz_read.ts":
+        "export const a = (o: { refetchInterval?: number }) => o.refetchInterval;\n",
+    };
+    const refused = refusedIn({ ...hits, ...misses });
+    assert.deepEqual([...new Set(refused.map((d) => d.path))].sort(), Object.keys(hits).sort());
+    for (const d of refused) assert.equal(d.severity, "error");
+  });
+});
+
 describe("the internal words (interaction standard CP-1)", () => {
   /** docs/glossary.md's Internal words table: each row's forms the lint refuses, and what to say. */
   const rows = () => {
