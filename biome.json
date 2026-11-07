@@ -451,6 +451,10 @@
       "plugins": ["./tools/biome/file-input-multiple.grit"]
     },
     {
+      "includes": ["apps/web/src/**", "packages/ui/src/**"],
+      "plugins": ["./tools/biome/refetch-interval.grit"]
+    },
+    {
       "includes": [
         "apps/web/src/**",
         "!**/*.test.ts",
