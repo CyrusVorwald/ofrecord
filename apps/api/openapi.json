@@ -21762,6 +21762,9 @@
               "meeting.changed",
               "transcript.changed",
               "context.changed",
+              "brief.changed",
+              "export.changed",
+              "import.changed",
               "unknown"
             ],
             "type": "string",
