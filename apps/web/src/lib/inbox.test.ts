@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   alsoSaid,
   anchorOf,
+  filtered,
   formatSnooze,
   type InboxNotice,
   type InboxRow,
@@ -11,6 +12,7 @@ import {
   listKeyOf,
   newestOf,
   nextRow,
+  noFilters,
   orderInbox,
   owedOf,
   remindersSummary,
@@ -103,6 +105,14 @@ describe("the Inbox's search", () => {
     });
     expect(listKeyOf({ group: GROUP, unread: true })).toBe(listKeyOf({ unread: true }));
     expect(listKeyOf({ unread: true })).not.toBe(listKeyOf({}));
+  });
+
+  it("clears every filter that filtered reads, and nothing else", () => {
+    expect(filtered(noFilters)).toBe(false);
+    const set = { kind: "mentioned", from: "a1", process: "pr1" } as const;
+    for (const [k, value] of Object.entries(set)) expect(filtered({ [k]: value })).toBe(true);
+    expect(Object.keys(noFilters).sort()).toEqual(Object.keys(set).sort());
+    expect(filtered({ ...set, ...noFilters })).toBe(false);
   });
 });
 

@@ -172,6 +172,21 @@ export const filtered = (search: WorkPatch) =>
   search.project !== undefined ||
   search.process !== undefined;
 
+/** The patch that clears every filter `filtered` reads, the rest of the search kept. */
+export const noFilters = {
+  due: undefined,
+  whose: undefined,
+  ask: undefined,
+  project: undefined,
+  process: undefined,
+} satisfies WorkPatch;
+
+/** `search` with `patch` laid over it, less what is unset, so the address names only what is chosen. */
+export const patched = (search: WorkSearch, patch: WorkPatch): WorkSearch =>
+  Object.fromEntries(
+    Object.entries({ ...search, ...patch }).filter(([, value]) => value !== undefined),
+  );
+
 /** `list-assignments`' input, as My work reads it, less the cursor. */
 export type WorkParams = Omit<Input<"list-assignments">, "cursor">;
 

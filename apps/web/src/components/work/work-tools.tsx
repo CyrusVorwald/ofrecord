@@ -12,6 +12,7 @@ import {
   type Deadline,
   deadlines,
   filtered,
+  noFilters,
   type WorkFilters,
   type WorkGrouping,
   type WorkOrder,
@@ -158,15 +159,7 @@ export function WorkTools({
         filters={filters}
         chosenOf={chosenOf}
         set={set}
-        clear={() =>
-          go({
-            due: undefined,
-            ask: undefined,
-            whose: undefined,
-            project: undefined,
-            process: undefined,
-          })
-        }
+        clear={() => go(noFilters)}
         any={filtered(search)}
       />
       <DisplayMenu

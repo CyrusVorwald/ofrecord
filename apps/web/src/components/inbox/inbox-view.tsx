@@ -28,6 +28,7 @@ import {
   isReminders,
   listKeyOf,
   nextRow,
+  noFilters,
   orderInbox,
   requirementOf,
   snapshotRead,
@@ -402,7 +403,7 @@ export function InboxView({
                 count={hiddenByFilters}
                 shown={shown.length}
                 noun={["notice", "notices"]}
-                onClear={() => go({ kind: undefined, from: undefined, process: undefined })}
+                onClear={() => go(noFilters)}
               />
             </div>
           </>
@@ -465,10 +466,7 @@ function EmptyList({
     </Button>
   );
   const [title, button] = filtered(search)
-    ? [
-        "No matching notices",
-        action("Clear filters", { kind: undefined, from: undefined, process: undefined }),
-      ]
+    ? ["No matching notices", action("Clear filters", noFilters)]
     : search.unread
       ? ["No unread notices", action("Show all", { unread: undefined })]
       : ["No notices", <FirstSteps key="first" />];

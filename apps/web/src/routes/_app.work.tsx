@@ -15,6 +15,7 @@ import { useStoredRows } from "@/lib/replica";
 import { projectList, workList } from "@/lib/tables";
 import {
   filtered,
+  patched,
   validateWorkSearch,
   type WorkPatch,
   type WorkSearch,
@@ -54,10 +55,6 @@ export const Route = createFileRoute("/_app/work")({
   component: WorkPage,
 });
 
-/** A search less what is unset, so the address names only what is chosen. */
-const set = (search: WorkPatch): WorkSearch =>
-  Object.fromEntries(Object.entries(search).filter(([, value]) => value !== undefined));
-
 function WorkPage() {
   const search = Route.useSearch();
   const params = useSame(workParams(search));
@@ -85,7 +82,7 @@ function WorkPage() {
   );
   const go = useCallback(
     (patch: WorkPatch) =>
-      void navigate({ to: ".", search: (prev: WorkSearch) => set({ ...prev, ...patch }) }),
+      void navigate({ to: ".", search: (prev: WorkSearch) => patched(prev, patch) }),
     [navigate],
   );
   return (

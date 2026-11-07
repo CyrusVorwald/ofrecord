@@ -24,6 +24,8 @@ import {
   heldInPlace,
   isSelected,
   nextAfter,
+  noFilters,
+  patched,
   selectionOf,
   validateWorkSearch,
   type WorkSearch,
@@ -152,8 +154,7 @@ export function WorkView({
   const clearFilters = () =>
     void navigate({
       to: ".",
-      search: ({ due: _d, ask: _a, whose: _w, project: _p, process: _pr, ...rest }: WorkSearch) =>
-        rest,
+      search: (search: WorkSearch) => patched(search, noFilters),
     });
   const slugOf = (row: AssignmentListItem) =>
     projects.find((p) => p.id === row.project_id)?.slug ?? "";
