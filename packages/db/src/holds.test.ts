@@ -1007,7 +1007,7 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       expect(await held("context_item", item)).toBe(true);
       const marks = await applies(caseId);
       expect({ other: marks[onOther], linker: marks[onLinker] }).toEqual({
-        other: "context",
+        other: "shared_context",
         linker: "custodian",
       });
       await release(onOther);

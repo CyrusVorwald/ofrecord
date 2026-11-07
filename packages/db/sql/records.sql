@@ -77,9 +77,10 @@ SET ROLE ofrecord_records;
 -- alone (covering matching words anywhere in the Organization), by the `case`, by one of its
 -- Meetings (`meeting`: it names the Meeting), by a `shared_meeting` (it names another Case linked
 -- to one of its Meetings, so it reaches that Meeting's material, as the hold check's facets give a
--- Meeting every Case it is linked to; owner, 2026-11-01; told apart, PR 2's diff review, N4), by
--- its `context` (it names another Case one of its context items is linked to, as the facets give
--- an item every Case it is linked to; PR 2's diff review, M1), or by a `custodian`: a person who
+-- Meeting every Case it is linked to; owner, 2026-11-01; told apart, PR 2's diff review, N4), by a
+-- `shared_context` (it names another Case one of its context items is linked to, as the facets give
+-- an item every Case it is linked to; PR 2's diff review, M1; named so, owner, 2026-11-07), or by a
+-- `custodian`: a person who
 -- took part in the Case, whose material of it the hold check would reach (an attendee, capturer,
 -- or creator of one of its Meetings, the writer of notes on one, of unsent words about it, or of
 -- one of its pages' revisions, and the author, adder, or linker of its context, to this Case or
@@ -134,7 +135,7 @@ BEGIN
                                WHEN p_case_id = ANY(h.case_ids) THEN 'case'
                                WHEN h.meeting_ids && met THEN 'meeting'
                                WHEN h.case_ids && met_cases THEN 'shared_meeting'
-                               WHEN h.case_ids && ctx_cases THEN 'context'
+                               WHEN h.case_ids && ctx_cases THEN 'shared_context'
                                ELSE 'custodian' END)
              ORDER BY h.created_at, h.id)
         FROM legal_holds h

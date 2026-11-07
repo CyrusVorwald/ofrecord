@@ -675,14 +675,14 @@ const holdKindWords: Record<AuditLegalHold["kind"], string> = {
 /**
  * How a hold reaches the Case, beside its name, where its name alone does not say (owner decision
  * 3, 2026-10-31): one that names the Case or one of its Meetings needs no words. One on another
- * Case reaches it through a Meeting or context the two share, and says so (PR 2's diff review, M1
- * and N4; the words are the lane lead's interim choice, put to the owner).
+ * Case says so, and what the two share, never which Case it is, which the reader may not read (PR
+ * 2's diff review, M1 and N4; owner, 2026-11-07).
  */
 const holdAppliesWords: Partial<Record<AuditLegalHold["applies"], string>> = {
   organization: "the whole organization",
   words: "covers matching words anywhere in the organization",
-  shared_meeting: "reaches a meeting this case shares with another case",
-  context: "reaches context this case shares with another case",
+  shared_meeting: "a hold on another case that shares a meeting with this one",
+  shared_context: "a hold on another case that shares a context item with this one",
   custodian: "a hold on a person who took part in the case",
 };
 
