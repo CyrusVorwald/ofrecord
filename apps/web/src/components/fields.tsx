@@ -1,3 +1,4 @@
+import { Alert } from "@ofrecord/ui/components/alert";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
@@ -5,7 +6,9 @@ import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type ComponentProps, type ReactNode, useEffect, useEffectEvent, useState } from "react";
+import { ErrorLines } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
+import { textLink } from "@/components/tab-link";
 import { ApiError } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
 import { useAnswer } from "@/lib/form-answer";
@@ -182,42 +185,168 @@ export const problemAt = (error: unknown, path: string) =>
     ? error.issues?.find((issue) => issue.path.join(".") === path)?.message
     : undefined;
 
+/** A problem a field shows, by the id of its control: an error summary's link to it. */
+export interface Listed {
+  id: string;
+  message: string;
+}
+
+/** What a press or a key on a control can focus: a field's own control, or a group's first. */
+const FOCUSABLE =
+  "input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex='-1'])";
+
+/**
+ * The control with the field's `id` when it can take focus, else its first that can: a radio
+ * group's or a checkbox group's first, whose fieldset has the field's id.
+ */
+const fieldControl = (id: string) => {
+  const field = document.getElementById(id);
+  if (!field || field.matches(FOCUSABLE)) return field;
+  return field.querySelector<HTMLElement>(FOCUSABLE) ?? field;
+};
+
 /**
  * The problems named at `fields`, by path, each shown by the control with its id: the browser's
  * own at once, and those the server's dry run adds as they arrive (`useAnswer`; owner, 24
- * October). Once per answer, focus goes to the first; a field's problem clears as its control
- * changes, until the next answer, and is never checked before a submit (interaction standard
- * IN-5). `unshown` is what no field shows: the whole error when no field shows a problem, else the
- * refusal the server added beside the fields, a missing permission or an archived Project.
+ * October). Once per answer, focus goes to the first; a field's problem clears as its control, or
+ * any other control of it, changes, until the next answer, and is never checked before a submit
+ * (interaction standard IN-5). `unshown` is what no field shows: the whole error when no field
+ * shows a problem, else the refusal the server added beside the fields, a missing permission or an
+ * archived Project. `listed` is each problem shown, in the order of `fields`. Given `summary`, the
+ * id of a long form's `ErrorSummary`, focus goes to it instead, once per answer, when it is drawn.
  */
-export function useProblems(error: Error | null, fields: [path: string, id: string][]) {
+export function useProblems(
+  error: Error | null,
+  fields: [path: string, id: string][],
+  { summary }: { summary?: string } = {},
+) {
   const answer = useAnswer(error);
   const changed = useChangedSince(error, fields);
   const problems: Record<string, string | undefined> = Object.fromEntries(
     fields.map(([path, id]) => [path, changed.has(id) ? undefined : problemAt(answer, path)]),
   );
+  const listed: Listed[] = [];
+  for (const [path, id] of fields) {
+    const message = problems[path];
+    if (message && !listed.some((item) => item.id === id)) listed.push({ id, message });
+  }
   // Once per answer: the fields and their problems as they stand when it arrives.
   const focusFirst = useEffectEvent((arrived: Error | null) => {
     if (!arrived) return;
+    const box = summary && document.getElementById(summary);
+    if (box) return focusShown(box);
     const first = fields.find(([path]) => problems[path]);
-    if (first) focusShown(document.getElementById(first[1]));
+    if (first) focusShown(fieldControl(first[1]));
   });
   useEffect(() => {
     focusFirst(error);
   }, [error]);
   const shown = fields.some(([path]) => problemAt(answer, path));
   const also = answer instanceof ApiError ? (answer.also ?? null) : null;
-  return { problems, unshown: shown ? also : (also ?? answer) };
+  return { problems, listed, unshown: shown ? also : (also ?? answer) };
+}
+
+/** A radio's or a checkbox's: what its group's legend names, rather than its own label. */
+const IN_GROUP = "[type=radio],[type=checkbox],[role=radio],[role=checkbox]";
+
+/**
+ * Focuses the field with `id` from its summary's link, as GOV.UK's error summary does: its label,
+ * or a group's legend, scrolled into view first, so a sticky header never hides what names it.
+ */
+function focusField(id: string) {
+  const control = fieldControl(id);
+  if (!control) return;
+  const legend = control.matches(IN_GROUP) && control.closest("fieldset")?.querySelector("legend");
+  const label =
+    legend ||
+    (control.id && document.querySelector(`label[for="${CSS.escape(control.id)}"]`)) ||
+    control;
+  label.scrollIntoView({ block: "start" });
+  control.focus({ preventScroll: true });
 }
 
 /**
- * The ids of `fields` whose control changed since `error` arrived: a press or a key in it, heard
- * on the document, so every form's fields clear their problem as they are edited. Heard as the
- * event bubbles, after React's own `onChange` has taken the value, and set a moment later: set in
- * the capture phase, its render ran first and put a controlled field's old value back, so the
- * first key after a refusal was lost. So a field whose own `onChange` stops the event's
- * propagation, as Record choice's search does (typing there fills nothing until a record is
- * chosen), keeps its problem while typed into, and clears it on the change it does let through.
+ * A long form's error summary (interaction standard IN-5, FM-1), as the emailed pages draw theirs
+ * and GOV.UK's current pattern: a box that takes focus with no role of its own, holding the one
+ * alert, "There is a problem", each problem a field shows a link to that field (`listed`), then
+ * what no field shows (`unshown`), unlinked. Nothing when there is neither. `id` is the one given
+ * `useProblems` as its `summary`. A link focuses its field and leaves the address alone.
+ */
+export function ErrorSummary({
+  id,
+  listed,
+  unshown,
+}: {
+  id: string;
+  listed: Listed[];
+  unshown: unknown;
+}) {
+  if (!listed.length && !unshown) return null;
+  return (
+    <div
+      id={id}
+      tabIndex={-1}
+      className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {/* Lines join it after it shows, the server's dry run's: only those are read, not the whole. */}
+      <Alert variant="destructive" className="gap-1" aria-atomic="false">
+        <h2 className="font-medium">There is a problem</h2>
+        <ul className="flex flex-col">
+          {listed.map((item) => (
+            <li key={item.id}>
+              <a
+                href={`#${item.id}`}
+                className={textLink}
+                onClick={(event) => {
+                  // The router owns the address: the link moves focus, not the page.
+                  event.preventDefault();
+                  focusField(item.id);
+                }}
+              >
+                {item.message}
+              </a>
+            </li>
+          ))}
+          {!!unshown && (
+            <li className="flex flex-col gap-0.5">
+              <ErrorLines error={unshown} />
+            </li>
+          )}
+        </ul>
+      </Alert>
+    </div>
+  );
+}
+
+/**
+ * The watched id a change on `target` is for: the target's own id, an ancestor's (a fieldset that
+ * has the field's id), or one the target's id extends by `-` and more (a multi-select's other
+ * choices and an address's other parts, `${id}-<option>` and `${id}-<part>`, ValueControl's ids).
+ * Where several match, the longest wins, so a field never clears its neighbour's problem.
+ */
+function watchedOf(target: Element | null, watched: ReadonlySet<string>) {
+  if (!target) return undefined;
+  let found: string | undefined;
+  const take = (id: string) => {
+    if (watched.has(id) && id.length > (found?.length ?? 0)) found = id;
+  };
+  for (let at: Element | null = target; at; at = at.parentElement) if (at.id) take(at.id);
+  const own = target.id;
+  if (own)
+    for (let cut = own.lastIndexOf("-"); cut > 0; cut = own.lastIndexOf("-", cut - 1))
+      take(own.slice(0, cut));
+  return found;
+}
+
+/**
+ * The ids of `fields` whose control changed since `error` arrived: a press or a key in it, or in
+ * any other control of the field (`watchedOf`), heard on the document, so every form's fields
+ * clear their problem as they are edited. Heard as the event bubbles, after React's own `onChange`
+ * has taken the value, and set a moment later: set in the capture phase, its render ran first and
+ * put a controlled field's old value back, so the first key after a refusal was lost. So a field
+ * whose own `onChange` stops the event's propagation, as Record choice's search does (typing there
+ * fills nothing until a record is chosen), keeps its problem while typed into, and clears it on the
+ * change it does let through.
  */
 function useChangedSince(error: Error | null, fields: [path: string, id: string][]) {
   const [changed, setChanged] = useState({ error, ids: new Set<string>() });
@@ -226,8 +355,8 @@ function useChangedSince(error: Error | null, fields: [path: string, id: string]
     if (!error) return;
     const watched = new Set(ids.split(" "));
     const hear = (event: Event) => {
-      const id = (event.target as HTMLElement | null)?.id;
-      if (!id || !watched.has(id)) return;
+      const id = watchedOf(event.target as Element | null, watched);
+      if (!id) return;
       queueMicrotask(() =>
         setChanged((was) =>
           was.error === error && was.ids.has(id)
