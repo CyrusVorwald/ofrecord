@@ -6,10 +6,8 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
-import { problemAt, Select, selectOptions, TextField } from "@/components/fields";
+import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { RadioChoice } from "@/components/radio-choice";
-import { ApiError } from "@/lib/api";
-import { useAnswer } from "@/lib/form-answer";
 import { kindLabels, kinds } from "@/lib/format";
 import { uniqueId } from "@/lib/process-draft";
 import { roleList } from "@/lib/tables";
@@ -88,14 +86,18 @@ function AddRequirementForm({
       void openRequirement(navigate, added, { replace: true });
     },
   );
-  // The browser's problems at once, and what the server's dry run adds as it arrives (owner, 24 October).
-  const answer = useAnswer(command.error);
+  // The Kind radios' ids are ValueControl's: the first has the field's, the others extend it.
+  const kindId = (k: Requirement["kind"]) => (k === kinds[0] ? `${id}-kind` : `${id}-kind-${k}`);
+  const { problems: at, unshown } = useProblems(command.error, [
+    ["requirement.name", `${id}-name`],
+    ["requirement.kind", `${id}-kind`],
+    ["requirement.assignment.role", `${id}-role`],
+  ]);
   const problems = {
-    name: problemAt(answer, "requirement.name"),
-    kind: problemAt(answer, "requirement.kind"),
-    role: problemAt(answer, "requirement.assignment.role"),
+    name: at["requirement.name"],
+    kind: at["requirement.kind"],
+    role: at["requirement.assignment.role"],
   };
-  const atField = Object.values(problems).some(Boolean);
   return (
     <RouteCommandLayer
       label="Add step"
@@ -147,7 +149,7 @@ function AddRequirementForm({
                       {kinds.map((k) => (
                         <RadioChoice
                           key={k}
-                          id={`${id}-kind-${k}`}
+                          id={kindId(k)}
                           name={`${id}-kind`}
                           label={kindLabels[k]}
                           checked={field.state.value === k}
@@ -186,11 +188,7 @@ function AddRequirementForm({
         onChange: (reason) => form.setFieldValue("reason", reason),
         problem: command.missingReason,
       }}
-      command={
-        atField
-          ? { ...command, error: answer instanceof ApiError ? (answer.also ?? null) : null }
-          : command
-      }
+      command={{ ...command, error: unshown }}
     />
   );
 }

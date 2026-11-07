@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { expect, fn, screen, waitFor } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   caseQueries,
@@ -172,6 +172,53 @@ export const NameProblem: Story = {
     await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
     await expect(name).toHaveAccessibleDescription("Enter a name.");
     await expect(screen.queryByText("Sentinel the request is not valid.")).toBeNull();
+  },
+};
+
+/**
+ * A field's problem clears as the field is typed in, and the general sentence never shows in its
+ * place (IN-5).
+ */
+export const ProblemClearsAsTyped: Story = {
+  ...NameProblem,
+  play: async (context) => {
+    await NameProblem.play?.(context);
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(name).toHaveFocus());
+    await context.userEvent.type(name, "Insurance check");
+    await waitFor(() => expect(name).not.toHaveAttribute("aria-invalid"));
+    await expect(name).toHaveAccessibleDescription("");
+    await expect(screen.queryByText("Sentinel the request is not valid.")).toBeNull();
+  },
+};
+
+/**
+ * A problem at the kind, a radio group, takes focus on its first radio, and clears as another is
+ * chosen.
+ */
+export const KindProblemTakesFocusAndClears: Story = {
+  args: { detail: newOnly },
+  beforeEach: () => {
+    const refused = () =>
+      json(
+        400,
+        failure("invalid", "Sentinel the request is not valid.", {
+          issues: [{ path: ["requirement", "kind"], message: "Sentinel choose another kind." }],
+        }),
+      );
+    commandApi(refused, refused)();
+  },
+  play: async ({ userEvent }) => {
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Insurance check");
+    const who = screen.getByRole("combobox", { name: "Who is asked" });
+    await userEvent.selectOptions(who, within(who).getAllByRole("option")[1] as HTMLElement);
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
+    await userEvent.click(screen.getByRole("button", { name: "Add step" }));
+    const kinds = screen.getByRole("group", { name: "Kind" });
+    await waitFor(() => expect(kinds).toHaveAccessibleDescription("Sentinel choose another kind."));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Review" })).toHaveFocus());
+    await userEvent.click(screen.getByRole("radio", { name: "Approval" }));
+    await waitFor(() => expect(kinds).toHaveAccessibleDescription(""));
   },
 };
 
