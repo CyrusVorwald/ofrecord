@@ -88,7 +88,6 @@ describe("what this browser keeps for the reader", () => {
   afterEach(() => {
     localStorage.clear();
     sessionStorage.clear();
-    vi.unstubAllGlobals();
   });
 
   it("signing out forgets every kept key in both storages, and a brief's followed turn is kept per person", async () => {
