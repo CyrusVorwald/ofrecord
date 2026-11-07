@@ -148,6 +148,7 @@ const RULE_WRITER = `(layer = 'person' AND owner_actor_id = ${ACTOR}) OR (layer 
 const PROJECT_MANAGER = `${permitted("project.manage")} AND (${PROJECTS})`;
 /** The two inbox events, written as the System Actor and read by the Member their payload names. */
 const INBOX_EVENTS = "('notification.created', 'inbox_state.changed')";
+/** The Member the payload names: the inbox's two events and a person's own preferences. */
 const INBOX_READER = `(payload->>'actor_id')::uuid = ${ACTOR}`;
 /** A kind read by whoever reads the event's scope: its Project, its Case, or its Organization. */
 export const SCOPE_READERS = "true";
@@ -192,6 +193,8 @@ export const eventSubjectRules: readonly (readonly [prefix: string, condition: s
   ["view", `(payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = ${ACTOR}`],
   ["notification", INBOX_READER],
   ["inbox_state", INBOX_READER],
+  // A person's own preferences, read by that person alone, as the inbox's events are.
+  ["preferences", INBOX_READER],
 ];
 /** `type LIKE` a kind's prefix, its underscores matched as themselves. */
 const ofKind = (prefix: string) => `'${prefix.replaceAll("_", "\\_")}.%'`;

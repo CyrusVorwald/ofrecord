@@ -1,12 +1,16 @@
 import { type EventType, eventTypes } from "@ofrecord/schemas/events";
 
 /**
- * An event a webhook may ask for: every event but a Draft's, which is its owner's alone, and a
- * meeting's, whose words are its attendees' (wave 6).
+ * An event a webhook may ask for: every event but a Draft's and a person's own preferences, which
+ * are theirs alone, and a meeting's, whose words are its attendees' (wave 6).
  */
 export type WebhookEvent = Exclude<
   EventType,
-  "draft.changed" | "meeting.changed" | "transcript.changed" | "context.changed"
+  | "draft.changed"
+  | "meeting.changed"
+  | "transcript.changed"
+  | "context.changed"
+  | "preferences.changed"
 >;
 
 const privateEvents: readonly EventType[] = [
@@ -14,6 +18,7 @@ const privateEvents: readonly EventType[] = [
   "meeting.changed",
   "transcript.changed",
   "context.changed",
+  "preferences.changed",
 ];
 
 /** Every event a webhook may ask for, in the order the stream lists them. */

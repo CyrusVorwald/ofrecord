@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { JobKind } from "../jobs/kind.ts";
 import type { Worker } from "../jobs/worker.ts";
-import { rows } from "../session/index.ts";
+import { rows, type Tx, withSession } from "../session/index.ts";
 import {
   createHarness,
   failure,
@@ -215,6 +215,42 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     expect(
       (await h.mailTo("reviewer")).filter((m) => m.text.includes("see the quote for Held")),
     ).toEqual([]);
+  });
+
+  it("a chosen time zone is told to its person; a device's report of an unchosen one is not", async () => {
+    // A person of its own, so no later summary reads the zones set here.
+    const zoner = await h.addMember("zoner", "Zoe Zoner");
+    const zone = (input: Record<string, unknown>) =>
+      h.run("update-notification-preferences", zoner, input);
+    const [member] = await h.sql("system", (tx) =>
+      rows<{ id: string }>(tx, sql`SELECT id FROM members WHERE actor_id = ${zoner.actor.id}`),
+    );
+    const told = (session: { organizationId: string; actorId: string } | "system") => {
+      const read = (tx: Tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM events WHERE type = 'preferences.changed' AND subject_id = ${member?.id ?? ""}`,
+        );
+      return session === "system" ? h.sql("system", read) : withSession(h.db, session, read);
+    };
+    const count = async () => (await told("system")).length;
+    const start = await count();
+    await zone({ time_zone: "Asia/Tokyo", time_zone_chosen: true });
+    expect(await count()).toBe(start + 1);
+    // The same zone again, in another spelling or named without saying, changes nothing.
+    await zone({ time_zone: "asia/tokyo", time_zone_chosen: true });
+    await zone({ time_zone: "Asia/Tokyo" });
+    expect(await count()).toBe(start + 1);
+    // Dropping the choice is told: times follow the device again.
+    await zone({ time_zone: "Asia/Tokyo", time_zone_chosen: false });
+    expect(await count()).toBe(start + 2);
+    // A device's report while none is chosen changes nothing on screen, and is not told.
+    await zone({ time_zone: "America/Chicago", time_zone_chosen: false });
+    expect(await count()).toBe(start + 2);
+    // The person reads it; another Member does not.
+    expect(await told(zoner.session)).toHaveLength(start + 2);
+    const other = { organizationId: h.organization.organizationId, actorId: h.people.approver.id };
+    expect(await told(other)).toEqual([]);
   });
 
   it("stores a choice of each kind and the time zone, by its canonical name, as the caller's own", async () => {

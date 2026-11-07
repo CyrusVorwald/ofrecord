@@ -144,6 +144,8 @@ const expected: Record<
   "webhook.changed": [keys.lists("webhooks"), keys.lists("webhook-deliveries")],
   "notification.created": [keys.inboxCount(), unfilteredCounts, keys.lists("inbox-reminders")],
   "inbox_state.changed": [keys.inboxCount(), unfilteredCounts],
+  // The reader's own preferences changed in another tab or on another device.
+  "preferences.changed": [keys.session(), keys.notificationPreferences()],
   "delegation.changed": [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],
   // A Draft a client made reaches My work and the palette at once (parity P-A1).
   "draft.changed": [keys.lists("drafts"), keys.draft(subject), keys.briefs(caseId)],

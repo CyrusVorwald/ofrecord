@@ -90,6 +90,8 @@ const naming = {
   meeting: null,
   transcript: null,
   context: null,
+  // A person's own preferences are read with their session, which no synced row holds.
+  preferences: null,
 } satisfies Record<EventPrefix, ((e: Event) => Named[]) | null>;
 
 /** Every row the events name, each once, by model. */

@@ -91,15 +91,11 @@ const emitsNothing: Record<string, string> = {
     "It queues a `reevaluate-case` job for each open case, and each emits what it changed.",
   "job:renew-expiring-link":
     "A new link goes by email as a resent notice, which no inbox lists; it changes no row a client holds (wave 7, ET-8).",
-  "operation:update-my-preferences":
-    "A home view and the single-key switch are the caller's own, and the answer carries them and where they land; whoami reads them again, and no client holds them as a row (wave 7).",
   "operation:remind-me":
     "A reminder about a case is the caller's own, and the answer carries it; no client holds it as a row, and the notice it brings at its time emits its own (wave 7, IW-7).",
   "operation:cancel-reminder": "As remind-me.",
   "operation:mark-work-seen":
     "When the caller last looked at My work is their own, read with My work's first page; no client holds it as a row (wave 7).",
-  "operation:update-notification-preferences":
-    "Notice settings and the time zone are the caller's own, and the answer carries them; no client holds them as a row.",
   "operation:set-view-preference":
     "A reader's display of a list is their own, and the answer carries it; no other reader holds it, and their own other pages hear of it as `view_preference.changed`, which is no row of events (wave 6).",
   "operation:reset-view-preference":

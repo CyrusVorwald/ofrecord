@@ -7,6 +7,7 @@ import {
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
+import { preferencesChanged } from "../events.ts";
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
@@ -123,12 +124,26 @@ const updateNotificationPreferences = implement(contracts.updateNotificationPref
       );
     }
     if (input.time_zone) {
+      const zone = canonicalZone(input.time_zone);
+      // A caller that names a zone without saying, as one pinned to 2026-10-11 does, chose it
+      // (review R2-N1); the web app always says.
+      const chosen = input.time_zone_chosen ?? true;
+      // Read under the row's lock, so a concurrent change is compared with what it left.
+      const before = await one<{ id: string; time_zone: string | null; time_zone_chosen: boolean }>(
+        ctx.tx,
+        sql`SELECT id, time_zone, time_zone_chosen FROM members WHERE actor_id = ${me} FOR UPDATE`,
+      );
       await ctx.tx.execute(
         // Chosen on Profile, every time shown follows it; reported by the browser, times follow the
-        // device (wave 7, review S6). A caller that names a zone without saying, as one pinned to
-        // 2026-10-11 does, chose it (review R2-N1); the web app always says.
-        sql`UPDATE members SET time_zone = ${canonicalZone(input.time_zone)}, time_zone_chosen = ${input.time_zone_chosen ?? true} WHERE actor_id = ${me}`,
+        // device (wave 7, review S6).
+        sql`UPDATE members SET time_zone = ${zone}, time_zone_chosen = ${chosen} WHERE actor_id = ${me}`,
       );
+      // Told to the person's other tabs and devices only when what they show changes: a zone that
+      // was or is now chosen. A device's report of an unchosen zone changes no time shown, and
+      // telling it would set two unchosen devices in different zones answering each other.
+      const differs = before?.time_zone !== zone || before.time_zone_chosen !== chosen;
+      if (before && differs && (before.time_zone_chosen || chosen))
+        ctx.emit([preferencesChanged(before.id, me)]);
     }
     return preferencesOf(ctx);
   },

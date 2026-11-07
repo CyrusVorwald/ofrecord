@@ -264,7 +264,7 @@ export const updateMyPreferences = contract({
   archived: "allowed",
   errors: ["home-view-unavailable"],
   description:
-    "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; whether the page's single-character keys act for them; how they read times, on a 24-hour or a 12-hour clock; and their theme, their system's light or dark, or always light or dark. Answers the choices and where they land now.",
+    "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; whether the page's single-character keys act for them; how they read times, on a 24-hour or a 12-hour clock; and their theme, their system's light or dark, or always light or dark. Answers the choices and where they land now; a change reaches the caller's other open pages at once.",
 });
 
 export const markWorkSeen = contract({

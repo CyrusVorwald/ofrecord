@@ -487,17 +487,28 @@ async function seedLimitedMember(
       });
     }
   });
-  // How they hear of replies, theirs alone, as the administrator's choice is the administrator's.
-  await seeding(client, rows, session(lee.actorId), (s) =>
-    s.insert("notification_preferences", {
+  // How they hear of replies, theirs alone, as the administrator's choice is the administrator's,
+  // and the event that tells their other pages their own preferences changed, read by them alone.
+  await seeding(client, rows, session(lee.actorId), async (s) => {
+    await s.insert("notification_preferences", {
       id: uuidv7(),
       actor_id: lee.actorId,
       kind: "replied",
       mode: "off",
       organization_id: org.id,
       created_by_actor_id: lee.actorId,
-    }),
-  );
+    });
+    await s.insert("events", {
+      id: uuidv7(),
+      organization_id: org.id,
+      project_id: null,
+      type: "preferences.changed",
+      subject_id: lee.memberId,
+      payload: { actor_id: lee.actorId },
+      created_by_actor_id: lee.actorId,
+      occurred_at: new Date(),
+    });
+  });
   const other = await seeding(client, rows, session(kit.actorId), (s) =>
     seedCase(s, ctx, actor(kit.actorId), { number: 6 }),
   );
