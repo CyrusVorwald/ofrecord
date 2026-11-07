@@ -447,6 +447,64 @@ describe("a plural written by hand (quality sweep A-9)", () => {
   });
 });
 
+describe("browser storage outside its owners (quality web-5a2, 6)", () => {
+  /** What either form of the rule reports: the bare global (Biome names it), and the global's member. */
+  const refusedIn = (files: Record<string, string>) => {
+    const { diagnostics } = lintCopies(files);
+    return diagnostics.filter(
+      (d) =>
+        (d.category === "plugin" && d.message.includes("remembered.ts")) ||
+        (d.category === "lint/style/noRestrictedGlobals" &&
+          /\b(localStorage|sessionStorage|indexedDB)\b/.test(d.message)),
+    );
+  };
+  const both =
+    'export const a = () => [localStorage.getItem("k"), window.sessionStorage.getItem("k")];\n';
+
+  it("refuses localStorage, sessionStorage and indexedDB, bare or on the global, in the web app and the ui package, and passes their two owners, tests, stories, test support, other packages, a string, a local and a property", () => {
+    const hits = {
+      "apps/web/src/zz_store.ts": 'export const a = () => localStorage.setItem("k", "v");\n',
+      "apps/web/src/zz_window.ts": 'export const a = () => window.sessionStorage.getItem("k");\n',
+      "apps/web/src/zz_idb.ts": 'export const a = () => indexedDB.open("db");\n',
+      "apps/web/src/zz_global.ts": "export const a = () => globalThis.localStorage.clear();\n",
+      "apps/web/src/zz_self.ts": 'export const a = () => self.indexedDB.open("db");\n',
+      "apps/web/src/zz_typeof.ts": 'export const a = typeof localStorage !== "undefined";\n',
+      "apps/web/src/zz_typeof_window.ts":
+        'export const a = typeof window.sessionStorage !== "undefined";\n',
+      "packages/ui/src/lib/zz_store.ts": 'export const a = () => localStorage.getItem("k");\n',
+    };
+    const misses = {
+      "apps/web/src/lib/remembered.ts": both,
+      "apps/web/src/lib/theme.ts": both,
+      "apps/web/src/zz_store.test.ts": both,
+      "apps/web/src/zz_store.stories.tsx": both,
+      "apps/web/src/testing/zz_store.ts": both,
+      "packages/service/src/zz_store.ts": both,
+      "apps/web/src/zz_text.ts": 'export const a = "localStorage";\n',
+      "apps/web/src/zz_local.ts":
+        'const localStorage = new Map<string, string>();\nexport const a = () => localStorage.get("k");\n',
+      "apps/web/src/zz_property.ts":
+        "export const a = (cache: { localStorage: string }) => cache.localStorage;\n",
+    };
+    const refused = refusedIn({ ...hits, ...misses });
+    assert.deepEqual([...new Set(refused.map((d) => d.path))].sort(), Object.keys(hits).sort());
+    for (const d of refused) assert.equal(d.severity, "error");
+  });
+
+  it("keeps refusing the browser's own dialogs in a web file the storage rule covers", () => {
+    const { diagnostics } = lintCopies({
+      "apps/web/src/zz_dialog_and_store.ts":
+        'export const a = () => confirm("Sure?") && localStorage.getItem("k");\n',
+    });
+    const said = diagnostics
+      .filter((d) => d.category === "lint/style/noRestrictedGlobals")
+      .map((d) => d.message);
+    assert.equal(said.length, 2);
+    assert.ok(said.some((m) => /\bconfirm\b/.test(m)));
+    assert.ok(said.some((m) => /\blocalStorage\b/.test(m)));
+  });
+});
+
 describe("the internal words (interaction standard CP-1)", () => {
   /** docs/glossary.md's Internal words table: each row's forms the lint refuses, and what to say. */
   const rows = () => {

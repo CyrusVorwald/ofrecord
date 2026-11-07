@@ -1,0 +1,17 @@
+language js
+
+// Browser storage on the global object (window., globalThis., self.); the bare names are refused by
+// Biome's noRestrictedGlobals in the same override, which knows a local of the same name.
+or {
+  `window.localStorage`,
+  `window.sessionStorage`,
+  `window.indexedDB`,
+  `globalThis.localStorage`,
+  `globalThis.sessionStorage`,
+  `globalThis.indexedDB`,
+  `self.localStorage`,
+  `self.sessionStorage`,
+  `self.indexedDB`
+} as $use where {
+  register_diagnostic(span=$use, message="Browser storage goes through remembered.ts, keyed by the Organization and the person, so sign-out and the next session sweep it (docs/client-architecture.md, Offline); the theme alone is theme.ts's.", severity="error")
+}
