@@ -5,7 +5,16 @@ import { Button } from "@ofrecord/ui/components/button";
 import { useForm, useStore } from "@tanstack/react-form";
 import { PlusIcon, XIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
-import { Select, selectOptions, TextareaField, TextField } from "@/components/fields";
+import {
+  ErrorSummary,
+  Select,
+  selectOptions,
+  TextareaField,
+  TextField,
+  useProblems,
+} from "@/components/fields";
+import { ApiError } from "@/lib/api";
+import { useAnswer } from "@/lib/form-answer";
 
 /** The API version a manifest made here names: the one this deployment serves. */
 const API_VERSION = "2026-10-11";
@@ -46,6 +55,7 @@ function Rows({
   first,
   add,
   onChange,
+  problemOf,
 }: {
   id: string;
   legend: string;
@@ -53,6 +63,8 @@ function Rows({
   first: (row: Row, change: (value: string) => void) => ReactNode;
   add: string;
   onChange: (rows: Row[]) => void;
+  /** The problem a refused install named at a control, by its id. */
+  problemOf: (id: string) => string | undefined;
 }) {
   const set = (key: number, patch: Partial<Row>) =>
     onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -65,6 +77,7 @@ function Rows({
           <TextField
             id={`${id}-${row.key}-purpose`}
             label={`Purpose ${i + 1}`}
+            problem={problemOf(`${id}-${row.key}-purpose`)}
             value={row.purpose}
             onChange={(event) => set(row.key, { purpose: event.target.value })}
           />
@@ -147,40 +160,114 @@ export function handOn(
   else onRead(read);
 }
 
-/** The install's first step as a form in its dialog, which Escape closes: its fields stack. */
+/**
+ * The install's first step as a form in its dialog, which Escape closes: its error summary, when
+ * it has one, at the top, then its fields, which stack.
+ */
 export function ManifestForm({
   label,
   onSubmit,
+  summary,
   children,
 }: {
   label: string;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  summary?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <form noValidate onSubmit={onSubmit} aria-label={label} className="flex flex-col gap-4">
+      {summary}
       {children}
     </form>
   );
 }
 
+/** The members of a public key, each a problem the key's field shows (`contracts/apps.ts`). */
+const KEY_PARTS = ["kty", "crv", "x", "y", "n", "e", "kid", "alg", "use"];
+
+/** The rows a manifest was made from, by their keys, blank ones dropped as `manifestOf` drops them. */
+const keptKeys = (rows: Row[]) => rows.filter((r) => r.first.trim()).map((r) => r.key);
+
+/** A key that is not JSON, refused at the key as the install's own check refuses a field. */
+const notJson = (sentence: string) =>
+  new ApiError(400, {
+    error: { code: "invalid", message: sentence, request_id: null },
+    issues: [{ path: ["manifest", "public_key"], message: sentence }],
+  });
+
+/**
+ * Each path a refused install names in a described manifest, with the id of the control that shows
+ * it: the scopes and hosts by their index among the rows sent, a manifest with no scope at the
+ * first scope's operation, and the key and its members at the key.
+ */
+function manifestFields(id: string, sent: { scopes: number[]; hosts: number[] }) {
+  const fields: [string, string][] = [
+    ["manifest.name", `${id}-name`],
+    ["manifest.slug", `${id}-slug`],
+    ["manifest.publisher", `${id}-publisher`],
+    ["manifest.description", `${id}-description`],
+  ];
+  sent.scopes.forEach((key, i) => {
+    fields.push(
+      [`manifest.scopes.${i}.operation`, `${id}-scope-${key}`],
+      [`manifest.scopes.${i}.group`, `${id}-scope-${key}`],
+      [`manifest.scopes.${i}`, `${id}-scope-${key}`],
+      [`manifest.scopes.${i}.purpose`, `${id}-scopes-${key}-purpose`],
+    );
+  });
+  if (sent.scopes[0] !== undefined)
+    fields.push(["manifest.scopes", `${id}-scope-${sent.scopes[0]}`]);
+  sent.hosts.forEach((key, i) => {
+    fields.push(
+      [`manifest.hosts.${i}.host`, `${id}-host-${key}`],
+      [`manifest.hosts.${i}.purpose`, `${id}-hosts-${key}-purpose`],
+    );
+  });
+  fields.push(["manifest.public_key", `${id}-key`]);
+  for (const part of KEY_PARTS) fields.push([`manifest.public_key.${part}`, `${id}-key`]);
+  return fields;
+}
+
 /**
  * Describing an app by a form (parity P-B2), as Linear creates an OAuth application: its name,
  * slug, publisher, what it asks for and why, where it sends, and its key; Review then shows the
- * same consent a pasted manifest does, and nothing is granted until Install, where the server
- * checks it. Held by TanStack Form (SET-X5); the one thing checked here is that the key is JSON.
+ * same consent a pasted manifest does, and nothing is granted until Install, where it is checked.
+ * Held by TanStack Form (SET-X5); the one thing checked here is that the key is JSON. A long form:
+ * Install's refusal of what it describes (`refused`) comes back here, each problem at its field
+ * and in the error summary, which takes focus (IN-5, FM-1).
  */
 export function DescribeApp({
+  refused,
   onRead,
   onPaste,
   onCancel,
 }: {
+  refused: Error | null;
   onRead: (manifest: AppManifest) => void;
   onPaste: () => void;
   onCancel: () => void;
 }) {
   const id = useId();
-  const [problem, setProblem] = useState<string>();
+  // The key's own problem, found on Review, in the same slot as Install's refusal.
+  const [checked, setChecked] = useState<Error | null>(null);
+  // The rows the last manifest was made from, by key, so a refusal's index finds its row.
+  const [sent, setSent] = useState<{ scopes: number[]; hosts: number[] }>({
+    scopes: [],
+    hosts: [],
+  });
+  const fields = manifestFields(id, sent);
+  const { problems, listed, unshown } = useProblems(checked ?? refused, fields, {
+    summary: `${id}-problems`,
+  });
+  // A refused part of the manifest no field shows, its API version or a host when none is listed,
+  // is said in the summary, unlinked, as New case says its own (D-7).
+  const answer = useAnswer(checked ?? refused);
+  const others = (answer instanceof ApiError ? (answer.issues ?? []) : [])
+    .filter((issue) => issue.path[0] === "manifest")
+    .filter((issue) => !fields.some(([path]) => path === issue.path.join(".")));
+  const problemOf = (control: string) =>
+    fields.map(([path, at]) => (at === control ? problems[path] : undefined)).find(Boolean);
   const form = useForm({
     defaultValues: {
       name: "",
@@ -191,16 +278,19 @@ export function DescribeApp({
       hosts: [] as Row[],
       public_key: "",
     },
-    onSubmit: ({ value }) =>
+    onSubmit: ({ value }) => {
+      setSent({ scopes: keptKeys(value.scopes), hosts: keptKeys(value.hosts) });
+      setChecked(null);
       handOn(
         manifestOf({
           ...value,
           slug: value.slug ?? slugOf(value.name),
           publicKey: value.public_key,
         }),
-        setProblem,
+        (sentence) => setChecked(notJson(sentence)),
         onRead,
-      ),
+      );
+    },
   });
   const name = useStore(form.store, (state) => state.values.name);
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -208,13 +298,26 @@ export function DescribeApp({
     void form.handleSubmit();
   };
   return (
-    <ManifestForm label="Describe an app" onSubmit={submit}>
+    <ManifestForm
+      label="Describe an app"
+      onSubmit={submit}
+      summary={
+        <ErrorSummary
+          id={`${id}-problems`}
+          listed={listed}
+          others={others}
+          // The refusal's general sentence goes once its parts say what is wrong.
+          unshown={others.length && unshown === answer ? null : unshown}
+        />
+      }
+    >
       <div className="flex flex-col gap-4 md:flex-row">
         <form.Field name="name">
           {(field) => (
             <TextField
               id={`${id}-name`}
               label="Name"
+              problem={problemOf(`${id}-name`)}
               value={field.state.value}
               onChange={(event) => field.handleChange(event.target.value)}
               aria-required
@@ -227,6 +330,7 @@ export function DescribeApp({
             <TextField
               id={`${id}-slug`}
               label="Slug"
+              problem={problemOf(`${id}-slug`)}
               description={`Its channel is app:${field.state.value ?? (slugOf(name) || "…")}.`}
               value={field.state.value ?? slugOf(name)}
               onChange={(event) => field.handleChange(event.target.value)}
@@ -240,6 +344,7 @@ export function DescribeApp({
             <TextField
               id={`${id}-publisher`}
               label="Publisher"
+              problem={problemOf(`${id}-publisher`)}
               value={field.state.value}
               onChange={(event) => field.handleChange(event.target.value)}
             />
@@ -250,6 +355,7 @@ export function DescribeApp({
             <TextField
               id={`${id}-description`}
               label="Description"
+              problem={problemOf(`${id}-description`)}
               value={field.state.value}
               onChange={(event) => field.handleChange(event.target.value)}
             />
@@ -264,10 +370,12 @@ export function DescribeApp({
             rows={field.state.value}
             add="Add a scope"
             onChange={field.handleChange}
+            problemOf={problemOf}
             first={(row, change) => (
               <Select
                 id={`${id}-scope-${row.key}`}
                 label="Operation"
+                problem={problemOf(`${id}-scope-${row.key}`)}
                 value={row.first}
                 onChange={change}
                 className="md:flex-1"
@@ -286,10 +394,12 @@ export function DescribeApp({
             rows={field.state.value}
             add="Add a host"
             onChange={field.handleChange}
+            problemOf={problemOf}
             first={(row, change) => (
               <TextField
                 id={`${id}-host-${row.key}`}
                 label="Host"
+                problem={problemOf(`${id}-host-${row.key}`)}
                 placeholder="hooks.example.com"
                 value={row.first}
                 onChange={(event) => change(event.target.value)}
@@ -304,7 +414,7 @@ export function DescribeApp({
             id={`${id}-key`}
             label="Public key"
             description="Optional. A P-256 or RSA key of at least 2048 bits, as a JWK, if the app signs its token requests."
-            problem={problem}
+            problem={problemOf(`${id}-key`)}
             rows={3}
             value={field.state.value}
             onChange={(event) => field.handleChange(event.target.value)}
