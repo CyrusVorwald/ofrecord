@@ -84,15 +84,27 @@ export function Pending({
 
 /**
  * A failure shown where it happened: the server's message, then `children`, such as a way to act
- * on it, and, but for the reader's own, the request's reference.
+ * on it, and, but for the reader's own, the request's reference. Announced as it arrives.
  */
-export function ErrorMessage({ error: shown, children }: { error: unknown; children?: ReactNode }) {
+export function ErrorMessage({ error, children }: { error: unknown; children?: ReactNode }) {
+  return (
+    <div role="alert" className="flex flex-col gap-0.5 text-sm">
+      <ErrorLines error={error}>{children}</ErrorLines>
+    </div>
+  );
+}
+
+/**
+ * `ErrorMessage`'s lines with no role of their own, for a box that is already the one alert (the
+ * error summary), so no alert is drawn inside another.
+ */
+function ErrorLines({ error: shown, children }: { error: unknown; children?: ReactNode }) {
   // A refusal the browser made shows what the server's dry run added once it answers.
   const error = useAnswer(shown);
   const known = error instanceof ApiError;
   const toReport = known && !readersOwn.includes(error.code);
   return (
-    <div role="alert" className="flex flex-col gap-0.5 text-sm">
+    <>
       <p className="text-destructive">
         {isSignedOut(error) ? (
           <>
@@ -112,7 +124,7 @@ export function ErrorMessage({ error: shown, children }: { error: unknown; child
           Reference <span className="font-mono select-all">{error.requestId}</span>
         </p>
       )}
-    </div>
+    </>
   );
 }
 
