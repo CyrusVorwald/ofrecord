@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { QueryFilter } from "@ofrecord/schemas/case-query";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
+import { parseViewKey } from "@ofrecord/schemas/view-keys";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { caseListDisplay, recordListDisplay } from "../cases/list-display.ts";
@@ -36,9 +37,13 @@ async function placeOf(
   viewKey: string,
 ): Promise<{ subject: "cases" | "records"; place: QueryPlace }> {
   const cases = { subject: "cases" as const, place: { projectId } };
-  if (viewKey.startsWith("records:")) {
+  // The contract holds the key to its forms; one whose id is no UUID names no View or Object.
+  const key = parseViewKey(viewKey);
+  if (!key) throw notFound("That view was not found.");
+  if (key.kind === "builtin") return cases;
+  if (key.kind === "records") {
     // All of an Object's Records: one the Project reads, its own or the Organization's.
-    const objectId = viewKey.slice(8);
+    const objectId = key.id;
     const object = await one(
       ctx.tx,
       sql`SELECT 1 FROM objects WHERE id = ${objectId}::uuid AND (project_id IS NULL OR project_id = ${projectId})`,
@@ -46,10 +51,9 @@ async function placeOf(
     if (!object) throw notFound("That object was not found.");
     return { subject: "records", place: { objectId } };
   }
-  if (!viewKey.startsWith("view:")) return cases;
   const view = await one<{ target: string; object_id: string | null }>(
     ctx.tx,
-    sql`SELECT target, object_id FROM views WHERE id = ${viewKey.slice(5)}::uuid AND project_id = ${projectId}`,
+    sql`SELECT target, object_id FROM views WHERE id = ${key.id}::uuid AND project_id = ${projectId}`,
   );
   if (!view) throw notFound("That view was not found.");
   const scope = viewScope(projectId, view);

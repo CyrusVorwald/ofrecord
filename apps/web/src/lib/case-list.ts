@@ -22,6 +22,7 @@ import {
   splitFlat,
 } from "@ofrecord/schemas/query";
 import { SLUG_LENGTH_MAX } from "@ofrecord/schemas/slug";
+import { type BuiltinViewId, viewKeyOf as keyOf } from "@ofrecord/schemas/view-keys";
 import type { Input } from "./api";
 import { readInstant } from "./format";
 import { searchText } from "./search-params";
@@ -448,7 +449,9 @@ export function searchOf(view: Pick<ViewRow, "process_id" | "definition">): Case
 }
 
 export type View = { id: string; name: string; search: CasesSearch; row?: ViewRow };
-export const all: View = { id: "all", name: "All", search: {} };
+/** A built-in View, one of the closed list a view key names (`builtinViewIds`). */
+type BuiltInView = View & { id: BuiltinViewId };
+export const all: BuiltInView = { id: "all", name: "All", search: {} };
 
 /** The built-in Views shown only while a Project holds a case they list (`useShownBuiltInViews`). */
 export const DELIVERY_FAILED_VIEW = "delivery-failed";
@@ -463,7 +466,7 @@ export const gatedViews: readonly string[] = [
 ];
 
 /** The Views every list has, as code; the sidebar opens the first. */
-export const builtInViews: View[] = [
+export const builtInViews: BuiltInView[] = [
   { id: "active", name: "Active", search: { final_state: "active" } },
   { id: "mine", name: "Waiting on me", search: { assignee_actor_id: "me", final_state: "active" } },
   // Linear's My issues, Created and Subscribed (CMP-1): what the reader started, and follows.
@@ -489,8 +492,12 @@ export function viewFrom(search: CasesSearch, saved: ViewRow[]): View {
   return builtInViews.find((v) => v.id === (search.view ?? "all")) ?? all;
 }
 
-/** The key a reader's own display of a View is kept by: a saved View's id, or a built-in one's name. */
-export const viewKeyOf = (view: View) => (view.row ? `view:${view.id}` : `builtin:${view.id}`);
+/**
+ * The key a reader's own display of a View is kept by: a saved View's id, or a built-in one's name.
+ * A View without its row is a built-in one, as `viewFrom` makes it.
+ */
+export const viewKeyOf = (view: View) =>
+  view.row ? keyOf("view", view.id) : keyOf("builtin", view.id as BuiltinViewId);
 
 /**
  * Why an empty list is empty, and its title: the search, filters changed from the View, the View

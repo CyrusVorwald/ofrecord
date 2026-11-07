@@ -1,4 +1,5 @@
 import type { ViewRow } from "@ofrecord/schemas";
+import { builtinViewIds } from "@ofrecord/schemas/view-keys";
 import { describe, expect, it } from "vitest";
 import {
   bareViewLink,
@@ -20,6 +21,7 @@ import {
   type View,
   validateCasesSearch,
   viewFrom,
+  viewKeyOf,
   viewOf,
   withoutFilters,
   withTree,
@@ -103,6 +105,15 @@ describe("the case list's search", () => {
     };
     const merged: Record<string, unknown> = { ...raw, ...validateCasesSearch(raw) };
     for (const key of Object.keys(raw)) expect(merged[key]).toBeUndefined();
+  });
+});
+
+describe("a View's key", () => {
+  it("names each built-in View from the closed list the contract holds, and a saved one by id", () => {
+    expect(builtInViews.map((v) => v.id).sort()).toEqual([...builtinViewIds].sort());
+    expect(builtInViews.map(viewKeyOf)).toContain("builtin:delivery-failed");
+    const row = { id: "0190a000-0000-7000-8000-0000000000a1" } as ViewRow;
+    expect(viewKeyOf({ id: row.id, name: "Mine", search: {}, row })).toBe(`view:${row.id}`);
   });
 });
 

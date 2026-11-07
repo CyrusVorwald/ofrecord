@@ -219,6 +219,8 @@ const schemasOwned: Record<string, string> = {
     "The codes an error body carries; the service and the API type theirs by it, and nothing stores them.",
   eventTypes:
     "The events the stream announces; the service writes only these and the column is free text it alone fills.",
+  builtinViewIds:
+    "The built-in case lists a view key names; a reader's view_preferences row stores the key as free text the contract checks.",
   privateEventTypes:
     "The events only the app reads, each one of eventTypes; no webhook is sent one, and nothing stores the list.",
   findingCodes:

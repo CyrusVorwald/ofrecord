@@ -31,6 +31,7 @@ const plain: Record<string, readonly string[]> = {
   "query-match": [],
   slug: [],
   uuid: [],
+  "view-keys": [],
   "wall-time": [],
   "working-calendar": [],
 };
