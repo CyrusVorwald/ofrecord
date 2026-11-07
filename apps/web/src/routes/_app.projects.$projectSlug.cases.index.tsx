@@ -1,11 +1,6 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  useQuery,
-  useSuspenseQuery,
-} from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { CaseList, type ListPlaces } from "@/components/cases/case-list";
@@ -20,7 +15,7 @@ import { LoadError, RouteLoadError } from "@/components/error-message";
 import { type Beyond, HiddenByFilters } from "@/components/hidden-by-filters";
 import { InsightsBeside, InsightsToggle } from "@/components/insights/list-insights";
 import { ListLoading, PageLoading } from "@/components/page-loading";
-import { PageHeader } from "@/components/shell/page-header";
+import { PageHeader, ProjectListLoading } from "@/components/shell/page-header";
 import { NEW_CASE_KEY, useActions } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import {
@@ -47,11 +42,10 @@ import { useFilterMemory } from "@/lib/filter-memory";
 import { counted, formatInstant, grouped, noun } from "@/lib/format";
 import { hiddenCount, useListCount } from "@/lib/hidden";
 import { startableProcesses } from "@/lib/intake";
-import { newCaseOver } from "@/lib/new-case";
+import { newCaseOver, useStartHere } from "@/lib/new-case";
 import { useCaseFields } from "@/lib/query-fields";
 import { QueryWhenContext, queryWhen } from "@/lib/query-when";
 import { useStoredRows } from "@/lib/replica";
-import { mayRun, mayStartCase, useSession } from "@/lib/session";
 import { useSettled } from "@/lib/settled";
 import { cases, processList, useProject } from "@/lib/tables";
 import { useViewRows, viewList } from "@/lib/views";
@@ -90,11 +84,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
       queryClient.ensureQueryData(startableProcesses(project.id)),
     ]);
   },
-  pendingComponent: () => (
-    <Page>
-      <PageLoading />
-    </Page>
-  ),
+  pendingComponent: LoadingFrame,
   errorComponent: ({ error }) => (
     <Page>
       <RouteLoadError what="The cases" error={error} />
@@ -142,7 +132,7 @@ function CasesPage() {
   // What the filter adds to the View's, in the chips' words, which a new View's name is drafted from.
   const [words, setWords] = useState<string[]>([]);
   const exportCases = usePermittedCaseExport(project.id, input, view.name);
-  const { mayStart, mayEnable } = useStart();
+  const { mayStart, mayEnable } = useStartHere();
   const navigateTo = useNavigate();
   useActions(
     mayStart
@@ -332,6 +322,22 @@ function CasesPage() {
 }
 
 /**
+ * The list's header while it loads, with New case for a reader who may, as the page's. The router
+ * keeps a pending state, and any function of this file it shares with the page, in the code every
+ * page loads first (quality web-7, K-12), so it shares none and draws nothing that imports Insights.
+ */
+function LoadingFrame() {
+  const { slug } = useProject();
+  const { mayStart } = useStartHere();
+  return (
+    <ProjectListLoading
+      title="Cases"
+      actions={mayStart && <NewCaseLink projectSlug={slug} header />}
+    />
+  );
+}
+
+/**
  * The header names the list and how many cases match, offers a new case to a reader who may, and
  * the Insights pane beside the list (wave 6), as Linear's details pane toggles at the header's end.
  */
@@ -347,7 +353,7 @@ function Page({
   children: ReactNode;
 }) {
   const project = useProject();
-  const { mayStart } = useStart();
+  const { mayStart } = useStartHere();
   return (
     <>
       <PageHeader
@@ -538,14 +544,3 @@ const settledTotal = (placeholder: boolean, total: number | null | undefined) =>
 /** A first page's count less the rows that have left the list since it was read. */
 const countLeft = (total: number | null | undefined, left: number) =>
   typeof total === "number" ? total - left : undefined;
-
-/** Whether the reader may start a case, which needs a process, or else enable a template. */
-function useStart() {
-  const project = useProject();
-  const session = useSession();
-  const startable = useQuery(startableProcesses(project.id)).data?.items.length;
-  return {
-    mayStart: !!startable && mayStartCase(session, project),
-    mayEnable: startable === 0 && mayRun(session, "enable-template", project.id),
-  };
-}

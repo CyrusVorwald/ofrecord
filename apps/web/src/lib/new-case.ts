@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { startableAcross } from "./intake";
+import { startableAcross, startableProcesses } from "./intake";
 import { recall, remembered } from "./remembered";
 import { optionalString } from "./search-params";
-import { mayStartCase, type Session } from "./session";
-import { organizationProcessList, type Project } from "./tables";
+import { mayRun, mayStartCase, type Session, useSession } from "./session";
+import { organizationProcessList, type Project, useProject } from "./tables";
 
 // New case is one address (wave 7; docs/interaction-standard.md, CT-3 and CT-4; DECISIONS.md, A
 // new case is one address): `/projects/{slug}/cases/new`, which a link, a reload, another device,
@@ -137,4 +137,19 @@ export function useStartsElsewhere(
   return startableAcross(projects, all, (p) => mayStartCase(session, p)).some(
     (g) => g.project.id !== projectId && g.processes.length > 0,
   );
+}
+
+/**
+ * Whether the reader may start a case in the page's Project, which needs a process, or else enable
+ * a template. The case list's loading state reads it too, so it lives outside the route's file:
+ * there the router would put the page's code, Insights with it, into the code every page loads.
+ */
+export function useStartHere() {
+  const project = useProject();
+  const session = useSession();
+  const startable = useQuery(startableProcesses(project.id)).data?.items.length;
+  return {
+    mayStart: !!startable && mayStartCase(session, project),
+    mayEnable: startable === 0 && mayRun(session, "enable-template", project.id),
+  };
 }
