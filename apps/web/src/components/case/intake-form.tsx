@@ -186,7 +186,9 @@ export function IntakeForm({
   // A held Check goes once a field it reads changes or the list finds it clear.
   const held = useHeldSubmit(error, { holds: (h) => live.holds(h, command.sent) });
   const unshown = issues.filter(
-    (i) => !schema.fields.some((f) => at(i, f.slug)) && !held.runOf(i, command.sent),
+    (i) =>
+      !schema.fields.some((f) => i.path.join(".") === `intake_values.${f.slug}`) &&
+      !held.runOf(i, command.sent),
   );
   const valuesNow = () => formValues(fields, new FormData(element.current ?? undefined));
   const toStart = filesToStart(files.files);
@@ -913,6 +915,3 @@ export const IntakeFields = ({
     })}
   </FieldGroup>
 );
-
-const at = (issue: Issue, slug: string) =>
-  issue.path[0] === "intake_values" && issue.path[1] === slug;
