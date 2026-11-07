@@ -96,6 +96,7 @@ describe("the web app's classes", () => {
   });
 
   it("would catch a palette colour or a bracketed value", () => {
+    // tools/check-client.ts fails a built stylesheet that draws [color:red], this probe's class.
     const probe = '<p className="bg-red-500 h-[42px] [color:red] text-muted-foreground" />';
     expect(coloursOutsideTheme(probe)).toEqual(["red-500"]);
     expect(arbitraryValues(probe)).toEqual(["h-[42px]", "[color:red]"]);

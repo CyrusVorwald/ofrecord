@@ -166,6 +166,15 @@ interface Chunk {
   css?: string[];
 }
 
+/**
+ * The stylesheet the root route links on every page, which the manifest keys by its absolute path,
+ * or by its path from the app's root where Vite resolves it there. It imports the package's
+ * stylesheet and keeps Tailwind from scanning the web's tests.
+ */
+const ROOT_STYLESHEET = "src/styles/app.css";
+const isRootStylesheet = (key: string) =>
+  key === ROOT_STYLESHEET || key.endsWith(`/apps/web/${ROOT_STYLESHEET}`);
+
 /** A route's first load: the files it fetches before it renders. */
 export interface Load {
   route: string;
@@ -187,8 +196,10 @@ export function firstLoads(manifest: Record<string, Chunk>): Load[] {
     return into;
   };
   const root = closure(entries[0] as string);
-  for (const [key, chunk] of Object.entries(manifest))
-    if (key.endsWith("/styles/globals.css")) root.add(chunk.file);
+  const stylesheet = Object.entries(manifest).find(([key]) => isRootStylesheet(key));
+  if (!stylesheet)
+    throw new Error("The manifest names no root stylesheet; the budget would leave it out.");
+  root.add(stylesheet[1].file);
   const component = (route: string) => `src/routes/${route}.tsx?tsr-split=component`;
   const routes = Object.keys(manifest).flatMap((k) => {
     const m = /^src\/routes\/(.+)\.tsx\?tsr-split=component$/.exec(k);
@@ -249,9 +260,17 @@ export function overBudget(
   return { failures, report };
 }
 
-/** What one built file must never carry: contract text, or an origin not named. */
+/**
+ * The class `apps/web/src/classes.test.ts` plants as its probe, as Tailwind writes its selector. No
+ * page may draw a bracketed value, so a built stylesheet that carries it scanned the web's tests.
+ */
+const TEST_PROBE = ".\\[color\\:red\\]";
+
+/** What one built file must never carry: contract text, an origin not named, or a test's class. */
 function problemsIn(name: string, text: string, contractText: string[]): string[] {
   const problems: string[] = [];
+  if (name.endsWith(".css") && text.includes(TEST_PROBE))
+    problems.push(`${name} draws [color:red], a class only a test names: Tailwind scanned a test.`);
   const quoted = contractText.find((description) => text.includes(description));
   if (quoted) problems.push(`${name} ships contract text: "${quoted}"`);
   for (const [origin] of text.matchAll(/(?:https?|wss?):\/\/[a-z0-9.-]+(?::\d+)?/gi)) {
