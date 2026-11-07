@@ -328,6 +328,16 @@ export const Limited: Story = {
   },
 };
 
+/** Both asks ticked and returned, under `RefusedAtField`: the dialog, once its alert shows. */
+async function bothRefused(context: Pick<Context, "canvas" | "userEvent">) {
+  const layer = await open(context, "Unsigned.");
+  await context.userEvent.click(await row(layer, "quote"));
+  await context.userEvent.click(await row(layer, "vendor"));
+  await returnIt(context);
+  await within(layer).findByRole("alert");
+  return layer;
+}
+
 /** Asks the server refuses at their fields: each problem at the row it is about. */
 export const RefusedAtField: Story = {
   name: "Refused at the field",
@@ -345,11 +355,7 @@ export const RefusedAtField: Story = {
       ),
   ),
   play: async (context) => {
-    const layer = await open(context, "Unsigned.");
-    await context.userEvent.click(await row(layer, "quote"));
-    await context.userEvent.click(await row(layer, "vendor"));
-    await returnIt(context);
-    await within(layer).findByRole("alert");
+    const layer = await bothRefused(context);
     await expect((await row(layer, "quote")).closest("li")).toHaveTextContent(
       "Sentinel the quote is not asked for.",
     );
@@ -358,6 +364,25 @@ export const RefusedAtField: Story = {
     );
     await context.userEvent.keyboard("{Escape}");
     await closed();
+  },
+};
+
+/**
+ * A problem stays with the ask it was named at: unticking an ask before it never moves the next
+ * one's problem onto it, and an unticked ask shows none (D-7).
+ */
+export const AProblemStaysWithItsAsk: Story = {
+  ...RefusedAtField,
+  name: "A problem stays with its ask",
+  play: async (context) => {
+    const layer = await bothRefused(context);
+    await context.userEvent.click(await row(layer, "quote"));
+    const vendor = (await row(layer, "vendor")).closest("li") as HTMLElement;
+    await expect(vendor).toHaveTextContent("Sentinel the vendor is not asked for.");
+    await expect(vendor).not.toHaveTextContent("Sentinel the quote is not asked for.");
+    await expect((await row(layer, "quote")).closest("li")).not.toHaveTextContent(
+      "Sentinel the quote is not asked for.",
+    );
   },
 };
 

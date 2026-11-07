@@ -36,18 +36,22 @@ export function ReturnAsks({
   const [lead, setLead] = useState<ReadonlySet<string> | null>(null);
   if (lead === null && asks.rows.length > 0)
     setLead(new Set(asks.rows.filter((r) => r.ticked || flagged(r.key)).map((r) => r.key)));
-  if (!asks.live) return null;
-  // The decision sends the ticked rows first, then the reviewer's own, each by its index there.
+  // The decision sends the ticked rows first, then the reviewer's own, each by its index there:
+  // the rows as they were ticked when its answer came, so a row ticked or unticked since never
+  // takes another's problem.
   const ticked = asks.rows.filter((r) => r.ticked).map((r) => r.key);
+  const [sent, setSent] = useState({ error, ticked });
+  if (sent.error !== error) setSent({ error, ticked });
+  if (!asks.live) return null;
   const problemOf = (index: number) =>
     ["about", "check_run_id", "origin", "text"]
       .map((field) => problemAt(error, `asks.${index}.${field}`))
       .find(Boolean);
   const item = (row: Row) => {
-    const at = ticked.indexOf(row.key);
+    const at = sent.ticked.indexOf(row.key);
     return (
       <AskRow key={row.key} id={`${id}-${row.key}`} row={row} asks={asks}>
-        {at >= 0 ? problemOf(at) : undefined}
+        {at >= 0 && row.ticked ? problemOf(at) : undefined}
       </AskRow>
     );
   };
@@ -81,7 +85,7 @@ export function ReturnAsks({
         id={`${id}-own`}
         label="Anything else to fix"
         description="One a line, in your own words."
-        problem={problemOf(ticked.length)}
+        problem={problemOf(sent.ticked.length)}
         value={asks.own}
         maxLength={ASK_TEXT_MAX * 4}
         rows={2}
