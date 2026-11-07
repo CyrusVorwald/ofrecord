@@ -136,7 +136,7 @@ const expected: Record<
   "audit_package.failed": [packages, auditPackage(projectId, subject).queryKey],
   "audit_package.renewed": [packages, auditPackage(projectId, subject).queryKey],
   "check_run.completed": [theCase, previews, projectProcesses],
-  "organization.changed": [keys.organizationSettings(), keys.lists("processes")],
+  "organization.changed": [keys.organizationSettings(), keys.lists("processes"), keys.session()],
   "installation.changed": [keys.lists("installations")],
   "webhook.changed": [keys.lists("webhooks"), keys.lists("webhook-deliveries")],
   "notification.created": [keys.inboxCount(), unfilteredCounts, keys.lists("inbox-reminders")],
@@ -215,7 +215,7 @@ describe("invalidationsFor", () => {
     },
   );
 
-  it("organization.changed reaches the settings and every process's read and draft check", () => {
+  it("organization.changed reaches the settings, the session's time zone, and every process's read and draft check", () => {
     const marked = invalidationsFor(message("organization.changed", false));
     const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
     for (const read of [
@@ -223,9 +223,9 @@ describe("invalidationsFor", () => {
       keys.process(projectId, "process-1"),
       keys.processCheck(projectId, "process-1", {}, null),
       keys.list("processes", { project_id: projectId, limit: 200 }, "all"),
+      sessionOptions.queryKey,
     ])
       expect(reaches(read)).toBe(true);
-    expect(reaches(keys.session())).toBe(false);
   });
 
   it.each(administration)("%s reads again what the settings show of it", (type) => {

@@ -6,13 +6,14 @@ import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { ApiError, apiFetch, type Output } from "./api";
 import { holdCalendarZone, holdReaderTime } from "./format";
-import { keys } from "./keys";
+import { keys, readFreshness } from "./keys";
 import { applyTheme } from "./theme";
 
 export type Session = Output<"whoami">;
 
 export const sessionOptions = queryOptions({
   queryKey: keys.session(),
+  staleTime: readFreshness.session.ms,
   queryFn: async ({ signal }) => {
     const session = await apiFetch("whoami", {}, { signal });
     holdCalendarZone(session.organization.time_zone);
