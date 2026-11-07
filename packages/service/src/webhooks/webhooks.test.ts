@@ -452,7 +452,15 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
       url: hooks.url,
       events: ["role.changed"],
     });
-    const role = await exporter();
+    // A Role of its own, made without export, so switching export on changes it whatever ran before.
+    const role = await h.sql("admin", (tx) =>
+      ensureRole(
+        tx,
+        { organizationId: h.organization.organizationId, actorId: h.people.admin.id },
+        "Exporter for a Member's webhook",
+        ["project.read"],
+      ),
+    );
     await h.run("update-role", "admin", { role_id: role, permissions: { "project.export": true } });
     await h.drain();
     const sent = hooks.received.map((r) => JSON.parse(r.body)).filter((e) => e.type !== "ping");
