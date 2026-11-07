@@ -320,6 +320,32 @@ export const MappingRefused: Story = {
   },
 };
 
+/** A refused mapping that names no one column is said as an alert under the columns (IN-5). */
+export const MappingRefusedWhole: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH .*\/imports\//,
+        () =>
+          json(
+            400,
+            failure("invalid", "Sentinel map a column to Name.", {
+              issues: [{ path: ["mapping"], message: "Sentinel map a column to Name." }],
+            }),
+          ),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "Attribute for Notes" }),
+      "name",
+    );
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Sentinel map a column to Name.",
+    );
+  },
+};
+
 /**
  * Rows whose name a vendor already has (records-lists RL-5c): one sentence, one choice for all of
  * them, skipped by default; choosing plans again with that choice.

@@ -209,7 +209,9 @@ function DraftImport({
           ))}
         </ol>
         {problemAt(map.error, "mapping") && (
-          <p className="text-sm text-destructive">{problemAt(map.error, "mapping")}</p>
+          <p role="alert" className="text-sm text-destructive">
+            {problemAt(map.error, "mapping")}
+          </p>
         )}
       </form>
       <ValueReview job={job} objectId={job.object_id} mayAddOption={mayAddOption} />
