@@ -80,81 +80,164 @@ const commentChanged = [keys.underCase(caseId, "comment-versions"), keys.everyCi
 const administration = ["member.changed", "role_grant.changed", "project.changed"] as const;
 
 /**
+ * What an event must make stale, and a few reads it must leave be, each held by `partialMatchKey`
+ * as the cache matches a read to an invalidation. An event whose `reaches` is empty marks nothing.
+ */
+type Reach = { reaches: QueryKey[]; misses?: QueryKey[] };
+
+const otherCase = keys.case("case-2");
+// The store keeps a Project's case lists current, so no case's change reads them again.
+const caseListPages = keys.list("cases", { project_id: projectId, limit: 50 }, "pages");
+const caseReach: Reach = {
+  reaches: caseChanged,
+  misses: [
+    otherCase,
+    caseListPages,
+    keys.lists("records"),
+    commentList({ case_id: caseId }).queryKey,
+  ],
+};
+const noticeReach: Reach = { ...caseReach, reaches: noticeFailed };
+const ofCaseReach: Reach = {
+  reaches: [keys.caseDetail(caseId), previews],
+  misses: [otherCase, projectProcesses, caseListPages],
+};
+const commentReach: Reach = {
+  reaches: commentChanged,
+  misses: [keys.caseDetail(caseId), commentList({ case_id: caseId }).queryKey, previews],
+};
+const packageReach: Reach = {
+  reaches: [packages, auditPackage(projectId, subject).queryKey],
+  misses: [keys.caseDetail(caseId), previews, auditPackage(projectId, "another-package").queryKey],
+};
+const nothing: Reach = { reaches: [] };
+
+/**
  * What each event makes stale; a Record's reads are only reached through every case, and an
  * assignment's events reach what a case's change does, the store holding My work's rows. The
- * administration events are held to the reads they reach below.
+ * administration events are held to the reads they reach below. A new event type must name its
+ * entry here.
  */
 const expected: Record<
   Exclude<EventType, (typeof administration)[number] | "definition.changed">,
-  QueryKey[]
+  Reach
 > = {
-  "case.command_applied": caseChanged,
-  "case.requirement_changed": caseChanged,
-  "case.stage_changed": caseChanged,
-  "case.milestone_reached": caseChanged,
-  "case.milestone_lost": caseChanged,
-  "case.ended": caseChanged,
-  "case.reopened": caseChanged,
-  "case.updated": caseChanged,
-  "case.requirement_no_one_able": [
-    ...caseChanged,
-    keys.lists("view-shown", { project_id: projectId, view: "no-one" }),
-  ],
-  "assignment.created": caseChanged,
-  "assignment.reassigned": caseChanged,
-  "assignment.closed": caseChanged,
-  "assignment.overdue": caseChanged,
-  "assignment.reminded": caseChanged,
-  "notice.bounced": noticeFailed,
-  "notice.blocked": noticeFailed,
-  "notice.complained": noticeFailed,
-  "notice.unopened": noticeFailed,
-  "document_version.ready": [],
-  "document_version.failed": [],
-  "document_version.stale": [theCase, previews],
-  "evidence.added": [theCase, previews],
-  "document.created": [],
-  "document.updated": [keys.everyCase()],
-  "document.archived": [keys.everyCase()],
-  "record.created": [keys.lists("records")],
-  "record.archived": [keys.lists("records"), keys.lists("record-history", { record_id: subject })],
-  "record.updated": [
-    keys.everyCase(),
-    projectCases,
-    keys.lists("record-cases"),
-    keys.lists("records"),
-    keys.lists("record-history", { record_id: subject }),
-  ],
-  "comment.created": commentChanged,
-  "comment.updated": commentChanged,
-  "comment.deleted": commentChanged,
-  "comment.resolved": commentChanged,
-  "comment.unresolved": commentChanged,
-  "view.created": [],
-  "view.updated": [],
-  "view.deleted": [],
-  "audit_package.generated": [packages, auditPackage(projectId, subject).queryKey],
-  "audit_package.failed": [packages, auditPackage(projectId, subject).queryKey],
-  "audit_package.renewed": [packages, auditPackage(projectId, subject).queryKey],
-  "check_run.completed": [theCase, previews, projectProcesses],
-  "organization.changed": [keys.organizationSettings(), keys.lists("processes"), keys.session()],
+  "case.command_applied": caseReach,
+  "case.requirement_changed": caseReach,
+  "case.stage_changed": caseReach,
+  "case.milestone_reached": caseReach,
+  "case.milestone_lost": caseReach,
+  "case.ended": caseReach,
+  "case.reopened": caseReach,
+  "case.updated": caseReach,
+  "case.requirement_no_one_able": {
+    ...caseReach,
+    reaches: [...caseChanged, keys.lists("view-shown", { project_id: projectId, view: "no-one" })],
+  },
+  "assignment.created": caseReach,
+  "assignment.reassigned": caseReach,
+  "assignment.closed": caseReach,
+  "assignment.overdue": caseReach,
+  "assignment.reminded": caseReach,
+  "notice.bounced": noticeReach,
+  "notice.blocked": noticeReach,
+  "notice.complained": noticeReach,
+  "notice.unopened": noticeReach,
+  "document_version.ready": nothing,
+  "document_version.failed": nothing,
+  "document_version.stale": ofCaseReach,
+  "evidence.added": ofCaseReach,
+  "document.created": nothing,
+  "document.updated": { reaches: [keys.everyCase()], misses: [keys.lists("records")] },
+  "document.archived": { reaches: [keys.everyCase()], misses: [keys.lists("records")] },
+  "record.created": { reaches: [keys.lists("records")], misses: [keys.everyCase()] },
+  "record.archived": {
+    reaches: [keys.lists("records"), keys.lists("record-history", { record_id: subject })],
+    misses: [keys.everyCase(), keys.lists("record-history", { record_id: "another-record" })],
+  },
+  "record.updated": {
+    reaches: [
+      keys.everyCase(),
+      projectCases,
+      keys.lists("record-cases"),
+      keys.lists("records"),
+      keys.lists("record-history", { record_id: subject }),
+    ],
+    misses: [previews, keys.lists("record-history", { record_id: "another-record" })],
+  },
+  "comment.created": commentReach,
+  "comment.updated": commentReach,
+  "comment.deleted": commentReach,
+  "comment.resolved": commentReach,
+  "comment.unresolved": commentReach,
+  "view.created": nothing,
+  "view.updated": nothing,
+  "view.deleted": nothing,
+  "audit_package.generated": packageReach,
+  "audit_package.failed": packageReach,
+  "audit_package.renewed": packageReach,
+  "check_run.completed": {
+    reaches: [theCase, previews, projectProcesses],
+    misses: [otherCase, keys.lists("records")],
+  },
+  "organization.changed": {
+    reaches: [keys.organizationSettings(), keys.lists("processes"), keys.session()],
+    misses: [theCase, keys.lists("members")],
+  },
   // A Role's permissions changed: its holders' session, the Roles, and what a grant explains.
-  "role.changed": [keys.lists("roles"), keys.session(), keys.everyExplain()],
-  "installation.changed": [keys.lists("installations")],
-  "webhook.changed": [keys.lists("webhooks"), keys.lists("webhook-deliveries")],
-  "notification.created": [keys.inboxCount(), unfilteredCounts, keys.lists("inbox-reminders")],
-  "inbox_state.changed": [keys.inboxCount(), unfilteredCounts],
+  "role.changed": {
+    reaches: [keys.lists("roles"), keys.session(), keys.everyExplain()],
+    misses: [keys.lists("members"), keys.lists("permission-rules")],
+  },
+  "installation.changed": { reaches: [keys.lists("installations")], misses: [keys.session()] },
+  "webhook.changed": {
+    reaches: [keys.lists("webhooks"), keys.lists("webhook-deliveries")],
+    misses: [keys.lists("installations")],
+  },
+  "notification.created": {
+    reaches: [keys.inboxCount(), unfilteredCounts, keys.lists("inbox-reminders")],
+    misses: [keys.lists("my-reminders"), keys.lists("inbox")],
+  },
+  "inbox_state.changed": {
+    reaches: [keys.inboxCount(), unfilteredCounts],
+    misses: [keys.lists("inbox"), keys.lists("inbox-reminders")],
+  },
   // The reader's own preferences changed in another tab or on another device.
-  "preferences.changed": [keys.session(), keys.notificationPreferences()],
-  "delegation.changed": [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],
+  "preferences.changed": {
+    reaches: [keys.session(), keys.notificationPreferences()],
+    misses: [keys.viewPreferences(projectId)],
+  },
+  "delegation.changed": {
+    reaches: [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],
+    misses: [keys.lists("records")],
+  },
   // A Draft a client made reaches My work and the palette at once (parity P-A1).
-  "draft.changed": [keys.lists("drafts"), keys.draft(subject), keys.briefs(caseId)],
+  "draft.changed": {
+    reaches: [keys.lists("drafts"), keys.draft(subject), keys.briefs(caseId)],
+    misses: [keys.draft("another-draft"), keys.caseDetail(caseId)],
+  },
   // A page's change reaches its case's pages and every Cited by (ADR 0016).
-  "page.changed": [keys.pages(caseId), keys.everyCitedBy()],
-  "meeting.changed": [keys.lists("meetings"), ["meetings", subject], keys.everyContext()],
-  "context.changed": [keys.context(caseId), keys.briefs(caseId)],
-  "transcript.changed": [keys.lists("transcript-segments", { meeting_id: subject })],
+  "page.changed": {
+    reaches: [keys.pages(caseId), keys.everyCitedBy()],
+    misses: [keys.pages("case-2"), keys.caseDetail(caseId)],
+  },
+  "meeting.changed": {
+    reaches: [keys.lists("meetings"), keys.meeting(subject), keys.everyContext()],
+    misses: [keys.meeting("another-meeting"), keys.personalNotes(subject)],
+  },
+  "context.changed": {
+    reaches: [keys.context(caseId), keys.briefs(caseId)],
+    misses: [keys.context("case-2"), keys.caseDetail(caseId)],
+  },
+  "transcript.changed": {
+    reaches: [keys.lists("transcript-segments", { meeting_id: subject })],
+    misses: [keys.transcript("another-meeting"), keys.meeting(subject)],
+  },
 };
+
+/** Whether any of the marked invalidations reaches the read, as the cache matches them. */
+const reaching = (marked: QueryKey[]) => (read: QueryKey) =>
+  marked.some((key) => partialMatchKey(read, key));
 
 describe("invalidationsFor", () => {
   it("reads the reader's reminders again when one they set came (review S8)", () => {
@@ -164,9 +247,14 @@ describe("invalidationsFor", () => {
   });
 
   it.each(eventTypes.filter((t) => t in expected) as (keyof typeof expected)[])(
-    "%s marks its reads stale",
+    "%s marks its reads stale and leaves the rest",
     (type) => {
-      expect(invalidationsFor(message(type))).toEqual(expected[type]);
+      const marked = invalidationsFor(message(type));
+      const { reaches, misses = [] } = expected[type];
+      if (reaches.length === 0) expect(marked).toEqual([]);
+      const hits = reaching(marked);
+      expect(reaches.filter((read) => !hits(read))).toEqual([]);
+      expect(misses.filter(hits)).toEqual([]);
     },
   );
 
@@ -459,17 +547,14 @@ describe("subscribeToEvents", () => {
     first.send(message("case.command_applied"), "42");
     expect(invalidate).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(FLUSH_MS);
-    expect(invalidate.mock.calls).toEqual([
-      [{ queryKey: theCase }, { cancelRefetch: false }],
-      [{ queryKey: previews }, { cancelRefetch: false }],
-      [{ queryKey: projectProcesses }, { cancelRefetch: false }],
-      [{ queryKey: unfilteredCounts }, { cancelRefetch: false }],
-      [{ queryKey: keys.lists("inbox-standings") }, { cancelRefetch: false }],
-      [{ queryKey: keys.lists("inbox-reminders") }, { cancelRefetch: false }],
-      [{ queryKey: keys.lists("assignments", { returned: true }) }, { cancelRefetch: false }],
-      [{ queryKey: keys.lists("work-signals") }, { cancelRefetch: false }],
-      [{ queryKey: keys.everyWaitingOnRoles() }, { cancelRefetch: false }],
-    ]);
+    for (const queryKey of [...caseChanged, previews])
+      expect(invalidate).toHaveBeenCalledWith({ queryKey }, { cancelRefetch: false });
+    // Each read once, though both events name the case.
+    const named = (queryKey: QueryKey) =>
+      invalidate.mock.calls.filter(
+        ([filter]) => JSON.stringify(filter?.queryKey) === JSON.stringify(queryKey),
+      );
+    expect(named(theCase)).toHaveLength(1);
 
     // A refused stream is not reopened by the browser, so the client does it.
     first.readyState = FakeSource.CLOSED;
