@@ -117,6 +117,16 @@ async function openPaste(
     ).toBeVisible(),
   );
 }
+/** The example manifest pasted into Install app and reviewed: its consent next. */
+async function reviewManifest(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (element: Element) => Promise<void>; paste: (text: string) => Promise<void> },
+) {
+  await openPaste(canvas, userEvent);
+  await userEvent.click(within(document.body).getByLabelText("Manifest"));
+  await userEvent.paste(JSON.stringify(manifest));
+  await userEvent.click(within(document.body).getByRole("button", { name: "Review" }));
+}
 const api =
   (writes: Route[] = [], after: Installation[] = apps) =>
   () => {
@@ -290,10 +300,7 @@ export const Refused: Story = {
     ],
   ]),
   play: async ({ canvas, userEvent }) => {
-    await openPaste(canvas, userEvent);
-    await userEvent.click(within(document.body).getByLabelText("Manifest"));
-    await userEvent.paste(JSON.stringify(manifest));
-    await userEvent.click(within(document.body).getByRole("button", { name: "Review" }));
+    await reviewManifest(canvas, userEvent);
     await userEvent.click(await within(document.body).findByRole("button", { name: "Install" }));
     await expect(
       await within(document.body).findByText(
@@ -448,6 +455,172 @@ export const InstallByForm: Story = {
     );
     await expect(consent.getByText("Find the requests it filed.")).toBeVisible();
     await expect(consent.getByText("expenses.example")).toBeVisible();
+  },
+};
+
+/** Install app, then Describe it by hand: the form to describe an app. */
+async function describing(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (element: Element) => Promise<void> },
+) {
+  await openPaste(canvas, userEvent);
+  await userEvent.click(within(document.body).getByRole("button", { name: "Describe it by hand" }));
+  return within(within(document.body).getByRole("form", { name: "Describe an app" }));
+}
+
+/** A key that is not JSON is said at the key on Review, and clears as the key is edited (W7). */
+export const AKeyProblemClearsWhenEdited: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const form = await describing(canvas, userEvent);
+    await userEvent.type(form.getByLabelText("Name"), "Expense sync");
+    const key = form.getByLabelText("Public key");
+    await userEvent.type(key, "not a key");
+    await userEvent.click(form.getByRole("button", { name: "Review" }));
+    await waitFor(() => expect(key).toHaveAttribute("aria-invalid", "true"));
+    await userEvent.type(key, "!");
+    await waitFor(() => expect(key).not.toHaveAttribute("aria-invalid"));
+    await expect(sent).toEqual([]);
+  },
+};
+
+/**
+ * A described app the install refuses at its manifest goes back to its fields, what was typed
+ * kept: "There is a problem" takes focus, and each problem is at its field and in the summary,
+ * a link to it (IN-5, FM-1).
+ */
+export const ADescribedAppRefusedReturnsToItsFields: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const form = await describing(canvas, userEvent);
+    await userEvent.type(form.getByLabelText("Purpose 1"), "Find the requests it filed.");
+    await userEvent.click(form.getByRole("button", { name: "Review" }));
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Install" }));
+    const again = within(
+      await within(document.body).findByRole("form", { name: "Describe an app" }),
+    );
+    const alert = await again.findByRole("alert");
+    await expect(within(alert).getByRole("heading", { name: "There is a problem" })).toBeVisible();
+    await waitFor(() => expect(alert.parentElement).toHaveFocus());
+    const name = again.getByLabelText("Name");
+    await expect(name).toHaveAccessibleDescription("Enter the app's name.");
+    await expect(within(alert).getByRole("link", { name: "Enter the app's name." })).toBeVisible();
+    await expect(again.getByLabelText("Purpose 1")).toHaveValue("Find the requests it filed.");
+    await userEvent.click(within(alert).getByRole("link", { name: "Enter the app's name." }));
+    await expect(name).toHaveFocus();
+    await expect(sent).toEqual([]);
+  },
+};
+
+/** Install answering 400 with `issues`, each at a part of the manifest. */
+const installRefused = (issues: { path: string[]; message: string }[]) =>
+  api([
+    [
+      /POST \/api\/v1\/installations$/,
+      () => json(400, failure("invalid", "The request is not valid.", { issues })),
+    ],
+  ]);
+
+/** An app described by hand, reviewed and installed: the alert its refusal opens. */
+async function installDescribed(
+  canvas: ReturnType<typeof within>,
+  userEvent: {
+    click: (element: Element) => Promise<void>;
+    type: (element: Element, text: string) => Promise<void>;
+  },
+) {
+  const form = await describing(canvas, userEvent);
+  await userEvent.type(form.getByLabelText("Name"), "Expense sync");
+  await userEvent.type(form.getByLabelText("Purpose 1"), "Find the requests it filed.");
+  await userEvent.click(form.getByRole("button", { name: "Review" }));
+  await userEvent.click(await within(document.body).findByRole("button", { name: "Install" }));
+  return within(document.body).findByRole("alert");
+}
+
+/** A problem at the manifest's API version, which no field shows. */
+const apiVersionOld = {
+  path: ["manifest", "api_version"],
+  message: "Sentinel the API version is old.",
+};
+
+/**
+ * A refusal at a part of the manifest no field shows, its API version, is said in the summary
+ * beside the problems at fields, unlinked, never dropped (D-7).
+ */
+export const AProblemNoFieldShowsIsInTheSummary: Story = {
+  beforeEach: installRefused([
+    { path: ["manifest", "slug"], message: "Sentinel the slug is taken." },
+    apiVersionOld,
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    const alert = await installDescribed(canvas, userEvent);
+    await expect(
+      await within(alert).findByRole("link", { name: "Sentinel the slug is taken." }),
+    ).toBeVisible();
+    await expect(within(alert).getByText("Sentinel the API version is old.")).toBeVisible();
+    await expect(within(alert).queryByRole("link", { name: /API version/ })).toBeNull();
+  },
+};
+
+/**
+ * A refusal only at parts no field shows says those parts alone, never the general sentence
+ * beside them (D-7).
+ */
+export const OnlyAProblemNoFieldShowsIsSaidAlone: Story = {
+  beforeEach: installRefused([apiVersionOld]),
+  play: async ({ canvas, userEvent }) => {
+    const alert = await installDescribed(canvas, userEvent);
+    await expect(await within(alert).findByText("Sentinel the API version is old.")).toBeVisible();
+    await expect(within(alert).queryByText("The request is not valid.")).toBeNull();
+  },
+};
+
+/**
+ * A refusal shown at Describe goes when the person turns to Paste: describing again starts
+ * afresh, with no problem shown and nothing focused for one.
+ */
+export const ARefusalGoesWithPaste: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const form = await describing(canvas, userEvent);
+    await userEvent.click(form.getByRole("button", { name: "Review" }));
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Install" }));
+    const body = within(document.body);
+    await body.findByRole("heading", { name: "There is a problem" });
+    await userEvent.click(body.getByRole("button", { name: "Paste a manifest instead" }));
+    await userEvent.click(body.getByRole("button", { name: "Describe it by hand" }));
+    const again = within(body.getByRole("form", { name: "Describe an app" }));
+    await expect(again.queryByRole("heading", { name: "There is a problem" })).toBeNull();
+    await expect(again.getByLabelText("Name")).not.toHaveAttribute("aria-invalid");
+    await expect(sent).toEqual([]);
+  },
+};
+
+/** A project problem at Consent clears as a project is ticked (D-7). */
+export const AProjectProblemClearsAsOneIsTicked: Story = {
+  parameters: {
+    queries: [
+      ...queries(apps).slice(0, 1),
+      [
+        projectList.queryKey,
+        {
+          items: [
+            purchasing(),
+            { ...purchasing(), id: id(900), name: "Facilities", slug: "facilities" },
+          ],
+          next_cursor: null,
+        },
+      ],
+      ...queries(apps).slice(2),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await reviewManifest(canvas, userEvent);
+    const consent = within(
+      await within(document.body).findByRole("form", { name: "Install Expense sync" }),
+    );
+    await userEvent.click(consent.getByRole("button", { name: "Install" }));
+    const projects = consent.getByRole("group", { name: "In these projects" });
+    await waitFor(() => expect(projects).toHaveAccessibleDescription(/./));
+    await userEvent.click(consent.getByRole("checkbox", { name: "Facilities" }));
+    await waitFor(() => expect(projects).toHaveAccessibleDescription(""));
   },
 };
 

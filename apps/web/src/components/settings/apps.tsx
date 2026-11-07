@@ -13,13 +13,13 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { type Fact, Facts } from "@/components/facts";
-import { Check, problemAt, TextareaField } from "@/components/fields";
+import { Check, TextareaField, useProblems } from "@/components/fields";
 import { FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow, rowStandard } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
 import { useListNavigation } from "@/hooks/use-list-navigation";
-import type { Output } from "@/lib/api";
+import { ApiError, type Output } from "@/lib/api";
 import { counted, formatAge, formatDate, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { FinalFocus } from "@/lib/layer-focus";
@@ -301,16 +301,63 @@ function InstallApp({
   const [manifest, setManifest] = useState<AppManifest | null>(null);
   // The manifest its maker gives first, as Slack approves the scopes an app asks for (SA-11).
   const [describing, setDescribing] = useState(false);
-  if (manifest)
-    return (
-      <Consent manifest={manifest} onBack={() => setManifest(null)} onInstalled={onInstalled} />
-    );
-  return describing ? (
-    <DescribeApp onRead={setManifest} onPaste={() => setDescribing(false)} onCancel={onClose} />
-  ) : (
-    <PasteManifest onRead={setManifest} onDescribe={() => setDescribing(true)} onCancel={onClose} />
+  // Install's refusal of a described manifest, which Describe shows at its fields.
+  const [refused, setRefused] = useState<Error | null>(null);
+  // Back starts the description afresh, as it always has; a refusal keeps it.
+  const [round, setRound] = useState(0);
+  return (
+    <>
+      {/* Kept while Consent shows, so a refusal finds what was typed. */}
+      {describing && (
+        <div hidden={!!manifest}>
+          <DescribeApp
+            key={round}
+            refused={refused}
+            onRead={(read) => {
+              setRefused(null);
+              setManifest(read);
+            }}
+            onPaste={() => {
+              // A refusal is of what was described: turning to Paste leaves it behind.
+              setRefused(null);
+              setDescribing(false);
+            }}
+            onCancel={onClose}
+          />
+        </div>
+      )}
+      {!describing && !manifest && (
+        <PasteManifest
+          onRead={setManifest}
+          onDescribe={() => setDescribing(true)}
+          onCancel={onClose}
+        />
+      )}
+      {manifest && (
+        <Consent
+          manifest={manifest}
+          onBack={() => {
+            setManifest(null);
+            setRound((n) => n + 1);
+          }}
+          onRefused={
+            describing
+              ? (error) => {
+                  setRefused(error);
+                  setManifest(null);
+                }
+              : undefined
+          }
+          onInstalled={onInstalled}
+        />
+      )}
+    </>
   );
 }
+
+/** Whether a refusal names a part of the manifest, which a described app's fields can show. */
+const atManifest = (error: unknown) =>
+  error instanceof ApiError && !!error.issues?.some((issue) => issue.path[0] === "manifest");
 
 function PasteManifest({
   onRead,
@@ -374,10 +421,13 @@ function PasteManifest({
 function Consent({
   manifest,
   onBack,
+  onRefused,
   onInstalled,
 }: {
   manifest: AppManifest;
   onBack: () => void;
+  /** A described app's: a refusal at its manifest goes back to its fields. */
+  onRefused?: ((error: Error) => void) | undefined;
   onInstalled: (installed: Installed) => void;
 }) {
   const id = useId();
@@ -390,7 +440,16 @@ function Consent({
       project_ids: projects.length === 1 ? projects.map((p) => p.id) : ([] as string[]),
       sensitive: [] as string[],
     },
-    onSubmit: ({ value }) => install.mutate({ manifest, ...value }, { onSuccess: onInstalled }),
+    onSubmit: ({ value }) =>
+      install.mutate(
+        { manifest, ...value },
+        {
+          onSuccess: onInstalled,
+          onError: (error) => {
+            if (onRefused && atManifest(error)) onRefused(error);
+          },
+        },
+      ),
   });
   const chosen = useStore(form.store, (state) => state.values.project_ids);
   const ticked = useStore(form.store, (state) => state.values.sensitive);
@@ -403,7 +462,8 @@ function Consent({
     event.preventDefault();
     void form.handleSubmit();
   };
-  const projectsProblem = problemAt(install.error, "project_ids");
+  const { problems, unshown } = useProblems(install.error, [["project_ids", `${id}-projects`]]);
+  const projectsProblem = problems.project_ids;
   return (
     <form
       noValidate
@@ -455,6 +515,7 @@ function Consent({
         </Section>
       )}
       <fieldset
+        id={`${id}-projects`}
         className="flex flex-col gap-1"
         aria-describedby={projectsProblem ? `${id}-projects-error` : undefined}
       >
@@ -476,7 +537,7 @@ function Consent({
           </p>
         )}
       </fieldset>
-      {install.error && !projectsProblem && <ErrorMessage error={install.error} />}
+      {unshown && <ErrorMessage error={unshown} />}
       <div className="flex gap-2">
         <CommandButton
           type="submit"
