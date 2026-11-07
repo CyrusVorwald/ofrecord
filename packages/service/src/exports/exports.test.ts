@@ -542,4 +542,37 @@ describe.skipIf(!hasDatabase())("organization export", () => {
     );
     expect(built).toEqual({ actor_id: null, affected_actor_id: h.people.admin.id });
   });
+
+  it("announces the export's request and each status the job writes to its requester and an auditor, and to no other member (A-5)", async () => {
+    /** The statuses of `export.changed` about the export that a person reads, in order. */
+    const told = (person: "admin" | "reviewer" | "requester", id: string) =>
+      h
+        .sql(person, (tx) =>
+          rows<{ status: string }>(
+            tx,
+            sql`SELECT payload->>'status' AS status FROM events
+                 WHERE type = 'export.changed' AND subject_id = ${id} ORDER BY sequence`,
+          ),
+        )
+        .then((found) => found.map((e) => e.status));
+    const made = await h.run<Export>("export-organization", "admin", {});
+    await h.drain();
+    expect((await get(made.id)).status).toBe("ready");
+    h.clock.advance(8 * DAY);
+    await h.drain();
+    expect((await get(made.id)).status).toBe("expired");
+    expect(await told("admin", made.id)).toEqual(["building", "ready", "expired"]);
+    // The reviewer audits the Organization, so reads every export; the requester does not.
+    expect(await told("reviewer", made.id)).toEqual(["building", "ready", "expired"]);
+    expect(await told("requester", made.id)).toEqual([]);
+    exportLimits.bytes = 10;
+    try {
+      const failed = await h.run<Export>("export-organization", "admin", {});
+      await h.drain();
+      expect(await told("admin", failed.id)).toEqual(["building", "failed"]);
+      expect(await told("requester", failed.id)).toEqual([]);
+    } finally {
+      exportLimits.bytes = MAX_EXPORT_BYTES;
+    }
+  });
 });

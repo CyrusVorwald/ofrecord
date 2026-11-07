@@ -5,6 +5,7 @@ import { addressPartNames } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, invalidFields, isServiceError, notPermitted, refused } from "../errors.ts";
+import { importChanged } from "../events.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
 import { loadObject } from "../records/index.ts";
 import { type AttributeDef, attributesOfObject, checkNamed } from "../records/values.ts";
@@ -93,6 +94,8 @@ const createImport = implement(contracts.createImport, {
           VALUES (${id}, ${ctx.session.organizationId}, ${object.project_id}, 'records', ${object.id}, ${input.file_name},
                   ${jsonb(sheet.header)}, ${jsonb(sheet.rows)}, ${jsonb(sheet.lines)}, ${sheet.rows.length}, ${jsonb(mapped)}, ${jsonb(mapped)}, ${ctx.now}, ${ctx.actor.id})`,
     );
+    // The Object's list of imports reads again on this (review of web-5b2).
+    ctx.emit([importChanged({ id, project_id: object.project_id }, "draft")]);
     return jobOut(ctx, await loadJob(ctx, id), attributes);
   },
 });
@@ -228,12 +231,15 @@ async function setDiscarded(ctx: OperationContext, importId: string, discarded: 
   refuseDiscard(ctx, seen);
   const job = await lock();
   refuseDiscard(ctx, job);
-  if (!!job.discarded_at !== discarded)
+  if (!!job.discarded_at !== discarded) {
     await ctx.tx.execute(
       discarded
         ? sql`UPDATE import_jobs SET discarded_at = ${ctx.now}, discarded_by_actor_id = ${ctx.actor.id} WHERE id = ${job.id}`
         : sql`UPDATE import_jobs SET discarded_at = NULL, discarded_by_actor_id = NULL WHERE id = ${job.id}`,
     );
+    // It leaves or joins the Object's list of imports, which reads again on this.
+    ctx.emit([importChanged(job, "draft")]);
+  }
   return jobOut(ctx, await loadJob(ctx, job.id), attributes);
 }
 

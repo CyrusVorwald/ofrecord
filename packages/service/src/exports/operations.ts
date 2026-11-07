@@ -6,6 +6,7 @@ import { audit } from "../audit/log.ts";
 import { requestProjectPackages } from "../audit-package/index.ts";
 import { signedFile } from "../documents/files.ts";
 import { databaseCode, notFound, notPermitted, refused } from "../errors.ts";
+import { exportChanged } from "../events.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -57,6 +58,7 @@ const exportOrganization = implement(contracts.exportOrganization, {
         message: "An organization export is already being built. You are emailed when it is ready.",
       });
     }
+    ctx.emit([exportChanged(id, "building")]);
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "organization.exported",
       actorId: ctx.actor.id,

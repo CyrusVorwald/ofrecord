@@ -3,6 +3,7 @@ import { canonical, groupDigits } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
 import { refused } from "../errors.ts";
+import { exportChanged } from "../events.ts";
 import { assembleExport } from "../exports/assemble.ts";
 import { exportLimits } from "../exports/limits.ts";
 import { sha256Hex } from "../hash.ts";
@@ -100,6 +101,7 @@ const exportAuditLog = implement(contracts.exportAuditLog, {
       sql`INSERT INTO exports (id, organization_id, kind, filters, as_of, counts, created_at, created_by_actor_id)
           VALUES (${id}, ${ctx.session.organizationId}, 'audit_log', ${jsonb(filters)}, ${ctx.now}, ${jsonb({ events: count })}, ${ctx.now}, ${ctx.actor.id})`,
     );
+    ctx.emit([exportChanged(id, "queued")]);
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "audit_log.exported",
       actorId: ctx.actor.id,

@@ -374,6 +374,17 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
         }[];
       }>("list-inbox", person, { kinds: ["import_done"] });
 
+    /** The statuses of `import.changed` about the import that a person reads, in order (A-5). */
+    const toldEnds = (person: "admin" | "requester", importId: string) =>
+      h
+        .sql(person, (tx) =>
+          tx.execute(
+            sql`SELECT payload->>'status' AS status FROM events
+                 WHERE type = 'import.changed' AND subject_id = ${importId} ORDER BY sequence`,
+          ),
+        )
+        .then((found) => found.rows.map((r) => r.status));
+
     it("applies more cells than the threshold as one job as its importer, refuses changes meanwhile, and tells them in their Inbox", async () => {
       const job = await start(big("Bulk"));
       const asked = await h.runFull<Job>("apply-import", "admin", {
@@ -431,6 +442,9 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       expect(toldUndone.filter((n) => n.import?.id === job.id).map((n) => n.reason)).toContainEqual(
         expect.stringMatching(new RegExp(`is undone: ${many.toLocaleString("en-US")} archived`)),
       );
+      // Each end was told to its importer, who pressed both, and to no other member (A-5).
+      expect(await toldEnds("admin", job.id)).toEqual(["draft", "applied", "undone"]);
+      expect(await toldEnds("requester", job.id)).toEqual([]);
     });
 
     // eow-c review nits: a background Undo reads its day again when it runs, and one refused is
@@ -457,6 +471,8 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       );
       expect(late).toMatchObject({ status: "applied", undoing_at: null });
       expect(late.undo_error).toMatch(/The day to undo this import has passed/);
+      // An Undo that did not go through is told too, the import still applied (A-5).
+      expect(await toldEnds("admin", job.id)).toEqual(["draft", "applied", "applied"]);
     });
 
     it("refuses an import past the values one transaction writes, saying how to split it (R3-S1)", async () => {
@@ -596,6 +612,8 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       const back = await h.run<Job>("get-import", "admin", { import_id: job.id });
       expect(back).toMatchObject({ status: "draft", applying_at: null });
       expect(back.apply_error).toMatch(/changed since the preview/);
+      // An apply that did not go through is told too, the import back at its preview (A-5).
+      expect(await toldEnds("admin", job.id)).toEqual(["draft", "draft"]);
       expect(back.counts).not.toEqual(job.counts);
       const listed = await h.run<{ total: number | null }>("list-records", "admin", {
         object_id: vendors,
