@@ -6,7 +6,14 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { TextField } from "@/components/fields";
 import { ApiError } from "@/lib/api";
 import { KEY_MS, OPENED_BY_RELEASE_MS } from "@/lib/stray-press";
-import { expectStill, expectTitleClearOf, openSheet } from "@/testing/stability";
+import {
+  expectCoarse,
+  expectStill,
+  expectTitleClearOf,
+  expectTouchClose,
+  openSheet,
+  settled,
+} from "@/testing/stability";
 import { offline } from "@/testing/stories";
 import { DialogForm, FormDialog, headerActionPlace } from "./form-dialog";
 
@@ -367,4 +374,27 @@ export const HeaderActionClearsCloseFromATablet: StoryObj = {
   globals: { viewport: { value: "wide" } },
   render: () => <LongTitle action />,
   play: actionClearsClose,
+};
+
+/** Under a coarse pointer a tablet's Close is the touch size, and the title and the action clear it. */
+const underTouch = (clears: () => Promise<void>) => async () => {
+  await expectCoarse(1024);
+  const dialog = await screen.findByRole("dialog");
+  await settled(dialog);
+  await expectTouchClose(within(dialog).getByRole("button", { name: "Close" }));
+  await clears();
+};
+
+export const LongTitleClearsCloseOnATouchTablet: StoryObj = {
+  tags: ["touch", "touch-motion"],
+  globals: { viewport: { value: "tablet" } },
+  render: () => <LongTitle />,
+  play: underTouch(titleClearsClose),
+};
+
+export const HeaderActionClearsCloseOnATouchTablet: StoryObj = {
+  tags: ["touch", "touch-motion"],
+  globals: { viewport: { value: "tablet" } },
+  render: () => <LongTitle action />,
+  play: underTouch(actionClearsClose),
 };

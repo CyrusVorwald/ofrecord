@@ -192,10 +192,12 @@ export function CommentEditField({
 /**
  * The send row's place: under or over the foot of the composer's field, or, for a thread's one
  * line, its Reply inside the field's end, so the field keeps its size on focus (ST-1, review S8).
+ * Over the foot, a coarse pointer's 44 px send lifts 16 px more, and the field's foot grows as
+ * much (comment-editor.tsx), so it keeps its 12 px inset.
  */
 const rowClasses = {
   open: {
-    row: "flex flex-wrap items-center gap-x-3 gap-y-2 md:pointer-events-none md:-mt-12 md:flex-row-reverse md:flex-nowrap md:self-end md:pr-2",
+    row: "flex flex-wrap items-center gap-x-3 gap-y-2 md:pointer-events-none md:-mt-12 md:flex-row-reverse md:flex-nowrap md:self-end md:pr-2 md:pointer-coarse:-mt-16",
     send: "max-md:w-full md:pointer-events-auto",
     hint: "flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground max-md:hidden @max-sm:sr-only",
   },

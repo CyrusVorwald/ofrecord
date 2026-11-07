@@ -29,8 +29,9 @@ export interface MenuAction {
 }
 
 /**
- * Actions behind one "..." control, named by `label`, each at the touch size on a phone; a
- * `hidden` control keeps its place, and one `onRow` shows only with its row's pointer or focus.
+ * Actions behind one "..." control, named by `label`, each at the touch size under a coarse
+ * pointer; a `hidden` control keeps its place, and one `onRow` shows only with its row's pointer or
+ * focus.
  */
 export function ActionsMenu({
   id,
@@ -71,7 +72,7 @@ export function ActionsMenu({
             touch
             aria-label={label}
             className={cn(
-              "max-md:-my-2",
+              "pointer-coarse:-my-2",
               hidden && "invisible",
               onRow &&
                 "md:opacity-0 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:data-popup-open:opacity-100",

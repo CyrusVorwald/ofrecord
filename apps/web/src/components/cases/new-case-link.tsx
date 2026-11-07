@@ -17,7 +17,7 @@ export function NewCaseLink({ projectSlug, header }: { projectSlug: string; head
       aria-keyshortcuts={header ? "c" : undefined}
       className={cn(
         buttonVariants({ variant: "outline", touch: true }),
-        header && "max-md:size-11 max-md:px-0",
+        header && "max-md:size-11 max-md:px-0 max-md:pointer-coarse:px-0",
       )}
     >
       <PlusIcon aria-hidden />

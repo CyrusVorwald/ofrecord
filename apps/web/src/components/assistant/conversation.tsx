@@ -176,7 +176,7 @@ function Starters({
     // and third after "Summarize this case.", and nothing under the pointer moves (review N6).
     <ul
       aria-label="Suggested questions"
-      className="flex min-h-27 flex-col items-start gap-1.5 max-md:min-h-36"
+      className="flex min-h-27 flex-col items-start gap-1.5 pointer-coarse:min-h-36"
     >
       {questions.map((question) => (
         <li key={question} className="max-w-full">

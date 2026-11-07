@@ -100,3 +100,19 @@ export async function expectTitleClearOf(heading: HTMLElement, control: HTMLElem
   await expect([...range.getClientRects()].every(clear)).toBe(true);
   await expect(clear(heading.getBoundingClientRect())).toBe(true);
 }
+
+/**
+ * Asserts a story stands where it says: under a coarse pointer (the "stories touch" project) and
+ * `width` wide, so a project that lost its touch emulation, or a layout width the emulated device
+ * changed, fails here rather than passing for the wrong reason.
+ */
+export async function expectCoarse(width: number) {
+  await expect(window.matchMedia("(pointer: coarse)").matches).toBe(true);
+  await expect(window.innerWidth).toBe(width);
+}
+
+/** Asserts a layer's Close is the touch size, 44 by 44. */
+export async function expectTouchClose(close: HTMLElement) {
+  const { width, height } = close.getBoundingClientRect();
+  await expect([Math.round(width), Math.round(height)]).toEqual([44, 44]);
+}

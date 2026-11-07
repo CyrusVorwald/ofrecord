@@ -371,7 +371,7 @@ export function CommentEditor({
           textareaClasses,
           "flex-col gap-2 wrap-anywhere",
           // A thread's one line keeps its size on focus, its Reply in its own end (ST-1, S8).
-          compact ? "min-h-9 pr-24 max-md:min-h-11" : "md:pb-12",
+          compact ? "min-h-9 pr-24 max-md:min-h-11" : "md:pb-12 md:pointer-coarse:pb-16",
         ),
       },
       clipboardTextParser: (text, _context, _plain, view) =>

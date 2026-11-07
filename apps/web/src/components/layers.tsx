@@ -104,8 +104,8 @@ export function SidePanel({
       className={cn(
         titleHidden && "sr-only",
         headerEnd && "flex-row items-center gap-1",
-        // Clear of Close: 28 px at 12 from the edge, 44 on a phone, and 8 more.
-        showCloseButton && !headerEnd && "pe-12 max-md:pe-16",
+        // Clear of Close: 28 px at 12 from the edge, 44 under a coarse pointer, and 8 more.
+        showCloseButton && !headerEnd && "pe-12 pointer-coarse:pe-16",
         headerClassName,
       )}
     >

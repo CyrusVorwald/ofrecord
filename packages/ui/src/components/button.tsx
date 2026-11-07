@@ -32,16 +32,23 @@ const buttonVariants = cva(
         "icon-lg": "size-9",
         touch: "h-11 gap-2 px-4 text-base",
       },
-      /** 44 px below md, the size above it: a desktop control a phone taps. */
+      /**
+       * 44 px under a coarse pointer, its own size under a fine one: a desktop control a phone or a
+       * tablet taps. Its 16 px type is the phone's alone, below md.
+       */
       touch: { true: "" },
     },
     compoundVariants: [
       {
         touch: true,
         size: ["default", "xs", "sm", "lg"],
-        class: "max-md:h-11 max-md:gap-2 max-md:px-4 max-md:text-base",
+        class: "pointer-coarse:h-11 pointer-coarse:gap-2 pointer-coarse:px-4 max-md:text-base",
       },
-      { touch: true, size: ["icon", "icon-xs", "icon-sm", "icon-lg"], class: "max-md:size-11" },
+      {
+        touch: true,
+        size: ["icon", "icon-xs", "icon-sm", "icon-lg"],
+        class: "pointer-coarse:size-11",
+      },
     ],
     defaultVariants: {
       variant: "default",
