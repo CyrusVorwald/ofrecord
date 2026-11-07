@@ -53,3 +53,45 @@ export const faintFocusRings = (source: string): string[] =>
       ? true
       : word.slice(0, at.index).includes("focus");
   });
+
+/** Each quoted or template string in a source, a recipe's or a template's, its substitutions left out. */
+const classStrings = (source: string) =>
+  [
+    ...source.matchAll(/"([^"]*)"/g),
+    ...source.matchAll(/'([^']*)'/g),
+    ...source.matchAll(/`([^`]*)`/g),
+  ].map((m) => (m[1] as string).replace(/\$\{[^}]*\}/g, " "));
+
+/**
+ * A 44 px size, a hit area or a calendar cell under `max-md:`, through any chain of variants before
+ * or after it (`dark:max-md:h-11`, `max-md:data-touch:h-11`).
+ */
+const widthKeyed =
+  /(?:^|:)max-md:(?:[\w\-[\]=*&>.]*:)*(?:min-h-11|h-11|size-11|min-w-11|after:-inset-[\d.]+|\[--cell-size:[^\]]+\])!?$/;
+
+/**
+ * Tap sizes keyed to the width and not the pointer (interaction standard PH-3), where a tablet's
+ * touch gets a desktop's 28 px and a narrow window's mouse a phone's 44. It catches two shapes in
+ * any quoted or template string: a `max-md:` class, in any chain of variants, setting 44 px
+ * (`min-h-11`, `h-11`, `size-11`, `min-w-11`), a hit area (`after:-inset-*`) or a calendar cell
+ * (`[--cell-size:...]`), but not one inside the phone combobox sheet (`data-phone-sheet:`), which
+ * is that sheet's layout; and the reversed pair within one string, 44 px by default and smaller
+ * from md (`h-11 ... md:h-8`). It does not catch a pair split across `cn` arguments, a size made of
+ * padding (`max-md:py-3`), or a class that only holds a control at its size (`max-md:items-center`,
+ * `max-md:-my-2`): those would bring false positives, and a review against PH-3 covers them. A tap
+ * size is `pointer-coarse:`.
+ */
+export function widthKeyedTapSizes(source: string): string[] {
+  return classStrings(source).flatMap((classes) => {
+    const words = classes.split(/\s+/).filter(Boolean);
+    const keyed = words.filter((w) => widthKeyed.test(w) && !w.includes("data-phone-sheet:"));
+    const reversed = words.flatMap((w) => {
+      const size = /^(min-h|h|size|min-w)-11$/.exec(w)?.[1];
+      if (!size) return [];
+      return words
+        .filter((m) => m.startsWith(`md:${size}-`) && m !== `md:${size}-11`)
+        .map((m) => `${w} ${m}`);
+    });
+    return [...keyed, ...reversed];
+  });
+}
