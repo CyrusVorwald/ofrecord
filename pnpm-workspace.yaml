@@ -193,3 +193,7 @@ allowBuilds:
   "@biomejs/biome": true
   turbo: true
 
+# Upstream's fix for a failed afterEach leaving animations paused, until Storybook 11 (DECISIONS.md,
+# Storybook 10.6.2 is patched with upstream's fix for a failed afterEach leaving every animation paused).
+patchedDependencies:
+  storybook@10.6.2: patches/storybook@10.6.2.patch

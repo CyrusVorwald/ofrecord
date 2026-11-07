@@ -1,0 +1,36 @@
+diff --git a/dist/_browser-chunks/chunk-M6YZR3ZW.js b/dist/_browser-chunks/chunk-M6YZR3ZW.js
+index 9cc8051ce3da4a375b0b4fce80179987b6cf14d8..b9fc11fe1f63ee26461b3c7d100567191d476c03 100644
+--- a/dist/_browser-chunks/chunk-M6YZR3ZW.js
++++ b/dist/_browser-chunks/chunk-M6YZR3ZW.js
+@@ -1217,7 +1217,12 @@ async function runStory(story, context) {
+     throw new MountMustBeDestructuredError({ playFunction: playFunction.toString() });
+   }), await playFunction(context));
+   let cleanUp;
+-  isTestEnvironment() ? cleanUp = pauseAnimations() : await waitForAnimations(context.abortSignal), await story.applyAfterEach(context), await cleanUp?.();
++  isTestEnvironment() ? cleanUp = pauseAnimations() : await waitForAnimations(context.abortSignal);
++  try {
++    await story.applyAfterEach(context);
++  } finally {
++    await cleanUp?.();
++  }
+ }
+ 
+ // src/preview-api/modules/store/StoryStore.ts
+diff --git a/dist/preview/runtime.js b/dist/preview/runtime.js
+index 3c4762f6e8f334fddf3e97c1cfb79b7a05779308..b2e389becdc146646d306780fd71130d8552fcf2 100644
+--- a/dist/preview/runtime.js
++++ b/dist/preview/runtime.js
+@@ -35337,7 +35337,12 @@ async function runStory(story, context) {
+     throw new MountMustBeDestructuredError({ playFunction: playFunction.toString() });
+   }), await playFunction(context));
+   let cleanUp;
+-  isTestEnvironment() ? cleanUp = pauseAnimations() : await waitForAnimations(context.abortSignal), await story.applyAfterEach(context), await cleanUp?.();
++  isTestEnvironment() ? cleanUp = pauseAnimations() : await waitForAnimations(context.abortSignal);
++  try {
++    await story.applyAfterEach(context);
++  } finally {
++    await cleanUp?.();
++  }
+ }
+ 
+ // src/preview-api/modules/store/StoryStore.ts
