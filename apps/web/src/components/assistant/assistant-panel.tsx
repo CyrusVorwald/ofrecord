@@ -170,12 +170,11 @@ function Pane({
     const edge = event.currentTarget;
     edge.setPointerCapture(event.pointerId);
     const move = (e: globalThis.PointerEvent) => keep(from + startX - e.clientX);
-    const end = () => {
-      edge.removeEventListener("pointermove", move);
-      edge.removeEventListener("pointerup", end);
-    };
+    // Capture is lost at the pointer's release and when the browser cancels the drag, as a touch
+    // taken for a pan: either lets go (runtime R2-19).
+    const end = () => edge.removeEventListener("pointermove", move);
     edge.addEventListener("pointermove", move);
-    edge.addEventListener("pointerup", end);
+    edge.addEventListener("lostpointercapture", end, { once: true });
   };
   const nudge = (event: KeyboardEvent<HTMLDivElement>) => {
     const by = { ArrowLeft: WIDTH.step, ArrowRight: -WIDTH.step }[event.key];
@@ -200,7 +199,7 @@ function Pane({
         tabIndex={0}
         onPointerDown={drag}
         onKeyDown={nudge}
-        className="absolute inset-y-0 -left-1 w-2 cursor-col-resize outline-none hover:bg-border focus-visible:bg-ring"
+        className="absolute inset-y-0 -left-1 w-2 cursor-col-resize touch-none outline-none hover:bg-border focus-visible:bg-ring"
       />
       <div className="flex items-start justify-between gap-2 border-b p-4">
         <div className="flex flex-col gap-1">
