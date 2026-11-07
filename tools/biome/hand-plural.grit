@@ -1,0 +1,22 @@
+language js
+
+// A plural written by hand inside a sentence: `${n === 1 ? "case" : "cases"}` picks the word itself
+// and leaves the number ungrouped, where the web app's shared plural helpers in lib/format.ts say
+// it once: `counted(n, "case")` for "1,204 cases", `noun(n, "case")` for the word alone, `grouped(n)`
+// for the number (quality sweep A-9). Refused where both branches are written text inside a
+// template literal; a choice between other wordings ("the page", or a count) is not a plural.
+or {
+  `$n === 1 ? $one : $many`,
+  `$n !== 1 ? $many : $one`
+} as $choice where {
+  $choice <: within JsTemplateExpression() ,
+  $one <: or {
+    JsStringLiteralExpression(),
+    JsTemplateExpression()
+  },
+  $many <: or {
+    JsStringLiteralExpression(),
+    JsTemplateExpression()
+  },
+  register_diagnostic(span=$choice, message="A plural written by hand: use counted, noun or grouped from lib/format.ts, the web app's shared plural helpers (quality sweep A-9).", severity="error")
+}

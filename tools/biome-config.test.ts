@@ -427,6 +427,26 @@ describe("the interaction standard's lints", () => {
   });
 });
 
+describe("a plural written by hand (quality sweep A-9)", () => {
+  it("refuses a word chosen by === 1 or !== 1 inside a template literal in the web app, and passes the shared helpers, other wordings, tests and stories", () => {
+    const hand = `export const s = (n: number) => \`\${n} \${n === 1 ? "case" : "cases"} left\`;\n`;
+    const files = {
+      "apps/web/src/zz_plural.ts": hand,
+      "apps/web/src/zz_plural_not.ts": `export const s = (n: number) => \`Saving re-checks \${n !== 1 ? \`\${n} cases\` : "the case"}.\`;\n`,
+      "apps/web/src/zz_counted.ts": `import { counted } from "./lib/format";\nexport const s = (n: number) => \`\${counted(n, "case")} left\`;\n`,
+      "apps/web/src/zz_wording.ts": `import { counted } from "./lib/format";\nexport const s = (n: number) => \`on \${n === 1 ? "the page" : counted(n, "page")}\`;\n`,
+      "apps/web/src/zz_plain.ts": 'export const s = (n: number) => (n === 1 ? "case" : "cases");\n',
+      "apps/web/src/zz_plural.test.ts": hand,
+      "apps/web/src/zz_plural.stories.tsx": hand,
+      "packages/service/src/zz_plural.ts": hand,
+    };
+    assert.deepEqual([...reported(files, "plugin")].sort(), [
+      "apps/web/src/zz_plural.ts",
+      "apps/web/src/zz_plural_not.ts",
+    ]);
+  });
+});
+
 describe("the internal words (interaction standard CP-1)", () => {
   /** docs/glossary.md's Internal words table: each row's forms the lint refuses, and what to say. */
   const rows = () => {

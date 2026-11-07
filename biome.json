@@ -505,6 +505,16 @@
     {
       "includes": ["apps/web/src/components/settings/**", "!**/*.stories.tsx"],
       "plugins": ["./tools/biome/settings-confirm.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/*.stories.tsx",
+        "!apps/web/src/testing/**"
+      ],
+      "plugins": ["./tools/biome/hand-plural.grit"]
     }
   ]
 }
