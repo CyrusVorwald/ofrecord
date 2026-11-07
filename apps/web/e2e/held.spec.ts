@@ -1,6 +1,6 @@
 import { api, type Refused } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations } from "./support/page.ts";
+import { expectNoAxeViolations, isStart } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
 import { actAs } from "./support/session.ts";
@@ -48,9 +48,17 @@ test("a requester starts a case past a held check with a reason the reviewer the
     });
     const start = page.getByRole("button", { name: "Submit request" });
     // The start is held, and the alert says the server's own sentence for it.
-    const answered = page.waitForResponse(
-      (r) => r.request().method() === "POST" && /\/cases$/.test(new URL(r.url()).pathname),
+    // The press that sends is slowed, so the form's dry run of the start, sent on intent, answers
+    // first as it does on a loaded machine; the test reads the answer to the press alone.
+    await page.route(
+      (url) => /\/cases$/.test(url.pathname) && !url.searchParams.has("dry_run"),
+      async (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        return route.fallback();
+      },
     );
+    const answered = page.waitForResponse((r) => isStart(r.request().method(), r.url()));
     await start.click();
     const held = (await (await answered).json()) as Refused;
     expect(held.refusal?.code).toBe("check-held");
