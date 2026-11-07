@@ -1,17 +1,18 @@
 import { SOURCE_UNAVAILABLE } from "@ofrecord/schemas/page-text";
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
-import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { CitationLink } from "@/components/citation-link";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
-import { apiFetch } from "@/lib/api";
 import { type CitedSource, type Scope, segmentsOf, type Turn, workedFor } from "@/lib/assistant";
 import { citationKinds } from "@/lib/citations";
-import { uuidv7 } from "@/lib/ids";
 import { offsetWords } from "@/lib/meetings";
+import { pendingRow } from "@/lib/pending-comment";
+import { useSession } from "@/lib/session";
+import { commentList } from "@/lib/tables";
+import { useRoundKey, useWrite } from "@/lib/writes";
 
 /**
  * One answer of the assistant, as Claude shows a cited answer: its text, each cited run numbered
@@ -81,7 +82,7 @@ export function AssistantAnswer({ turn, scope }: { turn: Turn; scope: Scope }) {
         </ul>
       )}
       <WorkLog turn={turn} />
-      {scope.kind === "case" && turn.share && <Share turn={turn} caseId={scope.case_id} />}
+      {scope.kind === "case" && turn.share && <Share turn={turn} scope={scope} />}
     </article>
   );
 }
@@ -140,20 +141,24 @@ function WorkLog({ turn }: { turn: Turn }) {
 /**
  * "Share this answer" (Slack AI's check before sharing): the answer as the reader's own Comment on
  * the case, asked first in a dialog saying who will read it, offered only when everything it cites
- * is the case's; otherwise what stops it.
+ * is the case's; otherwise what stops it. Sent as the comment field sends: drawn in the case's
+ * comments at once, and under a round's key and id, so sharing again after a lost answer is the
+ * same comment, which the server replays (web-8, f-6).
  */
-function Share({ turn, caseId }: { turn: Turn; caseId: string }) {
+function Share({ turn, scope }: { turn: Turn; scope: Extract<Scope, { kind: "case" }> }) {
   const [asking, setAsking] = useState(false);
   const shareId = useId();
-  const post = useMutation({
-    mutationFn: () =>
-      apiFetch(
-        "create-comment",
-        { id: uuidv7(), case_id: caseId, body: turn.text },
-        { idempotencyKey: uuidv7() },
-      ),
-    onSuccess: () => setAsking(false),
+  const { actor } = useSession();
+  const place = { projectId: scope.project_id, subject: { case_id: scope.case_id } };
+  const post = useWrite("create-comment", {
+    invalidates: [commentList(place.subject).queryKey],
+    store: {
+      model: "comment",
+      edit: (store, input) => store.insert(pendingRow(place, input, actor.id)),
+    },
   });
+  // Cancel keeps the round: a share after a lost answer is the same comment.
+  const round = useRoundKey();
   if (!turn.share?.allowed)
     return <p className="text-xs text-pretty text-muted-foreground">{turn.share?.blocker}</p>;
   if (post.isSuccess)
@@ -179,7 +184,15 @@ function Share({ turn, caseId }: { turn: Turn; caseId: string }) {
       destructive={false}
       pending={post.isPending}
       error={post.error}
-      onConfirm={() => post.mutate()}
+      onConfirm={() =>
+        void round
+          .send((key, id) => post.mutateAsync({ id, case_id: scope.case_id, body: turn.text }, key))
+          .then(
+            () => setAsking(false),
+            // The refusal shows in the dialog (`post.error`).
+            () => undefined,
+          )
+      }
     />
   );
 }
