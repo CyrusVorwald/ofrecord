@@ -75,6 +75,7 @@ const naming = {
   definition: null,
   member: null,
   role_grant: null,
+  role: null,
   delegation: null,
   project: null,
   organization: null,

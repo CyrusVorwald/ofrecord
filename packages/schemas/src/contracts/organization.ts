@@ -384,7 +384,7 @@ export const updateRole = contract({
   archived: "allowed",
   confirmation: "Change what this role allows.",
   description:
-    "Switches a permission on a role: project.export, exporting lists of cases and records and their insights as CSV, the one an administrator may take away in this version. Every holder of the role is held to it from their next request, and an export of theirs not yet downloaded is refused once they no longer hold it. The Admin role holds every permission and is refused. Recorded in the audit log.",
+    "Switches a permission on a role: project.export, exporting lists of cases and records and their insights as CSV, the one an administrator may take away in this version. Every holder of the role is held to it from their next request, and their open pages read it again. An export of theirs not yet downloaded is refused once they no longer hold it. The Admin role holds every permission and is refused. Recorded in the audit log.",
 });
 
 export const listProjects = contract({

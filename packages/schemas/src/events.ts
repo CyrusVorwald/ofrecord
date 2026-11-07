@@ -48,6 +48,9 @@ export const eventTypes = [
   "check_run.completed",
   "member.changed",
   "role_grant.changed",
+  // A Role's permissions changed (`update-role`): every holder's session reads again; it names the
+  // Role alone. Not the audit kind `role.changed`, which is a grant moved to another Role.
+  "role.changed",
   "delegation.changed",
   "project.changed",
   "organization.changed",
