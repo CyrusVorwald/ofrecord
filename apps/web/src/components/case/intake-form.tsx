@@ -2,7 +2,6 @@ import type {
   CaseDetail,
   Check as CheckDef,
   FormSchema,
-  Issue,
   ProcessDefinition,
 } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
@@ -21,7 +20,7 @@ import {
 } from "react";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { Check, useProblems } from "@/components/fields";
+import { Check, ErrorSummary, useProblems } from "@/components/fields";
 import { ValueControl } from "@/components/value-control";
 import { useStickyBar } from "@/hooks/use-sticky-bar";
 import { ApiError, valueChecksOrNothing } from "@/lib/api";
@@ -151,9 +150,11 @@ export function IntakeForm({
   // The fields edited since this answer, whose problems no longer show.
   const [edited, setEdited] = useState({ answer: error, slugs: new Set<string>() });
   const cleared = edited.answer === error ? edited.slugs : new Set<string>();
-  const { problems } = useProblems(
+  // A long form: a refusal opens the error summary, which takes focus (IN-5, FM-1).
+  const { problems, listed } = useProblems(
     error,
     schema.fields.map((f) => [`intake_values.${f.slug}`, fieldId(f.slug)]),
+    { summary: `${id}-problems` },
   );
   const [started, setStarted] = useState(false);
   // The file a Submit found with its type still proposed, asked about at the files (minor 9).
@@ -310,6 +311,14 @@ export function IntakeForm({
   const compared = new Set(files.files.length ? comparedFields(definition) : []);
 
   const shownRefusal = refusalShown(answer, issues.length > 0, stale && !!live.list);
+  // Each problem a field shows, linked; what no field shows after them; a missing file's at the files.
+  const summary = {
+    listed: listed.filter(
+      (item) => !schema.fields.some((f) => cleared.has(f.slug) && fieldId(f.slug) === item.id),
+    ),
+    others: unshown,
+    unshown: missingAsk(shownRefusal) ? null : shownRefusal,
+  };
   return (
     // The browser's own checks would be a second copy of the server's rules.
     <form
@@ -320,6 +329,7 @@ export function IntakeForm({
       onChange={change}
       className="flex flex-col gap-6"
     >
+      <ErrorSummary id={`${id}-problems`} {...summary} />
       <FileSurface
         onFiles={files.add}
         disabled={!submits || files.full}
@@ -355,8 +365,6 @@ export function IntakeForm({
       </FileSurface>
       <IntakeMessages
         id={id}
-        error={missingAsk(shownRefusal) ? null : shownRefusal}
-        issues={unshown}
         live={live}
         held={held}
         heldProblems={held.problemsOf([error, command.sent], [dry, start.asked])}
@@ -409,9 +417,9 @@ const missingAsk = (refused: unknown) =>
     : undefined;
 
 /**
- * The refusal said whole under the fields: what the server's dry run refused beside the fields'
- * problems (owner, 24 October), else a refusal that names no field, unless a stale start's list
- * stands in its place.
+ * The refusal said whole in the error summary: what the server's dry run refused beside the
+ * fields' problems (owner, 24 October), else a refusal that names no field, unless a stale start's
+ * list stands in its place.
  */
 function refusalShown(answer: unknown, atFields: boolean, listShown: boolean) {
   if (answer instanceof ApiError && answer.also) return answer.also;
@@ -518,21 +526,15 @@ function IntakeFilesSection({
   );
 }
 
-/** Under the fields: what the server said, the Checks, and the draft's notes. */
+/** Under the fields: the Checks, and the draft's notes; what the server refused is in the summary. */
 function IntakeMessages({
   id,
-  error,
-  issues,
   live,
   held,
   heldProblems,
   kept,
 }: {
   id: string;
-  /** A refusal no field shows, said whole. */
-  error: unknown;
-  /** The problems at no field. */
-  issues: readonly Issue[];
   live: ReturnType<typeof useLiveChecks>;
   held: ReturnType<typeof useHeldSubmit>;
   heldProblems: ReturnType<ReturnType<typeof useHeldSubmit>["problemsOf"]>;
@@ -540,17 +542,6 @@ function IntakeMessages({
 }) {
   return (
     <div className="flex flex-col gap-2 empty:hidden">
-      {/* A stale start's message stands until the list asked for again arrives. */}
-      {error ? <ErrorMessage error={error} /> : null}
-      {issues.length > 0 && (
-        <div role="alert">
-          <ul className="ml-4 list-disc text-sm text-destructive">
-            {issues.map((i) => (
-              <li key={i.path.join(".")}>{i.message}</li>
-            ))}
-          </ul>
-        </div>
-      )}
       {held.held.length > 0 ? (
         <HeldChecks id={id} submit={held} problems={heldProblems} />
       ) : (

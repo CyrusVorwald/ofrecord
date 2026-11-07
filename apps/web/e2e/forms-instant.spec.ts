@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs";
 import type { Page, Request } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, nextFrames } from "./support/page.ts";
+import { expectNoAxeViolations, followSummary, nextFrames } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 
@@ -111,7 +111,8 @@ test("an empty New case shows every problem the browser finds at once, within 15
   // without letting a round trip pass, which takes at least a server's answer.
   expect(ms).toBeLessThan(150);
   await expect(item).toHaveAccessibleDescription(/Item is required\.$/);
-  await expect(item).toBeFocused();
+  // The error summary takes focus (IN-5, FM-1); its link goes to the field.
+  await followSummary(page, "Item is required.", item);
   await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveAccessibleDescription(
     "Vendor is required.",
   );
