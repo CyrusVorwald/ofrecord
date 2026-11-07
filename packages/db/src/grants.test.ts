@@ -198,7 +198,8 @@ describe.skipIf(!databaseUrl())("grants", () => {
         WHERE (po.polroles = '{0}' OR 'ofrecord_records'::regrole = ANY(po.polroles))
           -- A policy's test of its own row's columns needs no read of them: Postgres checks column
           -- privileges on the query, not on the quals row security adds, as the records role's
-          -- read of oauth_grants' two columns under its hash-lookup policy shows (review N4).
+          -- read of oauth_grants' two columns under its hash-lookup policy shows (review N4). A
+          -- policy that reads its own table by a subquery is refused by the next test instead.
           AND NOT (d.refobjid = po.polrelid)
           AND NOT CASE WHEN d.refobjsubid > 0
                        THEN has_column_privilege('ofrecord_records', d.refobjid, d.refobjsubid::smallint, 'SELECT')
@@ -238,6 +239,22 @@ describe.skipIf(!databaseUrl())("grants", () => {
     // The session functions' tables are among them, so the closure reads the bodies at all.
     expect([...named]).toEqual(expect.arrayContaining(["members", "role_grants", "projects"]));
     expect([...named].filter((t) => !reads.has(t)).sort()).toEqual([]);
+  });
+
+  // The closure above passes over a policy's own table, so a policy reading its own table by a
+  // subquery is held here: under row security it would recurse into itself (owner, 2026-11-07).
+  it("holds that no policy reads its own table by a subquery", async () => {
+    expect(await policiesNamingOwnTable(client)).toEqual([]);
+    // The check finds one when there is one, so a pattern that reads nothing fails here.
+    await client.query("BEGIN");
+    try {
+      await client.query(
+        "CREATE POLICY own_table_probe ON comments FOR SELECT USING (id IN (SELECT c.id FROM comments c))",
+      );
+      expect(await policiesNamingOwnTable(client)).toEqual(["comments.own_table_probe"]);
+    } finally {
+      await client.query("ROLLBACK");
+    }
   });
 
   it("runs the import's ANALYZE at its own statistics target, never the caller's (records-lists R4-S1)", async () => {
@@ -322,6 +339,27 @@ describe.skipIf(!databaseUrl())("grants", () => {
  * The tables named after FROM or JOIN in the bodies of `roots`, and of every function in `bodies`
  * they call, to the end of their calls: what pg_depend does not follow into a function.
  */
+/**
+ * The policies whose own condition, USING or WITH CHECK, names their own table after FROM or JOIN,
+ * as `table.policy`. A policy's reads through a function are not followed: Postgres refuses such a
+ * policy at the first query, as it recurses.
+ */
+async function policiesNamingOwnTable(client: Client): Promise<string[]> {
+  const policies = await client.query<{ tbl: string; policy: string; text: string }>(
+    `SELECT c.relname AS tbl, po.polname AS policy,
+            concat_ws(' ', pg_get_expr(po.polqual, po.polrelid), pg_get_expr(po.polwithcheck, po.polrelid)) AS text
+       FROM pg_policy po JOIN pg_class c ON c.oid = po.polrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' ORDER BY 1, 2`,
+  );
+  return policies.rows
+    .filter((p) =>
+      [...p.text.matchAll(/\b(?:FROM|JOIN)\s+(?:public\.)?"?([a-z_]+)"?/gi)].some(
+        (m) => (m[1] ?? "").toLowerCase() === p.tbl,
+      ),
+    )
+    .map((p) => `${p.tbl}.${p.policy}`);
+}
+
 function tablesNamedBy(roots: string[], bodies: Map<string, string>): Set<string> {
   const tables = new Set<string>(tableNames);
   const named = new Set<string>();
