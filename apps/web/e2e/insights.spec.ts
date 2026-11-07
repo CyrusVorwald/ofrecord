@@ -118,6 +118,21 @@ test("time in stage reads the stages chosen, a dot per case, and a stage ticked 
   await expect(page).toHaveURL(/insights=/);
 });
 
+test("a Decisions list whose filter names a field that no longer exists says it could not be read, and Clear filters shows the list", async ({
+  page,
+  atApproval,
+}) => {
+  expect(atApproval.caseId).toBeTruthy();
+  const gone = encodeURIComponent(
+    JSON.stringify({ field: "no_such_field", op: "contains", value: "x" }),
+  );
+  await page.goto(`/projects/purchasing/decisions?filter=${gone}`);
+  await expect(page.getByText("The decisions could not be loaded")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).not.toHaveURL(/filter=/);
+  await expect(page.getByRole("list", { name: "Decisions" })).toBeVisible();
+});
+
 test("the Decisions list shows how each decision was made, filtered by evidence opened", async ({
   page,
   atApproval,

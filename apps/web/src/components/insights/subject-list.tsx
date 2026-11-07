@@ -15,11 +15,14 @@ import { PageHeader } from "@/components/shell/page-header";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
-import { apiFetch, type Output } from "@/lib/api";
 import { grouped, noun as nounFor } from "@/lib/format";
-import { keys } from "@/lib/keys";
 import type { ListField } from "@/lib/query-fields";
-import type { SubjectSearch } from "@/lib/subject-search";
+import {
+  type SubjectOperation,
+  type SubjectPage,
+  type SubjectSearch,
+  subjectListOptions,
+} from "@/lib/subject-search";
 import type { Project } from "@/lib/tables";
 
 // The Decisions and Requirements lists (docs/client/lists.md, Insights and the Decisions
@@ -27,32 +30,16 @@ import type { Project } from "@/lib/tables";
 // filtered by the case query in its address through the one Filter menu over the subject's fields,
 // its filter said in the server's words, its count, its pages, its coverage line, and its keys.
 
-type Operation = "list-decisions" | "list-requirements";
-
-const PAGE = 50;
-
-type Page = Output<"list-decisions"> | Output<"list-requirements">;
-
-/** A list's first read: its filter and instant, a page at a time. */
-export const subjectInput = (projectId: string, search: SubjectSearch) => ({
-  project_id: projectId,
-  ...(search.filter ? { filter: search.filter } : {}),
-  ...(search.as_of ? { as_of: search.as_of } : {}),
-  limit: PAGE,
-});
-
 /** The pages of a list, the last kept on screen while a changed one is read. */
-export function useSubjectList(operation: Operation, projectId: string, search: SubjectSearch) {
-  const input = subjectInput(projectId, search);
-  return useInfiniteQuery({
-    queryKey: keys.subjectList(projectId, operation, input),
-    queryFn: ({ pageParam, signal }): Promise<Page> =>
-      apiFetch(operation, { ...input, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last: Page) => last.next_cursor ?? undefined,
+export const useSubjectList = (
+  operation: SubjectOperation,
+  projectId: string,
+  search: SubjectSearch,
+) =>
+  useInfiniteQuery({
+    ...subjectListOptions(operation, projectId, search),
     placeholderData: keepPreviousData,
   });
-}
 
 /** One row of a list: its link, given the keys' props, the menu's name, and the address it opens. */
 export interface SubjectRow {
@@ -89,7 +76,7 @@ export function SubjectListPage<I extends { id: string }>({
 }) {
   const navigate = useNavigate();
   const first = query.data?.pages[0];
-  const items = (query.data?.pages.flatMap((p: Page) => p.items as unknown[]) ?? []) as I[];
+  const items = (query.data?.pages.flatMap((p: SubjectPage) => p.items as unknown[]) ?? []) as I[];
   const filtered = search.filter !== undefined;
   const { itemProps, focusFirstLoaded } = useListNavigation(
     items.map((item) => item.id),

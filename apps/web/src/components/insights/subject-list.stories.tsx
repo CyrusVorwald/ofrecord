@@ -4,10 +4,10 @@ import { expect, fn, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import type { ListField } from "@/lib/query-fields";
-import type { SubjectSearch } from "@/lib/subject-search";
+import { type SubjectSearch, subjectInput } from "@/lib/subject-search";
 import { expectRows } from "@/testing/rows";
 import { PROJECT_ID, phone, purchasing, wide, withShell } from "@/testing/stories";
-import { rowClasses, SubjectListPage, subjectInput, useSubjectList } from "./subject-list";
+import { rowClasses, SubjectListPage, useSubjectList } from "./subject-list";
 import { RequirementRow } from "./subject-rows";
 
 type Item = Output<"list-requirements">["items"][number];
