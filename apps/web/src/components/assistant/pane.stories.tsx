@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { forgetBrowser } from "@/lib/remembered";
 import { CASE_ID, mockApi, PROJECT_ID, phone, session, storyCase, wide } from "@/testing/stories";
@@ -49,6 +49,33 @@ export const Pane: Story = {
     await expect(Number(edge.getAttribute("aria-valuenow"))).toBe(Math.min(640, before + 16));
     await userEvent.click(within(pane).getByRole("button", { name: "Close the assistant" }));
     await expect(args.onOpenChange).toHaveBeenCalledWith(false);
+  },
+};
+
+/**
+ * A drag the browser cancels, as a touch it takes for a pan, lets go: the edge hears no more moves,
+ * and the pane keeps the width it had (runtime R2-19). A touch drag is the page's, not a pan.
+ */
+export const CancelledDrag: Story = {
+  globals: wide,
+  beforeEach: () => forgetBrowser(),
+  play: async ({ canvasElement }) => {
+    const pane = within(
+      await within(canvasElement).findByRole("complementary", { name: "Ask about Case 35" }),
+    );
+    const edge = pane.getByRole("separator", { name: "Resize the assistant" });
+    // A synthetic pointer is not an active one, which capture needs.
+    edge.setPointerCapture = () => {};
+    const width = () => Number(edge.getAttribute("aria-valuenow"));
+    const from = width();
+    fireEvent.pointerDown(edge, { pointerId: 1, clientX: 600 });
+    fireEvent.pointerMove(edge, { pointerId: 1, clientX: 560 });
+    await waitFor(() => expect(width()).toBe(from + 40));
+    fireEvent.pointerCancel(edge, { pointerId: 1 });
+    fireEvent(edge, new PointerEvent("lostpointercapture", { pointerId: 1 }));
+    fireEvent.pointerMove(edge, { pointerId: 1, clientX: 460 });
+    await expect(width()).toBe(from + 40);
+    await expect(getComputedStyle(edge).touchAction).toBe("none");
   },
 };
 
