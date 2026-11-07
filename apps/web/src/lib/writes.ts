@@ -11,7 +11,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ApiError, apiFetch, type Input, type Output, refuseInvalid, retryTransient } from "./api";
 import { useAnswer } from "./form-answer";
 import { uuidv7 } from "./ids";
-import { keys } from "./keys";
+import { type Key, keys } from "./keys";
 import { replicaOf } from "./replica";
 import { type DataOf, scopeOf } from "./store";
 import { ECHO_MS } from "./sync";
@@ -164,7 +164,7 @@ export const scopes = {
 };
 
 interface WriteOptions<N extends OperationName> {
-  invalidates: QueryKey[];
+  invalidates: Key[];
   /** Writes that share a scope run one after another, so a later one never lands first. */
   scope?: string;
   /**
@@ -176,7 +176,7 @@ interface WriteOptions<N extends OperationName> {
    * Lists the store keeps current, read again only when the write's own change did not reach the
    * store in time (settle on echo), as a take moves its row to a new assignment.
    */
-  unechoed?: QueryKey[];
+  unechoed?: Key[];
   /**
    * Runs once the server answers, even after the control that sent it has gone, with what the
    * write changed as it was sent.
@@ -488,7 +488,7 @@ if (typeof window !== "undefined") {
 export function useHeldWrite<N extends OperationName>(
   operation: N,
   options: {
-    invalidates: QueryKey[];
+    invalidates: Key[];
     idOf: (input: Input<N>) => string;
     store?: StoreEdit<Input<N>>;
   },

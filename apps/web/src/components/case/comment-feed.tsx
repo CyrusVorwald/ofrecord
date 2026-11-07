@@ -6,7 +6,7 @@ import {
 } from "@ofrecord/ui/components/collapsible";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type QueryKey, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { CheckCircle2Icon } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
@@ -22,6 +22,7 @@ import { useMayComment } from "@/lib/comments";
 import { copyLink } from "@/lib/copy-link";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
+import type { Key } from "@/lib/keys";
 import { firstNew, later, useMarkRead } from "@/lib/read-marker";
 import { mayRun, moderates, useSession } from "@/lib/session";
 import { type Comment, commentList, commentVersions, useActorNames, whoActed } from "@/lib/tables";
@@ -789,7 +790,7 @@ function CommentContent({
 }
 
 /** Saving a comment's new body, shown at once in place and marked "Saving" until it is read again. */
-function useSave(queryKey: QueryKey) {
+function useSave(queryKey: Key) {
   return useWrite("update-comment", {
     invalidates: [queryKey],
     store: {

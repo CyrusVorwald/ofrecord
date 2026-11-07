@@ -3,8 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { partialMatchKey } from "@tanstack/react-query";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
-import { keys } from "./keys";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { invalidationsFor } from "./events";
+import { type Key, keys } from "./keys";
 import { attributeList, commentList } from "./tables";
 
 /**
@@ -99,5 +100,12 @@ describe("query keys", () => {
       "probe.ts:3",
       "probe.ts:4",
     ]);
+  });
+
+  it("a key invalidationsFor returns is one keys.ts builds", () => {
+    expectTypeOf(invalidationsFor).returns.toEqualTypeOf<Key[]>();
+    // @ts-expect-error: a key written by hand is not one keys.ts built.
+    const handWritten: Key = ["meetings", "x"];
+    expect(handWritten).toEqual(["meetings", "x"]);
   });
 });

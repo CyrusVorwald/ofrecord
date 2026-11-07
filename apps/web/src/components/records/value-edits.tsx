@@ -1,6 +1,5 @@
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
-import type { QueryKey } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { useProblems } from "@/components/fields";
@@ -9,7 +8,7 @@ import { focusShown } from "@/lib/focus";
 import { counted, noun } from "@/lib/format";
 import { listed } from "@/lib/history-groups";
 import type { ValueField } from "@/lib/intake";
-import { keys } from "@/lib/keys";
+import { type Key, keys } from "@/lib/keys";
 import { sameValue } from "@/lib/same-value";
 import { useUndoableWrite } from "@/lib/writes";
 
@@ -35,7 +34,7 @@ export function useValuesWrite(
   record: EditedRecord,
   name: string,
   fields: ValueField[],
-  invalidates: QueryKey[] = [],
+  invalidates: Key[] = [],
 ) {
   // The values each write replaced, kept with the write itself, never shared between writes.
   const replaced = useRef(new WeakMap<object, Record<string, unknown>>());
@@ -122,7 +121,7 @@ export function useValueEdits({
   fields: ValueField[];
   rechecks: Rechecks;
   focusIdOf: (slug: string) => string;
-  invalidates?: QueryKey[];
+  invalidates?: Key[];
 }) {
   // Unknown counts as checking: nothing is saved by leaving a field until the server has said.
   const together = rechecks?.any !== false;

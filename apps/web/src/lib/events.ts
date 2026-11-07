@@ -1,7 +1,7 @@
 import type { EventMessage, EventType } from "@ofrecord/schemas";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { NO_ONE_VIEW } from "./case-list";
-import { keys } from "./keys";
+import { type Key, keys } from "./keys";
 import { replicaOf } from "./replica";
 import { sessionOptions } from "./session";
 import { deliveryFailingKey } from "./shown-views";
@@ -12,7 +12,7 @@ import { otherDrafts } from "./version-drafts";
 type Event = Extract<EventMessage, { type: EventType }>;
 
 /** The reads a definition's change makes stale, by its kind, in the Project it names. */
-const byKind: Record<string, (project: Record<string, string>) => QueryKey[]> = {
+const byKind: Record<string, (project: Record<string, string>) => Key[]> = {
   // A template's row says whether it installed the process.
   // The processes of every Project, which a list across them offers, are one read of their own.
   process: (project) => [
@@ -35,7 +35,7 @@ const byKind: Record<string, (project: Record<string, string>) => QueryKey[]> = 
  * a record's cases, My work's assignments, the comments now, and the Views, so no event reads those
  * again; it reads a list again itself where only the server can say a row joined it.
  */
-const stale: Record<EventType, (event: Event) => QueryKey[]> = {
+const stale: Record<EventType, (event: Event) => Key[]> = {
   "case.command_applied": caseChanged,
   "case.requirement_changed": caseChanged,
   "case.stage_changed": caseChanged,
@@ -146,7 +146,7 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // again, since the event names the meeting alone.
   "meeting.changed": (event) => [
     keys.lists("meetings"),
-    ["meetings", event.subject_id],
+    keys.meeting(event.subject_id),
     keys.everyContext(),
   ],
   // An item linked to, suggested for, or removed from a case (wave 6, slice K1): its Context tab.
@@ -158,7 +158,7 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   ],
 };
 
-function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): QueryKey {
+function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): Key {
   // The one subject the place is on, a record's when none other is named.
   const keys = ["case_id", "process_id", "form_id", "policy_id", "object_id"] as const;
   const named = keys.find((key) => message[key]);
@@ -169,11 +169,11 @@ function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }
 }
 
 /** A change to the case itself also changes what its commands would do. */
-function ofCase(event: Event): QueryKey[] {
+function ofCase(event: Event): Key[] {
   return event.case_id ? [keys.case(event.case_id), keys.casePreviews(event.case_id)] : [];
 }
 /** A case's list of packages, and the package itself where it was asked for beside a list of cases. */
-function packagesOf(event: Event): QueryKey[] {
+function packagesOf(event: Event): Key[] {
   if (!event.project_id) return [];
   const asked = auditPackage(event.project_id, event.subject_id).queryKey;
   return event.case_id ? [packageList(event.project_id, event.case_id).queryKey, asked] : [asked];
@@ -185,7 +185,7 @@ function ofProject(event: Event): Record<string, string> {
  * A change to the case: its own reads, the counts its process's list shows, and how many rows each
  * list's filters hide; a record's cases are the store's, which the delta keeps current.
  */
-function caseChanged(event: Event): QueryKey[] {
+function caseChanged(event: Event): Key[] {
   return [
     ...ofCase(event),
     keys.lists("processes", ofProject(event)),
@@ -204,14 +204,14 @@ function caseChanged(event: Event): QueryKey[] {
  * failed (shown-views.ts). Its acknowledgement's end is not watched: the View's read is taken
  * again whenever the list opens, so no case's change reads a case list again.
  */
-function noticeFailed(event: Event): QueryKey[] {
+function noticeFailed(event: Event): Key[] {
   return [...caseChanged(event), deliveryFailingKey(event.project_id ?? undefined)];
 }
 /**
  * A comment's row, and the unread counts of the case's row and My work's, reach the store; a
  * comment's earlier bodies are read again.
  */
-function commentChanged(event: Event): QueryKey[] {
+function commentChanged(event: Event): Key[] {
   // A comment's citations are listed under what it cites.
   if (event.case_id)
     return [keys.underCase(event.case_id, "comment-versions"), keys.everyCitedBy()];
@@ -220,7 +220,7 @@ function commentChanged(event: Event): QueryKey[] {
 }
 
 /** The reads a message makes stale; a heartbeat, or a type this tab does not know, makes none. */
-export function invalidationsFor(message: EventMessage): QueryKey[] {
+export function invalidationsFor(message: EventMessage): Key[] {
   if (message.type === "heartbeat" || message.type === "reset") return [];
   // The reader's own unsent words changed on another device: the place's field reads them again.
   if (message.type === "unsent_text.changed") return [unsentOf(message)];
