@@ -11,14 +11,17 @@ import {
   useState,
 } from "react";
 import { SidePanel } from "@/components/layers";
-import { bind, useActions } from "@/lib/actions";
+import { commandOrAlt, useActions } from "@/lib/actions";
 import { type Scope, useAssistantAvailable } from "@/lib/assistant";
 import { remembered } from "@/lib/remembered";
 import { type Session, useKnownSession } from "@/lib/session";
 import { Conversation } from "./conversation";
 
-/** ⌘J (Ctrl J) opens and closes the assistant, bound to nothing else in the app. */
-const TOGGLE = bind("j", { mod: true });
+/**
+ * ⌘J opens and closes the assistant, bound to nothing else in the app; Alt J off a Mac, where Ctrl
+ * J is the browser's Downloads.
+ */
+export const TOGGLE = commandOrAlt("j");
 const WIDTH = { min: 320, max: 640, initial: 384, step: 16 };
 const DESCRIPTION = "It reads only what you can read here, and only you see this conversation.";
 
