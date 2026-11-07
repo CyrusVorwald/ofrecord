@@ -294,21 +294,18 @@ describe("freshness", () => {
     expect(unnamed).toBeTypeOf("function");
   });
 
-  it("reads the session again on a member's, a grant's, a Role's or the Organization's change, and a minute old, since the reader's own preferences changed elsewhere send no event", () => {
-    expect(readFreshness.session).toEqual({
-      kind: "timer",
-      ms: 60_000,
-      why: "the reader's own preferences changed in another tab or on another device send no event",
-    });
-    expect(sessionOptions.staleTime).toBe(60_000);
-    const session = keys.session();
-    for (const type of [
+  it("reads the session again on a member's, a grant's, a Role's or the Organization's change, and on the reader's own preferences changed elsewhere, with no timer", () => {
+    const events = [
       "member.changed",
       "role_grant.changed",
       "role.changed",
       "organization.changed",
-    ] as const)
-      expect(reaching(session)).toContain(type);
+      "preferences.changed",
+    ] as const;
+    expect(readFreshness.session).toEqual({ kind: "event", events });
+    expect(sessionOptions.staleTime).toBeUndefined();
+    const session = keys.session();
+    for (const type of events) expect(reaching(session)).toContain(type);
   });
 
   it("reads a search of cases again a minute old, since no case's event names a search", () => {

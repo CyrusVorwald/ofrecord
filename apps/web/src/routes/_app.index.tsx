@@ -6,7 +6,7 @@ import { GettingStarted } from "@/components/start/getting-started";
 import { apiFetch } from "@/lib/api";
 import { homeRoute } from "@/lib/home";
 import { keys } from "@/lib/keys";
-import { mayRun, useSession } from "@/lib/session";
+import { homeToFollow, mayRun, useSession } from "@/lib/session";
 
 /** Getting started, read each time `/` is opened, so each step ticks as it is done. */
 const startChecklist = queryOptions({
@@ -27,7 +27,8 @@ export const Route = createFileRoute("/_app/")({
       const checklist = await queryClient.fetchQuery(startChecklist);
       if (!checklist.case_started) return { checklist };
     }
-    if (projects.some((p) => !p.archived_at)) throw redirect(homeRoute(session.home));
+    if (projects.some((p) => !p.archived_at))
+      throw redirect(homeRoute(await homeToFollow(queryClient, session)));
     return { checklist: undefined };
   },
   component: Start,
