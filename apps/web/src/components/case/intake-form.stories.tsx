@@ -434,6 +434,47 @@ export const RequiredChoiceEmpty: Story = {
   },
 };
 
+/** The server's answer when it refuses the areas chosen. */
+const areasRefused = () =>
+  json(
+    400,
+    failure("invalid", "The request is not valid.", {
+      issues: [{ path: ["intake_values", "areas"], message: "Sentinel choose the areas again." }],
+    }),
+  );
+
+/**
+ * A multi-select's problem clears as a choice other than its first changes, by the shared rule
+ * alone (`useProblems`), and leaves the error summary (D-7, owner's Q5). An intake form asks no
+ * address, so a multi-select is its one field of several controls.
+ */
+export const AProblemClearsAsAnyChoiceChanges: Story = {
+  args: {
+    schema: {
+      schemaVersion: 1,
+      fields: [
+        { slug: "summary", label: "Summary", type: "text" },
+        { slug: "areas", label: "Areas", type: "multi_select", options },
+      ],
+    },
+  },
+  beforeEach: startAnswers(areasRefused),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", start));
+    const summary = await problemsSummary(canvas);
+    await expect(
+      within(summary).getByRole("link", { name: "Sentinel choose the areas again." }),
+    ).toBeVisible();
+    const areas = canvas.getByRole("group", { name: /^Areas/ });
+    await expect(areas).toHaveAccessibleDescription("Sentinel choose the areas again.");
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Services" }));
+    await waitFor(() => expect(areas).toHaveAccessibleDescription(""));
+    await expect(
+      canvas.queryByRole("link", { name: "Sentinel choose the areas again." }),
+    ).toBeNull();
+  },
+};
+
 /** The form with its schema read again, equal but a new object, when the story sends `read-again`, as a refetch of the process would. */
 function ReadAgainForm(props: ComponentProps<typeof IntakeForm>) {
   const [schema, setSchema] = useState(props.schema);

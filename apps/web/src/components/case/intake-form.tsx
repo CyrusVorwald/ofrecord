@@ -147,9 +147,6 @@ export function IntakeForm({
   const [more, setMore] = useState(false);
   const [made, setMade] = useState<Made | null>(null);
   const fieldId = (slug: string) => `${id}-${round}-${slug}`;
-  // The fields edited since this answer, whose problems no longer show.
-  const [edited, setEdited] = useState({ answer: error, slugs: new Set<string>() });
-  const cleared = edited.answer === error ? edited.slugs : new Set<string>();
   // A long form: a refusal opens the error summary, which takes focus (IN-5, FM-1).
   const { problems, listed } = useProblems(
     error,
@@ -289,8 +286,6 @@ export function IntakeForm({
     kept.keep(now, slug);
     live.onChange(now, slug);
     files.compare(now, kept.sources, watched);
-    if (problems[`intake_values.${name}`] && !cleared.has(name))
-      setEdited({ answer: error, slugs: new Set([...cleared, name]) });
   };
   /**
    * Takes the value a file's Check read into its field, recording where it came from (EF-3), then
@@ -313,9 +308,7 @@ export function IntakeForm({
   const shownRefusal = refusalShown(answer, issues.length > 0, stale && !!live.list);
   // Each problem a field shows, linked; what no field shows after them; a missing file's at the files.
   const summary = {
-    listed: listed.filter(
-      (item) => !schema.fields.some((f) => cleared.has(f.slug) && fieldId(f.slug) === item.id),
-    ),
+    listed,
     others: unshown,
     unshown: missingAsk(shownRefusal) ? null : shownRefusal,
   };
@@ -343,7 +336,7 @@ export function IntakeForm({
           attributes={attributes}
           values={kept.values}
           idOf={fieldId}
-          problemOf={(slug) => (cleared.has(slug) ? undefined : problems[`intake_values.${slug}`])}
+          problemOf={(slug) => problems[`intake_values.${slug}`]}
           notesOf={(slug) => [
             ...live.runsAt(slug).map((run) => run.requester_sentence ?? ""),
             ...fileNotes(files, slug),
