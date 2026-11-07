@@ -21762,6 +21762,9 @@
               "meeting.changed",
               "transcript.changed",
               "context.changed",
+              "brief.changed",
+              "export.changed",
+              "import.changed",
               "unknown"
             ],
             "type": "string",
@@ -24609,7 +24612,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "preferences.changed joins the sync feed's open event enum (quality web-5c, item 3)",
+      "reason": "quality web-5b2, before the public API ships: the sync feed's brief.changed, export.changed and import.changed events (A-5), get-sync-delta's reset answer (B-6), and a builtin view key held to the eight built-in lists (D-5)",
       "date": "2026-11-07"
     }
   },
@@ -87562,7 +87565,7 @@
                   "view_key": {
                     "anyOf": [
                       {
-                        "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
+                        "pattern": "^(view:[0-9a-f-]{36}|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
                         "type": "string"
                       },
                       {
@@ -87942,7 +87945,7 @@
                   "view_key": {
                     "anyOf": [
                       {
-                        "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
+                        "pattern": "^(view:[0-9a-f-]{36}|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
                         "type": "string"
                       },
                       {
@@ -94857,7 +94860,7 @@
     },
     "/api/v1/sync/delta": {
       "get": {
-        "description": "What changed since a sync id: the events the caller can read after it, oldest first, at most `limit`; each row they name as it stands now, read as the caller; a tombstone for each named row that is gone or the caller can no longer read; the sync id to ask from next; and whether more wait.",
+        "description": "What changed since a sync id: the events the caller can read after it, oldest first, at most `limit`; each row they name as it stands now, read as the caller; a tombstone for each named row that is gone or the caller can no longer read; the sync id to ask from next; and whether more wait. A sync id ahead of the feed answers `reset: true` with nothing and the newest sync id, and the caller reads everything again.",
         "operationId": "get-sync-delta",
         "parameters": [
           {
@@ -94905,6 +94908,12 @@
                           "type": "array"
                         },
                         "has_more": {
+                          "type": "boolean"
+                        },
+                        "reset": {
+                          "enum": [
+                            true
+                          ],
                           "type": "boolean"
                         },
                         "rows": {
