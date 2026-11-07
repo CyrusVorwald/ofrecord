@@ -2,7 +2,7 @@ import type { ActorRow, MemberRow, ProjectRow, RoleRow } from "@ofrecord/schemas
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalidFields, notFound, notPermitted } from "../errors.ts";
+import { invalidFields, notFound } from "../errors.ts";
 import { idPage } from "../pagination.ts";
 import { participantOperations } from "../participants.ts";
 import { isPermission } from "../permissions.ts";
@@ -164,16 +164,14 @@ const updateRole = implement(contracts.updateRole, {
         },
       ]);
     const permissions = [...role.permissions.filter((p) => !removed.includes(p)), ...added];
-    // The row policy matches no row for a caller who may no longer manage the organization, so a
-    // change that wrote nothing is refused before anything is recorded (review R4-1).
-    const changed = await permittedOrRefused(
-      one<{ id: string }>(
-        ctx.tx,
-        sql`UPDATE roles SET permissions = ${textArray(permissions)} WHERE id = ${role.id} RETURNING id`,
+    // The row policy refuses, loudly, a caller who may no longer manage the organization, before
+    // anything is recorded (review R4-1; owner, 2026-11-07).
+    await permittedOrRefused(
+      ctx.tx.execute(
+        sql`UPDATE roles SET permissions = ${textArray(permissions)} WHERE id = ${role.id}`,
       ),
       NO_LONGER_MANAGES_ORG,
     );
-    if (!changed) throw notPermitted(NO_LONGER_MANAGES_ORG);
     // Recorded, and told as `role.changed`, so every holder's open pages read their session again.
     // The whole set before and after, so who could do what on a day reads from one entry (N2).
     await record(ctx, "role.updated", "role", role.id, {

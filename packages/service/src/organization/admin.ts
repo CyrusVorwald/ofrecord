@@ -15,6 +15,7 @@ import {
   notFound,
   notPermitted,
   refused,
+  refusedByDatabase,
   ServiceError,
 } from "../errors.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
@@ -267,7 +268,7 @@ export async function permittedOrRefused<T>(change: Promise<T>, message: string)
   try {
     return await change;
   } catch (error) {
-    if (databaseCode(error) === "42501") throw notPermitted(message);
+    if (refusedByDatabase(error)) throw notPermitted(message);
     throw error;
   }
 }
@@ -704,6 +705,8 @@ const revokeRole = implement(contracts.revokeRole, {
              WHERE id = ${input.role_grant_id} AND revoked_at IS NULL RETURNING id`,
       ),
     );
+    // No row means it was already revoked: a caller who may not revoke it is refused by the row
+    // policy, loudly (owner, 2026-11-07).
     if (!revoked) return rowOf(ctx.tx, "role_grants", input.role_grant_id);
     if (grant.project_id === null && permissions.includes(MANAGE_MEMBERS))
       await requireAnAdministrator(ctx.tx);

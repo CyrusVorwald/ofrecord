@@ -13,6 +13,7 @@ import {
   type Harness,
   hasDatabase,
   roleIds,
+  untilWaiting,
 } from "../testing/harness.ts";
 import { partyFixture } from "../testing/participants.ts";
 
@@ -553,6 +554,45 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
     expect(isServiceError(reason, "not_permitted") && reason.message).toBe(
       "You no longer manage the organization.",
     );
+  });
+
+  it("an administrator demoted while update-organization waits is refused, the name unchanged and nothing recorded (owner, 2026-11-07)", async () => {
+    const other = await anotherAdministrator(`rename-${uuidv7().slice(-6)}`);
+    const held = (await adminGrantOf(other.memberId)) as Grant;
+    const named = () =>
+      h.sql("admin", (tx) =>
+        rows<{ name: string }>(
+          tx,
+          sql`SELECT name FROM organizations WHERE id = ${h.organization.organizationId}`,
+        ),
+      );
+    const before = await named();
+    // A lock on the table, not the row, held by the owner: the rename's UPDATE waits for it before
+    // it takes its snapshot, so it reads the demotion committed meanwhile, as a rename that began
+    // just after it would.
+    let settled!: Promise<PromiseSettledResult<unknown>>;
+    await h.db.transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE organizations IN SHARE MODE`);
+      settled = h.run("update-organization", other.caller, { name: "Renamed while demoted" }).then(
+        (value) => ({ status: "fulfilled", value }) as const,
+        (reason) => ({ status: "rejected", reason }) as const,
+      );
+      await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+      await h.sql("system", (demote) =>
+        demote.execute(sql`UPDATE role_grants SET revoked_at = now() WHERE id = ${held.id}`),
+      );
+    });
+    const result = await settled;
+    expect(result.status).toBe("rejected");
+    expect(isServiceError((result as PromiseRejectedResult).reason, "not_permitted")).toBe(true);
+    expect(await named()).toEqual(before);
+    const recorded = await h.sql("admin", (tx) =>
+      rows(
+        tx,
+        sql`SELECT id FROM audit_events WHERE kind = 'settings.changed' AND actor_id = ${other.caller.actor.id}`,
+      ),
+    );
+    expect(recorded).toEqual([]);
   });
 
   it("a change inside the Undo window and its Undo re-route nothing and send nothing", async () => {

@@ -98,6 +98,18 @@ export const idTaken = () => new ServiceError("conflict", "That id is already ta
 /** The SQLSTATE a database error carries, on it or on its cause. */
 export const databaseCode = (error: unknown): string | undefined =>
   (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code;
+/** The Postgres routine that raised a database error, on it or on its cause. */
+const databaseRoutine = (error: unknown): string | undefined =>
+  (error as { cause?: { routine?: string } })?.cause?.routine ??
+  (error as { routine?: string })?.routine;
+/**
+ * The database's own refusal of a write the session may not make (SQLSTATE 42501): a row policy's
+ * new-row check, or a guard trigger that checks a permission (ADR 0008, section 1). A missing table
+ * privilege raises the same SQLSTATE from `aclcheck_error`, a fault of the code, so it is not one.
+ * Told by the routine, never the message, which follows the server's language.
+ */
+export const refusedByDatabase = (error: unknown): boolean =>
+  databaseCode(error) === "42501" && databaseRoutine(error) !== "aclcheck_error";
 /** The constraint a database error names, on it or on its cause. */
 export const databaseConstraint = (error: unknown): string | undefined =>
   (error as { cause?: { constraint?: string } })?.cause?.constraint ??

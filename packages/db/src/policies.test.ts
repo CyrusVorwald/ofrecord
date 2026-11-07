@@ -229,9 +229,9 @@ function addedBranches(extra: string, original: string | undefined): string[] {
 /** Extras that widen access for a bound session, each reviewed. */
 const reviewedWidenings: Record<string, string> = {
   "organizations.update":
-    "The self class updates nothing; whoever manages the home Organization renames it, and no one else (wave 7, SA-8).",
+    "The self class updates nothing; the home Organization is found at home and renamed only by whoever manages it, in the new row's check, so a refused rename raises instead of matching no row (wave 7, SA-8; owner, 2026-11-07).",
   "roles.update":
-    "The organization class updates nothing; whoever manages the home Organization switches export on its Roles, the trigger keeping every other permission (owner, 27 October).",
+    "The organization class updates nothing; a Role is found at home and its export switched only by whoever manages the Organization, in the new row's check, so a refused change raises instead of matching no row, the trigger keeping every other permission (owner, 27 October and 2026-11-07).",
   "organization_settings.update":
     "The organization class updates nothing; an Organization's settings are found at home, as the home class finds a row, and written only by whoever manages it, in the new row's check, so a refused change raises instead of matching no row (db C-4).",
   "role_grants.select":

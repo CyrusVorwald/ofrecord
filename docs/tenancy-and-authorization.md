@@ -129,7 +129,7 @@ Every Share branch in the table below is Phase 2, with Shares; until then a row 
 
 | Table class | Read | Write |
 |---|---|---|
-| Organization-scoped (`roles`, `document_types`, and the `objects`, `records`, `documents`, `forms`, and `policies` with null `project_id`) | `organization_id = ANY(visible_organization_ids())` | home Organization; permission check in the service, and in the database too for the writes Permissions and Roles lists ([ADR 0008](adr/0008-authorization-in-row-level-security.md), section 1): a refused insert raises; a refused update of the Organization's settings raises, its permission being in the policy's WITH CHECK, while a refused update of a Role matches no row, its permission being in USING |
+| Organization-scoped (`roles`, `document_types`, and the `objects`, `records`, `documents`, `forms`, and `policies` with null `project_id`) | `organization_id = ANY(visible_organization_ids())` | home Organization; permission check in the service, and in the database too for the writes Permissions and Roles lists ([ADR 0008](adr/0008-authorization-in-row-level-security.md), section 1): a refused insert raises, and so does a refused update of the Organization's settings or of a Role, its permission being in the policy's WITH CHECK |
 | Project-scoped | `project_id = ANY(visible_project_ids())`, or `case_id = ANY(visible_shared_case_ids())` | `project_id = ANY(visible_project_ids())` |
 | `records`, and `attribute_values` keyed by `record_id` | as Project-scoped, with the Share branch through `cases.record_id` | |
 | Requirement-scoped under a Share (`case_requirements`, `assignments`, `evidence`, `decisions`) | as Project-scoped, with the Share branch further joined to `share_requirements` on `requirement_id` | Project only |

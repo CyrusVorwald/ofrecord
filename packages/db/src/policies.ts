@@ -522,8 +522,14 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   organizations: {
     select: read(`${classPolicies.self.select.using} OR ${WORKER} OR (${IDENTITY_ORGANIZATIONS})`),
-    /** Renamed in the home Organization by whoever manages it (wave 7, SA-8). */
-    update: both(`id = (SELECT session_organization_id()) AND ${ADMINISTERS}`),
+    /**
+     * Renamed in the home Organization by whoever manages it (wave 7, SA-8), in the new row's check,
+     * so a refused rename raises instead of matching no row (owner, 2026-11-07).
+     */
+    update: both(
+      "id = (SELECT session_organization_id())",
+      `id = (SELECT session_organization_id()) AND ${ADMINISTERS}`,
+    ),
   },
   /**
    * A home Organization's Role, its switchable permissions changed by whoever manages it (owner, 27
@@ -538,7 +544,8 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(
       `(${ADMINISTERS} OR (${holds("org.definitions.manage")} AND ${TEMPLATE_ROLE})) AND (NOT is_builtin OR ${SYSTEM_ACTOR}) AND (${HOME})`,
     ),
-    update: both(`organization_id = (SELECT session_organization_id()) AND ${ADMINISTERS}`),
+    // In the new row's check, so a refused change raises instead of matching no row (owner, 2026-11-07).
+    update: both(HOME, `${ADMINISTERS} AND (${HOME})`),
   },
   /**
    * The organization class updates nothing; an Organization changes its own settings alone. The
@@ -581,7 +588,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   join_domains: {
     select: read(`${HOME} OR ${WORKER}`),
     insert: write(`${ADMINISTERS} AND (${HOME})`),
-    update: both(`${ADMINISTERS} AND (${HOME})`),
+    update: both(HOME, `${ADMINISTERS} AND (${HOME})`),
     delete: read(`${ADMINISTERS} AND (${HOME})`),
   },
   members: {
@@ -603,8 +610,11 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
      * a Role with no organization permission; the System through `holds` (review N11).
      */
     insert: write(`(${GRANTS}) AND (${HOME})`),
-    /** Revoked by whoever may grant it (review R2-5); `revoked_at` once, by trigger. */
-    update: both(`(${GRANTS}) AND (${HOME})`),
+    /**
+     * Revoked by whoever may grant it (review R2-5), in the new row's check, so a refused revoke
+     * raises instead of matching no row (owner, 2026-11-07); `revoked_at` once, by trigger.
+     */
+    update: both(HOME, `(${GRANTS}) AND (${HOME})`),
   },
   /**
    * The Check Actor's grants and an App Actor's, its Installation's Projects (ADR 0014): the Check
@@ -626,7 +636,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(`${HOME} OR ${byHash("client_id", "installationClientId")}`),
     // Installed and changed by an administrator, or by the App itself submitting its own version (B7).
     insert: write(`(${ADMINISTERS}) AND (${HOME})`),
-    update: both(`(${ADMINISTERS} OR actor_id = ${ACTOR}) AND (${HOME})`),
+    update: both(HOME, `(${ADMINISTERS} OR actor_id = ${ACTOR}) AND (${HOME})`),
   },
   /**
    * A webhook is its owner's, a Member's or an App's, and every one an administrator's and the
@@ -635,6 +645,9 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   webhooks: {
     select: read(OWN_WEBHOOK),
     insert: write(OWN_WEBHOOK),
+    // Not split into USING at home and the permission in the check, as the other administration
+    // writes are: an UPDATE reads its rows through the select policy too, which is this same
+    // condition, so a refused change would still match no row (owner, 2026-11-07).
     update: both(OWN_WEBHOOK),
   },
   signing_secrets: {
