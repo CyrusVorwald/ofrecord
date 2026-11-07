@@ -281,13 +281,12 @@ export const NoProcessesToDefine: Story = {
 export const Filters: Story = {
   play: async ({ userEvent }) => {
     await opened(userEvent);
-    // Overdue matches too, by its keyword: "Overdue view".
+    // A query never spans a label and its keyword: Overdue, with its keyword "view", is not found.
     await userEvent.keyboard("revi");
     await waitFor(() =>
       expect(options()).toEqual([
         "Open Budget review",
         "Open Legal review",
-        "Overdue",
         "Search everything for revi",
       ]),
     );
@@ -465,7 +464,7 @@ const held = (q: string, rows: ReturnType<typeof caseRow>[]): [RegExp, () => Pro
 
 /**
  * A word typed for a case finds the case first (D-8): a filter's value is found only by the starts
- * of its words, a command that matches by scattered letters follows the cases found, and the
+ * of its words, a command that matches only inside one of its words follows the cases found, and the
  * highlight moves to the case as it arrives unless the reader has moved it with an arrow: then the
  * order shown holds, and what arrives comes below it, as Slack's does. ⌘K, "courier", Enter: three presses to the case.
  */
@@ -484,8 +483,9 @@ export const RanksTheCaseFirst: Story = {
           run: () => ran.push("from"),
         },
       ]),
-      ...inGroup("Reviews", [
-        { id: "count", label: "Count our reviewers", run: () => ran.push("count") },
+      ...inGroup("Logs", [
+        { id: "log", label: "Read the Telecourier log", run: () => ran.push("log") },
+        { id: "archive", label: "Open the Telecourier archive", run: () => ran.push("archive") },
       ]),
     ]);
     return mockApi([
@@ -508,24 +508,30 @@ export const RanksTheCaseFirst: Story = {
     await opened(userEvent);
     await userEvent.keyboard("courier");
     await waitFor(() =>
-      expect(options()).toEqual(["Count our reviewers", "Search everything for courier"]),
+      expect(options()).toEqual([
+        "Read the Telecourier log",
+        "Open the Telecourier archive",
+        "Search everything for courier",
+      ]),
     );
     await waitFor(() => expect(arrive.courier).toBeDefined());
     arrive.courier?.();
     await waitFor(() =>
       expect(options()).toEqual([
         "Case 15Courier account",
-        "Count our reviewers",
+        "Read the Telecourier log",
+        "Open the Telecourier archive",
         "Search everything for courier",
       ]),
     );
     await waitFor(() => expect(highlighted()).toBe("Case 15Courier account"));
     // ↓ with the case already shown moves to the next row, and nothing reorders under it.
     await userEvent.keyboard("{ArrowDown}");
-    await waitFor(() => expect(highlighted()).toBe("Count our reviewers"));
+    await waitFor(() => expect(highlighted()).toBe("Read the Telecourier log"));
     await expect(options()).toEqual([
       "Case 15Courier account",
-      "Count our reviewers",
+      "Read the Telecourier log",
+      "Open the Telecourier archive",
       "Search everything for courier",
     ]);
 
