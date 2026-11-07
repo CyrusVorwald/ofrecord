@@ -8,7 +8,7 @@ import {
   useId,
   useState,
 } from "react";
-import { ErrorMessage } from "@/components/error-message";
+import { ErrorMessage, LoadError } from "@/components/error-message";
 import { TextareaField } from "@/components/fields";
 import {
   type Following,
@@ -32,6 +32,7 @@ import { AssistantAnswer } from "./assistant-answer";
  * coverage note, and Drafts. A dropped connection or a closed pane leaves the turn running, and the
  * page comes back to it; Stop ends it, and then nothing of it is kept. An empty conversation offers
  * two or three questions from the case as it stands, which fill the box and send nothing (CMP-11).
+ * A conversation that could not be read says so, with Try again, and Ask waits until it is read.
  */
 export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoFocus?: boolean }) {
   const available = useAssistantAvailable();
@@ -55,6 +56,10 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
       </p>
     );
   const conversation = fresh ? null : latest.data;
+  // Asked only once the conversation is read, so no question starts a second one beside it; a
+  // failed read again of one already shown keeps it, and Ask with it.
+  const ready = fresh || latest.data !== undefined;
+  const unread = !ready && latest.isError;
   // A question whose answer was lost (the server restarted mid-answer) and is not in the
   // conversation goes back in the box with the server's sentence.
   const lost =
@@ -80,12 +85,19 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
             <Followed following={stream.following} />
           </li>
         )}
-        {!conversation?.turns.length && !stream.following && (
+        {unread && (
+          <li>
+            <LoadError
+              what="The conversation"
+              error={latest.error}
+              retry={() => latest.refetch()}
+              className="p-0 md:px-0"
+            />
+          </li>
+        )}
+        {!unread && !conversation?.turns.length && !stream.following && (
           <li className="flex flex-col gap-3">
-            <p className="text-sm text-pretty text-muted-foreground">
-              Ask what this case still needs, what a document says, or what was decided before.
-              Answers cite what they rest on.
-            </p>
+            <p className="text-sm text-pretty text-muted-foreground">{EMPTY_HINT[scope.kind]}</p>
             <Starters
               questions={startersFor(scope, read.data?.evaluation)}
               onPick={(question) => {
@@ -108,6 +120,7 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
         error={stream.error}
         lost={lost}
         following={stream.following !== null}
+        ready={ready}
         onAsk={ask}
         onStop={stream.stop}
         onNew={conversation ? () => setFresh(true) : undefined}
@@ -115,6 +128,13 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
     </div>
   );
 }
+
+/** What an empty conversation says it can do, worded for a case or a party's cases. */
+const EMPTY_HINT: Record<Scope["kind"], string> = {
+  case: "Ask what this case still needs, what a document says, or what was decided before. Answers cite what they rest on.",
+  party:
+    "Ask what these cases still need, what a document says, or what was decided before. Answers cite what they rest on.",
+};
 
 function YouAsked({ text }: { text: string }) {
   return (
@@ -205,6 +225,7 @@ function Ask({
   error,
   lost,
   following,
+  ready,
   onAsk,
   onStop,
   onNew,
@@ -218,6 +239,8 @@ function Ask({
   error: Error | null;
   lost: Lost | null;
   following: boolean;
+  /** The conversation is read, so a question joins it. */
+  ready: boolean;
   onAsk: (text: string) => Promise<boolean>;
   onStop: () => void;
   onNew: (() => void) | undefined;
@@ -228,7 +251,7 @@ function Ask({
   }, [lost, onText]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!text.trim() || following) return;
+    if (!text.trim() || following || !ready) return;
     if (await onAsk(text)) onText("");
   };
   return (
@@ -275,7 +298,13 @@ function Ask({
             Stop
           </Button>
         ) : (
-          <Button type="submit" variant="brand" disabled={!online} focusableWhenDisabled touch>
+          <Button
+            type="submit"
+            variant="brand"
+            disabled={!online || !ready}
+            focusableWhenDisabled
+            touch
+          >
             Ask
           </Button>
         )}
