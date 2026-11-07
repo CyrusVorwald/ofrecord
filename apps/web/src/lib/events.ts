@@ -5,6 +5,7 @@ import { filters, type Key, type KeyFilters, keys } from "./keys";
 import { replicaOf } from "./replica";
 import { sessionOptions } from "./session";
 import { deliveryFailingKey } from "./shown-views";
+import { staleAfter } from "./stale-after";
 import { auditPackage, packageList } from "./tables";
 import { type UnsentSubject, unsentList } from "./unsent";
 import { otherDrafts } from "./version-drafts";
@@ -295,15 +296,14 @@ export function subscribeToEvents(
   // Each read by its key, or a filter by itself, which is one object per filter.
   const due = new Map<unknown, InvalidateQueryFilters>();
   let flush: ReturnType<typeof setTimeout> | undefined;
-  // One invalidation per read per burst, and none cancels a refetch already running.
+  // One invalidation per read per burst; none cancels a refetch already running, and a read in
+  // flight is read once more after it lands (stale-after.ts).
   const markStale = (queryKeys: QueryKey[], filtered: KeyFilters[]) => {
     for (const queryKey of queryKeys) due.set(JSON.stringify(queryKey), { queryKey });
     for (const filter of filtered) due.set(filter, filter);
     flush ??= setTimeout(() => {
       flush = undefined;
-      for (const filter of due.values()) {
-        void queryClient.invalidateQueries(filter, { cancelRefetch: false });
-      }
+      for (const filter of due.values()) staleAfter(queryClient, filter);
       due.clear();
     }, FLUSH_MS);
   };
@@ -322,10 +322,7 @@ export function subscribeToEvents(
   // Every read made before now is read again: on the first open, and on a reset.
   const readAgain = () => {
     const before = Date.now();
-    void queryClient.invalidateQueries(
-      { predicate: (query) => query.state.dataUpdatedAt <= before },
-      { cancelRefetch: false },
-    );
+    staleAfter(queryClient, { predicate: (query) => query.state.dataUpdatedAt <= before });
   };
   function open() {
     source = new EventSource(streamUrl(cursor));

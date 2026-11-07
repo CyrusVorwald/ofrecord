@@ -1,5 +1,11 @@
 import { type EventMessage, type EventType, eventTypes } from "@ofrecord/schemas";
-import { partialMatchKey, QueryClient, type QueryKey } from "@tanstack/react-query";
+import {
+  onlineManager,
+  partialMatchKey,
+  QueryClient,
+  type QueryKey,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { caseDrafts, draftOptions, openDrafts } from "./act-drafts";
 import {
@@ -591,6 +597,82 @@ describe("subscribeToEvents", () => {
       close();
     },
   );
+
+  it("an event during a read in flight reads again once it lands", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", FakeSource);
+    const queryClient = new QueryClient();
+    // The case's page is shown, and its read is on its way when the event names it.
+    let land: (value: string) => void = () => {};
+    const queryFn = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          land = resolve;
+        }),
+    );
+    const shown = new QueryObserver(queryClient, {
+      queryKey: keys.caseDetail(caseId),
+      queryFn,
+      staleTime: Number.POSITIVE_INFINITY,
+    });
+    const unsubscribe = shown.subscribe(() => {});
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    const close = subscribeToEvents(queryClient, () => {});
+    (FakeSource.opened[0] as FakeSource).send(message("evidence.added"), "60");
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    // The read in flight began before the event, so what it answers may not hold it.
+    land("as before the event");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    land("as after the event");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    unsubscribe();
+    close();
+  });
+
+  it("an event during a read paused offline reads again once it lands", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", FakeSource);
+    const queryClient = new QueryClient();
+    // Mounted, as the app's provider mounts it, so coming back online resumes a paused read.
+    queryClient.mount();
+    onlineManager.setOnline(false);
+    try {
+      let land: (value: string) => void = () => {};
+      const queryFn = vi.fn(
+        () =>
+          new Promise<string>((resolve) => {
+            land = resolve;
+          }),
+      );
+      const shown = new QueryObserver(queryClient, {
+        queryKey: keys.caseDetail(caseId),
+        queryFn,
+        staleTime: Number.POSITIVE_INFINITY,
+      });
+      const unsubscribe = shown.subscribe(() => {});
+      expect(queryClient.getQueryState(keys.caseDetail(caseId))?.fetchStatus).toBe("paused");
+      const close = subscribeToEvents(queryClient, () => {});
+      (FakeSource.opened[0] as FakeSource).send(message("evidence.added"), "60");
+      await vi.advanceTimersByTimeAsync(FLUSH_MS);
+      // Back online, the paused read goes on and lands; it is read once more after, as one in
+      // flight is (web-5b2 review).
+      onlineManager.setOnline(true);
+      await vi.advanceTimersByTimeAsync(0);
+      land("as it lands");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(queryFn).toHaveBeenCalledTimes(2);
+      land("read again");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(queryFn).toHaveBeenCalledTimes(2);
+      unsubscribe();
+      close();
+    } finally {
+      onlineManager.setOnline(true);
+      queryClient.unmount();
+    }
+  });
 
   it("reads everything again on a reset, and resumes after the reset's id", async () => {
     vi.useFakeTimers();
