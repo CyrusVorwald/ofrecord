@@ -406,6 +406,7 @@ export const ProjectAdministrator: Story = {
  * sideways.
  */
 export const Phone: Story = {
+  tags: ["touch"],
   globals: phone,
   parameters: { url: "/settings/permissions" },
   play: async ({ canvas }) => {

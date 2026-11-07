@@ -345,6 +345,7 @@ export const TakeFromThePalette: Story = {
  * of the header's button; it opens the requirement with focus on its first Outcome.
  */
 export const DecisionBarOnAPhone: Story = {
+  tags: ["touch"],
   name: "Decision bar on a phone",
   globals: phone,
   decorators: [withHeader],

@@ -332,6 +332,7 @@ const titleClearsClose = async () => {
 
 /** A title long enough to reach Close stops short of it, on a phone (PH-3) and from 768 px. */
 export const LongTitleClearsClose: StoryObj = {
+  tags: ["touch", "touch-motion"],
   globals: { viewport: { value: "phone" } },
   render: () => <LongTitle />,
   play: titleClearsClose,
@@ -356,6 +357,7 @@ const actionClearsClose = async () => {
 
 /** A header's action stands beside Close, and the title stops short of both, at either width. */
 export const HeaderActionClearsCloseOnAPhone: StoryObj = {
+  tags: ["touch", "touch-motion"],
   globals: { viewport: { value: "phone" } },
   render: () => <LongTitle action />,
   play: actionClearsClose,

@@ -690,6 +690,7 @@ export const FromThePalette: Story = {
  * on a row of its own, and Display is its own control.
  */
 export const PhoneFilter: Story = {
+  tags: ["touch"],
   name: "The filter menu, phone",
   globals: { viewport: { value: "phone" } },
   args: { search: { final_state: "active", overdue: true } },

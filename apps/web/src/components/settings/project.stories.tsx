@@ -305,6 +305,7 @@ export const ArchiveAtOnce: Story = {
  * and the way to the project's active cases, at touch size on a phone.
  */
 export const OpenCases: Story = {
+  tags: ["touch"],
   globals: { viewport: { value: "phone" } },
   beforeEach: api([
     [
@@ -880,6 +881,7 @@ export const NotFound: Story = {
 
 /** At 390 px Archive, Name, and New process are at touch size, and nothing scrolls sideways. */
 export const Phone: Story = {
+  tags: ["touch"],
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas }) => {
     const archive = canvas.getByRole("button", { name: "Archive project" });

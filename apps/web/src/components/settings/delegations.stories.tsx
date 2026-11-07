@@ -424,6 +424,7 @@ export const Offline: Story = {
 
 /** At 390 px the form stacks at touch size and nothing scrolls sideways. */
 export const Phone: Story = {
+  tags: ["touch"],
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas }) => {
     const form = within(

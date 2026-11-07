@@ -32,6 +32,7 @@ export const Default: Story = {
 
 /** On a phone a version's link is itself a 44 px target, so a tap beside its text reaches it. */
 export const Phone: Story = {
+  tags: ["touch"],
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas }) => {
     const link = canvas.getByRole("link", { name: "Version 1" });

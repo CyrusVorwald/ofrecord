@@ -354,6 +354,7 @@ const warn = (n: number) => ({
  * from the report, which takes focus; the polite status says the count too.
  */
 export const CountAtPublish: Story = {
+  tags: ["touch"],
   globals: { viewport: { value: "phone" } },
   beforeEach: api(
     [[checking, () => json(200, answer({ findings: [warn(1), warn(2), warn(3)] }))]],

@@ -378,6 +378,7 @@ export const Unreachable: Story = {
 
 /** On a phone the sheet's menus take the touch size: the Organization's, and Sign out. */
 export const MenusOnAPhone: Story = {
+  tags: ["touch"],
   name: "Menus, phone",
   globals: { viewport: { value: "phone" } },
   args: { projects: [purchasing, project("Grants", "grants", 2)] },

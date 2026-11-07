@@ -410,6 +410,7 @@ export const Reader: Story = {
  * and nothing scrolls sideways.
  */
 export const Phone: Story = {
+  tags: ["touch"],
   globals: { viewport: { value: "phone" } },
   play: async () => {
     await expect(card(canvas, "vendor").getBoundingClientRect().height).toBeGreaterThanOrEqual(44);

@@ -477,6 +477,7 @@ export const Opening: Story = {
 
 /** On a phone the button is the width of the form, and the keys to send are not shown. */
 export const Phone: Story = {
+  tags: ["touch"],
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", start).getBoundingClientRect().height).toBe(44);

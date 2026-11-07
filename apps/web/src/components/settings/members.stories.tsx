@@ -1014,6 +1014,7 @@ export const Offline: Story = {
 
 /** At 390 px each member is one block with its menu button, the dialog's act at touch size, and nothing scrolls sideways. */
 export const Phone: Story = {
+  tags: ["touch"],
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas, userEvent }) => {
     await expect(

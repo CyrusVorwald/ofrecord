@@ -65,6 +65,7 @@ const titleClearsClose = async () => {
 
 /** A panel titled by a long case, as the assistant's is, stops its title short of Close. */
 export const LongTitleOnAPhone: Story = {
+  tags: ["touch"],
   render: () => (
     <SidePanel open onOpenChange={() => {}} title={LONG}>
       <p>Body</p>
@@ -74,6 +75,7 @@ export const LongTitleOnAPhone: Story = {
 };
 
 export const LongTitleAtTheFootOfAPhone: Story = {
+  tags: ["touch"],
   render: () => (
     <SidePanel open onOpenChange={() => {}} title={LONG} side="bottom">
       <p>Body</p>

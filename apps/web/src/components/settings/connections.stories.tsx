@@ -279,6 +279,7 @@ export const AllowRefused: Story = {
 
 /** On a phone, which has no hover, the row's menu shows at rest, at the touch size. */
 export const Phone: Story = {
+  tags: ["touch"],
   globals: phone,
   play: async ({ canvas }) => {
     const menu = canvas.getByRole("button", { name: "Actions for Claude Code" });
