@@ -1,9 +1,9 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "../testing/render-hook";
 import { ApiError, apiFetch } from "./api";
-import { UNSENT_DELAY_MS, unsentList, useUnsentText } from "./unsent";
+import { outboxPlaces, UNSENT_DELAY_MS, unsentList, useUnsentText } from "./unsent";
 
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -282,5 +282,79 @@ describe("unsent words", () => {
       await vi.runAllTimersAsync();
     });
     expect(result.current.text).toBe("Typed here");
+  });
+
+  it("a place nobody shows and nothing sends leaves the outbox", async () => {
+    const before = outboxPlaces();
+    const { result, unmount } = render("comment:left");
+    expect(outboxPlaces()).toBe(before + 1);
+    act(() => result.current.keep("Said and saved"));
+    await act(async () => vi.advanceTimersByTimeAsync(UNSENT_DELAY_MS));
+    unmount();
+    expect(outboxPlaces()).toBe(before);
+  });
+
+  it("keeps a place whose words are still on their way after its last field closes, until they are answered", async () => {
+    const answers = held();
+    const before = outboxPlaces();
+    const { result, unmount } = render("comment:sending");
+    act(() => result.current.keep("On its way"));
+    await act(async () => vi.advanceTimersByTimeAsync(UNSENT_DELAY_MS));
+    unmount();
+    expect(outboxPlaces()).toBe(before + 1);
+    await act(async () => answers[0]?.resolve());
+    expect(outboxPlaces()).toBe(before);
+  });
+
+  it("keeps a place while a read of its words is in flight, so a read older than its last save is never taken as newer", async () => {
+    let answer: (() => void) | undefined;
+    vi.mocked(apiFetch).mockImplementation((name) =>
+      name === "list-unsent-texts"
+        ? new Promise((resolve) => {
+            answer = () => resolve({ items: [] } as never);
+          })
+        : Promise.resolve({} as never),
+    );
+    const before = outboxPlaces();
+    const { result, unmount } = render("comment:reading");
+    act(() => result.current.keep("Saved while a read is out"));
+    await act(async () => vi.advanceTimersByTimeAsync(UNSENT_DELAY_MS));
+    unmount();
+    expect(outboxPlaces()).toBe(before + 1);
+    await act(async () => answer?.());
+    expect(outboxPlaces()).toBe(before);
+  });
+
+  it("lets a place go when the read it waits on is removed, as signing out clears every read", async () => {
+    vi.mocked(apiFetch).mockImplementation((name) =>
+      name === "list-unsent-texts" ? new Promise(() => {}) : Promise.resolve({} as never),
+    );
+    const before = outboxPlaces();
+    const { result, unmount } = render("comment:cleared");
+    act(() => result.current.keep("Saved while a read is out"));
+    await act(async () => vi.advanceTimersByTimeAsync(UNSENT_DELAY_MS));
+    unmount();
+    expect(outboxPlaces()).toBe(before + 1);
+    act(() => client.clear());
+    expect(outboxPlaces()).toBe(before);
+  });
+
+  it("keeps a field's place in the outbox when React shows it twice, as StrictMode does", () => {
+    const strict = (children: ReactNode) => (
+      <StrictMode>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </StrictMode>
+    );
+    const hook = renderHook(() => useUnsentText(subject, "reason:strict"), undefined, strict);
+    mounted.push(hook.unmount);
+    act(() => hook.result.current.keep("Typed under StrictMode"));
+    window.dispatchEvent(new Event("pagehide"));
+    const call = vi
+      .mocked(apiFetch)
+      .mock.calls.find(
+        ([name, input]) =>
+          name === "save-unsent-text" && (input as { place: string }).place === "reason:strict",
+      );
+    expect(call?.[2]).toMatchObject({ keepalive: true });
   });
 });

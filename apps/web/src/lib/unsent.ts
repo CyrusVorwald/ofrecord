@@ -1,4 +1,4 @@
-import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, isTransient } from "./api";
 import { uuidv7 } from "./ids";
@@ -59,8 +59,19 @@ interface Outgoing {
   sending: boolean;
   /** When the server last answered a save from this tab. */
   savedAt: number;
+  /** The fields showing the place now. */
+  users: number;
+  /** The client its list is read through, so the place leaves only once no read is out. */
+  client: QueryClient | undefined;
 }
 
+/**
+ * The places shown now or still sending (runtime R2-18). A place leaves once no field shows it,
+ * nothing typed there waits, and no read of its list is out. Its `savedAt` goes with it, which is
+ * safe: `savedAt` only marks a read that left before the last save was answered as older, and a
+ * read out when the place would leave holds it until that read lands, so every read after left
+ * after the save and is taken as it is.
+ */
 const outbox = new Map<string, Outgoing>();
 let lastStamp = 0;
 /** Strictly later than the last, even within one millisecond. */
@@ -69,8 +80,10 @@ const stamp = () => {
   return lastStamp;
 };
 
+const idOf = (subject: UnsentSubject, place: string) => JSON.stringify([subject, place]);
+
 function slotOf(subject: UnsentSubject, place: string): Outgoing {
-  const id = JSON.stringify([subject, place]);
+  const id = idOf(subject, place);
   let slot = outbox.get(id);
   if (!slot) {
     slot = {
@@ -83,6 +96,8 @@ function slotOf(subject: UnsentSubject, place: string): Outgoing {
       waiting: false,
       sending: false,
       savedAt: 0,
+      users: 0,
+      client: undefined,
     };
     outbox.set(id, slot);
   }
@@ -106,11 +121,15 @@ function pump(slot: Outgoing) {
       slot.sending = false;
       slot.savedAt = Date.now();
       pump(slot);
+      release(slot);
     },
     (error: unknown) => {
       slot.sending = false;
       // A refusal is not sent again; words that never arrived are, once connected.
-      if (!isTransient(error)) return pump(slot);
+      if (!isTransient(error)) {
+        pump(slot);
+        return release(slot);
+      }
       if (slot.at === at) slot.waiting = true;
     },
   );
@@ -135,8 +154,34 @@ function change(slot: Outgoing, body: string, delay: number) {
 /** Words typed here and not yet answered by the server. */
 const busy = (slot: Outgoing) => slot.timer !== undefined || slot.waiting || slot.sending;
 
+/**
+ * Lets the place leave the outbox when no field shows it and nothing waits; while a read of its
+ * list is out, once that read lands or is removed.
+ */
+function release(slot: Outgoing) {
+  if (slot.users > 0 || busy(slot)) return;
+  const id = idOf(slot.subject, slot.place);
+  if (outbox.get(id) !== slot) return;
+  const queries = slot.client?.getQueryCache();
+  const read = queries?.find({ queryKey: unsentList(slot.subject).queryKey, exact: true });
+  if (queries && read?.state.fetchStatus === "fetching") {
+    // Removed, as signing out clears every read, the read never lands: the place goes now.
+    const stop = queries.subscribe((event) => {
+      if (event.query !== read) return;
+      if (event.type !== "removed" && read.state.fetchStatus === "fetching") return;
+      stop();
+      release(slot);
+    });
+    return;
+  }
+  outbox.delete(id);
+}
+
 /** Whether words typed in this tab have not yet reached the server. */
 export const unsentWaiting = (): boolean => [...outbox.values()].some(busy);
+
+/** The places the outbox holds: those shown now, and those whose words are still on their way. */
+export const outboxPlaces = (): number => outbox.size;
 
 /**
  * Whether a read of the place shows another device's newer words, to fill the field with: nothing
@@ -193,7 +238,11 @@ export function useUnsentText(
     () => (subject && bodyIn(queryClient.getQueryData<Listed>(listed.queryKey))) || "",
   );
   const kept = useQuery({ ...listed, enabled: subject !== undefined });
-  const slot = subject ? slotOf(subject, place) : undefined;
+  // The place's slot is looked up when it is used, never held from a render: a field shown again
+  // (StrictMode, a remount) may find the slot it last saw already gone from the outbox.
+  const id = subject ? idOf(subject, place) : undefined;
+  const subjectNow = useRef(subject);
+  subjectNow.current = subject;
   // What the server keeps fills the field when it is newer than what was typed here: the first
   // read, or another device's words, which its change on the event stream reads again (Slack's
   // `draft_update`), a send there included.
@@ -202,17 +251,28 @@ export function useUnsentText(
   // Read as they are now when the read arrives, so a new callback or slot asks nothing again.
   const arrive = useRef(onArrive);
   arrive.current = onArrive;
-  const slotNow = useRef(slot);
-  slotNow.current = slot;
   useEffect(() => {
-    if (!kept.data || !newerElsewhere(slotNow.current, kept.data.readAt)) return;
+    const slot = id === undefined ? undefined : outbox.get(id);
+    if (!kept.data || !newerElsewhere(slot, kept.data.readAt)) return;
     const stored = kept.data.items.find((u) => u.place === place)?.body ?? "";
     if (stored === shown.current) return;
     setText(stored);
     arrive.current?.(stored);
-  }, [kept.data, place]);
-  // A field closed before its second is up still sends what it held.
-  useEffect(() => () => slot && flush(slot), [slot]);
+  }, [kept.data, place, id]);
+  // The field counts as the place's user while it shows; closed before its second is up, it still
+  // sends what it held, and the place leaves the outbox once nothing else needs it.
+  useEffect(() => {
+    const subject = subjectNow.current;
+    if (id === undefined || subject === undefined) return;
+    const slot = slotOf(subject, place);
+    slot.users += 1;
+    slot.client = queryClient;
+    return () => {
+      slot.users -= 1;
+      flush(slot);
+      release(slot);
+    };
+  }, [id, place, queryClient]);
 
   // What the page read is kept in step, so the field shown again later opens with what is kept now.
   const remember = (value: string) => {
@@ -233,12 +293,12 @@ export function useUnsentText(
   const keep = (value: string, now = false) => {
     setText(value);
     remember(value);
-    if (slot) change(slot, value, now ? 0 : UNSENT_DELAY_MS);
+    if (subject) change(slotOf(subject, place), value, now ? 0 : UNSENT_DELAY_MS);
   };
   const clear = () => {
     setText("");
     remember("");
-    if (slot) change(slot, "", 0);
+    if (subject) change(slotOf(subject, place), "", 0);
   };
   return { text, keep, clear };
 }
