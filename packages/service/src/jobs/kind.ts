@@ -1,4 +1,5 @@
 import type { Channel } from "@ofrecord/schemas";
+import type { OutboundEvent } from "../events.ts";
 import type {
   ActingActor,
   FailedJobSubject,
@@ -32,6 +33,15 @@ export type JobKindCore<P = Record<string, unknown>> = {
    * failure, before `failure()`, in the same transaction, once.
    */
   onFailed?(ctx: OperationContext, job: TypedJob<P>, error: string): Promise<void>;
+  /**
+   * The events that tell of the job's end, for a kind whose subject keeps no state of its own that
+   * says it ran, such as a case brief, whose page reads "drafting" from the job itself. The worker
+   * writes them as the job's Organization's System Actor once the job is settled, when it completed
+   * it (`complete` found its lease) or ran it out of attempts (`fail` answered `failed`), so a read
+   * on the event finds the job ended, and a lost lease writes nothing. A completed job's events are
+   * written after the completion commits, so an error writing them cannot run the job again.
+   */
+  ended?(job: TypedJob<P>, outcome: JobOutcome): readonly OutboundEvent[];
 } & (
   | {
       /** Runs in one transaction the worker opens; `worker.kinds` is every kind it knows. */
@@ -53,6 +63,9 @@ export type JobKind<P = Record<string, unknown>> = JobKindCore<P> & {
    */
   failure?(ctx: OperationContext, job: TypedJob<P>): Promise<FailedJobSubject | null>;
 };
+
+/** How a job ended: its work held, or its attempts ran out. */
+export type JobOutcome = "completed" | "failed";
 
 /** A claimed job whose payload its kind's schema has read. */
 export type TypedJob<P> = Omit<ClaimedJob, "payload"> & { payload: P };

@@ -2,11 +2,14 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { NOTHING_RECORDED } from "@ofrecord/engine";
 import type { CompletionInput, ContextCandidate, ContextSourcePort } from "@ofrecord/ports";
 import { PortError } from "@ofrecord/ports";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { JobKind, WorkerView } from "../jobs/kind.ts";
+import type { ClaimedJob } from "../jobs/queue.ts";
+import { createWorker } from "../jobs/worker.ts";
 import { appendSegments } from "../meetings/segments.ts";
 import type { TurnEvent } from "../registry/definition.ts";
-import { rows } from "../session/index.ts";
+import { rows, withSession } from "../session/index.ts";
 import {
   createHarness,
   failure,
@@ -16,6 +19,7 @@ import {
   refusedWith,
 } from "../testing/harness.ts";
 import { callsThenAnswer, type Reply, scriptedText, sourcesIn } from "../testing/text.ts";
+import { caseBriefAfterTranscript } from "./brief-job.ts";
 
 /**
  * The case brief (ADR 0018, section 4; ADR 0016, section 7; docs/api-surface.md, wave 6): drafted
@@ -654,6 +658,92 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     ).toBeNull();
   });
 
+  /** The `brief.changed` events about a case that a person reads. */
+  const briefEnds = (person: Person, caseId: string) =>
+    h.sql(person, (tx) =>
+      rows<{ id: string; payload: { actor_id: string; meeting_id: string } }>(
+        tx,
+        sql`SELECT id, payload FROM events WHERE type = 'brief.changed' AND subject_id = ${caseId}`,
+      ),
+    );
+  const longCall = async (on: { project_id: string; case_id: string }, title: string) => {
+    const m = await h.run<{ id: string }>("create-meeting", "reviewer", {
+      ...on,
+      title,
+      starts_at: h.clock.now().toISOString(),
+      attendees: [],
+      send_invitation: false,
+    });
+    await h.run("upload-transcript", "reviewer", {
+      project_id: on.project_id,
+      meeting_id: m.id,
+      format: "webvtt",
+      body: `WEBVTT\n\n00:00:01.000 --> 00:00:09.000\n<v Rowan Reviewer>${"We talked about the quote. ".repeat(100)}</v>\n`,
+    });
+    return m.id;
+  };
+
+  it("announces a brief job's end to its person alone, written once the job is settled (A-5)", async () => {
+    script(() => null, brief);
+    const c = await h.submittedPurchase({ vendor: "Announced brief" });
+    const on = { project_id: at.project_id, case_id: c.id };
+    const meeting = await longCall(on, "Announced call");
+    expect(await briefEnds("reviewer", c.id)).toEqual([]);
+    await h.drain();
+    const told = await briefEnds("reviewer", c.id);
+    expect(told.map((e) => e.payload)).toEqual([
+      { actor_id: h.people.reviewer.id, meeting_id: meeting },
+    ]);
+    // Read on it, the brief is no longer being drafted; and no one else hears of it.
+    expect(
+      (await h.run<{ drafting: boolean }>("get-case-brief", web("reviewer"), on)).drafting,
+    ).toBe(false);
+    expect(await briefEnds("requester", c.id)).toEqual([]);
+  });
+
+  it("writes no brief.changed when the job lost its lease before it completed, so none is told before the job ends", async () => {
+    script(() => null, brief);
+    const c = await h.submittedPurchase({ vendor: "Lost lease" });
+    const on = { project_id: at.project_id, case_id: c.id };
+    await longCall(on, "Lost call");
+    let ranId: string | undefined;
+    // The jobs table is the worker session's.
+    const asWorker = (statement: SQL) =>
+      withSession(h.db, { worker: true }, (tx) => tx.execute(statement));
+    // The brief is made, then, before its job completes, the job is claimed again elsewhere: the
+    // lease this worker held is gone, so its completion finds nothing to complete.
+    const kind: JobKind = {
+      maxAttempts: caseBriefAfterTranscript.maxAttempts,
+      leaseSeconds: caseBriefAfterTranscript.leaseSeconds,
+      ended: caseBriefAfterTranscript.ended ?? (() => []),
+      perform: async (job: ClaimedJob, view: WorkerView) => {
+        await caseBriefAfterTranscript.perform?.(job, view);
+        ranId = job.id;
+        await asWorker(sql`UPDATE jobs SET attempts = attempts + 1 WHERE id = ${job.id}`);
+      },
+    };
+    const worker = createWorker({
+      ...h.deps,
+      id: `brief-lease-${h.slug}`,
+      organizations: [h.organization.organizationId],
+      kinds: { [caseBriefAfterTranscript.name]: kind },
+    });
+    try {
+      expect(await worker.runOnce()).toBe(1);
+      expect(ranId).toBeDefined();
+      expect(await briefEnds("reviewer", c.id)).toEqual([]);
+      // The job is still the later claim's, so the Brief tab still says it is being drafted.
+      expect(
+        (await h.run<{ drafting: boolean }>("get-case-brief", web("reviewer"), on)).drafting,
+      ).toBe(true);
+    } finally {
+      // Settled here, so no later drain runs it again and asks another test's model.
+      await asWorker(
+        sql`UPDATE jobs SET completed_at = now(), locked_by = NULL, locked_at = NULL WHERE id = ${ranId ?? null}`,
+      );
+    }
+  });
+
   it("makes one brief when two transcripts of a case arrive together, the model asked once", async () => {
     const port = script(() => null, brief);
     const c = await h.submittedPurchase({ vendor: "Two meetings" });
@@ -808,6 +898,8 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     }
     // Each try proposed the same follow-up, which answers one Draft; it is left set aside.
     expect((await followUpsOn(c.id)).map((d) => d.status)).toEqual(["superseded"]);
+    // A try that will be retried tells no one; the last, out of attempts, tells its person (A-5).
+    expect(await briefEnds("reviewer", c.id)).toHaveLength(1);
   });
 
   it("sets aside what a brief job drafted when its brief cannot be stored", async () => {

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { supersedeDrafts } from "../drafts/store.ts";
 import { isServiceError, whileBusy } from "../errors.ts";
+import { briefChanged } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { meetingsWithAiOff } from "../meetings/operations.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -75,6 +76,10 @@ export const caseBriefAfterTranscript = defineJobKind({
   // Short, since the worker renews a lease while the job runs: a worker that died is noticed by
   // the next maintenance after a minute, not after five (wave 6 fix phase, F9).
   leaseSeconds: 60,
+  // The Brief tab reads "drafting" from this job (`briefQueued`), so its end, made, settled without
+  // a brief, or out of attempts, is told once the job is settled, and the tab reads the brief again
+  // on it (quality web-5b, A-5).
+  ended: (job) => [briefChanged(job.payload)],
   async perform(job, worker) {
     const { project_id, case_id, meeting_id, actor_id } = job.payload;
     const person = await worker.transaction((ctx) =>

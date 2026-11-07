@@ -43,6 +43,25 @@ export const preferencesChanged = (memberId: string, actorId: string): OutboundE
 });
 
 /**
+ * A background job ended (docs/api-surface.md, Events; quality web-5b, A-5), so a page that waits on
+ * it reads it again, with no poll; each is read as its subject's own row is, and no webhook hears
+ * it. A case brief's job for one person, completed or out of attempts, whatever it made: read by
+ * that person alone, written by the worker once it has settled the job (`JobKind.ended`).
+ */
+export const briefChanged = (job: {
+  project_id: string;
+  case_id: string;
+  meeting_id: string;
+  actor_id: string;
+}): OutboundEvent => ({
+  type: "brief.changed",
+  subjectId: job.case_id,
+  projectId: job.project_id,
+  caseId: job.case_id,
+  payload: { actor_id: job.actor_id, meeting_id: job.meeting_id },
+});
+
+/**
  * A definition's change, one event for every kind (docs/api-surface.md, Events): its subject is the
  * definition, and a saved version gives its number.
  */

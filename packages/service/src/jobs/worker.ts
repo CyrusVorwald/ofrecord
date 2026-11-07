@@ -3,11 +3,11 @@ import type { Channel } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { cleanError } from "../errors.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
-import { runInContext } from "../registry/context.ts";
+import { runInContext, writeEvents } from "../registry/context.ts";
 import type { ActingActor, OperationContext, RegistryDeps } from "../registry/definition.ts";
-import { one, withSession } from "../session/index.ts";
+import { one, type Tx, withSession } from "../session/index.ts";
 import { idsOf, type PurgeBatch } from "../sql.ts";
-import type { JobKind, WorkerView } from "./kind.ts";
+import type { JobKind, JobOutcome, WorkerView } from "./kind.ts";
 import {
   type ClaimedJob,
   claim,
@@ -300,7 +300,9 @@ export function createWorker(options: WorkerOptions): Worker {
     }
     try {
       if (failure === undefined) {
-        await withSession(options.db, { worker: true }, (tx) =>
+        // Completed under the worker's own session, so an error binding its System cannot leave the
+        // job to lapse and run again; its end is told after, and only if this attempt completed it.
+        const done = await withSession(options.db, { worker: true }, (tx) =>
           complete(tx, {
             jobId: job.id,
             workerId: id,
@@ -308,6 +310,7 @@ export function createWorker(options: WorkerOptions): Worker {
             now: options.clock.now(),
           }),
         );
+        if (done) await tellEnd(job, kind, system, "completed");
         return;
       }
       await settleFailure(job, kind, failure, system);
@@ -356,9 +359,7 @@ export function createWorker(options: WorkerOptions): Worker {
       outcome = await settleWithFollowUp(job, system, settle);
     } catch (cause) {
       settleError = cleanError(cause);
-      outcome = await withSession(options.db, { worker: true }, (tx) =>
-        fail(tx, { ...settle, now: options.clock.now() }),
-      );
+      outcome = await settleAlone(job, kind, system, settle);
     }
     if (outcome !== "failed" || !system) return;
     if (job.kind === RECORD_JOB_FAILURE_JOB) {
@@ -385,7 +386,80 @@ export function createWorker(options: WorkerOptions): Worker {
     }
   }
 
-  /** Settles the job and, when its attempts ran out, enqueues the follow-up, in one transaction. */
+  /**
+   * The last resort of `settleFailure`: the job settled under the worker's own session, so an error
+   * binding its System cannot repeat here, and its end told afterwards (`tellEnd`).
+   */
+  async function settleAlone(
+    job: ClaimedJob,
+    kind: JobKind,
+    system: System | undefined,
+    settle: Omit<Parameters<typeof fail>[1], "now">,
+  ): Promise<Awaited<ReturnType<typeof fail>>> {
+    const outcome = await withSession(options.db, { worker: true }, (tx) =>
+      fail(tx, { ...settle, now: options.clock.now() }),
+    );
+    if (outcome === "failed") await tellEnd(job, kind, system, "failed");
+    return outcome;
+  }
+
+  /**
+   * Tells of the end of a job this worker just settled, in a transaction of its own after the
+   * settle committed, so a read on the event finds the job ended. The session is the worker's bound
+   * to the job's Organization's System Actor, as the `events` insert requires. It may fail, binding
+   * or writing, without unsettling the job: the failure is reported as `worker: announce`, and a
+   * job that did its work, such as a brief, is not run again for its announcement.
+   */
+  async function tellEnd(
+    job: ClaimedJob,
+    kind: JobKind,
+    system: System | undefined,
+    outcome: JobOutcome,
+  ) {
+    if (!system || !kind.ended) return;
+    await withSession(
+      options.db,
+      { worker: true, organizationId: job.organization_id, actorId: system.id },
+      (tx) => announceEnd(tx, job, kind, system, outcome, options.clock.now()),
+    ).catch((error) => options.onError?.("worker: announce", error));
+  }
+
+  /**
+   * Writes the events the job's kind tells of its end (`JobKind.ended`), as its Organization's
+   * System Actor: after the settle in `tellEnd`, or beside it in `settleWithFollowUp` and a lapsed
+   * lease's settle. Called only once the settle held: a lost lease writes nothing. In a savepoint:
+   * events that cannot be written are reported and whatever surrounds them still commits.
+   */
+  async function announceEnd(
+    tx: Tx,
+    job: ClaimedJob,
+    kind: JobKind | undefined,
+    system: System | undefined,
+    outcome: JobOutcome,
+    now: Date,
+  ) {
+    const events = system ? (kind?.ended?.(job, outcome) ?? []) : [];
+    if (events.length === 0 || !system) return;
+    try {
+      await tx.transaction((inner) =>
+        writeEvents(
+          inner,
+          { organizationId: job.organization_id, actorId: system.id, now },
+          events,
+          options.followers,
+        ),
+      );
+    } catch (error) {
+      options.onError?.("worker: announce", error);
+    }
+  }
+
+  /**
+   * Settles the job and, when its attempts ran out, enqueues the follow-up and writes the events
+   * that tell of its end, in one transaction. The last resort in `settleFailure`, which settles
+   * the job alone under the worker's session when this transaction fails, tells of its end after,
+   * in a transaction of its own.
+   */
   async function settleWithFollowUp(
     job: ClaimedJob,
     system: System | undefined,
@@ -396,7 +470,8 @@ export function createWorker(options: WorkerOptions): Worker {
       ? { worker: true, organizationId: job.organization_id, actorId: system.id }
       : { worker: true };
     return withSession(options.db, session, async (tx) => {
-      const settled = await fail(tx, { ...settle, now: options.clock.now() });
+      const now = options.clock.now();
+      const settled = await fail(tx, { ...settle, now });
       if (settled === "failed" && system && job.kind !== RECORD_JOB_FAILURE_JOB) {
         await recordJobFailure.enqueue(
           tx,
@@ -414,6 +489,8 @@ export function createWorker(options: WorkerOptions): Worker {
           },
         );
       }
+      // Last, as `writeEvents` holds the events lock only for its inserts.
+      if (settled === "failed") await announceEnd(tx, job, known[job.kind], system, "failed", now);
       return settled;
     });
   }
