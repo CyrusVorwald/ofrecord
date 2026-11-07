@@ -1,3 +1,4 @@
+import type { Issue } from "@ofrecord/schemas";
 import { Alert } from "@ofrecord/ui/components/alert";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@ofrecord/ui/components/field";
@@ -299,19 +300,22 @@ function focusField(id: string) {
  * A long form's error summary (interaction standard IN-5, FM-1), as the emailed pages draw theirs
  * and GOV.UK's current pattern: a box that takes focus with no role of its own, holding the one
  * alert, "There is a problem", each problem a field shows a link to that field (`listed`), then
- * what no field shows (`unshown`), unlinked. Nothing when there is neither. `id` is the one given
- * `useProblems` as its `summary`. A link focuses its field and leaves the address alone.
+ * each problem no field shows (`others`) and the refusal no field shows (`unshown`), unlinked.
+ * Nothing when there is none. `id` is the one given `useProblems` as its `summary`. A link focuses
+ * its field and leaves the address alone.
  */
 export function ErrorSummary({
   id,
   listed,
+  others = [],
   unshown,
 }: {
   id: string;
   listed: Listed[];
+  others?: readonly Issue[];
   unshown: unknown;
 }) {
-  if (!listed.length && !unshown) return null;
+  if (!listed.length && !others.length && !unshown) return null;
   return (
     <div
       id={id}
@@ -336,6 +340,9 @@ export function ErrorSummary({
                 {item.message}
               </a>
             </li>
+          ))}
+          {others.map((issue) => (
+            <li key={`${issue.path.join(".")} ${issue.message}`}>{issue.message}</li>
           ))}
           {!!unshown && (
             <li className="flex flex-col gap-0.5">
