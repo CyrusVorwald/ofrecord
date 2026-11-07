@@ -129,24 +129,28 @@ function scoreFrom(
 /** Lowercase, with every space character and hyphen as a space, so they match each other. */
 const formatInput = (string: string) => string.toLowerCase().replace(COUNT_SPACE_REGEXP, " ");
 
+/** How much a keyword's match counts against the same match in the label, as Linear weighs them. */
+const KEYWORD_WEIGHT = 0.85;
+
 /**
- * How well `abbreviation`, as typed, matches `string` and its `keywords`: 0 for no match, up to 1
- * for the whole string typed in order.
+ * How well `abbreviation`, as typed, matches `string` or one of its `keywords`, each scored alone:
+ * 0 for no match, up to 1 for the whole string typed in order; a keyword's score counts 0.85 of a
+ * label's, but a keyword typed whole scores 1, so "start" finds New case above an order that holds
+ * the word. Items tied on it rank by their label's own score (`rankGroups`). Linear joins the label
+ * and its keywords in one string; scored apart, a query never spans a label and its keyword (review
+ * ruling 2).
  */
 export function commandScore(
   string: string,
   abbreviation: string,
   keywords: readonly string[] = [],
 ): number {
-  const text = keywords.length > 0 ? `${string} ${keywords.join(" ")}` : string;
-  return scoreFrom(
-    text,
-    abbreviation,
-    formatInput(text),
-    formatInput(abbreviation),
-    0,
-    0,
-    new Map(),
+  const typed = formatInput(abbreviation);
+  const score = (text: string) =>
+    scoreFrom(text, abbreviation, formatInput(text), typed, 0, 0, new Map());
+  return Math.max(
+    score(string),
+    ...keywords.map((k) => (formatInput(k) === typed ? 1 : score(k) * KEYWORD_WEIGHT)),
   );
 }
 
@@ -207,15 +211,39 @@ function withinWords(item: Scored, query: string): boolean {
 const INSIDE_WORD = 0.1;
 
 /**
+ * The least score that counts as a match by itself (Linear's minimum applicability score); below it
+ * an item needs a rescue, and with cmdk's constants any jump inside a word already scores less.
+ */
+const LEAST = 0.24;
+
+/**
+ * Whether an item scoring under LEAST still matches: by the starts of its words, by the query as a
+ * substring of its label or a keyword once three characters are typed, or by each typed word inside
+ * one of its words, as Linear's fuzzy fallback finds "apr" in "Approve".
+ */
+function rescued(item: Scored, query: string): boolean {
+  if (startsWords(item, query) || withinWords(item, query)) return true;
+  const typed = formatInput(query);
+  return (
+    typed.length >= 3 &&
+    [item.label, ...(item.keywords ?? [])].some((text) => formatInput(text).includes(typed))
+  );
+}
+
+/**
  * The items of each group that match `query`, best first, and the groups in three bands, as Linear
  * ranks an issue whose words match above a command that matches by scattered letters: the groups
  * whose best item starts the words typed, by that item's score as cmdk orders them; then those
- * found elsewhere; then the groups that match only by scattered letters; a trailing group last. A
- * strict item matches by the starts of its words, or, ranked low, by letters inside one word. A
- * group with none is left out. An empty query keeps every item and the groups' order; a group found
- * elsewhere is kept even empty. With `hold`, the groups named there keep that order and any other
- * arrives after them, above a trailing one, so nothing moves under a reader who moved the highlight
- * (Slack's rule).
+ * found elsewhere; then the groups whose items match by letters inside one word, or by a substring
+ * once three letters are typed; a trailing group last. An item matches at a score of 0.24 or more,
+ * or below it only through a rescue (`rescued`), ranked by its low score. A strict item matches by
+ * the starts of its words, or, ranked low, by letters inside one word. Items tied rank by their
+ * label's own score, and groups tied by their best item's, so of two holding a keyword typed whole,
+ * the one whose label also matches leads ("invite": Invite people above Members). A group with
+ * none is left out. An empty query keeps every item and the groups' order; a group found elsewhere
+ * is kept even empty. With `hold`, the groups named there keep that order and any other arrives
+ * after them, above a trailing one, so nothing moves under a reader who moved the highlight (Slack's
+ * rule).
  */
 export function rankGroups<Item extends Scored, Group extends RankedGroup<Item>>(
   groups: readonly Group[],
@@ -226,8 +254,11 @@ export function rankGroups<Item extends Scored, Group extends RankedGroup<Item>>
   if (typed === "") return groups.filter((group) => group.items.length > 0 || group.unfiltered);
   const scoreOf = (item: Item) => {
     const score = commandScore(item.label, typed, item.keywords);
-    if (!item.strict || startsWords(item, typed)) return score;
-    return withinWords(item, typed) ? score * INSIDE_WORD : 0;
+    if (item.strict) {
+      if (startsWords(item, typed)) return score;
+      return withinWords(item, typed) ? score * INSIDE_WORD : 0;
+    }
+    return score >= LEAST || rescued(item, typed) ? score : 0;
   };
   const ranked = groups
     .filter((group) => !group.unfiltered)
@@ -235,16 +266,18 @@ export function rankGroups<Item extends Scored, Group extends RankedGroup<Item>>
       const scored = group.items
         .map((item) => ({ item, score: scoreOf(item) }))
         .filter(({ score }) => score > 0)
-        .sort((a, b) => b.score - a.score);
+        .map((entry) => ({ ...entry, label: commandScore(entry.item.label, typed) }))
+        .sort((a, b) => b.score - a.score || b.label - a.label);
       const best = scored[0];
       return {
         group: { ...group, items: scored.map(({ item }) => item) },
         best: best?.score,
+        label: best?.label ?? 0,
         words: !!best && startsWords(best.item, typed),
       };
     })
     .filter((entry): entry is typeof entry & { best: number } => entry.best !== undefined)
-    .sort((a, b) => b.best - a.best);
+    .sort((a, b) => b.best - a.best || b.label - a.label);
   const found = groups.filter((group) => group.unfiltered);
   const local = (words: boolean) =>
     ranked.filter((entry) => entry.words === words).map(({ group }) => group);

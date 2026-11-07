@@ -145,6 +145,86 @@ describe("rankGroups", () => {
   });
 });
 
+describe("what rankGroups drops", () => {
+  const labels = (groups: { items: readonly { label: string }[] }[]) =>
+    groups.flatMap((g) => g.items.map((i) => i.label));
+
+  it("drops an item matched only by a few scattered letters (A-12)", () => {
+    const go = {
+      value: "Go to",
+      items: [{ label: "Decide on Finance" }, { label: "Add a file to Legal documents" }],
+    };
+    expect(labels(rankGroups([go], "dec"))).toEqual(["Decide on Finance"]);
+  });
+
+  it("matches a label and a keyword each alone, never a query spanning the two (A-12)", () => {
+    const go = { value: "Go to", items: [{ label: "Budget", keywords: ["finance"] }] };
+    expect(rankGroups([go], "getfin")).toEqual([]);
+    expect(labels(rankGroups([go], "fin"))).toEqual(["Budget"]);
+  });
+
+  it("breaks a tie on the label's own score, so the action named by the word typed leads (A-12)", () => {
+    // The settings' Members and its Invite people, as lib/settings-sections.ts words them: each
+    // holds "invite" as a keyword, typed whole, and only Invite people's label matches it.
+    const go = {
+      value: "Go to",
+      items: [
+        { label: "Members", keywords: ["people", "invite", "roles", "grant", "remove"] },
+        { label: "Invite people", keywords: ["invite", "member", "people", "add", "email"] },
+      ],
+    };
+    expect(labels(rankGroups([go], "invite"))).toEqual(["Invite people", "Members"]);
+  });
+
+  it("breaks a tie between groups on their best item's label score, as within a group (A-12)", () => {
+    const people = {
+      value: "People",
+      items: [{ label: "Members", keywords: ["people", "invite", "roles"] }],
+    };
+    const actions = {
+      value: "Actions",
+      items: [{ label: "Invite people", keywords: ["invite", "member", "add"] }],
+    };
+    expect(rankGroups([people, actions], "invite").map((g) => g.value)).toEqual([
+      "Actions",
+      "People",
+    ]);
+  });
+
+  it("ranks a keyword typed whole above a label that holds the word inside it (guard)", () => {
+    const create = {
+      value: "Create",
+      items: [{ label: "New case", keywords: ["new", "start", "create"] }],
+    };
+    const order = { value: "Order", items: [{ label: "Order: Started, newest first" }] };
+    expect(labels(rankGroups([order, create], "start"))).toEqual([
+      "New case",
+      "Order: Started, newest first",
+    ]);
+  });
+
+  // Guards: these pass before the threshold too, and fail if it lands without its rescues.
+  it("keeps an abbreviation inside one word, ranked below a direct match (guard)", () => {
+    const go = {
+      value: "Go to",
+      items: [{ label: "Snooze" }, { label: "Approve" }, { label: "April review" }],
+    };
+    expect(labels(rankGroups([go], "apr"))).toEqual(["April review", "Approve"]);
+    expect(labels(rankGroups([go], "snz"))).toEqual(["Snooze"]);
+  });
+
+  it("ranks a keyword's match below the same match in a label (guard)", () => {
+    const go = {
+      value: "Go to",
+      items: [
+        { label: "Archive", keywords: ["finance"] },
+        { label: "Finance", keywords: ["archive"] },
+      ],
+    };
+    expect(labels(rankGroups([go], "fin"))).toEqual(["Finance", "Archive"]);
+  });
+});
+
 describe("startsWords", () => {
   it("is every typed word starting a word of the label or keywords, however written", () => {
     expect(startsWords({ label: "Courier account" }, "cour")).toBe(true);
