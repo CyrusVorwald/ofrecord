@@ -34,6 +34,7 @@ import {
   type InboxPatch,
   type InboxRow,
   type InboxSearch,
+  noFilters,
   noticesOf,
 } from "@/lib/inbox";
 import { useInboxBadge } from "@/lib/inbox-writes";
@@ -183,7 +184,7 @@ export function InboxHeader({
             filters={filters}
             chosenOf={chosenOf}
             set={set}
-            clear={() => go({ kind: undefined, from: undefined, process: undefined })}
+            clear={() => go(noFilters)}
             any={filtered(search)}
           />
           <DisplayMenu

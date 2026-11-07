@@ -66,6 +66,13 @@ export function validateInboxSearch(search: Record<string, unknown>): InboxSearc
 export const filtered = (search: InboxPatch) =>
   search.kind !== undefined || search.from !== undefined || search.process !== undefined;
 
+/** The patch that clears every filter `filtered` reads, the rest of the search kept. */
+export const noFilters = {
+  kind: undefined,
+  from: undefined,
+  process: undefined,
+} satisfies InboxPatch;
+
 /** The read `search` asks for: `list-inbox`'s input, less the row chosen. */
 export const inboxParams = (search: InboxSearch) => ({
   ...(search.unread ? { unread_only: true } : {}),

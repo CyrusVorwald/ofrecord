@@ -13,6 +13,8 @@ import {
   heldInPlace,
   isSelected,
   nextAfter,
+  noFilters,
+  patched,
   selectionOf,
   sinceLastLook,
   validateWorkSearch,
@@ -204,6 +206,21 @@ describe("My work's filters and order", () => {
     expect(validateWorkSearch({ whose: "shared" })).toEqual({ whose: "shared" });
     expect(validateWorkSearch({ whose: "theirs" })).toEqual({});
     expect(workParams({ whose: "named" })).toMatchObject({ whose: "named" });
+  });
+
+  it("clears every filter that filtered reads, and nothing else", () => {
+    expect(filtered(noFilters)).toBe(false);
+    const set = {
+      due: "overdue",
+      whose: "shared",
+      ask: "approval",
+      project: "p1",
+      process: "pr1",
+    } as const;
+    for (const [k, value] of Object.entries(set)) expect(filtered({ [k]: value })).toBe(true);
+    expect(Object.keys(noFilters).sort()).toEqual(Object.keys(set).sort());
+    expect(filtered({ ...set, order: "newest", ...noFilters })).toBe(false);
+    expect(patched({ ...set, order: "newest" }, noFilters)).toEqual({ order: "newest" });
   });
 });
 
