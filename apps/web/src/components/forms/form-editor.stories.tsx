@@ -383,6 +383,36 @@ export const Problems: Story = {
   },
 };
 
+/** What a 400 names at no card is said as one alert, however many it names (IN-5). */
+export const FieldlessProblemsAreOneAlert: Story = {
+  beforeEach: api(
+    [
+      [
+        saving,
+        () =>
+          json(
+            400,
+            failure("invalid", "2 fields need changes.", {
+              issues: [
+                { path: ["schema"], message: "Sentinel the form is too long." },
+                { path: ["base_version_id"], message: "Sentinel the version moved." },
+              ],
+            }),
+          ),
+      ],
+    ],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    await userEvent.click(save(canvas));
+    await expect(await canvas.findByText("Sentinel the form is too long.")).toBeVisible();
+    const alerts = canvas.getAllByRole("alert");
+    await expect(alerts).toHaveLength(1);
+    await expect(alerts[0]).toHaveTextContent("Sentinel the form is too long.");
+    await expect(alerts[0]).toHaveTextContent("Sentinel the version moved.");
+  },
+};
+
 /**
  * Another version was saved first: the save sends the version the draft was edited from, and the
  * refusal ends in the process editor's notice, focus on Keep my changes, which bases the draft on it.
