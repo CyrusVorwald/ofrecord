@@ -435,7 +435,7 @@ function FieldRow({
     <li className="flex flex-col gap-2 px-3 py-2.5 text-sm">
       <div className="flex items-center gap-2">
         {field.optional ? (
-          <label htmlFor={id} className="flex min-h-11 items-center gap-2 md:min-h-0">
+          <label htmlFor={id} className="flex items-center gap-2 pointer-coarse:min-h-11">
             <Checkbox id={id} checked={ticked} onCheckedChange={onTick} />
             {label}
             {!ticked && <span className="text-muted-foreground">Left out</span>}

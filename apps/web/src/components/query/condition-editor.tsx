@@ -307,7 +307,7 @@ function Relative({ op, value, onChange }: ValueProps) {
         max={9999}
         value={parts.count}
         onChange={(event) => send({ ...parts, count: Math.max(0, Number(event.target.value)) })}
-        className="h-11 w-20 md:h-8"
+        className="h-8 w-20 pointer-coarse:h-11"
       />
       <NativeSelect
         aria-label="Unit"
@@ -368,7 +368,7 @@ function One({ id, field, value, onChange }: ValueProps) {
       step={field.kind === "number" ? "any" : undefined}
       value={shown(field.kind, value)}
       onChange={(event) => onChange(read(field.kind, event.target.value))}
-      className="h-11 md:h-8"
+      className="h-8 pointer-coarse:h-11"
     />
   );
 }
@@ -391,7 +391,7 @@ function Between({ field, value, onChange }: ValueProps) {
           step={field.kind === "number" ? "any" : undefined}
           value={shown(field.kind, pair[i])}
           onChange={(event) => set(i, event.target.value)}
-          className="h-11 md:h-8"
+          className="h-8 pointer-coarse:h-11"
         />
       ))}
     </div>
@@ -478,7 +478,7 @@ function ValueSearch({
           event.currentTarget.form?.requestSubmit();
         else onEnter();
       }}
-      className="h-11 md:h-8"
+      className="h-8 pointer-coarse:h-11"
     />
   );
 }
@@ -505,7 +505,7 @@ function ValueRows({
         <Field
           key={o.id}
           orientation="horizontal"
-          className="min-h-11 min-w-0 items-center md:min-h-7"
+          className="min-h-7 min-w-0 items-center pointer-coarse:min-h-11"
         >
           <Checkbox
             {...(i === 0 && !searched ? valueMark : {})}

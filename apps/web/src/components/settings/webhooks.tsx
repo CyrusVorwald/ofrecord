@@ -552,7 +552,7 @@ function Deliveries({ webhookId }: { webhookId: string }) {
                 onOpenChange={(next) => setOpen(next ? d.id : null)}
                 render={<li className="flex flex-col" />}
               >
-                <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-1.5 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring md:min-h-9">
+                <CollapsibleTrigger className="flex min-h-9 w-full items-center gap-3 rounded-md px-3 py-1.5 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
                   <Glyph status={d.status} />
                   <span className="w-24 shrink-0">{deliveryText(d)}</span>
                   <code className="min-w-0 flex-1 text-xs max-md:break-all md:truncate">

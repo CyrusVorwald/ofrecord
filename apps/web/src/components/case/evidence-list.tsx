@@ -126,7 +126,7 @@ function EvidenceRow({
               data-file-link={item.id}
               className={cn(
                 nameClass,
-                "rounded-sm underline decoration-muted-foreground/50 underline-offset-4 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:py-3",
+                "rounded-sm underline decoration-muted-foreground/50 underline-offset-4 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-3",
               )}
             >
               {name}

@@ -255,7 +255,7 @@ function CitingRequirements({ project, slug }: { project: Project; slug: string 
               <Link
                 to="/projects/$projectSlug/processes/$processSlug"
                 params={{ projectSlug: project.slug, processSlug: process.slug }}
-                className="text-muted-foreground underline-offset-4 hover:underline max-md:py-3"
+                className="text-muted-foreground underline-offset-4 hover:underline pointer-coarse:py-3"
               >
                 {process.name}
               </Link>

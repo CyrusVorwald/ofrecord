@@ -254,7 +254,7 @@ export function ColumnToggles({
             onPressedChange={(on) =>
               onChange(on ? [...shown, key] : shown.filter((c) => c !== key))
             }
-            className="h-11 rounded-full px-2.5 text-xs font-normal text-muted-foreground aria-pressed:border-transparent aria-pressed:text-foreground md:h-7"
+            className="h-7 rounded-full px-2.5 text-xs font-normal text-muted-foreground aria-pressed:border-transparent aria-pressed:text-foreground pointer-coarse:h-11"
           >
             {words}
           </Toggle>

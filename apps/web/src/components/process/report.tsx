@@ -58,7 +58,7 @@ export function Findings<F extends { message: string }>({
               <button
                 type="button"
                 onClick={action}
-                className="rounded-sm text-left align-top text-pretty underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring max-md:py-3"
+                className="rounded-sm text-left align-top text-pretty underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-3"
               >
                 {f.message}
               </button>
