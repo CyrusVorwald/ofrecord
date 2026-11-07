@@ -1,5 +1,5 @@
 import type { ViewRow } from "@ofrecord/schemas";
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
 import { keys } from "./keys";
 import { useStoredRows } from "./replica";
@@ -16,6 +16,45 @@ export const viewList = (projectId: string) =>
 
 type Write = "create-view" | "update-view" | "delete-view";
 
+/**
+ * The stamps this tab's own changes moved each View through, by View: from the stamp a change was
+ * sent against to the one its answer gave, until the View is deleted. Only these move a later
+ * change's stamp forward, so a change another device made still refuses one pressed before it.
+ */
+const caused = new Map<string, Map<string, string>>();
+
+/** The stamp `stamp` became through this tab's own changes of the View, in the order answered. */
+function through(viewId: string, stamp: string): string {
+  const moves = caused.get(viewId);
+  let at = stamp;
+  for (let next = moves?.get(at); next !== undefined && next !== at; next = moves?.get(at))
+    at = next;
+  return at;
+}
+
+/** Hears a change's answer: the View moved from the stamp the change was sent against to its own. */
+const heard = (input: Input<"update-view">, output: ViewRow) => {
+  // A change sent against no stamp moved the View from one this tab cannot name.
+  if (input.expected_updated_at === undefined) return;
+  const from = through(input.view_id, input.expected_updated_at);
+  const moves = caused.get(input.view_id) ?? new Map<string, string>();
+  moves.set(from, output.updated_at);
+  caused.set(input.view_id, moves);
+};
+
+/** A View deleted: nothing will be sent against its stamps again. */
+const forget = (input: { view_id: string }) => caused.delete(input.view_id);
+
+/**
+ * An update sent against the stamp the change was made against, moved forward past the changes this
+ * tab made of the View since (runtime R1-16): a second change made before the first's echo so
+ * carries the first's new stamp, and one made against a stamp another device moved is refused.
+ */
+const againstNewest = (input: Input<"update-view">): Input<"update-view"> =>
+  input.expected_updated_at === undefined
+    ? input
+    : { ...input, expected_updated_at: through(input.view_id, input.expected_updated_at) };
+
 /** Views by name, by code unit, then the id, as `list-views` orders them. */
 const byName = (a: ViewRow, b: ViewRow) =>
   a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1;
@@ -29,12 +68,14 @@ function useViewWrite<N extends Write>(
     output: Output<N>,
     before: ViewRow | undefined,
   ) => Undo | undefined = () => undefined,
+  resolve?: (input: Input<N>, queryClient: QueryClient) => Input<N>,
 ) {
   const { queryKey } = viewList(projectId);
   return useUndoableWrite(name, {
     invalidates: [queryKey],
     scope: `views:${projectId}`,
     store: { model: "view", edit },
+    ...(resolve ? { resolve } : {}),
     // What the View was before the write: the store's row, which every read of the list fills.
     undo: (input, output, { before }) => {
       const { view_id } = input as { view_id?: string };
@@ -140,23 +181,35 @@ export function useViewWrites(
     "update-view",
     projectId,
     (store, input) => store.update(input.view_id, (row) => updated(row, input)),
-    (input, output, before) =>
-      before && {
-        title: changedTitle(input, before.name),
-        revert: (send) => send("update-view", reverted(input, before, output.updated_at)),
-        // Deleted elsewhere, there is nothing left to put back.
-        subject: { model: "view", id: input.view_id },
-      },
+    (input, output, before) => {
+      heard(input, output);
+      return (
+        before && {
+          title: changedTitle(input, before.name),
+          revert: async (send) => {
+            const back = reverted(input, before, output.updated_at);
+            heard(back, await send("update-view", back));
+          },
+          // Deleted elsewhere, there is nothing left to put back.
+          subject: { model: "view", id: input.view_id },
+        }
+      );
+    },
+    againstNewest,
   );
   const remove = useViewWrite(
     "delete-view",
     projectId,
     (store, input) => store.remove(input.view_id),
-    (_input, _output, before) =>
-      before && {
-        title: `View ${before.name} deleted`,
-        revert: async (send) => onRestored(await send("create-view", recreated(before))),
-      },
+    (input, _output, before) => {
+      forget(input);
+      return (
+        before && {
+          title: `View ${before.name} deleted`,
+          revert: async (send) => onRestored(await send("create-view", recreated(before))),
+        }
+      );
+    },
   );
   return { create, update, remove };
 }
@@ -176,8 +229,12 @@ export function useConfirmedViewWrites(projectId: string) {
   };
   return {
     create: useWrite("create-view", reads),
-    share: useWrite("update-view", reads),
-    remove: useWrite("delete-view", reads),
+    share: useWrite("update-view", {
+      ...reads,
+      resolve: againstNewest,
+      onSuccess: (output, input) => heard(input, output),
+    }),
+    remove: useWrite("delete-view", { ...reads, onSuccess: (_output, input) => forget(input) }),
   };
 }
 
