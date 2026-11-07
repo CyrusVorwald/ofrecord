@@ -87561,7 +87561,7 @@
                   "view_key": {
                     "anyOf": [
                       {
-                        "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
+                        "pattern": "^(view:[0-9a-f-]{36}|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
                         "type": "string"
                       },
                       {
@@ -87941,7 +87941,7 @@
                   "view_key": {
                     "anyOf": [
                       {
-                        "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
+                        "pattern": "^(view:[0-9a-f-]{36}|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
                         "type": "string"
                       },
                       {
