@@ -104,21 +104,32 @@ const rowsOf = (data: unknown): { id: string }[] => {
   return value.pages ? value.pages.flatMap((page) => page.items) : (value.items ?? []);
 };
 
-// Which of a list's filters the client can judge from a case's row; for any other, only the server
-// can say whether a changed row still belongs.
+// Which of a list's filters the client can judge from a case's row, each by a field it compares for
+// equality; for any other, only the server can say whether a changed row still belongs.
 const judged = new Set([
   "project_id",
   "process_id",
   "process_version_id",
   "record_id",
   "final_state",
-  "q",
 ]);
 const paging = new Set(["sort", "direction", "group", "limit", "cursor"]);
+/**
+ * A search for a whole number is the case number alone, on the server as here. Any other search is
+ * the server's: it matches words in any order, a Party's name, a requirement and whom a case waits
+ * on (`caseSearch`), none of which the row says.
+ */
+const numberSearch = (q: unknown): q is string => typeof q === "string" && /^\d{1,9}$/.test(q);
 const unjudged = (params: Params) =>
-  Object.entries(params).some(([k, v]) => v !== undefined && !judged.has(k) && !paging.has(k));
+  Object.entries(params).some(
+    ([k, v]) =>
+      v !== undefined && !judged.has(k) && !paging.has(k) && !(k === "q" && numberSearch(v)),
+  );
 
-/** Whether a case's row meets the filters the client can judge, as `list-cases` would. */
+/**
+ * Whether a case's row meets the filters the client can judge, as `list-cases` would. A text search
+ * it cannot judge, so a row there meets it, and `needsRead` asks the server.
+ */
 export function caseMeets(params: Params, row: DataOf<"case">): boolean {
   const same = (field: "project_id" | "process_id" | "process_version_id" | "record_id") =>
     params[field] === undefined || params[field] === row[field];
@@ -128,11 +139,7 @@ export function caseMeets(params: Params, row: DataOf<"case">): boolean {
     return false;
   if (params.final_state !== undefined && params.final_state !== (row.final_state ?? "active"))
     return false;
-  const q = params.q;
-  if (typeof q !== "string") return true;
-  return /^\d{1,9}$/.test(q)
-    ? row.number === Number(q)
-    : row.title.toLowerCase().includes(q.toLowerCase());
+  return !numberSearch(params.q) || row.number === Number(params.q);
 }
 
 /** Whether a row the store holds still shows in a list: one closed or filtered out leaves it. */

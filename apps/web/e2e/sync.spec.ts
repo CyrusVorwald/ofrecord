@@ -9,7 +9,9 @@ import { signedInPage } from "./support/session.ts";
 // again reads only what it missed.
 
 /** The case list, searched for this run's marker, so it holds this run's case alone. */
-const listOf = (run: string) => `/projects/purchasing/cases?q=${run}`;
+// Searched by the case's number, which the client judges by equality on the row; a search for words
+// is the server's to judge, so a changed row there reads the list again (quality web-5b2, R1-1).
+const listOf = (caseNumber: number) => `/projects/purchasing/cases?q=${caseNumber}`;
 const rowOf = (page: Page, caseNumber: number) =>
   page.getByRole("link").filter({ hasText: new RegExp(`^Case ${caseNumber}\\D`) });
 
@@ -52,7 +54,7 @@ test("a decision in one browser changes another's list, unread and without a rel
   const other = await context.newPage();
   try {
     await signedInPage({ playwright, page: other, baseURL: origin }, "approver", organization);
-    await other.goto(listOf(atReviews.run));
+    await other.goto(listOf(atReviews.caseNumber));
     const row = rowOf(other, atReviews.caseNumber);
     await expect(row).toBeVisible();
     const before = await row.textContent();
@@ -103,7 +105,7 @@ test("a stream opened again reads what it missed, and nothing else again", async
     };
   });
   await signedIn("approver");
-  await page.goto(listOf(atReviews.run));
+  await page.goto(listOf(atReviews.caseNumber));
   const row = rowOf(page, atReviews.caseNumber);
   await expect(row).toBeVisible();
   const before = await row.textContent();
