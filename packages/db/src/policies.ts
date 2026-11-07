@@ -156,10 +156,20 @@ const INBOX_READER = `(payload->>'actor_id')::uuid = ${ACTOR}`;
 /** A kind read by whoever reads the event's scope: its Project, its Case, or its Organization. */
 export const SCOPE_READERS = "true";
 /**
+ * A kind read with its subject's own row: its id among the subjects of the kind the session reads,
+ * `event_subject_ids` (sql/session.sql), so the subject's policy is one step of the events read's
+ * plan, not all of its own. The function runs once per statement, and the subquery hashes its ids,
+ * so each event is looked up, never compared with every id (explain.test.ts).
+ */
+const subjectRead = (kind: string) =>
+  `subject_id IN (SELECT unnest((SELECT event_subject_ids('${kind}'))::uuid[]))`;
+/**
  * Who reads an event, by the kind its type's prefix names (ADR 0011): every kind the service writes
  * (`eventTypes`, packages/schemas/src/events.ts, which a service test holds to this list), each read
  * as its subject's own row is read, or by its scope's readers. There is no catch-all: a kind no
- * entry names is read by its writer and the System Actor alone, until an entry names it.
+ * entry names is read by its writer and the System Actor alone, until an entry names it. A kind
+ * read with its subject's row is a branch of `event_subject_ids` and costs the plan one step; a
+ * kind its scope's readers read costs none.
  */
 export const eventSubjectRules: readonly (readonly [prefix: string, condition: string])[] = [
   ["case", SCOPE_READERS],
@@ -180,18 +190,16 @@ export const eventSubjectRules: readonly (readonly [prefix: string, condition: s
   ["webhook", SCOPE_READERS],
   ["page", SCOPE_READERS],
   ["context", SCOPE_READERS],
-  ["document", "subject_id IN (SELECT id FROM documents)"],
+  ["document", subjectRead("document")],
   // A Version's readiness, failure, or staleness, read only by those who can open its Document, its
   // uploader among them (owner, 31 October); a stale notice names its Case, whose readers open it.
-  ["document_version", "subject_id IN (SELECT id FROM document_versions)"],
-  ["record", "subject_id IN (SELECT id FROM records)"],
-  ["comment", "subject_id IN (SELECT id FROM comments)"],
-  ["draft", "subject_id IN (SELECT id FROM drafts)"],
-  ["meeting", "subject_id IN (SELECT id FROM meetings)"],
-  [
-    "transcript",
-    `subject_id IN (SELECT meeting_id FROM meeting_attendees WHERE actor_id = ${ACTOR} AND kind = 'member') AND subject_id IN (SELECT id FROM meetings)`,
-  ],
+  ["document_version", subjectRead("document_version")],
+  ["record", subjectRead("record")],
+  ["comment", subjectRead("comment")],
+  ["draft", subjectRead("draft")],
+  ["meeting", subjectRead("meeting")],
+  // A Meeting's Transcript, read by its Member attendees who read the Meeting (ADR 0018, section 7).
+  ["transcript", subjectRead("transcript")],
   // A deleted View has no row left to read, so its payload says whether it is or was shared.
   ["view", `(payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = ${ACTOR}`],
   ["notification", INBOX_READER],
@@ -200,11 +208,10 @@ export const eventSubjectRules: readonly (readonly [prefix: string, condition: s
   ["preferences", INBOX_READER],
   // A background job's end (quality web-5b, A-5): a case brief's by the person it drafts for alone,
   // as `case_briefs` is; an export's as its row is, by its requester and an auditor; an import's by
-  // whoever reads the import, through `readable_import_ids()` (sql/session.sql), one step of the
-  // plan where `import_jobs`' own policy inline added 22 and passed the ceiling (explain.test.ts).
+  // whoever reads the import.
   ["brief", INBOX_READER],
-  ["export", "subject_id IN (SELECT id FROM exports)"],
-  ["import", "subject_id = ANY((SELECT readable_import_ids())::uuid[])"],
+  ["export", subjectRead("export")],
+  ["import", subjectRead("import")],
 ];
 /** `type LIKE` a kind's prefix, its underscores matched as themselves. */
 const ofKind = (prefix: string) => `'${prefix.replaceAll("_", "\\_")}.%'`;

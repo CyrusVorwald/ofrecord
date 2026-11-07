@@ -80,8 +80,9 @@ export const exportChanged = (
  * An import changed where its readers wait on it; `status` is the import's own now: `draft` when a
  * draft is started, discarded or restored, or an apply did not go through; `applied` or `undone`
  * when an apply or an Undo ended, or `applied` for an Undo set aside. Read by whoever reads the
- * import (`readable_import_ids()`), whose page, toast and list of imports read it again on this,
- * with no timer; whether a draft is discarded is the import's to say (`discarded_at`).
+ * import (`event_subject_ids('import')`, the db package's sql/session.sql), whose page, toast and
+ * list of imports read it again on this, with no timer; whether a draft is discarded is the
+ * import's to say (`discarded_at`).
  */
 export const importChanged = (
   job: { id: string; project_id: string | null },

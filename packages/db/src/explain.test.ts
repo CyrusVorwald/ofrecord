@@ -1,7 +1,7 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type TableName, tableNames } from "./grants.ts";
-import { type Command, grantShape, tablePolicies } from "./policies.ts";
+import { type Command, eventSubjectRules, grantShape, tablePolicies } from "./policies.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { actingAs } from "./testing/session.ts";
@@ -167,6 +167,81 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
       over,
       `relations scanned more than ${CEILING.scansOfOneRelation} times on ${table}`,
     ).toEqual([]);
+  });
+
+  describe("the events read (ADR 0011)", () => {
+    /** The kinds read through their subject, each by `event_subject_ids` (sql/session.sql). */
+    const subjectKinds = eventSubjectRules.flatMap(([kind, condition]) =>
+      condition.includes("event_subject_ids(") ? [kind] : [],
+    );
+    /** The tables those kinds' subjects are rows of. */
+    const subjectTables = [
+      "documents",
+      "document_versions",
+      "records",
+      "comments",
+      "drafts",
+      "meetings",
+      "meeting_attendees",
+      "exports",
+      "import_jobs",
+    ];
+    const using = tablePolicies("events").select?.using ?? "";
+
+    /**
+     * The plan of the events read under `policy`, set in a rolled-back transaction as the table's
+     * owner, as `indexesOf` seeds below.
+     */
+    const planUnder = (policy: string) =>
+      actingAs(client, fx.A.admin).tx(
+        async (c) => {
+          await c.query("SET LOCAL ROLE NONE");
+          await c.query(`ALTER POLICY "events_select" ON events USING (${policy})`);
+          await c.query("SET LOCAL ROLE ofrecord_app");
+          const r = await c.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(
+            "EXPLAIN (FORMAT JSON, VERBOSE) SELECT * FROM events",
+          );
+          return [...walk(r.rows[0]?.["QUERY PLAN"][0]?.Plan as PlanNode)];
+        },
+        { commit: false },
+      );
+    const initPlans = (nodes: PlanNode[]) =>
+      nodes.filter((n) => n["Parent Relationship"] === "InitPlan").length;
+
+    it("plans in half the InitPlan ceiling, so new kinds have room", async () => {
+      expect(initPlans(await planUnder(using))).toBeLessThanOrEqual(CEILING.initPlans / 2);
+    });
+
+    it("reads no subject's table itself, so no subject's own policy joins its plan", async () => {
+      const relations = (await planUnder(using)).flatMap((n) => n["Relation Name"] ?? []);
+      expect(relations.filter((r) => subjectTables.includes(r))).toEqual([]);
+    });
+
+    // The kind is added beside the whole policy, not inside its subject part, which counts the same.
+    it("costs one InitPlan for one more kind read through its subject", async () => {
+      const [rule] = eventSubjectRules.filter(([kind]) => kind === "document");
+      const more = `${using} OR (type LIKE 'more.%' AND (${rule?.[1]}))`;
+      expect(initPlans(await planUnder(more)) - initPlans(await planUnder(using))).toBe(1);
+    });
+
+    it("looks each event's subject up in a hash built once, never an array searched per row", async () => {
+      expect(subjectKinds.length).toBeGreaterThan(0);
+      const nodes = await planUnder(using);
+      const conditions = nodes.flatMap((n) => CONDITIONS.map((key) => n[key] ?? "")).join(" ");
+      expect(conditions).not.toMatch(/\bsubject_id = ANY \(/);
+      for (const kind of subjectKinds) {
+        const sub = nodes.find(
+          (n) =>
+            n["Parent Relationship"] === "SubPlan" &&
+            [...walk(n)].some((m) =>
+              (m.Output ?? []).some((o) => o.includes(`event_subject_ids('${kind}'::text)`)),
+            ),
+        );
+        expect(sub?.["Subplan Name"], kind).toBeDefined();
+        const name = sub?.["Subplan Name"]?.replace(/^SubPlan /, "");
+        expect(conditions, kind).toMatch(new RegExp(`hashed SubPlan ${name}\\b`));
+      }
+    });
   });
 
   it.each(cases)("%s: %s", async (table, sql, commands) => {
