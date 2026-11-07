@@ -1,10 +1,12 @@
 import type { Action, CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type AnyRouter, useRouter, useSearch } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import type { CaseSearch } from "@/lib/case";
-import { commandResult, failure, json } from "@/testing/fixtures";
+import { unsentList, unsentWaiting } from "@/lib/unsent";
+import { CASE_ID, commandResult, failure, json } from "@/testing/fixtures";
 import {
   asked,
   assignmentRow,
@@ -18,6 +20,7 @@ import {
   release,
   requirementOf,
   storyCase,
+  unsentSaved,
   untilAnswered,
 } from "@/testing/stories";
 import { RequirementDetail } from "./requirement-detail";
@@ -452,6 +455,109 @@ export const ReasonProblem: Story = {
     await expect(posted).toEqual([]);
     await userEvent.type(reason, "Covered");
     await expect(reason).not.toHaveAttribute("aria-invalid", "true");
+  },
+};
+
+/** A 400 at the reason, saying `message`. */
+const reasonRefused = (message: string) =>
+  json(
+    400,
+    failure("invalid", "1 field needs changes.", { issues: [{ path: ["reason"], message }] }),
+  );
+/** The Waive layer the address opened, once it has faded in: its Reason field and its act. */
+async function waiveLayer() {
+  await settled("Waive");
+  return {
+    reason: screen.getByRole("textbox", { name: "Reason" }),
+    waive: screen.getByRole("button", { name: "Waive" }),
+  };
+}
+
+/** The dry run's 400 when the reason is empty or blank. */
+const reasonMissing = api(undefined, () => reasonRefused("Sentinel enter a reason."));
+
+/** A refused press moves focus to the Reason field, where its problem is said (IN-5). */
+export const ReasonProblemTakesFocus: Story = {
+  ...waiving,
+  beforeEach: reasonMissing,
+  play: async ({ userEvent }) => {
+    await settled("Waive");
+    const reason = screen.getByRole("textbox", { name: "Reason" });
+    await userEvent.click(screen.getByRole("button", { name: "Waive" }));
+    await waitFor(() => expect(reason).toHaveAttribute("aria-invalid", "true"));
+    await waitFor(() => expect(reason).toHaveFocus());
+  },
+};
+
+/** The dry run confirms "Covered." alone, the first held until `release`; any other reason is refused at the field. */
+const coveredOnly = () =>
+  commandApi(
+    held(
+      (request, body) =>
+        body.reason === "Covered."
+          ? confirms(request, body)
+          : reasonRefused("Sentinel the reason is refused."),
+      1,
+    ),
+  )();
+
+/**
+ * A press answered by its confirmation leaves focus alone after: a dry run the act's focus asks
+ * for later, refused at the reason, says so at the field and keeps focus on the act.
+ */
+export const AConfirmedPressMovesNothingLater: Story = {
+  ...waiving,
+  beforeEach: coveredOnly,
+  play: async ({ userEvent }) => {
+    const { reason, waive } = await waiveLayer();
+    await userEvent.type(reason, "Covered.");
+    await userEvent.click(waive);
+    release();
+    await waitFor(() => expect(waive).toHaveAccessibleDescription("Sentinel confirm Covered.."));
+    await userEvent.clear(reason);
+    await userEvent.type(reason, "Not covered.");
+    waive.focus();
+    await waitFor(() =>
+      expect(reason).toHaveAccessibleDescription("Sentinel the reason is refused."),
+    );
+    await expect(waive).toHaveFocus();
+    await expect(posted).toEqual([]);
+  },
+};
+
+/** The story's query client, so its play can stand in for the event stream's read. */
+let client: QueryClient | undefined;
+
+/**
+ * A blank reason pressed after an empty one's problem cleared as it was edited is said at the
+ * field, once, and still once the kept words are read again, which the server cleared, as it does
+ * a blank body; nothing is sent.
+ */
+export const BlankReasonAfterAnEmptyOneIsSaid: Story = {
+  ...waiving,
+  beforeEach: reasonMissing,
+  decorators: [
+    (Story) => {
+      client = useQueryClient();
+      return <Story />;
+    },
+  ],
+  play: async ({ userEvent }) => {
+    const { reason, waive } = await waiveLayer();
+    await userEvent.click(waive);
+    await waitFor(() => expect(reason).toHaveAttribute("aria-invalid", "true"));
+    await userEvent.type(reason, "  ");
+    await expect(reason).not.toHaveAttribute("aria-invalid", "true");
+    await userEvent.click(waive);
+    await waitFor(() => expect(reason).toHaveAccessibleDescription("Sentinel enter a reason."));
+    // The blank words saved, `unsent_text.changed` reads them again: the server keeps none.
+    await waitFor(() => expect(unsentSaved.at(-1)?.body).toBe("  "), { timeout: 3000 });
+    await waitFor(() => expect(unsentWaiting()).toBe(false));
+    await client?.invalidateQueries({ queryKey: unsentList({ case_id: CASE_ID }).queryKey });
+    await waitFor(() => expect(reason).toHaveValue(""));
+    await expect(reason).toHaveAccessibleDescription("Sentinel enter a reason.");
+    await expect(screen.getAllByRole("alert")).toHaveLength(1);
+    await expect(posted).toEqual([]);
   },
 };
 
