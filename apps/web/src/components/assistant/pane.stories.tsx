@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { type ComponentProps, useState } from "react";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { CASE_ID, PROJECT_ID, phone, storyCase, wide } from "@/testing/stories";
+import { forgetBrowser } from "@/lib/remembered";
+import { CASE_ID, mockApi, PROJECT_ID, phone, session, storyCase, wide } from "@/testing/stories";
 import { WithAssistant } from "./assistant-panel";
 
 const meta = [
@@ -94,5 +96,96 @@ export const SuggestedQuestions: Story = {
     // Nothing was asked: the questions are still offered, and no answer is being followed.
     await expect(pane.getByRole("list", { name: "Suggested questions" })).toBeVisible();
     await expect(pane.queryByLabelText("The assistant is answering")).toBeNull();
+  },
+};
+
+const OTHER_CASE_ID = "0190a000-0000-7000-8000-000000000036";
+const TURN = "0190a000-0000-7000-8000-00000000f001";
+
+/** A server-sent stream of `events` in one piece, each with its sequence as its id, left open. */
+function streaming(events: [string, unknown][], from = 0) {
+  const lines = events.map(
+    ([name, data], i) => `event: ${name}\nid: ${from + i}\ndata: ${JSON.stringify(data)}\n\n`,
+  );
+  const sent = new TextEncoder().encode(lines.join(""));
+  const body = new ReadableStream({ start: (controller) => controller.enqueue(sent) });
+  return new Response(body, { headers: { "content-type": "text/event-stream" } });
+}
+
+/** What the page asked again on coming back to the turn: from the last event it heard. */
+let cameBackFrom: string | null = null;
+
+/** The pane on Case 35, and a link on the page that moves it to Case 36 and back. */
+function MovingPane(args: ComponentProps<typeof WithAssistant>) {
+  const [other, setOther] = useState(false);
+  return (
+    <WithAssistant
+      {...args}
+      scope={{ kind: "case", project_id: PROJECT_ID, case_id: other ? OTHER_CASE_ID : CASE_ID }}
+      title={other ? "Case 36" : "Case 35"}
+    >
+      <button type="button" className="m-6" onClick={() => setOther((now) => !now)}>
+        {other ? "Back to Case 35" : "Go to Case 36"}
+      </button>
+    </WithAssistant>
+  );
+}
+
+/**
+ * Moving to another case mid-answer shows that case's own conversation, with no answer followed
+ * and an empty box (sweep web f-1); moving back comes back to the turn still being worked, from
+ * the last event heard, since the followed turn is kept per case in the tab.
+ */
+export const MovesToAnotherCaseMidAnswer: Story = {
+  globals: wide,
+  parameters: {
+    queries: [
+      meta,
+      [keys.conversations({ case_id: CASE_ID }), null],
+      [keys.conversations({ case_id: OTHER_CASE_ID }), null],
+      // The followed turn is kept for the reader, whom the session names.
+      [keys.session(), session()],
+    ],
+  },
+  render: (args) => <MovingPane {...args} />,
+  beforeEach: () => {
+    forgetBrowser();
+    cameBackFrom = null;
+    mockApi([
+      [
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        () =>
+          streaming([
+            ["turn", { turn_id: TURN }],
+            ["round", { type: "round" }],
+            ["text", { type: "text", delta: "The quote is from " }],
+          ]),
+      ],
+      [
+        /GET \/api\/v1\/conversations\/turns\/.*\/stream/,
+        (request) => {
+          cameBackFrom = request.headers.get("last-event-id");
+          return streaming([["snapshot", { text: "The quote is from Acme Ltd.", work: [] }]], 3);
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const first = within(await canvas.findByRole("complementary", { name: "Ask about Case 35" }));
+    await userEvent.type(first.getByRole("textbox", { name: "Ask the assistant" }), "Who quoted?");
+    await userEvent.click(first.getByRole("button", { name: "Ask" }));
+    await first.findByText("The quote is from");
+    await userEvent.click(canvas.getByRole("button", { name: "Go to Case 36" }));
+    const other = within(await canvas.findByRole("complementary", { name: "Ask about Case 36" }));
+    await expect(other.getByRole("textbox", { name: "Ask the assistant" })).toHaveValue("");
+    await expect(other.queryByLabelText("The assistant is answering")).toBeNull();
+    await expect(other.queryByText("Who quoted?")).toBeNull();
+    await expect(other.getByRole("button", { name: "Ask" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Back to Case 35" }));
+    const back = within(await canvas.findByRole("complementary", { name: "Ask about Case 35" }));
+    await back.findByText("The quote is from Acme Ltd.", {}, { timeout: 4000 });
+    await expect(back.getByText("Who quoted?")).toBeVisible();
+    await waitFor(() => expect(cameBackFrom).not.toBeNull());
   },
 };
