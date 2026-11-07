@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
 import type { Turn } from "@/lib/assistant";
 import { keys } from "@/lib/keys";
+import { forgetBrowser } from "@/lib/remembered";
 import { json } from "@/testing/fixtures";
 import { CASE_ID, comment, mockApi, PROJECT_ID, phone } from "@/testing/stories";
 import { AssistantAnswer } from "./assistant-answer";
@@ -103,10 +104,7 @@ export default {
   component: Conversation,
   args: { scope, ...shell },
   // A turn an earlier story left followed would be come back to; each story starts with none.
-  beforeEach: () => {
-    for (const key of Object.keys(window.sessionStorage))
-      if (key.startsWith("ofrecord.assistant.turn:")) window.sessionStorage.removeItem(key);
-  },
+  beforeEach: () => forgetBrowser(),
   decorators: [
     (Story) => (
       <div className="flex h-dvh max-w-sm flex-col border-l">

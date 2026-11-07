@@ -5,7 +5,7 @@ import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { counted } from "./format";
 import { uuidv7 } from "./ids";
 import { keys } from "./keys";
-import { sessionOptions } from "./session";
+import { remembered, useKnownSession } from "./remembered";
 
 // The assistant (ADR 0013, section 2; docs/client/assistant.md, The assistant): asked from the
 // reader's own page, answered by the server, which reads and acts as the reader. Nothing here is
@@ -161,27 +161,13 @@ type Ended =
   | { kind: "forgotten"; message: string };
 
 /**
- * The turn this tab is following under a name, kept so a reopened pane comes back to it: in this
- * tab's session storage, under a name with the Organization and the person, so the next person on
- * a shared computer never meets another's question (sweep web A-1).
+ * The turn this tab is following, kept so a reopened pane comes back to it: in this tab alone,
+ * for the reader alone (remembered.ts), so the next person on a shared computer never meets
+ * another's question (sweep web A-1).
  */
-interface Kept {
+interface Followed {
   turnId: string;
   asked: string;
-}
-function readKept(name: string): Kept | null {
-  try {
-    const raw = window.sessionStorage.getItem(name);
-    return raw ? (JSON.parse(raw) as Kept) : null;
-  } catch {
-    return null;
-  }
-}
-function writeKept(name: string, kept: Kept | null) {
-  try {
-    if (kept) window.sessionStorage.setItem(name, JSON.stringify(kept));
-    else window.sessionStorage.removeItem(name);
-  } catch {}
 }
 
 /** How an event ends a turn, or null for one that does not. */
@@ -271,9 +257,16 @@ const pause = (ms: number, signal: AbortSignal) =>
  * tab, a closed lid) leaves the turn running on the server: the page comes back to it by its id from
  * the last event heard, with back-off and whenever the page opens again, as Claude comes back to a
  * completion that outlived its connection. Only Stop ends a turn early, and then the server keeps
- * nothing of it. `kept` names the turn in this browser; `settled` reads again what it changed.
+ * nothing of it. `name` and `scope` name the turn kept in this tab; `settled` reads again what it
+ * changed.
  */
-export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
+export function useTurnStream(
+  name: "assistant.turn" | "brief.turn",
+  scope: string,
+  settled: () => Promise<unknown>,
+) {
+  const kept = remembered<Followed>(useKnownSession(), name, { tab: true, scope });
+  const key = kept.key;
   const [following, setFollowing] = useState<Following | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [lost, setLost] = useState<Lost | null>(null);
@@ -290,7 +283,7 @@ export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
     readTurn(response, {
       turn: (id) => {
         turn.current = { id, lastId: 0 };
-        writeKept(kept, { turnId: id, asked });
+        kept.set({ turnId: id, asked });
       },
       heard,
     });
@@ -313,7 +306,7 @@ export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
       first.kind === "dropped" && !signal.aborted ? await comeBack(asked, signal) : first;
     if (signal.aborted && !stopped.current) return null;
     turn.current = null;
-    writeKept(kept, null);
+    kept.remove();
     setFollowing(null);
     if (ended.kind === "error") setError(ended.error);
     if (ended.kind === "dropped") setError(new ApiError(0, dropped));
@@ -348,18 +341,18 @@ export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
   };
 
   // A turn this tab was following when the pane closed is come back to on reopening.
-  const comeBackTo = useEffectEvent((name: string) => {
-    const was = readKept(name);
+  const comeBackTo = useEffectEvent(() => {
+    const was = kept.get();
     if (!was) return;
     const signal = begin(was.asked);
     turn.current = { id: was.turnId, lastId: 0 };
     void settle({ kind: "dropped" }, was.asked, signal);
   });
   useEffect(() => {
-    comeBackTo(kept);
+    if (key) comeBackTo();
     // Leaving drops the connection; the turn runs on, and a return comes back to it.
     return () => reading.current?.abort();
-  }, [kept]);
+  }, [key]);
 
   /** Stops the turn on purpose: the server keeps nothing of it. */
   const stop = () => {
@@ -372,7 +365,7 @@ export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
         body: "{}",
       }).catch(() => undefined);
     turn.current = null;
-    writeKept(kept, null);
+    kept.remove();
     reading.current?.abort();
     setFollowing(null);
   };
@@ -392,11 +385,9 @@ export interface Lost {
 /** Asks the assistant in a conversation about a scope, followed as it is worked. */
 export function useAskStream(scope: Scope) {
   const queryClient = useQueryClient();
-  // Whose it is, from the session the shell has read; never a read of its own.
-  const who = useQuery({ ...sessionOptions, enabled: false }).data;
-  const owner = who ? `${who.organization.id}:${who.actor.id}` : "";
   const turn = useTurnStream(
-    `ofrecord.assistant.turn:${owner}:${scope.kind === "case" ? scope.case_id : scope.record_id}`,
+    "assistant.turn",
+    scope.kind === "case" ? scope.case_id : scope.record_id,
     () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: keys.conversations(scopeParams(scope)) }),

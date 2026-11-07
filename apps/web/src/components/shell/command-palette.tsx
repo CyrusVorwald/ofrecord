@@ -80,7 +80,6 @@ import { useOnline } from "@/lib/online";
 import { openState } from "@/lib/open-state";
 import { apple } from "@/lib/platform";
 import { type ProjectKey, projectKeys } from "@/lib/project-key";
-import { recall } from "@/lib/remembered";
 import { useStoredRows } from "@/lib/replica";
 import { managesDefinitions, mayStartCase, type Session, useSession } from "@/lib/session";
 import {
@@ -425,12 +424,7 @@ function createItems({
             goes(
               "new-case",
               "New case",
-              go(
-                newCaseOffProject(startable, {
-                  organizationId: session.organization.id,
-                  lastProject: recall(session, "project"),
-                }) as NavigateOptions,
-              ),
+              go(newCaseOffProject(startable, session) as NavigateOptions),
               {
                 keywords: ["new", "start", "create"],
                 ...keyHint,

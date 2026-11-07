@@ -103,7 +103,8 @@ export function briefStatus(brief: Brief | null, drafting: boolean, queued = fal
 export function useBriefStream(at: OnCase) {
   const queryClient = useQueryClient();
   const turn = useTurnStream(
-    `ofrecord.brief.turn:${at.case_id}:${at.outline_id ?? ""}:${at.meeting_id ?? ""}`,
+    "brief.turn",
+    `${at.case_id}:${at.outline_id ?? ""}:${at.meeting_id ?? ""}`,
     () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: keys.briefs(at.case_id) }),

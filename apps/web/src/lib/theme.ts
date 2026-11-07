@@ -6,7 +6,11 @@ import type { Theme } from "@ofrecord/schemas/lists";
 // first paint in it before any script of the app has run: no flash of the other theme. More
 // contrast is a media query of its own over both token sets, so it joins any choice.
 
-/** Where this browser keeps the reader's last theme, read by the head script before first paint. */
+/**
+ * Where this browser keeps the reader's last theme, read by the head script before first paint, so
+ * it cannot name the person; signing out forgets it with the rest (remembered.ts, forgetBrowser),
+ * so the next person to sign in here does not get it before their own (review N11).
+ */
 export const THEME_KEY = "ofrecord.theme";
 
 /**
@@ -34,15 +38,5 @@ export function applyTheme(theme: Theme): void {
   );
   try {
     localStorage.setItem(THEME_KEY, theme);
-  } catch {}
-}
-
-/**
- * Forgets the theme kept in this browser, as the person signs out: it is theirs, not the
- * browser's, so the next person to sign in here does not get it before their own (review N11).
- */
-export function forgetTheme(): void {
-  try {
-    localStorage.removeItem(THEME_KEY);
   } catch {}
 }
