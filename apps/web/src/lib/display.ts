@@ -15,7 +15,7 @@ import { useOnline } from "./online";
 import { sameValue } from "./same-value";
 import { useSession } from "./session";
 import { useViewWrites } from "./views";
-import { useWrite } from "./writes";
+import { scopes, useWrite } from "./writes";
 
 // A reader's own display of a list (docs/client/lists.md, Display): their order, groupings,
 // columns, and finished Cases, kept on the server for them alone, over the View's default for
@@ -95,6 +95,24 @@ function useStore(projectId: string, key: string) {
 }
 
 /**
+ * The writes to the reader's row of a list, all in its one scope, so they land in the order the
+ * reader made them, whichever part of the row each changes (sweep web A-2): `save` and `reset`, and
+ * `store`, which puts the row in the cache as it is sent.
+ */
+function usePreferenceWrites(projectId: string, key: string) {
+  const options = {
+    invalidates: [keys.viewPreferences(projectId)],
+    scope: scopes.viewPreference(projectId, key),
+  };
+  return {
+    scope: options.scope,
+    save: useWrite("set-view-preference", options),
+    reset: useWrite("reset-view-preference", options),
+    store: useStore(projectId, key),
+  };
+}
+
+/**
  * The reader's display of a View: everyone's default, their own over it, whether the two differ,
  * and the writes that change theirs, reset it, or make theirs the default for everyone.
  */
@@ -111,10 +129,7 @@ export function useKeyedDisplay<D extends object>(projectId: string, key: string
   const preference = usePreference(projectId, key);
   const own = { ...base, ...(preference?.display ?? {}) } as D;
   const differs = Object.keys(changedFrom(own, base)).length > 0;
-  const store = useStore(projectId, key);
-  const read = keys.viewPreferences(projectId);
-  const save = useWrite("set-view-preference", { invalidates: [read] });
-  const reset = useWrite("reset-view-preference", { invalidates: [read] });
+  const { save, reset, store } = usePreferenceWrites(projectId, key);
   return {
     base,
     display: own,
@@ -142,7 +157,7 @@ export function useKeyedDisplay<D extends object>(projectId: string, key: string
  */
 export function useRememberedFilter(projectId: string, view: View) {
   const key = viewKeyOf(view);
-  const scope = `view-preference:${projectId}:${key}`;
+  const { save, store, scope } = usePreferenceWrites(projectId, key);
   // A filter remembered or forgotten and still being sent is the one that holds, whatever a read
   // answered meanwhile brings back (RL-8a, review N2): TanStack's pattern of showing a mutation's
   // own variables while it is pending, with no state of our own. A read is not cancelled: one
@@ -153,13 +168,7 @@ export function useRememberedFilter(projectId: string, view: View) {
   }).filter((filter) => filter !== undefined);
   const held = usePreference(projectId, key)?.filter ?? null;
   const remembered = sending.length ? (sending.at(-1) ?? null) : held;
-  const store = useStore(projectId, key);
   const online = useOnline();
-  // In the order the reader chose them (the sweep's A-2, for this one write).
-  const save = useWrite("set-view-preference", {
-    invalidates: [keys.viewPreferences(projectId)],
-    scope,
-  });
   return {
     remembered,
     remember(filter: QueryFilter | null) {
@@ -178,10 +187,7 @@ export function useRememberedFilter(projectId: string, view: View) {
 export function useOwnReading(projectId: string, view: View, fallback: Reading) {
   const own = usePreference(projectId, viewKeyOf(view))?.insight as Reading | null | undefined;
   const shared = view.row?.definition.insight;
-  const store = useStore(projectId, viewKeyOf(view));
-  const save = useWrite("set-view-preference", {
-    invalidates: [keys.viewPreferences(projectId)],
-  });
+  const { save, store } = usePreferenceWrites(projectId, viewKeyOf(view));
   const write = (insight: Reading | null) => {
     store({ insight });
     save.mutate({ project_id: projectId, view_key: viewKeyOf(view), insight });
