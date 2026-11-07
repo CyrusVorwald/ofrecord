@@ -275,12 +275,6 @@ function readMembership(queryClient: QueryClient, changes: Change[], entrants: K
   }
 }
 
-/**
- * Who may read what changed: every read the store mirrors is made again, those on screen now and
- * the rest when next shown, and a row no read answers again leaves the store (ADR 0011). A read on
- * its way that nothing shows yet, as a route's loader makes, is marked stale rather than dropped,
- * since dropping it would cancel it and fail the page waiting for it; it is read again once shown.
- */
 /** The Project a read is bounded by, from the `project_id` its key names; none for the others. */
 function projectOfKey(queryKey: readonly unknown[]): string | undefined {
   for (const part of queryKey)
@@ -291,7 +285,13 @@ function projectOfKey(queryKey: readonly unknown[]): string | undefined {
   return undefined;
 }
 
-/** Checks the reads held again where the reader's reads changed: `projects`, or everywhere (null). */
+/**
+ * Checks the reads held again where the reader's reads changed: `projects`, or everywhere (null).
+ * Who may read what changed: every read the store mirrors is made again, those on screen now and
+ * the rest when next shown, and a row no read answers again leaves the store (ADR 0011). A read on
+ * its way that nothing shows yet, as a route's loader makes, is marked stale rather than dropped,
+ * since dropping it would cancel it and fail the page waiting for it; it is read again once shown.
+ */
 function recheck(queryClient: QueryClient, projects: ReadonlySet<string> | null) {
   for (const query of queryClient.getQueryCache().getAll()) {
     if (!rechecked(query)) continue;
