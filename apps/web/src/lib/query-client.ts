@@ -63,7 +63,9 @@ export function createQueryClient(): QueryClient {
     mutationCache: new MutationCache({ onError: signedOut }),
     defaultOptions: {
       queries: {
-        staleTime: 60_000,
+        // Events make a read stale (src/lib/events.ts); a read no event covers names its timer in
+        // the freshness table (src/lib/keys.ts).
+        staleTime: Number.POSITIVE_INFINITY,
         refetchOnWindowFocus: false,
         // The event stream resumes from its cursor and the store reads what it missed, so coming
         // back online reads nothing else again (ADR 0011).
