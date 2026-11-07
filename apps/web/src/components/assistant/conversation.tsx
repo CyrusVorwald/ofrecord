@@ -6,10 +6,12 @@ import {
   type SetStateAction,
   useEffect,
   useId,
+  useRef,
   useState,
 } from "react";
 import { ErrorMessage, LoadError } from "@/components/error-message";
 import { TextareaField } from "@/components/fields";
+import { useStickToBottom } from "@/hooks/use-stick-to-bottom";
 import {
   type Following,
   type Lost,
@@ -49,6 +51,10 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
   const [text, setText] = useState("");
   const boxId = useId();
   const stream = useAskStream(scope);
+  // The answer's end is followed while the reader is at the end (f-2).
+  const scroller = useRef<HTMLElement>(null);
+  const turns = useRef<HTMLOListElement>(null);
+  useStickToBottom(scroller, turns);
   if (available === false)
     return (
       <p className="p-4 text-sm text-muted-foreground">
@@ -74,40 +80,48 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ol className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
-        {conversation?.turns.map((t) => (
-          <li key={t.id}>
-            <TurnView turn={t} scope={scope} />
-          </li>
-        ))}
-        {stream.following && (
-          <li>
-            <Followed following={stream.following} />
-          </li>
-        )}
-        {unread && (
-          <li>
-            <LoadError
-              what="The conversation"
-              error={latest.error}
-              retry={() => latest.refetch()}
-              className="p-0 md:px-0"
-            />
-          </li>
-        )}
-        {!unread && !conversation?.turns.length && !stream.following && (
-          <li className="flex flex-col gap-3">
-            <p className="text-sm text-pretty text-muted-foreground">{EMPTY_HINT[scope.kind]}</p>
-            <Starters
-              questions={startersFor(scope, read.data?.evaluation)}
-              onPick={(question) => {
-                setText(question);
-                document.getElementById(boxId)?.focus();
-              }}
-            />
-          </li>
-        )}
-      </ol>
+      <section
+        ref={scroller}
+        aria-label="The conversation"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls is reached by keyboard.
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <ol ref={turns} className="flex flex-col gap-6 p-4">
+          {conversation?.turns.map((t) => (
+            <li key={t.id}>
+              <TurnView turn={t} scope={scope} />
+            </li>
+          ))}
+          {stream.following && (
+            <li>
+              <Followed following={stream.following} />
+            </li>
+          )}
+          {unread && (
+            <li>
+              <LoadError
+                what="The conversation"
+                error={latest.error}
+                retry={() => latest.refetch()}
+                className="p-0 md:px-0"
+              />
+            </li>
+          )}
+          {!unread && !conversation?.turns.length && !stream.following && (
+            <li className="flex flex-col gap-3">
+              <p className="text-sm text-pretty text-muted-foreground">{EMPTY_HINT[scope.kind]}</p>
+              <Starters
+                questions={startersFor(scope, read.data?.evaluation)}
+                onPick={(question) => {
+                  setText(question);
+                  document.getElementById(boxId)?.focus();
+                }}
+              />
+            </li>
+          )}
+        </ol>
+      </section>
       {/* Claude's live region: said once as the answer starts and once as it ends. */}
       <p role="status" className="sr-only">
         {stream.following ? "The assistant is answering" : ""}
