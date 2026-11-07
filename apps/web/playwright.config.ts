@@ -69,8 +69,9 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       // The emailed page is judged on the phone only.
       testIgnore: emailedOnly,
-      // A test tagged @phone is the phone's alone; @desktop and @once run here.
-      grepInvert: /@phone/,
+      // A test tagged @phone is the phone's alone, and one tagged @touch a coarse pointer's;
+      // @desktop and @once run here.
+      grepInvert: /@phone|@touch/,
     },
     {
       // The main app at the acceptance width, 390 px, on a phone with JavaScript.
@@ -80,6 +81,15 @@ export default defineConfig({
       // A test tagged @desktop is the desktop's alone, and one tagged @once, whose result does not
       // depend on the width, runs on the desktop only.
       grepInvert: /@desktop|@once/,
+    },
+    {
+      // A tablet, tapped: an iPad Pro 11 in landscape, 1194 px wide with a coarse pointer, so the
+      // desktop's layout at the touch size (PH-3). Only the tests tagged @touch run here. Chromium,
+      // since the descriptor's WebKit is not installed; its touch emulation gives (pointer: coarse).
+      name: "tablet",
+      use: { ...devices["iPad Pro 11 landscape"], browserName: "chromium" },
+      testIgnore: emailedOnly,
+      grep: /@touch/,
     },
     {
       // The emailed pages must work on a phone with no JavaScript, at the 390 px acceptance width.
