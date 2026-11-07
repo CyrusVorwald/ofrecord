@@ -23,8 +23,23 @@ import {
 } from "./queue.ts";
 import { createWorker, ENDED, type WorkerOptions } from "./worker.ts";
 
-/** How many more times enqueuing a `record-job-failure` follow-up throws, to test the fallback. */
-const faults = vi.hoisted(() => ({ followUp: 0 }));
+/**
+ * How many more times enqueuing a `record-job-failure` follow-up throws, to test the fallback, and
+ * whether a worker session bound to an Organization's System Actor fails to open (`binding`).
+ */
+const faults = vi.hoisted(() => ({ followUp: 0, binding: false }));
+vi.mock("../session/index.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../session/index.ts")>();
+  return {
+    ...actual,
+    withSession: (...args: Parameters<typeof actual.withSession>) => {
+      const session = args[1] as { worker?: boolean; actorId?: string };
+      if (faults.binding && session.worker && session.actorId)
+        return Promise.reject(new Error("The session could not be bound."));
+      return actual.withSession(...args);
+    },
+  };
+});
 vi.mock("./queue.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./queue.ts")>();
   return {
@@ -800,6 +815,136 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     h.clock.advance(120_000);
     await worker.runOnce();
     expect(await failedAudits(id)).toHaveLength(1);
+  });
+
+  /** The `brief.changed` events about `subject`, as the System reads them (web-5b2 review). */
+  const endsAbout = (subject: string) =>
+    h.sql("system", (tx) =>
+      rows<{ type: string }>(tx, sql`SELECT type FROM events WHERE subject_id = ${subject}`),
+    );
+  /** A job kind that tells of its end, about `subject`, as a brief does. */
+  const tellsEnd = (subject: string, handler: () => Promise<void>): JobKind => ({
+    maxAttempts: 1,
+    leaseSeconds: 60,
+    handler,
+    ended: () => [
+      {
+        type: "brief.changed",
+        subjectId: subject,
+        projectId: null,
+        payload: { actor_id: h.people.admin.id, meeting_id: null },
+      },
+    ],
+  });
+
+  it("tells of a failed job's end when only the last resort could settle it (web-5b2 review)", async () => {
+    const subject = uuidv7();
+    const worker = workerFor("ends-last-resort", {
+      "test-ends-last-resort": tellsEnd(subject, async () => {
+        throw new Error("always");
+      }),
+    });
+    await add("test-ends-last-resort");
+    faults.followUp = 1;
+    try {
+      await worker.runOnce();
+    } finally {
+      faults.followUp = 0;
+    }
+    const [job] = await jobsOfKind("test-ends-last-resort");
+    expect(job?.completed_at).toBeTruthy();
+    expect(await endsAbout(subject)).toEqual([{ type: "brief.changed" }]);
+  });
+
+  it("settles a failed job alone when no session can be bound to its System Actor, and runs it no more (web-5b2 review)", async () => {
+    const subject = uuidv7();
+    const errors: string[] = [];
+    let runs = 0;
+    const worker = workerFor(
+      "ends-unbound",
+      {
+        "test-ends-unbound": tellsEnd(subject, async () => {
+          runs++;
+          throw new Error("always");
+        }),
+      },
+      { onError: (where) => errors.push(where) },
+    );
+    await add("test-ends-unbound");
+    faults.binding = true;
+    try {
+      await worker.runOnce();
+      const [job] = await jobsOfKind("test-ends-unbound");
+      expect(job?.completed_at).toBeTruthy();
+      expect(job?.last_error).toBe("always");
+      // Its end could not be told, which is said, and nothing settled it twice.
+      expect(errors).toContain("worker: announce");
+      expect(errors).not.toContain("worker: settle");
+      h.clock.advance(120_000);
+      await worker.runOnce();
+      expect(runs).toBe(1);
+    } finally {
+      faults.binding = false;
+    }
+    expect(await endsAbout(subject)).toEqual([]);
+  });
+
+  it("completes a job once when no session can be bound to its System Actor, and runs it no more (web-5b2 review)", async () => {
+    const subject = uuidv7();
+    const errors: string[] = [];
+    let runs = 0;
+    // Attempts to spare, so a job left to lapse would run again.
+    const worker = workerFor(
+      "done-unbound",
+      {
+        "test-done-unbound": {
+          ...tellsEnd(subject, async () => {
+            runs++;
+          }),
+          maxAttempts: 3,
+        },
+      },
+      { onError: (where) => errors.push(where) },
+    );
+    await add("test-done-unbound");
+    faults.binding = true;
+    try {
+      await worker.runOnce();
+      const [job] = await jobsOfKind("test-done-unbound");
+      expect(job?.completed_at).toBeTruthy();
+      expect(job?.last_error).toBeNull();
+      expect(errors).toEqual(["worker: announce"]);
+      h.clock.advance(120_000);
+      await worker.runOnce();
+      expect(runs).toBe(1);
+    } finally {
+      faults.binding = false;
+    }
+    expect(await endsAbout(subject)).toEqual([]);
+  });
+
+  it("completes a job whose end could not be told, saying why, and runs it no more (web-5b2 review)", async () => {
+    const errors: string[] = [];
+    let runs = 0;
+    // A subject no events row takes, so writing the event fails.
+    const worker = workerFor(
+      "ends-unwritable",
+      {
+        "test-ends-unwritable": tellsEnd("not a uuid", async () => {
+          runs++;
+        }),
+      },
+      { onError: (where) => errors.push(where) },
+    );
+    await add("test-ends-unwritable");
+    await worker.runOnce();
+    const [job] = await jobsOfKind("test-ends-unwritable");
+    expect(job?.completed_at).toBeTruthy();
+    expect(job?.last_error).toBeNull();
+    expect(errors).toEqual(["worker: announce"]);
+    h.clock.advance(120_000);
+    await worker.runOnce();
+    expect(runs).toBe(1);
   });
 
   it("audits the failure itself when the follow-up that records it runs out of attempts", async () => {

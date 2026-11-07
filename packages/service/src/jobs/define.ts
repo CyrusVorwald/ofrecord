@@ -2,7 +2,7 @@ import type { z } from "zod";
 import type { FailedJobSubject, OperationContext } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
 import type { Tx } from "../session/index.ts";
-import type { JobKind, JobKindCore, TypedJob } from "./kind.ts";
+import type { JobKind, JobKindCore, JobOutcome, TypedJob } from "./kind.ts";
 import type { ClaimedJob, JobSpec } from "./queue.ts";
 import * as queue from "./queue.ts";
 
@@ -91,7 +91,7 @@ export function defineJobKind<S extends z.ZodType>(
         };
       }),
     );
-  const { failure, onFailed } = spec;
+  const { failure, onFailed, ended } = spec;
   const common = {
     name: spec.name,
     maxAttempts: spec.maxAttempts,
@@ -110,6 +110,14 @@ export function defineJobKind<S extends z.ZodType>(
           onFailed: async (ctx: OperationContext, job: ClaimedJob, error: string) => {
             const read = typedOrNull(job);
             if (read) await onFailed(ctx, read, error);
+          },
+        }
+      : {}),
+    ...(ended
+      ? {
+          ended: (job: ClaimedJob, outcome: JobOutcome) => {
+            const read = typedOrNull(job);
+            return read ? ended(read, outcome) : [];
           },
         }
       : {}),
