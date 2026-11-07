@@ -367,7 +367,7 @@ The class decides the feedback. The repo's lint already requires every write to 
   - in Linear, the comparable act is optimistic. This is a deliberate difference (`PP` 4).
 - *Check:* story (pending state on the pressed control; nothing else changes until the answer). *Enforced by:* existing `useCommand` and `CommandButton`, and the soft-or-command lint.
 
-**FB-3. Errors appear where they happened**: at the field, beside the control, or in its section, in the server's sentence. A toast never carries a problem, except for an Undo the server refused or a write whose control is gone.
+**FB-3. Errors appear where they happened**: at the field, beside the control, or in its section, in the server's sentence. A toast never carries a problem, except for an Undo the server refused, a write whose control is gone, or a toggle drawn as an icon alone, which has no line beside it, such as the Follow bell refused or offline.
 - *Evidence:* Linear's rejected writes and failed undos are silent, and its settings say a refused value in a toast. Both are gaps OfRecord does better on, and client-architecture.md, Write paths and Toasts and undo already require it.
 - *Check:* story. *Enforced by:* `say` has no error kind (`apps/web/src/lib/toasts.ts`), so the lint is `noRestrictedImports` refusing `@ofrecord/ui/components/toast` outside `lib/toasts.ts` and `components/toaster.tsx`, so every toast goes through `say`, plus review of what each `say` says.
 
