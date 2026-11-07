@@ -55,7 +55,7 @@ type Rules = Output<"list-permission-rules">;
 type Rule = Rules["rules"][number];
 type Mode = Rules["modes"][number];
 
-const invalidates = [keys.lists("permission-rules")];
+const invalidates = keys.permissionRules();
 const ADD_RULE = "permissions-add-rule";
 
 /** The Projects open to rules and modes, by name. */

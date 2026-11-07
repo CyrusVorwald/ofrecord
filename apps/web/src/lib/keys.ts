@@ -198,8 +198,12 @@ export const keys = {
   draft: (id: string) => key(["drafts", id]),
   /** Every list and read of the reader's Drafts, which a turn of the assistant may add to (wave 6). */
   everyDraft: () => key(["drafts"]),
-  /** What one operation would get, as `explain-permission` is asked, under the rules so a change reaches it. */
+  /**
+   * What one operation would get, as `explain-permission` is asked, beside the rules' list: a rule's
+   * or a mode's save and an administration change reach it by `everyExplain`.
+   */
   explain: (input: Params) => key(["permission-rules", "explain", input]),
+  everyExplain: () => key(["permission-rules", "explain"]),
   everyCase: () => key(["case"]),
   /** What one case's page reads but its previews: the case and its lists. */
   case: (id: string) => key(["case", id]),
@@ -249,16 +253,19 @@ export const keys = {
   inboxCount: () => key(["inbox-count"]),
   /**
    * What an administration change makes stale: the members and their grants, the session's
-   * permissions, and the projects, which a grant gives or takes.
+   * permissions, the projects, which a grant gives or takes, and what a grant explains.
    */
   administration: (): Key[] => [
     keys.lists("members"),
     keys.lists("role-grants"),
     keys.session(),
     keys.lists("projects"),
+    keys.everyExplain(),
     // A member's page reads what was done to them, which an administration change adds to.
     key(["member-history"]),
   ],
+  /** What a permission rule's or mode's save makes stale: the rules, and every explanation. */
+  permissionRules: (): Key[] => [keys.lists("permission-rules"), keys.everyExplain()],
   /** What removing a member would change (`get-member`), read afresh as each removal is asked. */
   memberRemoval: (memberId: string) => key(["member-removal", memberId]),
   /** What was done to a member lately, from the audit log, on their page. */
@@ -350,7 +357,8 @@ export const readFreshness = {
   session: timer(MINUTE, "a role's permissions change sends no event"),
   draft: event("draft.changed"),
   everyDraft: prefix,
-  explain: timer(MINUTE, "no event tells of a change to the rules or grants it explains"),
+  explain: timer(MINUTE, "no event tells of another administrator's change to the rules"),
+  everyExplain: prefix,
   everyCase: prefix,
   case: prefix,
   caseDetail: event(...caseEvents, "evidence.added", "document.updated"),
@@ -374,6 +382,7 @@ export const readFreshness = {
   startChecklist: asked,
   inboxCount: event("notification.created", "inbox_state.changed"),
   administration: prefix,
+  permissionRules: prefix,
   memberRemoval: asked,
   memberHistory: event(...administrationEvents),
   meta: { kind: "static", why: "what the deployment serves" },

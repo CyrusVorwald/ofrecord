@@ -130,6 +130,7 @@ const factoryReads: Record<keyof typeof readFreshness, readonly unknown[]> = {
   draft: keys.draft(subject),
   everyDraft: keys.everyDraft(),
   explain: keys.explain({ operation: "start-case" }),
+  everyExplain: keys.everyExplain(),
   everyCase: keys.everyCase(),
   case: keys.case(caseId),
   caseDetail: keys.caseDetail(caseId),
@@ -147,6 +148,7 @@ const factoryReads: Record<keyof typeof readFreshness, readonly unknown[]> = {
   startChecklist: keys.startChecklist(),
   inboxCount: keys.inboxCount(),
   administration: keys.lists("members"),
+  permissionRules: keys.lists("permission-rules"),
   memberRemoval: keys.memberRemoval("m"),
   memberHistory: keys.memberHistory("a"),
   meta: keys.meta(),
@@ -263,6 +265,12 @@ describe("freshness", () => {
 
   it("reads how busy each project is again a minute old, since no event names the counts", () => {
     expect(projectCounts.staleTime).toBe(60_000);
+  });
+
+  it("a rule's, a mode's, a member's or a grant's change reads every explanation again", () => {
+    const explanation = keys.explain({ operation: "start-case", channel: "mcp" });
+    for (const written of [keys.permissionRules(), keys.administration()])
+      expect(written.some((stale) => partialMatchKey(explanation, stale))).toBe(true);
   });
 
   it("names the polled reads until web-5b's A-5 moves each to an event", () => {
