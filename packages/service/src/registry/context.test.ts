@@ -23,16 +23,15 @@ describe("database errors a request caused", () => {
     expect(isServiceError(translateDatabaseError(noClient), "unavailable")).toBe(true);
   });
 
-  it("answer the database's refusal of a write the session may not make as not permitted, and a missing privilege as a fault (owner, 2026-11-07)", () => {
+  it("answer the database's refusal of a write the session may not make as not permitted, and any other 42501 as a fault (owner, 2026-11-07)", () => {
     for (const routine of ["ExecWithCheckOptions", "exec_stmt_raise"]) {
       const wrapped = { message: "Failed query", cause: { code: "42501", routine } };
       expect(isServiceError(translateDatabaseError(wrapped), "not_permitted"), routine).toBe(true);
     }
-    const privilege = {
-      message: "Failed query",
-      cause: { code: "42501", routine: "aclcheck_error" },
-    };
-    expect(translateDatabaseError(privilege)).toBe(privilege);
+    for (const routine of ["aclcheck_error", "set_config_option_ext", undefined]) {
+      const fault = { message: "Failed query", cause: { code: "42501", routine } };
+      expect(translateDatabaseError(fault), routine).toBe(fault);
+    }
   });
 
   it("answer a session the server ended before COMMIT as busy, and one ended during COMMIT as a fault", () => {

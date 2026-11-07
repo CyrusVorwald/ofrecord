@@ -676,7 +676,7 @@ const holdKindWords: Record<AuditLegalHold["kind"], string> = {
  * How a hold reaches the Case, beside its name, where its name alone does not say (owner decision
  * 3, 2026-10-31): one that names the Case or one of its Meetings needs no words. One on another
  * Case says so, and what the two share, never which Case it is, which the reader may not read (PR
- * 2's diff review, M1 and N4; owner, 2026-11-07).
+ * 2's diff review, M1 and N4; the owner's delegate, 2026-11-07).
  */
 const holdAppliesWords: Partial<Record<AuditLegalHold["applies"], string>> = {
   organization: "the whole organization",

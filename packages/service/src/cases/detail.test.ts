@@ -12,6 +12,7 @@ import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { evidenceItemSelect } from "./evidence-items.ts";
 import { repairProjections } from "./projections.ts";
 import { caseTitleSearch } from "./reads.ts";
 
@@ -311,7 +312,8 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(one.stale).toBe("source_changed");
   });
 
-  // A Case cites only a Document of its own Project or of the Organization (owner, 2026-11-07),
+  // A Case cites only a Document of its own Project or of the Organization (the owner's delegate,
+  // 2026-11-07),
   // so whoever reads the Case opens every Document it cites, one someone else made included.
   it("names a cited Document to every reader of the Case, one another person made included", async () => {
     const made = await h.seedDocument({
@@ -336,6 +338,27 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     });
     const listed = await getCase("requester");
     expect(listed.evidence.find((e) => e.id === item.id)?.document_name).toBe("Hold notice");
+    // A reader who sees the Evidence without project.read in the Document's Project, as an emailed
+    // page's person with a Role that holds no read may, is told nothing of the Document.
+    const read = (hidden: boolean) =>
+      h.inContext("admin", (ctx) =>
+        rows<{ document_id: string | null; document_name: string | null }>(
+          ctx.tx,
+          sql`${evidenceItemSelect(
+            {
+              permissions: hidden
+                ? { ...ctx.permissions, projectFilter: () => sql`false` }
+                : ctx.permissions,
+            },
+            null,
+          )} WHERE e.id = ${item.id}`,
+        ),
+      );
+    expect((await read(true))[0]).toMatchObject({ document_id: null, document_name: null });
+    expect((await read(false))[0]).toMatchObject({
+      document_id: made.documentId,
+      document_name: "Hold notice",
+    });
   });
 
   it("summarises each listed Case from the projections, a Requirement added by command and a Role pool included", async () => {

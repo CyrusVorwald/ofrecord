@@ -411,7 +411,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
           [roleId],
         )
       )[0]?.permissions;
-    // A Member who does not manage the Organization is refused loudly (owner, 2026-11-07).
+    // A Member who does not manage the Organization is refused loudly (the owner's delegate,
+    // 2026-11-07).
     expect(await set(fx.B.limited.session, roleId, ["project.read"])).toBe("42501");
     expect(await held()).toEqual(reads);
     // Another Organization's administrator neither.
@@ -509,8 +510,8 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     const join = "UPDATE organization_settings SET join_role_id = $1 WHERE organization_id = $2";
     expect(await limited.state(join, [fx.B.adminRoleId, fx.B.id])).toBe("42501");
     expect(await admin.state(join, [fx.B.adminRoleId, fx.B.id])).toBe("23514");
-    // Revoking: a Member who may not grant is refused loudly, the Admin's grant included (owner,
-    // 2026-11-07).
+    // Revoking: a Member who may not grant is refused loudly, the Admin's grant included (the
+    // owner's delegate, 2026-11-07).
     const held = await admin.rows<{ id: string }>(
       "SELECT id FROM role_grants WHERE member_id = $1 AND project_id IS NULL AND revoked_at IS NULL",
       [fx.B.adminMemberId],

@@ -706,7 +706,7 @@ const revokeRole = implement(contracts.revokeRole, {
       ),
     );
     // No row means it was already revoked: a caller who may not revoke it is refused by the row
-    // policy, loudly (owner, 2026-11-07).
+    // policy, loudly (the owner's delegate, 2026-11-07).
     if (!revoked) return rowOf(ctx.tx, "role_grants", input.role_grant_id);
     if (grant.project_id === null && permissions.includes(MANAGE_MEMBERS))
       await requireAnAdministrator(ctx.tx);
