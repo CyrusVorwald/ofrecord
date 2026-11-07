@@ -19,12 +19,13 @@ const held = <T extends { id: string }>(
 ): Held => ({ id, at: "1", scope, data }) as Held;
 
 describe("caseMeets", () => {
-  it("judges the filters a case's row says, as list-cases does", () => {
+  it("judges the filters a case's row says by equality, as list-cases does, and no text search", () => {
     expect(caseMeets({ ...params, final_state: "active" }, one)).toBe(true);
     expect(caseMeets({ final_state: "active" }, { ...one, final_state: "approved" })).toBe(false);
     expect(caseMeets({ final_state: "approved" }, { ...one, final_state: "approved" })).toBe(true);
     expect(caseMeets({ project_id: "other" }, one)).toBe(false);
     expect(caseMeets({ q: "TITLE 1" }, one)).toBe(true);
+    expect(caseMeets({ q: "nothing like it" }, one)).toBe(true);
     expect(caseMeets({ q: "1" }, one)).toBe(true);
     expect(caseMeets({ q: "2" }, one)).toBe(false);
   });
@@ -34,6 +35,19 @@ describe("keeps", () => {
   it("keeps an open assignment and drops a closed one", () => {
     expect(keeps("assignment", {}, assignmentRow(1))).toBe(true);
     expect(keeps("assignment", {}, assignmentRow(1, { status: "completed" }))).toBe(false);
+  });
+});
+
+describe("a searched list", () => {
+  it("a row of a list searched 'furniture pinecrest' is kept after a change and the list is read again", () => {
+    // The server finds a case by words in any order, a Party's name, a requirement and whom it
+    // waits on; the client sees only the row, so it keeps the row and asks the server again.
+    const searched = { project_id: PROJECT_ID, q: "furniture pinecrest" };
+    const before = { ...one, title: "Pinecrest Furniture" };
+    const after = { ...before, title: "Pinecrest Furniture, renewed" };
+    expect(keeps("case", searched, after)).toBe(true);
+    expect(overlay("case", [before], [held(after)], { params: searched }).rows).toEqual([after]);
+    expect(needsRead("case", searched, { before, after }, true)).toBe(true);
   });
 });
 
@@ -66,9 +80,11 @@ describe("needsRead", () => {
 
   it("reads a list again for a case that may have joined it, and not for one that cannot", () => {
     expect(needsRead("case", params, { before: undefined, after: one }, false)).toBe(true);
+    expect(needsRead("case", { q: "2" }, { before: undefined, after: one }, false)).toBe(false);
+    // Only the server judges a text search, so a case not shown may have joined it.
     expect(
       needsRead("case", { q: "nothing like it" }, { before: undefined, after: one }, false),
-    ).toBe(false);
+    ).toBe(true);
     expect(needsRead("case", params, { before: one, after: null }, true)).toBe(false);
   });
 
