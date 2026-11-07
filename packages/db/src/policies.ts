@@ -1417,7 +1417,11 @@ export const ownerScopes: Partial<Record<TableName, readonly OwnerScope[]>> = {
   case_requirements: [["case_id", "cases", "case"]],
   assignments: [["case_id", "cases", "case"]],
   decisions: [["case_id", "cases", "case"]],
-  evidence: [["case_id", "cases", "case"]],
+  evidence: [
+    ["case_id", "cases", "case"],
+    // A Case cites only a Document of its own Project or of the Organization (owner, 2026-11-07).
+    ["document_id", "documents", "document", true],
+  ],
   attribute_values: [
     ["record_id", "records", "record"],
     ["case_id", "cases", "case"],
@@ -1485,7 +1489,11 @@ export const ownerScopes: Partial<Record<TableName, readonly OwnerScope[]>> = {
     ["chat_card_id", "chat_cards", "card"],
   ],
   case_callbacks: [["case_id", "cases", "case"]],
-  case_opens: [["case_id", "cases", "case"]],
+  case_opens: [
+    ["case_id", "cases", "case"],
+    // A Case cites only a Document of its own Project or of the Organization (owner, 2026-11-07).
+    ["document_id", "documents", "document", true],
+  ],
   draft_outcomes: [["case_id", "cases", "case"]],
   assignment_notices: [
     ["case_id", "cases", "case"],

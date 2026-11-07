@@ -173,10 +173,15 @@ async function mapDocumentEvidence(
   vars: ConfirmationVars,
 ): Promise<Mapped> {
   // A Version still being processed is refused at once, before any lock: processing locks the
-  // Version only once its text is extracted, and this command holds the Case lock meanwhile.
+  // Version only once its text is extracted, and this command holds the Case lock meanwhile. A Case
+  // cites only a Document of its own Project or of the Organization, so its readers can open
+  // every one it cites (DECISIONS.md, A Case cites only a Document of its own Project or of the
+  // Organization); another Project's is not found.
   const seen = await one<{ status: string }>(
     ctx.tx,
-    sql`SELECT status FROM document_versions WHERE id = ${b.document_version_id}`,
+    sql`SELECT dv.status FROM document_versions dv JOIN documents d ON d.id = dv.document_id
+         WHERE dv.id = ${b.document_version_id}
+           AND (d.project_id = ${loaded.projectId} OR d.project_id IS NULL)`,
   );
   if (!seen) throw notFound("That document version was not found.");
   if (seen.status !== "ready") throw refused(refusals.versionNotReady());

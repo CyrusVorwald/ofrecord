@@ -7,7 +7,7 @@ import { migrate } from "./migrate.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { inHours, rowOf } from "./testing/rows.ts";
-import { actingAs, insertStatement } from "./testing/session.ts";
+import { actingAs, insertStatement, type Queryable } from "./testing/session.ts";
 
 describe.skipIf(!databaseUrl())("schema structure", () => {
   let client: Client;
@@ -326,6 +326,93 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
         );
       expect(await notice(elsewhere.id)).toBe("23514");
       expect(await notice(p.caseId)).toBeNull();
+    });
+
+    it("refuses Evidence, or an open of a cited Version, naming another Project's Document, and takes the Organization's (owner, 2026-11-07)", async () => {
+      const [p, other] = fx.B.projects;
+      const system = actingAs(client, fx.B.system);
+      type Statement = { state(text: string, values: unknown[]): Promise<string | null> };
+      const statement = (table: TableName, row: Record<string, unknown>) => {
+        const { text, values } = insertStatement(table, row);
+        return [text, values] as const;
+      };
+      // A statement inside an open transaction, its failure undone to a savepoint.
+      const saved = async (c: Queryable, text: string, values: unknown[]) => {
+        await c.query("SAVEPOINT cite");
+        try {
+          await c.query(text, values);
+          return null;
+        } catch (error) {
+          await c.query("ROLLBACK TO SAVEPOINT cite");
+          return (error as { code?: string }).code ?? "unknown";
+        }
+      };
+      const cite = (q: Statement, documentId: string, documentVersionId: string) =>
+        q.state(
+          ...statement("evidence", {
+            id: uuidv7(),
+            organization_id: fx.B.id,
+            project_id: p.id,
+            case_id: p.caseId,
+            case_requirement_id: p.caseRequirementId,
+            kind: "document",
+            document_id: documentId,
+            document_version_id: documentVersionId,
+            channel: "web",
+            history_id: p.startHistoryId,
+            created_by_actor_id: fx.B.systemActorId,
+          }),
+        );
+      const open = (q: Statement, documentId: string, documentVersionId: string) =>
+        q.state(
+          ...statement("case_opens", {
+            id: uuidv7(),
+            organization_id: fx.B.id,
+            project_id: p.id,
+            case_id: p.caseId,
+            actor_id: fx.B.adminActorId,
+            document_id: documentId,
+            document_version_id: documentVersionId,
+            channel: "web",
+            opened_at: new Date(),
+            created_by_actor_id: fx.B.systemActorId,
+          }),
+        );
+      expect(await cite(system, other.documentId, other.documentVersionId)).toBe("23514");
+      expect(await open(system, other.documentId, other.documentVersionId)).toBe("23514");
+      // An Organization's own Document, in no Project, made and cited in one transaction undone.
+      await system.tx(
+        async (c) => {
+          const documentId = uuidv7();
+          const versionId = uuidv7();
+          const base = { organization_id: fx.B.id, created_by_actor_id: fx.B.systemActorId };
+          await c.query(
+            ...statement("documents", {
+              id: documentId,
+              document_type_slug: fx.B.documentTypeSlug,
+              name: "Organization quote",
+              ...base,
+            }),
+          );
+          await c.query(
+            ...statement("document_versions", {
+              id: versionId,
+              document_id: documentId,
+              version_number: 1,
+              file_id: p.fileId,
+              original_name: "quote.pdf",
+              status: "received",
+              source: "upload",
+              channel: "web",
+              ...base,
+            }),
+          );
+          const inside = { state: (text: string, values: unknown[]) => saved(c, text, values) };
+          expect(await cite(inside, documentId, versionId)).toBeNull();
+          expect(await open(inside, documentId, versionId)).toBeNull();
+        },
+        { commit: false },
+      );
     });
 
     // Each new owner by its own row, and the Record a row copies (review N7). The owner-scope

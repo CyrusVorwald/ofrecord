@@ -389,7 +389,8 @@ const ORGANIZATION =
 const ATTENDEE = "an attendee of the row's own Meeting, which owns both";
 const OWN_DRAFT = "its owner's Draft, which may be about no Case, read only by its owner";
 const MEETING = "a Meeting of the row's Organization, which may be about other Cases too";
-const CITED = "a Document or Version the row cites, read under the writer's own policies";
+const CITED_VERSION =
+  "the Version of the row's `document_id`, which the composite key ties to it, the Document an owner";
 
 /**
  * Every key from a Project-scoped table to another that is not an owner in `ownerScopes`, with its
@@ -418,8 +419,7 @@ const notOwners: Record<string, string> = {
   "form_versions.restored_from_version_id": EARLIER,
   "form_responses.form_version_id": VERSION,
   "evidence.case_requirement_id": WITHIN_CASE,
-  "evidence.document_id": CITED,
-  "evidence.document_version_id": CITED,
+  "evidence.document_version_id": CITED_VERSION,
   "evidence.form_response_id": WITHIN_CASE,
   "evidence.supersedes_evidence_id": WITHIN_CASE,
   "evidence.history_id": WITHIN_CASE,
@@ -450,8 +450,7 @@ const notOwners: Record<string, string> = {
   "case_briefs.meeting_id": MEETING,
   "case_briefs.source_meeting_id": MEETING,
   "case_opens.assignment_id": WITHIN_CASE,
-  "case_opens.document_id": CITED,
-  "case_opens.document_version_id": CITED,
+  "case_opens.document_version_id": CITED_VERSION,
   "pages.head_revision_id": CURRENT,
   "pages.document_id": "the Document a page froze into, made by the freeze in the page's Project",
   "pages.meeting_id": MEETING,
