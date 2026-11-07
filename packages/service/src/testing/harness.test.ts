@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Worker } from "../jobs/worker.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, DRAIN_PASSES, type Harness, hasDatabase } from "./harness.ts";
+import { createHarness, DRAIN_PASSES, type Harness, hasDatabase, untilWaiting } from "./harness.ts";
 
 /** The harness's own promises: what `drain` and the coverage gate rest on. */
 describe.skipIf(!hasDatabase())("the test harness", () => {
@@ -73,5 +73,17 @@ describe.skipIf(!hasDatabase())("the test harness", () => {
       project_id: h.organization.projectId,
     });
     expect(granted()).toBe(1);
+  });
+
+  it("stops polling once the work it waits beside ends, before it answers, so no poll runs into the next test", async () => {
+    const polls = vi.spyOn(h.db, "execute");
+    try {
+      await expect(untilWaiting(h, sql`false`, 1, Promise.resolve())).resolves.toBe(false);
+      const answered = polls.mock.calls.length;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(polls.mock.calls.length).toBe(answered);
+    } finally {
+      polls.mockRestore();
+    }
   });
 });

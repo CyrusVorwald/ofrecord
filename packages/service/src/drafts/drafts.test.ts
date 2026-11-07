@@ -633,7 +633,7 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
         viewsRule(`Views go, said by ${who}`, { rule_id: first.rule_id, base_version: 1 }),
       ),
     );
-    await Promise.race([saves, untilWaiting(h, sql`wait_event_type = 'Lock'`, 2)]);
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`, 2, saves);
     release.resolve();
     await holding;
     const settled = await saves;
@@ -661,7 +661,7 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
         viewsRule(`Views go, said with no base by ${who}`, { rule_id: first.rule_id }),
       ),
     );
-    await Promise.race([saves, untilWaiting(h, sql`wait_event_type = 'Lock'`, 2)]);
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`, 2, saves);
     release.resolve();
     await holding;
     const settled = await saves;
