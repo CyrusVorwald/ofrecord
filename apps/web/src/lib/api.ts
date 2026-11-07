@@ -332,6 +332,77 @@ export const isTransient = (error: unknown): error is ApiError =>
 export const retryTransient = (failures: number, error: Error) =>
   failures < 1 && isTransient(error);
 
+/**
+ * The streamed requests, the one part of the API outside the operation table: a question asked of
+ * the assistant, a turn's stream to come back to, a turn's stop, and a case's brief
+ * (docs/api-surface.md, The assistant). Each goes through `apiStream`.
+ */
+export const streams = {
+  ask: () => "/conversations/ask/stream",
+  turn: (turnId: string) => `/conversations/turns/${turnId}/stream`,
+  stop: (turnId: string) => `/conversations/turns/${turnId}/stop`,
+  brief: (projectId: string, caseId: string) =>
+    `/projects/${projectId}/cases/${caseId}/briefs/stream`,
+};
+
+/**
+ * One streamed request, as `apiFetch` sends an operation (web A-7): under `/api/v1` with the
+ * newest API version, a body as JSON with its content type, and a request that never reached the
+ * server doubts the connection (src/lib/online.ts) and throws the network refusal, unless the
+ * caller aborted it. A success answers the response, whose body the caller reads; any other answer
+ * throws the API's refusal, an answer it cannot read as `unreadable`.
+ */
+export async function apiStream(
+  path: string,
+  init: { body?: object; lastEventId?: number; signal?: AbortSignal } = {},
+): Promise<Response> {
+  const headers: Record<string, string> = { [API_VERSION_HEADER]: newestApiVersion };
+  if (init.body) headers["content-type"] = "application/json";
+  if (init.lastEventId !== undefined) headers["last-event-id"] = String(init.lastEventId);
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1${path}`, {
+      method: init.body ? "POST" : "GET",
+      headers,
+      ...(init.body ? { body: JSON.stringify(init.body) } : {}),
+      ...(init.signal ? { signal: init.signal } : {}),
+    });
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    doubtConnection();
+    throw unreached();
+  }
+  if (response.ok && response.body) return response;
+  throw refusalIn(response, await response.json().catch(() => null));
+}
+
+/** The refusal `response` answered with `body`, or `unreadable` for a body that is none. */
+const refusalIn = (response: Response, body: unknown) => {
+  const failure = body as Partial<ApiErrorBody> | null;
+  return new ApiError(
+    response.status,
+    typeof failure?.error?.message === "string"
+      ? (failure as ApiErrorBody)
+      : {
+          error: {
+            code: "unreadable",
+            message: "The server sent an answer the app could not read.",
+            request_id: response.headers.get("x-request-id"),
+          },
+        },
+  );
+};
+
+/** The refusal of a request that never reached the server. */
+const unreached = () =>
+  new ApiError(0, {
+    error: {
+      code: "network",
+      message: "The server could not be reached. Check your connection and try again.",
+      request_id: null,
+    },
+  });
+
 export interface FetchOptions {
   idempotencyKey?: string;
   dryRun?: true;
@@ -396,31 +467,11 @@ export async function apiFetch<N extends OperationName>(
     if (options.signal?.aborted) throw error;
     // The server was not reached: the app asks whether it can be (src/lib/online.ts).
     doubtConnection();
-    throw new ApiError(0, {
-      error: {
-        code: "network",
-        message: "The server could not be reached. Check your connection and try again.",
-        request_id: null,
-      },
-    });
+    throw unreached();
   }
 
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!response.ok || body === null) {
-    const failure = body as Partial<ApiErrorBody> | null;
-    throw new ApiError(
-      response.status,
-      typeof failure?.error?.message === "string"
-        ? (failure as ApiErrorBody)
-        : {
-            error: {
-              code: "unreadable",
-              message: "The server sent an answer the app could not read.",
-              request_id: response.headers.get("x-request-id"),
-            },
-          },
-    );
-  }
+  if (!response.ok || body === null) throw refusalIn(response, body);
   const { meta, ...output } = body;
   const syncId = (meta as { sync_id?: unknown } | undefined)?.sync_id;
   if (typeof syncId === "string") options.onSyncId?.(syncId);

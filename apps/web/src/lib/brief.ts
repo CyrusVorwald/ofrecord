@@ -1,6 +1,6 @@
 import type { BlockNode, InlineNode, PageDoc, ReferenceAttrs } from "@ofrecord/schemas";
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, type Output } from "./api";
+import { apiFetch, type Output, streams } from "./api";
 import { useTurnStream } from "./assistant";
 import { formatDateTime } from "./format";
 import { keys } from "./keys";
@@ -113,7 +113,7 @@ export function useBriefStream(at: OnCase) {
   );
   const draft = () =>
     turn.start(
-      `/api/v1/projects/${at.project_id}/cases/${at.case_id}/briefs/stream`,
+      streams.brief(at.project_id, at.case_id),
       {
         ...(at.outline_id ? { outline_id: at.outline_id } : {}),
         ...(at.meeting_id ? { meeting_id: at.meeting_id } : {}),
