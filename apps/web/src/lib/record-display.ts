@@ -1,5 +1,6 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import type { recordSorts, sortDirections } from "@ofrecord/schemas/lists";
+import { viewKeyOf } from "@ofrecord/schemas/view-keys";
 import type { Attribute, DataObject } from "./tables";
 
 // How an Object's Records are shown (docs/client/objects-and-records.md, Objects and records; wave 7):
@@ -96,7 +97,7 @@ export const recordDefinition = (display: RecordDisplay) => ({
 
 /** The key a reader's own display of the list is kept under: a View's, or all of the Object's. */
 export const recordListKey = (objectId: string, viewId: string | null) =>
-  viewId ? `view:${viewId}` : `records:${objectId}`;
+  viewId ? viewKeyOf("view", viewId) : viewKeyOf("records", objectId);
 
 /** The columns shown, in the display's order, each an Attribute still there and not archived. */
 export function shownColumns(display: RecordDisplay, attributes: readonly Attribute[]) {

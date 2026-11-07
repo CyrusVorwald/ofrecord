@@ -15,6 +15,7 @@ import { COMMENT_MAX } from "../limits.ts";
 import { atOnceNoticeKinds, notificationModes, viewTabSources } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { builtinViewIds } from "../view-keys.ts";
 import { CaseDisplay, CaseViewDefinition, InsightSetting, ViewRow, viewTargets } from "../views.ts";
 
 /**
@@ -598,11 +599,12 @@ export const ViewPreferenceRow = z
 
 /** A list's key: a saved View's, or a built-in list's. */
 const viewKey = z.union([
+  // The built-in lists are a closed list, stated in the pattern so the API document names them.
   z
     .string()
     .regex(
-      /^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$/,
-      "Name a view as view:<id> or builtin:<key>.",
+      new RegExp(`^(view:[0-9a-f-]{36}|builtin:(${builtinViewIds.join("|")}))$`),
+      `Name a view as view:<id> or builtin:<name>, the name one of ${builtinViewIds.join(", ")}.`,
     ),
   // All of an Object's Records (wave 7), since the API version that added the records list's display.
   z.string().regex(/^records:[0-9a-f-]{36}$/, "Name an object's records as records:<object id>."),

@@ -141,11 +141,14 @@ const KiB = 1024;
  * live queries, so TanStack DB's live-query engine is no longer bundled; the store's chunk fell from
  * 76.7 KB to 37.8 KB Brotli, and the heaviest first load, a page under a case, from 603 KiB
  * rounded up to 565, so 565.
+ * 2026-11-07, quality web-5b2 (schemas D-5): the view keys built in `@ofrecord/schemas/view-keys`,
+ * which the case list reads at once, add 312 bytes to a page under a case, 564.72 KiB to 565.02,
+ * so 566.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 565 * KiB,
+  route: 566 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
