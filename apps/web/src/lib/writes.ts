@@ -182,13 +182,21 @@ interface WriteOptions<N extends OperationName> {
    * write changed as it was sent.
    */
   onSuccess?: (output: Output<N>, input: Input<N>, context: Applied) => void;
+  /**
+   * The input as it is sent, from the input as it was made: run once, when the write's scope lets
+   * it go, so the writes before it in the scope have settled (runtime R1-16). Kept for every try
+   * after, since a try under the same key must send the same body.
+   */
+  resolve?: (input: Input<N>, queryClient: QueryClient) => Input<N>;
 }
 
 export function useWrite<N extends OperationName>(operation: N, options: WriteOptions<N>) {
   const queryClient = useQueryClient();
-  const { invalidates, scope, store, unechoed, onSuccess } = options;
+  const { invalidates, scope, store, unechoed, onSuccess, resolve } = options;
   // The writes, by key, whose own change reached the store before they settled.
   const echoes = useRef(new Set<string>());
+  // Each write's input as first sent, which a retry sends again.
+  const resolved = useRef(new WeakMap<Sent<Input<N>>, Input<N>>());
   const shown = useShown();
   const mutation = useMutation({
     ...(scope ? { scope: { id: scope } } : {}),
@@ -196,7 +204,13 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
     // may act does (FB-2): sent offline, it fails at once with why, as a command does, rather than
     // queueing to go later with its control long gone (final review C24). A painted one may queue.
     ...(store ? {} : { networkMode: "always" as const }),
-    mutationFn: async ({ input, key, problems }: Sent<Input<N>>): Promise<Output<N>> => {
+    mutationFn: async (sent: Sent<Input<N>>): Promise<Output<N>> => {
+      const { key, problems } = sent;
+      let input = resolved.current.get(sent);
+      if (input === undefined) {
+        input = resolve ? resolve(sent.input, queryClient) : sent.input;
+        resolved.current.set(sent, input);
+      }
       const { output, echoed } = await sendEchoed(queryClient, operation, input, {
         idempotencyKey: key,
         echo: store !== undefined || unechoed !== undefined,
