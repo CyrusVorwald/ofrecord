@@ -5,7 +5,15 @@ import { latestConversation, type Turn } from "@/lib/assistant";
 import { keys } from "@/lib/keys";
 import { forgetBrowser } from "@/lib/remembered";
 import { failure, json } from "@/testing/fixtures";
-import { CASE_ID, comment, mockApi, PROJECT_ID, phone, untilAnswered } from "@/testing/stories";
+import {
+  CASE_ID,
+  comment,
+  mockApi,
+  PROJECT_ID,
+  phone,
+  session,
+  untilAnswered,
+} from "@/testing/stories";
 import { AssistantAnswer } from "./assistant-answer";
 import { Conversation } from "./conversation";
 
@@ -87,6 +95,8 @@ const meta = (assistant: boolean) => [
   keys.meta(),
   { features: { assistant }, api_versions: {}, operations: [], toolsets: [], release: "dev" },
 ];
+/** The reader, signed in as the shell has them: Share draws its pending comment as theirs. */
+const reader = [keys.session(), session()];
 const conversation = (turns: Turn[]) => [
   keys.conversations({ case_id: CASE_ID }),
   {
@@ -105,6 +115,7 @@ export default {
   title: "Assistant/Conversation",
   component: Conversation,
   args: { scope, ...shell },
+  parameters: { queries: [reader] },
   // A turn an earlier story left followed would be come back to; each story starts with none.
   beforeEach: () => forgetBrowser(),
   decorators: [
@@ -119,7 +130,7 @@ type Story = StoryObj<typeof Conversation>;
 
 /** No text completion in this deployment: it says so, and offers no field. */
 export const Unavailable: Story = {
-  parameters: { queries: [meta(false)] },
+  parameters: { queries: [reader, meta(false)] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByText("The assistant is unavailable in this deployment.");
@@ -129,7 +140,7 @@ export const Unavailable: Story = {
 
 /** Nothing asked yet: what it can do, and the field. */
 export const Empty: Story = {
-  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  parameters: { queries: [reader, meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   play: async ({ canvasElement }) => {
     await within(canvasElement).findByRole("textbox", { name: "Ask the assistant" });
   },
@@ -175,7 +186,7 @@ function KeepClient() {
  * reads it.
  */
 export const ConversationReadFails: Story = {
-  parameters: { queries: [meta(true)] },
+  parameters: { queries: [reader, meta(true)] },
   beforeEach: () => {
     readsFail = true;
     mockApi(conversationReads);
@@ -201,7 +212,9 @@ export const ConversationReadFails: Story = {
  * Ask stays ready (f-4).
  */
 export const ReadAgainFails: Story = {
-  parameters: { queries: [meta(true), conversation([asked("What is missing?"), answer()])] },
+  parameters: {
+    queries: [reader, meta(true), conversation([asked("What is missing?"), answer()])],
+  },
   render: (args) => (
     <>
       <KeepClient />
@@ -235,7 +248,9 @@ export const ReadAgainFails: Story = {
 /** Empty on a party's cases, it says what it can do in their words, not a case's (f-5). */
 export const EmptyOnAParty: Story = {
   args: { scope: { kind: "party", record_id: PARTY_ID } },
-  parameters: { queries: [meta(true), [keys.conversations({ record_id: PARTY_ID }), null]] },
+  parameters: {
+    queries: [reader, meta(true), [keys.conversations({ record_id: PARTY_ID }), null]],
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByText(
@@ -248,7 +263,7 @@ export const EmptyOnAParty: Story = {
 /** A cited answer: each run numbered, its sources listed and linked, the note, and the folded log. */
 export const Answered: Story = {
   parameters: {
-    queries: [meta(true), conversation([asked("What is missing?"), answer()])],
+    queries: [reader, meta(true), conversation([asked("What is missing?"), answer()])],
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -296,7 +311,7 @@ const TURN = "0190a000-0000-7000-8000-00000000f001";
  * assistant's, with Stop in place of Ask; nothing of the record shows before the server keeps it.
  */
 export const Streaming: Story = {
-  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  parameters: { queries: [reader, meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   beforeEach: () =>
     mockApi([
       [
@@ -356,7 +371,7 @@ const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() 
  * scrolling back to the end follows again.
  */
 export const FollowsTheAnswerUntilScrolledUp: Story = {
-  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  parameters: { queries: [reader, meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   beforeEach: () => {
     feed = undefined;
     mockApi([[/POST \/api\/v1\/conversations\/ask\/stream/, fedStream]]);
@@ -400,7 +415,7 @@ let askedText: unknown;
  * field says so under it.
  */
 export const EnterAsks: Story = {
-  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  parameters: { queries: [reader, meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   beforeEach: () => {
     askedText = undefined;
     mockApi([
@@ -445,7 +460,7 @@ let stoppedTurn: string | null = null;
  * and goes on with the same answer, never starting it again.
  */
 export const Reattached: Story = {
-  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  parameters: { queries: [reader, meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   beforeEach: () => {
     cameBackFrom = null;
     mockApi([
@@ -501,7 +516,7 @@ const lostRoutes: Parameters<typeof mockApi>[0] = [
  * so in the server's words and puts the question back in the box to ask again.
  */
 export const Lost: Story = {
-  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  parameters: { queries: [reader, meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   beforeEach: () => mockApi(lostRoutes),
   play: async ({ canvasElement }) => {
     const canvas = await askIn(canvasElement);
@@ -515,7 +530,7 @@ export const Lost: Story = {
  * connection, so nothing says the connection dropped.
  */
 export const Stopped: Story = {
-  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  parameters: { queries: [reader, meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   beforeEach: () => {
     stoppedTurn = null;
     mockApi([
@@ -569,7 +584,7 @@ export const Stopped: Story = {
 
 /** A refusal from the server shows where the field is, in its words. */
 export const Refused: Story = {
-  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  parameters: { queries: [reader, meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   beforeEach: () =>
     mockApi([
       [
@@ -653,6 +668,16 @@ export const ShareStopped: StoryObj<typeof AssistantAnswer> = {
   },
 };
 
+/** Presses Share this answer: the answer's canvas, and the dialog that asks first. */
+async function openShare(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  await userEvent.click(await canvas.findByRole("button", { name: "Share this answer" }));
+  const asked = await within(document.body).findByRole("alertdialog", {
+    name: "Share this answer on the case?",
+  });
+  return { canvas, asked };
+}
+
 /** Sharing asks first, saying who will read it, and posts it as the reader's comment. */
 export const Sharing: StoryObj<typeof AssistantAnswer> = {
   render: () => <AssistantAnswer scope={scope} turn={answer()} />,
@@ -664,16 +689,48 @@ export const Sharing: StoryObj<typeof AssistantAnswer> = {
       ],
     ]),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Share this answer" }));
-    const asked = await within(document.body).findByRole("alertdialog", {
-      name: "Share this answer on the case?",
-    });
+    const { canvas, asked } = await openShare(canvasElement);
     await expect(asked).toHaveAccessibleDescription(
       /Everyone who can read the case will see it, as yours/,
     );
     await userEvent.click(within(asked).getByRole("button", { name: "Share" }));
     await canvas.findByText("Shared as your comment.");
+  },
+};
+
+/** Each share sent, its id and its idempotency key. */
+const shares: { id: unknown; key: string | null }[] = [];
+
+/**
+ * The connection drops before Share's answer (the send and its one retry): the dialog says so, and
+ * Share again sends the same comment, the same id under the same key, which the server replays
+ * rather than posting twice (f-6).
+ */
+export const ShareAfterADroppedAnswer: StoryObj<typeof AssistantAnswer> = {
+  render: () => <AssistantAnswer scope={scope} turn={answer()} />,
+  beforeEach: () => {
+    shares.length = 0;
+    mockApi([
+      [
+        /POST \/api\/v1\/comments/,
+        (request, body) => {
+          shares.push({ id: body.id, key: request.headers.get("idempotency-key") });
+          if (shares.length <= 2) throw new TypeError("Failed to fetch");
+          return json(201, comment(1, { body: String(body.body) }));
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvasElement }) => {
+    const { canvas, asked } = await openShare(canvasElement);
+    await userEvent.click(within(asked).getByRole("button", { name: "Share" }));
+    await within(asked).findByRole("alert", {}, { timeout: 4000 });
+    await expect(shares).toHaveLength(2);
+    await userEvent.click(within(asked).getByRole("button", { name: "Share" }));
+    await canvas.findByText("Shared as your comment.");
+    await expect(shares).toHaveLength(3);
+    await expect(new Set(shares.map((s) => s.id)).size).toBe(1);
+    await expect(new Set(shares.map((s) => s.key)).size).toBe(1);
   },
 };
 
