@@ -7,7 +7,8 @@ import { KeyTip } from "@/components/key-tip";
 import { type Action, bind } from "@/lib/actions";
 import { keys } from "@/lib/keys";
 import { announce } from "@/lib/title";
-import { scopes, useUndoableWrite } from "@/lib/writes";
+import { say } from "@/lib/toasts";
+import { refusedSentence, scopes, useShown, useUndoableWrite } from "@/lib/writes";
 
 /** Follow or unfollow the case shown: Linear's ⇧S subscribes to an issue. */
 export const FOLLOW_KEY = bind("S", { shift: true });
@@ -20,7 +21,9 @@ const FOLLOWING = "Its decisions and comments reach your Inbox.";
  * D-7): a soft write of the reader's own, shown at once while it is sent, the change the server
  * answers then read again with the case. From a key or the palette, where the reader may not see
  * the control, a toast says it with Undo, which does the other; a press on the control itself is
- * seen where it is made and says nothing (interaction standard FB-1).
+ * seen where it is made and says nothing (interaction standard FB-1). Refused or offline, the bell
+ * flips back and the server's sentence is said in a toast, since a bell alone has no line beside it
+ * (FB-3's exception for a toggle drawn as an icon alone).
  */
 export function useFollow(detail: CaseDetail) {
   const caseId = detail.case.id;
@@ -29,32 +32,42 @@ export function useFollow(detail: CaseDetail) {
   // What the reader asked for while it is sent; the case read again then holds it.
   const [asked, setAsked] = useState<{ want: boolean; was: boolean }>();
   // Follow and Unfollow share the case's scope, so they reach the server in the order pressed.
-  const options = {
+  // Written inline, so a key the write does not read fails to compile.
+  const follow = useUndoableWrite("follow-case", {
     invalidates: [keys.caseDetail(caseId)],
     scope: scopes.follow(caseId),
-    onError: () => setAsked(undefined),
+  });
+  const unfollow = useUndoableWrite("unfollow-case", {
+    invalidates: [keys.caseDetail(caseId)],
+    scope: scopes.follow(caseId),
+  });
+  const shown = useShown();
+  // Once the case is left, `useWrite` itself says the refusal, so it is never said twice.
+  const refused = (error: unknown) => {
+    setAsked(undefined);
+    if (shown.current) say(refusedSentence(error));
   };
-  const follow = useUndoableWrite("follow-case", options);
-  const unfollow = useUndoableWrite("unfollow-case", options);
   // Held only until the case read again agrees, or the server refused.
   const stale = asked !== undefined && asked.was !== detail.following;
   const following = asked && !stale ? asked.want : detail.following;
-  const toggle = (say: boolean) => {
+  const toggle = (saying: boolean) => {
     const want = !following;
     setAsked({ want, was: detail.following });
     const write = want ? follow : unfollow;
-    if (!say) {
+    if (!saying) {
       // The button's name flips silently, so its new state is said politely (review N3).
       announce(want ? `Following Case ${number}` : `Unfollowed Case ${number}`);
-      return write.mutate(body);
+      return write.mutate(body, { onError: refused });
     }
-    void write.sendSaying(body, {
-      title: want ? `Following Case ${number}` : `Unfollowed Case ${number}`,
-      revert: (send) => {
-        setAsked({ want: !want, was: want });
-        return send(want ? "unfollow-case" : "follow-case", body);
-      },
-    });
+    write
+      .sendSaying(body, {
+        title: want ? `Following Case ${number}` : `Unfollowed Case ${number}`,
+        revert: (send) => {
+          setAsked({ want: !want, was: want });
+          return send(want ? "unfollow-case" : "follow-case", body);
+        },
+      })
+      .catch(refused);
   };
   const label = following ? "Unfollow case" : "Follow case";
   const action: Action = {
