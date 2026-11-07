@@ -243,15 +243,41 @@ export const Place: Story = {
   },
 };
 
+const SCOPE = "Choose at least one case, meeting, or person, or words, to hold.";
+
+/** Place hold pressed with nothing filled in: the dialog, once it says what the hold must cover. */
+async function placeEmpty(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (element: Element) => Promise<void> },
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "Place hold" }));
+  const form = await dialog();
+  await userEvent.click(form.getByRole("button", { name: "Place hold" }));
+  await expect(await form.findByText(SCOPE)).toBeVisible();
+  return form;
+}
+
 /** What a hold must name is checked before it is sent, by the API's own rule: nothing is sent. */
 export const Checked: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Place hold" }));
-    const form = await dialog();
-    await userEvent.click(form.getByRole("button", { name: "Place hold" }));
-    await expect(
-      await form.findByText("Choose at least one case, meeting, or person, or words, to hold."),
-    ).toBeVisible();
+    await placeEmpty(canvas, userEvent);
+    await expect(sent).toEqual([]);
+  },
+};
+
+/**
+ * An empty Place hold shows every problem at once, and what the hold must cover clears as a case
+ * is chosen, as every field's problem clears as it changes (IN-5).
+ */
+export const AScopeProblemClearsAsTheScopeChanges: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const form = await placeEmpty(canvas, userEvent);
+    await expect(form.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
+    await expect(form.getByLabelText("Reason")).toHaveAttribute("aria-invalid", "true");
+    await userEvent.click(form.getByRole("combobox", { name: "Cases" }));
+    await userEvent.click((await within(document.body).findAllByRole("option"))[0] as HTMLElement);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(form.queryByText(SCOPE)).toBeNull());
     await expect(sent).toEqual([]);
   },
 };
@@ -401,6 +427,29 @@ export const WholeOrganization: Story = {
       ]),
     );
     await waitFor(() => expect(row(5)).toHaveTextContent("The whole organization"));
+  },
+};
+
+/**
+ * A case chosen before The whole organization is ticked never skips the question: what is sent
+ * holds no case, so it is asked, and nothing is sent until it is answered.
+ */
+export const WholeOrganizationAfterACaseIsAsked: Story = {
+  ...WholeOrganization,
+  play: async (context) => {
+    const { userEvent } = context;
+    const form = await placing(context, "Agency-wide claim");
+    await userEvent.click(form.getByRole("combobox", { name: "Cases" }));
+    await userEvent.click((await within(document.body).findAllByRole("option"))[0] as HTMLElement);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.type(form.getByLabelText("Reason"), "A notice of claim.");
+    await userEvent.click(form.getByRole("checkbox", { name: "The whole organization" }));
+    await userEvent.click(form.getByRole("button", { name: "Place hold" }));
+    const asked = await screen.findByRole("alertdialog", {
+      name: "Hold everything in the organization?",
+    });
+    await waitFor(() => expect(asked).toBeVisible());
+    await expect(sent).toEqual([]);
   },
 };
 
