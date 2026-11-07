@@ -4,8 +4,9 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { lazy, type Ref, Suspense, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
+import { problemAt } from "@/components/fields";
 import { UnlinkedMentions } from "@/components/pages/unlinked-mentions";
-import { ApiError, type Input } from "@/lib/api";
+import type { Input } from "@/lib/api";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
 import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
@@ -254,7 +255,7 @@ function CommentField({
   const send = rowClasses[standing ? "standing" : "open"];
   const id = useId();
   const mentionable = useMentionable(place.subject, place.projectId);
-  const problem = bodyProblem(error);
+  const problem = problemAt(error, "body");
   const { label, placeholder } = words;
   // Said once something is typed, above the field as Slack says it, so it is in view with the
   // field however long the page; the shell's pill says the rest.
@@ -376,9 +377,3 @@ const pendingRow = (
   created_at: new Date().toISOString(),
   pending: true,
 });
-
-/** The server's problem with what was typed, which shows at the field. */
-const bodyProblem = (error: unknown) =>
-  error instanceof ApiError
-    ? error.issues?.find((issue) => issue.path[0] === "body")?.message
-    : undefined;
