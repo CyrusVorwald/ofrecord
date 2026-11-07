@@ -2,9 +2,10 @@ import { toast } from "@ofrecord/ui/components/toast";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useFollow } from "../components/case/follow-button";
 import { failure, json } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
-import { comment } from "../testing/stories";
+import { comment, storyCase } from "../testing/stories";
 import { keys } from "./keys";
 import { hold, replicaOf } from "./replica";
 import { type Comment, commentList } from "./tables";
@@ -386,6 +387,29 @@ const UNFOLLOW = `/api/v1/projects/${read.project_id}/cases/${read.case_id}/unfo
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
 describe("writes to one row of the reader's", () => {
+  it("follow then unfollow reach the server in the order pressed", async () => {
+    const requests = held();
+    const detail = storyCase({ following: false });
+    const at = `/api/v1/projects/${detail.case.project_id}/cases/${detail.case.id}`;
+    const result = renderHook(
+      () => useFollow(detail),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+    act(() => result.current.toggle(false));
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    // Unfollow is pressed while Follow is still on its way: it waits for Follow's answer.
+    act(() => result.current.toggle(false));
+    await settle();
+    expect(requests).toHaveLength(1);
+    await act(async () => {
+      requests[0]?.answer(followed(true));
+    });
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests.map((r) => r.url)).toEqual([`${at}/follow`, `${at}/unfollow`]);
+    requests[1]?.answer(followed(false));
+  });
+
   it("send an Undo in its write's queue, so a later write to the row waits for it", async () => {
     const requests = held();
     const result = renderHook(

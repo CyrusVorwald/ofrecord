@@ -7,7 +7,7 @@ import { KeyTip } from "@/components/key-tip";
 import { type Action, bind } from "@/lib/actions";
 import { keys } from "@/lib/keys";
 import { announce } from "@/lib/title";
-import { useUndoableWrite } from "@/lib/writes";
+import { scopes, useUndoableWrite } from "@/lib/writes";
 
 /** Follow or unfollow the case shown: Linear's ⇧S subscribes to an issue. */
 export const FOLLOW_KEY = bind("S", { shift: true });
@@ -28,8 +28,10 @@ export function useFollow(detail: CaseDetail) {
   const number = detail.case.number;
   // What the reader asked for while it is sent; the case read again then holds it.
   const [asked, setAsked] = useState<{ want: boolean; was: boolean }>();
+  // Follow and Unfollow share the case's scope, so they reach the server in the order pressed.
   const options = {
     invalidates: [keys.caseDetail(caseId)],
+    scope: scopes.follow(caseId),
     onError: () => setAsked(undefined),
   };
   const follow = useUndoableWrite("follow-case", options);

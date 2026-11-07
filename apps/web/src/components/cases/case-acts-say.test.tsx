@@ -1,8 +1,11 @@
+import type { CaseListItem } from "@ofrecord/schemas";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { failure, json } from "@/testing/fixtures";
 import { renderHook } from "@/testing/render-hook";
-import { caseRow } from "@/testing/stories";
+import { caseRow, storyCase } from "@/testing/stories";
+import { useFollow } from "../case/follow-button";
 import { useCaseActs } from "./case-acts";
 
 // What a list's Follow and Unfollow say, and when (RL-2; review S3, S4; the sweep's K-2): the toast
@@ -106,5 +109,44 @@ describe("a list's Unfollow (RL-2; review S3, S4; K-2)", () => {
     expect(said.at(-1)?.title).toBe(
       "Undone for 2 of 3 cases. 1 could not be undone: Case 14: Sentinel you may not follow it.",
     );
+  });
+});
+
+describe("a list's Follow beside a case's own (runtime R1-10)", () => {
+  it("sends a case's own Follow only once that case's bulk Undo has answered", async () => {
+    const [one, two] = [caseRow(21, {}), caseRow(22, {})].map((row) => ({
+      ...row,
+      summary: { ...row.summary, following: false },
+    })) as [CaseListItem, CaseListItem];
+    const at = `/api/v1/projects/${one.project_id}/cases/${one.id}`;
+    const sent: string[] = [];
+    let release: () => void = () => {};
+    const undoHeld = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    answer = async (path) => {
+      sent.push(path);
+      if (path === `${at}/unfollow`) await undoHeld;
+      return json(200, { case_id: "x", following: path.endsWith("/follow") });
+    };
+    acts().follow([one, two], true);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    // Undo is pressed, and the first case's request held; the reader follows that case again from
+    // its own page meanwhile.
+    void said[0]?.undo?.();
+    await vi.waitFor(() => expect(sent.filter((p) => p.endsWith("/unfollow"))).toHaveLength(2));
+    const base = storyCase({ following: false });
+    const detail = { ...base, case: { ...base.case, id: one.id, project_id: one.project_id } };
+    const own = renderHook(
+      () => useFollow(detail),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+    act(() => own.current.toggle(false));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(sent.filter((p) => p === `${at}/follow`)).toHaveLength(1);
+    release();
+    await vi.waitFor(() => expect(sent.filter((p) => p === `${at}/follow`)).toHaveLength(2));
+    expect(sent.lastIndexOf(`${at}/follow`)).toBeGreaterThan(sent.indexOf(`${at}/unfollow`));
   });
 });
