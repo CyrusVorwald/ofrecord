@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { delegateApprovals } from "./support/delegations.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
@@ -151,3 +152,49 @@ test("a leave across two projects is one row, and revoking it ends both", async 
     for (const p of projects) await cleanUp(admin.ctx, undefined, p.slug);
   }
 });
+
+/**
+ * A form a section opens by its address (`?open`, `useAskedToOpen`) forgets the ask before it
+ * opens: Cancel closes it on the section, Back with it open closes it and it does not open again,
+ * and one Back more leaves the page for the one before (W7-overlap, review suggestion 23). Run at
+ * every width, since the form's layer takes a history entry at each.
+ */
+const openedByAddress = async ({
+  page,
+  signedIn,
+}: {
+  page: Page;
+  signedIn: (username: string) => Promise<unknown>;
+}) => {
+  await signedIn("admin");
+  const dialog = page.getByRole("dialog", { name: "Add webhook" });
+  for (const close of ["Cancel", "Back"] as const) {
+    await page.goto("/settings/members");
+    await page.goto("/settings/webhooks?open=true");
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/webhooks$/);
+    if (close === "Cancel") await dialog.getByRole("button", { name: "Cancel" }).click();
+    else await page.goBack();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/settings\/webhooks$/);
+    await nextFrames(page);
+    await expect(dialog).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/settings\/members$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+};
+test(
+  "a form opened by ?open closes by Cancel or Back, and one Back more leaves the page",
+  {
+    tag: "@desktop",
+  },
+  openedByAddress,
+);
+test(
+  "a form opened by ?open closes by Cancel or Back when tapped, and one Back more leaves the page",
+  {
+    tag: ["@phone", "@touch"],
+  },
+  openedByAddress,
+);
