@@ -63,7 +63,6 @@ export const keys = {
       definition,
       base,
     ] as const,
-  /** How many assignments wait on the reader, under the assignments so their invalidation reaches it. */
   /**
    * How many rows a list holds without its filters, by the operation and its input, which every
    * change to a case or the inbox makes stale (`everyUnfilteredCount`).
@@ -95,7 +94,6 @@ export const keys = {
   meta: () => ["meta"] as const,
   /** The reader's conversations with the assistant about one scope, and one with its turns (wave 6). */
   conversations: (scope: Params) => ["conversations", scope] as const,
-  conversation: (id: string) => ["conversations", "one", id] as const,
   /** The Organization's settings, which no list holds. */
   organizationSettings: () => ["organization-settings"] as const,
   /** Who may join by email domain (owner, 22 October). */
@@ -116,8 +114,6 @@ export const keys = {
   /** The decisions or requirements a filter keeps (wave 6), under the same, for the same reason. */
   subjectList: (projectId: string, operation: string, input: Params) =>
     ["processes", { project_id: projectId }, operation, input] as const,
-  /** A stored query run, which never changes. */
-  queryRun: (id: string) => ["query-run", id] as const,
   /** The reader's own display of a Project's lists, which only they read (wave 6). */
   viewPreferences: (projectId: string) => ["view-preferences", projectId] as const,
   /** The Views pinned as tabs on a Process's or a Record's page (wave 6). */
