@@ -13,6 +13,7 @@ import { createQueryClient } from "./lib/query-client";
 import { parseSearch } from "./lib/search-params";
 import { loadFoundSignedOut, signInHere } from "./lib/session";
 import { announceArrival } from "./lib/title";
+// biome-ignore lint/suspicious/noImportCycles: the generated route tree imports this file's getRouter type for its Register
 import { routeTree } from "./routeTree.gen";
 
 /** The response's Content Security Policy nonce, which the router puts on every inline script. */
