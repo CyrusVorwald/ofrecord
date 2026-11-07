@@ -167,6 +167,8 @@ export const eventSubjectRules: readonly (readonly [prefix: string, condition: s
   ["check_run", SCOPE_READERS],
   ["member", SCOPE_READERS],
   ["role_grant", SCOPE_READERS],
+  // A Role's change names the Role alone, read by those who read its row: its Organization's Members.
+  ["role", SCOPE_READERS],
   ["delegation", SCOPE_READERS],
   ["project", SCOPE_READERS],
   ["organization", SCOPE_READERS],
