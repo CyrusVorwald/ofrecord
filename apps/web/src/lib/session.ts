@@ -18,7 +18,9 @@ export const sessionOptions = queryOptions({
   queryFn: async ({ signal }) => {
     const session = await apiFetch("whoami", {}, { signal });
     // Every other person's kept keys go first, so nothing after can skip it: a session that
-    // expired on a shared computer leaves the next one nothing of the last person's.
+    // expired on a shared computer leaves the next one nothing of the last person's. A whoami sent
+    // before another person signed in on another tab, answered late, sweeps that person's keys:
+    // a layout or a pane's width is lost, nothing is shown to anyone, so it is accepted.
     forgetOthers(session);
     holdCalendarZone(session.organization.time_zone);
     // How the reader reads times, and their theme, before anything is drawn (wave 7, D-14). A stored
