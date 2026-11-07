@@ -239,7 +239,7 @@ export const isDecide = (url: string, dryRun = false) =>
 
 /**
  * Whether a response answers a case's start, or its dry run when `dryRun` says so. The intake form
- * sends the dry run on intent, so on a loaded machine it can answer after the press that sends.
+ * sends the dry run on intent, so its answer can arrive before the answer to the press that sends.
  */
 export const isStart = (method: string, url: string, dryRun = false) =>
   method === "POST" && /\/cases$/.test(new URL(url).pathname) && url.includes("dry_run") === dryRun;
