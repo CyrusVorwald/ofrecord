@@ -173,6 +173,18 @@ export const Refused: Story = {
   },
 };
 
+/** A refused code's problem clears as the code is typed again (IN-5). */
+export const RefusedCodeClearsAsTyped: Story = {
+  ...Refused,
+  play: async (context) => {
+    await Refused.play?.(context);
+    const field = (await layer()).getByRole("textbox", { name: "Access code" });
+    await context.userEvent.type(field, "3456");
+    await waitFor(() => expect(field).not.toHaveAttribute("aria-invalid"));
+    await expect(screen.queryByText("The request is not valid.")).toBeNull();
+  },
+};
+
 /** Set: the popover closes, the code is gone from the page, and the line says how to give it. */
 export const Saved: Story = {
   beforeEach: () => mockApi([[/POST .*\/access-codes\//, () => json(200, code("set"))]]),

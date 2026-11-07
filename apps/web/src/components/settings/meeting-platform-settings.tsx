@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Facts } from "@/components/facts";
-import { problemAt, Select, TextField } from "@/components/fields";
+import { Select, TextField, useProblems } from "@/components/fields";
 import { Section } from "@/components/section";
 import { apiFetch, type Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
@@ -88,6 +88,8 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
   const save = useWrite("update-organization-settings", {
     invalidates: [keys.organizationSettings(), keys.calendarConnections()],
   });
+  // The case mailbox's problem at its field until it changes; what no field shows, under Save.
+  const { problems, unshown } = useProblems(save.error, [["case_mailbox", "case-mailbox"]]);
   const form = useForm({
     defaultValues: {
       calendar: choiceOf(settings.meetings.calendar_reading),
@@ -111,7 +113,8 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        void form.handleSubmit();
+        // A refusal shows at its field or under Save (`useProblems`).
+        void form.handleSubmit().catch(() => {});
       }}
     >
       {native && (
@@ -142,7 +145,7 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
               value={field.state.value}
               onChange={(e) => field.handleChange(e.target.value)}
               description="A shared mailbox in this tenant. Mail forwarded or copied to a case's own address at it, shown on the case, lands on that case."
-              problem={problemAt(save.error, "case_mailbox")}
+              problem={problems.case_mailbox}
             />
           )}
         </form.Field>
@@ -161,7 +164,7 @@ function MeetingPlatformForm({ settings, native }: { settings: Settings; native:
           </CommandButton>
         )}
       </form.Subscribe>
-      {save.error && <ErrorMessage error={save.error} />}
+      {unshown && <ErrorMessage error={unshown} />}
     </form>
   );
 }

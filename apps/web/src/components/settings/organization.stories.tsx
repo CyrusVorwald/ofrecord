@@ -620,3 +620,38 @@ export const TenantNotConnected: Story = {
     await expect(canvas.getByRole("button", { name: "Connect Microsoft tenant" })).toBeVisible();
   },
 };
+
+/**
+ * A case mailbox the server refuses says so once, at the field, never again under the form, and
+ * clears as the field is typed in (D-7).
+ */
+export const ACaseMailboxProblemShowsOnce: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH \/api\/v1\/organization\/settings$/,
+        () =>
+          json(
+            400,
+            failure("invalid", "Sentinel use a mailbox in this tenant.", {
+              issues: [
+                { path: ["case_mailbox"], message: "Sentinel use a mailbox in this tenant." },
+              ],
+            }),
+          ),
+      ],
+      [/GET \/api\/v1\/organization\/settings$/, () => json(200, unset)],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const mailbox = canvas.getByRole("textbox", { name: "Case mailbox" });
+    await userEvent.clear(mailbox);
+    await userEvent.type(mailbox, "cases@elsewhere.gov");
+    await userEvent.click(canvas.getByRole("button", { name: "Save meeting settings" }));
+    await waitFor(() =>
+      expect(mailbox).toHaveAccessibleDescription(/Sentinel use a mailbox in this tenant\.$/),
+    );
+    await expect(canvas.getAllByText("Sentinel use a mailbox in this tenant.")).toHaveLength(1);
+    await userEvent.type(mailbox, "x");
+    await waitFor(() => expect(mailbox).not.toHaveAttribute("aria-invalid"));
+  },
+};

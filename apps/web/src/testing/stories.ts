@@ -62,7 +62,7 @@ import { closeEveryToast } from "@/lib/toasts";
 import { unsentList } from "@/lib/unsent";
 import { draftSubject, type Kind, keptDraftList, otherDrafts } from "@/lib/version-drafts";
 import { viewList } from "@/lib/views";
-import { CASE_ID, caseDetail, json, noDifference, PROJECT_ID } from "./fixtures";
+import { CASE_ID, caseDetail, failure, json, noDifference, PROJECT_ID } from "./fixtures";
 import quoteUrl from "./quote.pdf?url";
 
 /**
@@ -2301,4 +2301,43 @@ export function pinClock(iso: string) {
   return () => {
     globalThis.Date = RealDate;
   };
+}
+
+/** `set-fact` refusing the Category typed at its field, its dry run passing (D-7). */
+export const categoryRefused = () =>
+  mockApi([
+    [
+      /POST .*\/set-fact\?dry_run=true$/,
+      () => json(200, preview("Sentinel changing Category reopens nothing.")),
+    ],
+    [
+      /POST .*\/set-fact$/,
+      () =>
+        json(
+          400,
+          failure("invalid", "The request is not valid.", {
+            issues: [{ path: ["value"], message: "Sentinel choose a category in use." }],
+          }),
+        ),
+    ],
+  ]);
+
+/**
+ * Under `categoryRefused`: Category changed to Furniture in `form`, sent by `send`, shows the
+ * refusal at its field, which clears as the value changes again.
+ */
+export async function refusedCategoryClears(
+  form: { findByText: typeof screen.findByText },
+  field: HTMLElement,
+  send: () => Promise<void>,
+) {
+  await userEvent.clear(field);
+  await userEvent.type(field, "Furniture");
+  await expect(await form.findByText("Sentinel changing Category reopens nothing.")).toBeVisible();
+  await send();
+  await waitFor(() =>
+    expect(field).toHaveAccessibleDescription(/Sentinel choose a category in use\./),
+  );
+  await userEvent.type(field, "s");
+  await waitFor(() => expect(field).not.toHaveAttribute("aria-invalid"));
 }

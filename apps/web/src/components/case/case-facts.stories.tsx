@@ -11,6 +11,7 @@ import {
   attributeRow,
   CASE_ID,
   caseQueries,
+  categoryRefused,
   commenter,
   factFieldQueries,
   mockApi,
@@ -18,6 +19,7 @@ import {
   PROJECT_ID,
   preview,
   recordRow,
+  refusedCategoryClears,
   session,
   storyCase,
 } from "@/testing/stories";
@@ -244,5 +246,21 @@ export const TakenFromAFile: Story = {
     const source = await canvas.findByText("from the quote, accepted by Riley Requester");
     await expect(source).toBeVisible();
     await expect(source).toHaveClass("text-muted-foreground");
+  },
+};
+
+/**
+ * A value the command refuses shows its problem at the field, and the problem clears as the value
+ * changes, the dry run asked again for the new one (D-7).
+ */
+export const RefusedValueClearsAsChanged: Story = {
+  name: "Refused value clears as changed",
+  beforeEach: categoryRefused,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Category: Equipment. Edit" }));
+    const form = within(canvas.getByRole("form", { name: "Edit Category" }));
+    await refusedCategoryClears(form, form.getByRole("textbox", { name: /^Category/ }), () =>
+      userEvent.keyboard("{Enter}"),
+    );
   },
 };

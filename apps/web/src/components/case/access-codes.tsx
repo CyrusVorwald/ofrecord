@@ -2,7 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { useId, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
-import { problemAt, TextField } from "@/components/fields";
+import { TextField, useProblems } from "@/components/fields";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { useWrite } from "@/lib/writes";
@@ -100,7 +100,7 @@ function AccessCodeRow({
   const [open, setOpen] = useState(opened);
   const [typed, setTyped] = useState(() => (opened ? generatedCode() : ""));
   const set = useWrite("set-access-code", { invalidates: [keys.case(detail.case.id)] });
-  const problem = problemAt(set.error, "code");
+  const { problems, unshown } = useProblems(set.error, [["code", `${id}-code`]]);
   const form = {
     handleSubmit: () =>
       set
@@ -143,7 +143,7 @@ function AccessCodeRow({
           form={form}
           act="Set code"
           pending={set.isPending}
-          error={problem ? null : set.error}
+          error={unshown}
           initialFocus={() => document.getElementById(`${id}-code`)}
         >
           <TextField
@@ -151,7 +151,7 @@ function AccessCodeRow({
             name="code"
             label="Access code"
             description={`A new one is filled in; change it if you like, 6 to 32 letters and digits. Give it to ${code.name} by phone or in person. OfRecord never emails it.`}
-            problem={problem}
+            problem={problems.code}
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
             autoComplete="off"
