@@ -117,6 +117,20 @@ export function bind(key: string, options: Omit<Partial<ActionKey>, "key"> = {})
   };
 }
 
+/**
+ * A key held with Cmd on an Apple platform and with Alt elsewhere (review ruling 5): off a Mac,
+ * Ctrl with J is the browser's Downloads and Ctrl with Shift and I its developer tools, so a chord
+ * the browser owns moves from Ctrl to Alt. The palette's ⌘K stays Ctrl K off a Mac, as Linear's
+ * does. `onApple` is the platform, which a test names.
+ */
+export function commandOrAlt(
+  key: string,
+  options: Omit<Partial<ActionKey>, "key" | "mod" | "alt"> = {},
+  onApple = apple,
+): ActionKey {
+  return bind(key, onApple ? { ...options, mod: true } : { ...options, alt: true });
+}
+
 /** `[` folds the sidebar and unfolds it, as Linear's "Collapse navigation sidebar" does. */
 export const SIDEBAR_KEY = bind("[");
 
