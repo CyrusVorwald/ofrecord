@@ -2,14 +2,14 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { type ReactElement, useId, useRef, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
-import { problemAt } from "@/components/fields";
+import { problemAt, useProblems } from "@/components/fields";
 import { rechecksLine, useValuesWrite } from "@/components/records/value-edits";
 import { ValueControl } from "@/components/value-control";
 import { useCommand } from "@/lib/command";
 import { formValues, type ValueField } from "@/lib/intake";
 import { keys } from "@/lib/keys";
 import { sameValue } from "@/lib/same-value";
-import { beyondField, useCaseRecord, useFactPreview } from "./case-facts";
+import { useCaseRecord, useFactPreview } from "./case-facts";
 
 /**
  * "Change Vendor" under a Return's ask (wave 7, CMP-2; final review B1): the one field the ask is
@@ -100,9 +100,10 @@ function CaseValue({ detail, field, open, onOpenChange: change, trigger, sentenc
       {...{ open, onOpenChange, trigger, sentence, field, held }}
       pending={sending.isPending}
       checking={preview.changed && !preview.said}
-      error={beyondField(sending.error) ?? preview.refused}
+      sent={{ error: sending.error, path: "value" }}
+      refused={preview.refused}
       value={detail.values[field.slug]}
-      problem={problemAt(sending.error ?? preview.previewError, "value")}
+      problem={problemAt(preview.previewError, "value")}
       line={line ?? "Checking what it does…"}
       onSave={async () => {
         if (!preview.changed) return onOpenChange(false);
@@ -125,14 +126,12 @@ function RecordValue({ detail, field, open, onOpenChange: change, trigger, sente
     change(next);
   };
   const was = detail.values[field.slug] ?? null;
-  const problem = problemAt(write.error, `values.${field.slug}`);
   return (
     <FieldForm
       {...{ open, onOpenChange, trigger, sentence, field, held }}
       pending={write.pending}
-      error={problem ? null : write.error}
+      sent={{ error: write.error, path: `values.${field.slug}` }}
       value={was}
-      problem={problem}
       line={rechecksLine(rechecks)}
       onSave={() => {
         const value = held.now();
@@ -143,7 +142,11 @@ function RecordValue({ detail, field, open, onOpenChange: change, trigger, sente
   );
 }
 
-/** The ask's one field in its layer: the control, the line under it, then Cancel and Save. */
+/**
+ * The ask's one field in its layer: the control, the line under it, then Cancel and Save. The
+ * refused save's problem at `sent.path` shows at the field until it changes, else `problem`, the
+ * dry run's; what no field shows is said above, `refused` beside it.
+ */
 function FieldForm({
   open,
   onOpenChange,
@@ -153,7 +156,8 @@ function FieldForm({
   held,
   pending,
   checking = false,
-  error,
+  sent,
+  refused = null,
   value,
   problem,
   line,
@@ -162,13 +166,17 @@ function FieldForm({
   held: ReturnType<typeof useHeldValue>;
   pending: boolean;
   checking?: boolean;
-  error: Error | null;
+  /** The save's refusal, and the path its problem with the value is named at. */
+  sent: { error: Error | null; path: string };
+  /** The dry run's refusal no field shows. */
+  refused?: Error | null;
   value: unknown;
-  problem: string | undefined;
+  problem?: string | undefined;
   line: string;
   onSave: () => unknown;
 }) {
   const id = useId();
+  const { problems, unshown } = useProblems(sent.error, [[sent.path, `${id}-value`]]);
   return (
     <AnchoredForm
       open={open}
@@ -178,7 +186,7 @@ function FieldForm({
       act="Save"
       pending={pending}
       checking={checking}
-      error={error}
+      error={unshown ?? refused}
       form={{ handleSubmit: onSave }}
     >
       <div
@@ -187,7 +195,12 @@ function FieldForm({
         onInput={held.read}
         className="flex flex-col gap-2"
       >
-        <ValueControl field={field} id={`${id}-value`} value={value} problem={problem} />
+        <ValueControl
+          field={field}
+          id={`${id}-value`}
+          value={value}
+          problem={problems[sent.path] ?? problem}
+        />
         <p className="text-xs text-pretty text-muted-foreground" aria-live="polite">
           {line}
         </p>

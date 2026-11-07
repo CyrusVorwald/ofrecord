@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import type { Fact } from "@/components/facts";
-import { problemAt } from "@/components/fields";
+import { problemAt, useProblems } from "@/components/fields";
 import {
   type EditedRecord,
   type Rechecks,
@@ -212,7 +212,7 @@ const lineOf = (pending: boolean, said: string | undefined, early: boolean) => {
 };
 
 /** A refusal the field does not show at itself, said under it; null for none. */
-export const beyondField = (error: unknown) =>
+const beyondField = (error: unknown) =>
   error instanceof ApiError && !problemAt(error, "value") ? error : null;
 
 /**
@@ -294,7 +294,8 @@ function ChangeFact({
     value,
     sending.isPending,
   );
-  const error = sending.error ?? previewError;
+  // The command's problem at the value until it changes; the dry run's, asked again as it changes.
+  const { problems, unshown } = useProblems(sending.error, [["value", id]]);
   const send = async (held: unknown) => {
     setValue(held);
     if (sameValue(held, detail.values[field.slug] ?? null)) return onClose();
@@ -312,7 +313,7 @@ function ChangeFact({
       field={field}
       id={id}
       value={detail.values[field.slug]}
-      problem={problemAt(error, "value")}
+      problem={problems.value ?? problemAt(previewError, "value")}
       pending={sending.isPending}
       keepOnLeave
       onDraft={(held) => {
@@ -326,7 +327,7 @@ function ChangeFact({
         {lineOf(sending.isPending, changed ? said : undefined, early)}
       </p>
       {refused && <ErrorMessage error={refused} />}
-      {beyondField(sending.error) && <ErrorMessage error={sending.error} />}
+      {unshown && <ErrorMessage error={unshown} />}
     </ValueEdit>
   );
 }

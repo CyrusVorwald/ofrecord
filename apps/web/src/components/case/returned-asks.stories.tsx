@@ -1,17 +1,19 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { commandResult, json } from "@/testing/fixtures";
+import { commandResult, failure, json } from "@/testing/fixtures";
 import { layerShown } from "@/testing/stability";
 import {
   attributeRow,
   caseQueries,
+  categoryRefused,
   commenter,
   factFieldQueries,
   mockApi,
   phone,
   preview,
   recordRow,
+  refusedCategoryClears,
   returnedAsks,
   settled,
   storyCase,
@@ -353,5 +355,51 @@ export const CaseValueWaitsForItsLine: Story = {
       ]),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** A record's value the server refuses: its problem at the field, cleared as the value changes (D-7). */
+export const RecordValueRefusedClearsAsChanged: Story = {
+  name: "Record value refused clears as changed",
+  args: { detail: askedAbout("vendor", "Vendor", "Northwind") },
+  parameters: { queries: recordQueries },
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH \/api\/v1\/records\/[^/]+$/,
+        () =>
+          json(
+            400,
+            failure("invalid", "The request is not valid.", {
+              issues: [{ path: ["values", "vendor"], message: "Sentinel name a vendor we use." }],
+            }),
+          ),
+      ],
+    ]),
+  play: async () => {
+    const { layer, field } = await opened("Vendor");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Contoso");
+    await userEvent.click(layer.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(field).toHaveAccessibleDescription(/Sentinel name a vendor we use\./),
+    );
+    await expect(layer.queryByText("The request is not valid.")).toBeNull();
+    await userEvent.type(field, "s");
+    await waitFor(() => expect(field).not.toHaveAttribute("aria-invalid"));
+  },
+};
+
+/** The case's own value the command refuses: its problem at the field, cleared as it changes (D-7). */
+export const CaseValueRefusedClearsAsChanged: Story = {
+  name: "Case value refused clears as changed",
+  args: { detail: ownAsked() },
+  parameters: { queries: ownQueries },
+  beforeEach: categoryRefused,
+  play: async () => {
+    const { layer, field } = await opened("Category");
+    await refusedCategoryClears(layer, field, () =>
+      userEvent.click(layer.getByRole("button", { name: "Save" })),
+    );
   },
 };

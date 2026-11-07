@@ -951,6 +951,22 @@ const peopleQueries = [
 ];
 let granted: Record<string, unknown> | undefined;
 
+/** Grant a role opened, and Lee Park chosen: the form that grants to them. */
+async function grantToLee(
+  canvas: ReturnType<typeof within>,
+  userEvent: {
+    click: (element: Element) => Promise<void>;
+    selectOptions: (element: Element, value: string) => Promise<void>;
+  },
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "Grant a role" }));
+  await userEvent.selectOptions(
+    within(document.body).getByRole("combobox", { name: "Member" }),
+    "Lee Park (lee@example.com)",
+  );
+  return within(within(document.body).getByRole("form", { name: "Grant a role to Lee Park" }));
+}
+
 /**
  * The project's people by role (SA-10), as Linear's team settings list members; Grant a role
  * chooses a member, then the grant form fixed to this project, offering no role that is granted
@@ -980,14 +996,7 @@ export const People: Story = {
     await expect(people.getByText("Approver")).toBeVisible();
     await expect(people.getByText("Ada Approver")).toBeVisible();
     await expect(canvas.getByRole("heading", { name: "People (1)" })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Grant a role" }));
-    await userEvent.selectOptions(
-      within(document.body).getByRole("combobox", { name: "Member" }),
-      "Lee Park (lee@example.com)",
-    );
-    const form = within(
-      within(document.body).getByRole("form", { name: "Grant a role to Lee Park" }),
-    );
+    const form = await grantToLee(canvas, userEvent);
     const role = form.getByRole("combobox", { name: "Role" });
     await expect(within(role).queryByRole("option", { name: "Admin" })).toBeNull();
     await userEvent.selectOptions(role, "Approver");
@@ -1022,3 +1031,36 @@ export const PeopleWhileRead: Story = {
 const rowStandard = rowStandardStories("Processes");
 export const RowStandardWide: Story = rowStandard.wide;
 export const RowStandardPhone: Story = rowStandard.phone;
+
+/**
+ * Grant a role: a refused reason shows at the Reason field alone, never also as the general
+ * sentence, and clears as it is typed in (D-7).
+ */
+export const GrantReasonProblemClearsAsTyped: Story = {
+  parameters: { queries: peopleQueries },
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/role-grants$/,
+      () =>
+        json(
+          400,
+          failure("invalid", "The request is not valid.", {
+            issues: [{ path: ["reason"], message: "Sentinel say why in fewer words." }],
+          }),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    const form = await grantToLee(canvas, userEvent);
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Role" }), "Approver");
+    const reason = form.getByRole("textbox", { name: "Reason (optional)" });
+    await userEvent.type(reason, "Covering leave");
+    await userEvent.click(form.getByRole("button", { name: "Grant" }));
+    await waitFor(() =>
+      expect(reason).toHaveAccessibleDescription("Sentinel say why in fewer words."),
+    );
+    await expect(form.queryByText("The request is not valid.")).toBeNull();
+    await userEvent.type(reason, " this week");
+    await waitFor(() => expect(reason).not.toHaveAttribute("aria-invalid"));
+  },
+};

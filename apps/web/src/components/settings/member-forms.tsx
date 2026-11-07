@@ -4,7 +4,7 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useId } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { problemAt, ReasonField, Select, selectOptions, useProblems } from "@/components/fields";
+import { ReasonField, Select, selectOptions, useProblems } from "@/components/fields";
 import { DialogForm } from "@/components/form-dialog";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
@@ -41,7 +41,10 @@ export function GrantForm({
   });
   const roleId = useStore(form.store, (state) => state.values.role_id);
   const chosen = roles.find((r) => r.id === roleId);
-  const { problems, unshown } = useProblems(grant.error, [["role_id", `${id}-role`]]);
+  const { problems, unshown } = useProblems(grant.error, [
+    ["role_id", `${id}-role`],
+    ["reason", `${id}-reason`],
+  ]);
 
   function send(value: typeof form.state.values) {
     const reason = value.reason.trim();
@@ -84,13 +87,7 @@ export function GrantForm({
         )}
       </form.Field>
       <form.Field name="reason">
-        {(field) => (
-          <ReasonField
-            id={`${id}-reason`}
-            field={field}
-            problem={problemAt(grant.error, "reason")}
-          />
-        )}
+        {(field) => <ReasonField id={`${id}-reason`} field={field} problem={problems.reason} />}
       </form.Field>
     </DialogForm>
   );
