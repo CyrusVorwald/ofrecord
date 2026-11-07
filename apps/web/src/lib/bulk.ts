@@ -1,5 +1,5 @@
 import type { OperationName } from "@ofrecord/schemas/operations";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { counted, grouped } from "@/lib/format";
 import { ApiError, type Input, type Output } from "./api";
 import {
@@ -12,6 +12,7 @@ import {
 } from "./command";
 import { copiedWords, copyText } from "./copy-link";
 import { uuidv7 } from "./ids";
+import type { Key } from "./keys";
 import { applyEdit, type StoreEdit, sendWrite } from "./writes";
 
 // Acting on many rows at once (docs/client/lists.md, Selection and bulk actions): one
@@ -124,7 +125,7 @@ export async function writeEach<T, N extends OperationName>(
   rows: readonly T[],
   operation: N,
   inputOf: (row: T) => Input<N>,
-  invalidates: readonly QueryKey[] = [],
+  invalidates: readonly Key[] = [],
   options: { store?: StoreEdit<Input<N>>; scopeOf?: (row: T) => string } = {},
 ): Promise<Wrote<T, Output<N>>[]> {
   const { store, scopeOf } = options;

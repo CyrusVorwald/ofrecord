@@ -10,7 +10,7 @@ import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { writeCaseDetail } from "./case";
 import { useAnswer } from "./form-answer";
 import { uuidv7 } from "./ids";
-import { filters, keys } from "./keys";
+import { filters, type KeyFilters, keys } from "./keys";
 import { replicaOf } from "./replica";
 import { ECHO_MS } from "./sync";
 import { say } from "./toasts";
@@ -114,8 +114,7 @@ export async function readRefused(
  * membership only the server can judge, a Project's cases and every list of assignments.
  */
 export async function readAfter(queryClient: QueryClient, sent: readonly Answered[]) {
-  const invalidate = (filter: Parameters<QueryClient["invalidateQueries"]>[0]) =>
-    queryClient.invalidateQueries(filter);
+  const invalidate = (filter: KeyFilters) => queryClient.invalidateQueries(filter);
   const projects = [...new Set(sent.map((s) => s.result.case.project_id))];
   const reads = [
     ...projects.map((project_id) =>
