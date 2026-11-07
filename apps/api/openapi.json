@@ -23482,10 +23482,13 @@
             "$ref": "#/components/schemas/QueryFilterRead"
           },
           "insight": {
-            "additionalProperties": {},
-            "type": [
-              "object",
-              "null"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InsightSettingRead"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "updated_at": {
