@@ -3,7 +3,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buttonVariants } from "../components/button.tsx";
 import { toggleVariants } from "../components/toggle.tsx";
-import { arbitraryValues, coloursOutsideTheme, faintFocusRings } from "../testing/colours.ts";
+import {
+  arbitraryValues,
+  coloursOutsideTheme,
+  faintFocusRings,
+  widthKeyedTapSizes,
+} from "../testing/colours.ts";
 
 const read = (dir: string, ext: string) =>
   readdirSync(new URL(dir, import.meta.url))
@@ -49,6 +54,14 @@ describe("the design system's classes", () => {
       .map((f) => [f, readFileSync(new URL(`../${f}`, import.meta.url), "utf8")] as const),
   )("%s draws every focus ring solid", (_, source) => {
     expect(faintFocusRings(source)).toEqual([]);
+  });
+
+  it.each(
+    readdirSync(new URL("../", import.meta.url), { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx?$/.test(f) && !f.includes(".test.") && !f.startsWith("testing/"))
+      .map((f) => [f, readFileSync(new URL(`../${f}`, import.meta.url), "utf8")] as const),
+  )("%s keys each tap size to the pointer, not the width (PH-3)", (_, source) => {
+    expect(widthKeyedTapSizes(source)).toEqual([]);
   });
 
   it("would catch a faint focus ring, and leaves a ring that is not focus", () => {

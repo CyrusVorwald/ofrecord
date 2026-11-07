@@ -65,7 +65,7 @@ export function CaseRow({
         // 12 px, its title 13 px at 500 from 768 px and 16 px on a phone.
         // Centred on each line from 768 px, as 13 and 12 px text on one baseline would make the
         // line a pixel taller than its 16 px.
-        "@container flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs max-md:min-h-11 md:min-h-11 md:items-center md:gap-y-0 md:py-3.5",
+        "@container flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs min-h-11 md:items-center md:gap-y-0 md:py-3.5",
         selectable && "md:pl-10",
       )}
     >
