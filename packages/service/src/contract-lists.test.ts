@@ -219,6 +219,8 @@ const schemasOwned: Record<string, string> = {
     "The codes an error body carries; the service and the API type theirs by it, and nothing stores them.",
   eventTypes:
     "The events the stream announces; the service writes only these and the column is free text it alone fills.",
+  privateEventTypes:
+    "The events only the app reads, each one of eventTypes; no webhook is sent one, and nothing stores the list.",
   findingCodes:
     "The codes a verification finding carries; the engine's findings are typed by it, and a stored verification report is read with it, so a shipped code stays.",
   formFieldTypes: "Part of the Form schema, stored as JSON under its own schema.",

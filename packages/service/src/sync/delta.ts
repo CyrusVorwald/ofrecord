@@ -92,6 +92,11 @@ const naming = {
   context: null,
   // A person's own preferences are read with their session, which no synced row holds.
   preferences: null,
+  // A background job's end: a brief, an export and an import are read on their own pages, never
+  // as a synced row (quality web-5b, A-5).
+  brief: null,
+  export: null,
+  import: null,
 } satisfies Record<EventPrefix, ((e: Event) => Named[]) | null>;
 
 /** Every row the events name, each once, by model. */

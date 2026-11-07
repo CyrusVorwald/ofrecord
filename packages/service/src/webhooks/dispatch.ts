@@ -1,3 +1,4 @@
+import { privateEventTypes } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { defineJobKind } from "../jobs/define.ts";
@@ -29,12 +30,8 @@ const interim = new Set([
   "assignment.overdue",
 ]);
 
-/** Events no webhook hears: a person's own Drafts' and preferences', and a meeting's. */
-const privateEvent = (type: string) =>
-  type.startsWith("draft.") ||
-  type.startsWith("preferences.") ||
-  type.startsWith("meeting.") ||
-  type.startsWith("transcript.");
+/** Events no webhook hears, "All events" included (`privateEventTypes`). */
+const privateEvents = new Set<string>(privateEventTypes);
 
 /** A callback message's thin body: its Case, what happened, and whether the wait goes on. */
 export const callbackBody = (
@@ -131,10 +128,11 @@ async function dispatchWebhook(ctx: OperationContext, webhookId: string): Promis
   );
   const scope = scopeOf(ctx);
   // A person's own Drafts' events reach only their pages, never a Webhook (ADR 0013, section 4),
-  // and nor do a meeting's, whose words are its attendees' (ADR 0018, section 7).
+  // nor do a meeting's, whose words are its attendees' (ADR 0018, section 7), nor any other
+  // private event, even to a webhook that asked for every event.
   for (const e of read)
     if (
-      !privateEvent(e.type) &&
+      !privateEvents.has(e.type) &&
       (hook.events.length === 0 || hook.events.includes(e.type)) &&
       hears(hook, e)
     )

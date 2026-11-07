@@ -1,3 +1,4 @@
+import { eventTypes, privateEventTypes } from "@ofrecord/schemas/events";
 import { describe, expect, it } from "vitest";
 import { webhookEventGroups, webhookEventLabel, webhookEventTypes } from "./webhook-events";
 
@@ -8,9 +9,9 @@ describe("webhook events", () => {
     expect(new Set(listed).size).toBe(listed.length);
   });
 
-  it("leaves out a Draft's event and a person's own preferences, which are theirs alone", () => {
-    expect(webhookEventTypes).not.toContain("draft.changed");
-    expect(webhookEventTypes).not.toContain("preferences.changed");
+  it("leaves out every event that never leaves OfRecord, and only those", () => {
+    for (const type of privateEventTypes) expect(webhookEventTypes).not.toContain(type);
+    expect(webhookEventTypes.length + privateEventTypes.length).toBe(eventTypes.length);
   });
 
   it("gives every event a plain name that is not its id", () => {

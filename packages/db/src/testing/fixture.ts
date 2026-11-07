@@ -1262,7 +1262,7 @@ async function seedProject(
     ...base,
   });
   // A spreadsheet's import into the Object, mapped and not yet applied (wave 7, OR-7).
-  await s.insert("import_jobs", {
+  const importJobId = await s.insert("import_jobs", {
     id: uuidv7(),
     target: "records",
     object_id: objectId,
@@ -2304,7 +2304,7 @@ async function seedProject(
     });
   });
   // An export of the audit log the Admin asked for, still queued (wave 7, SA-3).
-  await s.insert("exports", {
+  const exportId = await s.insert("exports", {
     id: uuidv7(),
     kind: "audit_log",
     filters: JSON.stringify({}),
@@ -2362,7 +2362,9 @@ async function seedProject(
   await s.insert("check_runs", rowOf.checkRun(org, runIn) as SeedRow);
   // One event of each kind read through its subject's rule, about a subject of the Admin's some
   // session cannot read, so the oracle's comparison holds each rule (ADR 0011; PR 3 review S1).
-  const subjectEvents: [string, string, Record<string, unknown>][] = [
+  // A background job's end is read as its subject's row is (quality web-5b, A-5): the Admin's own
+  // brief on the Case, their export, which names no Project, and the import they made and applied.
+  const subjectEvents: [string, string, Record<string, unknown>, Record<string, unknown>?][] = [
     ["document.updated", documentId, {}],
     ["document_version.ready", documentVersionId, { document_id: documentId }],
     ["comment.updated", commentId, {}],
@@ -2370,8 +2372,11 @@ async function seedProject(
     ["meeting.changed", meetingId, {}],
     ["transcript.changed", meetingId, {}],
     ["view.updated", ownViewId, { shared: false, owner_actor_id: adminActorId }],
+    ["brief.changed", caseId, { actor_id: adminActorId, meeting_id: null }, { case_id: caseId }],
+    ["export.changed", exportId, { export_id: exportId, status: "ready" }, { project_id: null }],
+    ["import.changed", importJobId, { import_id: importJobId, status: "applied" }],
   ];
-  for (const [type, subjectId, payload] of subjectEvents) {
+  for (const [type, subjectId, payload, row] of subjectEvents) {
     await s.insert("events", {
       id: uuidv7(),
       type,
@@ -2379,6 +2384,7 @@ async function seedProject(
       payload,
       occurred_at: new Date(),
       ...base,
+      ...row,
     });
   }
   return {

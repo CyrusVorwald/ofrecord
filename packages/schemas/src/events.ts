@@ -77,8 +77,36 @@ export const eventTypes = [
   // K1): read as its Case, so every viewer of the Case's Context tab reads it again. It names ids
   // and the change, never the item's words, and reaches no webhook: a thread's text is its apps'.
   "context.changed",
+  // A background job ended (quality web-5b, A-5): a page that waits on one reads it again on its
+  // event, so nothing polls. Each is read as its subject's own row is, and none reaches a webhook.
+  // A case brief's job for one person ended, in any state: read by that person alone, as their
+  // briefs are; it names the Case, and its payload the person and the meeting it was drafted from.
+  "brief.changed",
+  // An export's status moved (ready, failed, expired): read by its requester and an auditor, as
+  // the export is.
+  "export.changed",
+  // An import's apply or undo ended, in any state: read by whoever reads the import.
+  "import.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
+
+/**
+ * The events that never leave OfRecord, so no webhook may ask for one and "All events" sends none:
+ * a person's own Drafts, preferences and background jobs, a meeting's capture and words, and a
+ * Case's linked context, whose text is its apps'. The webhook contract, its delivery, and the web
+ * app's webhook form all read this one list.
+ */
+export const privateEventTypes = [
+  "draft.changed",
+  "preferences.changed",
+  "meeting.changed",
+  "transcript.changed",
+  "context.changed",
+  "brief.changed",
+  "export.changed",
+  "import.changed",
+] as const satisfies readonly EventType[];
+export type PrivateEventType = (typeof privateEventTypes)[number];
 
 /**
  * One message on the stream: the `events` row it announces, with no event name, or a heartbeat,
