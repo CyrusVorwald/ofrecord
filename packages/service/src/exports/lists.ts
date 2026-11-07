@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { readCaseList } from "../cases/reads.ts";
 import { databaseCode, notFound, notPermitted, refused } from "../errors.ts";
+import { exportChanged } from "../events.ts";
 import { limitListExports } from "../limiter.ts";
 import { refusedFor } from "../permissions.ts";
 import { readRecordList, recordListProjects } from "../records/index.ts";
@@ -145,6 +146,7 @@ async function exportList(
       message: `Your export of ${building?.list_name ?? "a list"} is still being built. You are told when it is ready.`,
     });
   }
+  ctx.emit([exportChanged(id, "queued")]);
   await record("background", count, { export_id: id });
   await assembleExport.enqueue(ctx.tx, scopeOf(ctx), { export_id: id });
   // An export the worker never reaches is failed in time, so the one at a time is freed (N5).

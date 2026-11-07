@@ -82,10 +82,11 @@ export const eventTypes = [
   // A case brief's job for one person ended, in any state: read by that person alone, as their
   // briefs are; it names the Case, and its payload the person and the meeting it was drafted from.
   "brief.changed",
-  // An export's status moved (ready, failed, expired): read by its requester and an auditor, as
-  // the export is.
+  // An export was asked for, or its status moved to an end (ready, failed, expired): read by its
+  // requester and an auditor, as the export is.
   "export.changed",
-  // An import's apply or undo ended, in any state: read by whoever reads the import.
+  // An import's draft was started, set aside or brought back, or its apply or undo ended, in any
+  // state: read by whoever reads the import.
   "import.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];

@@ -656,6 +656,8 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       status: "ready",
       counts: { records: LIST_EXPORT_SYNC_ROWS + 2 },
     });
+    // Its request and its end are told, so a list of exports shows it while it builds.
+    expect(await toldExport(h, asked.export.id)).toEqual(["queued", "ready"]);
     const file = await fileOf(asked.export.id);
     expect(file.content_type).toBe("text/csv");
     expect(file.original_name).toBe(ready.filename);
@@ -1084,3 +1086,15 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     expect(fileFrom(again.body).csv).toBe(fileFrom(first.body).csv);
   });
 });
+
+/** The statuses of `export.changed` about an export that the administrator reads, in order. */
+const toldExport = (h: Harness, id: string) =>
+  h
+    .sql("admin", (tx) =>
+      rows<{ status: string }>(
+        tx,
+        sql`SELECT payload->>'status' AS status FROM events
+             WHERE type = 'export.changed' AND subject_id = ${id} ORDER BY sequence`,
+      ),
+    )
+    .then((found) => found.map((e) => e.status));

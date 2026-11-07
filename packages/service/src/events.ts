@@ -62,6 +62,38 @@ export const briefChanged = (job: {
 });
 
 /**
+ * An export was asked for (`queued`, or `building` for an Organization's), or its status moved to
+ * an end; read by its requester and an auditor, as the export is, whose list of exports shows it
+ * while it builds.
+ */
+export const exportChanged = (
+  exportId: string,
+  status: "queued" | "building" | "ready" | "failed" | "expired",
+): OutboundEvent => ({
+  type: "export.changed",
+  subjectId: exportId,
+  projectId: null,
+  payload: { export_id: exportId, status },
+});
+
+/**
+ * An import changed where its readers wait on it; `status` is the import's own now: `draft` when a
+ * draft is started, discarded or restored, or an apply did not go through; `applied` or `undone`
+ * when an apply or an Undo ended, or `applied` for an Undo set aside. Read by whoever reads the
+ * import (`readable_import_ids()`), whose page, toast and list of imports read it again on this,
+ * with no timer; whether a draft is discarded is the import's to say (`discarded_at`).
+ */
+export const importChanged = (
+  job: { id: string; project_id: string | null },
+  status: "draft" | "applied" | "undone",
+): OutboundEvent => ({
+  type: "import.changed",
+  subjectId: job.id,
+  projectId: job.project_id,
+  payload: { import_id: job.id, status },
+});
+
+/**
  * A definition's change, one event for every kind (docs/api-surface.md, Events): its subject is the
  * definition, and a saved version gives its number.
  */

@@ -6,7 +6,7 @@ import { type ImportSize, importTooLarge } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { isServiceError, notPermitted, refused, ServiceError } from "../errors.ts";
-import type { OutboundEvent } from "../events.ts";
+import { importChanged, type OutboundEvent } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { asSystem } from "../permissions.ts";
@@ -338,6 +338,8 @@ async function applyPlan(
                apply_error = NULL
          WHERE id = ${job.id}`,
   );
+  // The import's page and its toast read it again on this, with no poll (quality web-5b, A-5).
+  ctx.emit([importChanged(job, "applied")]);
 }
 
 /**
@@ -411,11 +413,17 @@ async function toldImporter(
 
 /** Sets a background apply aside with why, so its importer may look over the plan again. */
 async function notApplied(ctx: OperationContext, importId: string, why: string) {
-  await ctx.tx.execute(
+  const set = await one<JobEnded>(
+    ctx.tx,
     sql`UPDATE import_jobs SET applying_at = NULL, apply_error = ${why}, outcome = '{}'::jsonb
-         WHERE id = ${importId} AND status = 'draft'`,
+         WHERE id = ${importId} AND status = 'draft'
+     RETURNING id, project_id`,
   );
+  if (set) ctx.emit([importChanged(set, "draft")]);
 }
+
+/** What an import's end tells of it (`importChanged`). */
+type JobEnded = Pick<JobRow, "id" | "project_id">;
 
 /**
  * An import too large to apply while the person waits, applied in the background (records-lists
@@ -921,6 +929,7 @@ async function undoApplied(ctx: OperationContext, job: JobRow, attributes: Attri
                outcome = ${jsonb({ ...outcome, kept })}, undoing_at = NULL, undo_error = NULL
          WHERE id = ${job.id}`,
   );
+  ctx.emit([importChanged(job, "undone")]);
   return { archived: archived.length, kept };
 }
 
@@ -985,10 +994,13 @@ const undoneWords = (archived: number, putBack: number, kept: Kept) =>
 
 /** Sets a background Undo aside with why, the import still applied and undoable. */
 async function notUndone(ctx: OperationContext, importId: string, why: string) {
-  await ctx.tx.execute(
+  const set = await one<JobEnded>(
+    ctx.tx,
     sql`UPDATE import_jobs SET undoing_at = NULL, undo_error = ${why}
-         WHERE id = ${importId} AND status = 'applied'`,
+         WHERE id = ${importId} AND status = 'applied'
+     RETURNING id, project_id`,
   );
+  if (set) ctx.emit([importChanged(set, "applied")]);
 }
 
 /**

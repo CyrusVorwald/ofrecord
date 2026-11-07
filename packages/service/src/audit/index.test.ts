@@ -199,6 +199,15 @@ describe.skipIf(!hasDatabase())("the audit log", () => {
       { export_id: asked.export_id },
     );
     expect(ready).toMatchObject({ status: "ready", counts: { events: asked.count } });
+    // Its request and its end are told, so a list of exports shows it while it builds.
+    const told = await h.sql("admin", (tx) =>
+      rows<{ status: string }>(
+        tx,
+        sql`SELECT payload->>'status' AS status FROM events
+             WHERE type = 'export.changed' AND subject_id = ${asked.export_id} ORDER BY sequence`,
+      ),
+    );
+    expect(told.map((e) => e.status)).toEqual(["queued", "ready"]);
     await expect(h.run("export-audit-log", "requester", {})).rejects.toSatisfy(isNotPermitted);
   });
 

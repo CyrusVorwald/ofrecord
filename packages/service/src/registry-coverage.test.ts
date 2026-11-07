@@ -42,16 +42,8 @@ const emitsNothing: Record<string, string> = {
     "As allow-oauth-client: the list is not replicated, and revoking ends the tokens on the next request.",
   "operation:export-members":
     "An export changes no row a client holds; its answer carries the file, and the audit log records it (wave 7, SA-2).",
-  "operation:export-cases":
-    "An export changes no row a client holds; its answer carries the file, and the audit log records it (wave 7, RL-1).",
-  "operation:export-records": "As export-cases.",
-  "operation:export-audit-log":
-    "An export is read through list-exports and get-export alone, which the exports page reads again while one is built; no client store holds it, and the audit log records it (wave 7, SA-3).",
-  "operation:export-organization": "As export-audit-log (wave 7, SET-X6).",
   "operation:download-export":
     "A download records itself in the audit log and changes no row a client holds.",
-  "job:expire-export":
-    "The exports page reads the expired export again when shown; no client store holds an export.",
   "operation:audit-draft":
     "It records an opening in the audit log and changes no row a client holds.",
   "job:count-draft-discard":
@@ -156,16 +148,10 @@ const emitsNothing: Record<string, string> = {
     "A Graph subscription is the System's; no client holds it as a row (wave 6).",
   "job:teams-subscription-renew":
     "It renews a Graph subscription, the System's; no client holds it as a row (wave 6).",
-  "operation:create-import":
-    "An import is its own row, read by get-import; no record is written until it is applied (wave 7).",
   "operation:review-import":
     "It changes what one value of an import's file imports as, read by get-import; no record is written until it is applied (wave 7).",
   "operation:map-import":
     "It changes an import's mapping, read by get-import; no record is written until it is applied (wave 7).",
-  "operation:discard-import":
-    "It sets a draft import aside, read by get-import and list-imports; no record is written (records-lists part 4).",
-  "operation:restore-import":
-    "It brings a discarded draft import back, read by get-import and list-imports; no record is written (records-lists part 4).",
   "operation:send-notice-again":
     "A notice goes by email again; the case does not change, and the answer carries what was sent.",
 };

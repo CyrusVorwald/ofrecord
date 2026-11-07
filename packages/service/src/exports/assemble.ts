@@ -12,6 +12,7 @@ import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import type { AuditFilter } from "../audit/read.ts";
 import { putStreamed, type Reserved, storeReserved } from "../documents/stored.ts";
+import { exportChanged } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
@@ -158,6 +159,8 @@ async function markFailed(ctx: OperationContext, id: string, reason: string, tel
     sql`UPDATE exports SET status = 'failed', failure_reason = ${reason}
          WHERE id = ${id} AND status IN ('queued', 'building') RETURNING created_by_actor_id`,
   );
+  // The export's page and list, and its toast, read it again on this, with no poll (A-5).
+  if (failed) ctx.emit([exportChanged(id, "failed")]);
   if (!(failed && tell)) return;
   await createNotice(ctx.tx, scopeOf(ctx), {
     kind: "job_failed",
@@ -559,6 +562,7 @@ async function readied(
           read_scope = ${meta.scope ? jsonb(meta.scope) : null}
          WHERE id = ${id}`,
   );
+  ctx.emit([exportChanged(id, "ready")]);
   await audit(ctx.tx, scopeOf(ctx), {
     kind: "export.ready",
     // The System built it; whoever asked is the person it was built for.
@@ -781,6 +785,7 @@ const expireExport = defineJobKind({
     await ctx.tx.execute(
       sql`UPDATE exports SET status = 'expired' WHERE id = ${job.payload.export_id}`,
     );
+    ctx.emit([exportChanged(job.payload.export_id, "expired")]);
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "export.expired",
       actorId: null,

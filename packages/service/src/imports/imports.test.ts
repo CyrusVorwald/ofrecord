@@ -3,7 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { asOwner, createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  asOwner,
+  createHarness,
+  failure,
+  type Harness,
+  hasDatabase,
+  type Person,
+} from "../testing/harness.ts";
 import { statementsOf } from "../testing/statements.ts";
 import { countsMoved } from "./apply.ts";
 
@@ -118,6 +125,17 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       ),
     );
   /** Applies as the preview counted, then moves the clock on, so what follows is after it. */
+  /** The statuses of `import.changed` about an import that a person reads, in order (A-5). */
+  const told = (person: Person, importId: string) =>
+    h
+      .sql(person, (tx) =>
+        rows<{ status: string }>(
+          tx,
+          sql`SELECT payload->>'status' AS status FROM events
+               WHERE type = 'import.changed' AND subject_id = ${importId} ORDER BY sequence`,
+        ),
+      )
+      .then((found) => found.map((e) => e.status));
   const apply = async (job: Job, person: "reviewer" | "requester" | "admin" = "reviewer") => {
     const applied = await h.run<Job>("apply-import", person, {
       import_id: job.id,
@@ -399,6 +417,12 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     expect(await failure(h.run("undo-import", "reviewer", { import_id: job.id }))).toMatchObject({
       details: { refusal: { code: "import-done" } },
     });
+    // Its apply's end and its Undo's are told to whoever reads the import (A-5): its importer, who
+    // pressed both, and the approver, who pressed neither but may import and read every record;
+    // not the requester, who does not read it.
+    expect(await told("reviewer", job.id)).toEqual(["draft", "applied", "undone"]);
+    expect(await told("approver", job.id)).toEqual(["draft", "applied", "undone"]);
+    expect(await told("requester", job.id)).toEqual([]);
   });
 
   it("puts back a value the import changed, with its event", async () => {
@@ -508,6 +532,17 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     expect((await h.run<Job>("get-import", "reviewer", { import_id: job.id })).id).toBe(job.id);
   });
 
+  // Review of web-5b2: the imports list reads again on import.changed and has no timer, so a draft
+  // started, set aside or brought back is told to whoever reads it, not only an apply or an Undo.
+  it("tells whoever reads an import that a draft was started, discarded and restored", async () => {
+    const job = await start("Name,Code\nMike,M-1", "reviewer");
+    await h.run("discard-import", "reviewer", { import_id: job.id });
+    await h.run("restore-import", "reviewer", { import_id: job.id });
+    expect(await told("reviewer", job.id)).toEqual(["draft", "draft", "draft"]);
+    expect(await told("approver", job.id)).toEqual(["draft", "draft", "draft"]);
+    expect(await told("requester", job.id)).toEqual([]);
+  });
+
   // Owner, 31 October (final review C13, C14): a draft is mapped and reviewed by its importer
   // alone; an applied import is undone by its importer or an administrator of its Project.
   it("lets only its importer map and review it, and its importer or an administrator undo it", async () => {
@@ -541,6 +576,9 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     expect((await h.run<Job>("undo-import", "admin", { import_id: theirs.id })).status).toBe(
       "undone",
     );
+    // Its importer and the administrator who undid it each read both ends (A-5).
+    expect(await told("reviewer", theirs.id)).toEqual(["draft", "applied", "undone"]);
+    expect(await told("admin", theirs.id)).toEqual(["draft", "applied", "undone"]);
   });
 
   // Decided with the leaders (eow-c C15): a record the import made that someone commented on holds
