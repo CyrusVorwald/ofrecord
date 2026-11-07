@@ -1,0 +1,8 @@
+@import "@ofrecord/ui/globals.css";
+
+/* Tests and their helpers name classes to test them, never for the page to draw; stories stay
+   scanned, since Storybook draws them (review ruling 19b). tools/check-client.ts fails a build
+   whose stylesheet carries the class apps/web/src/classes.test.ts plants as its probe. */
+@source not "../**/*.test.{ts,tsx}";
+@source not "../testing";
+@source not "../../e2e";

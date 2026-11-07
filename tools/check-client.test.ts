@@ -72,6 +72,7 @@ describe("check-client's contents", () => {
       "client.tsx": { file: "assets/entry.js", isEntry: true },
       "src/routes/_app.tsx?tsr-split=component": { file: "assets/app.js" },
       "contracts.ts": { file: "assets/contracts.js" },
+      "/repo/apps/web/src/styles/app.css": { file: "assets/app.css" },
       "pdfium.wasm": { file: "assets/pdfium.wasm" },
       "src/components/case/pdf-viewer.tsx": {
         file: "assets/pdf.js",
@@ -83,6 +84,7 @@ describe("check-client's contents", () => {
       "assets/entry.js": LICENCE,
       "assets/app.js": app,
       "assets/contracts.js": "ZodError",
+      "assets/app.css": "p{}",
       "assets/pdfium.wasm": "w",
       "assets/pdf.js": "p",
     });
@@ -91,6 +93,21 @@ describe("check-client's contents", () => {
     const first = check(build(files("ZodError")));
     assert.equal(first.status, 1);
     assert.ok(first.out.includes("assets/app.js ships zod in a route's first load."), first.out);
+  });
+
+  it("refuses a built stylesheet that carries a class only a test names", () => {
+    // Tailwind escapes the class in its selector, so the check reads the built form.
+    const { status, out } = check(
+      build({ "assets/zz.js": LICENCE, "assets/app.css": ".\\[color\\:red\\]{color:red}" }),
+    );
+    assert.equal(status, 1);
+    assert.ok(out.includes("assets/app.css draws [color:red], a class only a test names"), out);
+    // The class is the probe apps/web/src/classes.test.ts plants, which no page may draw.
+    const probe = readFileSync(
+      join(import.meta.dirname, "../apps/web/src/classes.test.ts"),
+      "utf8",
+    );
+    assert.ok(probe.includes("[color:red]"), "classes.test.ts still plants [color:red]");
   });
 
   it("passes a clean build, and says when no manifest let it check the budget", () => {
@@ -103,6 +120,7 @@ describe("check-client's contents", () => {
     const manifest = {
       "client.tsx": { file: "assets/entry.js", isEntry: true },
       "src/routes/_app.tsx?tsr-split=component": { file: "assets/app.js" },
+      "/repo/apps/web/src/styles/app.css": { file: "assets/app.css" },
       "pdfium.wasm": { file: "assets/pdfium.wasm" },
       "src/components/case/pdf-viewer.tsx": {
         file: "assets/pdf.js",
@@ -113,6 +131,7 @@ describe("check-client's contents", () => {
       ".vite/manifest.json": JSON.stringify(manifest),
       "assets/entry.js": LICENCE,
       "assets/app.js": "a",
+      "assets/app.css": "p{}",
       "assets/pdfium.wasm": "w",
       "assets/pdf.js": "p",
     });
@@ -132,7 +151,7 @@ describe("check-client's load budget", () => {
       imports: ["_shared.js"],
     },
     "_shared.js": { file: "assets/shared.js" },
-    "/repo/packages/ui/src/styles/globals.css": { file: "assets/globals.css" },
+    "/repo/apps/web/src/styles/app.css": { file: "assets/globals.css" },
     "src/routes/_app.tsx?tsr-split=component": { file: "assets/app.js", imports: ["_shell.js"] },
     "_shell.js": { file: "assets/shell.js", css: ["assets/shell.css"] },
     "src/routes/_app.cases.$caseId.tsx?tsr-split=component": {
@@ -164,6 +183,22 @@ describe("check-client's load budget", () => {
     assert.deepEqual(
       loads["_app.cases.$caseId_.pages.$pageId"],
       [...root, ...app, "assets/page.js"].sort(),
+    );
+  });
+
+  it("finds the root stylesheet by the web's own entry stylesheet, and refuses a manifest that names none", () => {
+    const { "/repo/apps/web/src/styles/app.css": _, ...rest } = manifest;
+    // The package's stylesheet is not the web's root one: the web imports it into its own.
+    const named = {
+      ...rest,
+      "/repo/packages/ui/src/styles/globals.css": { file: "assets/ui.css" },
+    };
+    // Vite keys a file inside the app's root by its relative path, so either key is the stylesheet.
+    const relative = { ...rest, "src/styles/app.css": { file: "assets/globals.css" } };
+    assert.ok(firstLoads(relative).every((l) => l.files.includes("assets/globals.css")));
+    assert.throws(
+      () => firstLoads(named),
+      /^Error: The manifest names no root stylesheet; the budget would leave it out\.$/,
     );
   });
 

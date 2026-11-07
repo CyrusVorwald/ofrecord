@@ -1,5 +1,4 @@
 import { TooltipProvider } from "@ofrecord/ui/components/tooltip";
-import appCss from "@ofrecord/ui/globals.css?url";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,6 +17,7 @@ import { textLink } from "@/components/tab-link";
 import { sessionOptions } from "@/lib/session";
 import { themeScript } from "@/lib/theme";
 import { useDocumentTitle } from "@/lib/title";
+import appCss from "@/styles/app.css?url";
 
 /**
  * Whether a match is the one a not-found is drawn for: the router marks `_notFound` on that match,
