@@ -13,6 +13,7 @@ import {
   actingAs,
   applySession,
   insertStatement,
+  type Queryable,
   type Row,
   type Session,
 } from "./testing/session.ts";
@@ -985,6 +986,148 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       };
       expect(await readBy(own, [fx.B.limited.session])).toEqual([true]);
     });
+
+    /** The kinds read through their subject's own row, and the table each subject is a row of. */
+    const subjectTables = {
+      document: "documents",
+      document_version: "document_versions",
+      record: "records",
+      comment: "comments",
+      draft: "drafts",
+      meeting: "meetings",
+      transcript: "meetings",
+      export: "exports",
+      import: "import_jobs",
+    } as const;
+
+    /**
+     * Two Meetings in the requester's Project with the requester their one Member attendee: one
+     * about no Case, which every reader of the Project reads, so its transcript is theirs and not
+     * the Admin's; and one about a Case they cannot read, which hides the Meeting from them, so its
+     * transcript is no one's of the three (ADR 0018, section 7).
+     */
+    const attendedByRequester = async (c: Queryable) => {
+      const [open, hidden] = [uuidv7(), uuidv7()];
+      const base = {
+        organization_id: fx.B.id,
+        project_id: fx.B.limited.projectId,
+        created_by_actor_id: fx.B.systemActorId,
+      };
+      const attendee = { name: "Requester", kind: "member", actor_id: fx.B.limited.actorId };
+      const rows: [TableName, Row][] = [
+        ["meetings", { id: open, title: "Intake call", starts_at: new Date(), source: "ofrecord" }],
+        [
+          "meetings",
+          { id: hidden, title: "Vendor call", starts_at: new Date(), source: "ofrecord" },
+        ],
+        [
+          "meeting_cases",
+          { id: uuidv7(), meeting_id: hidden, case_id: fx.B.limited.shared.caseId },
+        ],
+        ["meeting_attendees", { id: uuidv7(), meeting_id: open, ...attendee }],
+        ["meeting_attendees", { id: uuidv7(), meeting_id: hidden, ...attendee }],
+      ];
+      for (const [table, row] of rows) {
+        const { text, values } = insertStatement(table, { ...row, ...base });
+        await c.query(text, values);
+      }
+      return [open, hidden];
+    };
+
+    /** One event of `kind` about each of `subjects`, by B's System Actor in no Project; their ids. */
+    const subjectEvents = async (c: Queryable, kind: string, subjects: string[]) => {
+      const ids: string[] = [];
+      for (const subjectId of subjects) {
+        const id = uuidv7();
+        const { text, values } = insertStatement("events", {
+          id,
+          organization_id: fx.B.id,
+          project_id: null,
+          type: `${kind}.changed`,
+          subject_id: subjectId,
+          payload: {},
+          occurred_at: new Date(),
+          created_by_actor_id: fx.B.systemActorId,
+        });
+        await c.query(text, values);
+        ids.push(id);
+      }
+      return ids;
+    };
+
+    /** Whether one Member reads an event and its subject, and reads the Meeting but attends none. */
+    interface Read {
+      subjectId: string;
+      requester: boolean;
+      event: boolean;
+      subject: boolean;
+      unattended: boolean;
+    }
+
+    /**
+     * An event about each of B's subjects of `kind`, written as the System Actor in no Project, so
+     * neither its writer nor its scope decides, and whether each of B's Members reads it and its
+     * subject: for a transcript, the Meeting, and only as one of its Member attendees.
+     */
+    const subjectReads = (kind: keyof typeof subjectTables) =>
+      as(fx.B.system).tx(
+        async (c) => {
+          const table = subjectTables[kind];
+          const subjects = fx.rows
+            .filter((r) => r.table === table && r.organizationId === fx.B.id)
+            .map((r) => r.id);
+          const theirs = kind === "transcript" ? await attendedByRequester(c) : [];
+          subjects.push(...theirs);
+          const events = await subjectEvents(c, kind, subjects);
+          const ids = (sql: string, values: unknown[] = []) =>
+            c.query<{ id: string }>(sql, values).then((r) => new Set(r.rows.map((row) => row.id)));
+          const reads: Read[] = [];
+          for (const session of [fx.B.admin, fx.B.limited.session, fx.B.limited.other.session]) {
+            const requester = session === fx.B.limited.session;
+            await applySession(c, session);
+            const seen = await ids("SELECT subject_id AS id FROM events WHERE id = ANY($1)", [
+              events,
+            ]);
+            const read = await ids(`SELECT id FROM ${table}`);
+            const attended =
+              kind === "transcript"
+                ? await ids(
+                    "SELECT meeting_id AS id FROM meeting_attendees WHERE actor_id = app_actor_id() AND kind = 'member'",
+                  )
+                : read;
+            reads.push(
+              ...subjects.map((id) => ({
+                subjectId: id,
+                requester,
+                event: seen.has(id),
+                subject: read.has(id) && attended.has(id),
+                unattended: read.has(id) && !attended.has(id),
+              })),
+            );
+          }
+          return { reads, hidden: theirs[1] };
+        },
+        { commit: false },
+      );
+
+    it.each(Object.keys(subjectTables) as (keyof typeof subjectTables)[])(
+      "shows a %s event to exactly those who read its subject, with a reader and a non-reader among B's Members",
+      async (kind) => {
+        const { reads, hidden } = await subjectReads(kind);
+        expect(reads.filter((r) => r.event !== r.subject)).toEqual([]);
+        expect(reads.some((r) => r.subject)).toBe(true);
+        expect(reads.some((r) => !r.subject)).toBe(true);
+        // A reader of the Meeting who is not among its Member attendees reads no transcript event.
+        if (kind === "transcript") expect(reads.some((r) => r.unattended)).toBe(true);
+        // A Member attendee of a Meeting they cannot read reads no transcript event of it.
+        if (kind === "transcript") {
+          expect(reads.find((r) => r.requester && r.subjectId === hidden)).toMatchObject({
+            event: false,
+            subject: false,
+          });
+        }
+      },
+    );
   });
 
   it("shows a Project-only reader its Project's links only", async () => {
