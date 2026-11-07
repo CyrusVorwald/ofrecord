@@ -1,10 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { json } from "@/testing/fixtures";
 import { renderHook } from "@/testing/render-hook";
-import { session } from "@/testing/stories";
+import { people, session } from "@/testing/stories";
 import { useBriefStream } from "./brief";
-import { forgetBrowser, openGroups, recall, remember, shownProject } from "./remembered";
+import {
+  forgetBrowser,
+  openGroups,
+  readerOf,
+  recall,
+  remember,
+  remembered,
+  shownProject,
+} from "./remembered";
 import { sessionOptions } from "./session";
 
 const p = (id: string, slug: string) => ({ id, slug });
@@ -51,6 +60,17 @@ describe("recall and remember", () => {
   });
 });
 
+describe("readerOf", () => {
+  it("reads back whom a key names by its segments, a scope with colons of its own included", () => {
+    const ada = session();
+    const kept = remembered(ada, "brief.turn", { tab: true, scope: "case::c1" });
+    expect(readerOf(kept.key)).toEqual({ organization: ada.organization.id, actor: ada.actor.id });
+    expect(readerOf("ofrecord.theme")).toBeUndefined();
+    expect(readerOf("ofrecord.shell.folded:org")).toBeUndefined();
+    expect(readerOf("another.app:org:actor")).toBeUndefined();
+  });
+});
+
 describe("openGroups", () => {
   it("are the groups the reader left open, else the Project shown alone", () => {
     const ada = session();
@@ -68,6 +88,7 @@ describe("what this browser keeps for the reader", () => {
   afterEach(() => {
     localStorage.clear();
     sessionStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   it("signing out forgets every kept key in both storages, and a brief's followed turn is kept per person", async () => {
@@ -108,5 +129,39 @@ describe("what this browser keeps for the reader", () => {
     forgetBrowser();
     expect(Object.keys(sessionStorage)).toEqual([]);
     expect(Object.keys(localStorage)).toEqual(["another.app"]);
+  });
+
+  it("a session that loads forgets every other person's kept keys in both storages, and keeps the reader's own and the theme", async () => {
+    const ada = session();
+    const org = ada.organization.id;
+    const who = `${org}:${ada.actor.id}`;
+    const other = `${org}:${people.rowan.id}`;
+    const elsewhere = `0190a000-0000-7000-8000-00000000ffff:${ada.actor.id}`;
+    localStorage.setItem(`ofrecord.shell.folded:${who}`, "true");
+    localStorage.setItem(`ofrecord.shell.folded:${other}`, "false");
+    localStorage.setItem(`ofrecord.newCase.last:${other}`, "{}");
+    localStorage.setItem(`ofrecord.shell.folded:${elsewhere}`, "true");
+    localStorage.setItem("ofrecord.theme", "dark");
+    localStorage.setItem("ofrecord.older-shape", "1");
+    localStorage.setItem("another.app", "kept");
+    // A scope may hold colons of its own; only the second and third segments name the person.
+    sessionStorage.setItem(`ofrecord.assistant.turn:${other}:brief:${who}`, "{}");
+    sessionStorage.setItem(`ofrecord.assistant.turn:${who}:case::c1`, "{}");
+    // The theme is applied as the session loads; jsdom has no `matchMedia`.
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(200, ada)),
+    );
+    await new QueryClient().fetchQuery(sessionOptions);
+    expect(Object.keys(localStorage).sort()).toEqual(
+      ["another.app", "ofrecord.theme", `ofrecord.shell.folded:${who}`].sort(),
+    );
+    // The theme is the reader's own, applied as the session loads.
+    expect(localStorage.getItem("ofrecord.theme")).toBe("system");
+    expect(Object.keys(sessionStorage)).toEqual([`ofrecord.assistant.turn:${who}:case::c1`]);
   });
 });

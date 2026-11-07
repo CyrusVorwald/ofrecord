@@ -5,7 +5,8 @@ import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { counted } from "./format";
 import { uuidv7 } from "./ids";
 import { keys, readFreshness } from "./keys";
-import { remembered, useKnownSession } from "./remembered";
+import { remembered } from "./remembered";
+import { useKnownSession } from "./session";
 
 // The assistant (ADR 0013, section 2; docs/client/assistant.md, The assistant): asked from the
 // reader's own page, answered by the server, which reads and acts as the reader. Nothing here is

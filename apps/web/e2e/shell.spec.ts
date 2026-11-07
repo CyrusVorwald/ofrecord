@@ -227,7 +227,12 @@ test("offline, Sign out is held with its reason and what this browser keeps stay
   signedIn,
 }) => {
   const requester = await signedIn("requester");
-  const key = `ofrecord.shell.folded:org:${marker()}`;
+  // A key of the reader's own, which every read of their session keeps; the marker, in the scope's
+  // place, makes it one the app itself never writes.
+  const me = await api(requester.ctx).get<{ organization: { id: string }; actor: { id: string } }>(
+    "/api/v1/whoami",
+  );
+  const key = `ofrecord.shell.folded:${me.organization.id}:${me.actor.id}:${marker()}`;
   try {
     await page.goto("/work");
     await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();

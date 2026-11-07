@@ -2,11 +2,12 @@ import type { PermissionName } from "@ofrecord/schemas/lists";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
 import { sharesViews } from "@ofrecord/schemas/view-permissions";
 import type { QueryClient } from "@tanstack/react-query";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { ApiError, apiFetch, type Output } from "./api";
 import { holdCalendarZone, holdReaderTime } from "./format";
 import { keys, readFreshness } from "./keys";
+import { forgetOthers } from "./remembered";
 import { applyTheme } from "./theme";
 
 export type Session = Output<"whoami">;
@@ -16,6 +17,9 @@ export const sessionOptions = queryOptions({
   staleTime: readFreshness.session.ms,
   queryFn: async ({ signal }) => {
     const session = await apiFetch("whoami", {}, { signal });
+    // Every other person's kept keys go first, so nothing after can skip it: a session that
+    // expired on a shared computer leaves the next one nothing of the last person's.
+    forgetOthers(session);
     holdCalendarZone(session.organization.time_zone);
     // How the reader reads times, and their theme, before anything is drawn (wave 7, D-14). A stored
     // zone overrides the device's only when they chose it on Profile (review S6).
@@ -29,6 +33,12 @@ export const sessionOptions = queryOptions({
 });
 
 export const useSession = () => useSuspenseQuery(sessionOptions).data;
+
+/**
+ * The session the shell has read, without suspending and never a read of its own: for a hook
+ * that keeps something for the reader and draws before, or outside, the signed-in shell.
+ */
+export const useKnownSession = () => useQuery({ ...sessionOptions, enabled: false }).data;
 
 /**
  * Whether the reader holds every permission the operation lists, across the Organization and, when
