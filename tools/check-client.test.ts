@@ -110,6 +110,15 @@ describe("check-client's contents", () => {
     assert.ok(probe.includes("[color:red]"), "classes.test.ts still plants [color:red]");
   });
 
+  it("is run by the web's build over the directory precompress compresses, so each file it reads is served compressed", () => {
+    const build = JSON.parse(
+      readFileSync(join(import.meta.dirname, "../apps/web/package.json"), "utf8"),
+    ).scripts.build as string;
+    const dirOf = (script: string) =>
+      new RegExp(`tools/${script}\\.ts (\\S+)`).exec(build)?.[1] ?? `no ${script} step`;
+    assert.equal(dirOf("precompress"), dirOf("check-client"));
+  });
+
   it("passes a clean build, and says when no manifest let it check the budget", () => {
     const { status, out } = check(build({ "assets/zz.js": `${LICENCE}"https://react.dev";` }));
     assert.equal(status, 0, out);

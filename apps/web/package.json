@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && node ../../tools/check-client.ts dist/client && node ../../tools/precompress.ts dist/client/assets",
+    "build": "vite build && node ../../tools/check-client.ts dist/client && node ../../tools/precompress.ts dist/client",
     "preview": "vite preview",
     "typecheck": "tsc",
     "test": "node ../../tools/web-test.ts",
