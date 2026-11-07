@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { BulkRow } from "@/lib/bulk-decide";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
@@ -416,5 +416,54 @@ export const ReasonSurvivesEscape: Story = {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "Decide again" }));
     await waitFor(() => expect(panel().getByLabelText("Reason")).toHaveValue(""));
+  },
+};
+
+/** Lets the first decision `heldFirst` held answer. */
+let answerFirst = () => {};
+/** Each decision answered as its case reads, the first held until `answerFirst`. */
+const heldFirst = (cases: Record<number, CaseDetail>) => {
+  let calls = 0;
+  const gate = new Promise<void>((resolve) => {
+    answerFirst = resolve;
+  });
+  return async (n: number) => {
+    if (calls++ === 0) await gate;
+    return json(200, commandResult(cases[n] as CaseDetail));
+  };
+};
+const fiftyOneAndTwo = { 51: caseNumbered(51), 52: caseNumbered(52) };
+
+/**
+ * While its decisions are out the panel says Sending, and Escape and a press outside leave it
+ * open, as every layer waits for its answer (form-dialog.tsx); once they have answered, Done
+ * closes it.
+ */
+export const EscapeWhileSending: Story = {
+  name: "Escape while sending",
+  args: { rows: [51, 52].map((n) => rowOf(n)) },
+  beforeEach: () => panelApi(fiftyOneAndTwo, heldFirst(fiftyOneAndTwo))(),
+  play: async ({ args }) => {
+    const dialog = await settledPanel("Decide on 2 cases");
+    // Both confirmations are asked for first: slow under a loaded run.
+    const ready = () => dialog.getByRole("button", { name: "Approve 2 cases" });
+    await waitFor(() => expect(ready().getAttribute("aria-disabled")).not.toBe("true"), {
+      timeout: 10_000,
+    });
+    await userEvent.click(ready());
+    await waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(1));
+    await expect(await dialog.findByRole("button", { name: "Sending" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    // A press outside the panel, on the page under it.
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(document.body);
+    await expect(screen.getByRole("dialog", { name: "Decide on 2 cases" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Sending" })).toBeInTheDocument();
+    await expect(args.onOpenChange).not.toHaveBeenCalled();
+    answerFirst();
+    await waitFor(() => expect(dialog.getAllByText("Done", { selector: "p" })).toHaveLength(2));
+    // Closed by Done, not Escape: once an Escape was refused while sending, FormDialog lets a later
+    // Escape through to nothing, a bug of its own reported apart (web-8 review).
+    await userEvent.click(dialog.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false));
   },
 };
