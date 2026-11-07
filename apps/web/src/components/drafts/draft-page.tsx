@@ -5,7 +5,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 import { SparklesIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
@@ -56,7 +56,9 @@ export function DraftPage({ draftId }: { draftId: string }) {
   const home = subjectHome(draft);
   const crumbs = [
     { label: "My work", link: <Link to="/work" /> },
-    ...(draft.subject && home ? [{ label: subjectCrumb(draft.subject), link: home }] : []),
+    ...(draft.subject && home
+      ? [{ label: subjectCrumb(draft.subject), link: <Link {...home} /> }]
+      : []),
     { label: "Draft" },
   ];
   return (
@@ -106,19 +108,15 @@ function subjectHome(draft: DraftDetail) {
   const s = draft.subject;
   if (!s?.project_slug) return undefined;
   if (s.kind === "case" && draft.case_id)
-    return (
-      <Link
-        to="/projects/$projectSlug/cases/$caseId"
-        params={{ projectSlug: s.project_slug, caseId: draft.case_id }}
-      />
-    );
+    return linkOptions({
+      to: "/projects/$projectSlug/cases/$caseId",
+      params: { projectSlug: s.project_slug, caseId: draft.case_id },
+    });
   if (s.kind === "record" && s.object_slug)
-    return (
-      <Link
-        to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
-        params={{ projectSlug: s.project_slug, objectSlug: s.object_slug, recordId: s.id }}
-      />
-    );
+    return linkOptions({
+      to: "/projects/$projectSlug/objects/$objectSlug/records/$recordId",
+      params: { projectSlug: s.project_slug, objectSlug: s.object_slug, recordId: s.id },
+    });
   return undefined;
 }
 
@@ -309,7 +307,7 @@ function OpenDraft({ draft }: { draft: DraftDetail }) {
     await send.mutateAsync({ draft_id: draft.id, input, base_version: review.base });
     await queryClient.invalidateQueries({ queryKey: keys.draft(draft.id) });
     const home = subjectHome(draft);
-    if (home) void navigate(home.props);
+    if (home) void navigate(home);
   };
   const ticks = draft.fields.filter((f) => ticked.has(f.field)).length;
   const changes = review.now?.difference.sentences ?? draft.changes;
@@ -563,7 +561,7 @@ function Actions({
         {sends && <SendKeyHint className="max-md:hidden" />}
         <DiscardDraft draft={draft} primary={sends} />
         {home && (
-          <Link {...home.props} className={`${textLink} ml-auto text-sm`}>
+          <Link {...home} className={`${textLink} ml-auto text-sm`}>
             {draft.subject?.kind === "record" ? "Open the record" : "Open the case"}
           </Link>
         )}
