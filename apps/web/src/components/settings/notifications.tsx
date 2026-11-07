@@ -1,5 +1,5 @@
 import { notificationModes } from "@ofrecord/schemas/lists";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
@@ -18,7 +18,7 @@ import {
   summaryLine,
 } from "@/lib/notifications";
 import { useSession } from "@/lib/session";
-import { scopes, useWrite } from "@/lib/writes";
+import { scopes, usePendingValue, useWrite } from "@/lib/writes";
 import { ChatAccountsSection } from "./chat-accounts";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
@@ -43,9 +43,13 @@ export function NotificationsPage({
   /** How Sign in with Slack came back: `connected` or `cancelled` (SA-12). */
   slack?: string | undefined;
 }) {
-  const preferences = useSuspenseQuery(notificationPreferencesOptions).data;
+  const stored = useSuspenseQuery(notificationPreferencesOptions).data;
+  // The choices still being sent, laid over what was read in the order made; a refusal ends its
+  // write, so the stored value shows again (web A-3).
+  const sending = usePendingValue<Change>(scopes.notificationPreferences());
+  // A change names only what it sets, each with a value.
+  const preferences: Preferences = Object.assign({}, stored, ...sending);
   const kinds = kindsFor(useSession());
-  const queryClient = useQueryClient();
   // One after another, so two quick choices are stored in the order made.
   const save = useWrite("update-notification-preferences", {
     invalidates: [keys.notificationPreferences(), keys.session()],
@@ -54,11 +58,6 @@ export function NotificationsPage({
   const [failed, setFailed] = useState<{ on: keyof Change; error: Error }>();
   const offline = useOfflineReason();
   const choose = (on: keyof Change, change: Change) => {
-    queryClient.setQueryData<Preferences>(
-      keys.notificationPreferences(),
-      // A change names only what it sets, each with a value.
-      (stored) => stored && { ...stored, ...(change as Partial<Preferences>) },
-    );
     setFailed(undefined);
     save.mutate(change, { onError: (error) => setFailed({ on, error }) });
   };
