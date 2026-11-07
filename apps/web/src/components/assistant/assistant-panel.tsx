@@ -13,8 +13,8 @@ import {
 import { SidePanel } from "@/components/layers";
 import { bind, useActions } from "@/lib/actions";
 import { type Scope, useAssistantAvailable } from "@/lib/assistant";
-import { remembered, useKnownSession } from "@/lib/remembered";
-import type { Session } from "@/lib/session";
+import { remembered } from "@/lib/remembered";
+import { type Session, useKnownSession } from "@/lib/session";
 import { Conversation } from "./conversation";
 
 /** ⌘J (Ctrl J) opens and closes the assistant, bound to nothing else in the app. */
