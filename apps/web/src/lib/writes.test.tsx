@@ -9,7 +9,7 @@ import { keys } from "./keys";
 import { hold, replicaOf } from "./replica";
 import { type Comment, commentList } from "./tables";
 import { undoLatest } from "./toasts";
-import { useHeldWrite, useWrite } from "./writes";
+import { scopes, useHeldWrite, useUndoableWrite, useWrite } from "./writes";
 
 const read = {
   project_id: "0190a000-0000-7000-8000-0000000000aa",
@@ -361,5 +361,64 @@ describe("useWrite in the store", () => {
     await vi.waitFor(() => expect(row()).toEqual(theirs));
     // Undo sent nothing.
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+/** Each request waits until the test answers it; `requests` lists them in the order sent. */
+function held() {
+  const requests: { url: string; answer: (response: Response) => void }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (url: string) =>
+        new Promise<Response>((answer) => {
+          requests.push({ url, answer });
+        }),
+    ),
+  );
+  return requests;
+}
+const followed = (following: boolean) => json(200, { case_id: read.case_id, following }, {}, "0");
+const onCase = { project_id: read.project_id, case_id: read.case_id };
+const FOLLOW = `/api/v1/projects/${read.project_id}/cases/${read.case_id}/follow`;
+const UNFOLLOW = `/api/v1/projects/${read.project_id}/cases/${read.case_id}/unfollow`;
+/** Lets every pending promise and timer of the moment run. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+describe("writes to one row of the reader's", () => {
+  it("send an Undo in its write's queue, so a later write to the row waits for it", async () => {
+    const requests = held();
+    const result = renderHook(
+      () =>
+        useUndoableWrite("follow-case", { invalidates: [], scope: scopes.follow(read.case_id) }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+    let first: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = result.current.sendSaying(onCase, {
+        title: "Following",
+        revert: (send) => send("unfollow-case", onCase),
+      });
+    });
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    await act(async () => {
+      requests[0]?.answer(followed(true));
+      await first;
+    });
+    // Undo is pressed and its request held; the reader follows the case again meanwhile.
+    await act(async () => {
+      undoLatest();
+    });
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    act(() => result.current.mutate(onCase));
+    await settle();
+    expect(requests).toHaveLength(2);
+    await act(async () => {
+      requests[1]?.answer(followed(false));
+    });
+    await vi.waitFor(() => expect(requests).toHaveLength(3));
+    expect(requests.map((r) => r.url)).toEqual([FOLLOW, UNFOLLOW, FOLLOW]);
+    requests[2]?.answer(followed(true));
   });
 });
