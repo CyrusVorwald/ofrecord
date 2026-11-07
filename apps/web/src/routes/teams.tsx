@@ -1,8 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { TabView } from "@/components/teams/tab-view";
+import { TeamsTab } from "@/components/teams/teams-tab";
 import { optionalString } from "@/lib/search-params";
-import { fromTeams, signInFromTeams, type TabState, tabTarget } from "@/lib/teams-tab";
 
 /**
  * OfRecord's tab in Teams (ADR 0014, Boundary installs): the one page Teams may frame. It signs the
@@ -14,42 +12,11 @@ export const Route = createFileRoute("/teams")({
     ...optionalString(search, "view"),
     ...optionalString(search, "host"),
   }),
-  component: TeamsTab,
+  component: TeamsPage,
 });
 
-function TeamsTab() {
+function TeamsPage() {
   const { view, host } = Route.useSearch();
   const router = useRouter();
-  const [state, setState] = useState<TabState>({ kind: "opening" });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (attempt < 0) return;
-    // Teams loads the tab by the manifest's address, which carries `host=teams`; any other load
-    // is a browser, which goes straight to OfRecord without waiting on Teams (wave 7, ET-12).
-    if (!fromTeams(host)) {
-      router.history.replace(tabTarget(view ?? null, undefined));
-      return;
-    }
-    let current = true;
-    signInFromTeams(view ?? null).then(
-      (next) => {
-        if (!current) return;
-        if (typeof next === "string") router.history.replace(next);
-        else setState(next);
-      },
-      () => current && setState({ kind: "failed" }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [view, host, router, attempt]);
-  return (
-    <TabView
-      state={state}
-      onRetry={() => {
-        setState({ kind: "opening" });
-        setAttempt((n) => n + 1);
-      }}
-    />
-  );
+  return <TeamsTab view={view} host={host} go={(to) => router.history.replace(to)} />;
 }
