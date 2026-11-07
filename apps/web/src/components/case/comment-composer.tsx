@@ -6,10 +6,10 @@ import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { problemAt } from "@/components/fields";
 import { UnlinkedMentions } from "@/components/pages/unlinked-mentions";
-import type { Input } from "@/lib/api";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
 import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
+import { pendingRow } from "@/lib/pending-comment";
 import { SEND_KEY, SendKeyHint } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
 import { type Comment, type CommentSubject, commentList } from "@/lib/tables";
@@ -355,25 +355,3 @@ function OfflineLine({ id, shown }: { id: string; shown: boolean }) {
     </p>
   ) : null;
 }
-
-/** The comment as posted, shown at once, marked as not yet confirmed. */
-const pendingRow = (
-  place: CommentPlace,
-  input: Input<"create-comment">,
-  authorId: string,
-): Comment => ({
-  id: input.id as string,
-  project_id: place.projectId ?? null,
-  case_id: null,
-  record_id: null,
-  ...place.subject,
-  parent_comment_id: input.parent_comment_id ?? null,
-  body: input.body,
-  author_actor_id: authorId,
-  channel: "web",
-  deleted_at: null,
-  deleted_by_actor_id: null,
-  edited_at: null,
-  created_at: new Date().toISOString(),
-  pending: true,
-});
