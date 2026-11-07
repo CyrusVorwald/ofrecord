@@ -219,8 +219,10 @@ test("a process page with a kept draft fits the phone", { tag: "@phone" }, async
   }
 });
 
-test("a dialog's Close is at least 44 by 44", { tag: "@phone" }, async ({ page, signedIn }) => {
-  // The phone's target (PH-3).
+test("a dialog's Close is at least 44 by 44", {
+  tag: ["@phone", "@touch"],
+}, async ({ page, signedIn }) => {
+  // A coarse pointer's target, a phone's and a tablet's (PH-3).
   await signedIn("admin");
   await page.goto("/settings/projects/purchasing");
   await page.getByRole("button", { name: "New object" }).click();

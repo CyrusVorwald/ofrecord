@@ -143,15 +143,14 @@ test("signed in, an unknown address is Not found in the shell, once", async ({
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeAttached();
 });
 
-test("on a phone the sheet's menus take the touch size", { tag: "@phone" }, async ({
-  page,
-  signedIn,
-}) => {
-  // The touch size is a phone's.
+test("under a coarse pointer the sidebar's places and menus take the touch size", {
+  tag: ["@phone", "@touch"],
+}, async ({ page, signedIn }) => {
+  // The touch size keys to the pointer: a phone's sheet and a tablet's sidebar alike (PH-3).
   const admin = await signedIn("admin");
   await page.goto("/projects/purchasing/cases");
   await openSidebar(page);
-  const sheet = page.locator("[data-mobile=true]");
+  const sheet = page.locator(phone(page) ? "[data-mobile=true]" : "[data-slot=sidebar]");
   // Each Project's group and each of its places, as the switcher's items were.
   const projects = sheet.getByRole("list", { name: "Projects" });
   await expect(projects.getByRole("link", { name: "Cases" }).first()).toBeVisible();
