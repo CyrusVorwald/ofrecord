@@ -206,6 +206,82 @@ describe("changing and deleting a view", () => {
   });
 });
 
+describe("changing a view twice", () => {
+  it("sends a second change before the first's echo with the first's new stamp", async () => {
+    // The server stamps each change, and refuses one sent against an older stamp; a read of the
+    // Views answers the row as first read, the first change's echo not in it yet.
+    let stamp = zeta.updated_at;
+    const sent: string[] = [];
+    fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && url.includes("/sync/delta"))
+        return json(200, { events: [], rows: [], tombstones: [], sync_id: "1", has_more: false });
+      if (method === "GET") return json(200, { items: [zeta], next_cursor: null });
+      const { expected_updated_at } = JSON.parse(String(init?.body)) as {
+        expected_updated_at: string;
+      };
+      sent.push(expected_updated_at);
+      if (expected_updated_at !== stamp)
+        return json(409, failure("conflict", "This view changed since you opened it."));
+      stamp = new Date(Date.parse(stamp) + 60_000).toISOString();
+      return json(200, { ...zeta, updated_at: stamp });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const result = writes();
+    const change = (is_shared: boolean) =>
+      result.current.update.mutateAsync({
+        project_id: projectId,
+        view_id: zeta.id,
+        expected_updated_at: zeta.updated_at,
+        is_shared,
+      });
+    let both: Promise<unknown> = Promise.resolve();
+    act(() => {
+      both = Promise.all([change(true), change(false)]);
+    });
+    await act(async () => {
+      await both;
+    });
+    expect(sent).toEqual([zeta.updated_at, "2026-09-27T10:01:00.000Z"]);
+  });
+});
+
+describe("a change made against a stamp another device moved", () => {
+  it("is sent against the stamp it was pressed on, so the server says the View changed", async () => {
+    const eta = view({ name: "Eta" });
+    // Another device changed Eta since it was shown here; its echo reached the store.
+    const moved = { ...eta, updated_at: "2026-09-27T11:00:00.000Z" };
+    hold(
+      queryClient,
+      viewList(projectId).queryKey,
+      "view",
+      [
+        { id: zeta.id, data: zeta },
+        { id: eta.id, data: moved },
+      ],
+      "2",
+      { scope: `project:${projectId}` },
+    );
+    answers(json(409, failure("conflict", "This view changed since you opened it.")));
+    const result = writes();
+    let refused: unknown;
+    await act(async () => {
+      await result.current.update
+        .mutateAsync({
+          project_id: projectId,
+          view_id: eta.id,
+          expected_updated_at: eta.updated_at,
+          is_shared: true,
+        })
+        .catch((error: unknown) => {
+          refused = error;
+        });
+    });
+    expect(JSON.parse(String(writesSent()[0]?.[1]?.body)).expected_updated_at).toBe(eta.updated_at);
+    expect(refused).toBeInstanceOf(Error);
+  });
+});
+
 describe("undoing a view's write", () => {
   it("makes a deleted view again under its id, with what it held", () => {
     const shared = view({ name: "Team", is_shared: true, process_id: "p1" });
