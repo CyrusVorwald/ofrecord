@@ -2,6 +2,7 @@ import type { Issue } from "@ofrecord/schemas";
 import type { OperationName } from "@ofrecord/schemas/operations";
 import { createTransaction, type Transaction } from "@tanstack/react-db";
 import {
+  hashKey,
   type QueryClient,
   type QueryKey,
   useMutation,
@@ -9,7 +10,15 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { ApiError, apiFetch, type Input, type Output, refuseInvalid, retryTransient } from "./api";
+import {
+  ApiError,
+  apiFetch,
+  type Input,
+  isTransient,
+  type Output,
+  refuseInvalid,
+  retryTransient,
+} from "./api";
 import { useAnswer } from "./form-answer";
 import { uuidv7 } from "./ids";
 import { type Key, keys } from "./keys";
@@ -303,6 +312,9 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
   const answers = useRef(new Map<string, string | undefined>());
   // Each write's input as first sent, which a retry sends again.
   const resolved = useRef(new WeakMap<Sent<Input<N>>, Input<N>>());
+  // What each key a form's round holds was sent with, and its send while it is out (web-8, f-6):
+  // a key the caller passed alone, let go at a success or at a failure that ends the round.
+  const keyed = useRef(new Map<string, { input: string; out: Promise<Output<N>> | undefined }>());
   const shown = useShown();
   const echoing = store !== undefined || unechoed !== undefined;
   const mutation = useMutation({
@@ -378,27 +390,98 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
       /** What the form's own check found in `input`, refused with its contract's (owner, 24 October). */
       problems?: readonly Issue[],
     ) => mutation.mutate({ input, key, ...(problems ? { problems } : {}) }, callbacks),
-    /** Sends `input`, under `key` when a form keeps one for its round (`useRoundKey`). */
-    mutateAsync: (input: Input<N>, key: string = uuidv7()) => mutation.mutateAsync({ input, key }),
+    /**
+     * Sends `input`, under `key` when a form keeps one for its round (`useRoundKey`). A key sent
+     * again with another input is refused here, before anything is drawn or sent, as the server
+     * would refuse it; sent again with the same input while the first is still out, it is that
+     * first send. Within this one write alone: a round sent through another write meets the
+     * server's refusal instead.
+     */
+    mutateAsync: (input: Input<N>, key?: string): Promise<Output<N>> => {
+      if (key === undefined) return mutation.mutateAsync({ input, key: uuidv7() });
+      const made = hashKey([input]);
+      const before = keyed.current.get(key);
+      if (before && before.input !== made) return Promise.reject(mismatched());
+      if (before?.out) return before.out;
+      const out = mutation.mutateAsync({ input, key }).then(
+        (output) => {
+          keyed.current.delete(key);
+          return output;
+        },
+        (error: unknown) => {
+          if (keepsRound(error)) keyed.current.set(key, { input: made, out: undefined });
+          else keyed.current.delete(key);
+          throw error;
+        },
+      );
+      keyed.current.set(key, { input: made, out });
+      return out;
+    },
   };
 }
 
+/** A key sent again with another input, refused as the server refuses it. */
+const mismatched = () =>
+  new ApiError(422, {
+    error: {
+      code: "idempotency_mismatch",
+      message: "This idempotency key was already used with a different request.",
+      request_id: null,
+    },
+  });
+
 /**
- * One idempotency key for a form's round: the key a send uses until the server answers, so a press
- * repeated while the answer is lost (a dropped connection) replays the first send rather than
- * making a second. An answer, a success or a refusal, ends the round, and the next press is new.
+ * Whether a round goes on under its key after `error`: the server may have done the write, or
+ * never heard it, so a press again replays it rather than making a second. A dropped connection or
+ * a failure of the server's (a 5xx, after which it lets the key go, or a proxy's after the app
+ * committed), the first send still in flight, a success whose answer could not be read, and
+ * anything that is no answer at all (a bug, an abort).
+ */
+const keepsRound = (error: unknown) =>
+  !(error instanceof ApiError) ||
+  error.code === "in_flight" ||
+  (error.code === "unreadable" && error.status < 400) ||
+  isTransient(error);
+
+/** A round's key, and an id for a write whose body names the row it makes (a comment). */
+const freshRound = () => ({ key: uuidv7(), id: uuidv7() });
+
+/**
+ * One idempotency key for a form's round, and one id for the row its write makes: the key a send
+ * uses until the server answers, so a press repeated while the answer is lost replays the first
+ * send rather than making a second (docs/api-surface.md, the idempotency key). The round goes on
+ * after a dropped connection, a failure of the server's, a send still in flight, and a success
+ * whose answer could not be read (`keepsRound`). A success or any other refusal ends it, and the
+ * next press is new. An input changed since the key was sent is a new request: the round ends and
+ * it is sent once more, under a new key and id.
  */
 export function useRoundKey() {
-  const key = useRef(uuidv7());
+  const round = useRef(freshRound());
+  /**
+   * One send under the round, ending it unless what came back keeps it: its own round only, as a
+   * second send may have begun another while this one was out.
+   */
+  const once = async <T>(send: (key: string, id: string) => Promise<T>): Promise<T> => {
+    const mine = round.current;
+    const end = () => {
+      if (round.current === mine) round.current = freshRound();
+    };
+    try {
+      const answer = await send(mine.key, mine.id);
+      end();
+      return answer;
+    } catch (error) {
+      if (!keepsRound(error)) end();
+      throw error;
+    }
+  };
   return {
-    /** Sends under the round's key, ending the round once the server answers. */
-    send: async <T>(send: (key: string) => Promise<T>): Promise<T> => {
+    /** Sends under the round's key and id, `id` for a write whose body carries its own. */
+    send: async <T>(send: (key: string, id: string) => Promise<T>): Promise<T> => {
       try {
-        const answer = await send(key.current);
-        key.current = uuidv7();
-        return answer;
+        return await once(send);
       } catch (error) {
-        if (error instanceof ApiError) key.current = uuidv7();
+        if (error instanceof ApiError && error.code === "idempotency_mismatch") return once(send);
         throw error;
       }
     },

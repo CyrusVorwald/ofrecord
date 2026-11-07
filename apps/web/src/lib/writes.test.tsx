@@ -6,6 +6,7 @@ import { useFollow } from "../components/case/follow-button";
 import { failure, json } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import { comment, storyCase } from "../testing/stories";
+import { ApiError } from "./api";
 import { keys } from "./keys";
 import { hold, replicaOf } from "./replica";
 import { type Comment, commentList } from "./tables";
@@ -16,6 +17,7 @@ import {
   sendWrite,
   useHeldWrite,
   usePendingValue,
+  useRoundKey,
   useUndoableWrite,
   useWrite,
 } from "./writes";
@@ -161,6 +163,198 @@ describe("useWrite", () => {
     expect(queryClient.isMutating()).toBe(0);
     expect(queryClient.getQueryData(cases)).toBe("read again");
     stop();
+  });
+});
+
+const marked = () =>
+  json(200, {
+    read_through: read.read_through,
+    was_read_through: null,
+    was_inbox_read_through: null,
+  });
+const lost = () => new TypeError("Failed to fetch");
+/** The body of the `call`th request sent. */
+const bodyOf = (call: number) =>
+  JSON.parse((fetch.mock.calls[call] as [string, RequestInit])[1].body as string) as Record<
+    string,
+    unknown
+  >;
+
+/** A form's round over `mark-case-read`, as a form holds one. */
+const round = () =>
+  renderHook(
+    () => ({ write: useWrite("mark-case-read", { invalidates: [] }), round: useRoundKey() }),
+    undefined,
+    (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+  ).result;
+
+/** Sends `input` under the round's key, catching a failure, and the id the round handed it. */
+async function press(
+  result: ReturnType<typeof round>,
+  input: typeof read = read,
+): Promise<{ id: string; error: unknown }> {
+  let id = "";
+  let error: unknown;
+  await act(() =>
+    result.current.round
+      .send((key, roundId) => {
+        id = roundId;
+        return result.current.write.mutateAsync(input, key);
+      })
+      .catch((e: unknown) => {
+        error = e;
+      }),
+  );
+  return { id, error };
+}
+
+describe("useRoundKey (f-6)", () => {
+  it("keeps the round after a dropped connection, so the next press is the same write", async () => {
+    answers(lost(), lost(), marked());
+    const result = round();
+    const first = await press(result);
+    expect(first.error).toBeInstanceOf(ApiError);
+    const second = await press(result);
+    expect(second.error).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(keyOf(2)).toBe(keyOf(0));
+    expect(second.id).toBe(first.id);
+  });
+
+  it("keeps the round while the first is still in flight, after a 503, and after an unread success", async () => {
+    const busy = () => json(409, failure("in_flight", "That request is still being worked."));
+    const down = () => json(503, failure("unavailable", "The server is busy."));
+    const unread = () => new Response("not json", { status: 200 });
+    answers(busy(), down(), down(), unread(), marked());
+    const result = round();
+    const tries = [await press(result), await press(result), await press(result)];
+    for (const t of tries) expect(t.error).toBeInstanceOf(ApiError);
+    expect((await press(result)).error).toBeUndefined();
+    const sent = fetch.mock.calls.map((_, call) => keyOf(call));
+    expect(sent).toHaveLength(5);
+    expect(new Set(sent).size).toBe(1);
+    expect(new Set(tries.map((t) => t.id)).size).toBe(1);
+  });
+
+  it("ends the round on a success and on a refusal", async () => {
+    answers(marked(), json(400, failure("invalid", "Sentinel refused.")), marked());
+    const result = round();
+    const first = await press(result);
+    const refused = await press(result);
+    expect((refused.error as ApiError).code).toBe("invalid");
+    const third = await press(result);
+    expect(new Set([keyOf(0), keyOf(1), keyOf(2)]).size).toBe(3);
+    expect(new Set([first.id, refused.id, third.id]).size).toBe(3);
+  });
+
+  it("sends an edited input once more under a new round when the server says the key's body differs", async () => {
+    answers(json(422, failure("idempotency_mismatch", "Sentinel another body.")), marked());
+    const result = round();
+    const pressed = await press(result);
+    expect(pressed.error).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(keyOf(1)).not.toBe(keyOf(0));
+  });
+
+  it("never sends an edited input under a kept key", async () => {
+    answers(lost(), lost(), marked());
+    const result = round();
+    await press(result);
+    const edited = { ...read, read_through: "2026-09-28T10:00:00.000Z" };
+    const second = await press(result, edited);
+    expect(second.error).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(keyOf(2)).not.toBe(keyOf(0));
+    expect(bodyOf(2).read_through).toBe(edited.read_through);
+    // The old key carried only the old body.
+    expect(bodyOf(0).read_through).toBe(read.read_through);
+    expect(bodyOf(1).read_through).toBe(read.read_through);
+  });
+
+  it("keeps a second comment's round when the first, sent before it, answers while it is out", async () => {
+    const out: { answer: (r: Response) => void; fail: (e: Error) => void }[] = [];
+    fetch = vi.fn(
+      () =>
+        new Promise<Response>((answer, fail) => {
+          out.push({ answer, fail });
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const result = round();
+    const other = { ...read, read_through: "2026-09-28T10:00:00.000Z" };
+    let firstId = "";
+    let a: Promise<unknown> = Promise.resolve();
+    let b: Promise<unknown> = Promise.resolve();
+    act(() => {
+      a = result.current.round.send((key) => result.current.write.mutateAsync(read, key));
+      b = result.current.round
+        .send((key, id) => {
+          firstId = id;
+          return result.current.write.mutateAsync(other, key);
+        })
+        .catch(() => undefined);
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      out[0]?.answer(marked());
+      await a;
+    });
+    await act(async () => {
+      out[1]?.fail(lost());
+      // The write's one retry after a lost connection waits a second first.
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3), { timeout: 3000 });
+      out[2]?.fail(lost());
+      await b;
+    });
+    let id = "";
+    let again: Promise<unknown> = Promise.resolve();
+    act(() => {
+      again = result.current.round.send((key, roundId) => {
+        id = roundId;
+        return result.current.write.mutateAsync(other, key);
+      });
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+    await act(async () => {
+      out[3]?.answer(marked());
+      await again;
+    });
+    expect(keyOf(3)).toBe(keyOf(1));
+    expect(id).toBe(firstId);
+  });
+
+  it("lets a key go once its write is refused, so it is sent again rather than refused here", async () => {
+    answers(json(400, failure("invalid", "Sentinel refused.")), marked());
+    const result = write();
+    await act(() => result.current.mutateAsync(read, "held-key").catch(() => undefined));
+    const other = { ...read, read_through: "2026-09-28T10:00:00.000Z" };
+    await act(() => result.current.mutateAsync(other, "held-key"));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(bodyOf(1).read_through).toBe(other.read_through);
+  });
+
+  it("sends nothing more for a second press with the same input while the first is out", async () => {
+    let answer = (_: Response) => {};
+    fetch = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const result = round();
+    let first: Promise<unknown> = Promise.resolve();
+    let second: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = result.current.round.send((key) => result.current.write.mutateAsync(read, key));
+      second = result.current.round.send((key) => result.current.write.mutateAsync(read, key));
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      answer(marked());
+      await Promise.all([first, second]);
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 
