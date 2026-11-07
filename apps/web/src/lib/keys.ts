@@ -98,7 +98,7 @@ export const tableFreshness = {
   "audit-package": polled("package-toast.ts"),
   "audit-packages": event(...caseEvents, "audit_package.generated"),
   "audit-views": timer(MINUTE, noSettingEvent),
-  "case-readers": event(...caseEvents),
+  "case-readers": event(...caseEvents, ...administrationEvents),
   "case-values": timer(
     MINUTE,
     "a list's value counts follow every case's change, and no event names them",
@@ -440,4 +440,12 @@ export const filters = {
     queryKey: keys.case(id),
     predicate: ({ queryKey: key }) => key[2] !== "detail",
   }),
+  /**
+   * Every case's readers, which a member's or a grant's change makes stale; they sit under each
+   * case, so no prefix reaches them all.
+   */
+  everyCaseReaders: {
+    queryKey: keys.everyCase(),
+    predicate: ({ queryKey: key }) => key[2] === "case-readers",
+  } satisfies KeyFilters,
 };

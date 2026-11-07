@@ -1,7 +1,7 @@
 import type { EventMessage, EventType } from "@ofrecord/schemas";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { InvalidateQueryFilters, QueryClient, QueryKey } from "@tanstack/react-query";
 import { NO_ONE_VIEW } from "./case-list";
-import { type Key, keys } from "./keys";
+import { filters, type Key, type KeyFilters, keys } from "./keys";
 import { replicaOf } from "./replica";
 import { sessionOptions } from "./session";
 import { deliveryFailingKey } from "./shown-views";
@@ -237,6 +237,16 @@ export function invalidationsFor(message: EventMessage): Key[] {
   return (stale as Partial<typeof stale>)[message.type]?.(message) ?? [];
 }
 
+/**
+ * The reads a message makes stale that no key's prefix reaches, each by a filter: every case's
+ * readers, on a member's or a grant's change.
+ */
+export function filtersFor(message: EventMessage): KeyFilters[] {
+  return message.type === "member.changed" || message.type === "role_grant.changed"
+    ? [filters.everyCaseReaders]
+    : [];
+}
+
 const STREAM = "/api/v1/events/stream";
 
 /**
@@ -276,15 +286,17 @@ export function subscribeToEvents(
   let failures = 0;
   // The id of the last message or heartbeat: where the next stream resumes.
   let cursor: string | undefined;
-  const due = new Map<string, QueryKey>();
+  // Each read by its key, or a filter by itself, which is one object per filter.
+  const due = new Map<unknown, InvalidateQueryFilters>();
   let flush: ReturnType<typeof setTimeout> | undefined;
   // One invalidation per read per burst, and none cancels a refetch already running.
-  const markStale = (queryKeys: QueryKey[]) => {
-    for (const queryKey of queryKeys) due.set(JSON.stringify(queryKey), queryKey);
+  const markStale = (queryKeys: QueryKey[], filtered: KeyFilters[]) => {
+    for (const queryKey of queryKeys) due.set(JSON.stringify(queryKey), { queryKey });
+    for (const filter of filtered) due.set(filter, filter);
     flush ??= setTimeout(() => {
       flush = undefined;
-      for (const queryKey of due.values()) {
-        void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false });
+      for (const filter of due.values()) {
+        void queryClient.invalidateQueries(filter, { cancelRefetch: false });
       }
       due.clear();
     }, FLUSH_MS);
@@ -326,7 +338,7 @@ export function subscribeToEvents(
       if (message.lastEventId) cursor = message.lastEventId;
       const event = JSON.parse(message.data) as EventMessage;
       if ("sync_id" in event) sync.notify(event.sync_id);
-      markStale(invalidationsFor(event));
+      markStale(invalidationsFor(event), filtersFor(event));
     };
     source.addEventListener("reset", (message) => {
       listen();
