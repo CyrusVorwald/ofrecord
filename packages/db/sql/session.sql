@@ -149,17 +149,36 @@ CREATE OR REPLACE FUNCTION public.own_case_ids()
 AS $function$ BEGIN RETURN ARRAY(SELECT p.case_id FROM case_participants p WHERE p.actor_id = (SELECT app_actor_id())); END $function$;
 GRANT EXECUTE ON FUNCTION own_case_ids() TO ofrecord_app;
 
--- The imports the session reads, as `import_jobs`' own policy says (quality web-5b, A-5): with the
--- caller's rights, not SECURITY DEFINER, so that policy decides. An import's end
--- (`import.changed`) is read by whoever reads the import; the events policy asks this once, where
--- reading `import_jobs` there would put its whole policy into every read of the events.
-CREATE OR REPLACE FUNCTION public.readable_import_ids()
+-- The subjects of a kind of event the session reads (ADR 0011; policies.ts, eventSubjectRules): an
+-- event read through its subject's own row asks this once per statement, with the caller's rights,
+-- not SECURITY DEFINER, so each subject's own policy decides. Reading the subject's table in the
+-- events policy itself put that table's whole policy into every read of the events, ten or more
+-- steps of its plan for each kind (explain.test.ts, its ceiling); here a kind is one. A
+-- Transcript's subject is a Meeting the session reads and attends as a Member (ADR 0018, section
+-- 7). A kind with no branch raises case_not_found. The policy hashes the ids, so a large
+-- Organization's are held in memory for the statement, a few MB for 100,000.
+CREATE OR REPLACE FUNCTION public.event_subject_ids(subject_kind text)
  RETURNS uuid[]
  LANGUAGE plpgsql
  STABLE PARALLEL SAFE
  SET search_path TO 'pg_catalog', 'public', 'pg_temp'
-AS $function$ BEGIN RETURN ARRAY(SELECT id FROM import_jobs); END $function$;
-GRANT EXECUTE ON FUNCTION readable_import_ids() TO ofrecord_app;
+AS $function$ BEGIN
+  CASE subject_kind
+    WHEN 'document' THEN RETURN ARRAY(SELECT id FROM documents);
+    WHEN 'document_version' THEN RETURN ARRAY(SELECT id FROM document_versions);
+    WHEN 'record' THEN RETURN ARRAY(SELECT id FROM records);
+    WHEN 'comment' THEN RETURN ARRAY(SELECT id FROM comments);
+    WHEN 'draft' THEN RETURN ARRAY(SELECT id FROM drafts);
+    WHEN 'meeting' THEN RETURN ARRAY(SELECT id FROM meetings);
+    WHEN 'transcript' THEN RETURN ARRAY(
+      SELECT a.meeting_id FROM meeting_attendees a
+       WHERE a.actor_id = (SELECT app_actor_id()) AND a.kind = 'member'
+         AND a.meeting_id IN (SELECT id FROM meetings));
+    WHEN 'export' THEN RETURN ARRAY(SELECT id FROM exports);
+    WHEN 'import' THEN RETURN ARRAY(SELECT id FROM import_jobs);
+  END CASE;
+END $function$;
+GRANT EXECUTE ON FUNCTION event_subject_ids(text) TO ofrecord_app;
 
 -- Wave 5 fixes (static review C-1, X-N9, chat_identities): a chat workspace is claimed across every
 -- Organization, an Add to Slack state works once, and a chat account is read by its owner, an
