@@ -1,3 +1,4 @@
+import type { EventMessage } from "@ofrecord/schemas";
 import type { QueryFilters } from "@tanstack/react-query";
 
 // Query keys, spelled here and nowhere else (keys.test.ts holds the rest of src to it).
@@ -15,8 +16,175 @@ const key = <const T extends readonly unknown[]>(parts: T): T & Key => parts as 
 /** A filter of the cache by a key built here. */
 export type KeyFilters = Omit<QueryFilters, "queryKey"> & { queryKey: Key };
 
+// How each read is kept fresh (docs/client-architecture.md, Freshness comes from the server). A
+// read is current until an event makes it stale (`events.ts`), so the default `staleTime` is
+// Infinity (`query-client.ts`); only a read no event covers names a timer, with why, and its site
+// takes the number from here. freshness.test.ts holds every read to an entry and every `event`
+// entry to the events it names.
+
+/** An event the stream sends that can make a read stale. */
+type StreamEvent = Exclude<EventMessage["type"], "heartbeat" | "reset">;
+
+/** How one read is kept fresh. */
+export type Freshness =
+  /** Read again when one of `events` arrives. */
+  | { kind: "event"; events: readonly StreamEvent[] }
+  /** Rows the client store keeps current from the change feed (src/lib/replica.ts). */
+  | { kind: "store"; why?: string }
+  /** Read again on the next use once `ms` old, since no event tells of its change. */
+  | { kind: "timer"; ms: number; why: string }
+  /**
+   * Polled while a job runs, until web-5b's A-5 moves it to an event; between polls, read again
+   * once `ms` old, as before, where no event covers it.
+   */
+  | { kind: "polled"; ms?: number; why: string }
+  /** Never changes while the page is open. */
+  | { kind: "static"; why?: string }
+  /** Read afresh each time it is asked for (`staleTime: 0` at its site). */
+  | { kind: "asked" }
+  /** No read's key: a prefix that invalidations name to reach the reads under it. */
+  | { kind: "prefix" };
+
+const MINUTE = 60_000;
+const timer = (ms: number, why: string) => ({ kind: "timer", ms, why }) as const;
+const event = (...events: StreamEvent[]) => ({ kind: "event", events }) as const;
+const store = { kind: "store" } as const;
+const asked = { kind: "asked" } as const;
+const prefix = { kind: "prefix" } as const;
+const polled = (site: string) =>
+  ({ kind: "polled", why: `polled at ${site} until web-5b's A-5 moves it to an event` }) as const;
+/** A polled read no event covers between polls, kept a minute there as before. */
+const polledTimed = (site: string) => ({ ...polled(site), ms: MINUTE }) as const;
+
+/** Every change to a case: its commands, its row, its assignments, and its notices. */
+const caseEvents = [
+  "case.command_applied",
+  "case.requirement_changed",
+  "case.stage_changed",
+  "case.milestone_reached",
+  "case.milestone_lost",
+  "case.ended",
+  "case.reopened",
+  "case.updated",
+  "case.requirement_no_one_able",
+  "assignment.created",
+  "assignment.reassigned",
+  "assignment.closed",
+  "assignment.overdue",
+  "assignment.reminded",
+  "notice.bounced",
+  "notice.blocked",
+  "notice.complained",
+  "notice.unopened",
+] as const satisfies readonly StreamEvent[];
+const administrationEvents = ["member.changed", "role_grant.changed"] as const;
+const noSettingEvent = "no event tells of another administrator's change to it";
+const noOwnEvent = "the reader's own setting, and no event tells of their change in another tab";
+
+/**
+ * How each table's lists are kept fresh, the lists `keys.lists` and `keys.list` build: one entry
+ * per table, which is every read under it, so `keys.lists` takes only a table named here.
+ */
+export const tableFreshness = {
+  actors: timer(MINUTE, "no event names a new or renamed actor"),
+  assignments: { kind: "store", why: "a delegation's change reads every list again" },
+  "attribute-uses": timer(MINUTE, "no event tells what uses an attribute"),
+  attributes: event("definition.changed"),
+  "audit-events": timer(
+    MINUTE,
+    "the audit log grows with every act, and no event is sent per entry",
+  ),
+  // Between polls, `audit_package.generated` and its kin reach it.
+  "audit-package": polled("package-toast.ts"),
+  "audit-packages": event(...caseEvents, "audit_package.generated"),
+  "audit-views": timer(MINUTE, noSettingEvent),
+  "case-readers": event(...caseEvents),
+  "case-values": timer(
+    MINUTE,
+    "a list's value counts follow every case's change, and no event names them",
+  ),
+  cases: {
+    kind: "store",
+    why: "a search of cases and a process's try-it list read under it are read again by writes alone",
+  },
+  "comment-resolutions": { kind: "store", why: "keyed by the threads' standing the store holds" },
+  "comment-versions": event("comment.created", "comment.updated", "comment.deleted"),
+  comments: { kind: "store", why: "a list as of an instant never changes" },
+  connections: timer(MINUTE, noOwnEvent),
+  delegations: event("delegation.changed"),
+  "document-types": timer(MINUTE, noSettingEvent),
+  drafts: event("draft.changed"),
+  export: polledTimed("routes/_app.exports.$exportId.tsx and package-toast.ts"),
+  exports: polledTimed("tables.ts exportList"),
+  "form-versions": {
+    kind: "static",
+    why: "a check of one draft against its base, or saved versions compared, by its key",
+  },
+  forms: event("definition.changed"),
+  history: event(...caseEvents),
+  "hold-choices": asked,
+  imports: polledTimed("import-job.tsx and import-toast.ts"),
+  inbox: store,
+  "inbox-reminders": event(...caseEvents, "notification.created"),
+  "inbox-standings": asked,
+  installations: event("installation.changed"),
+  "legal-holds": timer(MINUTE, noSettingEvent),
+  /** A meeting's own read is `keys.meeting`; `meeting.changed` names its lists by this table. */
+  meetings: prefix,
+  members: event(...administrationEvents),
+  "my-reminders": timer(
+    MINUTE,
+    "a reminder set in another tab sends no event; one that comes does",
+  ),
+  "oauth-clients": timer(MINUTE, noSettingEvent),
+  objects: event("definition.changed"),
+  "organization-processes": event("definition.changed"),
+  participants: timer(MINUTE, noSettingEvent),
+  "permission-rules": timer(MINUTE, noSettingEvent),
+  policies: event("definition.changed"),
+  "process-versions": { kind: "static", why: "saved versions compared, which never change" },
+  processes: event(
+    ...caseEvents,
+    "definition.changed",
+    "check_run.completed",
+    "organization.changed",
+  ),
+  projects: event(...administrationEvents, "project.changed"),
+  "record-cases": store,
+  "record-history": event("record.updated", "record.archived"),
+  "record-search": timer(MINUTE, "a search by name, which no record's event names"),
+  "record-values": timer(
+    MINUTE,
+    "a list's value counts follow every record's change, and no event names them",
+  ),
+  records: event("record.created", "record.updated", "record.archived"),
+  "role-grants": event(...administrationEvents),
+  roles: timer(MINUTE, noSettingEvent),
+  "sign-in-settings": timer(MINUTE, "the deployment profile's, which no event announces"),
+  templates: event("definition.changed"),
+  /** A meeting's transcript is `keys.transcript`; `transcript.changed` names it by this table. */
+  "transcript-segments": prefix,
+  unsent: event("unsent_text.changed"),
+  "version-drafts": event("version_draft.changed"),
+  "view-shown": timer(
+    MINUTE,
+    "Started by me and Following change with the reader's own acts, which no event names for it",
+  ),
+  views: store,
+  "webhook-deliveries": event("webhook.changed"),
+  webhooks: event("webhook.changed"),
+  "work-signals": asked,
+} as const satisfies Record<string, Freshness>;
+export type Table = keyof typeof tableFreshness;
+
+/** What a read's site spreads: the timer its entry names, or nothing, so the default holds. */
+export const staleTimeOf = (entry: Freshness): { staleTime?: number } =>
+  (entry.kind === "timer" || entry.kind === "polled") && entry.ms !== undefined
+    ? { staleTime: entry.ms }
+    : {};
+
 // A case's comments key apart: the store keeps them current, so the case's own changes leave them be.
-const underCaseOf = (table: string, params: Params) =>
+const underCaseOf = (table: Table, params: Params) =>
   typeof params.case_id === "string" && table !== "comments" ? ["case", params.case_id] : [];
 
 export const keys = {
@@ -32,7 +200,7 @@ export const keys = {
   case: (id: string) => key(["case", id]),
   caseDetail: (id: string) => key(["case", id, "detail"]),
   /** A table's lists under one case, whatever their parameters. */
-  underCase: (id: string, table: string) => key(["case", id, table]),
+  underCase: (id: string, table: Table) => key(["case", id, table]),
   /** A case's dry runs, apart, so a comment or a record's change does not ask them again. */
   casePreviews: (id: string) => key(["preview", id]),
   casePreview: (id: string, command: string, body: Params) => key(["preview", id, command, body]),
@@ -51,8 +219,8 @@ export const keys = {
   /** One Assignment as `get-assignment` reads it, under its case so the case's changes reach it. */
   assignment: (caseId: string, id: string) => key(["case", caseId, "assignment", id]),
   /** A table's lists outside any case, or those whose parameters include `params`. */
-  lists: (table: string, params: Params = {}) => key([table, params]),
-  list: (table: string, params: Params, paging: "all" | "pages") =>
+  lists: (table: Table, params: Params = {}) => key([table, params]),
+  list: (table: Table, params: Params, paging: "all" | "pages") =>
     key([...underCaseOf(table, params), table, params, paging]),
   /**
    * One process as `get-process` reads it, or another `read` of it, such as its figures (A), under
@@ -170,6 +338,95 @@ export const keys = {
   documentFile: (id: string) => key(["document-file", id]),
   textRendition: (id: string) => key(["text-rendition", id]),
 };
+
+/** How each of the other reads in `keys` is kept fresh, by the factory that builds its key. */
+export const readFreshness = {
+  session: event(...administrationEvents),
+  draft: event("draft.changed"),
+  everyDraft: prefix,
+  explain: timer(MINUTE, "no event tells of a change to the rules or grants it explains"),
+  everyCase: prefix,
+  case: prefix,
+  caseDetail: event(...caseEvents, "evidence.added", "document.updated"),
+  underCase: prefix,
+  casePreviews: prefix,
+  casePreview: timer(
+    30_000,
+    "a dry run asked on hover is kept briefly so hovering again asks nothing; its dialog asks afresh (staleTime 0 there)",
+  ),
+  returnCandidates: event(...caseEvents),
+  recordsPreview: timer(MINUTE, "a bulk edit's dry run is keyed by its body, which no event names"),
+  startPreview: timer(
+    30_000,
+    "a start's dry run belongs to no case yet; kept briefly so hovering again asks nothing",
+  ),
+  assignment: event(...caseEvents),
+  process: event(...caseEvents, "definition.changed", "check_run.completed"),
+  processCheck: event("definition.changed", "organization.changed"),
+  unfilteredCount: event(...caseEvents, "notification.created", "inbox_state.changed"),
+  everyUnfilteredCount: prefix,
+  startChecklist: asked,
+  inboxCount: event("notification.created", "inbox_state.changed"),
+  administration: prefix,
+  memberRemoval: asked,
+  memberHistory: event(...administrationEvents),
+  meta: { kind: "static", why: "what the deployment serves" },
+  conversations: timer(MINUTE, "a conversation had in another tab sends no event"),
+  organizationSettings: event("organization.changed"),
+  joinDomains: timer(MINUTE, noSettingEvent),
+  waitingOnRoles: event(...caseEvents),
+  everyWaitingOnRoles: prefix,
+  insight: event(...caseEvents, "definition.changed"),
+  subjectList: event(...caseEvents, "definition.changed"),
+  viewPreferences: event("view_preference.changed"),
+  viewTabs: timer(MINUTE, "no event tells of a View pinned or unpinned elsewhere"),
+  notificationPreferences: timer(MINUTE, noOwnEvent),
+  favoriteViews: timer(MINUTE, noOwnEvent),
+  viewSubscriptions: timer(MINUTE, noOwnEvent),
+  viewReaches: prefix,
+  viewReach: asked,
+  chatIdentities: timer(MINUTE, noOwnEvent),
+  chatWorkspaces: timer(MINUTE, noOwnEvent),
+  briefs: prefix,
+  // Between polls, the case's events and its Drafts' reach it.
+  brief: polled("brief.ts while the worker drafts it"),
+  outlines: { kind: "static", why: "a saved Process version's Outlines" },
+  context: event("context.changed", "meeting.changed"),
+  everyContext: prefix,
+  pages: prefix,
+  pageList: event("page.changed", ...caseEvents),
+  page: event("page.changed", ...caseEvents),
+  pageRevisions: event("page.changed", ...caseEvents),
+  pageRevision: event("page.changed", ...caseEvents),
+  referenceTargets: timer(
+    30_000,
+    "what may be cited moves with the case's pages, comments and transcripts, whose events reach only their own reads",
+  ),
+  citedBy: event(
+    "page.changed",
+    "comment.created",
+    "comment.updated",
+    "comment.deleted",
+    "comment.resolved",
+    "comment.unresolved",
+  ),
+  everyCitedBy: prefix,
+  meeting: event("meeting.changed"),
+  transcript: event("transcript.changed"),
+  personalNotes: {
+    kind: "static",
+    why: "the reader's own notes, which only their editor here changes",
+  },
+  platformSummaries: event("meeting.changed"),
+  calendarConnections: timer(MINUTE, noOwnEvent),
+  contextAccounts: timer(MINUTE, noOwnEvent),
+  calendarEvents: timer(
+    MINUTE,
+    "read live from an outside calendar, which sends OfRecord no event",
+  ),
+  documentFile: { kind: "static", why: "a version's bytes" },
+  textRendition: { kind: "static", why: "a version's extracted text" },
+} as const satisfies Record<Exclude<keyof typeof keys, "lists" | "list">, Freshness>;
 
 export const filters = {
   /** The lists under a case, less its detail. */

@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { counted } from "./format";
 import { uuidv7 } from "./ids";
-import { keys } from "./keys";
+import { keys, readFreshness } from "./keys";
 import { remembered, useKnownSession } from "./remembered";
 
 // The assistant (ADR 0013, section 2; docs/client/assistant.md, The assistant): asked from the
@@ -36,6 +36,7 @@ const scopeParams = (scope: Scope) =>
 export const latestConversation = (scope: Scope) =>
   queryOptions({
     queryKey: keys.conversations(scopeParams(scope)),
+    staleTime: readFreshness.conversations.ms,
     queryFn: async ({ signal }) => {
       const listed = await apiFetch(
         "list-conversations",

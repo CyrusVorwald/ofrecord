@@ -23,6 +23,7 @@ import {
 import { focusShown, keepInView } from "@/lib/focus";
 import { counted } from "@/lib/format";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
+import { readFreshness } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
 import { candidateKey, useReturnAsks } from "@/lib/return-asks";
 import { sameValue } from "@/lib/same-value";
@@ -45,8 +46,6 @@ const negative = new Set<string>(["rejects", "vetoes"]);
 export const SETTLE_MS = 300;
 /** How long the pointer rests on an Outcome before its dry run is asked for (review S2). */
 const INTENT_MS = 150;
-/** How long a dry run asked for on hover answers again without asking (review S2). */
-const PREFETCH_STALE_MS = 30_000;
 /** How long a case arrived by auto-advance shows before a tap may decide it (touch has no hover). */
 const TOUCH_ARRIVAL_MS = 400;
 
@@ -746,7 +745,7 @@ function useIntentPrefetch<O>(
       timer.current = setTimeout(() => {
         void queryClient.prefetchQuery({
           ...(options as Parameters<typeof queryClient.prefetchQuery>[0]),
-          staleTime: PREFETCH_STALE_MS,
+          staleTime: readFreshness.casePreview.ms,
         });
       }, INTENT_MS);
     },

@@ -2,7 +2,7 @@ import type { PageDoc, ReferenceTargetKind } from "@ofrecord/schemas";
 import { renderPageText } from "@ofrecord/schemas/page-text";
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
-import { keys } from "./keys";
+import { keys, readFreshness } from "./keys";
 
 /**
  * Pages on a case (ADR 0016; docs/client/pages.md, Pages and references): soft data read
@@ -84,7 +84,7 @@ export const referenceTargets = (at: OnCase, q: string) =>
     queryKey: keys.referenceTargets(at.case_id, { q }),
     queryFn: ({ signal }) =>
       apiFetch("list-reference-targets", { ...caseOf(at), ...(q ? { q } : {}) }, { signal }),
-    staleTime: 30_000,
+    staleTime: readFreshness.referenceTargets.ms,
   });
 
 export const referenceTargetText = (at: OnCase, kind: ReferenceTargetKind, id: string) =>
@@ -96,7 +96,7 @@ export const referenceTargetText = (at: OnCase, kind: ReferenceTargetKind, id: s
         { ...caseOf(at), target_kind: kind, target_id: id },
         { signal },
       ),
-    staleTime: 60_000,
+    staleTime: readFreshness.referenceTargets.ms,
   });
 
 /** SHA-256 of a page's text as it renders here, which Freeze holds the server's to. */

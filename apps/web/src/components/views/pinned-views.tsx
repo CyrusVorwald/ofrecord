@@ -29,7 +29,7 @@ import {
   viewDisplay,
   withTree,
 } from "@/lib/case-list";
-import { keys } from "@/lib/keys";
+import { keys, readFreshness } from "@/lib/keys";
 import { useCaseFields } from "@/lib/query-fields";
 import { useStoredRows } from "@/lib/replica";
 import { mayShareViews, useSession } from "@/lib/session";
@@ -49,6 +49,7 @@ export type TabPage = { process_id: string } | { record_id: string };
 const viewTabs = (projectId: string, page: TabPage) =>
   queryOptions({
     queryKey: keys.viewTabs(projectId, page),
+    staleTime: readFreshness.viewTabs.ms,
     queryFn: ({ signal }) =>
       apiFetch("list-view-tabs", { project_id: projectId, ...page }, { signal }),
   });

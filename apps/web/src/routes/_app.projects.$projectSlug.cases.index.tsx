@@ -485,7 +485,6 @@ function useHiddenRows(
   const outside = hiddenCount(
     useListCount("list-cases", outsideInput(projectId, search, view.search, allDisplay.finished), {
       enabled: shown !== undefined,
-      staleTime: 60_000,
     }),
     ofView ? viewCount : shown,
   );

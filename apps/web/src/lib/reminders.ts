@@ -3,7 +3,7 @@ import { useNow } from "@/hooks/use-now";
 import { bind } from "./actions";
 import { apiFetch } from "./api";
 import { formatSnooze } from "./inbox";
-import { keys } from "./keys";
+import { keys, tableFreshness } from "./keys";
 import { type Send, useUndoableWrite } from "./writes";
 
 // "Remind me" about a case (wave 7, IW-7), as Linear's ⇧H: the reader's own reminder, one per case,
@@ -14,7 +14,7 @@ import { type Send, useUndoableWrite } from "./writes";
 const myRemindersQuery = queryOptions({
   queryKey: keys.lists("my-reminders"),
   queryFn: ({ signal }) => apiFetch("list-my-reminders", {}, { signal }),
-  staleTime: 60_000,
+  staleTime: tableFreshness["my-reminders"].ms,
 });
 
 /**

@@ -7,7 +7,7 @@ import { apiFetch, type Output } from "./api";
 import { previewFor } from "./case";
 import type { Body } from "./command";
 import { instantOfInput } from "./format";
-import { keys } from "./keys";
+import { keys, readFreshness } from "./keys";
 import { useOnline } from "./online";
 import { byName } from "./order";
 import { mayStartCase, useSession } from "./session";
@@ -178,8 +178,6 @@ export function onlyProcess(groups: readonly StartableGroup[]) {
   return { projectSlug: group.project.slug, process: group.processes[0] as StartableProcess };
 }
 
-/** How long a start's dry run of one body is taken as current, so hovering again asks nothing. */
-const START_PREVIEW_MS = 30_000;
 /** How long intent must rest on Start case before its dry run is asked for. */
 const INTENT_MS = 150;
 
@@ -203,7 +201,7 @@ export function useStartPreview(projectId: string) {
         { ...(asked ?? { process_id: "" }), project_id: projectId },
         { dryRun: true, signal },
       ) as Promise<Extract<Output<"start-case">, { dry_run: true }>>,
-    staleTime: START_PREVIEW_MS,
+    staleTime: readFreshness.startPreview.ms,
     enabled: asked !== null && online,
   });
   const askSoon = (body: Body<"start-case">) => {

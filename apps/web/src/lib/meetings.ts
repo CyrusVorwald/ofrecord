@@ -2,7 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
 import { metaOptions } from "./assistant";
 import { formatWeekdayTime } from "./format";
-import { keys } from "./keys";
+import { keys, readFreshness } from "./keys";
 
 /**
  * A case's meetings (ADR 0018; docs/client/meetings.md, Meetings): soft data read from the
@@ -58,6 +58,7 @@ export const summariesOptions = (at: OnMeeting) =>
 export const calendarConnections = () =>
   queryOptions({
     queryKey: keys.calendarConnections(),
+    staleTime: readFreshness.calendarConnections.ms,
     queryFn: ({ signal }) => apiFetch("list-calendar-connections", {}, { signal }),
   });
 
@@ -65,7 +66,7 @@ export const calendarEvents = (at: OnCase) =>
   queryOptions({
     queryKey: keys.calendarEvents(at.case_id),
     queryFn: ({ signal }) => apiFetch("list-calendar-events", at, { signal }),
-    staleTime: 60_000,
+    staleTime: readFreshness.calendarEvents.ms,
   });
 
 /** The record names a transcript's source in words (DECISIONS.md, ADR 0018 group). */

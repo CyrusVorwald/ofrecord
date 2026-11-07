@@ -10,7 +10,7 @@ import { ApiError, apiFetch, type Input, type Output } from "@/lib/api";
 import { SEARCH_MS } from "@/lib/case-list";
 import { counted, countedNames, grouped, noun } from "@/lib/format";
 import { formValues, type ValueField } from "@/lib/intake";
-import { keys } from "@/lib/keys";
+import { keys, readFreshness } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
 import type { RecordRow } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -166,6 +166,7 @@ export function RecordBulkEdit({
   const settled = rested === asked && asked !== "";
   const preview = useQuery({
     queryKey: keys.recordsPreview(settled ? (JSON.parse(rested) as Input<"update-records">) : {}),
+    staleTime: readFreshness.recordsPreview.ms,
     queryFn: ({ signal }) =>
       apiFetch("update-records", JSON.parse(rested) as Input<"update-records">, {
         dryRun: true,

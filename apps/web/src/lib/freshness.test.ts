@@ -1,0 +1,245 @@
+// @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type EventMessage, eventTypes } from "@ofrecord/schemas";
+import { partialMatchKey } from "@tanstack/react-query";
+import { describe, expect, it } from "vitest";
+import { invalidationsFor } from "./events";
+import { type Freshness, keys, readFreshness, type Table, tableFreshness } from "./keys";
+import { packageList } from "./tables";
+
+/**
+ * Every read is kept fresh by an event, by the client store, or by a timer named with why
+ * (docs/client-architecture.md, Freshness comes from the server): each read has an entry in
+ * keys.ts, and each event an `event` entry names makes that read stale.
+ */
+
+const caseId = "case-1";
+const projectId = "project-1";
+const subject = "subject-1";
+
+/** One message of a stored event's type, as events.test.ts builds them. */
+const row = (type: (typeof eventTypes)[number], payload = {}): EventMessage => ({
+  id: "event-1",
+  sync_id: "41",
+  type,
+  subject_id: subject,
+  project_id: projectId,
+  case_id: caseId,
+  occurred_at: "2026-09-27T10:00:00.000Z",
+  payload,
+});
+const at = "2026-09-27T10:00:00.000Z";
+/** Every message of each type the stream sends, a definition's of each kind. */
+const messages: EventMessage[] = [
+  ...eventTypes.map((type) => row(type)),
+  ...["process", "form", "policy", "object", "attribute"].map((kind) =>
+    row("definition.changed", { kind }),
+  ),
+  row("notification.created", { kind: "self_reminder" }),
+  { type: "unsent_text.changed", case_id: caseId, record_id: null, place: "p", occurred_at: at },
+  { type: "view_preference.changed", project_id: projectId, view_key: "v", occurred_at: at },
+  {
+    type: "version_draft.changed",
+    kind: "process",
+    definition_id: subject,
+    actor_id: "actor-1",
+    occurred_at: at,
+  },
+];
+
+const project = { project_id: projectId };
+const onCase = { project_id: projectId, case_id: caseId };
+
+/** A key of each table's read, built with the parameters its read names. */
+const tableReads: Record<Table, readonly unknown[]> = {
+  actors: keys.list("actors", { limit: 200 }, "all"),
+  assignments: keys.list("assignments", {}, "pages"),
+  "attribute-uses": keys.list("attribute-uses", { object_id: "o" }, "all"),
+  attributes: keys.list("attributes", { object_id: "o", limit: 200 }, "all"),
+  "audit-events": keys.list("audit-events", {}, "pages"),
+  "audit-package": keys.lists("audit-package", { audit_package_id: subject }),
+  "audit-packages": packageList(projectId, caseId).queryKey,
+  "audit-views": keys.list("audit-views", { limit: 200 }, "all"),
+  "case-readers": keys.list("case-readers", { ...onCase, limit: 200 }, "all"),
+  "case-values": keys.list("case-values", project, "all"),
+  cases: keys.list("cases", project, "pages"),
+  "comment-resolutions": keys.list("comment-resolutions", { case_id: caseId }, "all"),
+  "comment-versions": keys.list("comment-versions", { case_id: caseId, comment_id: "c" }, "all"),
+  comments: keys.list("comments", { case_id: caseId }, "all"),
+  connections: keys.lists("connections"),
+  delegations: keys.list("delegations", { limit: 200 }, "all"),
+  "document-types": keys.list("document-types", { limit: 200 }, "all"),
+  drafts: keys.lists("drafts", { status: "open" }),
+  export: keys.lists("export", { export_id: subject }),
+  exports: keys.lists("exports"),
+  "form-versions": keys.lists("form-versions", { form_id: "f", check: {}, base: null }),
+  forms: keys.list("forms", { ...project, limit: 200 }, "all"),
+  history: keys.list("history", onCase, "pages"),
+  "hold-choices": keys.list("hold-choices", {}, "all"),
+  imports: keys.lists("imports", { import_id: subject }),
+  inbox: keys.list("inbox", {}, "pages"),
+  "inbox-reminders": keys.lists("inbox-reminders"),
+  "inbox-standings": keys.lists("inbox-standings", { notice_ids: ["n"] }),
+  installations: keys.list("installations", { include_uninstalled: true }, "all"),
+  "legal-holds": keys.list("legal-holds", {}, "all"),
+  meetings: keys.lists("meetings"),
+  members: keys.list("members", { limit: 200 }, "all"),
+  "my-reminders": keys.lists("my-reminders"),
+  "oauth-clients": keys.lists("oauth-clients"),
+  objects: keys.list("objects", { ...project, limit: 200 }, "all"),
+  "organization-processes": keys.list("organization-processes", { limit: 200 }, "all"),
+  participants: keys.list("participants", { status: "any", limit: 200 }, "all"),
+  "permission-rules": keys.lists("permission-rules"),
+  policies: keys.list("policies", { ...project, limit: 200 }, "all"),
+  "process-versions": keys.lists("process-versions", { ...project, compare: ["a", "b"] }),
+  processes: keys.list("processes", { ...project, limit: 200 }, "all"),
+  projects: keys.list("projects", { include_archived: true, limit: 200 }, "all"),
+  "record-cases": keys.list("record-cases", { record_id: subject }, "pages"),
+  "record-history": keys.list("record-history", { record_id: subject }, "pages"),
+  "record-search": keys.list("record-search", { ...project, q: "a" }, "all"),
+  "record-values": keys.list("record-values", { object_id: "o" }, "all"),
+  records: keys.list("records", { object_id: "o", limit: 50 }, "pages"),
+  "role-grants": keys.list("role-grants", { limit: 200 }, "all"),
+  roles: keys.list("roles", { limit: 200 }, "all"),
+  "sign-in-settings": keys.lists("sign-in-settings"),
+  templates: keys.list("templates", project, "all"),
+  "transcript-segments": keys.lists("transcript-segments", { meeting_id: subject }),
+  unsent: keys.lists("unsent", { case_id: caseId }),
+  "version-drafts": keys.lists("version-drafts", { process_id: subject }),
+  "view-shown": keys.lists("view-shown", { ...project, view: "following" }),
+  views: keys.list("views", project, "all"),
+  "webhook-deliveries": keys.list("webhook-deliveries", { webhook_id: "w" }, "all"),
+  webhooks: keys.list("webhooks", {}, "all"),
+  "work-signals": keys.lists("work-signals", { assignment_ids: ["a"] }),
+};
+
+/** A key of each other read, by the factory that builds it. */
+const factoryReads: Record<keyof typeof readFreshness, readonly unknown[]> = {
+  session: keys.session(),
+  draft: keys.draft(subject),
+  everyDraft: keys.everyDraft(),
+  explain: keys.explain({ operation: "start-case" }),
+  everyCase: keys.everyCase(),
+  case: keys.case(caseId),
+  caseDetail: keys.caseDetail(caseId),
+  underCase: keys.underCase(caseId, "history"),
+  casePreviews: keys.casePreviews(caseId),
+  casePreview: keys.casePreview(caseId, "decide", {}),
+  returnCandidates: keys.returnCandidates(caseId, "r", undefined, 1),
+  recordsPreview: keys.recordsPreview({}),
+  startPreview: keys.startPreview(projectId, {}),
+  assignment: keys.assignment(caseId, "a"),
+  process: keys.process(projectId, "p"),
+  processCheck: keys.processCheck(projectId, "p", {}, null),
+  unfilteredCount: keys.unfilteredCount("list-cases", project),
+  everyUnfilteredCount: keys.everyUnfilteredCount(),
+  startChecklist: keys.startChecklist(),
+  inboxCount: keys.inboxCount(),
+  administration: keys.lists("members"),
+  memberRemoval: keys.memberRemoval("m"),
+  memberHistory: keys.memberHistory("a"),
+  meta: keys.meta(),
+  conversations: keys.conversations({ case_id: caseId }),
+  organizationSettings: keys.organizationSettings(),
+  joinDomains: keys.joinDomains(),
+  waitingOnRoles: keys.waitingOnRoles(project),
+  everyWaitingOnRoles: keys.everyWaitingOnRoles(),
+  insight: keys.insight(projectId, {}),
+  subjectList: keys.subjectList(projectId, "list-decisions", {}),
+  viewPreferences: keys.viewPreferences(projectId),
+  viewTabs: keys.viewTabs(projectId, {}),
+  notificationPreferences: keys.notificationPreferences(),
+  favoriteViews: keys.favoriteViews(),
+  viewSubscriptions: keys.viewSubscriptions(projectId),
+  viewReaches: keys.viewReaches(projectId),
+  viewReach: keys.viewReach(projectId, "v"),
+  chatIdentities: keys.chatIdentities(),
+  chatWorkspaces: keys.chatWorkspaces(),
+  briefs: keys.briefs(caseId),
+  brief: keys.brief(caseId, null, null),
+  outlines: keys.outlines("pv"),
+  context: keys.context(caseId),
+  everyContext: keys.everyContext(),
+  pages: keys.pages(caseId),
+  pageList: keys.pageList(caseId),
+  page: keys.page(caseId, "pg"),
+  pageRevisions: keys.pageRevisions(caseId, "pg"),
+  pageRevision: keys.pageRevision(caseId, "pg", "r"),
+  referenceTargets: keys.referenceTargets(caseId, { q: "" }),
+  citedBy: keys.citedBy("page_block", "x"),
+  everyCitedBy: keys.everyCitedBy(),
+  meeting: keys.meeting(subject),
+  transcript: keys.transcript(subject),
+  personalNotes: keys.personalNotes(subject),
+  platformSummaries: keys.platformSummaries(subject),
+  calendarConnections: keys.calendarConnections(),
+  contextAccounts: keys.contextAccounts(),
+  calendarEvents: keys.calendarEvents(caseId),
+  documentFile: keys.documentFile("d"),
+  textRendition: keys.textRendition("d"),
+};
+
+const entries: [string, Freshness, readonly unknown[]][] = [
+  ...Object.entries(tableFreshness).map(
+    ([table, entry]): [string, Freshness, readonly unknown[]] => [
+      `table ${table}`,
+      entry,
+      tableReads[table as Table],
+    ],
+  ),
+  ...Object.entries(readFreshness).map(([name, entry]): [string, Freshness, readonly unknown[]] => [
+    `keys.${name}`,
+    entry,
+    factoryReads[name as keyof typeof readFreshness],
+  ]),
+];
+
+/** The event types whose messages make `key` stale. */
+const reaching = (key: readonly unknown[]) =>
+  new Set(
+    messages
+      .filter((message) => invalidationsFor(message).some((stale) => partialMatchKey(key, stale)))
+      .map((message) => message.type),
+  );
+
+/** The tables src names in a key, a collection, or a read under a table. */
+function tablesNamed(): Set<string> {
+  const src = join(import.meta.dirname, "..");
+  const named = new Set<string>();
+  for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+    if (!/\.tsx?$/.test(file) || /\.(test|stories)\.tsx?$/.test(file)) continue;
+    const text = readFileSync(join(src, file), "utf8");
+    for (const [, table] of text.matchAll(
+      /(?:keys\.lists?|defineCollection|readUnder)\(\s*"([a-z-]+)"/g,
+    ))
+      named.add(table as string);
+  }
+  return named;
+}
+
+describe("freshness", () => {
+  it("every key factory is kept fresh by an event or names its timer", () => {
+    const factories = Object.keys(keys).filter((name) => name !== "lists" && name !== "list");
+    expect(Object.keys(readFreshness).sort()).toEqual(factories.sort());
+    expect([...tablesNamed()].filter((table) => !(table in tableFreshness))).toEqual([]);
+    const unreached = entries.flatMap(([name, entry, key]) => {
+      if (entry.kind !== "event") return [];
+      const by = reaching(key);
+      return entry.events.filter((type) => !by.has(type)).map((type) => `${name}: ${type}`);
+    });
+    expect(unreached).toEqual([]);
+    for (const [, entry] of entries)
+      if (entry.kind === "timer") expect(entry.ms).toBeGreaterThan(0);
+  });
+
+  it("names the polled reads until web-5b's A-5 moves each to an event", () => {
+    expect(entries.filter(([, entry]) => entry.kind === "polled").map(([name]) => name)).toEqual([
+      "table audit-package",
+      "table export",
+      "table exports",
+      "table imports",
+      "keys.brief",
+    ]);
+  });
+});

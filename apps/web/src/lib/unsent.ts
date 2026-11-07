@@ -32,9 +32,8 @@ export const unsentList = (subject: UnsentSubject) => ({
     const readAt = Date.now();
     return { ...(await apiFetch("list-unsent-texts", subject)), readAt };
   },
-  // Read when a page opens; this tab's own typing keeps it current after (`remember`), so a read
-  // again before a save lands cannot bring back what was just sent.
-  staleTime: 5 * 60_000,
+  // Read when a page opens; this tab's own typing keeps it current after (`remember`), and
+  // `unsent_text.changed` reads it again when another device's save lands.
   refetchOnWindowFocus: false,
 });
 

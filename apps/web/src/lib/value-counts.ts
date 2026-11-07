@@ -3,7 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { apiFetch, type Input } from "./api";
 import { type CasesSearch, type ListDisplay, listInput, treeOf, withTree } from "./case-list";
 import { partsOf, treeOfParts } from "./filter-groups";
-import { keys } from "./keys";
+import { keys, tableFreshness } from "./keys";
 
 // Per-value counts in a Filter menu (docs/client/lists.md, The case list, Views, and My work, the filter bar), as Linear's filter
 // search says "Status › Backlog · 1 issue": each field's values counted by the server over the
@@ -103,6 +103,7 @@ export function useValueCounts(
       const input = countInput(projectId, search, display, f);
       return {
         queryKey: keys.list("case-values", input, "all"),
+        staleTime: tableFreshness["case-values"].ms,
         queryFn: () => apiFetch("count-case-values", input),
       };
     },
@@ -123,6 +124,7 @@ export function useRecordValueCounts(
       const input = recordCountInput(objectId, filter, f);
       return {
         queryKey: keys.list("record-values", input, "all"),
+        staleTime: tableFreshness["record-values"].ms,
         queryFn: () => apiFetch("count-record-values", input),
       };
     },

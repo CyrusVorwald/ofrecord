@@ -19,11 +19,10 @@ export const hiddenCount = (unfiltered: number | undefined, shown: number | unde
 export function useListCount<N extends Counted>(
   operation: N,
   input: Input<N> | undefined,
-  options: { enabled?: boolean; staleTime?: number } = {},
+  options: { enabled?: boolean } = {},
 ) {
   return (
     useQuery({
-      ...(options.staleTime ? { staleTime: options.staleTime } : {}),
       queryKey: keys.unfilteredCount(operation, input ?? {}),
       queryFn: async ({ signal }) => {
         const page = await apiFetch(operation, { ...(input as object), limit: 1 } as Input<N>, {
