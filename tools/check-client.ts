@@ -137,11 +137,15 @@ const KiB = 1024;
  * 2026-11-01, ReUI comparison L2: the Decisions and Requirements routes imported `readSubjectSearch`
  * from `subject-list`, and `validateSearch` is not split, so the entry carried the whole filter
  * chunk on every route. Moved to `lib/subject-search.ts`, the heaviest first load fell to 604.
+ * 2026-11-07, quality web-5b2 (R1-2): the store's lists subscribe to its changes rather than run
+ * live queries, so TanStack DB's live-query engine is no longer bundled; the store's chunk fell from
+ * 76.7 KB to 37.8 KB Brotli, and the heaviest first load, a page under a case, from 603 KiB
+ * rounded up to 565, so 565.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 604 * KiB,
+  route: 565 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli

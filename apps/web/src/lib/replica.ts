@@ -1,4 +1,4 @@
-import { eq, inArray, or, useLiveQuery } from "@tanstack/react-db";
+import { type Collection, eq, inArray, or } from "@tanstack/react-db";
 import {
   hashKey,
   type Query,
@@ -6,7 +6,7 @@ import {
   type QueryKey,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { apiFetch } from "./api";
 import { type InboxRow, inboxKeeps } from "./inbox";
 import { keys } from "./keys";
@@ -358,15 +358,50 @@ const byCreation = (a: unknown, b: unknown) => {
 function useHeld(model: Model, ids: string[], scope: string | null | undefined): Held[] {
   const { store } = replicaOf(useQueryClient());
   const collection = store.collections[model];
-  const { data } = useLiveQuery({
-    query: (q) =>
-      q
-        .from({ row: collection })
-        .where(({ row }) =>
-          scope ? or(inArray(row.id, ids), eq(row.scope, scope)) : inArray(row.id, ids),
-        ),
-  });
-  return (data ?? []) as Held[];
+  const named = ids.join();
+  const held = useMemo(
+    () => heldRows(collection, named, scope ?? null),
+    [collection, named, scope],
+  );
+  return useSyncExternalStore(held.subscribe, held.rows, held.rows);
+}
+
+/**
+ * The rows of `collection` that `ids` (joined by commas) name or `scope` holds, as one array that
+ * is made again only when one of them changes, as `useSyncExternalStore` asks. A subscription to
+ * the collection's changes, not a live query: the `where` builders leave the live-query engine out
+ * of the store's chunk (DECISIONS.md, TanStack DB).
+ */
+function heldRows(collection: Collection<Held, string>, ids: string, scope: string | null) {
+  const named = new Set(ids ? ids.split(",") : []);
+  const ours = (row: Held | undefined) =>
+    row !== undefined && (named.has(row.id) || (scope !== null && row.scope === scope));
+  const read = () =>
+    scope === null
+      ? [...named].flatMap((id) => collection.get(id) ?? [])
+      : [...collection.values()].filter(ours);
+  let rows = read();
+  return {
+    rows: () => rows,
+    subscribe(changed: () => void) {
+      const subscription = collection.subscribeChanges(
+        () => {
+          rows = read();
+          changed();
+        },
+        {
+          where: (row) =>
+            scope !== null
+              ? or(inArray(row.id, [...named]), eq(row.scope, scope))
+              : inArray(row.id, [...named]),
+        },
+      );
+      // A change between the first render and this subscription is read now.
+      const now = read();
+      if (now.length !== rows.length || now.some((row, i) => row !== rows[i])) rows = now;
+      return () => subscription.unsubscribe();
+    },
+  };
 }
 
 /**
