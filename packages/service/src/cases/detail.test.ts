@@ -313,8 +313,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
   });
 
   // A Case cites only a Document of its own Project or of the Organization (the owner's delegate,
-  // 2026-11-07),
-  // so whoever reads the Case opens every Document it cites, one someone else made included.
+  // 2026-11-07), so whoever reads the Case opens every Document it cites, one another made included.
   it("names a cited Document to every reader of the Case, one another person made included", async () => {
     const made = await h.seedDocument({
       name: "Hold notice",
