@@ -191,11 +191,17 @@ function FormEditor({
           {...p}
         />
       )}
-      failure={problems?.other.map((message) => (
-        <p key={message} role="alert" className="text-destructive">
-          {message}
-        </p>
-      ))}
+      // What no card shows, one alert however many (IN-5); a refusal of no field, said whole.
+      failure={
+        problems &&
+        problems.other.length > 0 && (
+          <div role="alert" className="flex flex-col gap-0.5 text-destructive">
+            {problems.other.map((message) => (
+              <p key={message}>{message}</p>
+            ))}
+          </div>
+        )
+      }
       // A field of each kind from the palette, its kind first as Add field's menu asks (N5).
       adds={fieldKinds.map((kind) => ({
         id: `add-field-${kind.key}`,
