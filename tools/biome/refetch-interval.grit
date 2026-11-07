@@ -1,0 +1,16 @@
+language js
+
+// No read polls (quality web-5b, A-5; owner, 1 November): a read is made again when an event makes
+// it stale, and a background job's end is an event. The connectivity probe (apps/web/src/lib/online.ts)
+// is the one timed re-ask, and it uses no refetchInterval. The property is refused however its key
+// is written, plain, quoted, shorthand, a method, or computed from a string or a template. Not
+// caught: a key computed from a variable, and a setInterval or setTimeout that invalidates queries,
+// which a pattern cannot tell from a timer that does not read; review catches those.
+or {
+  JsPropertyObjectMember(),
+  JsShorthandPropertyObjectMember(),
+  JsMethodObjectMember()
+} as $member where {
+  $member <: r"(?s)^(?:\[\s*)?[\"'`]?refetchInterval(?:InBackground)?\b.*",
+  register_diagnostic(span=$member, message="No read polls: an event makes it stale (refetch-interval.grit; docs/client-architecture.md, Freshness comes from the server). A job's end is an event.", severity="error")
+}
