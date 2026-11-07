@@ -39,25 +39,29 @@ function answers(...queue: (Response | Error | (() => Promise<Response>))[]) {
 const sentAt = (call: number) => (fetch.mock.calls[call] as unknown as [string, RequestInit])[1];
 const keyOf = (call: number) => (sentAt(call).headers as Record<string, string>)["idempotency-key"];
 
-function command<N extends Parameters<typeof useCommand>[0] = "decide">(
+/** The command's hook, shown against the case's `version`, which a later render may move. */
+function mount<N extends Parameters<typeof useCommand>[0] = "decide">(
   name = "decide" as N,
   ids: { projectId: string; caseId?: string } = { projectId, caseId },
+  version = 3,
 ) {
   return renderHook(
-    () => useCommand(name, ids),
-    undefined,
+    (shown: number) => useCommand(name, { ...ids, version: shown } as never),
+    version,
     (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
-  ).result;
+  );
 }
-type Hook<B> = {
-  current: { send: (body: B, options: { expectedVersion?: number }) => Promise<unknown> };
-};
+const command = <N extends Parameters<typeof useCommand>[0] = "decide">(
+  name = "decide" as N,
+  ids: { projectId: string; caseId?: string } = { projectId, caseId },
+) => mount(name, ids).result;
+type Hook<B> = { current: { send: (body: B) => Promise<unknown> } };
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** Sends without waiting for the answer, which the promise it returns gives. */
-function start<B = typeof approve>(result: Hook<B>, body = approve as B, expectedVersion?: number) {
+function start<B = typeof approve>(result: Hook<B>, body = approve as B) {
   let sending: Promise<unknown> = Promise.resolve();
   act(() => {
-    sending = result.current.send(body, expectedVersion === undefined ? {} : { expectedVersion });
+    sending = result.current.send(body);
   });
   return sending;
 }
@@ -67,8 +71,8 @@ const settle = (sending: Promise<unknown>) =>
     await sending;
     await tick();
   });
-const send = <B = typeof approve>(result: Hook<B>, body = approve as B, expectedVersion?: number) =>
-  settle(start(result, body, expectedVersion));
+const send = <B = typeof approve>(result: Hook<B>, body = approve as B) =>
+  settle(start(result, body));
 const invalidated = (key: readonly unknown[]) =>
   queryClient.getQueryState(key)?.isInvalidated ?? false;
 
@@ -107,12 +111,35 @@ describe("useCommand", () => {
 
   it("keeps the key when only the version sent changes, and sends the new version", async () => {
     answers(new TypeError("Failed to fetch"), new TypeError("Failed to fetch"));
-    const result = command();
-    await send(result, approve, 3);
-    await send(result, approve, 4);
+    const { result, rerender } = mount();
+    await send(result);
+    rerender(4);
+    await send(result);
     expect(JSON.parse(sentAt(0).body as string)).toEqual({ ...approve, expected_version: 3 });
     expect(JSON.parse(sentAt(1).body as string)).toEqual({ ...approve, expected_version: 4 });
     expect(keyOf(1)).toBe(keyOf(0));
+  });
+
+  it("sends a versioned command against the case's version without the caller naming it", async () => {
+    answers(json(200, commandResult(caseDetail())));
+    const { result } = renderHook(
+      () => useCommand("waive-requirement", { projectId, caseId, version: 7 }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    );
+    const body = { requirement_id: "budget", reason: "Not needed under 10,000." };
+    await settle(start(result, body));
+    expect(JSON.parse(sentAt(0).body as string)).toEqual({ ...body, expected_version: 7 });
+  });
+
+  it("is not given a versioned command without the version its caller shows, and sends none for the rest", async () => {
+    // @ts-expect-error A versioned command is never sent without the case's version.
+    const unversioned: Parameters<typeof useCommand<"decide">>[1] = { projectId, caseId };
+    expect(unversioned).not.toHaveProperty("version");
+    answers(json(201, commandResult(caseDetail())));
+    const intake = { process_id: caseId, intake_values: {} };
+    await send(mount("start-case", { projectId }, 7).result, intake);
+    expect(JSON.parse(sentAt(0).body as string)).toEqual(intake);
   });
 
   it("clears the key on success", async () => {
@@ -134,10 +161,10 @@ describe("useCommand", () => {
       new TypeError("Failed to fetch"),
     );
     const result = command();
-    await send(result, approve, 3);
+    await send(result);
     expect(result.current.error).toMatchObject({ code: "conflict", changes });
     expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(current);
-    await send(result, approve, 7);
+    await send(result);
     expect(keyOf(1)).not.toBe(keyOf(0));
   });
 
@@ -283,11 +310,7 @@ describe("a refused command whose control has gone", () => {
         }),
       json(409, failure("refused", "Shown at the control.")),
     );
-    const rendered = renderHook(
-      () => useCommand("decide", { projectId, caseId }),
-      undefined,
-      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
-    );
+    const rendered = mount();
     const sending = start(rendered.result);
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     rendered.unmount();

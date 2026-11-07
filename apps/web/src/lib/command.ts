@@ -1,4 +1,5 @@
 import type { CaseCommandName, Issue } from "@ofrecord/schemas";
+import { operations } from "@ofrecord/schemas/operations";
 import {
   notifyManager,
   type QueryClient,
@@ -41,16 +42,37 @@ export async function retryInFlight<R>(send: () => Promise<R>): Promise<R> {
   }
 }
 
-/** Where a command goes and what it sends: its body, under the case, against the version shown. */
+/** The commands sent against the case's version the caller's screen showed (`versioned`). */
+type VersionedCommand = {
+  [N in CommandName]: (typeof operations)[N] extends { versioned: true } ? N : never;
+}[CommandName];
+
+/**
+ * The case's version a command is sent against: required of a versioned command, and none for
+ * the rest. A caller naming a union of commands passes it always; only a versioned one sends it.
+ */
+type VersionOf<N extends CommandName> = N extends VersionedCommand
+  ? { version: number }
+  : { version?: undefined };
+
+const isVersioned = (command: CommandName) =>
+  (operations[command] as { versioned?: true }).versioned === true;
+
+/**
+ * Where a command goes and what it sends: its body, under the case, and for a versioned command
+ * against `version`, the one the caller's screen showed, since a judgement is of what the person
+ * saw (runtime R1-6).
+ */
 export const commandInput = <N extends CommandName>(
+  command: N,
   body: Body<N>,
-  to: { projectId: string; caseId?: string | undefined; expectedVersion?: number | undefined },
+  to: { projectId: string; caseId?: string | undefined; version?: number | undefined },
 ) =>
   ({
     ...body,
     project_id: to.projectId,
     ...(to.caseId === undefined ? {} : { case_id: to.caseId }),
-    ...(to.expectedVersion === undefined ? {} : { expected_version: to.expectedVersion }),
+    ...(to.version === undefined || !isVersioned(command) ? {} : { expected_version: to.version }),
   }) as Input<N>;
 
 /** An applied command's answer, and whether its own change reached the store in time. */
@@ -161,13 +183,14 @@ export function useCommand<N extends CommandName>(
   {
     projectId,
     caseId,
+    version,
     onRefused,
   }: {
     projectId: string;
     caseId?: string;
     /** Hears a refusal with the input it answered, even once the control that sent it has gone. */
     onRefused?: (error: ApiError, input: Input<N>) => void;
-  },
+  } & VersionOf<N>,
 ) {
   const queryClient = useQueryClient();
   const shown = useShown();
@@ -219,16 +242,14 @@ export function useCommand<N extends CommandName>(
       body: Body<N>,
       {
         problems = [],
-        ...options
       }: {
-        expectedVersion?: number;
         /** What the form's own check found, such as an intake form's values (owner, 24 October). */
         problems?: readonly Issue[];
       } = {},
     ): Promise<Result | null> => {
       found.current = problems;
       return mutation
-        .mutateAsync(commandInput(body, { projectId, caseId, ...options }))
+        .mutateAsync(commandInput(command, body, { projectId, caseId, version }))
         .then(({ result }) => result)
         .catch(() => null);
     },

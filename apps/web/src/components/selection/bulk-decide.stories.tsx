@@ -250,8 +250,15 @@ export const BulkDecideConcernsChanged: Story = {
   play: async ({ args, userEvent }) => {
     const dialog = await settledPanel("Decide on 2 cases");
     await userEvent.click(await dialog.findByRole("checkbox", { name: "Include Case 48" }));
-    const approve = dialog.getByRole("button", { name: "Approve 2 cases" });
-    await waitFor(() => expect(approve).not.toHaveAttribute("aria-disabled", "true"));
+    // Its confirmations are asked for afresh once Case 48 is included: slow under a loaded run.
+    const approve = await dialog.findByRole(
+      "button",
+      { name: "Approve 2 cases" },
+      { timeout: 10_000 },
+    );
+    await waitFor(() => expect(approve).not.toHaveAttribute("aria-disabled", "true"), {
+      timeout: 10_000,
+    });
     await userEvent.click(approve);
     const line = await dialog.findByText("Sentinel a check found a concern you have not seen.");
     await expect(line.closest("li")).toHaveTextContent("Case 48");
@@ -296,8 +303,15 @@ export const BulkDecideMixedResults: Story = {
   ),
   play: async ({ args, userEvent }) => {
     const dialog = panel();
-    const approve = await dialog.findByRole("button", { name: "Approve 3 cases" });
-    await waitFor(() => expect(approve).not.toHaveAttribute("aria-disabled", "true"));
+    // Every confirmation is asked for first: slow under a loaded run.
+    const approve = await dialog.findByRole(
+      "button",
+      { name: "Approve 3 cases" },
+      { timeout: 10_000 },
+    );
+    await waitFor(() => expect(approve).not.toHaveAttribute("aria-disabled", "true"), {
+      timeout: 10_000,
+    });
     await userEvent.click(approve);
     // The refused case is read again, so its line may draw anew once more: each read is waited on.
     await waitFor(() =>

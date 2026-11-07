@@ -6,6 +6,7 @@ import {
   commonOutcomes,
   concernsOf,
   decidedSentence,
+  decisionsOf,
   judge,
   needsReason,
   readiness,
@@ -176,5 +177,39 @@ describe("which rows have concerns", () => {
       ready: [{ concerns: [] }, { concerns: [] }],
       flagged: [{ concerns: ["a", "b"] }],
     });
+  });
+});
+
+describe("the decisions a bulk decide sends", () => {
+  it("sends one for each row whose case is read, and marks a row with no read refused, never dropped", () => {
+    const read = row({ id: "row-1", caseId: "c1" });
+    const unread = row({ id: "row-2", caseId: "c2" });
+    const detail = storyCase();
+    const { items, unsent } = decisionsOf(
+      [read, unread],
+      (r) => (r === read ? detail : undefined),
+      () => ({ outcome: "Approve" }) as never,
+    );
+    expect(items).toEqual([
+      {
+        id: "row-1",
+        projectId: "p",
+        caseId: "c1",
+        body: { outcome: "Approve" },
+        version: detail.case.version,
+      },
+    ]);
+    expect([...unsent]).toEqual([
+      [
+        "row-2",
+        {
+          state: "refused",
+          message: "Not sent: its case could not be read. Open it to decide.",
+          changes: [],
+          conflict: false,
+        },
+      ],
+    ]);
+    expect(decidedSentence("Approve", [...unsent.values()])).toBe("1 needs a look.");
   });
 });

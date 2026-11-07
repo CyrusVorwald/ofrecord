@@ -273,7 +273,11 @@ function ChangeFact({
 }) {
   const id = useId();
   const { case: row } = detail;
-  const sending = useCommand("set-fact", { projectId: row.project_id, caseId: row.id });
+  const sending = useCommand("set-fact", {
+    projectId: row.project_id,
+    caseId: row.id,
+    version: row.version,
+  });
   const [value, setValue] = useState<unknown>(detail.values[field.slug] ?? null);
   const [early, setEarly] = useState(false);
   // The value changed from elsewhere while open here (a returned ask's Change): the field closes,
@@ -300,10 +304,7 @@ function ChangeFact({
       setEarly(true);
       return;
     }
-    const result = await sending.send(
-      { attribute: field.slug, value: held },
-      { expectedVersion: row.version },
-    );
+    const result = await sending.send({ attribute: field.slug, value: held });
     if (result) onClose();
   };
   return (

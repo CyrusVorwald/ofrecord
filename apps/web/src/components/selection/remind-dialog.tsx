@@ -101,7 +101,7 @@ function Panel({
   const options = items.map((item) =>
     casePreviewOptions(
       "remind",
-      commandInput<"remind">(bodyOf(item), { projectId: item.projectId, caseId: item.caseId }),
+      commandInput("remind", bodyOf(item), { projectId: item.projectId, caseId: item.caseId }),
     ),
   );
   // Each answer lets the next be asked, so never more than a few are on their way; none while
@@ -132,7 +132,7 @@ function Panel({
     for (const item of sendable) next.set(item.id, { state: "sending" });
     setSent(new Map(next));
     const answers = await sendEach(queryClient, sendable, "remind", (item) =>
-      commandInput<"remind">(bodyOf(item), { projectId: item.projectId, caseId: item.caseId }),
+      commandInput("remind", bodyOf(item), { projectId: item.projectId, caseId: item.caseId }),
     );
     for (const answer of answers)
       next.set(

@@ -182,7 +182,8 @@ export interface DecideItem {
   projectId: string;
   caseId: string;
   body: Body<"decide">;
-  expectedVersion: number | undefined;
+  /** The case's version as the reader saw it, which the decision is sent against. */
+  version: number;
 }
 
 const refusalOf = (error: unknown): DecideStatus => ({
@@ -216,7 +217,7 @@ export async function sendDecisions(
     try {
       const { result, echoed } = await sendCommand(
         queryClient,
-        commandRequest("decide", commandInput(item.body, item), uuidv7()),
+        commandRequest("decide", commandInput("decide", item.body, item), uuidv7()),
         item.caseId,
       );
       tell(item.id, { state: "sent" });

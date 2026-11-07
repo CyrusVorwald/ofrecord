@@ -44,7 +44,13 @@ export function useRouteCommand<N extends RouteCommand>(
   onDone: (result: Result) => void,
 ) {
   const online = useOnline();
-  const sending = useCommand(name, { projectId: row.project_id, caseId: row.id });
+  // Every route command is given the case's version as this row shows it; only a versioned one
+  // sends it.
+  const sending = useCommand<RouteCommand>(name, {
+    projectId: row.project_id,
+    caseId: row.id,
+    version: row.version,
+  });
   const reason = "reason" in body ? String(body.reason) : null;
   const [asked, setAsked] = useState<Body<N> | null>(null);
   const previewed = reason === null ? body : asked;
@@ -73,11 +79,7 @@ export function useRouteCommand<N extends RouteCommand>(
     send: async () => {
       // A judgement (tier 4) is sent only once its dry run answered, a reason missing included.
       if (operations[name].tier === 4 && ask()) return;
-      const versioned = ["waive-requirement", "override-veto", "reopen-requirement"].includes(name);
-      const result = await sending.send(
-        body,
-        versioned ? { expectedVersion: row.version } : undefined,
-      );
+      const result = await sending.send(body);
       if (result) onDone(result);
     },
     pending: sending.isPending,

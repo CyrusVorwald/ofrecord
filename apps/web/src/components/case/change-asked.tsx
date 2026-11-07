@@ -83,7 +83,11 @@ function useHeldValue(field: ValueField, initial: unknown) {
 /** A value of the case's own: `set-fact`, a command, never sent before its line shows. */
 function CaseValue({ detail, field, open, onOpenChange: change, trigger, sentence }: LayerProps) {
   const { case: row } = detail;
-  const sending = useCommand("set-fact", { projectId: row.project_id, caseId: row.id });
+  const sending = useCommand("set-fact", {
+    projectId: row.project_id,
+    caseId: row.id,
+    version: row.version,
+  });
   const held = useHeldValue(field, detail.values[field.slug]);
   const onOpenChange = (next: boolean) => {
     if (!next) held.reset();
@@ -104,10 +108,7 @@ function CaseValue({ detail, field, open, onOpenChange: change, trigger, sentenc
         if (!preview.changed) return onOpenChange(false);
         // A command is sent only once what it does was shown for this value (EF-1; review B1).
         if (!preview.said || !preview.current) return preview.ask(held.now());
-        const done = await sending.send(
-          { attribute: field.slug, value: held.now() },
-          { expectedVersion: row.version },
-        );
+        const done = await sending.send({ attribute: field.slug, value: held.now() });
         if (done) onOpenChange(false);
       }}
     />

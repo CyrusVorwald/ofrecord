@@ -55,17 +55,15 @@ afterEach(() => {
 
 const decide = (onLost?: (lost: LostRace) => void) =>
   renderHook(
-    (shownDraft: DraftDetail) => useDecideOrDraft({ projectId, caseId }, shownDraft, onLost),
+    (shownDraft: DraftDetail) =>
+      useDecideOrDraft({ projectId, caseId, version: 3 }, shownDraft, onLost),
     draft,
     (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   );
 type Decide = ReturnType<typeof decide>["result"];
 const press = (result: Decide, rationale: string) =>
   act(async () => {
-    await result.current.send(
-      { requirement_id: "budget", outcome: "Approve", rationale },
-      { expectedVersion: 3 },
-    );
+    await result.current.send({ requirement_id: "budget", outcome: "Approve", rationale });
     // React Query tells the hook on the next task.
     await new Promise((resolve) => setTimeout(resolve, 0));
   });

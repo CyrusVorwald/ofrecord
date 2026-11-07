@@ -17,6 +17,7 @@ import {
   type BulkRow,
   commonOutcomes,
   decidedSentence,
+  decisionsOf,
   type Judged,
   judge,
   needsReason,
@@ -198,11 +199,16 @@ function useSending() {
   const queryClient = useQueryClient();
   const [statuses, setStatuses] = useState<ReadonlyMap<string, DecideStatus>>(new Map());
   const [summary, setSummary] = useState<string | undefined>(undefined);
-  const send = async (outcome: string, items: DecideItem[]) => {
+  const send = async (
+    outcome: string,
+    items: DecideItem[],
+    unsent: ReadonlyMap<string, DecideStatus>,
+  ) => {
+    setStatuses((was) => new Map([...was, ...unsent]));
     const final = await sendDecisions(queryClient, items, (row, status) =>
       setStatuses((was) => new Map(was).set(row, status)),
     );
-    setSummary(decidedSentence(outcome, [...final.values()]));
+    setSummary(decidedSentence(outcome, [...unsent.values(), ...final.values()]));
   };
   return {
     statuses,
@@ -263,17 +269,12 @@ function Panel({
   const ready = online && !reading && shown.length > 0 && waiting.length === 0 && rested === reason;
   function confirm(decided: string | undefined, typed: string) {
     if (!ready || decided === undefined) return;
-    return sending.send(
-      decided,
-      shown.map((row) => ({
-        id: row.id,
-        projectId: row.projectId,
-        caseId: row.caseId,
-        body: bodyOf(row, decided, typed, seenOf(row)),
-        // The case as the reader last saw it, its read kept current by every command's answer.
-        expectedVersion: detailOf(row)?.case.version,
-      })),
+    // Each against its case as the reader last saw it: the read it was judged from, kept current
+    // by every command's answer. A row whose case has no read is marked refused, not sent.
+    const { items, unsent } = decisionsOf(shown, detailOf, (row) =>
+      bodyOf(row, decided, typed, seenOf(row)),
     );
+    return sending.send(decided, items, unsent);
   }
   const needingALook = () =>
     rows.filter((row) => sending.statuses.get(row.id)?.state !== "done").map((row) => row.id);

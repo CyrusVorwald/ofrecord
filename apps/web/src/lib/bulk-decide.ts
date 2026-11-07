@@ -1,6 +1,7 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { shownConcerns } from "@ofrecord/schemas/concerns";
-import type { DecideStatus } from "./bulk";
+import type { DecideItem, DecideStatus } from "./bulk";
+import type { Body } from "./command";
 import { grouped, noun } from "./format";
 
 // Deciding on many cases at once (docs/client/lists.md, Selection and bulk actions): which
@@ -139,4 +140,38 @@ export function decidedSentence(outcome: string, statuses: readonly DecideStatus
     refused > 0 ? `${grouped(refused)} ${noun(refused, "needs", "need")} a look.` : "",
   ];
   return parts.filter(Boolean).join(" ");
+}
+
+/** How a row whose case the panel never read stands: not sent, with no version to send it against. */
+const unread: DecideStatus = {
+  state: "refused",
+  message: "Not sent: its case could not be read. Open it to decide.",
+  changes: [],
+  conflict: false,
+};
+
+/**
+ * The decisions sent of the rows shown: one for each whose case is read, against the version the
+ * reader saw; a row with none is marked refused with why, never dropped in silence.
+ */
+export function decisionsOf(
+  rows: readonly BulkRow[],
+  detailOf: (row: BulkRow) => Pick<CaseDetail, "case"> | undefined,
+  bodyOf: (row: BulkRow) => Body<"decide">,
+): { items: DecideItem[]; unsent: Map<string, DecideStatus> } {
+  const items: DecideItem[] = [];
+  const unsent = new Map<string, DecideStatus>();
+  for (const row of rows) {
+    const detail = detailOf(row);
+    if (!detail) unsent.set(row.id, unread);
+    else
+      items.push({
+        id: row.id,
+        projectId: row.projectId,
+        caseId: row.caseId,
+        body: bodyOf(row),
+        version: detail.case.version,
+      });
+  }
+  return { items, unsent };
 }
