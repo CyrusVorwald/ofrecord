@@ -43,6 +43,13 @@
       "when": 1794045905304,
       "tag": "0005_job_events",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794075948100,
+      "tag": "0006_decided_rules",
+      "breakpoints": true
     }
   ]
 }
