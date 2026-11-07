@@ -87,6 +87,26 @@ export const WithReason: Story = {
   },
 };
 
+/** A refused reason's problem shows at the Reason field and clears as it is typed in (IN-5). */
+export const ReasonProblemClearsAsTyped: Story = {
+  args: {
+    reason: "Reason (optional)",
+    refusal: new ApiError(400, {
+      error: { code: "invalid", message: "The request is not valid.", request_id: null },
+      issues: [{ path: ["reason"], message: "Sentinel use 500 characters or fewer." }],
+    }),
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
+    const reason = await screen.findByLabelText("Reason (optional)");
+    await expect(reason).toHaveAccessibleDescription("Sentinel use 500 characters or fewer.");
+    await expect(screen.queryByText("The request is not valid.")).toBeNull();
+    await userEvent.type(reason, "Merged");
+    await waitFor(() => expect(reason).not.toHaveAttribute("aria-invalid"));
+    await expect(screen.queryByText("The request is not valid.")).toBeNull();
+  },
+};
+
 /** The server's refusal shows inside the question, which stays open. */
 export const Refused: Story = {
   args: {
