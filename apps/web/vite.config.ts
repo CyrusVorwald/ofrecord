@@ -19,8 +19,13 @@ export default defineConfig({
   plugins: [tanstackStart(), ...shared.plugins],
   // Licence comments stay in the built client, as the MIT licence of the code it ports requires.
   // The manifest says what each route loads first, which tools/check-client.ts holds to its budget
-  // and keeps zod out of (owner, 24 October); it deletes the manifest once read.
-  build: { manifest: true, rolldownOptions: { output: { comments: { legal: true } } } },
+  // and keeps zod out of (owner, 24 October); it deletes the manifest once read. It measures Brotli
+  // itself, so the build reports no compressed size.
+  build: {
+    manifest: true,
+    reportCompressedSize: false,
+    rolldownOptions: { output: { comments: { legal: true } } },
+  },
   server: {
     port: Number(process.env.WEB_PORT ?? 3000),
     strictPort: true,
