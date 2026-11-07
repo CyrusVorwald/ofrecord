@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { invalidationsFor } from "./events";
 import { type Freshness, keys, readFreshness, type Table, tableFreshness } from "./keys";
 import { sessionOptions } from "./session";
-import { packageList } from "./tables";
+import { caseSearchOptions, packageList } from "./tables";
 
 /**
  * Every read is kept fresh by an event, by the client store, or by a timer named with why
@@ -64,6 +64,7 @@ const tableReads: Record<Table, readonly unknown[]> = {
   "audit-views": keys.list("audit-views", { limit: 200 }, "all"),
   "case-readers": keys.list("case-readers", { ...onCase, limit: 200 }, "all"),
   "case-values": keys.list("case-values", project, "all"),
+  "case-search": caseSearchOptions("a", 10).queryKey,
   cases: keys.list("cases", project, "pages"),
   "comment-resolutions": keys.list("comment-resolutions", { case_id: caseId }, "all"),
   "comment-versions": keys.list("comment-versions", { case_id: caseId, comment_id: "c" }, "all"),
@@ -237,6 +238,10 @@ describe("freshness", () => {
   it("reads the session again a minute old, since a role's permissions change sends no event", () => {
     expect(readFreshness.session).toMatchObject({ kind: "timer", ms: 60_000 });
     expect(sessionOptions.staleTime).toBe(60_000);
+  });
+
+  it("reads a search of cases again a minute old, since no case's event names a search", () => {
+    expect(caseSearchOptions("a", 10).staleTime).toBe(60_000);
   });
 
   it("names the polled reads until web-5b's A-5 moves each to an event", () => {

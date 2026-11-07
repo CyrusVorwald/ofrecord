@@ -103,9 +103,10 @@ export const tableFreshness = {
     MINUTE,
     "a list's value counts follow every case's change, and no event names them",
   ),
+  "case-search": timer(MINUTE, "a search by words, which no case's event names"),
   cases: {
     kind: "store",
-    why: "a search of cases and a process's try-it list read under it are read again by writes alone",
+    why: "a process's try-it list read under it is asked afresh as it shows (staleTime 0 there)",
   },
   "comment-resolutions": { kind: "store", why: "keyed by the threads' standing the store holds" },
   "comment-versions": event("comment.created", "comment.updated", "comment.deleted"),

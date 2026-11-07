@@ -154,11 +154,11 @@ const readUnder = <N extends OperationName>(
     ...staleTimeOf(tableFreshness[table]),
   });
 /**
- * The cases a search finds in every Project the reader can read, best first, under the cases so a
- * change reaches it (`search-cases`): the palette's best ten, the search page's fifty.
+ * The cases a search finds in every Project the reader can read, best first (`search-cases`): the
+ * palette's best ten, the search page's fifty, read again by the timer its table names.
  */
 export const caseSearchOptions = (q: string, limit: number) =>
-  readUnder("cases", "search-cases", { q, limit });
+  readUnder("case-search", "search-cases", { q, limit });
 
 /**
  * As of an instant, the record as it was then; an instant the API would refuse, a day the calendar
