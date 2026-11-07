@@ -253,7 +253,7 @@ export function PartCard<S extends Part>({
       stack={editing}
       move={move}
       bare
-      className="rounded-sm underline-offset-4 hover:underline max-md:py-3"
+      className="rounded-sm underline-offset-4 hover:underline pointer-coarse:py-3"
     >
       {name}
     </ClosedCard>,

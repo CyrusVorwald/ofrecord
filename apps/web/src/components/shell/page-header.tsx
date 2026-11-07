@@ -182,7 +182,7 @@ export function PageHeader({
                 {index === crumbs.length - 1 ? (
                   <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>
                 ) : crumb.link ? (
-                  <BreadcrumbLink render={crumb.link} className="truncate max-md:py-3">
+                  <BreadcrumbLink render={crumb.link} className="truncate pointer-coarse:py-3">
                     {crumb.label}
                   </BreadcrumbLink>
                 ) : (
