@@ -9,6 +9,7 @@ import {
   InputGroupInput,
 } from "@ofrecord/ui/components/input-group";
 import { useAtOpen, useLayerEntry } from "@ofrecord/ui/hooks/use-layer-entry";
+import { belowMd } from "@ofrecord/ui/hooks/use-media-query";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { useVisualViewport } from "@ofrecord/ui/hooks/use-visual-viewport";
 import { cn } from "cn";
@@ -64,7 +65,7 @@ function Combobox<Value, Multiple extends boolean | undefined = false, Item = Va
   const change = (next: boolean, details: ComboboxPrimitive.Root.ChangeEventDetails) => {
     // In the tap itself, an input takes focus, so iOS raises its keyboard now; the sheet's search
     // takes it over as it appears (an input to an input keeps the keyboard up).
-    if (next && phoneSheet && window.matchMedia("(width < 48rem)").matches)
+    if (next && phoneSheet && window.matchMedia(belowMd).matches)
       keyboard.current?.focus({ preventScroll: true });
     setShown(next);
     onOpenChange?.(next, details);
