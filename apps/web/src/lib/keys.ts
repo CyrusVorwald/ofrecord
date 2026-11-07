@@ -150,6 +150,10 @@ export const tableFreshness = {
     "check_run.completed",
     "organization.changed",
   ),
+  "project-counts": timer(
+    MINUTE,
+    "how busy each project is follows every case's and definition's change, and no event names it",
+  ),
   projects: event(...administrationEvents, "project.changed"),
   "record-cases": store,
   "record-history": event("record.updated", "record.archived"),
