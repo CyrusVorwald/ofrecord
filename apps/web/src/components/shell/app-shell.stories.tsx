@@ -485,19 +485,29 @@ export const Phone: Story = {
 };
 
 /**
- * Signing out through the shell's form clears the shell's layout this browser keeps; editor drafts
- * are kept on the server for their writer, so none is here to clear (AU-11).
+ * Signing out through the shell's form forgets all this browser keeps, in both storages: the
+ * shell's layout, the pane's width and open state, New case's last process, a followed turn, and
+ * the theme (sweep web A-1). Editor drafts are kept on the server for their writer, so none is here
+ * to clear (AU-11).
  */
 export const SignOutClearsLayout: Story = {
   play: async () => {
-    const layout = "ofrecord.shell.folded:org:actor";
-    localStorage.setItem(layout, "true");
+    const kept = [
+      [localStorage, "ofrecord.shell.folded:org:actor"],
+      [localStorage, "ofrecord.assistant.width:org:actor"],
+      [localStorage, "ofrecord.newCase.last:org:actor"],
+      [localStorage, "ofrecord.theme"],
+      [sessionStorage, "ofrecord.assistant.open:org:actor"],
+      [sessionStorage, "ofrecord.assistant.turn:org:actor:case"],
+      [sessionStorage, "ofrecord.brief.turn:org:actor:case::"],
+    ] as const;
+    for (const [storage, key] of kept) storage.setItem(key, "1");
     // The form would leave the page; the story stops it once the shell has heard the submit.
     const stay = (event: Event) => event.preventDefault();
     window.addEventListener("submit", stay);
     try {
       document.querySelector<HTMLFormElement>("form#sign-out")?.requestSubmit();
-      await expect(localStorage.getItem(layout)).toBeNull();
+      for (const [storage, key] of kept) await expect(storage.getItem(key)).toBeNull();
     } finally {
       window.removeEventListener("submit", stay);
     }

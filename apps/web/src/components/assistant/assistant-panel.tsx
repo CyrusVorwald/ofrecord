@@ -13,43 +13,37 @@ import {
 import { SidePanel } from "@/components/layers";
 import { bind, useActions } from "@/lib/actions";
 import { type Scope, useAssistantAvailable } from "@/lib/assistant";
+import { remembered, useKnownSession } from "@/lib/remembered";
+import type { Session } from "@/lib/session";
 import { Conversation } from "./conversation";
 
 /** ⌘J (Ctrl J) opens and closes the assistant, bound to nothing else in the app. */
 const TOGGLE = bind("j", { mod: true });
-const WIDTH_KEY = "ofrecord.assistant.width";
 const WIDTH = { min: 320, max: 640, initial: 384, step: 16 };
 const DESCRIPTION = "It reads only what you can read here, and only you see this conversation.";
 
-/** The pane's width the reader last left it at, kept in this browser alone; the default without. */
-function storedWidth(): number {
-  try {
-    const n = Number(window.localStorage.getItem(WIDTH_KEY));
-    return n >= WIDTH.min && n <= WIDTH.max ? n : WIDTH.initial;
-  } catch {
-    return WIDTH.initial;
-  }
+/** The pane's width the reader last left it at, kept in this browser for them alone. */
+const keptWidth = (who: Session | undefined) => remembered<number>(who, "assistant.width");
+
+/** The width kept, the default without one or with one out of bounds. */
+function storedWidth(who: Session | undefined): number {
+  const n = Number(keptWidth(who).get());
+  return n >= WIDTH.min && n <= WIDTH.max ? n : WIDTH.initial;
 }
 const clamp = (n: number) => Math.min(WIDTH.max, Math.max(WIDTH.min, Math.round(n)));
 
-const OPEN_KEY = "ofrecord.assistant.open";
+/** The case the reader left the assistant open on, kept in this tab for them alone. */
+const keptOpen = (who: Session | undefined) =>
+  remembered<string>(who, "assistant.open", { tab: true });
 
 /** Whether the reader left the assistant open on this case in this tab; closed without. */
-function storedOpen(on: string | undefined): boolean {
-  if (!on) return false;
-  try {
-    return window.sessionStorage.getItem(OPEN_KEY) === on;
-  } catch {
-    return false;
-  }
-}
+const storedOpen = (who: Session | undefined, on: string | undefined): boolean =>
+  !!on && keptOpen(who).get() === on;
 
 /** Keeps in this tab that the assistant is open on `on`, or forgets it. */
-function keepOpen(on: string | undefined, open: boolean) {
-  try {
-    if (open && on) window.sessionStorage.setItem(OPEN_KEY, on);
-    else if (on && storedOpen(on)) window.sessionStorage.removeItem(OPEN_KEY);
-  } catch {}
+function keepOpen(who: Session | undefined, on: string | undefined, open: boolean) {
+  if (open && on) keptOpen(who).set(on);
+  else if (on && storedOpen(who, on)) keptOpen(who).remove();
 }
 
 /**
@@ -59,18 +53,19 @@ function keepOpen(on: string | undefined, open: boolean) {
  */
 export function useAssistantOpen(offered = true, on?: string) {
   const available = useAssistantAvailable() === true && offered;
+  const who = useKnownSession();
   // Held for the case it is about: moving to another case reads that case's (sweep web f-1).
-  const [held, setHeld] = useState(() => ({ on, open: storedOpen(on) }));
-  const open = held.on === on ? held.open : storedOpen(on);
+  const [held, setHeld] = useState(() => ({ on, open: storedOpen(who, on) }));
+  const open = held.on === on ? held.open : storedOpen(who, on);
   const setOpen = useCallback(
     (next: boolean | ((now: boolean) => boolean)) =>
       setHeld((now) => {
-        const was = now.on === on ? now.open : storedOpen(on);
+        const was = now.on === on ? now.open : storedOpen(who, on);
         const value = typeof next === "function" ? next(was) : next;
-        keepOpen(on, value);
+        keepOpen(who, on, value);
         return { on, open: value };
       }),
-    [on],
+    [on, who],
   );
   useActions(
     available
@@ -159,13 +154,12 @@ function Pane({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const [width, setWidth] = useState(storedWidth);
+  const who = useKnownSession();
+  const [width, setWidth] = useState(() => storedWidth(who));
   const keep = (n: number) => {
     const next = clamp(n);
     setWidth(next);
-    try {
-      window.localStorage.setItem(WIDTH_KEY, String(next));
-    } catch {}
+    keptWidth(who).set(next);
   };
   const drag = (event: PointerEvent<HTMLDivElement>) => {
     const startX = event.clientX;

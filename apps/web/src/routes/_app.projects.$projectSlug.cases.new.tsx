@@ -123,7 +123,7 @@ function StartForm({
   back?: "new" | "project" | undefined;
 }) {
   const project = useProject();
-  const organizationId = useSession().organization.id;
+  const session = useSession();
   const navigate = Route.useNavigate();
   const { process, current_version, intake_form, object_attributes } = useSuspenseQuery(
     processOptions(project.id, processId),
@@ -161,7 +161,7 @@ function StartForm({
         checks={definition?.forms?.find((f) => f.form === definition.intake)?.checks}
         definition={definition}
         onStarted={async (detail) => {
-          rememberLastProcess(organizationId, project.slug, process.slug);
+          rememberLastProcess(session, project.slug, process.slug);
           // A submit says whom the case went to; the case then opens (wave 7).
           if (detail.sent) say(detail.sent);
           // The case opens on an access code to set first, its field focused (wave 7), else on

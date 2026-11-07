@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { keys } from "@/lib/keys";
+import { forgetBrowser } from "@/lib/remembered";
 import { MEETING_ID } from "@/testing/meetings";
 import { CASE_ID, caseQueries, mockApi, PROJECT_ID, storyCase } from "@/testing/stories";
 import { DraftMinutes } from "./draft-minutes";
@@ -35,10 +36,7 @@ const meta = {
   args: { projectId: PROJECT_ID, caseId: CASE_ID, meetingId: MEETING_ID },
   parameters: { queries },
   // A turn an earlier story left followed would be come back to; each story starts with none.
-  beforeEach: () => {
-    for (const key of Object.keys(window.localStorage))
-      if (key.startsWith("ofrecord.brief.turn:")) window.localStorage.removeItem(key);
-  },
+  beforeEach: () => forgetBrowser(),
 } satisfies Meta<typeof DraftMinutes>;
 export default meta;
 type Story = StoryObj<typeof meta>;

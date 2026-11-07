@@ -65,10 +65,9 @@ import { GO_KEYS, NEW_CASE_KEY } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { newCaseOver, newCasePage, useNewCaseOffProject } from "@/lib/new-case";
-import { forgetShell, recall, remember } from "@/lib/remembered";
+import { forgetBrowser, recall, remember } from "@/lib/remembered";
 import { mayGrant, mayStartCase, type Session, seesSettings, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
-import { forgetTheme } from "@/lib/theme";
 import { ROUTE_ANNOUNCER } from "@/lib/title";
 import { workCount } from "@/lib/work-count";
 import { AwayItems, useAway } from "./away-status";
@@ -155,17 +154,8 @@ export function AppShell({
       <CommandPalette projects={projects} project={project}>
         <GlobalKeys project={project} projects={projects} session={session} />
         {/* Outside the sidebar, so a press that closes the phone's sheet still has its form; a
-            sign-out from here or the palette clears the editor's drafts. */}
-        <form
-          id="sign-out"
-          method="post"
-          action="/auth/sign-out"
-          onSubmit={() => {
-            forgetShell();
-            forgetTheme();
-          }}
-          hidden
-        />
+            sign-out from here or the palette forgets all this browser keeps for the reader. */}
+        <form id="sign-out" method="post" action="/auth/sign-out" onSubmit={forgetBrowser} hidden />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring"

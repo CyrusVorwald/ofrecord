@@ -113,7 +113,7 @@ export function NewCaseDialog({
         offersCreateMore
         layout="dialog"
         onStarted={async (detail) => {
-          rememberLastProcess(session.organization.id, projectSlug, chosen.slug);
+          rememberLastProcess(session, projectSlug, chosen.slug);
           close();
           // Said in a toast, since the dialog's change leaves the view (FB-1): whom it went to.
           say(detail.sent ?? `Started Case ${detail.case.number}.`, {

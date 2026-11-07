@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyTheme, drawsDark, forgetTheme, THEME_KEY, themeScript } from "./theme";
+import { forgetBrowser } from "./remembered";
+import { applyTheme, drawsDark, THEME_KEY, themeScript } from "./theme";
 
 // The reader's theme (owner, 24 October): light, dark, or their system's, drawn before first paint.
 
@@ -57,7 +58,7 @@ describe("the theme", () => {
   it("forgets the kept theme as the person signs out, so the next one here gets their own (review N11)", () => {
     systemDark(false);
     applyTheme("dark");
-    forgetTheme();
+    forgetBrowser();
     expect(localStorage.getItem(THEME_KEY)).toBeNull();
     runHead();
     expect(document.documentElement.dataset.theme).toBe("system");
