@@ -311,47 +311,31 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(one.stale).toBe("source_changed");
   });
 
-  it("names no Document for a caller who cannot see it", async () => {
-    const elsewhere = uuidv7();
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
-            VALUES (${elsewhere}, ${h.organization.organizationId}, 'Legal hold', ${`hold-${elsewhere.slice(-6)}`}, ${h.people.admin.id})`,
-      ),
-    );
-    const hidden = await h.seedDocument({
+  // A Case cites only a Document of its own Project or of the Organization (owner, 2026-11-07),
+  // so whoever reads the Case opens every Document it cites, one someone else made included.
+  it("names a cited Document to every reader of the Case, one another person made included", async () => {
+    const made = await h.seedDocument({
       name: "Hold notice",
       typeSlug: "quote",
-      projectId: elsewhere,
+      projectId,
       by: "admin",
     });
     const bound = await h.run<Answer>("add-evidence", "admin", {
       project_id: projectId,
       case_id: caseId,
       kind: "document",
-      document_version_id: hidden.versionIds[0],
+      document_version_id: made.versionIds[0],
     });
-    const item = bound.evidence.find((e) => e.document_id === hidden.documentId) as EvidenceItem;
-    expect(item.document_name).toBe("Hold notice");
+    const item = bound.evidence.find((e) => e.document_id === made.documentId) as EvidenceItem;
     const seen = await h.run<EvidenceItem>("get-evidence", "requester", { evidence_id: item.id });
     expect(seen).toMatchObject({
       id: item.id,
       kind: "document",
-      document_id: null,
-      document_name: null,
-      document_type_slug: null,
-      document_type_name: null,
-      version_number: null,
-      current_version_id: null,
-      version_status: null,
-      content_type: null,
-      size_bytes: null,
-      original_name: null,
-      has_text: null,
-      stale: null,
+      document_id: made.documentId,
+      document_name: "Hold notice",
     });
     const listed = await getCase("requester");
-    expect(listed.evidence.find((e) => e.id === item.id)?.document_name).toBeNull();
+    expect(listed.evidence.find((e) => e.id === item.id)?.document_name).toBe("Hold notice");
   });
 
   it("summarises each listed Case from the projections, a Requirement added by command and a Role pool included", async () => {
