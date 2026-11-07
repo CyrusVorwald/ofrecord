@@ -82,6 +82,40 @@ describe("useWrite", () => {
     expect(keyOf(1)).toBe(keyOf(0));
   });
 
+  it("sends its retry the body its first try was resolved to, though what that read has moved", async () => {
+    // What `resolve` reads, as a View's stamp in the store, moves after the first try is refused.
+    let stamp = "2026-09-27T10:00:00.000Z";
+    let resolved = 0;
+    const tries = [
+      json(503, failure("unavailable", "The server is busy.")),
+      json(200, { read_through: stamp, was_read_through: null, was_inbox_read_through: null }),
+    ];
+    fetch = vi.fn(async () => {
+      stamp = "2026-09-27T12:00:00.000Z";
+      return tries.shift() as Response;
+    });
+    vi.stubGlobal("fetch", fetch);
+    const result = renderHook(
+      () =>
+        useWrite("mark-case-read", {
+          invalidates: [],
+          resolve: (input) => {
+            resolved += 1;
+            return { ...input, read_through: stamp };
+          },
+        }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+    await act(() => result.current.mutateAsync(read));
+    const bodies = (fetch.mock.calls as [string, RequestInit][]).map(([, init]) => init.body);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toBe(bodies[0]);
+    expect(JSON.parse(bodies[0] as string).read_through).toBe("2026-09-27T10:00:00.000Z");
+    expect(keyOf(1)).toBe(keyOf(0));
+    expect(resolved).toBe(1);
+  });
+
   it("is pending until what it invalidates is read again", async () => {
     answers(
       json(200, {
