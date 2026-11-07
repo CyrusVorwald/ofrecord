@@ -515,6 +515,66 @@
         "!apps/web/src/testing/**"
       ],
       "plugins": ["./tools/biome/hand-plural.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "!apps/web/src/lib/remembered.ts",
+        "!apps/web/src/lib/theme.ts",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/*.stories.tsx",
+        "!apps/web/src/testing/**",
+        "!**/*.gen.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "confirm": "Ask first in a ConfirmDialog, never the browser's own dialog (docs/interaction-standard.md, FB-4).",
+                  "alert": "Say it where it happened, never in the browser's own dialog (docs/interaction-standard.md, FB-3).",
+                  "prompt": "Ask in a FormDialog or an AnchoredForm, never the browser's own dialog (docs/interaction-standard.md, FB-4).",
+                  "localStorage": "Browser storage goes through remembered.ts, keyed by the Organization and the person, so sign-out and the next session sweep it (docs/client-architecture.md, Offline); the theme alone is theme.ts's.",
+                  "sessionStorage": "Browser storage goes through remembered.ts, keyed by the Organization and the person, so sign-out and the next session sweep it (docs/client-architecture.md, Offline); the theme alone is theme.ts's.",
+                  "indexedDB": "Browser storage goes through remembered.ts, keyed by the Organization and the person, so sign-out and the next session sweep it (docs/client-architecture.md, Offline); the theme alone is theme.ts's."
+                }
+              }
+            }
+          }
+        }
+      },
+      "plugins": ["./tools/biome/browser-storage.grit"]
+    },
+    {
+      "includes": [
+        "packages/ui/src/**",
+        "!apps/web/src/lib/remembered.ts",
+        "!apps/web/src/lib/theme.ts",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/*.stories.tsx",
+        "!packages/ui/src/testing/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "localStorage": "Browser storage goes through remembered.ts, keyed by the Organization and the person, so sign-out and the next session sweep it (docs/client-architecture.md, Offline); the theme alone is theme.ts's.",
+                  "sessionStorage": "Browser storage goes through remembered.ts, keyed by the Organization and the person, so sign-out and the next session sweep it (docs/client-architecture.md, Offline); the theme alone is theme.ts's.",
+                  "indexedDB": "Browser storage goes through remembered.ts, keyed by the Organization and the person, so sign-out and the next session sweep it (docs/client-architecture.md, Offline); the theme alone is theme.ts's."
+                }
+              }
+            }
+          }
+        }
+      },
+      "plugins": ["./tools/biome/browser-storage.grit"]
     }
   ]
 }
