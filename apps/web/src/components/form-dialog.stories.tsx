@@ -21,9 +21,12 @@ import { DialogForm, FormDialog, headerActionPlace } from "./form-dialog";
 function Section({
   onSend,
   refusal,
+  long = false,
 }: {
   onSend: (value: { name: string; slug: string }) => unknown;
   refusal?: ApiError | undefined;
+  /** A form taller than the dialog, which scrolls, refused when sent with what no field shows. */
+  long?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // What the form is about, as a case is to a dialog kept on its page while j moves to the next.
@@ -45,7 +48,7 @@ function Section({
           </Button>
         }
       >
-        <ProjectForm onSend={onSend} refusal={refusal} />
+        <ProjectForm onSend={onSend} refusal={refusal} long={long} />
       </FormDialog>
       <ul aria-label="Projects" className="flex flex-col">
         <li>Purchasing</li>
@@ -55,21 +58,37 @@ function Section({
   );
 }
 
+/** The notes a long form asks for besides its name and slug, so it is taller than the dialog. */
+const NOTES = Array.from({ length: 12 }, (_, i) => `Note ${i + 1}`);
+
 function ProjectForm({
   onSend,
   refusal,
+  long,
 }: {
   onSend: (value: { name: string; slug: string }) => unknown;
   refusal?: ApiError | undefined;
+  long: boolean;
 }) {
   // Pending while the send is out, as a write's `isPending` is.
   const [pending, setPending] = useState(false);
+  const [refused, setRefused] = useState<ApiError | undefined>();
   const form = useForm({
     defaultValues: { name: "", slug: "" },
     onSubmit: async ({ value }) => {
       setPending(true);
       try {
         await onSend(value);
+        if (long)
+          setRefused(
+            new ApiError(403, {
+              error: {
+                code: "not_permitted",
+                message: "You may not create a project here.",
+                request_id: null,
+              },
+            }),
+          );
       } finally {
         setPending(false);
       }
@@ -81,7 +100,7 @@ function ProjectForm({
       label="New project"
       act="Create project"
       pending={pending}
-      error={refusal}
+      error={refusal ?? refused}
     >
       <form.Field name="name">
         {(field) => (
@@ -103,6 +122,7 @@ function ProjectForm({
           />
         )}
       </form.Field>
+      {long && NOTES.map((note) => <TextField key={note} id={note} label={note} />)}
     </DialogForm>
   );
 }
@@ -220,7 +240,7 @@ export const VirtualClick: Story = {
   },
 };
 
-/** The server's refusal that no field shows is said inside the dialog, above its footer. */
+/** The server's refusal that no field shows is said inside the dialog. */
 export const Refused: Story = {
   args: {
     refusal: new ApiError(409, {
@@ -234,6 +254,48 @@ export const Refused: Story = {
       "A project with this slug exists.",
     );
     await expect(dialog).toContainElement(screen.getByRole("alert"));
+  },
+};
+
+/** The refusal no field shows is drawn at the top of the form, before its first field (IN-5). */
+export const FieldlessRefusalAtTheTop: Story = {
+  args: { refusal: Refused.args?.refusal },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const alert = await dialog.findByRole("alert");
+    const first = dialog.getByRole("textbox", { name: "Name" });
+    await expect(
+      alert.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  },
+};
+
+/**
+ * In a dialog taller than the screen, sent from its foot, the refusal no field shows is drawn at
+ * the top and scrolled into view above the sticky footer, focus left on the act so a retry is one
+ * press.
+ */
+export const AFieldlessRefusalInALongDialogIsInView: Story = {
+  args: { long: true },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const popup = await screen.findByRole("dialog");
+    await waitFor(() => expect(popup.scrollHeight).toBeGreaterThan(popup.clientHeight));
+    popup.scrollTop = popup.scrollHeight;
+    const act = within(popup).getByRole("button", { name: "Create project" });
+    await userEvent.click(act);
+    const alert = await within(popup).findByRole("alert");
+    await expect(alert).toHaveTextContent("You may not create a project here.");
+    // In view: inside the dialog's box and above its sticky footer, which would cover it.
+    const footer = act.closest("[data-slot=dialog-footer]") as HTMLElement;
+    await waitFor(() => {
+      const shown = popup.getBoundingClientRect();
+      const at = alert.getBoundingClientRect();
+      expect(at.top).toBeGreaterThanOrEqual(shown.top);
+      expect(at.bottom).toBeLessThanOrEqual(footer.getBoundingClientRect().top);
+    });
+    await expect(act).toHaveFocus();
   },
 };
 

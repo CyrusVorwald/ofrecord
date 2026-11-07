@@ -211,8 +211,24 @@ function useOneSend(form: Submittable, pending: boolean) {
 }
 
 /**
- * A layer's form: its fields, the refusal no field shows, the offline line, then `footer`, given
- * what the act is described by. It sends once at a time (`useOneSend`), never offline, and keeps
+ * The refusal no field shows, at the top of a layer's form, scrolled into view as it arrives: a
+ * long form is sent from its foot, and focus stays on the act, so a retry is still one press.
+ */
+function TopAlert({ error }: { error: Error }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) box.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
+  return (
+    <div ref={box}>
+      <ErrorMessage error={error} />
+    </div>
+  );
+}
+
+/**
+ * A layer's form: the refusal no field shows, at the top, then its fields, the offline line, then
+ * `footer`, given what the act is described by. It sends once at a time (`useOneSend`), never offline, and keeps
  * its events from the page's forms around it.
  */
 export function LayerForm({
@@ -249,8 +265,8 @@ export function LayerForm({
         if (online) void send();
       }}
     >
+      {error && <TopAlert error={error} />}
       {children}
-      {error && <ErrorMessage error={error} />}
       {!online && (
         <p id={offline} className="text-sm text-muted-foreground">
           {OFFLINE_REASON}
@@ -262,9 +278,9 @@ export function LayerForm({
 }
 
 /**
- * The form of a `FormDialog`: its fields (TanStack Form's, as every form of more than one field
- * holds its state), the refusal no field shows, then the footer, `secondary` and Cancel, then the
- * act, which names what it does. The server's contract is the one check: nothing is refused here
+ * The form of a `FormDialog`: the refusal no field shows, at the top, then its fields (TanStack
+ * Form's, as every form of more than one field holds its state), then the footer, `secondary` and
+ * Cancel, then the act, which names what it does. The server's contract is the one check: nothing is refused here
  * before it is sent, and the act is disabled only while sending or offline (IN-4, IN-5). One send
  * at a time: Enter, Cmd or Ctrl with Enter, and the act do nothing while one is out, and Cancel
  * waits for its answer. Cancel discards what was typed; Escape keeps it.
