@@ -2,10 +2,17 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type EventMessage, eventTypes } from "@ofrecord/schemas";
-import { partialMatchKey } from "@tanstack/react-query";
+import { partialMatchKey, type Query } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { invalidationsFor } from "./events";
-import { type Freshness, keys, readFreshness, type Table, tableFreshness } from "./keys";
+import { filtersFor, invalidationsFor } from "./events";
+import {
+  type Freshness,
+  type KeyFilters,
+  keys,
+  readFreshness,
+  type Table,
+  tableFreshness,
+} from "./keys";
 import { sessionOptions } from "./session";
 import { caseSearchOptions, packageList, projectCounts } from "./tables";
 
@@ -198,11 +205,20 @@ const entries: [string, Freshness, readonly unknown[]][] = [
   ]),
 ];
 
-/** The event types whose messages make `key` stale. */
+/** Whether a filter `filtersFor` names reaches `key`. */
+const filterReaches = (filter: KeyFilters, key: readonly unknown[]) =>
+  partialMatchKey(key, filter.queryKey) &&
+  (filter.predicate?.({ queryKey: key } as unknown as Query) ?? true);
+
+/** The event types whose messages make `key` stale, by a key or by a filter. */
 const reaching = (key: readonly unknown[]) =>
   new Set(
     messages
-      .filter((message) => invalidationsFor(message).some((stale) => partialMatchKey(key, stale)))
+      .filter(
+        (message) =>
+          invalidationsFor(message).some((stale) => partialMatchKey(key, stale)) ||
+          filtersFor(message).some((filter) => filterReaches(filter, key)),
+      )
       .map((message) => message.type),
   );
 

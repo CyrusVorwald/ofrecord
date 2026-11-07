@@ -27,6 +27,7 @@ import {
   policyList,
   policyOptions,
   projectList,
+  readerList,
   recordCases,
   recordHistory,
   recordOptions,
@@ -482,6 +483,25 @@ describe("subscribeToEvents", () => {
     expect(statuses).toEqual(["open", "down", "open"]);
     close();
   });
+
+  it.each(["member.changed", "role_grant.changed"] as const)(
+    "%s reads every case's readers again, and nothing else under a case",
+    async (type) => {
+      vi.useFakeTimers();
+      vi.stubGlobal("EventSource", FakeSource);
+      const queryClient = new QueryClient();
+      const readers = readerList(projectId, caseId).queryKey;
+      const caseHistory = keys.list("history", { case_id: caseId }, "pages");
+      for (const key of [readers, caseHistory]) queryClient.setQueryData(key, { items: [] });
+      const close = subscribeToEvents(queryClient, () => {});
+      const first = FakeSource.opened[0] as FakeSource;
+      first.send(message(type, false), "50");
+      await vi.advanceTimersByTimeAsync(FLUSH_MS);
+      expect(queryClient.getQueryState(readers)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(caseHistory)?.isInvalidated).toBe(false);
+      close();
+    },
+  );
 
   it("reads everything again on a reset, and resumes after the reset's id", async () => {
     vi.useFakeTimers();
