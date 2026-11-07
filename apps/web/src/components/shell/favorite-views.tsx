@@ -18,12 +18,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useSearch } from "@tanstack/react-router";
 import { ChevronRightIcon, FolderIcon, LayersIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { TextField } from "@/components/fields";
+import { TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { RowMenu } from "@/components/row-menu";
 import type { Action } from "@/lib/actions";
 import type { Output } from "@/lib/api";
-import { favoriteViews, filedFavorites, useFavoriteFiling } from "@/lib/follows";
+import { favoriteViews, filedFavorites, useFavoriteFiling, useFolderWrites } from "@/lib/follows";
 
 type Favorite = Output<"list-favorite-views">["items"][number];
 
@@ -71,15 +71,7 @@ export function FavoriteViews({ projectCount }: { projectCount: number }) {
           </FavoriteFolder>
         ))}
       </SidebarMenu>
-      <FolderDialog
-        naming={naming}
-        onClose={() => setNaming(null)}
-        onName={(name) => {
-          if (naming?.kind === "new") filing.file(naming.favorite, name);
-          if (naming?.kind === "rename") filing.rename(naming.folder, name);
-          setNaming(null);
-        }}
-      />
+      <FolderDialog naming={naming} onClose={() => setNaming(null)} />
     </SidebarGroup>
   );
 }
@@ -219,15 +211,7 @@ function FavoriteItem({
  * favorites share. Opened from a row's menu, focus goes back to that row (the folder by its new
  * name, once it is shown). Escape keeps the name typed for the same row; Cancel discards it.
  */
-function FolderDialog({
-  naming,
-  onClose,
-  onName,
-}: {
-  naming: Naming | null;
-  onClose: () => void;
-  onName: (name: string) => void;
-}) {
+function FolderDialog({ naming, onClose }: { naming: Naming | null; onClose: () => void }) {
   // The last asked stays shown while it closes.
   const [shown, setShown] = useState(naming);
   if (naming !== null && naming !== shown) setShown(naming);
@@ -249,48 +233,68 @@ function FolderDialog({
       <FolderForm
         key={row}
         naming={shown}
-        onName={(name) => {
+        onDone={(name) => {
           setNamed(name);
-          onName(name);
+          onClose();
         }}
       />
     </FormDialog>
   );
 }
 
-function FolderForm({ naming, onName }: { naming: Naming | null; onName: (name: string) => void }) {
+/**
+ * The folder's name, sent by its own write, which the dialog waits on: "Sending" on the act, Cancel
+ * and Escape wait, and a refusal stays in the dialog, at the name where it names it
+ * (docs/client-architecture.md, Layers, not reveals). The name is checked by its contract alone.
+ * Its writes are its own, so a refused move from a favorite's menu never shows here.
+ */
+function FolderForm({ naming, onDone }: { naming: Naming | null; onDone: (name: string) => void }) {
   const id = useId();
-  const [problem, setProblem] = useState<string | undefined>();
+  const writes = useFolderWrites();
+  const write = naming?.kind === "rename" ? writes.rename : writes.file;
+  // The name is said as the folder's when it is new and as the one it becomes when renamed.
+  const nameId = `${id}-name`;
+  const { problems, unshown } = useProblems(write.error, [
+    ["folder", nameId],
+    ["to", nameId],
+  ]);
   const form = useForm({
     defaultValues: { name: "" },
-    onSubmit: ({ value }) => {
-      const named = value.name.trim();
-      if (!named) return setProblem("Name the folder.");
-      if (named.length > 60) return setProblem("Use 60 characters or fewer.");
+    onSubmit: async ({ value }) => {
+      if (naming?.kind === "new")
+        await writes.file.mutateAsync({
+          project_id: naming.favorite.project_id,
+          view_id: naming.favorite.view_id,
+          folder: value.name,
+        });
+      if (naming?.kind === "rename")
+        await writes.rename.mutateAsync({ from: naming.folder, to: value.name });
       discard();
-      onName(named);
+      onDone(value.name.trim());
     },
   });
   const discard = () => {
     form.reset();
-    setProblem(undefined);
+    writes.file.reset();
+    writes.rename.reset();
   };
   return (
     <DialogForm
       form={{ handleSubmit: form.handleSubmit, reset: discard }}
       label={naming?.kind === "rename" ? "Rename folder" : "New folder"}
       act={naming?.kind === "rename" ? "Rename" : "Move"}
-      pending={false}
+      pending={write.isPending}
+      error={unshown}
     >
       <form.Field name="name">
         {(field) => (
           <TextField
-            id={`${id}-name`}
+            id={nameId}
             label="Name"
             value={field.state.value}
             placeholder={naming?.kind === "rename" ? naming.folder : undefined}
             onChange={(e) => field.handleChange(e.target.value)}
-            problem={problem}
+            problem={problems.folder ?? problems.to}
           />
         )}
       </form.Field>

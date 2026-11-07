@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { favoriteViews } from "@/lib/follows";
 import type { Project } from "@/lib/tables";
-import { session } from "@/testing/stories";
+import { failure, json } from "@/testing/fixtures";
+import { mockApi, session } from "@/testing/stories";
 import { AppShell } from "./app-shell";
 
 // A favorite's folder, named in a small dialog its row's menu opens (docs/client-architecture.md,
@@ -64,13 +65,7 @@ export const RenameFromTheMenu: Story = {
   play: async ({ canvas, userEvent }) => {
     const favorites = within(await canvas.findByRole("list", { name: "Favorites" }));
     const folder = favorites.getByRole("button", { name: "Sentinel vendors" });
-    const rename = async () => {
-      await userEvent.pointer({ keys: "[MouseRight]", target: folder });
-      await userEvent.click(await screen.findByRole("menuitem", { name: "Rename folder" }));
-      const dialog = await screen.findByRole("dialog", { name: "Rename folder" });
-      await waitFor(() => expect(dialog).toBeVisible());
-      return within(dialog);
-    };
+    const rename = () => renaming(canvas, userEvent);
     let dialog = await rename();
     await userEvent.type(dialog.getByLabelText("Name"), "Sentinel suppliers");
     await userEvent.keyboard("{Escape}");
@@ -83,5 +78,82 @@ export const RenameFromTheMenu: Story = {
     await waitFor(() => expect(folder).toHaveFocus());
     dialog = await rename();
     await expect(dialog.getByLabelText("Name")).toHaveValue("");
+  },
+};
+
+/** Opens Rename folder from the folder's menu, once shown. */
+async function renaming(
+  canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"],
+  userEvent: Parameters<NonNullable<Story["play"]>>[0]["userEvent"],
+) {
+  const favorites = within(await canvas.findByRole("list", { name: "Favorites" }));
+  const folder = favorites.getByRole("button", { name: "Sentinel vendors" });
+  await userEvent.pointer({ keys: "[MouseRight]", target: folder });
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Rename folder" }));
+  const dialog = await screen.findByRole("dialog", { name: "Rename folder" });
+  await waitFor(() => expect(dialog).toBeVisible());
+  return within(dialog);
+}
+
+let renames: unknown[] = [];
+
+/**
+ * A name past 60 characters says the contract's words at the Name field, and nothing is sent to
+ * rename (f-39).
+ */
+export const FolderNameTooLongShowsTheContractsWords: Story = {
+  beforeEach: () => {
+    renames = [];
+    mockApi([
+      [
+        /POST \/api\/v1\/view-favorite-folders\/rename$/,
+        (_request, body) => {
+          renames.push(body);
+          return json(200, { folder: "x", moved: 1 });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await renaming(canvas, userEvent);
+    const name = dialog.getByLabelText("Name");
+    await userEvent.type(name, "x".repeat(61));
+    await userEvent.click(dialog.getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(name).toHaveAccessibleDescription("Use 60 characters or fewer."));
+    await expect(renames).toEqual([]);
+  },
+};
+
+let answer: (() => void) | undefined;
+
+/**
+ * A rename the server refuses keeps the dialog open: its act says Sending while the write is out,
+ * and the refusal shows in it (f-39).
+ */
+export const ARefusedRenameKeepsTheDialogOpen: Story = {
+  beforeEach: () => {
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    mockApi([
+      [
+        /POST \/api\/v1\/view-favorite-folders\/rename$/,
+        async () => {
+          await held;
+          return json(409, failure("conflict", "Sentinel a folder could not be renamed just now."));
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await renaming(canvas, userEvent);
+    await userEvent.type(dialog.getByLabelText("Name"), "Sentinel suppliers");
+    await userEvent.click(dialog.getByRole("button", { name: "Rename" }));
+    await expect(await dialog.findByRole("button", { name: "Sending" })).toBeVisible();
+    answer?.();
+    await expect(
+      await dialog.findByText("Sentinel a folder could not be renamed just now."),
+    ).toBeVisible();
+    await expect(screen.getByRole("dialog", { name: "Rename folder" })).toBeVisible();
   },
 };
