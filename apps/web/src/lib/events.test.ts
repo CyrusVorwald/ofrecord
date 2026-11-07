@@ -138,6 +138,8 @@ const expected: Record<
   "audit_package.renewed": [packages, auditPackage(projectId, subject).queryKey],
   "check_run.completed": [theCase, previews, projectProcesses],
   "organization.changed": [keys.organizationSettings(), keys.lists("processes"), keys.session()],
+  // A Role's permissions changed: its holders' session, the Roles, and what a grant explains.
+  "role.changed": [keys.lists("roles"), keys.session(), keys.everyExplain()],
   "installation.changed": [keys.lists("installations")],
   "webhook.changed": [keys.lists("webhooks"), keys.lists("webhook-deliveries")],
   "notification.created": [keys.inboxCount(), unfilteredCounts, keys.lists("inbox-reminders")],
