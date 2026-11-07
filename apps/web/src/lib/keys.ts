@@ -164,7 +164,10 @@ export const tableFreshness = {
   ),
   records: event("record.created", "record.updated", "record.archived"),
   "role-grants": event(...administrationEvents),
-  roles: timer(MINUTE, noSettingEvent),
+  roles: timer(
+    MINUTE,
+    "a Role a template's install adds sends no event; a Role's change sends role.changed",
+  ),
   "sign-in-settings": timer(MINUTE, "the deployment profile's, which no event announces"),
   templates: event("definition.changed"),
   /** A meeting's transcript is `keys.transcript`; `transcript.changed` names it by this table. */
@@ -353,8 +356,11 @@ export const keys = {
 
 /** How each of the other reads in `keys` is kept fresh, by the factory that builds its key. */
 export const readFreshness = {
-  // A member's or a grant's change and the Organization's reach it too.
-  session: timer(MINUTE, "a role's permissions change sends no event"),
+  // A member's, a grant's, a Role's and the Organization's change reach it too.
+  session: timer(
+    MINUTE,
+    "the reader's own preferences changed in another tab or on another device send no event",
+  ),
   draft: event("draft.changed"),
   everyDraft: prefix,
   explain: timer(MINUTE, "no event tells of another administrator's change to the rules"),
