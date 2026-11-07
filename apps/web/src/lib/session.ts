@@ -6,7 +6,7 @@ import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { useSyncExternalStore } from "react";
 import { ApiError, apiFetch, type Output } from "./api";
 import { holdCalendarZone, holdReaderTime } from "./format";
-import { keys, readFreshness } from "./keys";
+import { HOME_BOUND_MS, keys } from "./keys";
 import { forgetOthers } from "./remembered";
 import { applyTheme } from "./theme";
 
@@ -14,7 +14,6 @@ export type Session = Output<"whoami">;
 
 export const sessionOptions = queryOptions({
   queryKey: keys.session(),
-  staleTime: readFreshness.session.ms,
   queryFn: async ({ signal }) => {
     const session = await apiFetch("whoami", {}, { signal });
     // Every other person's kept keys go first, so nothing after can skip it: a session that
@@ -35,6 +34,24 @@ export const sessionOptions = queryOptions({
 });
 
 export const useSession = () => useSuspenseQuery(sessionOptions).data;
+
+/**
+ * The home `/` sends the reader to (routes/_app.index.tsx): the session's, read again when it is
+ * older than `HOME_BOUND_MS`, since a home archived, deleted or unshared by someone else sends the
+ * reader no event (lib/keys.ts, `readFreshness.session`). A read that fails for any reason but the
+ * session's end follows the home already held, rather than stopping the reader at an error.
+ */
+export async function homeToFollow(
+  queryClient: QueryClient,
+  cached: Session,
+): Promise<Session["home"]> {
+  try {
+    return (await queryClient.fetchQuery({ ...sessionOptions, staleTime: HOME_BOUND_MS })).home;
+  } catch (error) {
+    if (isSignedOut(error)) throw error;
+    return cached.home;
+  }
+}
 
 /**
  * The session the shell has read, without suspending and never a read of its own: for a hook

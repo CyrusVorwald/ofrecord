@@ -354,12 +354,23 @@ export const keys = {
   textRendition: (id: string) => key(["text-rendition", id]),
 };
 
+/**
+ * How old a session `/` may follow to its home (routes/_app.index.tsx): see `readFreshness.session`
+ * for why that one site has a bound of its own.
+ */
+export const HOME_BOUND_MS = MINUTE;
+
 /** How each of the other reads in `keys` is kept fresh, by the factory that builds its key. */
 export const readFreshness = {
-  // A member's, a grant's, a Role's and the Organization's change reach it too.
-  session: timer(
-    MINUTE,
-    "the reader's own preferences changed in another tab or on another device send no event",
+  // The resolved home is the one part no event of the reader's reaches (a View unshared or deleted,
+  // a Project archived by someone else), so `/` reads it again once a minute old before it sends
+  // the reader there (routes/_app.index.tsx), the one place it is used.
+  session: event(
+    "member.changed",
+    "role_grant.changed",
+    "role.changed",
+    "organization.changed",
+    "preferences.changed",
   ),
   draft: event("draft.changed"),
   everyDraft: prefix,
