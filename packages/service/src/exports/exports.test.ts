@@ -24,7 +24,7 @@ import { exportLimits } from "./limits.ts";
  * UTC's day, 11 behind early in it.
  */
 const farZone = (now: Date) =>
-  now.getUTCHours() >= 12 ? "Pacific/Kiritimati" : "Pacific/Pago_Pago";
+  now.getUTCHours() >= 11 ? "Pacific/Kiritimati" : "Pacific/Pago_Pago";
 
 type Export = {
   id: string;
