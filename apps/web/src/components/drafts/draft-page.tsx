@@ -4,7 +4,7 @@ import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import { Textarea } from "@ofrecord/ui/components/textarea";
-import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { SparklesIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
@@ -19,7 +19,6 @@ import {
   audienceWords,
   type DraftDetail,
   draftLabel,
-  draftOptions,
   draftTitle,
   editedInput,
   isCaseCommand,
@@ -29,13 +28,14 @@ import {
   sendLabel,
   shown,
   useDiscardDraft,
+  useShownDraft,
 } from "@/lib/act-drafts";
 import type { Input } from "@/lib/api";
 import { casePreviewOptions } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { onSendKey, SEND_KEY, SendKeyHint } from "@/lib/send-keys";
-import { useWrite } from "@/lib/writes";
+import { scopes, useWrite } from "@/lib/writes";
 
 const HEADING = "draft-heading";
 /** Discard, where focus comes back after Undo. */
@@ -51,8 +51,8 @@ type Field = DraftDetail["fields"][number];
  * on says so first and sends only once the reader reviews it again.
  */
 export function DraftPage({ draftId }: { draftId: string }) {
-  // Discarded under its toast's Undo, it reads discarded at once, from the cache (eow-c C8).
-  const draft = useSuspenseQuery(draftOptions(draftId)).data;
+  // Discarded under its toast's Undo, it reads discarded at once, from the discard sent (eow-c C8).
+  const draft = useShownDraft(draftId);
   const home = subjectHome(draft);
   const crumbs = [
     { label: "My work", link: <Link to="/work" /> },
@@ -172,6 +172,7 @@ function RestoreDiscarded({ draft }: { draft: DraftDetail }) {
   }, [until]);
   const restore = useWrite("restore-draft", {
     invalidates: [keys.lists("drafts"), keys.draft(draft.id)],
+    scope: scopes.draft(draft.id),
   });
   if (until <= Date.now() && !restore.error) return null;
   return (
