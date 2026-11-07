@@ -67,9 +67,45 @@ export const shownDisplay = (
     ).own,
   );
 
-/** The reader's row of a list, by its key, as the cache holds it. */
+/** What one write changes of the reader's row of a list; a part not named stays as it is. */
+type Change = { display?: Display; filter?: QueryFilter | null; insight?: Reading | null };
+
+/** The reader's row of a list once `change` is laid over `was`. */
+const changed = (key: string, was: Preference | undefined, change: Change): Preference => ({
+  view_key: key,
+  display: change.display ?? was?.display ?? {},
+  filter: change.filter === undefined ? (was?.filter ?? null) : change.filter,
+  insight: change.insight === undefined ? (was?.insight ?? null) : change.insight,
+  updated_at: new Date().toISOString(),
+});
+
+/**
+ * The reader's row of a list, by its key, as the cache holds it, with the writes still being sent
+ * in its scope laid over it in the order they were made: a read answered meanwhile, as the first of
+ * two quick changes settles, never shows an earlier change over a later one (sweep web A-2; RL-8a,
+ * review N2). This is TanStack's pattern of showing a mutation's own variables while it is pending,
+ * with no state of our own. A reset names none of a row's parts and puts its display back.
+ */
 function usePreference(projectId: string, key: string) {
-  return useQuery(viewPreferences(projectId)).data?.items.find((p) => p.view_key === key);
+  const held = useQuery(viewPreferences(projectId)).data?.items.find((p) => p.view_key === key);
+  const sending = useMutationState({
+    filters: {
+      status: "pending",
+      predicate: (m) => m.options.scope?.id === scopes.viewPreference(projectId, key),
+    },
+    select: (m) => (m.state.variables as { input?: Change } | undefined)?.input,
+  });
+  return sending.reduce<Preference | undefined>(
+    (row, input) =>
+      !input
+        ? row
+        : changed(
+            key,
+            row,
+            "display" in input || "filter" in input || "insight" in input ? input : { display: {} },
+          ),
+    held,
+  );
 }
 
 /**
@@ -78,17 +114,14 @@ function usePreference(projectId: string, key: string) {
  */
 function useStore(projectId: string, key: string) {
   const queryClient = useQueryClient();
-  return (change: { display?: Display; filter?: QueryFilter | null; insight?: Reading | null }) =>
+  return (change: Change) =>
     queryClient.setQueryData<Preferences>(keys.viewPreferences(projectId), (held) => {
-      const was = held?.items.find((p) => p.view_key === key);
       const others = (held?.items ?? []).filter((p) => p.view_key !== key);
-      const row: Preference = {
-        view_key: key,
-        display: change.display ?? was?.display ?? {},
-        filter: change.filter === undefined ? (was?.filter ?? null) : change.filter,
-        insight: change.insight === undefined ? (was?.insight ?? null) : change.insight,
-        updated_at: new Date().toISOString(),
-      };
+      const row = changed(
+        key,
+        held?.items.find((p) => p.view_key === key),
+        change,
+      );
       const empty = Object.keys(row.display).length === 0 && row.filter === null;
       return { items: empty && !row.insight ? others : [...others, row] };
     });
@@ -105,7 +138,6 @@ function usePreferenceWrites(projectId: string, key: string) {
     scope: scopes.viewPreference(projectId, key),
   };
   return {
-    scope: options.scope,
     save: useWrite("set-view-preference", options),
     reset: useWrite("reset-view-preference", options),
     store: useStore(projectId, key),
@@ -157,17 +189,11 @@ export function useKeyedDisplay<D extends object>(projectId: string, key: string
  */
 export function useRememberedFilter(projectId: string, view: View) {
   const key = viewKeyOf(view);
-  const { save, store, scope } = usePreferenceWrites(projectId, key);
+  const { save, store } = usePreferenceWrites(projectId, key);
   // A filter remembered or forgotten and still being sent is the one that holds, whatever a read
-  // answered meanwhile brings back (RL-8a, review N2): TanStack's pattern of showing a mutation's
-  // own variables while it is pending, with no state of our own. A read is not cancelled: one
-  // still on its first answer would leave the page with nothing to show.
-  const sending = useMutationState({
-    filters: { status: "pending", predicate: (m) => m.options.scope?.id === scope },
-    select: (m) => (m.state.variables as { input?: { filter?: QueryFilter | null } }).input?.filter,
-  }).filter((filter) => filter !== undefined);
-  const held = usePreference(projectId, key)?.filter ?? null;
-  const remembered = sending.length ? (sending.at(-1) ?? null) : held;
+  // answered meanwhile brings back (`usePreference`). A read is not cancelled: one still on its
+  // first answer would leave the page with nothing to show.
+  const remembered = usePreference(projectId, key)?.filter ?? null;
   const online = useOnline();
   return {
     remembered,

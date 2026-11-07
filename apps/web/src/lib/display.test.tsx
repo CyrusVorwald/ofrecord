@@ -110,6 +110,23 @@ describe("a reader's changes to one list", () => {
     expect(server.stored()?.display).toEqual({ group: "timeliness" });
   });
 
+  it("shows the second of two quick changes while it waits, though the first's answer is read again", async () => {
+    const server = slowServer();
+    const { result } = renderHook(() => useListDisplay(PROJECT, saved), undefined, withClient());
+    await moment();
+    act(() => result.current.change({ group: "stage" }));
+    act(() => result.current.change({ group: "timeliness" }));
+    await moment();
+    // The first is answered; the server now holds it, and its row is read again.
+    await act(async () => server.waiting.shift()?.answer());
+    await moment();
+    await moment();
+    expect(server.waiting.map((w) => w.body.display)).toEqual([{ group: "timeliness" }]);
+    expect(result.current.display.group).toBe("timeliness");
+    await server.answerAll();
+    expect(result.current.display.group).toBe("timeliness");
+  });
+
   it("a reading change and a display change on the same list go one after the other", async () => {
     const server = slowServer();
     const { result } = renderHook(
