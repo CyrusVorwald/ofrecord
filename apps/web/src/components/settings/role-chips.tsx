@@ -173,7 +173,7 @@ const heldIn = (grants: Grant[], projectId: string | null) =>
 
 /** The chip's look: quiet at rest, its border marking it a control. */
 const chip =
-  "inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md border px-2 text-xs font-normal max-md:h-11 max-md:text-sm";
+  "inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md border px-2 text-xs font-normal pointer-coarse:h-11 max-md:text-sm";
 
 /** One grant's chip and its popover. */
 function RoleChip({
@@ -406,7 +406,7 @@ function RoleChip({
 }
 
 const item =
-  "flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-60 max-md:min-h-11";
+  "flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-60 pointer-coarse:min-h-11";
 
 /**
  * A place's roles as a picker that applies on choice (CT-1): each with its one-line meaning, the

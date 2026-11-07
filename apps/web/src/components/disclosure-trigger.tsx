@@ -7,7 +7,7 @@ export function DisclosureTrigger({ children, title }: { children: ReactNode; ti
   return (
     <CollapsibleTrigger
       title={title}
-      className="group flex w-fit items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11"
+      className="group flex w-fit items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
     >
       {children}
       <ChevronRightIcon

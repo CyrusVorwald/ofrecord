@@ -72,7 +72,7 @@ export function ChipPicker({
         itemToStringLabel={(o: ChipOption) => o.label}
         isItemEqualToValue={(a: ChipOption, b: ChipOption) => a.value === b.value}
       >
-        <ComboboxChips ref={anchor} className="text-foreground max-md:min-h-11">
+        <ComboboxChips ref={anchor} className="text-foreground pointer-coarse:min-h-11">
           <ComboboxValue>
             {(values: ChipOption[]) => (
               <>
@@ -90,7 +90,7 @@ export function ChipPicker({
                   aria-describedby={
                     [problem && `${id}-error`, describedBy].filter(Boolean).join(" ") || undefined
                   }
-                  className="max-md:min-h-11"
+                  className="pointer-coarse:min-h-11"
                 />
               </>
             )}

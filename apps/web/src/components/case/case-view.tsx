@@ -689,7 +689,7 @@ function Detail({ term, children }: { term: string; children: ReactNode }) {
 function BriefTrigger() {
   if (useAssistantAvailable() !== true) return null;
   return (
-    <TabsTrigger value="brief" className="max-md:h-11">
+    <TabsTrigger value="brief" className="pointer-coarse:h-11">
       Brief
     </TabsTrigger>
   );
@@ -711,7 +711,7 @@ function PagesTrigger({ detail }: { detail: CaseDetail }) {
   const count = useQuery(pageList({ project_id: detail.case.project_id, case_id: detail.case.id }))
     .data?.items.length;
   return (
-    <TabsTrigger value="pages" className="max-md:h-11">
+    <TabsTrigger value="pages" className="pointer-coarse:h-11">
       Pages
       {count ? <span className="text-muted-foreground tabular-nums">{count}</span> : null}
     </TabsTrigger>
@@ -724,7 +724,7 @@ function ContextTrigger({ detail }: { detail: CaseDetail }) {
     contextList({ project_id: detail.case.project_id, case_id: detail.case.id }),
   ).data?.items.length;
   return (
-    <TabsTrigger value="context" className="max-md:h-11">
+    <TabsTrigger value="context" className="pointer-coarse:h-11">
       Context
       {count ? <span className="text-muted-foreground tabular-nums">{count}</span> : null}
     </TabsTrigger>
@@ -760,17 +760,17 @@ function CaseTabs({
       <ScrollStrip
         render={<TabsList variant="line" className="max-w-full justify-start md:-ml-1.5" />}
       >
-        <TabsTrigger value="requirements" className="max-md:h-11">
+        <TabsTrigger value="requirements" className="pointer-coarse:h-11">
           Steps
         </TabsTrigger>
-        <TabsTrigger value="evidence" className="max-md:h-11">
+        <TabsTrigger value="evidence" className="pointer-coarse:h-11">
           Evidence
           <span className="text-muted-foreground tabular-nums">{detail.evidence.length}</span>
         </TabsTrigger>
         <BriefTrigger />
         <PagesTrigger detail={detail} />
         <ContextTrigger detail={detail} />
-        <TabsTrigger value="history" className="max-md:h-11">
+        <TabsTrigger value="history" className="pointer-coarse:h-11">
           History
         </TabsTrigger>
       </ScrollStrip>
@@ -864,7 +864,7 @@ function CaseComments({
           <Link
             to="."
             search={fullHistory}
-            className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring max-md:inline-flex max-md:min-h-11 max-md:items-center"
+            className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
           >
             Show the full history
           </Link>

@@ -316,7 +316,7 @@ export function WhenList({
                   disabled={row.hint}
                   onClick={() => run(row)}
                   className={cn(
-                    "max-md:min-h-11",
+                    "pointer-coarse:min-h-11",
                     row.hint && "text-muted-foreground data-disabled:opacity-100",
                   )}
                 >

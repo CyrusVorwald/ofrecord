@@ -80,7 +80,7 @@ export function SettingsNav({ back }: { back: string }) {
             close();
             void navigate({ href: back });
           }}
-          className="text-muted-foreground max-md:h-11"
+          className="text-muted-foreground pointer-coarse:h-11"
         >
           <ChevronLeftIcon aria-hidden />
           Back to app
@@ -106,7 +106,7 @@ export function SettingsNav({ back }: { back: string }) {
             close();
             void navigate({ to: SETTINGS_SECTIONS[first].path });
           }}
-          className="max-md:h-11"
+          className="pointer-coarse:h-11"
         />
       </div>
       {groups.length === 0 && (
@@ -126,12 +126,12 @@ export function SettingsNav({ back }: { back: string }) {
                     render={<Link to={to} />}
                     isActive={!!matchRoute({ to, fuzzy: true })}
                     onClick={close}
-                    className="max-md:h-11"
+                    className="pointer-coarse:h-11"
                   >
                     {section}
                   </SidebarMenuButton>
                   {section === "Webhooks" && failing > 0 && (
-                    <SidebarMenuBadge className="max-md:top-3!">
+                    <SidebarMenuBadge className="pointer-coarse:top-3!">
                       {failing}
                       <span className="sr-only"> failing</span>
                     </SidebarMenuBadge>

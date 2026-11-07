@@ -69,7 +69,7 @@ export function TimeZonePicker({
           }}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${id}-error` : undefined}
-          className="w-full max-md:h-11"
+          className="w-full pointer-coarse:h-11"
         />
         <ComboboxContent>
           <ComboboxEmpty>No time zone matches.</ComboboxEmpty>
@@ -79,7 +79,7 @@ export function TimeZonePicker({
                 <ComboboxLabel>{g.group}</ComboboxLabel>
                 <ComboboxCollection>
                   {(o: ZoneOption) => (
-                    <ComboboxItem key={o.value} value={o} className="max-md:min-h-11">
+                    <ComboboxItem key={o.value} value={o}>
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate">{o.label}</span>
                         <span className="truncate text-xs text-muted-foreground">{o.value}</span>

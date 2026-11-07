@@ -351,7 +351,7 @@ function HelpBody({ field }: { field: RefObject<HTMLInputElement | null> }) {
           .
         </p>
       )}
-      <InputGroup className="max-md:h-11">
+      <InputGroup className="pointer-coarse:h-11">
         <InputGroupAddon>
           <SearchIcon aria-hidden />
         </InputGroupAddon>

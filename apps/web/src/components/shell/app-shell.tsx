@@ -304,7 +304,7 @@ function Inbox({ unread }: { unread: number | undefined }) {
   return (
     <NavItem to="/inbox" label="Inbox" icon={InboxIcon}>
       {unread !== undefined && unread > 0 && (
-        <SidebarMenuBadge className="text-brand max-md:top-3!">
+        <SidebarMenuBadge className="text-brand pointer-coarse:top-3!">
           {unread}
           <span className="sr-only"> unread</span>
         </SidebarMenuBadge>
@@ -333,7 +333,7 @@ function NavItem({
         render={<Link to={to} />}
         isActive={!!matchRoute({ to, fuzzy: true })}
         onClick={() => setOpenMobile(false)}
-        className="max-md:h-11"
+        className="pointer-coarse:h-11"
       >
         <Icon aria-hidden />
         {label}
@@ -360,7 +360,9 @@ function OrganizationMenu({ session }: { session: Session }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<SidebarMenuButton className="w-auto min-w-0 shrink font-medium max-md:h-11" />}
+        render={
+          <SidebarMenuButton className="w-auto min-w-0 shrink font-medium pointer-coarse:h-11" />
+        }
       >
         <span className="truncate">{session.organization.name}</span>
         <ChevronDownIcon className="text-muted-foreground" aria-hidden />
@@ -481,7 +483,9 @@ function ProjectGroup({
 }) {
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} render={<SidebarMenuItem />}>
-      <CollapsibleTrigger render={<SidebarMenuButton className="group/project max-md:h-11" />}>
+      <CollapsibleTrigger
+        render={<SidebarMenuButton className="group/project pointer-coarse:h-11" />}
+      >
         <span className="truncate">{project.name}</span>
         <ChevronRightIcon
           aria-hidden
@@ -505,7 +509,7 @@ function ProjectPlaces({ project }: { project: Project }) {
     select: (page) =>
       page.items.filter((o) => !o.archived_at).sort((a, b) => byName(a.plural_name, b.plural_name)),
   }).data;
-  const place = "max-md:h-11 md:h-8";
+  const place = "pointer-coarse:h-11 md:h-8";
   return (
     <SidebarMenuSub className="mx-0 border-l-0 px-0 pl-3">
       <SidebarMenuSubItem>
@@ -769,7 +773,7 @@ function UserMenu({
     <DropdownMenu onOpenChange={(open) => open && void loadAway()}>
       <DropdownMenuTrigger
         id={USER_MENU}
-        render={<SidebarMenuButton className="h-auto py-1.5 max-md:min-h-11" />}
+        render={<SidebarMenuButton className="h-auto py-1.5 pointer-coarse:min-h-11" />}
       >
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{session.actor.display_name}</span>

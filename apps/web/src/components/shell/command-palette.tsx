@@ -242,7 +242,7 @@ function PaletteControl({ className }: { className?: string | undefined }) {
         size="icon"
         aria-label="Search or go to"
         onClick={() => setOpen(true)}
-        className={cn("max-md:size-11", className)}
+        className={cn("pointer-coarse:size-11", className)}
       >
         <SearchIcon aria-hidden />
       </Button>
@@ -848,7 +848,7 @@ function PaletteRow({
       disabled={disabled}
       aria-current={choice.current || undefined}
       onClick={onChoose}
-      className={cn("max-md:min-h-11", disabled && "data-disabled:opacity-100")}
+      className={cn("pointer-coarse:min-h-11", disabled && "data-disabled:opacity-100")}
     >
       {Icon && <Icon aria-hidden className="text-muted-foreground" />}
       {choice.project && (

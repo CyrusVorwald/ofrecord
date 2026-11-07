@@ -112,7 +112,7 @@ export function RecordChoice({ field, control }: { field: ValueField; control: C
           // A press or the arrows open the list; a second control here would be a second stop.
           showTrigger={false}
           data-touch
-          className="max-md:h-11 md:max-w-80"
+          className="pointer-coarse:h-11 md:max-w-80"
           // The form hears a choice from the select below, not each key typed here.
           onChange={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
@@ -123,7 +123,7 @@ export function RecordChoice({ field, control }: { field: ValueField; control: C
         <ComboboxContent>
           <ComboboxList aria-label={field.label}>
             {(c: Choice) => (
-              <ComboboxItem key={c.id} value={c} disabled={c.stale} className="max-md:min-h-11">
+              <ComboboxItem key={c.id} value={c} disabled={c.stale}>
                 {c.id ? c.label : "None"}
               </ComboboxItem>
             )}

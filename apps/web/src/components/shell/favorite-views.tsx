@@ -145,7 +145,7 @@ function FavoriteFolder({
       >
         <CollapsibleTrigger
           id={folderId(name)}
-          render={<SidebarMenuButton className="group/folder max-md:h-11" />}
+          render={<SidebarMenuButton className="group/folder pointer-coarse:h-11" />}
         >
           <FolderIcon aria-hidden />
           <span className="truncate">{name}</span>
@@ -202,7 +202,7 @@ function FavoriteItem({
         id={favoriteId(f.view_id)}
         isActive={shown}
         onClick={() => setOpenMobile(false)}
-        className="max-md:h-11"
+        className="pointer-coarse:h-11"
       >
         <LayersIcon aria-hidden />
         <span className="truncate">{f.name}</span>

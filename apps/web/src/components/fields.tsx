@@ -138,7 +138,7 @@ export const selectOptions = (entries: Iterable<readonly [string, ReactNode]>) =
     </NativeSelectOption>
   ));
 
-/** A labelled checkbox, its label the touch size on a phone. */
+/** A labelled checkbox, its label the touch size under a coarse pointer. */
 export function Check({
   id,
   label,
@@ -164,7 +164,7 @@ export function Check({
         onCheckedChange={onChange}
         aria-describedby={description ? `${id}-description` : undefined}
       />
-      <FieldLabel htmlFor={id} className="items-center font-normal max-md:min-h-11">
+      <FieldLabel htmlFor={id} className="items-center font-normal pointer-coarse:min-h-11">
         {label}
         {description && (
           <span id={`${id}-description`} className="text-muted-foreground">

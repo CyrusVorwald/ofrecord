@@ -4,7 +4,7 @@ import { useId } from "react";
 /**
  * One choice of a few, drawn as a segmented control: native radios under a legend that names the
  * choice, read to a screen reader alone, so the arrow keys move the choice and a screen reader says
- * which is chosen and of how many; 44 px tall and the row's width on a phone.
+ * which is chosen and of how many; 44 px tall under a coarse pointer, and the row's width on a phone.
  */
 export function SegmentedChoice<T extends string>({
   legend,
@@ -33,7 +33,7 @@ export function SegmentedChoice<T extends string>({
       {choices.map((choice) => (
         <label
           key={choice.value}
-          className="flex flex-1 cursor-pointer items-center justify-center rounded-sm px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground has-checked:bg-background has-checked:text-foreground has-checked:shadow-xs has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-not-allowed has-disabled:opacity-50 max-md:min-h-11 md:h-7 md:flex-none"
+          className="flex flex-1 cursor-pointer items-center justify-center rounded-sm px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground has-checked:bg-background has-checked:text-foreground has-checked:shadow-xs has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-not-allowed has-disabled:opacity-50 pointer-coarse:min-h-11 md:h-7 md:flex-none"
         >
           <input
             type="radio"

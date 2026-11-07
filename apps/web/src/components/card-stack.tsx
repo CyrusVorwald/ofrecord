@@ -215,7 +215,7 @@ export function ClosedCard({
         !bare &&
           cn(
             cardClass,
-            "px-3 py-2.5 hover:bg-muted max-md:min-h-11 aria-[current=true]:border-primary aria-[current=true]:bg-muted",
+            "px-3 py-2.5 hover:bg-muted pointer-coarse:min-h-11 aria-[current=true]:border-primary aria-[current=true]:bg-muted",
           ),
         bare && "aria-[current=true]:underline",
         className,

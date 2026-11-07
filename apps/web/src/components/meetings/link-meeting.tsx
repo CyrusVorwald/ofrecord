@@ -168,7 +168,7 @@ function FromCalendar({ at, open, onDone }: { at: OnCase; open: boolean; onDone:
         {events?.items.map((e) => (
           <li
             key={`${e.provider}:${e.id}`}
-            className="flex min-h-9 items-center gap-2 text-sm max-md:min-h-11"
+            className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11"
           >
             <span className="min-w-0 truncate">{e.title || "Untitled"}</span>
             {e.match && <Badge variant="secondary">{matchWords[e.match]}</Badge>}

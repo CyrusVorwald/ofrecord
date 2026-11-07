@@ -340,7 +340,7 @@ export function InviteForm({
                 <label
                   key={role.id}
                   htmlFor={at === 0 ? `${id}-role` : `${id}-role-${role.id}`}
-                  className="flex cursor-pointer gap-2 rounded-md px-1 py-1.5 hover:bg-muted has-checked:bg-muted max-md:min-h-11"
+                  className="flex cursor-pointer gap-2 rounded-md px-1 py-1.5 hover:bg-muted has-checked:bg-muted pointer-coarse:min-h-11"
                 >
                   <input
                     id={at === 0 ? `${id}-role` : `${id}-role-${role.id}`}
@@ -380,7 +380,7 @@ export function InviteForm({
                   <label
                     key={value}
                     htmlFor={at === 0 ? `${id}-where` : `${id}-where-${value}`}
-                    className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-muted has-checked:bg-muted max-md:min-h-11"
+                    className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-muted has-checked:bg-muted pointer-coarse:min-h-11"
                   >
                     <input
                       id={at === 0 ? `${id}-where` : `${id}-where-${value}`}

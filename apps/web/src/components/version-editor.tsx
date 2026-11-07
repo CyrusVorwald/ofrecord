@@ -463,7 +463,7 @@ const EditRefusal = (props: {
         // A long name wraps inside the screen; each size stays the least height.
         className: cn(
           buttonVariants({ variant: "outline", touch: true }),
-          "h-auto min-h-8 max-w-full py-1 whitespace-normal break-words pointer-coarse:h-auto max-md:min-h-11",
+          "h-auto min-h-8 max-w-full py-1 whitespace-normal break-words pointer-coarse:h-auto pointer-coarse:min-h-11",
         ),
         children: `Back to ${props.name}`,
       })}

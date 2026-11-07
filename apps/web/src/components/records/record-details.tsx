@@ -178,7 +178,7 @@ function DetailValue({
         <dd
           className={cn(
             "flex min-w-0 gap-1 wrap-anywhere",
-            wide(field) ? "items-start" : "min-h-8 items-center max-md:min-h-11",
+            wide(field) ? "items-start" : "min-h-8 items-center pointer-coarse:min-h-11",
           )}
         >
           <span className="min-w-0 flex-1">

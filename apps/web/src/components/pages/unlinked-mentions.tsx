@@ -69,7 +69,7 @@ export function UnlinkedMentions({
           {items.map((m) => (
             <li
               key={`${m.block_id}-${m.start}-${m.target.target_id}`}
-              className="flex min-h-9 items-center gap-3 max-md:min-h-11"
+              className="flex min-h-9 items-center gap-3 pointer-coarse:min-h-11"
             >
               <span className="min-w-0 truncate">
                 <span className="font-medium">{m.text}</span>

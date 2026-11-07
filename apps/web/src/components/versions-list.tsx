@@ -80,7 +80,7 @@ export function VersionsList<V extends { id: string; version_number: number }>({
               ) : (
                 link(v, {
                   className:
-                    "font-medium underline-offset-4 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center",
+                    "font-medium underline-offset-4 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center",
                   children: `Version ${v.version_number}`,
                 })
               )}

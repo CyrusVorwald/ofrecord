@@ -161,7 +161,7 @@ export function SearchField({ q, onSearch }: { q: string; onSearch: (q: string) 
     return () => clearTimeout(timer);
   }, [text, q, onSearch]);
   return (
-    <InputGroup className="max-md:h-11 md:w-80">
+    <InputGroup className="pointer-coarse:h-11 md:w-80">
       <InputGroupAddon>
         <SearchIcon aria-hidden />
       </InputGroupAddon>

@@ -349,7 +349,7 @@ function ProcessVersions({ project, slug }: { project: Project; slug: string }) 
               to="/projects/$projectSlug/processes/$processSlug/versions/$number"
               params={{ ...params, number: String(v.version_number) }}
               hash="open-cases"
-              className={cn(textLink, "max-md:min-w-11 max-md:justify-center")}
+              className={cn(textLink, "pointer-coarse:min-w-11 pointer-coarse:justify-center")}
             >
               {v.open_cases}
             </Link>

@@ -106,10 +106,10 @@ function Loaded({
             <Tabs defaultValue="notes" className="gap-4">
               {summaries.length > 0 && (
                 <TabsList variant="line" className="-ml-1.5">
-                  <TabsTrigger value="notes" className="max-md:h-11">
+                  <TabsTrigger value="notes" className="pointer-coarse:h-11">
                     Your notes
                   </TabsTrigger>
-                  <TabsTrigger value="summary" className="max-md:h-11">
+                  <TabsTrigger value="summary" className="pointer-coarse:h-11">
                     {summaries[0]?.product}
                   </TabsTrigger>
                 </TabsList>

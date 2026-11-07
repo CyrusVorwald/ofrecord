@@ -102,7 +102,7 @@ export function ValueControl({
           defaultChecked={value === true}
         />
         <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor={id} className="max-md:min-h-11 max-md:items-center">
+          <FieldLabel htmlFor={id} className="pointer-coarse:min-h-11 pointer-coarse:items-center">
             {label}
           </FieldLabel>
           {description}
@@ -266,7 +266,10 @@ function Choices({
           defaultChecked={held.has(option.id)}
           aria-invalid={control["aria-invalid"]}
         />
-        <FieldLabel htmlFor={id} className="font-normal max-md:min-h-11 max-md:items-center">
+        <FieldLabel
+          htmlFor={id}
+          className="font-normal pointer-coarse:min-h-11 pointer-coarse:items-center"
+        >
           {option.label}
         </FieldLabel>
       </Field>
@@ -364,7 +367,7 @@ function Control({
       );
     case "currency":
       return (
-        <InputGroup className="max-md:h-11 md:max-w-64">
+        <InputGroup className="pointer-coarse:h-11 md:max-w-64">
           <InputGroupInput {...control} inputMode="decimal" data-touch />
           <InputGroupAddon align="inline-end">
             <InputGroupText id={`${given.id}-currency`}>{field.currency}</InputGroupText>

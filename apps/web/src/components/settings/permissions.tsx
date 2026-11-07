@@ -434,7 +434,7 @@ function RuleRow({
           <button
             id={edit}
             type="button"
-            className="min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11"
+            className="min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
             onClick={() => setEditing(true)}
           >
             <span className="sr-only">Edit </span>
@@ -759,13 +759,13 @@ function OperationPicker({
           label="Operation"
           showTrigger={false}
           onKeyDown={passEscapeWhenClosed}
-          className="w-full max-md:h-11"
+          className="w-full pointer-coarse:h-11"
         />
         <ComboboxContent>
           <ComboboxEmpty>No operation matches.</ComboboxEmpty>
           <ComboboxList aria-label="Operation">
             {(o: ChipOption) => (
-              <ComboboxItem key={o.value} value={o} className="max-md:min-h-11">
+              <ComboboxItem key={o.value} value={o}>
                 {o.label}
               </ComboboxItem>
             )}

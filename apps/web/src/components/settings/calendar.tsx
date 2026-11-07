@@ -324,8 +324,8 @@ export function DeadlinesLine({
   };
   // A box of one held height whatever it says (re-check minor 3): one line of words, cut short
   // with the whole sentence in its title, and Move them on its own line under it, 28 px from
-  // 768 px and 44 on a phone, so no column it is laid out in wraps it taller.
-  return <div className="h-13 overflow-hidden text-sm max-md:h-17">{line()}</div>;
+  // 768 px and 44 under a coarse pointer, so no column it is laid out in wraps it taller.
+  return <div className="h-13 overflow-hidden text-sm pointer-coarse:h-17">{line()}</div>;
 }
 
 /** The line's words on one line, the whole sentence as its title where it is cut short. */

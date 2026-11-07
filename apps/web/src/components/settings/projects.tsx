@@ -250,7 +250,7 @@ function CreateProject({ onClose }: { onClose: () => void }) {
                 <label
                   key={t.value || "blank"}
                   htmlFor={at === 0 ? "new-project-template" : `new-project-template-${at}`}
-                  className="flex cursor-pointer gap-2 rounded-md px-1 py-1.5 hover:bg-muted has-checked:bg-muted max-md:min-h-11"
+                  className="flex cursor-pointer gap-2 rounded-md px-1 py-1.5 hover:bg-muted has-checked:bg-muted pointer-coarse:min-h-11"
                 >
                   <input
                     id={at === 0 ? "new-project-template" : `new-project-template-${at}`}

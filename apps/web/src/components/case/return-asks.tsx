@@ -104,7 +104,7 @@ function AskRow({
   children: string | undefined;
 }) {
   return (
-    <li className="flex items-start gap-2 py-1 max-md:min-h-11">
+    <li className="flex items-start gap-2 py-1 pointer-coarse:min-h-11">
       <Checkbox
         id={id}
         checked={row.ticked}

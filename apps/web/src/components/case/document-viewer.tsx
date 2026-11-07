@@ -322,12 +322,12 @@ function ItemFile({
         {pdf &&
           (item.has_text ? (
             <Tabs value={view} onValueChange={setView} className="shrink-0">
-              <TabsList className="h-7 max-md:h-11 max-md:p-0">
+              <TabsList className="h-7 pointer-coarse:h-11 pointer-coarse:p-0">
                 <TabsTrigger
                   value="pages"
                   id="document-pages"
                   aria-controls="document-view"
-                  className="max-md:h-full max-md:min-w-11"
+                  className="pointer-coarse:h-full pointer-coarse:min-w-11"
                 >
                   Pages
                 </TabsTrigger>
@@ -335,7 +335,7 @@ function ItemFile({
                   value="text"
                   id="document-text"
                   aria-controls="document-view"
-                  className="max-md:h-full max-md:min-w-11"
+                  className="pointer-coarse:h-full pointer-coarse:min-w-11"
                 >
                   Text
                 </TabsTrigger>
