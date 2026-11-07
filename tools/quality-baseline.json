@@ -1,6 +1,6 @@
 {
-  "date": "2026-11-06",
-  "reason": "web-3: removing the dead sign-ins reshaped two listed clones (delegation and veto-claim's openings, the veto and condition specs' openings); the count stays 43",
+  "date": "2026-11-07",
+  "reason": "web-15: the touch tags split two story clones, so 41 are listed, not 43, though no duplication fell; ratchet: apiFetch fell to 17 on main (web-5b1)",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -33,7 +33,7 @@
     "apps/web/src/components/case/evidence-list.tsx: function EvidenceRow({": 16,
     "apps/web/src/components/process/editor.tsx: function ProcessEditor({ project, slug, restore }: EditProcessProps) {": 24,
     "apps/web/src/hooks/use-steady-order.ts: export function useSteadyOrder<T extends { id: string }>(": 18,
-    "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(": 19,
+    "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(": 17,
     "packages/adapters/local/src/folder-source.ts: async function locate(id: string | undefined, forFile: boolean) {": 21,
     "packages/adapters/local/src/storage.ts: async function handleUpload(request: Request, { key, expRaw, sig, url }: SignedRequest) {": 22,
     "packages/adapters/oidc/src/testing/fake-provider.ts: const server: Server = createServer(async (req, res) => {": 37,

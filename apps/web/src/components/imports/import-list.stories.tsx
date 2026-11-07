@@ -182,6 +182,7 @@ export const Empty: Story = {
 
 /** On a phone the row stacks, and Undo keeps its touch size. */
 export const OnAPhone: Story = {
+  tags: ["touch"],
   globals: phone,
   play: async ({ canvas }) => {
     const undo = canvas.getByRole("button", { name: "Undo import" });

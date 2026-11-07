@@ -457,6 +457,7 @@ export const Offline: Story = {
  * behind it 44 px, and nothing scrolls sideways.
  */
 export const Phone: Story = {
+  tags: ["touch"],
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas }) => {
     const sheet = await openSheet(

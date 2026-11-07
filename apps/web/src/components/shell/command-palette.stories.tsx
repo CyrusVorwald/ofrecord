@@ -820,6 +820,7 @@ export const SameHeading: Story = {
  * whole screen with a Cancel that closes it and a list that fills it.
  */
 export const Phone: Story = {
+  tags: ["touch", "touch-motion"],
   globals: { viewport: { value: "phone" } },
   play: async ({ userEvent }) => {
     const control = await screen.findByRole("button", { name: "Search or go to" });

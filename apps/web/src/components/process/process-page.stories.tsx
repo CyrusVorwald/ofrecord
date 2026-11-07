@@ -321,6 +321,7 @@ export const OpenCasesLink: Story = {
 
 /** On a phone each version's link, and the count of its open cases, is a 44 px target. */
 export const OpenCasesLinkOnAPhone: Story = {
+  tags: ["touch"],
   ...OpenCasesLink,
   name: "Open cases link on a phone",
   globals: { viewport: { value: "phone" } },

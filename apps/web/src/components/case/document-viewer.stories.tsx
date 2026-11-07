@@ -599,6 +599,7 @@ const twoDocuments = {
  * behind the document.
  */
 export const Phone: Story = {
+  tags: ["touch"],
   name: "PDF on a phone",
   globals: { viewport: { value: "phone" } },
   args: twoDocuments,
