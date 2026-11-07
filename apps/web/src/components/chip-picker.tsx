@@ -24,7 +24,8 @@ export interface ChipOption {
 
 /**
  * Several of what a definition refers to, each a chip with its own remove control, chosen from
- * `options` by typing; a value no option has, as the API may have saved, shows as it is.
+ * `options` by typing; a value no option has, as the API may have saved, shows as it is. A choice
+ * or a removal sends the form a change from its input, as a native control does.
  */
 export function ChipPicker({
   id,
@@ -68,7 +69,12 @@ export function ChipPicker({
         autoHighlight
         items={groups}
         value={chosen}
-        onValueChange={(next: ChipOption[]) => onChange(next.map((o) => o.value))}
+        onValueChange={(next: ChipOption[]) => {
+          onChange(next.map((o) => o.value));
+          // A choice sends the form a change from its input, as a native control's does, so a
+          // problem at the field clears as it changes (`useProblems`).
+          document.getElementById(id)?.dispatchEvent(new Event("change", { bubbles: true }));
+        }}
         itemToStringLabel={(o: ChipOption) => o.label}
         isItemEqualToValue={(a: ChipOption, b: ChipOption) => a.value === b.value}
       >
