@@ -185,7 +185,7 @@ export function useRememberedFilter(projectId: string, view: View) {
  * for everyone's; `change` keeps theirs, `reset` drops it back to the View's.
  */
 export function useOwnReading(projectId: string, view: View, fallback: Reading) {
-  const own = usePreference(projectId, viewKeyOf(view))?.insight as Reading | null | undefined;
+  const own = usePreference(projectId, viewKeyOf(view))?.insight;
   const shared = view.row?.definition.insight;
   const { save, store } = usePreferenceWrites(projectId, viewKeyOf(view));
   const write = (insight: Reading | null) => {
