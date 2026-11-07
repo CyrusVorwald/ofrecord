@@ -3,6 +3,7 @@ import appCss from "@ofrecord/ui/globals.css?url";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import {
+  type AnyRouteMatch,
   createRootRouteWithContext,
   HeadContent,
   Link,
@@ -19,11 +20,11 @@ import { themeScript } from "@/lib/theme";
 import { useDocumentTitle } from "@/lib/title";
 
 /**
- * Whether a match is the one a not-found is drawn for: the router marks it `_notFound`, a field
- * its types leave out, or its status says so.
+ * Whether a match is the one a not-found is drawn for: the router marks `_notFound` on that match,
+ * or its status says so.
  */
-const isNotFound = (match: { status: string }) =>
-  match.status === "notFound" || (match as { _notFound?: boolean })._notFound === true;
+const isNotFound = (match: Pick<AnyRouteMatch, "status" | "_notFound">) =>
+  match.status === "notFound" || match._notFound === true;
 
 /** The document the server renders for every page; signed-in pages render in the browser. */
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
