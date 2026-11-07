@@ -24,15 +24,15 @@ import {
   RowTitle,
 } from "@/components/list-rows";
 import { type PaneCrumb, PaneHeader } from "@/components/pane-header";
-import { textLink } from "@/components/tab-link";
-import { WhenChooser } from "@/components/when-chooser";
 import {
   PaneHeading,
   Read,
   useDecisionInView,
   useFocusTurn,
   useSettledCase,
-} from "@/components/work/work-pane";
+} from "@/components/split-pane";
+import { textLink } from "@/components/tab-link";
+import { WhenChooser } from "@/components/when-chooser";
 import { type ActionKey, inGroup, useActions } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
