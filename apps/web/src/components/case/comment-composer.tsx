@@ -7,14 +7,13 @@ import { FieldProblem } from "@/components/field-problem";
 import { problemAt } from "@/components/fields";
 import { UnlinkedMentions } from "@/components/pages/unlinked-mentions";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
-import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
 import { pendingRow } from "@/lib/pending-comment";
 import { SEND_KEY, SendKeyHint } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
 import { type Comment, type CommentSubject, commentList } from "@/lib/tables";
 import { useUnsentText } from "@/lib/unsent";
-import { useWrite } from "@/lib/writes";
+import { useRoundKey, useWrite } from "@/lib/writes";
 import type { CommentEditorHandle } from "./comment-editor";
 
 const CommentEditor = lazy(() =>
@@ -93,6 +92,7 @@ export function CommentComposer({
       edit: (store, input) => store.insert(pendingRow(place, input, actor.id)),
     },
   });
+  const round = useRoundKey();
   const keep = (value: string) => {
     typed.current = value;
     unsent.keep(value);
@@ -104,23 +104,24 @@ export function CommentComposer({
     unsent.clear();
     editor.current?.setMarkdown("");
     setPosted("");
-    write.mutate(
-      {
-        id: uuidv7(),
-        ...place.subject,
-        ...(parentId ? { parent_comment_id: parentId } : {}),
-        body,
-      },
-      {
-        onSuccess: () => setPosted(words.posted),
+    // Under the round's key and id: a press again after a lost answer is the same comment, which
+    // the server replays (web-8, f-6).
+    void round
+      .send((key, id) =>
+        write.mutateAsync(
+          { id, ...place.subject, ...(parentId ? { parent_comment_id: parentId } : {}), body },
+          key,
+        ),
+      )
+      .then(
+        () => setPosted(words.posted),
         // What was sent comes back, unless something new has been typed since.
-        onError: () => {
+        () => {
           if (typed.current) return;
           keep(body);
           editor.current?.setMarkdown(body);
         },
-      },
-    );
+      );
   };
   const onCase =
     "case_id" in place.subject && place.projectId
