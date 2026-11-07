@@ -476,10 +476,7 @@ describe.skipIf(!hasDatabase())("sending a participant's notice again", () => {
       grants: [{ role_id: await h.roleId("Viewer"), project_id: f.projectId }],
     });
     // The invitation either finishes, or waits behind the correction's lock on the participants.
-    await Promise.race([
-      inviting.catch(() => {}),
-      untilWaiting(h, sql`wait_event_type = 'Lock'`, 2),
-    ]);
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`, 2, inviting);
     release.resolve();
     await holding;
     const settled = await Promise.allSettled([correcting, inviting]);

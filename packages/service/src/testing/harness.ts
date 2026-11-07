@@ -21,7 +21,7 @@ import type {
 } from "@ofrecord/schemas";
 import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { type SQL, sql } from "drizzle-orm";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import type { z } from "zod";
 import type { ResolvedLink } from "../auth/magic-links.ts";
 import type { CreatedOrganization } from "../bootstrap.ts";
@@ -369,17 +369,37 @@ export async function failure(run: Promise<unknown>): Promise<ServiceError> {
   throw new Error("expected the operation to fail");
 }
 
-/** Waits until at least `n` sessions of the test database match `where` in pg_stat_activity. */
-export const untilWaiting = (h: Harness, where: SQL, n = 1) =>
-  vi.waitFor(
-    async () => {
-      const waiting = await h.db.execute(
-        sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND ${where}`,
-      );
-      expect(waiting.rows.length).toBeGreaterThanOrEqual(n);
-    },
-    { timeout: 5000, interval: 20 },
-  );
+/**
+ * True once at least `n` sessions of the test database match `where` in pg_stat_activity; or,
+ * given `work`, false once that settles first, as a test that allows either outcome expects. It
+ * answers only once its poll has stopped: a poll left running after a race had answered went on
+ * into the next test (the quality sweep's db flake, `packages/db/src/holds.test.ts`). Throws if
+ * neither happens within 5 s.
+ */
+export async function untilWaiting(
+  h: Harness,
+  where: SQL,
+  n = 1,
+  work?: Promise<unknown>,
+): Promise<boolean> {
+  let ended = false;
+  const end = () => {
+    ended = true;
+  };
+  work?.then(end, end);
+  const deadline = Date.now() + 5000;
+  let seen = 0;
+  while (!ended && Date.now() < deadline) {
+    const waiting = await h.db.execute(
+      sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND ${where}`,
+    );
+    seen = waiting.rows.length;
+    if (seen >= n) return true;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  if (ended) return false;
+  throw new Error(`${seen} of ${n} sessions were waiting after 5 s`);
+}
 
 /**
  * Starts `runs` together while a transaction as `person` holds `lock` (a `SELECT ... FOR UPDATE`)
