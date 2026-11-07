@@ -319,6 +319,80 @@ export const Streaming: Story = {
   },
 };
 
+/** Sends the next lines of the answer being followed, once its stream is open. */
+let feed: ((lines: number) => void) | undefined;
+/** A stream that sends the turn and its round, then each line `feed` asks for, and stays open. */
+const fedStream = () =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        let id = 0;
+        let line = 0;
+        const send = (name: string, data: unknown) =>
+          controller.enqueue(
+            new TextEncoder().encode(
+              `event: ${name}\nid: ${id++}\ndata: ${JSON.stringify(data)}\n\n`,
+            ),
+          );
+        send("turn", { turn_id: TURN });
+        send("round", { type: "round" });
+        feed = (lines) => {
+          for (let i = 0; i < lines; i++)
+            send("text", { type: "text", delta: `Line ${++line} of the answer.\n` });
+        };
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+
+/** How far the conversation's scroller is from its end. */
+const fromEnd = (scroller: HTMLElement) =>
+  scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/**
+ * The answer's end is followed as it is written while the reader is at the end (f-2), as Claude's
+ * conversation follows; the reader's own scroll up stops it, the answer growing below them, and
+ * scrolling back to the end follows again.
+ */
+export const FollowsTheAnswerUntilScrolledUp: Story = {
+  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  beforeEach: () => {
+    feed = undefined;
+    mockApi([[/POST \/api\/v1\/conversations\/ask\/stream/, fedStream]]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await canvas.findByRole("button", { name: "Stop" });
+    await waitFor(() => expect(feed).toBeDefined());
+    // The element that scrolls the turns: the list itself, or what holds it.
+    const turns = canvasElement.querySelector("ol") as HTMLElement;
+    const scroller = [turns, turns.parentElement as HTMLElement].find(
+      (element) => getComputedStyle(element).overflowY === "auto",
+    ) as HTMLElement;
+    feed?.(40);
+    await canvas.findByText(/Line 40 of the answer/);
+    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight));
+    await waitFor(() => expect(fromEnd(scroller)).toBeLessThanOrEqual(16));
+    // The reader scrolls up by the wheel.
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
+    scroller.scrollTop -= 200;
+    await nextFrame();
+    const left = scroller.scrollTop;
+    feed?.(10);
+    await canvas.findByText(/Line 50 of the answer/);
+    await nextFrame();
+    await expect(scroller.scrollTop).toBe(left);
+    await expect(fromEnd(scroller)).toBeGreaterThan(16);
+    // Back at the end, it follows again.
+    scroller.scrollTop = scroller.scrollHeight;
+    await nextFrame();
+    feed?.(10);
+    await canvas.findByText(/Line 60 of the answer/);
+    await waitFor(() => expect(fromEnd(scroller)).toBeLessThanOrEqual(16));
+  },
+};
+
 let askedText: unknown;
 
 /**
