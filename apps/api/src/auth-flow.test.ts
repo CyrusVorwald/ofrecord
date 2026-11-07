@@ -54,6 +54,8 @@ describe("sign-in flow", async () => {
   });
 
   it("refuses a callback with a tampered or expired sign-in cookie, and names the organization on a bare sign-in", async () => {
+    const begun = { url: "https://idp.test/auth", state: "s", nonce: "n", codeVerifier: "v" };
+    const beginSignIn = vi.spyOn(profile.ports.identity, "beginSignIn").mockResolvedValue(begun);
     const tampered = await app.request("/auth/callback?code=x&state=y", {
       headers: { cookie: `${SIGN_IN_COOKIE}=not-sealed` },
     });
@@ -88,7 +90,9 @@ describe("sign-in flow", async () => {
     expect(expiredPage).not.toContain("prompt=");
     // Only `login` passes on to the provider; any other value is dropped.
     const none = await app.request("/auth/sign-in?organization=example&prompt=none");
-    expect(new URL(none.headers.get("location") as string).searchParams.get("prompt")).toBeNull();
+    expect(none.status).toBe(302);
+    expect(beginSignIn).toHaveBeenCalledOnce();
+    expect(beginSignIn.mock.calls[0]?.[0]).not.toHaveProperty("prompt");
     const bare = await app.request("/auth/sign-in?organization=Not%20A%20Slug");
     expect(bare.status).toBe(400);
     // With an organization to fall back to, an empty one falls back, and a malformed one is
