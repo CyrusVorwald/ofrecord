@@ -339,15 +339,10 @@ describe("replicaOf", () => {
     stop();
   });
 
-  it("empties the store and reads every replicated list again when the feed cannot answer", async () => {
+  it("empties the store and reads every replicated list again when the feed answers reset", async () => {
     const list = cases.infiniteListOptions(params);
     seed(list, [one]);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        json(400, { error: { code: "invalid", message: "ahead", request_id: null } }),
-      ),
-    );
+    deltas(delta("5", { reset: true }));
     const { sync, store } = replicaOf(queryClient);
     sync.notify("11");
     await vi.advanceTimersByTimeAsync(PULL_MS);

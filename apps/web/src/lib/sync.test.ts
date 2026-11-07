@@ -226,13 +226,30 @@ describe("createSync", () => {
     expect(asked).toEqual(["100"]);
   });
 
-  it("resets when the feed refuses its cursor as ahead of it", async () => {
-    const ahead = Object.assign(new Error("ahead"), { status: 400, code: "invalid" });
-    const { sync, deps } = harness(ahead);
+  it("a 400 about the limit is retried, not a reset", async () => {
+    const refused = Object.assign(new Error("Limit is at most 500."), {
+      status: 400,
+      code: "invalid",
+      details: { issues: [{ path: ["limit"], message: "Limit is at most 500." }] },
+    });
+    const { sync, deps, asked } = harness(refused, delta("11"));
     sync.observe("10");
     sync.notify("11");
     await vi.advanceTimersByTimeAsync(PULL_MS);
+    expect(deps.reset).not.toHaveBeenCalled();
+    expect(sync.cursor).toBe("10");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(asked).toEqual(["10", "10"]);
+    expect(sync.cursor).toBe("11");
+  });
+
+  it("an answer that says reset empties the store and drops the cursor", async () => {
+    const { sync, deps, applied } = harness(delta("120", { reset: true }));
+    sync.observe("500");
+    sync.notify("501");
+    await vi.advanceTimersByTimeAsync(PULL_MS);
     expect(deps.reset).toHaveBeenCalled();
+    expect(applied).toEqual([]);
     expect(sync.cursor).toBeUndefined();
   });
 
