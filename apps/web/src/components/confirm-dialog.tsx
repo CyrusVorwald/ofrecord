@@ -22,9 +22,9 @@ import { useStrayGuard } from "@/lib/stray-press";
  * reveals; interaction standard FB-4), for an act that cannot be undone or whose effect leaves
  * OfRecord: its title, the consequence in a sentence (`text`), an optional Reason, then Cancel,
  * which has focus, and the act, red unless `destructive` is false. The server's refusal, then
- * `errorAction`, shows inside it, and it stays open until the write is done or cancelled; while the
- * act is out, Escape and Cancel wait for its answer. A stray click from the press that opened it is
- * dropped (`useStrayGuard`). Escape
+ * `errorAction`, shows inside it, under the consequence and above what is asked, and it stays open
+ * until the write is done or cancelled; while the act is out, Escape and Cancel wait for its
+ * answer. A stray click from the press that opened it is dropped (`useStrayGuard`). Escape
  * cancels; focus returns to the control that opened it (a menu's control, for one a menu's item
  * opened), or to `finalFocus`. A bottom sheet below 768 px; a history entry at every width, so Back
  * cancels it. It replaces confirming in place.
@@ -94,7 +94,7 @@ export function ConfirmDialog({
   useEffect(() => {
     if (!pending || !open) sent.current = false;
   }, [pending, open]);
-  // The Reason's problem at it until it is typed in; any other refusal said whole, under it.
+  // The Reason's problem at it until it is typed in; any other refusal said whole, above it.
   const { problems, unshown } = useProblems(
     error ?? null,
     reason ? [["reason", `${id}-reason`]] : [],
@@ -142,6 +142,8 @@ export function ConfirmDialog({
             <AlertDialogTitle>{title ?? `${action}?`}</AlertDialogTitle>
             <AlertDialogDescription className="text-pretty">{text}</AlertDialogDescription>
           </AlertDialogHeader>
+          {/* What no field shows, above what is asked, as a layer's form draws it (IN-5). */}
+          {unshown && <ErrorMessage error={unshown}>{errorAction}</ErrorMessage>}
           {children}
           {reason && (
             <TextField
@@ -152,7 +154,6 @@ export function ConfirmDialog({
               aria-required={reasonRequired || undefined}
             />
           )}
-          {unshown && <ErrorMessage error={unshown}>{errorAction}</ErrorMessage>}
           <AlertDialogFooter>
             {alternative}
             <Button

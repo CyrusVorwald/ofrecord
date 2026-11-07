@@ -107,17 +107,35 @@ export const ReasonProblemClearsAsTyped: Story = {
   },
 };
 
+/** The server's refusal of the archive, which no field shows. */
+const refusedArchive = new ApiError(409, {
+  error: {
+    code: "refused",
+    message: "Purchasing has open cases. Close them first.",
+    request_id: null,
+  },
+});
+
+/**
+ * A refusal no field shows is drawn above the Reason field, at the top of what is asked, as a
+ * layer's form draws it (IN-5).
+ */
+export const RefusalAboveTheReason: Story = {
+  args: { refusal: refusedArchive, reason: "Reason" },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    const alert = await dialog.findByRole("alert");
+    const field = dialog.getByRole("textbox", { name: "Reason" });
+    await expect(
+      alert.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  },
+};
+
 /** The server's refusal shows inside the question, which stays open. */
 export const Refused: Story = {
-  args: {
-    refusal: new ApiError(409, {
-      error: {
-        code: "refused",
-        message: "Purchasing has open cases. Close them first.",
-        request_id: null,
-      },
-    }),
-  },
+  args: { refusal: refusedArchive },
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
     const dialog = await screen.findByRole("alertdialog");
