@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
+import { PHONE, pointerAt, settled, TABLET } from "../testing/pointer.ts";
 import { render } from "../testing/render.tsx";
 import {
   ContextMenu,
@@ -129,5 +131,26 @@ describe("a row's menu on a phone", () => {
     back?.click();
     await expect.poll(() => document.querySelectorAll("[role=menu]").length).toBe(1);
     await expect.poll(() => getComputedStyle(menu).visibility).toBe("visible");
+  });
+});
+
+// The item's height keys to the pointer and its type to the width: a tablet taps a popup menu's
+// items as a phone taps its sheet's, and reads them at the desktop's 14 px (PH-3, VS-2).
+describe("a row's menu under a coarse pointer at a tablet's width", () => {
+  afterEach(() => page.viewport(PHONE, 844));
+
+  it("is a popup by its trigger, not a sheet, its items 44 px and read at 14 px", async () => {
+    await pointerAt("coarse", TABLET);
+    await render(<Row onSelect={() => {}} />);
+    await longPress(document.querySelector("[data-slot=context-menu-trigger]") as HTMLElement);
+    const menu = await opened();
+    await settled();
+    expect(Math.round(menu.getBoundingClientRect().width)).toBeLessThan(window.innerWidth);
+    const items = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    expect(items.length).toBe(3);
+    for (const item of items) {
+      expect(item.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      expect(getComputedStyle(item).fontSize).toBe("14px");
+    }
   });
 });

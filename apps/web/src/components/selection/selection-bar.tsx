@@ -116,8 +116,8 @@ function BarButton({ action, describedBy }: { action: Action; describedBy: strin
           id={barControlId(action.id)}
           variant="ghost"
           size="sm"
-          // On a phone the count, Decide on N, Actions, and Clear keep to one line.
-          className="shrink-0 max-md:px-2"
+          // Under a coarse pointer the count, Decide on N, Actions, and Clear keep to one line.
+          className="shrink-0 pointer-coarse:px-2"
           touch
           disabled={disabled}
           focusableWhenDisabled

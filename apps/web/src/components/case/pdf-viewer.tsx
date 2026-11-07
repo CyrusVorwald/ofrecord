@@ -573,7 +573,12 @@ function Zoom({ documentId, menu }: { documentId: string; menu: MenuItem[] }) {
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button variant="ghost" size="sm" touch className="w-14 tabular-nums max-md:px-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              touch
+              className="w-14 tabular-nums pointer-coarse:px-0"
+            >
               <span className="sr-only">Zoom, </span>
               {Math.round(state.currentZoomLevel * 100)}%
             </Button>

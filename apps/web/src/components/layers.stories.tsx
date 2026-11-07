@@ -2,7 +2,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
-import { expectTitleClearOf } from "@/testing/stability";
+import { expectCoarse, expectTitleClearOf, expectTouchClose, settled } from "@/testing/stability";
 import { ReadDialog, SidePanel } from "./layers";
 
 /** A page with a side panel, as the assistant's on a phone, whose link moves the page. */
@@ -82,6 +82,37 @@ export const LongTitleAtTheFootOfAPhone: Story = {
     </SidePanel>
   ),
   play: titleClearsClose,
+};
+
+/** Under a coarse pointer a tablet's Close is the touch size, and the title clears it. */
+const underTouch = async () => {
+  await expectCoarse(1024);
+  const layer = await screen.findByRole("dialog");
+  await settled(layer);
+  await expectTouchClose(within(layer).getByRole("button", { name: "Close" }));
+  await titleClearsClose();
+};
+
+export const LongTitleOnATouchTablet: Story = {
+  tags: ["touch"],
+  globals: { viewport: { value: "tablet" } },
+  render: () => (
+    <SidePanel open onOpenChange={() => {}} title={LONG}>
+      <p>Body</p>
+    </SidePanel>
+  ),
+  play: underTouch,
+};
+
+export const LongTitleAtTheFootOfATouchTablet: Story = {
+  tags: ["touch"],
+  globals: { viewport: { value: "tablet" } },
+  render: () => (
+    <SidePanel open onOpenChange={() => {}} title={LONG} side="bottom">
+      <p>Body</p>
+    </SidePanel>
+  ),
+  play: underTouch,
 };
 
 export const LongTitleOnADesktop: Story = {

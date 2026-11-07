@@ -5,6 +5,7 @@ import { apple } from "@/lib/platform";
 import { commentList, readerList } from "@/lib/tables";
 import { unsentList } from "@/lib/unsent";
 import { failure, json } from "@/testing/fixtures";
+import { expectCoarse } from "@/testing/stability";
 import {
   CASE_ID,
   caseQueries,
@@ -65,6 +66,14 @@ async function paste(field: HTMLElement, text: string) {
 const field = async (canvasElement: HTMLElement, name = "Comment") =>
   within(canvasElement).findByRole("textbox", { name });
 
+/** Asserts the send sits inside its field's foot, 12 px in from the field's bottom edge. */
+async function expectSendInside(textbox: HTMLElement, send: HTMLElement) {
+  const frame = textbox.getBoundingClientRect();
+  const button = send.getBoundingClientRect();
+  await expect(Math.round(frame.bottom - button.bottom)).toBe(12);
+  await expect(button.right).toBeLessThan(frame.right);
+}
+
 const meta = {
   title: "Case/Comment composer",
   component: CommentComposer,
@@ -98,6 +107,20 @@ export const Empty: Story = {
       "aria-disabled",
       "true",
     );
+    await expectSendInside(textbox, canvas.getByRole("button", { name: "Comment" }));
+  },
+};
+
+/** Under a coarse pointer a tablet's send is 44 px and keeps the same inset in its field's foot. */
+export const SendInsideItsFieldOnATouchTablet: Story = {
+  tags: ["touch"],
+  globals: { viewport: { value: "tablet" } },
+  play: async ({ canvas, canvasElement }) => {
+    await expectCoarse(1024);
+    const textbox = await field(canvasElement);
+    const send = canvas.getByRole("button", { name: "Comment" });
+    await expect(Math.round(send.getBoundingClientRect().height)).toBe(44);
+    await expectSendInside(textbox, send);
   },
 };
 

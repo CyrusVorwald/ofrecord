@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { PHONE, pointerAt, settled, TABLET } from "../testing/pointer.ts";
 import { render } from "../testing/render.tsx";
 import {
   Combobox,
@@ -317,5 +318,40 @@ describe("a form's combobox on a phone", () => {
       </Combobox>,
     );
     expect(document.querySelector("input[aria-label=State]")).toBeTruthy();
+  });
+});
+
+// An option's height keys to the pointer, as a menu item's does: a tablet taps a combobox's popup
+// options as a phone taps its sheet's, and reads them at the desktop's 14 px (PH-3, VS-2).
+describe("a combobox under a coarse pointer at a tablet's width", () => {
+  afterEach(() => page.viewport(PHONE, 844));
+
+  it("is a popup, not a sheet, its options 44 px and read at 14 px", async () => {
+    await pointerAt("coarse", TABLET);
+    await render(
+      <Combobox items={["Active", "Closed", "Draft"]}>
+        <ComboboxInput aria-label="State" showTrigger={false} />
+        <ComboboxContent>
+          <ComboboxList aria-label="States">
+            {(item: string) => (
+              <ComboboxItem key={item} value={item}>
+                {item}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>,
+    );
+    (document.querySelector("input[aria-label=State]") as HTMLInputElement).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => document.querySelectorAll("[role=option]").length).toBe(3);
+    await settled();
+    const content = document.querySelector("[data-slot=combobox-content]") as HTMLElement;
+    // Anchored under its field, not a sheet over the whole screen.
+    expect(content.getBoundingClientRect().height).toBeLessThan(window.innerHeight / 2);
+    for (const option of document.querySelectorAll<HTMLElement>("[role=option]")) {
+      expect(option.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      expect(getComputedStyle(option).fontSize).toBe("14px");
+    }
   });
 });

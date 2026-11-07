@@ -7,7 +7,10 @@ beforeEach(async () => {
   await page.viewport(1024, 768);
 });
 
-/** A frame `width` wide holding this page's styles and one element below `md` sizes to 44 px. */
+/**
+ * A frame `width` wide holding this page's styles and one element padded 8 px below `md`, by a class
+ * a menu's sheet uses, since the stylesheet builds only the classes its sources name.
+ */
 function frameAt(width: string) {
   const frame = document.body.appendChild(document.createElement("iframe"));
   frame.style.width = width;
@@ -16,9 +19,9 @@ function frameAt(width: string) {
   const inner = frame.contentDocument as Document;
   for (const style of document.querySelectorAll("style")) inner.head.append(style.cloneNode(true));
   const probe = inner.body.appendChild(inner.createElement("div"));
-  probe.className = "max-md:min-h-11";
+  probe.className = "max-md:p-2";
   const win = frame.contentWindow as Window;
-  return { win, phone: win.getComputedStyle(probe).minHeight === "44px", frame };
+  return { win, phone: win.getComputedStyle(probe).paddingTop === "8px", frame };
 }
 
 describe("a media query read in script", () => {
