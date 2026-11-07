@@ -311,6 +311,8 @@ function CaseChoice({
 }) {
   const latest = useQuery({
     queryKey: keys.lists("cases", { project_id: projectId, process_id: processId, try: true }),
+    // The process's latest cases, which the store does not keep, asked afresh each time it shows.
+    staleTime: 0,
     queryFn: ({ signal }) =>
       apiFetch(
         "list-cases",
