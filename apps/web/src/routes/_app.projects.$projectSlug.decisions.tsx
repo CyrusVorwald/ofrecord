@@ -2,9 +2,10 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { requirementSearch } from "@/components/case/requirement-detail";
 import { rowClasses, SubjectListPage, useSubjectList } from "@/components/insights/subject-list";
 import { DecisionLine } from "@/components/insights/subject-rows";
+import { ProjectListLoading } from "@/components/shell/page-header";
 import type { Output } from "@/lib/api";
 import { useSubjectFields } from "@/lib/query-fields";
-import { readSubjectSearch } from "@/lib/subject-search";
+import { loadSubjectList, readSubjectSearch } from "@/lib/subject-search";
 import { useProject } from "@/lib/tables";
 
 /**
@@ -17,6 +18,10 @@ import { useProject } from "@/lib/tables";
 
 export const Route = createFileRoute("/_app/projects/$projectSlug/decisions")({
   validateSearch: readSubjectSearch,
+  loaderDeps: ({ search }) => search,
+  loader: ({ context: { queryClient, project }, deps, cause }) =>
+    loadSubjectList(queryClient, "list-decisions", project.id, deps, cause),
+  pendingComponent: () => <ProjectListLoading title="Decisions" />,
   component: DecisionsPage,
 });
 

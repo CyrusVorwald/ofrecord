@@ -1,5 +1,6 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
+import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations } from "./support/page.ts";
@@ -107,17 +108,41 @@ test("an administrator creates a policy, saves a version in force today and one 
   }
 });
 
+/** The procurement policy's page once its decisions show; its link to all of them. */
+async function policyDecisions(page: Page) {
+  await page.goto("/projects/purchasing/policies/procurement-policy");
+  const decisions = page.getByRole("list", { name: "Decisions under this version" });
+  await expect(decisions.getByRole("link").first()).toBeVisible();
+  return page.getByRole("link", { name: /^All \d+ decisions$|^Open in Decisions$/ });
+}
+
 test("a policy's page lists the decisions made under the version in force, each opening its case, and All opens the Decisions list filtered to the version", async ({
   page,
   atApproval,
 }) => {
   expect(atApproval.caseId).toBeTruthy();
-  await page.goto("/projects/purchasing/policies/procurement-policy");
-  const decisions = page.getByRole("list", { name: "Decisions under this version" });
-  await expect(decisions.getByRole("link").first()).toBeVisible();
-  const all = page.getByRole("link", { name: /^All \d+ decisions$|^Open in Decisions$/ });
+  const all = await policyDecisions(page);
   await all.click();
   await expect(page).toHaveURL(/\/projects\/purchasing\/decisions\?filter=/);
   await expect(page.getByText(/Policy version is Procurement policy, version \d+/)).toBeVisible();
   await expectNoAxeViolations(page);
+});
+
+test("hovering All decisions on a policy's page reads the Decisions list before the click, which reads it no more @desktop", async ({
+  page,
+  atApproval,
+}) => {
+  expect(atApproval.caseId).toBeTruthy();
+  const all = await policyDecisions(page);
+  // The list reads a page of 50; the policy's own read of the latest ten is told apart by its limit.
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (/\/decisions\?.*limit=50/.test(request.url())) reads.push(request.url());
+  });
+  await all.hover();
+  await expect.poll(() => reads.length).toBe(1);
+  await all.click();
+  await expect(page).toHaveURL(/\/projects\/purchasing\/decisions\?filter=/);
+  await expect(page.getByRole("list", { name: "Decisions" })).toBeVisible();
+  expect(reads).toHaveLength(1);
 });
