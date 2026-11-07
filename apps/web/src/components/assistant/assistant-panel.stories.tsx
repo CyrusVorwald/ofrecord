@@ -510,7 +510,10 @@ export const Lost: Story = {
   },
 };
 
-/** Stop ends the turn on purpose, which the server then keeps nothing of. */
+/**
+ * Stop ends the turn on purpose: the stop is sent for it, and the read it aborts is no dropped
+ * connection, so nothing says the connection dropped.
+ */
 export const Stopped: Story = {
   parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
   beforeEach: () => {
@@ -518,10 +521,30 @@ export const Stopped: Story = {
     mockApi([
       [
         /POST \/api\/v1\/conversations\/ask\/stream/,
-        streaming([
-          ["turn", { turn_id: TURN }],
-          ["text", { type: "text", delta: "Working" }],
-        ]),
+        (request) => {
+          // The stream ends as a real one does when the page aborts its read.
+          const open = streaming([
+            ["turn", { turn_id: TURN }],
+            ["text", { type: "text", delta: "Working" }],
+          ])();
+          const body = open.body as ReadableStream<Uint8Array>;
+          const reader = body.getReader();
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                request.signal.addEventListener("abort", () =>
+                  controller.error(new DOMException("The read was aborted.", "AbortError")),
+                );
+              },
+              async pull(controller) {
+                const { value, done } = await reader.read();
+                if (done) controller.close();
+                else controller.enqueue(value);
+              },
+            }),
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        },
       ],
       [
         /POST \/api\/v1\/conversations\/turns\/.*\/stop/,
@@ -534,9 +557,13 @@ export const Stopped: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = await askIn(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Stop" }));
+    await canvas.findByText("Working");
+    await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
     await canvas.findByRole("button", { name: "Ask" });
     await waitFor(() => expect(stoppedTurn).toBe(TURN));
+    await untilAnswered(/POST \/api\/v1\/conversations\/turns\/.*\/stop/);
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(canvas.queryByText(/The connection dropped/)).toBeNull();
   },
 };
 
