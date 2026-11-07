@@ -472,6 +472,11 @@ describe("browser storage outside its owners (quality web-5a2, 6)", () => {
       "apps/web/src/zz_typeof_window.ts":
         'export const a = typeof window.sessionStorage !== "undefined";\n',
       "packages/ui/src/lib/zz_store.ts": 'export const a = () => localStorage.getItem("k");\n',
+      "apps/web/src/zz_optional.ts": 'export const a = () => window?.localStorage.getItem("k");\n',
+      "apps/web/src/zz_destructured.ts":
+        'const { sessionStorage } = window;\nexport const a = () => sessionStorage.getItem("k");\n',
+      "apps/web/src/zz_default_view.ts":
+        'export const a = () => document.defaultView?.localStorage.getItem("k");\n',
     };
     const misses = {
       "apps/web/src/lib/remembered.ts": both,
