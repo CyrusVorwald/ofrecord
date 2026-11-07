@@ -419,24 +419,18 @@ export type AuditView = Output<"list-audit-views">["items"][number];
 export const auditEventList = (params: Input<"list-audit-events">) =>
   auditEvents.infiniteListOptions(params);
 /**
- * The organization's exports, newest first, read again every few seconds while one is being built,
- * since no event tells of one (wave 7, SET-X6).
+ * The organization's exports, newest first, read again on the `export.changed` each one's build
+ * ends with (wave 7, SET-X6; quality web-5b, A-5).
  */
 export const exportList = queryOptions({
   queryKey: keys.lists("exports"),
-  staleTime: tableFreshness.exports.ms,
   queryFn: ({ signal }) => apiFetch("list-exports", { limit: 50 }, { signal }),
-  refetchInterval: (query) =>
-    query.state.data?.items.some((e) => e.status === "queued" || e.status === "building")
-      ? 3000
-      : false,
 });
 export type ExportRow = Output<"list-exports">["items"][number];
 /** One export, as its requester reads their list's export (wave 7, RL-1). */
 export const exportRow = (id: string) =>
   queryOptions({
     queryKey: keys.lists("export", { export_id: id }),
-    staleTime: tableFreshness.export.ms,
     queryFn: ({ signal }) => apiFetch("get-export", { export_id: id }, { signal }),
   });
 /** How people sign in, from the deployment profile (wave 7, SA-14). */

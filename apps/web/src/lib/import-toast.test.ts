@@ -2,7 +2,8 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json } from "../testing/fixtures";
 import { followImport } from "./import-toast";
-import type { ImportJob } from "./imports";
+import { type ImportJob, importOptions } from "./imports";
+import { keys } from "./keys";
 
 const update = vi.fn();
 vi.mock("./toasts", () => ({ sayWhile: () => ({ update }) }));
@@ -55,10 +56,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// eow-c review 8: a blip in the poll is read again; a refused read ends the toast in the server's
-// words, with no Open to a page the reader may no longer read.
+// eow-c review 8: a blip is read again; a refused read ends the toast in the server's words, with
+// no Open to a page the reader may no longer read. Nothing polls (quality web-5b, A-5): the read
+// is made again on the `import.changed` the Undo ends with.
 describe("an import followed in a toast", () => {
-  it("reads again after a transient failure and says the Undo once it is done", async () => {
+  it("waits after a transient failure for the import's event, then says the Undo once it is done", async () => {
     const answers = [
       () => json(503, { error: { code: "unavailable", message: "Try again.", request_id: null } }),
       () =>
@@ -72,14 +74,21 @@ describe("an import followed in a toast", () => {
           }),
         ),
     ];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => (answers.shift() ?? answers.at(-1) ?? (() => json(200, job({}))))()),
+    const fetch = vi.fn(async () =>
+      (answers.shift() ?? answers.at(-1) ?? (() => json(200, job({}))))(),
     );
+    vi.stubGlobal("fetch", fetch);
     followImport(queryClient, job({}), { one: "vendor", many: "vendors" }, () => {}, "undo");
-    await vi.waitFor(() => expect(update).not.toHaveBeenCalled());
-    await vi.advanceTimersByTimeAsync(3_100);
-    await vi.advanceTimersByTimeAsync(3_100);
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryState(importOptions(job({}).id).queryKey)?.status).toBe("error"),
+    );
+    // Time alone reads nothing again.
+    await vi.advanceTimersByTimeAsync(10_000);
+    const asked = fetch.mock.calls.length;
+    expect(update).not.toHaveBeenCalled();
+    // The Undo's end makes the imports stale, as its event does (events.ts).
+    await queryClient.invalidateQueries({ queryKey: keys.lists("imports") });
+    expect(fetch.mock.calls.length).toBe(asked + 1);
     await vi.waitFor(() =>
       expect(update).toHaveBeenCalledWith(
         "Undone the import",

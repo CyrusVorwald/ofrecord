@@ -1,12 +1,10 @@
-import { type Query, type QueryClient, QueryObserver } from "@tanstack/react-query";
+import { type QueryClient, QueryObserver } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { countedNames } from "./format";
 import { type ImportJob, importOptions } from "./imports";
 import { keys } from "./keys";
 import { sayWhile } from "./toasts";
 
-/** How often an import being applied or undone is read again, should the event stream miss its end. */
-const POLL_MS = 3_000;
 /** How long the toast follows it before it says where its result will be, and stops. */
 const GIVE_UP_MS = 30 * 60_000;
 
@@ -37,7 +35,8 @@ function endOf(data: ImportJob, run: Run, names: { one: string; many: string }) 
  * An import applied or undone in the background, followed in a toast that stays until dismissed
  * (records-lists R2-S4), as an audit package's build is: "Importing 300 rows…" or "Undoing the
  * import…", then what it did with Open, whose page has its Undo, or why it could not be done. It
- * watches the import's own read, so it keeps going when the page is left; a read refused, as when
+ * watches the import's own read, which the `import.changed` its end writes makes stale, so it
+ * keeps going when the page is left and nothing polls (quality web-5b, A-5); a read refused, as when
  * the person lost access meanwhile, ends it and says so (final review I6). The person is also told
  * in their Inbox.
  */
@@ -54,14 +53,7 @@ export function followImport(
     run === "apply" ? `Importing ${countedNames(rows, names)}…` : "Undoing the import…",
     () => stop(),
   );
-  const observer = new QueryObserver<ImportJob>(queryClient, {
-    ...importOptions(job.id),
-    // A blip is read again; a read the server refuses is not (eow-c review 8).
-    refetchInterval: (query: Query<ImportJob>) =>
-      refused(query.state.error) || (query.state.data && !running(query.state.data, run))
-        ? false
-        : POLL_MS,
-  } as never);
+  const observer = new QueryObserver<ImportJob>(queryClient, importOptions(job.id) as never);
   const unsubscribe = observer.subscribe(({ data, error }) => {
     // Refused, as when the reader lost access meanwhile: said in the server's words, with no way
     // to a page they cannot read; a transient failure waits for the next read.

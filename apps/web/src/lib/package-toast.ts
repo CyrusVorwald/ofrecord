@@ -1,4 +1,4 @@
-import { type Query, type QueryClient, QueryObserver } from "@tanstack/react-query";
+import { type QueryClient, QueryObserver } from "@tanstack/react-query";
 import { ApiError } from "./api";
 import { exportReadAt, exportSaid } from "./exports";
 import { exportLink, packageLink } from "./files";
@@ -7,21 +7,20 @@ import { saveFrom } from "./save-file";
 import { auditPackage, type ExportRow, exportRow } from "./tables";
 import { sayWhile } from "./toasts";
 
-/** How often a building thing is read again, should the event stream miss its settling (review N4). */
-const POLL_MS = 5_000;
 /** How long a toast follows a build before it says it is taking long and stops watching. */
 const GIVE_UP_MS = 30 * 60_000;
 
-/** Whether a thing is still being built, so its read is polled. */
-export const stillBuilding = (status: string | undefined) =>
-  status === "queued" || status === "building";
+/** Whether a thing is still being built, so a toast or a page keeps following it. */
+const stillBuilding = (status: string | undefined) => status === "queued" || status === "building";
 
 /**
  * Something built for the reader in the background, followed in a toast rather than a block in the
  * page (wave 7, RL-1 and RL-12): `building` while it builds, then `ready` with Download, or its
- * failure's reason. It watches the thing's own read, which the event stream reads again as it
- * settles and a slow poll reads meanwhile, so it keeps going when the page is left; dismissing the
- * toast stops it, and past half an hour it stops and says where the thing will be.
+ * failure's reason. It watches the thing's own read, which the event its build ends with
+ * (`audit_package.*`, `export.changed`) makes stale, so an active observer reads it again and it
+ * keeps going when the page is left; nothing polls (quality web-5b, A-5): a stream that drops resumes
+ * after its last event, and a `reset` reads everything again. Dismissing the toast stops it, and
+ * past half an hour it stops and says where the thing will be.
  */
 function follow<
   T extends { status: string; failure_reason: string | null; filename?: string | null },
@@ -38,17 +37,9 @@ function follow<
 ) {
   let stop = () => {};
   const toast = sayWhile(said.building, () => stop());
-  const observer = new QueryObserver<T>(queryClient, {
-    ...options,
-    // A read the server refuses is not polled again; its sentence ends the toast (second review N2).
-    refetchInterval: (query: Query<T>) =>
-      query.state.error
-        ? false
-        : !query.state.data || stillBuilding(query.state.data.status)
-          ? POLL_MS
-          : false,
-  } as never);
+  const observer = new QueryObserver<T>(queryClient, options as never);
   const unsubscribe = observer.subscribe(({ data, error }) => {
+    // A read the server refuses says why in its sentence and ends the toast (second review N2).
     if (error instanceof ApiError && error.status < 500) {
       stop();
       toast.update(error.message);

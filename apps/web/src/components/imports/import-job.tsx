@@ -21,7 +21,6 @@ import { ApiError } from "@/lib/api";
 import { counted, countedNames, grouped, noun } from "@/lib/format";
 import { followImport } from "@/lib/import-toast";
 import {
-  APPLYING_POLL_MS,
   applyLabel,
   doneSentence,
   type ImportJob,
@@ -66,12 +65,9 @@ export function ImportJobView({
   object: DataObject;
   importId: string;
 }) {
-  // Read again while it is applied or undone in the background, so it turns in place (R2-S4, C10).
-  const job = useSuspenseQuery({
-    ...importOptions(importId),
-    refetchInterval: (query) =>
-      query.state.data?.applying_at || query.state.data?.undoing_at ? APPLYING_POLL_MS : false,
-  }).data;
+  // Read again on the `import.changed` its background apply or Undo ends with, so it turns in
+  // place (R2-S4, C10; quality web-5b, A-5).
+  const job = useSuspenseQuery(importOptions(importId)).data;
   const names = { one: object.name, many: object.plural_name };
   const records = { projectSlug: project.slug, objectSlug: object.slug };
   if (job.discarded_at) return <DiscardedImport job={job} records={records} />;

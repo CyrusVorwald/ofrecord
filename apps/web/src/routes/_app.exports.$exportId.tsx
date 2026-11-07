@@ -7,7 +7,6 @@ import { PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
 import { exportReadAt, exportSaid } from "@/lib/exports";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { stillBuilding } from "@/lib/package-toast";
 import { useHeld } from "@/lib/pending";
 import { useSession } from "@/lib/session";
 import { exportRow } from "@/lib/tables";
@@ -25,12 +24,9 @@ export const Route = createFileRoute("/_app/exports/$exportId")({
 function ExportPage() {
   const { exportId } = Route.useParams();
   const session = useSession();
-  // Read again while it builds, so one opened early turns ready in place (second review N2).
-  const { data: read, error } = useQuery({
-    ...exportRow(exportId),
-    refetchInterval: (query) =>
-      stillBuilding(query.state.data?.status) && !query.state.error ? 5_000 : false,
-  });
+  // Read again on the `export.changed` its build ends with, so one opened early turns ready in
+  // place (second review N2; quality web-5b, A-5).
+  const { data: read, error } = useQuery(exportRow(exportId));
   // Gone, or someone else's: each said for what it is, never "No such export" of one that is
   // there but not the reader's (clarity critique, lists).
   const gone =

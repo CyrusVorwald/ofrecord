@@ -327,13 +327,11 @@ describe("freshness", () => {
     expect(timed.map(([name]) => name).filter((name) => !takesItsNumber(name))).toEqual([]);
   });
 
-  it("names the polled reads until web-5b's A-5 moves each to an event", () => {
-    expect(entries.filter(([, entry]) => entry.kind === "polled").map(([name]) => name)).toEqual([
-      "table audit-package",
-      "table export",
-      "table exports",
-      "table imports",
-      "keys.brief",
-    ]);
+  it("polls no read: a background job's end is an event (quality web-5b, A-5)", () => {
+    const kinds = new Set<string>(entries.map(([, entry]) => entry.kind));
+    expect(kinds).not.toContain("polled");
+    for (const name of ["table audit-package", "table export", "table exports", "table imports"])
+      expect(entries.find(([read]) => read === name)?.[1].kind).toBe("event");
+    expect(readFreshness.brief.events).toContain("brief.changed");
   });
 });

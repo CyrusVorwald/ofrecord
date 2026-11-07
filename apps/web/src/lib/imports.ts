@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { counted, countedNames, formatDateTime, grouped, noun } from "@/lib/format";
 import { apiFetch, type Output } from "./api";
 import { defineCollection } from "./collections";
-import { keys, tableFreshness } from "./keys";
+import { keys } from "./keys";
 
 /** An import of a spreadsheet into an Object's records, as `get-import` answers it (wave 7, OR-7). */
 export type ImportJob = Output<"get-import">;
@@ -12,7 +12,6 @@ type Names = { one: string; many: string };
 export const importOptions = (id: string) =>
   queryOptions({
     queryKey: keys.lists("imports", { import_id: id }),
-    staleTime: tableFreshness.imports.ms,
     queryFn: ({ signal }) => apiFetch("get-import", { import_id: id }, { signal }),
   });
 
@@ -159,6 +158,3 @@ export function decodeSpreadsheet(bytes: ArrayBuffer): string {
     return new TextDecoder("windows-1252").decode(bytes);
   }
 }
-
-/** How often an import's page reads it again while it is applied in the background (R2-S4). */
-export const APPLYING_POLL_MS = 3_000;
