@@ -22,13 +22,11 @@ interface OnCase {
 export const briefOptions = (at: OnCase) =>
   queryOptions({
     queryKey: keys.brief(at.case_id, at.outline_id ?? null, at.meeting_id ?? null),
+    // While the worker drafts it (after a transcript, or again after a worker stopped), the tab
+    // says so; the `brief.changed` its job ends with reads it again, so the tab shows the brief
+    // once it is there, with no poll (quality web-5b, A-5).
     queryFn: ({ signal }) => apiFetch("get-case-brief", at, { signal }),
-    // While the worker drafts it (after a transcript, or again after a worker stopped), read it
-    // again every few seconds until the job is done, so the tab shows the brief once it is there.
-    refetchInterval: (query) => (query.state.data?.drafting ? BRIEF_POLL_MS : false),
   });
-
-const BRIEF_POLL_MS = 5_000;
 
 /** One line of a brief as it reads: its words, and what it rests on, each a reference by id. */
 export interface BriefLine {

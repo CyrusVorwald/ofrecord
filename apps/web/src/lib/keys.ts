@@ -33,11 +33,6 @@ export type Freshness =
   | { kind: "store"; why?: string }
   /** Read again on the next use once `ms` old, since no event tells of its change. */
   | { kind: "timer"; ms: number; why: string }
-  /**
-   * Polled while a job runs, until web-5b's A-5 moves it to an event; between polls, read again
-   * once `ms` old, as before, where no event covers it.
-   */
-  | { kind: "polled"; ms?: number; why: string }
   /** Never changes while the page is open. */
   | { kind: "static"; why?: string }
   /** Read afresh each time it is asked for (`staleTime: 0` at its site). */
@@ -51,10 +46,6 @@ const event = (...events: StreamEvent[]) => ({ kind: "event", events }) as const
 const store = { kind: "store" } as const;
 const asked = { kind: "asked" } as const;
 const prefix = { kind: "prefix" } as const;
-const polled = (site: string) =>
-  ({ kind: "polled", why: `polled at ${site} until web-5b's A-5 moves it to an event` }) as const;
-/** A polled read no event covers between polls, kept a minute there as before. */
-const polledTimed = (site: string) => ({ ...polled(site), ms: MINUTE }) as const;
 
 /** Every change to a case: its commands, its row, its assignments, and its notices. */
 const caseEvents = [
@@ -94,8 +85,12 @@ export const tableFreshness = {
     MINUTE,
     "the audit log grows with every act, and no event is sent per entry",
   ),
-  // Between polls, `audit_package.generated` and its kin reach it.
-  "audit-package": polled("package-toast.ts"),
+  // A package's build ends with one of its events, which the toast following it waits on.
+  "audit-package": event(
+    "audit_package.generated",
+    "audit_package.failed",
+    "audit_package.renewed",
+  ),
   "audit-packages": event(...caseEvents, "audit_package.generated"),
   "audit-views": timer(MINUTE, noSettingEvent),
   "case-readers": event(...caseEvents, ...administrationEvents),
@@ -115,8 +110,9 @@ export const tableFreshness = {
   delegations: event("delegation.changed"),
   "document-types": timer(MINUTE, noSettingEvent),
   drafts: event("draft.changed"),
-  export: polledTimed("routes/_app.exports.$exportId.tsx and package-toast.ts"),
-  exports: polledTimed("tables.ts exportList"),
+  // An export's status moves only as its job ends, which tells of it (quality web-5b, A-5).
+  export: event("export.changed"),
+  exports: event("export.changed"),
   "form-versions": {
     kind: "static",
     why: "a check of one draft against its base, or saved versions compared, by its key",
@@ -124,7 +120,9 @@ export const tableFreshness = {
   forms: event("definition.changed"),
   history: event(...caseEvents),
   "hold-choices": asked,
-  imports: polledTimed("import-job.tsx and import-toast.ts"),
+  // An import's apply or Undo in the background ends with its event; a write of the page's own
+  // reads it again itself.
+  imports: event("import.changed"),
   inbox: store,
   "inbox-reminders": event(...caseEvents, "notification.created"),
   "inbox-standings": asked,
@@ -187,9 +185,7 @@ export type Table = keyof typeof tableFreshness;
 
 /** What a read's site spreads: the timer its entry names, or nothing, so the default holds. */
 export const staleTimeOf = (entry: Freshness): { staleTime?: number } =>
-  (entry.kind === "timer" || entry.kind === "polled") && entry.ms !== undefined
-    ? { staleTime: entry.ms }
-    : {};
+  entry.kind === "timer" ? { staleTime: entry.ms } : {};
 
 // A case's comments key apart: the store keeps them current, so the case's own changes leave them be.
 const underCaseOf = (table: Table, params: Params) =>
@@ -420,8 +416,8 @@ export const readFreshness = {
   chatIdentities: timer(MINUTE, noOwnEvent),
   chatWorkspaces: timer(MINUTE, noOwnEvent),
   briefs: prefix,
-  // Between polls, the case's events and its Drafts' reach it.
-  brief: polled("brief.ts while the worker drafts it"),
+  // The case's events, its Drafts', its context's, and its brief job's end reach it (A-5).
+  brief: event(...caseEvents, "draft.changed", "context.changed", "brief.changed"),
   outlines: { kind: "static", why: "a saved Process version's Outlines" },
   context: event("context.changed", "meeting.changed"),
   everyContext: prefix,
