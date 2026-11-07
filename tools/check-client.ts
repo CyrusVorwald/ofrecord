@@ -144,11 +144,21 @@ const KiB = 1024;
  * 2026-11-07, quality web-5b2 (schemas D-5): the view keys built in `@ofrecord/schemas/view-keys`,
  * which the case list reads at once, add 312 bytes to a page under a case, 564.72 KiB to 565.02,
  * so 566.
+ * 2026-11-07, quality web-7 (K-12, ui:A-4): the case list's loading state no longer draws the
+ * page's header, so Insights left the entry and every first load but the case list's: on 6840ff006,
+ * a page under a case fell 565.19 KiB to 551.93, the median route 449.94 to 436.68, while the case
+ * list's own rose 506.35 to 509.46. The root stylesheet is now `apps/web/src/styles/app.css`, which
+ * scans no test, 22.20 to 22.04 KiB. On the same build the Decisions and Requirements loaders (K-7)
+ * add 0.19 KiB, to 552.12; on main 9354b4643 with web-7, seroval 1.7.2 adds 0.80, 552.06 to 552.86.
+ * The operations table stays whole in every first load: `apiFetch` and `mayRun` read its methods,
+ * paths, path fields and permissions, and splitting out its words awaits the owner. Measured on
+ * main 37402c12e with web-7: a page under a case 565.48 to 553.14, the median 450.19 to 437.89, so
+ * 554.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 566 * KiB,
+  route: 554 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
