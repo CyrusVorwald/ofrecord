@@ -4,7 +4,6 @@ import { sql } from "drizzle-orm";
 import { assignmentsByIds, casesByIds } from "../cases/reads.ts";
 import { commentsNow } from "../comments/reads.ts";
 import { documentsByIds } from "../documents/operations.ts";
-import { invalid } from "../errors.ts";
 import { newestSequenceIn, readEventsAfter } from "../events.ts";
 import { inboxRowsByKeys } from "../inbox/read.ts";
 import { recordsByIds } from "../records/index.ts";
@@ -151,9 +150,17 @@ const getSyncDelta = implement(contracts.getSyncDelta, {
     // Read first: every event at or below the Organization's newest has committed, so once the
     // page below holds every visible event after `after`, the caller has read up to it.
     const newest = await newestSequenceIn(ctx.tx, ctx.session.organizationId);
-    if (after > newest) {
-      throw invalid("That sync id is ahead of the change feed. Read everything again.");
-    }
+    // Ahead of the feed, as after the database was reset: the client did nothing wrong, so the
+    // answer is the stream's own `reset`, not a refusal, and it reads everything again.
+    if (after > newest)
+      return {
+        events: [],
+        rows: [],
+        tombstones: [],
+        sync_id: String(newest),
+        has_more: false,
+        reset: true as const,
+      };
     const found = await readEventsAfter(ctx.tx, ctx.session.organizationId, after, input.limit + 1);
     const page = found.slice(0, input.limit);
     const hasMore = found.length > input.limit;

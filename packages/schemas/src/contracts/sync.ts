@@ -88,10 +88,16 @@ export const getSyncDelta = contract({
     sync_id: syncId,
     /** Whether more events wait past `sync_id`. */
     has_more: z.boolean(),
+    /**
+     * The sync id asked from is ahead of the feed, as after the database was reset: the answer holds
+     * nothing, `sync_id` is the newest, and the client reads everything again, as the event stream's
+     * `reset` says (ADR 0011).
+     */
+    reset: z.literal(true).optional(),
   }),
   permissions: [],
   description:
-    "What changed since a sync id: the events the caller can read after it, oldest first, at most `limit`; each row they name as it stands now, read as the caller; a tombstone for each named row that is gone or the caller can no longer read; the sync id to ask from next; and whether more wait.",
+    "What changed since a sync id: the events the caller can read after it, oldest first, at most `limit`; each row they name as it stands now, read as the caller; a tombstone for each named row that is gone or the caller can no longer read; the sync id to ask from next; and whether more wait. A sync id ahead of the feed answers `reset: true` with nothing and the newest sync id, and the caller reads everything again.",
 });
 
 export const syncContracts = [getSyncDelta];

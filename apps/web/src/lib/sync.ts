@@ -117,6 +117,12 @@ export function createSync(deps: SyncDeps) {
     const delta = await deps.delta(from);
     // A reset or a rewind while the delta was read: the next pull starts from where that left it.
     if (cursor !== from) return true;
+    // The cursor is ahead of the feed, as after the database was reset: everything is read again.
+    if (delta.reset) {
+      api.reset();
+      deps.reset();
+      return false;
+    }
     deps.apply(delta);
     cursor = delta.sync_id;
     const rechecks = rechecksOf(delta.events, deps.reader());
@@ -133,11 +139,8 @@ export function createSync(deps: SyncDeps) {
         more = await pullOnce(cursor);
       }
       return true;
-    } catch (error) {
-      if (isAhead(error)) {
-        api.reset();
-        deps.reset();
-      } else schedule(RETRY_MS);
+    } catch {
+      schedule(RETRY_MS);
       return false;
     }
   }
@@ -226,10 +229,3 @@ export function createSync(deps: SyncDeps) {
   };
   return api;
 }
-
-/** The server refuses a cursor ahead of its feed, as after the database was reset. */
-const isAhead = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  (error as { status?: number }).status === 400 &&
-  (error as { code?: string }).code === "invalid";

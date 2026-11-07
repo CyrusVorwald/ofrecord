@@ -1,6 +1,5 @@
 import type { SyncRow } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isServiceError } from "../errors.ts";
 import { newestEventSequence } from "../events.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
@@ -224,9 +223,15 @@ describe.skipIf(!hasDatabase())("the change feed", () => {
     expect(rowOf(others, "document", document.id)).toBeUndefined();
   });
 
-  it("refuses a sync id ahead of the feed, so the client reads everything again", async () => {
-    await expect(delta("requester", (await newest()) + 1000)).rejects.toSatisfy((e) =>
-      isServiceError(e, "invalid"),
-    );
+  it("answers a sync id ahead of the feed with reset and the newest sync id, so the client reads everything again", async () => {
+    const at = await newest();
+    expect(await delta("requester", at + 1000)).toEqual({
+      events: [],
+      rows: [],
+      tombstones: [],
+      sync_id: String(at),
+      has_more: false,
+      reset: true,
+    });
   });
 });
