@@ -1,6 +1,6 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
@@ -34,10 +34,10 @@ import {
   stableRows,
 } from "@/lib/inbox";
 import { useStillOwed } from "@/lib/inbox-standings";
-import { useInboxWrites } from "@/lib/inbox-writes";
+import { useInboxBadge, useInboxWrites } from "@/lib/inbox-writes";
 import { projectKeys } from "@/lib/project-key";
 import { replicaOf } from "@/lib/replica";
-import { inboxCount, projectList } from "@/lib/tables";
+import { projectList } from "@/lib/tables";
 import { undoLatest, useMayUndo } from "@/lib/toasts";
 import { InboxList, type InboxRowLink, inboxRowId } from "./inbox-list";
 import { InboxPane } from "./inbox-pane";
@@ -126,7 +126,7 @@ export function InboxView({
   const queryClient = useQueryClient();
   const projects = useSuspenseQuery(projectList).data.items;
   const projectKeyMap = useMemo(() => projectKeys(projects), [projects]);
-  const unread = useQuery(inboxCount).data;
+  const unread = useInboxBadge();
   const shown = useStableInbox(rows, search);
   const go = useCallback(
     (patch: InboxPatch) => void navigate({ to: ".", search: (prev) => patched(prev, patch) }),

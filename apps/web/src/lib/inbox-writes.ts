@@ -1,4 +1,4 @@
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { counted } from "@/lib/format";
 import type { Input, Output } from "./api";
@@ -11,18 +11,27 @@ import {
   unreadIn,
 } from "./inbox";
 import { keys } from "./keys";
+import { laterOrSame } from "./sync";
+import { inboxCount, inboxCountAt } from "./tables";
 import { say } from "./toasts";
 import type { StoreEdits } from "./writes";
-import { useUndoableWrite, useWrite } from "./writes";
+import { answeredAt, scopes, usePendingValue, useUndoableWrite, useWrite } from "./writes";
 
 // The Inbox's writes (ADR 0012): each a soft write of the reader's own, over groups, made in the
 // client store as it is sent so the row changes at once, and undone there if the server refuses it.
-// The badge's count moves with them and is read again once each is answered.
+// The badge shows them while they are sent, from their own inputs (web A-3), and is read again once
+// each is answered. All go in one scope, so they reach the server in the order made.
 
 type Change = (row: InboxRow) => InboxRow;
 type Edits = StoreEdits<"inbox">;
 
-const reads = { invalidates: [keys.inboxCount()] };
+// The scope lets each write go at the answer before it, so quick triage is never held behind an
+// echo's wait or a read of the count, and the order the server hears them is kept.
+const reads = {
+  invalidates: [keys.inboxCount()],
+  scope: scopes.inbox(),
+  releaseOnAnswer: true as const,
+};
 
 const asRead = (notice: InboxNotice): InboxNotice => ({ ...notice, unread: false });
 const asUnread = (notice: InboxNotice): InboxNotice => ({ ...notice, unread: true });
@@ -51,12 +60,38 @@ const each =
   };
 const groupsOf = (input: { group_keys: string[] }) => input.group_keys;
 
-/** Moves the badge's count before the server answers; its read once answered sets it. */
-function nudge(queryClient: QueryClient, by: number) {
-  if (by === 0) return;
-  queryClient.setQueryData<number>(keys.inboxCount(), (n) =>
-    n === undefined ? n : Math.max(0, n + by),
-  );
+/**
+ * How each Inbox write moves the badge, by the input it is sent with, worked out from the rows it
+ * was made on as it is made: by a number, or to 0 for every group read.
+ */
+const moves = new WeakMap<object, number | "all">();
+
+/** `input`, moving the badge by `move` while it is sent. */
+const moving = <I extends object>(input: I, move: number | "all"): I => {
+  moves.set(input, move);
+  return input;
+};
+
+/**
+ * The badge beside Inbox: how many groups are unread, not snoozed, and not Done. It is the
+ * server's count with each Inbox write still being sent laid over it in the order made, until a
+ * read of the count holds the write: one made at or after the feed position the write was answered
+ * at (ADR 0011). So a read that left before a write never undoes what the badge shows of it, and
+ * one that already holds it is never moved by it again.
+ */
+export function useInboxBadge(): number | undefined {
+  const queryClient = useQueryClient();
+  const count = useQuery(inboxCount).data;
+  const sending = usePendingValue<object>(scopes.inbox());
+  if (count === undefined) return undefined;
+  const readAt = inboxCountAt(queryClient);
+  return sending.reduce<number>((shown, input) => {
+    const move = moves.get(input);
+    const at = answeredAt(input);
+    if (move === undefined || (at !== undefined && readAt !== undefined && laterOrSame(readAt, at)))
+      return shown;
+    return move === "all" ? 0 : Math.max(0, shown + move);
+  }, count);
 }
 
 type Groups = Output<"mark-inbox-done">["groups"];
@@ -103,7 +138,6 @@ export function useInboxWrites({
   /** What a row told of still waits on the reader ("Approval still waits on you"), so Done says it is still owed. */
   stillOwed?: (row: InboxRow) => string | undefined;
 } = {}) {
-  const queryClient = useQueryClient();
   // The rows a write over the whole inbox changes, as the store held them when it was sent.
   const sweep = useRef<string[]>([]);
   const markRead = useWrite("mark-inbox-read", {
@@ -197,28 +231,27 @@ export function useInboxWrites({
     read: (rows: InboxRow[]) => {
       const unread = rows.filter((row) => row.unread);
       if (!unread.length) return;
-      nudge(queryClient, -unreadIn(unread));
       const through = unread.map(newestOf).sort().at(-1);
-      markRead.mutate({ group_keys: keysOf(unread), ...(through ? { through } : {}) });
+      markRead.mutate(
+        moving({ group_keys: keysOf(unread), ...(through ? { through } : {}) }, -unreadIn(unread)),
+      );
     },
     unread: (rows: InboxRow[]) => {
       if (!rows.length) return;
-      nudge(queryClient, rows.filter((r) => !r.unread && r.snoozed_until === null).length);
-      markUnread.mutate({ group_keys: keysOf(rows) });
+      const move = rows.filter((r) => !r.unread && r.snoozed_until === null).length;
+      markUnread.mutate(moving({ group_keys: keysOf(rows) }, move));
     },
     /** Every group read, `held` the rows the store holds, which change at once. */
     allRead: (held: InboxRow[]) => {
       sweep.current = keysOf(held.filter((row) => row.unread));
-      queryClient.setQueryData<number>(keys.inboxCount(), (n) => (n === undefined ? n : 0));
-      markAllRead.mutate({});
+      markAllRead.mutate(moving({}, "all"));
     },
     done: (rows: InboxRow[]) => {
       if (!rows.length) return;
-      nudge(queryClient, -unreadIn(rows));
       const through = rows.map(newestOf).sort().at(-1);
       const before = new Map<string, unknown>(rows.map((row) => [row.id, row]));
       void markDone.sendSaying(
-        { group_keys: keysOf(rows), ...(through ? { through } : {}) },
+        moving({ group_keys: keysOf(rows), ...(through ? { through } : {}) }, -unreadIn(rows)),
         {
           title: doneTitle(before, keysOf(rows), stillOwed),
           revert: async (send, output) => {
@@ -235,8 +268,9 @@ export function useInboxWrites({
     },
     snooze: (rows: InboxRow[], until: Date) => {
       if (!rows.length) return;
-      nudge(queryClient, -unreadIn(rows));
-      snooze.mutate({ group_keys: keysOf(rows), until: until.toISOString() });
+      snooze.mutate(
+        moving({ group_keys: keysOf(rows), until: until.toISOString() }, -unreadIn(rows)),
+      );
     },
     /**
      * A decision made from the pane, which the server confirmed and which marked `row` Done once
@@ -259,8 +293,8 @@ export function useInboxWrites({
     },
     unsnooze: (rows: InboxRow[]) => {
       if (!rows.length) return;
-      nudge(queryClient, rows.filter((row) => row.unread).length);
-      unsnooze.mutate({ group_keys: keysOf(rows) });
+      const move = rows.filter((row) => row.unread).length;
+      unsnooze.mutate(moving({ group_keys: keysOf(rows) }, move));
     },
   };
 }

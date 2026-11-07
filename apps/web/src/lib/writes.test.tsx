@@ -1,5 +1,5 @@
 import { toast } from "@ofrecord/ui/components/toast";
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useFollow } from "../components/case/follow-button";
@@ -10,7 +10,15 @@ import { keys } from "./keys";
 import { hold, replicaOf } from "./replica";
 import { type Comment, commentList } from "./tables";
 import { undoLatest } from "./toasts";
-import { scopes, useHeldWrite, useUndoableWrite, useWrite } from "./writes";
+import {
+  answeredAt,
+  scopes,
+  sendWrite,
+  useHeldWrite,
+  usePendingValue,
+  useUndoableWrite,
+  useWrite,
+} from "./writes";
 
 const read = {
   project_id: "0190a000-0000-7000-8000-0000000000aa",
@@ -478,5 +486,84 @@ describe("writes to one row of the reader's", () => {
     await vi.waitFor(() => expect(requests).toHaveLength(3));
     expect(requests.map((r) => r.url)).toEqual([FOLLOW, UNFOLLOW, FOLLOW]);
     requests[2]?.answer(followed(true));
+  });
+});
+
+describe("usePendingValue", () => {
+  it("shows nothing for an undo's write, which is sent with no input of its own", async () => {
+    const requests = held();
+    const scope = scopes.follow(read.case_id);
+    const result = renderHook(
+      () => usePendingValue<typeof onCase>(scope),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+    let sent: Promise<unknown> = Promise.resolve();
+    act(() => {
+      sent = sendWrite(queryClient, "unfollow-case", onCase, { invalidates: [], scope });
+    });
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    expect(result.current).toEqual([]);
+    await act(async () => {
+      requests[0]?.answer(followed(false));
+      await sent;
+    });
+  });
+
+  it("knows where a write was answered by the input it was made with, though it went resolved", async () => {
+    answers(
+      json(
+        200,
+        { read_through: read.read_through, was_read_through: null, was_inbox_read_through: null },
+        {},
+        "7",
+      ),
+    );
+    const result = renderHook(
+      () =>
+        useWrite("mark-case-read", {
+          invalidates: [],
+          resolve: (input) => ({ ...input, read_through: "2026-09-27T11:00:00.000Z" }),
+        }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+    const made = { ...read };
+    await act(() => result.current.mutateAsync(made));
+    expect(answeredAt(made)).toBe("7");
+  });
+
+  it("shows a write still settling outside its scope to its own client alone, not a new reader's", async () => {
+    answers(
+      json(
+        200,
+        { read_through: read.read_through, was_read_through: null, was_inbox_read_through: null },
+        {},
+        "7",
+      ),
+    );
+    const scope = "settling-test";
+    const wrap = (client: QueryClient) => (children: React.ReactNode) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    // What the write invalidates is observed and its read never lands, so the write stays settling.
+    const first = renderHook(
+      () => {
+        useQuery({ queryKey: cases, queryFn: () => new Promise<never>(() => {}) });
+        return {
+          write: useWrite("mark-case-read", { invalidates: [cases], scope, releaseOnAnswer: true }),
+          pending: usePendingValue(scope),
+        };
+      },
+      undefined,
+      wrap(queryClient),
+    ).result;
+    const made = { ...read };
+    await act(() => first.current.write.mutateAsync(made));
+    await vi.waitFor(() => expect(first.current.pending).toEqual([made]));
+    const next = new QueryClient();
+    const other = renderHook(() => usePendingValue(scope), undefined, wrap(next)).result;
+    expect(other.current).toEqual([]);
+    next.clear();
   });
 });
