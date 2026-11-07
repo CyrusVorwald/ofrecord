@@ -341,7 +341,8 @@ export const keys = {
 
 /** How each of the other reads in `keys` is kept fresh, by the factory that builds its key. */
 export const readFreshness = {
-  session: event(...administrationEvents),
+  // A member's or a grant's change and the Organization's reach it too.
+  session: timer(MINUTE, "a role's permissions change sends no event"),
   draft: event("draft.changed"),
   everyDraft: prefix,
   explain: timer(MINUTE, "no event tells of a change to the rules or grants it explains"),

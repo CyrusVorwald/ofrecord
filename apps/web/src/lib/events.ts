@@ -114,8 +114,13 @@ const stale: Record<EventType, (event: Event) => Key[]> = {
     keys.everyCase(),
   ],
   "project.changed": () => [keys.lists("projects")],
-  // The ceiling in force is in the settings and in every check of a process's draft (A).
-  "organization.changed": () => [keys.organizationSettings(), keys.lists("processes")],
+  // The ceiling in force is in the settings and in every check of a process's draft (A); the
+  // Organization's time zone is in the session.
+  "organization.changed": () => [
+    keys.organizationSettings(),
+    keys.lists("processes"),
+    keys.session(),
+  ],
   // The installed apps, and what uninstalling one closed is read on its cases' own events (ADR 0014).
   "installation.changed": () => [keys.lists("installations")],
   "webhook.changed": () => [keys.lists("webhooks"), keys.lists("webhook-deliveries")],

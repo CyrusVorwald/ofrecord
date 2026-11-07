@@ -6,6 +6,7 @@ import { partialMatchKey } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { invalidationsFor } from "./events";
 import { type Freshness, keys, readFreshness, type Table, tableFreshness } from "./keys";
+import { sessionOptions } from "./session";
 import { packageList } from "./tables";
 
 /**
@@ -231,6 +232,11 @@ describe("freshness", () => {
     expect(unreached).toEqual([]);
     for (const [, entry] of entries)
       if (entry.kind === "timer") expect(entry.ms).toBeGreaterThan(0);
+  });
+
+  it("reads the session again a minute old, since a role's permissions change sends no event", () => {
+    expect(readFreshness.session).toMatchObject({ kind: "timer", ms: 60_000 });
+    expect(sessionOptions.staleTime).toBe(60_000);
   });
 
   it("names the polled reads until web-5b's A-5 moves each to an event", () => {
