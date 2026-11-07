@@ -10,6 +10,7 @@ import {
   type KeyFilters,
   keys,
   readFreshness,
+  staleTimeOf,
   type Table,
   tableFreshness,
 } from "./keys";
@@ -19,7 +20,9 @@ import { caseSearchOptions, packageList, projectCounts } from "./tables";
 /**
  * Every read is kept fresh by an event, by the client store, or by a timer named with why
  * (docs/client-architecture.md, Freshness comes from the server): each read has an entry in
- * keys.ts, and each event an `event` entry names makes that read stale.
+ * keys.ts, each event an `event` entry names makes that read stale, and each timed read's site
+ * takes its number from its entry. Whether an entry names every event that changes its read, and
+ * whether a `store`, `static` or `asked` entry holds, is the review's to judge.
  */
 
 const caseId = "case-1";
@@ -224,19 +227,41 @@ const reaching = (key: readonly unknown[]) =>
       .map((message) => message.type),
   );
 
+/** The source of src, less its tests, stories, and keys.ts, by file. */
+function sources(): string[] {
+  const src = join(import.meta.dirname, "..");
+  return readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file) && !/\.(test|stories)\.tsx?$/.test(file))
+    .filter((file) => file !== join("lib", "keys.ts"))
+    .map((file) => readFileSync(join(src, file), "utf8"));
+}
+
 /** The tables src names in a key, a collection, or a read under a table. */
 function tablesNamed(): Set<string> {
-  const src = join(import.meta.dirname, "..");
   const named = new Set<string>();
-  for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
-    if (!/\.tsx?$/.test(file) || /\.(test|stories)\.tsx?$/.test(file)) continue;
-    const text = readFileSync(join(src, file), "utf8");
+  for (const text of sources())
     for (const [, table] of text.matchAll(
       /(?:keys\.lists?|defineCollection|readUnder)\(\s*"([a-z-]+)"/g,
     ))
       named.add(table as string);
-  }
   return named;
+}
+
+/**
+ * Whether src takes a timed entry's number from the table: a factory's site names its entry, and a
+ * table's either names its entry or reads through `readUnder` or `defineCollection`, which spread
+ * it. It shows a site that names its own number or none; not which of several sites forgot it.
+ */
+function takesItsNumber(name: string): boolean {
+  const text = sources().join("\n");
+  const [kind, table] = name.split(" ");
+  if (kind === "table")
+    return (
+      text.includes(`tableFreshness["${table}"]`) ||
+      text.includes(`tableFreshness.${table}`) ||
+      new RegExp(`(?:readUnder|defineCollection)\\(\\s*"${table}"`).test(text)
+    );
+  return new RegExp(`readFreshness\\.${name.slice("keys.".length)}\\b`).test(text);
 }
 
 describe("freshness", () => {
@@ -271,6 +296,11 @@ describe("freshness", () => {
     const explanation = keys.explain({ operation: "start-case", channel: "mcp" });
     for (const written of [keys.permissionRules(), keys.administration()])
       expect(written.some((stale) => partialMatchKey(explanation, stale))).toBe(true);
+  });
+
+  it("every read a timer keeps takes its number from its entry", () => {
+    const timed = entries.filter(([, entry]) => staleTimeOf(entry).staleTime !== undefined);
+    expect(timed.map(([name]) => name).filter((name) => !takesItsNumber(name))).toEqual([]);
   });
 
   it("names the polled reads until web-5b's A-5 moves each to an event", () => {
