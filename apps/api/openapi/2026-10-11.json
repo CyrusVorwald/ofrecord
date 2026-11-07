@@ -23482,10 +23482,13 @@
             "$ref": "#/components/schemas/QueryFilterRead"
           },
           "insight": {
-            "additionalProperties": {},
-            "type": [
-              "object",
-              "null"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InsightSettingRead"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "updated_at": {
@@ -24604,83 +24607,15 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "RoleRow's and whoami's permissions are the open enum of the product's permission names, and apply-import's description names IMPORT_CELLS_MAX (quality web-4, schemas:A-12, schemas:C-9)",
-      "date": "2026-11-06",
+      "reason": "a view preference's insight is typed as InsightSettingRead (quality web-5a, schemas:D-9)",
+      "date": "2026-11-07",
       "allowed_breaking": {
-        "reason": "A text array answered as the open enum of the names it always held: every value a client read before is in the enum, and a name no release knows is dropped rather than answered; oasdiff reads a string given an enum as values added (quality web-4, schemas:A-12)",
+        "reason": "oasdiff reads the free-form object narrowed to the InsightSetting its only writer already parsed as a type change; no client is pinned before the public API ships and the database starts clean",
         "changes": [
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added"
+          "response-property-any-of-added",
+          "response-property-type-changed",
+          "response-property-any-of-added",
+          "response-property-type-changed"
         ]
       }
     }
