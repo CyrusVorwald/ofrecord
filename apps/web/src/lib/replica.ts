@@ -10,6 +10,7 @@ import { useMemo } from "react";
 import { apiFetch } from "./api";
 import { type InboxRow, inboxKeeps } from "./inbox";
 import { keys } from "./keys";
+import { staleAfter } from "./stale-after";
 import {
   type Change,
   createStore,
@@ -267,11 +268,7 @@ function readMembership(queryClient: QueryClient, changes: Change[], entrants: K
           me,
         ),
     );
-    if (read)
-      void queryClient.invalidateQueries(
-        { queryKey: query.queryKey, exact: true },
-        { cancelRefetch: false },
-      );
+    if (read) staleAfter(queryClient, { queryKey: query.queryKey, exact: true });
   }
 }
 
@@ -298,7 +295,7 @@ function recheck(queryClient: QueryClient, projects: ReadonlySet<string> | null)
     const bound = projectOfKey(query.queryKey);
     if (projects !== null && bound !== undefined && !projects.has(bound)) continue;
     const exact = { queryKey: query.queryKey, exact: true };
-    if (query.isActive()) void queryClient.invalidateQueries(exact, { cancelRefetch: false });
+    if (query.isActive()) staleAfter(queryClient, exact);
     else if (query.state.fetchStatus === "fetching")
       void queryClient.invalidateQueries({ ...exact, refetchType: "none" });
     else queryClient.removeQueries(exact);
