@@ -337,3 +337,14 @@ export const viewItem = (
     kind === "act" ? "menuitem" : kind === "choice" ? "menuitemradio" : "menuitemcheckbox",
     { name, exact: true },
   );
+
+/**
+ * A long form's error summary has focus, "There is a problem", and its link `problem` focuses
+ * `field` (interaction standard IN-5, FM-1).
+ */
+export async function followSummary(page: Page, problem: string, field: Locator) {
+  const summary = page.locator(":focus").getByRole("alert");
+  await expect(summary.getByRole("heading", { name: "There is a problem" })).toBeVisible();
+  await summary.getByRole("link", { name: problem }).click();
+  await expect(field).toBeFocused();
+}

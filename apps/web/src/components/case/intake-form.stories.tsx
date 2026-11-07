@@ -202,14 +202,22 @@ const issues = [
   { path: ["intake_values", "reason"], message: "Reason for the purchase is required." },
 ];
 
+/** The error summary, "There is a problem", once it has taken focus; its alert, inside it. */
+const problemsSummary = async (canvas: ReturnType<typeof within>) => {
+  const heading = await canvas.findByRole("heading", { name: "There is a problem", level: 2 });
+  const alert = heading.closest("[role=alert]") as HTMLElement;
+  await waitFor(() => expect(alert.parentElement).toHaveFocus());
+  return alert;
+};
+
 /** The server's answer to the purchase form sent empty: its three problems. */
 const threeProblems = () => json(400, failure("invalid", "3 fields need changes.", { issues }));
 
 /**
- * Each problem at its field, at once, found in the browser by the form's own check, and no
- * summary: focus on the first reads its problem out, and no count by the button goes stale. Nothing
- * is sent to start the case (owner, 24 October). A field's problem clears when it is edited; the
- * others stay until the next send.
+ * Each problem at its field, at once, found in the browser by the form's own check, and in the
+ * error summary, which takes focus and links to each (IN-5, FM-1); no count by the button goes
+ * stale. Nothing is sent to start the case (owner, 24 October). A field's problem clears when it is
+ * edited, and leaves the summary; the others stay until the next send.
  */
 export const Invalid: Story = {
   args: { schema: purchase },
@@ -219,7 +227,18 @@ export const Invalid: Story = {
     await userEvent.click(canvas.getByRole("checkbox", { name: "Urgent" }));
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
     const amount = canvas.getByRole("textbox", { name: "Amount" });
-    await waitFor(() => expect(amount).toHaveFocus());
+    const summary = await problemsSummary(canvas);
+    await expect(
+      within(summary)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual([
+      "Amount is required.",
+      "Vendor is required.",
+      "Reason for the purchase is required.",
+    ]);
+    await userEvent.click(within(summary).getByRole("link", { name: "Amount is required." }));
+    await expect(amount).toHaveFocus();
     await expect(amount).toHaveAttribute("aria-invalid", "true");
     await expect(amount).toHaveAccessibleDescription("USD Amount is required.");
     const vendor = canvas.getByRole("textbox", { name: /^Vendor/ });
@@ -227,18 +246,46 @@ export const Invalid: Story = {
     await expect(
       canvas.getByRole("textbox", { name: "Reason for the purchase" }),
     ).toHaveAccessibleDescription("Reason for the purchase is required.");
-    await expect(canvas.queryByRole("alert")).toBeNull();
     await expect(canvas.queryByText("3 fields need changes.")).toBeNull();
     await expect(canvas.getByRole("checkbox", { name: "Urgent" })).toBeChecked();
     await userEvent.type(amount, "10");
     await expect(amount).not.toHaveAttribute("aria-invalid");
     await expect(amount).toHaveAccessibleDescription("USD");
+    await waitFor(() =>
+      expect(within(summary).queryByRole("link", { name: "Amount is required." })).toBeNull(),
+    );
     await expect(vendor).toHaveAttribute("aria-invalid", "true");
     await expect(sent).toBeUndefined();
   },
 };
 
-/** One problem at its field needs no summary: focus and the field's description say it. */
+/**
+ * An empty Submit opens the error summary, "There is a problem", which takes focus and links to
+ * each field, a link moving focus to its field and leaving the address as it is (IN-5, FM-1).
+ */
+export const RefusedShowsSummary: Story = {
+  args: { schema: purchase },
+  beforeEach: startAnswers(threeProblems, threeProblems),
+  play: async ({ canvas, userEvent }) => {
+    const address = window.location.href;
+    await userEvent.click(canvas.getByRole("button", start));
+    const summary = await problemsSummary(canvas);
+    await expect(summary.parentElement).not.toHaveAttribute("role");
+    await userEvent.click(within(summary).getByRole("link", { name: "Vendor is required." }));
+    await expect(canvas.getByRole("textbox", { name: /^Vendor/ })).toHaveFocus();
+    await userEvent.click(
+      within(summary).getByRole("link", { name: "Reason for the purchase is required." }),
+    );
+    await expect(canvas.getByRole("textbox", { name: "Reason for the purchase" })).toHaveFocus();
+    await expect(window.location.href).toBe(address);
+    await expect(sent).toBeUndefined();
+  },
+};
+
+/**
+ * One problem opens the summary too, as GOV.UK's does, so New case always opens a refusal the same
+ * way: the summary takes focus, and its link goes to the field.
+ */
 export const OneProblem: Story = {
   name: "One problem",
   args: { schema: purchase },
@@ -251,16 +298,17 @@ export const OneProblem: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Reason for the purchase" }), "Desks");
     await userEvent.click(canvas.getByRole("button", start));
     const vendor = canvas.getByRole("textbox", { name: /^Vendor/ });
-    await waitFor(() => expect(vendor).toHaveFocus());
+    const summary = await problemsSummary(canvas);
     await expect(vendor).toHaveAccessibleDescription("Vendor is required.");
-    await expect(canvas.queryByRole("alert")).toBeNull();
+    await userEvent.click(within(summary).getByRole("link", { name: "Vendor is required." }));
+    await expect(vendor).toHaveFocus();
   },
 };
 
 /**
- * The summary lists only the problems no field shows, so none is lost and none is said twice: the
- * browser finds the vendor missing at once, and the dry run beside it the record's cost centre,
- * which no field of the form holds, merged in the same round (owner, 24 October).
+ * The summary links each problem a field shows and lists after them those no field shows, so none
+ * is lost: the browser finds the vendor missing at once, and the dry run beside it the record's cost
+ * centre, which no field of the form holds, merged in the same round (owner, 24 October).
  */
 export const ProblemNoFieldShows: Story = {
   name: "Problem no field shows",
@@ -294,10 +342,14 @@ export const ProblemNoFieldShows: Story = {
     );
     await expect(sent).toBeUndefined();
     const alert = await canvas.findByRole("alert");
-    await expect(within(alert).getByRole("listitem")).toHaveTextContent(
-      "Sentinel cost centre is required.",
+    await waitFor(() =>
+      expect(
+        within(alert)
+          .getAllByRole("listitem")
+          .map((i) => i.textContent),
+      ).toEqual(["Vendor is required.", "Sentinel cost centre is required."]),
     );
-    await expect(alert).not.toHaveTextContent("Vendor");
+    await expect(within(alert).getAllByRole("link")).toHaveLength(1);
     await expect(alert).not.toHaveTextContent("2 fields need changes.");
   },
 };
@@ -347,6 +399,15 @@ export const NamingAParty: Story = {
   },
 };
 
+/** The server's answer, to the send and to its dry run alike, when Areas is sent empty. */
+const areasRequired = () =>
+  json(
+    400,
+    failure("invalid", "Areas is required.", {
+      issues: [{ path: ["intake_values", "areas"], message: "Areas is required." }],
+    }),
+  );
+
 /** A required multi-select sent empty: focus reaches its first box, which the reader sees. */
 export const RequiredChoiceEmpty: Story = {
   name: "Required choice sent empty",
@@ -359,17 +420,12 @@ export const RequiredChoiceEmpty: Story = {
       ],
     },
   },
-  beforeEach: startAnswers(() =>
-    json(
-      400,
-      failure("invalid", "Areas is required.", {
-        issues: [{ path: ["intake_values", "areas"], message: "Areas is required." }],
-      }),
-    ),
-  ),
+  beforeEach: startAnswers(areasRequired, areasRequired),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", start));
-    await waitFor(() => expect(canvas.getByRole("checkbox", { name: "Equipment" })).toHaveFocus());
+    const summary = await problemsSummary(canvas);
+    await userEvent.click(within(summary).getByRole("link", { name: "Areas is required." }));
+    await expect(canvas.getByRole("checkbox", { name: "Equipment" })).toHaveFocus();
     await expect(canvas.getByRole("group", { name: "Areas" })).toHaveAccessibleDescription(
       "Areas is required.",
     );
@@ -399,7 +455,7 @@ export const ReadAgain: Story = {
     const reason = canvas.getByRole("textbox", { name: "Reason for the purchase" });
     await waitFor(() => expect(canvas.getByRole("textbox", { name: "Amount" })).toHaveFocus());
     await userEvent.click(canvas.getByRole("button", start));
-    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Amount" })).toHaveFocus());
+    await problemsSummary(canvas);
     await userEvent.click(reason);
     window.dispatchEvent(new Event("read-again"));
     await settled();

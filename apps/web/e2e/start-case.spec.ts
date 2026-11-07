@@ -2,7 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
+import { expectNoAxeViolations, followSummary, openPalette, phone } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
 import type { SignedIn } from "./support/session.ts";
@@ -26,10 +26,11 @@ test("a requester starts a case from the list's header and lands on it", async (
   await expect(item).toBeFocused();
   await expectNoAxeViolations(page);
 
-  // Sent empty, the server names each field that needs a value; focus goes to the first.
+  // Sent empty, each field that needs a value says so, and the error summary, which takes focus,
+  // links to each (IN-5, FM-1).
   await page.getByRole("button", { name: "Submit request" }).click();
   await expect(item).toHaveAccessibleDescription(/Item is required\.$/);
-  await expect(item).toBeFocused();
+  await followSummary(page, "Item is required.", item);
   const amount = page.getByRole("textbox", { name: "Amount" });
   await expect(amount).toHaveAccessibleDescription("USD Amount is required.");
   await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveAccessibleDescription(
