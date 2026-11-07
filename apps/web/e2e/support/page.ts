@@ -237,6 +237,13 @@ export const dismiss = async (shown: Locator) => {
 export const isDecide = (url: string, dryRun = false) =>
   /\/decide$/.test(new URL(url).pathname) && url.includes("dry_run") === dryRun;
 
+/**
+ * Whether a response answers a case's start, or its dry run when `dryRun` says so. The intake form
+ * sends the dry run on intent, so on a loaded machine it can answer after the press that sends.
+ */
+export const isStart = (method: string, url: string, dryRun = false) =>
+  method === "POST" && /\/cases$/.test(new URL(url).pathname) && url.includes("dry_run") === dryRun;
+
 /** The emailed page's decide bar, held at the foot of the screen, where its Outcomes' buttons are. */
 export const decideBar = (page: Page) => page.getByRole("group", { name: "Decide" });
 
