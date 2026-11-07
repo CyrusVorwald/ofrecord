@@ -591,7 +591,7 @@ export const ViewPreferenceRow = z
      */
     filter: QueryFilter.nullable(),
     /** The reader's own Insights reading of the list; slice V2's, null until set. */
-    insight: z.record(z.string(), z.unknown()).nullable(),
+    insight: InsightSetting.nullable(),
     updated_at: z.string(),
   })
   .meta({ id: "ViewPreferenceRow" });
