@@ -473,6 +473,45 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     await h.run("delete-webhook", "admin", { webhook_id: made.id });
   });
 
+  it("never sends a person's own preference change, even to their own webhook with All events", async () => {
+    hooks.received.length = 0;
+    hooks.answer = () => 200;
+    const { displayName, memberId } = h.people.requester;
+    const made = await h.run<{ id: string }>("create-webhook", "requester", { url: hooks.url });
+    try {
+      await h.drain();
+      hooks.received.length = 0;
+      await h.run("update-my-preferences", "requester", { theme: "dark" });
+      await h.run("update-my-profile", "requester", { display_name: "Renamed Requester" });
+      await h.drain();
+      // The change was told, and the person reads it; the hook is live and heard the rename.
+      const told = await h.sql("requester", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM events WHERE type = 'preferences.changed' AND subject_id = ${memberId}`,
+        ),
+      );
+      expect(told.length).toBeGreaterThan(0);
+      expect(types()).toContain("member.changed");
+      expect(types()).not.toContain("preferences.changed");
+      // Nor may a webhook ask for it.
+      const refused = await failure(
+        h.run("create-webhook", "requester", { url: hooks.url, events: ["preferences.changed"] }),
+      );
+      expect(refused.code).toBe("invalid");
+      expect(
+        (refused.details?.issues as { path: string[] }[] | undefined)?.map((i) => i.path[0]),
+      ).toEqual(["events"]);
+    } finally {
+      // Gone before the restores below, so they reach no later test's receiver.
+      await h.run("delete-webhook", "requester", { webhook_id: made.id });
+      await h.run("update-my-preferences", "requester", { theme: "system" });
+      await h.run("update-my-profile", "requester", { display_name: displayName });
+      await h.drain();
+      hooks.received.length = 0;
+    }
+  });
+
   it("keeps a callback's address sealed, shows it without its query, and forgets it once the wait is over", async () => {
     // Static review B8: a callback URL can carry a capability signature, as Power Automate's sig= does.
     hooks.received.length = 0;

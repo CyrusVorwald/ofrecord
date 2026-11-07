@@ -429,7 +429,7 @@ export const updateNotificationPreferences = contract({
   // How a person hears of notices is their own and changes no record.
   archived: "allowed",
   description:
-    "Sets how the caller hears of the kinds named, and the time zone their daily summary comes by; a kind or the time zone not named stays as it is. The kinds always sent at once cannot be changed.",
+    "Sets how the caller hears of the kinds named, and the time zone their daily summary comes by; a kind or the time zone not named stays as it is. The kinds always sent at once cannot be changed. A change to the time zone the caller chose, or to whether they chose it, reaches their other open pages at once.",
 });
 
 /**

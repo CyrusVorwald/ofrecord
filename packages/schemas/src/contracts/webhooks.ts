@@ -22,10 +22,19 @@ const webhookUrl = z
     "Enter a full address, such as https://hooks.example.com/ofrecord.",
   );
 
-/** Every event but a Draft's, which is its owner's alone and never leaves OfRecord. */
+/**
+ * Every event but those that never leave OfRecord: a person's own Drafts and preferences, a
+ * meeting's capture and words, and a Case's linked context.
+ */
 const webhookEvent = z
   .enum(eventTypes)
-  .exclude(["draft.changed", "meeting.changed", "transcript.changed", "context.changed"]);
+  .exclude([
+    "draft.changed",
+    "meeting.changed",
+    "transcript.changed",
+    "context.changed",
+    "preferences.changed",
+  ]);
 /** The events chosen, at least one; leaving `events` out sends every event (wave 7: an empty list was read as every event). */
 const events = z
   .array(webhookEvent, { error: "Choose the events to send." })

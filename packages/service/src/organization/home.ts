@@ -1,8 +1,9 @@
 import { count } from "@ofrecord/engine";
 import type { HomeView, HomeViewKind } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { refused } from "../errors.ts";
+import { preferencesChanged } from "../events.ts";
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -149,32 +150,62 @@ export async function setDefaultHomeView(
   );
 }
 
+/** The id a write answers with `RETURNING id`, or undefined when it changed no row. */
+const idOf = async (ctx: OperationContext, query: SQL) =>
+  (await one<{ id: string }>(ctx.tx, query))?.id;
+
 const updateMyPreferences = implement(contracts.updateMyPreferences, {
   scope: "own",
   async handler(ctx, input) {
+    // Each write changes the row only where the value differs, so a repeated value tells no one;
+    // the member id it answers is the one `preferences.changed` names.
+    const changed: (string | undefined)[] = [];
+    const me = ctx.actor.id;
     if (input.home_view !== undefined) {
       const view = input.home_view;
       if (view) await ensureReachable(ctx, view);
-      await ctx.tx.execute(
-        sql`UPDATE members SET home_view = ${view?.kind ?? null}, home_view_target_id = ${view?.id ?? null}
-             WHERE actor_id = ${ctx.actor.id}`,
+      const [kind, target] = [view?.kind ?? null, view?.id ?? null];
+      // A home view is its kind and its target: one View for another is a change.
+      changed.push(
+        await idOf(
+          ctx,
+          sql`UPDATE members SET home_view = ${kind}, home_view_target_id = ${target}
+               WHERE actor_id = ${me}
+                 AND (home_view IS DISTINCT FROM ${kind} OR home_view_target_id IS DISTINCT FROM ${target})
+               RETURNING id`,
+        ),
       );
     }
     // The caller's own keys: on or off, a person's choice that changes no record (KB-7).
     if (input.single_key_shortcuts !== undefined)
-      await ctx.tx.execute(
-        sql`UPDATE members SET single_key_shortcuts = ${input.single_key_shortcuts}
-             WHERE actor_id = ${ctx.actor.id}`,
+      changed.push(
+        await idOf(
+          ctx,
+          sql`UPDATE members SET single_key_shortcuts = ${input.single_key_shortcuts}
+               WHERE actor_id = ${me} AND single_key_shortcuts IS DISTINCT FROM ${input.single_key_shortcuts}
+               RETURNING id`,
+        ),
       );
     // How they read times and their theme (wave 7, D-14; owner, 24 October).
     if (input.time_format !== undefined)
-      await ctx.tx.execute(
-        sql`UPDATE members SET time_format = ${input.time_format} WHERE actor_id = ${ctx.actor.id}`,
+      changed.push(
+        await idOf(
+          ctx,
+          sql`UPDATE members SET time_format = ${input.time_format}
+               WHERE actor_id = ${me} AND time_format IS DISTINCT FROM ${input.time_format} RETURNING id`,
+        ),
       );
     if (input.theme !== undefined)
-      await ctx.tx.execute(
-        sql`UPDATE members SET theme = ${input.theme} WHERE actor_id = ${ctx.actor.id}`,
+      changed.push(
+        await idOf(
+          ctx,
+          sql`UPDATE members SET theme = ${input.theme}
+               WHERE actor_id = ${me} AND theme IS DISTINCT FROM ${input.theme} RETURNING id`,
+        ),
       );
+    // The person's other tabs and devices read their session again.
+    const memberId = changed.find((id) => id !== undefined);
+    if (memberId) ctx.emit([preferencesChanged(memberId, me)]);
     const own = await one<{
       single_key_shortcuts: boolean;
       time_format: "24h" | "12h";

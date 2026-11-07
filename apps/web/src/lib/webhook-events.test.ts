@@ -8,8 +8,9 @@ describe("webhook events", () => {
     expect(new Set(listed).size).toBe(listed.length);
   });
 
-  it("leaves out a Draft's event, which is its owner's alone", () => {
+  it("leaves out a Draft's event and a person's own preferences, which are theirs alone", () => {
     expect(webhookEventTypes).not.toContain("draft.changed");
+    expect(webhookEventTypes).not.toContain("preferences.changed");
   });
 
   it("gives every event a plain name that is not its id", () => {

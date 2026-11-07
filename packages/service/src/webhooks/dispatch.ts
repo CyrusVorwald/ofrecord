@@ -29,9 +29,12 @@ const interim = new Set([
   "assignment.overdue",
 ]);
 
-/** Events no webhook hears: a person's own Drafts' and a meeting's. */
+/** Events no webhook hears: a person's own Drafts' and preferences', and a meeting's. */
 const privateEvent = (type: string) =>
-  type.startsWith("draft.") || type.startsWith("meeting.") || type.startsWith("transcript.");
+  type.startsWith("draft.") ||
+  type.startsWith("preferences.") ||
+  type.startsWith("meeting.") ||
+  type.startsWith("transcript.");
 
 /** A callback message's thin body: its Case, what happened, and whether the wait goes on. */
 export const callbackBody = (

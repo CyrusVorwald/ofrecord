@@ -18,6 +18,7 @@ export const subjectRuledKinds = [
   "view",
   "notification",
   "inbox_state",
+  "preferences",
 ] as const;
 type SubjectRuledKind = (typeof subjectRuledKinds)[number];
 
@@ -314,8 +315,8 @@ export function expectedVisible(
   /**
    * Whether an event's subject is read: the System Actor reads every one, and its writer every one
    * but an inbox event; a Document's, Version's, Record's, Comment's, Draft's, or Meeting's with that
-   * row; a View's by its owner unless shared; an inbox event by the Member it names alone; and a kind
-   * the policy does not name by no one else.
+   * row; a View's by its owner unless shared; an inbox event and a person's own preferences by the
+   * Member it names alone; and a kind the policy does not name by no one else.
    */
   function eventSubject(r: SeededRow): boolean {
     const type = String(value(r, "type"));
@@ -334,6 +335,7 @@ export function expectedVisible(
       view: () => payload.shared === true || payload.owner_actor_id === me,
       notification: () => payload.actor_id === me,
       inbox_state: () => payload.actor_id === me,
+      preferences: () => payload.actor_id === me,
     };
     // The oracle's own rules decide a kind it rules; any other kind the policy names is read by
     // whoever reads its scope, and a kind the policy does not name by no one else.

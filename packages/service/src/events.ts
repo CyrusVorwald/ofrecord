@@ -32,6 +32,17 @@ export interface OutboundEvent {
 }
 
 /**
+ * A person's own preferences changed, read by that person alone (docs/api-surface.md, Events), so
+ * their other tabs and devices read their session again; no webhook hears it.
+ */
+export const preferencesChanged = (memberId: string, actorId: string): OutboundEvent => ({
+  type: "preferences.changed",
+  subjectId: memberId,
+  projectId: null,
+  payload: { actor_id: actorId },
+});
+
+/**
  * A definition's change, one event for every kind (docs/api-surface.md, Events): its subject is the
  * definition, and a saved version gives its number.
  */

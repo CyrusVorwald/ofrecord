@@ -2085,6 +2085,20 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await visibleIds("cases", fx.B.admin)).toContain(lee().asked.caseId);
     });
 
+    it("shows a person's own preferences.changed to them and the System Actor alone, not to an administrator", async () => {
+      const told = fx.rows.filter(
+        (r) =>
+          r.table === "events" &&
+          r.organizationId === fx.B.id &&
+          r.values.type === "preferences.changed",
+      );
+      expect(told).toHaveLength(1);
+      const [event] = told;
+      expect(await visibleIds("events", lee().session)).toContain(event?.id);
+      expect(await visibleIds("events", fx.B.system)).toContain(event?.id);
+      expect(await visibleIds("events", fx.B.admin)).not.toContain(event?.id);
+    });
+
     it("shows a notice to its recipient and the System Actor alone, not to a reader of its case", async () => {
       const notice = fx.rows.find(
         (r) =>

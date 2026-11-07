@@ -58,6 +58,10 @@ export const eventTypes = [
   "webhook.changed",
   "notification.created",
   "inbox_state.changed",
+  // A person's own theme, time format, single-key shortcuts, home view or chosen time zone changed:
+  // read by that person alone, so their other tabs and devices read their session again; never a
+  // webhook's.
+  "preferences.changed",
   // A Draft was made, edited, reviewed again, sent, discarded, or superseded: read only by its
   // owner, as the Draft is, so their open pages and palette read it again (wave 5, parity P-A1).
   "draft.changed",

@@ -136,6 +136,9 @@ const stale: Record<EventType, (event: Event) => Key[]> = {
     ...(event.payload.kind === "self_reminder" ? [keys.lists("my-reminders")] : []),
   ],
   "inbox_state.changed": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
+  // The reader's own preferences changed in another tab or on another device: their session, and
+  // the Profile page's chosen time zone, read with the notification settings.
+  "preferences.changed": () => [keys.session(), keys.notificationPreferences()],
   // The owner's own Draft (ADR 0013, section 5): every list of their Drafts, My work's, the
   // palette's, and a case's "Your draft", and the Draft's page, as Claude's realtime dismissal
   // resolves a pending card by its id in every open client.

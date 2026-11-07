@@ -1,7 +1,10 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import type { AssignmentListItem, WorkSignals } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
+import { rows, type Tx, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
 import { ensureRole } from "../testing/index.ts";
 
@@ -75,6 +78,85 @@ describe.skipIf(!hasDatabase())("the home view", () => {
     expect(await own("reviewer")).toMatchObject({ time_format: "12h", theme: "light" });
     await expect(h.run("update-my-preferences", "reviewer", { theme: "sepia" })).rejects.toThrow();
     await h.run("update-my-preferences", "reviewer", { time_format: "24h", theme: "system" });
+  });
+
+  it("a person's preference change is told to them alone, once per change", async () => {
+    const { memberId, id: actorId } = h.people.requester;
+    const changed = (session: { organizationId: string; actorId: string } | "system") => {
+      const read = (tx: Tx) =>
+        rows<{ project_id: string | null; payload: Record<string, unknown> }>(
+          tx,
+          sql`SELECT project_id, payload FROM events
+               WHERE type = 'preferences.changed' AND subject_id = ${memberId} ORDER BY sequence`,
+        );
+      return session === "system" ? h.sql("system", read) : withSession(h.db, session, read);
+    };
+    const told = { project_id: null, payload: { actor_id: actorId } };
+    const set = (input: Record<string, unknown>) =>
+      h.run("update-my-preferences", "requester", input);
+    await set({ theme: "dark" });
+    expect(await changed("system")).toEqual([told]);
+    // The same value again changes nothing and is not told.
+    await set({ theme: "dark" });
+    expect(await changed("system")).toHaveLength(1);
+    await set({ time_format: "12h" });
+    expect(await changed("system")).toHaveLength(2);
+    // A home view is its kind and its target: moving from one View to another is a change.
+    const view = (name: string) =>
+      h.run<{ id: string }>("create-view", "requester", {
+        project_id: h.organization.projectId,
+        name,
+        is_shared: false,
+        definition: { sort: "created", direction: "desc", group: "none" },
+      });
+    const [first, second] = [await view("First"), await view("Second")];
+    await set({ home_view: { kind: "view", id: first.id } });
+    expect(await changed("system")).toHaveLength(3);
+    await set({ home_view: { kind: "view", id: second.id } });
+    expect(await changed("system")).toHaveLength(4);
+    await set({ home_view: { kind: "view", id: second.id } });
+    expect(await changed("system")).toHaveLength(4);
+    // Back to the Organization's default, and the single-key switch, are each one change.
+    await set({ home_view: null });
+    expect(await changed("system")).toHaveLength(5);
+    await set({ single_key_shortcuts: false });
+    expect(await changed("system")).toHaveLength(6);
+    // Read by the person alone: not the admin, another Member, an outside participant of the same
+    // Organization, or another Organization's administrator.
+    const org = h.organization.organizationId;
+    const as = (id: string) => ({ organizationId: org, actorId: id });
+    const outsider = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(sql`INSERT INTO actors (id, organization_id, kind, display_name, created_by_actor_id)
+          VALUES (${outsider}, ${org}, 'external_participant', 'Olive Outside', ${h.people.admin.id})`),
+    );
+    const slug = `prefs-${h.slug}`;
+    await h.service.createOrganization({
+      name: "Elsewhere",
+      slug,
+      admin: { email: "elsie.where@example.com", displayName: "Elsie Where" },
+    });
+    const elsewhere = await h.service.signIn({
+      organizationSlug: slug,
+      claims: {
+        issuer: "https://idp.test",
+        subject: "elsie-where",
+        email: "elsie.where@example.com",
+        emailVerified: true,
+      },
+    });
+    expect(await changed(as(actorId))).toHaveLength(6);
+    expect(await changed(as(h.people.admin.id))).toEqual([]);
+    expect(await changed(as(h.people.approver.id))).toEqual([]);
+    expect(await changed(as(outsider))).toEqual([]);
+    expect(await changed(elsewhere.session)).toEqual([]);
+    // As it was, for the cases below.
+    await set({ theme: "system", time_format: "24h", single_key_shortcuts: true });
+    for (const v of [first, second])
+      await h.run("delete-view", "requester", {
+        project_id: h.organization.projectId,
+        view_id: v.id,
+      });
   });
 
   it("is the Inbox until someone chooses, then the person's own choice over the organization's", async () => {
