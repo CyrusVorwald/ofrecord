@@ -98,7 +98,7 @@ export function ErrorMessage({ error, children }: { error: unknown; children?: R
  * `ErrorMessage`'s lines with no role of their own, for a box that is already the one alert (the
  * error summary), so no alert is drawn inside another.
  */
-function ErrorLines({ error: shown, children }: { error: unknown; children?: ReactNode }) {
+export function ErrorLines({ error: shown, children }: { error: unknown; children?: ReactNode }) {
   // A refusal the browser made shows what the server's dry run added once it answers.
   const error = useAnswer(shown);
   const known = error instanceof ApiError;
