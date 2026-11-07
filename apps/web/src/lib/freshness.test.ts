@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { type EventMessage, eventTypes } from "@ofrecord/schemas";
 import { partialMatchKey, type Query } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
+import { defineCollection } from "./collections";
 import { filtersFor, invalidationsFor } from "./events";
 import {
   type Freshness,
@@ -277,6 +278,20 @@ describe("freshness", () => {
     expect(unreached).toEqual([]);
     for (const [, entry] of entries)
       if (entry.kind === "timer") expect(entry.ms).toBeGreaterThan(0);
+  });
+
+  it("a table with no freshness entry cannot be keyed or read", () => {
+    // Never called: the compiler is the test. Should `Table` widen to any string, these lines
+    // stop being errors and typecheck fails on the unused directives (DECISIONS.md, 2026-11-06).
+    const unnamed = () => {
+      // @ts-expect-error: a table with no entry in tableFreshness cannot be keyed.
+      keys.lists("no-such-table");
+      // @ts-expect-error: nor listed.
+      keys.list("no-such-table", {}, "all");
+      // @ts-expect-error: nor read as a collection, which spreads the same entry.
+      defineCollection("no-such-table", "list-roles");
+    };
+    expect(unnamed).toBeTypeOf("function");
   });
 
   it("reads the session again a minute old, since a role's permissions change sends no event", () => {
