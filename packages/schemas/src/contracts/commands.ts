@@ -101,6 +101,7 @@ function commandContract<const N extends CaseCommandName>(
     | "since"
     | "tierByRequirementKind"
     | "overridesChecks"
+    | "versioned"
     | "permissions"
     | "destructive"
     | "errors"
@@ -124,6 +125,7 @@ export type CommandContract<N extends CaseCommandName> = ReturnType<typeof comma
 
 export const decide = commandContract({
   name: "decide",
+  versioned: true,
   tier: 4,
   tierByRequirementKind: true,
   overridesChecks: true,
@@ -162,6 +164,7 @@ export const decide = commandContract({
 
 export const reconfirm = commandContract({
   name: "reconfirm",
+  versioned: true,
   tier: 4,
   tierByRequirementKind: true,
   permissions: ["project.assignments.complete"],
@@ -213,6 +216,7 @@ export const addEvidence = commandContract({
 
 export const setFact = commandContract({
   name: "set-fact",
+  versioned: true,
   tier: 2,
   permissions: ["project.write"],
   confirmation: "Changing {attribute} {difference}",
@@ -261,6 +265,7 @@ export const removeRequirement = commandContract({
 
 export const waiveRequirement = commandContract({
   name: "waive-requirement",
+  versioned: true,
   tier: 4,
   permissions: ["project.waive"],
   confirmation: "Waiving {requirement} {difference} Reason: {reason}.",
@@ -282,6 +287,7 @@ export const waiveRequirement = commandContract({
 
 export const overrideVeto = commandContract({
   name: "override-veto",
+  versioned: true,
   tier: 4,
   permissions: ["project.override"],
   confirmation: "Overriding the veto on {requirement} {difference} Reason: {reason}.",
@@ -345,6 +351,7 @@ export const claimAssignment = commandContract({
 
 export const reopenRequirement = commandContract({
   name: "reopen-requirement",
+  versioned: true,
   tier: 3,
   permissions: ["project.route"],
   confirmation: "Reopening {requirement} {difference}",

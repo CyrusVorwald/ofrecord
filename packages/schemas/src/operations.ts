@@ -1,8 +1,9 @@
 /**
  * Each operation's method, path, the input fields its path names, the permissions it needs, a
- * soft write's confirmation template, a command's tier where it is fixed, and `sensitive` on a
- * tier 2 write an App holds only when ticked by name (ADR 0014), with its reasons (wave 7, SA-11),
- * as plain data with no zod, for the browser. Written from the contracts by
+ * soft write's confirmation template, a command's tier where it is fixed, `versioned` on a
+ * command sent against the version its caller saw, and `sensitive` on a tier 2 write an App
+ * holds only when ticked by name (ADR 0014), with its reasons (wave 7, SA-11), as plain data with
+ * no zod, for the browser. Written from the contracts by
  * `pnpm --filter @ofrecord/schemas operations:write` and held equal to them by operations.test.ts.
  * A client types an operation's input and output with `InputOf` and `OutputOf` of its
  * contract, which a bundler erases.
@@ -635,12 +636,14 @@ export const operations = {
     path: "/projects/{project_id}/cases/{case_id}/decide",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.assignments.complete"],
+    versioned: true,
   },
   reconfirm: {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/reconfirm",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.assignments.complete"],
+    versioned: true,
   },
   "add-evidence": {
     method: "POST",
@@ -655,6 +658,7 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.write"],
     tier: 2,
+    versioned: true,
   },
   "add-requirement": {
     method: "POST",
@@ -676,6 +680,7 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.waive"],
     tier: 4,
+    versioned: true,
   },
   "override-veto": {
     method: "POST",
@@ -683,6 +688,7 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.override"],
     tier: 4,
+    versioned: true,
   },
   reassign: {
     method: "POST",
@@ -704,6 +710,7 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.route"],
     tier: 3,
+    versioned: true,
   },
   "close-case": {
     method: "POST",

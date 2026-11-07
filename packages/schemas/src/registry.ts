@@ -31,6 +31,12 @@ export interface OperationDefinition<
    * tier 4 and taken from a person only.
    */
   overridesChecks?: true;
+  /**
+   * For the commands that judge the Case as the caller saw it (`decide`, `reconfirm`, `set-fact`,
+   * `waive-requirement`, `override-veto`, `reopen-requirement`): the web app sends the version its
+   * screen showed as `expected_version`, which the server checks when sent (quality web C-12).
+   */
+  versioned?: true;
   method: "GET" | "POST" | "PATCH" | "DELETE";
   /**
    * Answered without sign-in too, with what the deployment says of itself to anyone
