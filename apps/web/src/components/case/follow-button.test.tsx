@@ -29,8 +29,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   queryClient.clear();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 const REFUSED = "You may not follow this case.";
