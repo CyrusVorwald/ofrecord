@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "./api";
-import { keys } from "./keys";
+import { keys, readFreshness } from "./keys";
 import { useWrite } from "./writes";
 
 // A reader's favorite Views and subscriptions to Views (docs/client/lists.md, Favorites
@@ -9,12 +9,14 @@ import { useWrite } from "./writes";
 
 export const favoriteViews = queryOptions({
   queryKey: keys.favoriteViews(),
+  staleTime: readFreshness.favoriteViews.ms,
   queryFn: ({ signal }) => apiFetch("list-favorite-views", {}, { signal }),
 });
 
 const viewSubscriptions = (projectId: string) =>
   queryOptions({
     queryKey: keys.viewSubscriptions(projectId),
+    staleTime: readFreshness.viewSubscriptions.ms,
     queryFn: ({ signal }) =>
       apiFetch("list-view-subscriptions", { project_id: projectId }, { signal }),
   });

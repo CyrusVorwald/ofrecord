@@ -23,7 +23,7 @@ import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { apiFetch, type Output } from "@/lib/api";
 import { passEscapeWhenClosed } from "@/lib/combobox-keys";
-import { keys } from "@/lib/keys";
+import { keys, readFreshness } from "@/lib/keys";
 import {
   type ClientName,
   channelKindWords,
@@ -806,6 +806,7 @@ function Explain({
   };
   const answer = useQuery({
     queryKey: keys.explain(input),
+    staleTime: readFreshness.explain.ms,
     queryFn: ({ signal }) => apiFetch("explain-permission", input, { signal }),
   });
   return (

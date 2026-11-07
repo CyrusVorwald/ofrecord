@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { counted, countedNames, formatDateTime, grouped, noun } from "@/lib/format";
 import { apiFetch, type Output } from "./api";
 import { defineCollection } from "./collections";
-import { keys } from "./keys";
+import { keys, tableFreshness } from "./keys";
 
 /** An import of a spreadsheet into an Object's records, as `get-import` answers it (wave 7, OR-7). */
 export type ImportJob = Output<"get-import">;
@@ -12,6 +12,7 @@ type Names = { one: string; many: string };
 export const importOptions = (id: string) =>
   queryOptions({
     queryKey: keys.lists("imports", { import_id: id }),
+    staleTime: tableFreshness.imports.ms,
     queryFn: ({ signal }) => apiFetch("get-import", { import_id: id }, { signal }),
   });
 

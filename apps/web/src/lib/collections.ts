@@ -1,7 +1,7 @@
 import type { OperationName } from "@ofrecord/schemas/operations";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
-import { keys } from "./keys";
+import { keys, staleTimeOf, type Table, tableFreshness } from "./keys";
 import { hold } from "./replica";
 import type { DataOf, Model } from "./store";
 import { laterOrSame } from "./sync";
@@ -29,7 +29,7 @@ const earlier = (a: string | undefined, b: string) =>
   a === undefined || laterOrSame(a, b) ? b : a;
 
 export function defineCollection<L extends OperationName>(
-  table: string,
+  table: Table,
   list: L,
   replicated?: Replicated<L>,
 ) {
@@ -84,6 +84,7 @@ export function defineCollection<L extends OperationName>(
           return { ...(first as Output<L> & object), items, next_cursor: null };
         },
         ...meta(params),
+        ...staleTimeOf(tableFreshness[table]),
       }),
     /** Page by page, each read when the reader reaches it; a counted list says its total on each. */
     infiniteListOptions: (params: ListParams<L>) =>
@@ -105,6 +106,7 @@ export function defineCollection<L extends OperationName>(
         initialPageParam: undefined as string | undefined,
         getNextPageParam: (last: Page<RowOf<L>>) => last.next_cursor ?? undefined,
         ...meta(params),
+        ...staleTimeOf(tableFreshness[table]),
       }),
   };
 }

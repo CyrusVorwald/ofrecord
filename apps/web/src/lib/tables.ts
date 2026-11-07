@@ -9,7 +9,7 @@ import { notFound, useRouteContext } from "@tanstack/react-router";
 import { apiFetch, type Input, type Output } from "./api";
 import { defineCollection } from "./collections";
 import { readInstant } from "./format";
-import { keys } from "./keys";
+import { keys, readFreshness, staleTimeOf, type Table, tableFreshness } from "./keys";
 import { scopeOf } from "./store";
 import type { WorkParams } from "./work";
 
@@ -142,7 +142,7 @@ export const recordName = (record: RecordRow, unnamed: string) => ({
 });
 /** One read of `operation`, keyed under `table` by its input, so what invalidates the table reaches it. */
 const readUnder = <N extends OperationName>(
-  table: string,
+  table: Table,
   operation: N,
   params: Input<N>,
   paging: "all" | "pages" = "all",
@@ -151,6 +151,7 @@ const readUnder = <N extends OperationName>(
     // Every read's input is an object; TypeScript stops resolving that across so many operations.
     queryKey: keys.list(table, params as Record<string, unknown>, paging),
     queryFn: ({ signal }) => apiFetch(operation, params, { signal }),
+    ...staleTimeOf(tableFreshness[table]),
   });
 /**
  * The cases a search finds in every Project the reader can read, best first, under the cases so a
@@ -286,6 +287,7 @@ export const organizationSettingsOptions = queryOptions({
 /** Who may join by email domain (owner, 22 October), for whoever may change it. */
 export const joinDomains = queryOptions({
   queryKey: keys.joinDomains(),
+  staleTime: readFreshness.joinDomains.ms,
   queryFn: ({ signal }) => apiFetch("get-join-domains", {}, { signal }),
 });
 /** How busy each project is, as the projects list says it (wave 7, SA-10), read again with the projects. */
@@ -398,6 +400,7 @@ export const auditEventList = (params: Input<"list-audit-events">) =>
  */
 export const exportList = queryOptions({
   queryKey: keys.lists("exports"),
+  staleTime: tableFreshness.exports.ms,
   queryFn: ({ signal }) => apiFetch("list-exports", { limit: 50 }, { signal }),
   refetchInterval: (query) =>
     query.state.data?.items.some((e) => e.status === "queued" || e.status === "building")
@@ -409,10 +412,12 @@ export type ExportRow = Output<"list-exports">["items"][number];
 export const exportRow = (id: string) =>
   queryOptions({
     queryKey: keys.lists("export", { export_id: id }),
+    staleTime: tableFreshness.export.ms,
     queryFn: ({ signal }) => apiFetch("get-export", { export_id: id }, { signal }),
   });
 /** How people sign in, from the deployment profile (wave 7, SA-14). */
 export const signInSettings = queryOptions({
   queryKey: keys.lists("sign-in-settings"),
+  staleTime: tableFreshness["sign-in-settings"].ms,
   queryFn: ({ signal }) => apiFetch("get-sign-in-settings", {}, { signal }),
 });

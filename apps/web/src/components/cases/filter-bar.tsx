@@ -636,9 +636,9 @@ function useAskedRoles(
   );
   const read = {
     queryKey: keys.waitingOnRoles(input as Record<string, unknown>),
+    // Fetched again after a case's change (`everyWaitingOnRoles`), not on every change of the
+    // list's own filters (R2-7).
     queryFn: ({ signal }: { signal: AbortSignal }) => apiFetch("list-cases", input, { signal }),
-    // Fetched again on the next reach once a minute old, not on every change of the list (R2-7).
-    staleTime: 60_000,
   };
   const client = useQueryClient();
   const prefetchRoles = () => void client.prefetchQuery(read);

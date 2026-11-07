@@ -8,7 +8,7 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { apiFetch } from "./api";
 import { clockWords } from "./format";
-import { keys } from "./keys";
+import { keys, readFreshness } from "./keys";
 import type { Session } from "./session";
 
 // Notification settings (docs/client/settings.md, Settings): how the reader hears of each kind
@@ -17,18 +17,21 @@ import type { Session } from "./session";
 
 export const notificationPreferencesOptions = queryOptions({
   queryKey: keys.notificationPreferences(),
+  staleTime: readFreshness.notificationPreferences.ms,
   queryFn: ({ signal }) => apiFetch("get-notification-preferences", {}, { signal }),
 });
 
 /** The reader's Teams and Slack accounts approval cards reach, and where the deployment draws them (ADR 0014). */
 export const chatIdentitiesOptions = queryOptions({
   queryKey: keys.chatIdentities(),
+  staleTime: readFreshness.chatIdentities.ms,
   queryFn: ({ signal }) => apiFetch("list-chat-identities", {}, { signal }),
 });
 
 /** The organization's Slack workspaces, and whether the deployment draws cards in Slack (ADR 0014). */
 export const chatWorkspacesOptions = queryOptions({
   queryKey: keys.chatWorkspaces(),
+  staleTime: readFreshness.chatWorkspaces.ms,
   queryFn: ({ signal }) => apiFetch("list-chat-workspaces", {}, { signal }),
 });
 

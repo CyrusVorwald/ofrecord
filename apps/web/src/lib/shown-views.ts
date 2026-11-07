@@ -7,7 +7,7 @@ import {
   listInput,
   NO_ONE_VIEW,
 } from "./case-list";
-import { keys } from "./keys";
+import { keys, tableFreshness } from "./keys";
 import { mayRun, useSession } from "./session";
 
 /**
@@ -18,6 +18,7 @@ import { mayRun, useSession } from "./session";
  */
 export const viewShown = (projectId: string, view: string) => ({
   queryKey: keys.lists("view-shown", { project_id: projectId, view }),
+  staleTime: tableFreshness["view-shown"].ms,
   queryFn: () =>
     apiFetch("list-cases", {
       ...listInput(projectId, builtInViews.find((v) => v.id === view)?.search ?? {}),
