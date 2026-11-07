@@ -1,5 +1,5 @@
 import type { LegalHold } from "@ofrecord/schemas";
-import { type HoldScopeProblem, holdScopeProblems } from "@ofrecord/schemas/hold-scope";
+import { holdScopeProblems } from "@ofrecord/schemas/hold-scope";
 import { Button } from "@ofrecord/ui/components/button";
 import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { CommandButton } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
-import { Check, problemAt, TextareaField, TextField } from "@/components/fields";
+import { Check, TextareaField, TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { RadioChoice } from "@/components/radio-choice";
@@ -402,8 +402,9 @@ function useChoices(open: boolean) {
 /**
  * Places a hold: its name, whether it is for litigation or a records request, why, and what it
  * covers: cases, meetings, people (custodians), and words the material must hold, a standing
- * query, and the days of their material, either end open. What it must name is checked here before it is sent, by the
- * API's rule; anything else the server names shows at its field.
+ * query, and the days of their material, either end open. It is checked by its contract before it
+ * is sent, as every form is, each problem at its field until it changes; holding the whole
+ * organization is asked first once what it must name passes the API's rule.
  */
 function PlaceHoldDialog({
   open,
@@ -435,7 +436,6 @@ function PlaceHoldForm({ open, onPlaced }: { open: boolean; onPlaced: (id: strin
   const choices = useChoices(open);
   const caseOptions = choices.cases;
   const meetingOptions = choices.meetings;
-  const [checked, setChecked] = useState<HoldScopeProblem[]>([]);
   const people = (useQuery({ ...memberList, enabled: open }).data?.items ?? [])
     .map((m) => ({ value: m.actor_id, label: m.display_name }))
     .sort((a, b) => byName(a.label, b.label));
@@ -455,21 +455,24 @@ function PlaceHoldForm({ open, onPlaced }: { open: boolean; onPlaced: (id: strin
       ends_on: "",
     },
     onSubmit: async ({ value }) => {
-      // What the hold must name is checked here first, by the API's own rule (`holdScopeProblems`).
-      const problems = holdScopeProblems(value);
-      setChecked(problems);
-      if (problems.length > 0) return;
-      // Holding everything is asked first, naming what it holds (DECISIONS.md, whole-Organization hold).
-      if (value.whole_organization && !wholeConfirmed.current) {
-        setAskingWhole(true);
-        return;
-      }
+      // What is sent: a hold on the whole organization names no case, meeting, or person, even
+      // those chosen before it was ticked.
       const whole = value.whole_organization;
-      const placed = await place.mutateAsync({
+      const sending = {
         ...value,
         case_ids: whole ? [] : value.case_ids,
         meeting_ids: whole ? [] : value.meeting_ids,
         custodian_actor_ids: whole ? [] : value.custodian_actor_ids,
+      };
+      // Holding everything is asked first, naming what it holds (DECISIONS.md, whole-Organization
+      // hold), once what is sent passes the API's own rule (`holdScopeProblems`); else the send's
+      // own check says what to fix, at each field, as every form's does.
+      if (whole && !wholeConfirmed.current && holdScopeProblems(sending).length === 0) {
+        setAskingWhole(true);
+        return;
+      }
+      const placed = await place.mutateAsync({
+        ...sending,
         search_terms: value.search_terms.trim() || undefined,
         starts_on: value.starts_on || null,
         ends_on: value.ends_on || null,
@@ -481,25 +484,23 @@ function PlaceHoldForm({ open, onPlaced }: { open: boolean; onPlaced: (id: strin
   // Placed or cancelled, the form starts afresh; Escape keeps what was typed.
   const discard = () => {
     form.reset();
-    setChecked([]);
+    place.reset();
     setAskingWhole(false);
     wholeConfirmed.current = false;
   };
   const [askingWhole, setAskingWhole] = useState(false);
-  const problem = (path: string) =>
-    checked.find((p) => p.path === path)?.message ?? problemAt(place.error, path);
-  const shown = [
-    "name",
-    "reason",
-    "whole_organization",
-    "case_ids",
-    "meeting_ids",
-    "custodian_actor_ids",
-    "search_terms",
-    "starts_on",
-    "ends_on",
-  ];
-  const unshown = place.error && !shown.some((p) => problem(p)) ? place.error : null;
+  const { problems, unshown } = useProblems(place.error, [
+    ["name", `${id}-name`],
+    ["reason", `${id}-reason`],
+    ["whole_organization", `${id}-whole`],
+    ["case_ids", `${id}-cases`],
+    ["meeting_ids", `${id}-meetings`],
+    ["custodian_actor_ids", `${id}-people`],
+    ["search_terms", `${id}-words`],
+    ["starts_on", `${id}-from`],
+    ["ends_on", `${id}-to`],
+  ]);
+  const problem = (path: string) => problems[path];
   return (
     <DialogForm
       form={{ handleSubmit: form.handleSubmit, reset: discard }}
