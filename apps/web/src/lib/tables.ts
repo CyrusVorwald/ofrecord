@@ -290,8 +290,11 @@ export const joinDomains = queryOptions({
   staleTime: readFreshness.joinDomains.ms,
   queryFn: ({ signal }) => apiFetch("get-join-domains", {}, { signal }),
 });
-/** How busy each project is, as the projects list says it (wave 7, SA-10), read again with the projects. */
-export const projectCounts = readUnder("projects", "list-project-counts", {});
+/**
+ * How busy each project is, as the projects list says it (wave 7, SA-10), read again by the timer
+ * its table names.
+ */
+export const projectCounts = readUnder("project-counts", "list-project-counts", {});
 /** Everyone outside the organization invited for a party, for whoever manages members (wave 7, SET-X4). */
 export const participantList = readUnder("participants", "list-participants", {
   status: "any",

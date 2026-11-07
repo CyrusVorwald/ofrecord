@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { invalidationsFor } from "./events";
 import { type Freshness, keys, readFreshness, type Table, tableFreshness } from "./keys";
 import { sessionOptions } from "./session";
-import { caseSearchOptions, packageList } from "./tables";
+import { caseSearchOptions, packageList, projectCounts } from "./tables";
 
 /**
  * Every read is kept fresh by an event, by the client store, or by a timer named with why
@@ -96,6 +96,7 @@ const tableReads: Record<Table, readonly unknown[]> = {
   policies: keys.list("policies", { ...project, limit: 200 }, "all"),
   "process-versions": keys.lists("process-versions", { ...project, compare: ["a", "b"] }),
   processes: keys.list("processes", { ...project, limit: 200 }, "all"),
+  "project-counts": projectCounts.queryKey,
   projects: keys.list("projects", { include_archived: true, limit: 200 }, "all"),
   "record-cases": keys.list("record-cases", { record_id: subject }, "pages"),
   "record-history": keys.list("record-history", { record_id: subject }, "pages"),
@@ -242,6 +243,10 @@ describe("freshness", () => {
 
   it("reads a search of cases again a minute old, since no case's event names a search", () => {
     expect(caseSearchOptions("a", 10).staleTime).toBe(60_000);
+  });
+
+  it("reads how busy each project is again a minute old, since no event names the counts", () => {
+    expect(projectCounts.staleTime).toBe(60_000);
   });
 
   it("names the polled reads until web-5b's A-5 moves each to an event", () => {
