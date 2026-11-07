@@ -255,8 +255,8 @@ const pause = (ms: number, signal: AbortSignal) =>
  * tab, a closed lid) leaves the turn running on the server: the page comes back to it by its id from
  * the last event heard, with back-off and whenever the page opens again, as Claude comes back to a
  * completion that outlived its connection. Only Stop ends a turn early, and then the server keeps
- * nothing of it. `name` and `scope` name the turn kept in this tab; `settled` reads again what it
- * changed.
+ * what its current round streamed and what it did, with a sentence saying it was stopped. `name`
+ * and `scope` name the turn kept in this tab; `settled` reads again what it changed.
  */
 export function useTurnStream(
   name: "assistant.turn" | "brief.turn",
@@ -298,18 +298,25 @@ export function useTurnStream(
     return { kind: "dropped" };
   };
 
-  /** Follows a turn to its end, coming back after drops; what was stored, or null. */
-  const settle = async (first: Ended, asked: string, signal: AbortSignal) => {
-    const ended =
-      first.kind === "dropped" && !signal.aborted ? await comeBack(asked, signal) : first;
-    if (signal.aborted && !stopped.current) return null;
-    turn.current = null;
-    kept.remove();
-    setFollowing(null);
+  /** Says how a turn ended where it did not end well: refused, dropped, or no longer followed. */
+  const tell = (ended: Ended, asked: string) => {
     if (ended.kind === "error") setError(ended.error);
     if (ended.kind === "dropped") setError(new ApiError(0, dropped));
     // The server no longer follows it, as after a restart: the page says so, with the question.
     if (ended.kind === "forgotten") setLost({ asked, message: ended.message });
+  };
+
+  /** Follows a turn to its end, coming back after drops; what was stored, or null. */
+  const settle = async (first: Ended, asked: string, signal: AbortSignal) => {
+    const read =
+      first.kind === "dropped" && !signal.aborted ? await comeBack(asked, signal) : first;
+    if (signal.aborted && !stopped.current) return null;
+    // Stopped on purpose, the read's own abort is no dropped connection.
+    const ended: Ended = stopped.current ? { kind: "stopped" } : read;
+    turn.current = null;
+    kept.remove();
+    setFollowing(null);
+    tell(ended, asked);
     await settled();
     return ended.kind === "done" ? ended.data : null;
   };
@@ -350,7 +357,7 @@ export function useTurnStream(
     return () => reading.current?.abort();
   }, [key]);
 
-  /** Stops the turn on purpose: the server keeps nothing of it. */
+  /** Stops the turn on purpose: the server keeps what it had, saying it was stopped. */
   const stop = () => {
     const at = turn.current;
     stopped.current = true;
