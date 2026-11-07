@@ -174,15 +174,6 @@ overrides:
   "@esbuild-kit/core-utils>esbuild": "0.25.12"
   # A production advisory (GHSA-gfr2-rv44-r23c): the patched markdown-it under prosemirror-markdown too.
   "markdown-it@>=14.1.0 <14.3.3": "14.3.3"
-  # seroval 1.6 from 1.6.12 under TanStack Router's and Start's cores, its only consumers, which
-  # carries every fix 1.7.5 does for its deserializer's advisories (GHSA-97r2-qh9m-474h,
-  # GHSA-7rv5-mrxv-xcr9, GHSA-wp97-x4hv-qvhp and the two moderate script injections fixed in 1.6.10
-  # and 1.6.11): 1.7.5 adds 1.2 KiB to a page under a case's first load, over the route budget
-  # (tools/check-client.ts). DECISIONS.md says when to lift it.
-  "@tanstack/router-core>seroval": "~1.6.12"
-  "@tanstack/start-client-core>seroval": "~1.6.12"
-  "@tanstack/start-plugin-core>seroval": "~1.6.12"
-  "@tanstack/start-server-core>seroval": "~1.6.12"
 
 ignoredOptionalDependencies:
   - "@napi-rs/canvas"
