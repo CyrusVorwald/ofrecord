@@ -606,9 +606,9 @@ A status is always a glyph and its word, never colour alone (WCAG 1.4.1) and nev
 - The places a person goes to and from (the Inbox, My work, a list of cases or records; not search, whose own field has focus) hold the tab bar there instead: Inbox and My work with their counts, and Search, as Linear Mobile's and GitHub's. It is navigation, not a lead action, so a page with its own bottom bar (a case, a record, a draft) has no tab bar, and it steps aside while rows are selected and while the on-screen keyboard is up.
 - *Check:* e2e (the focused field is not covered by the bar or a toast). *Enforced by:* test.
 
-**PH-3.** A control used on a phone is at least 44 by 44 px (already client-architecture.md, Design system). The WCAG 2.5.8 minimum is 24 px. Sizing moves to `pointer-coarse:` in the quality sweep's phase 2.
+**PH-3.** A control a person taps with a coarse pointer, a phone's or a tablet's, is at least 44 by 44 px (`pointer-coarse:`), whatever the width (already client-architecture.md, Design system). Under a fine pointer it keeps its desktop size, at least WCAG 2.5.8's 24 px, so a laptop with a touch screen and a trackpad keeps desktop sizes. Layout and type stay keyed to the width (`max-md:`).
 - What counts: every `button`, `[role=button]`, `input` (not hidden), `select`, `[role=menuitem]`, `[role=option]`, `[role=tab]`, and every link that is not inside running text. A link inside a sentence keeps WCAG 2.5.8's inline exception.
-- *Check:* e2e (`boundingBox` of each of those in the phone project is at least 44 by 44, or its hit area is, through padding or a pseudo-element). *Enforced by:* test.
+- *Check:* e2e (`boundingBox` of each of those in the phone project is at least 44 by 44, or its hit area is, through padding or a pseudo-element), and the tablet project (iPad Pro 11, landscape) for the sidebar and Close. *Enforced by:* test.
 
 **PH-4. No gesture competes with the browser.**
 - No horizontal swipe that starts within 24 px of a screen edge, because that is the back gesture.
@@ -631,7 +631,7 @@ A status is always a glyph and its word, never colour alone (WCAG 1.4.1) and nev
 | AX-1 | 3.2.1 On Focus | Focus and hover never change the context or the layout. They may prefetch, colour and show overlays only | ST-1, ST-2 |
 | AX-2 | 3.2.2 On Input | Choosing a value never navigates or submits anything but that value. A setting saved on change says so in its description ("Saved as you choose") | CT-1, FB-1 |
 | AX-3 | 2.4.7 Focus Visible and 2.4.11 Focus Not Obscured (Minimum) | The ring is the `ring` token at 3:1 contrast or more. Toasts and bottom bars never cover the focused element | KB-4, PH-2 |
-| AX-4 | 2.5.8 Target Size (Minimum) | 24 px everywhere; 44 px for controls used on a phone | PH-3 |
+| AX-4 | 2.5.8 Target Size (Minimum) | 24 px everywhere; 44 px under a coarse pointer | PH-3 |
 | AX-5 | 2.2.2 and the house rule on motion | Reduced motion means none; spinners stop | VS-8 |
 | AX-6 | 4.1.3 Status Messages | "Sending", results and toasts are announced politely, once | FB-1, FB-2 |
 | AX-7 | 3.3.1 and 3.3.3 Error Identification and Suggestion | Problems at the field, in sentences; a summary for long forms | IN-5 |
