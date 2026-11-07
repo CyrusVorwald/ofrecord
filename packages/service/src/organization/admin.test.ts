@@ -399,6 +399,17 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     await fails(invite("approver", "quinn@example.com", "Admin", projectId), "not_permitted");
   });
 
+  it("taking an invitation at first sign-in tells the Organization's Members member.changed, once", async () => {
+    const invited = await invite("admin", "pat2@example.com", "Contributor", projectId);
+    expect(await eventsOf("member.changed", invited.id)).toHaveLength(1);
+    expect((await signIn("pat2", "pat2@example.com")).actor.id).toBe(invited.actor_id);
+    const taken = { project_id: null, payload: { actor_id: invited.actor_id } };
+    expect(await eventsOf("member.changed", invited.id)).toEqual([taken, taken]);
+    // Signing in again takes nothing and tells no one.
+    await signIn("pat2", "pat2@example.com");
+    expect(await eventsOf("member.changed", invited.id)).toHaveLength(2);
+  });
+
   it("crossed first invitations of one email invite one member", async () => {
     const invited = await Promise.allSettled(
       [1, 2, 3, 4].map(() => invite("admin", "Crossed@example.com", "Viewer", projectId)),

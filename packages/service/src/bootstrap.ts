@@ -8,18 +8,21 @@ import { sql } from "drizzle-orm";
 import { audit } from "./audit/log.ts";
 import { recordEntraIdentity } from "./chat/identities.ts";
 import { invalid, notFound } from "./errors.ts";
+import { eventFollowers } from "./event-followers.ts";
 import { createNotice, noticeKey } from "./notifications/index.ts";
 import {
   ensureRole,
   insertMember,
   insertProject,
   type MemberInput,
+  memberChanged,
   placeholder,
   reprojectForGrants,
 } from "./organization/writes.ts";
 import { builtinRoles } from "./permissions.ts";
 import { insertAttribute } from "./records/index.ts";
 import { PARTY, partyKindOptions } from "./records/party.ts";
+import { writeEvents } from "./registry/context.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 import { smallintArray } from "./sql.ts";
 
@@ -311,10 +314,18 @@ export async function signIn(
             tx,
             sql`SELECT project_id AS "projectId" FROM role_grants WHERE member_id = ${invited.id} AND revoked_at IS NULL`,
           );
-          await reprojectForGrants(
+          const scope = {
+            organizationId: organization.id,
+            actorId: invited.actor_id,
+            now: input.now,
+          };
+          await reprojectForGrants(tx, scope, grants);
+          // The administrators' Members page reads the active Member, and any name it took, again.
+          await writeEvents(
             tx,
-            { organizationId: organization.id, actorId: invited.actor_id, now: input.now },
-            grants,
+            scope,
+            [memberChanged(invited.id, invited.actor_id)],
+            eventFollowers,
           );
           return true;
         },
