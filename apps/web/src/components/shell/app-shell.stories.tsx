@@ -492,14 +492,17 @@ export const Phone: Story = {
  */
 export const SignOutClearsLayout: Story = {
   play: async () => {
+    // Under the story's own session, so the sweep a loaded session makes keeps them and only the
+    // sign-out can clear them.
+    const me = `${session().organization.id}:${session().actor.id}`;
     const kept = [
-      [localStorage, "ofrecord.shell.folded:org:actor"],
-      [localStorage, "ofrecord.assistant.width:org:actor"],
-      [localStorage, "ofrecord.newCase.last:org:actor"],
+      [localStorage, `ofrecord.shell.folded:${me}`],
+      [localStorage, `ofrecord.assistant.width:${me}`],
+      [localStorage, `ofrecord.newCase.last:${me}`],
       [localStorage, "ofrecord.theme"],
-      [sessionStorage, "ofrecord.assistant.open:org:actor"],
-      [sessionStorage, "ofrecord.assistant.turn:org:actor:case"],
-      [sessionStorage, "ofrecord.brief.turn:org:actor:case::"],
+      [sessionStorage, `ofrecord.assistant.open:${me}`],
+      [sessionStorage, `ofrecord.assistant.turn:${me}:case`],
+      [sessionStorage, `ofrecord.brief.turn:${me}:case::`],
     ] as const;
     for (const [storage, key] of kept) storage.setItem(key, "1");
     // The form would leave the page; the story stops it once the shell has heard the submit.
