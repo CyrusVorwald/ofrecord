@@ -21756,6 +21756,7 @@
               "webhook.changed",
               "notification.created",
               "inbox_state.changed",
+              "preferences.changed",
               "draft.changed",
               "page.changed",
               "meeting.changed",
@@ -24608,7 +24609,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "role.changed joins the sync feed's open event types and the webhook event lists before the public API ships, with one API version",
+      "reason": "preferences.changed joins the sync feed's open event enum (quality web-5c, item 3)",
       "date": "2026-11-07"
     }
   },
@@ -47143,7 +47144,7 @@
     },
     "/api/v1/me/preferences": {
       "patch": {
-        "description": "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; whether the page's single-character keys act for them; how they read times, on a 24-hour or a 12-hour clock; and their theme, their system's light or dark, or always light or dark. Answers the choices and where they land now.",
+        "description": "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; whether the page's single-character keys act for them; how they read times, on a 24-hour or a 12-hour clock; and their theme, their system's light or dark, or always light or dark. Answers the choices and where they land now; a change reaches the caller's other open pages at once.",
         "operationId": "update-my-preferences",
         "parameters": [
           {
@@ -49049,7 +49050,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Sets how the caller hears of the kinds named, and the time zone their daily summary comes by; a kind or the time zone not named stays as it is. The kinds always sent at once cannot be changed.",
+        "description": "Sets how the caller hears of the kinds named, and the time zone their daily summary comes by; a kind or the time zone not named stays as it is. The kinds always sent at once cannot be changed. A change to the time zone the caller chose, or to whether they chose it, reaches their other open pages at once.",
         "operationId": "update-notification-preferences",
         "parameters": [
           {
