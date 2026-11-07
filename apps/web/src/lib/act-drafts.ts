@@ -1,12 +1,12 @@
 import type { CaseCommandName } from "@ofrecord/schemas";
 import { draftReasonSentences } from "@ofrecord/schemas/lists";
 import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
-import { queryOptions, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { ApiError, apiFetch, type Output } from "./api";
 import { counted } from "./format";
 import { keys } from "./keys";
 import type { ProjectKey } from "./project-key";
-import { useUndoableWrite } from "./writes";
+import { scopes, usePendingValue, useUndoableWrite } from "./writes";
 
 // A Draft the assistant or an outside client prepared for the reader (ADR 0013, section 4;
 // docs/client/drafts.md, Drafts): its reads, and the pure rules its page follows, the label,
@@ -180,43 +180,53 @@ export const shown = (value: unknown): string =>
       ? value
       : JSON.stringify(value);
 
+/** When each discard still being sent was pressed, by the input it is sent with. */
+const pressed = new WeakMap<object, string>();
+
+/**
+ * The Draft `draftId` as read, shown discarded while its discard is sent (web A-3), with the
+ * instant it was pressed, so what the discard offers (Restore) shows with it (review 6). A refused
+ * discard stops being sent, and the Draft shows as read again.
+ */
+export function useShownDraft(draftId: string): DraftDetail {
+  const read = useSuspenseQuery(draftOptions(draftId)).data;
+  const discarding = usePendingValue<object>(scopes.draft(draftId))
+    .map((input) => pressed.get(input))
+    .findLast((at) => at !== undefined);
+  return discarding === undefined
+    ? read
+    : { ...read, status: "discarded", discard_reason: null, resolved_at: discarding };
+}
+
 /**
  * Discards the Draft `draftId` at once with Undo in a toast (interaction standard FB-1, FB-4;
- * discard-draft is a soft write of tier 1, the Draft kept, marked discarded): painted discarded at
- * once and sent at once, so a closed tab loses nothing, and Undo is `restore-draft`, a write of
- * its own, which the server takes while it holds the discard (`UNDO_HOLD_MS`; eow-c C8). The
- * toast's deadline keeps Undo inside that hold, counted from the press. `onUndo` puts back what
- * the caller changed; `onFail` hears a refused discard, said in `NOT_DISCARDED`'s words when the
- * Draft was sent first.
+ * discard-draft is a soft write of tier 1, the Draft kept, marked discarded): shown discarded at
+ * once (`useShownDraft`) and sent at once, so a closed tab loses nothing, and Undo is
+ * `restore-draft`, a write of its own in the same scope, so it never overtakes the discard, which
+ * the server takes while it holds the discard (`UNDO_HOLD_MS`; eow-c C8). The toast's deadline
+ * keeps Undo inside that hold, counted from the press. `onUndo` puts back what the caller
+ * changed; `onFail` hears a refused discard, said in `NOT_DISCARDED`'s words when the Draft was
+ * sent first.
  */
 export function useDiscardDraft(draftId: string) {
-  const queryClient = useQueryClient();
   const write = useUndoableWrite("discard-draft", {
     invalidates: [keys.lists("drafts"), keys.draft(draftId)],
+    scope: scopes.draft(draftId),
   });
-  const shown = draftOptions(draftId).queryKey;
   return {
     hold: (onUndo?: () => void, onFail?: (error: Error) => void) => {
-      // Painted with its instant, so what the discard offers (Restore) shows with it (review 6).
-      queryClient.setQueryData(shown, (d) =>
-        d ? { ...d, status: "discarded" as const, discard_reason: null, resolved_at: now() } : d,
-      );
+      const input = { draft_id: draftId };
+      pressed.set(input, now());
       write
-        .sendSaying(
-          { draft_id: draftId },
-          {
-            title: "Discarded the draft",
-            revert: async (send) => {
-              await send("restore-draft", { draft_id: draftId });
-              onUndo?.();
-            },
-            deadline: UNDO_DEADLINE_MS,
+        .sendSaying(input, {
+          title: "Discarded the draft",
+          revert: async (send) => {
+            await send("restore-draft", { draft_id: draftId });
+            onUndo?.();
           },
-        )
-        .catch((error: Error) => {
-          void queryClient.invalidateQueries({ queryKey: shown });
-          onFail?.(notDiscarded(error));
-        });
+          deadline: UNDO_DEADLINE_MS,
+        })
+        .catch((error: Error) => onFail?.(notDiscarded(error)));
     },
     error: write.error ? notDiscarded(write.error) : undefined,
   };
