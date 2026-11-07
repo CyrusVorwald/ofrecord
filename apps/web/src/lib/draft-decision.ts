@@ -120,10 +120,11 @@ const draftRequest =
 
 /**
  * The decision panel's command: `decide`, or, for the drafted Outcome of the Draft the panel opened
- * with, the Draft sent. Answers as `useCommand` does, so the panel reads one either way.
+ * with, the Draft sent. Answers as `useCommand` does, so the panel reads one either way. Either is
+ * sent against `version`, the case's as the panel shows it.
  */
 export function useDecideOrDraft(
-  scope: { projectId: string; caseId: string },
+  scope: { projectId: string; caseId: string; version: number },
   draft: DraftDetail | undefined,
   onLost?: (lost: LostRace) => void,
 ) {
@@ -184,13 +185,13 @@ export function useDecideOrDraft(
   });
   const shown = via === "draft" ? drafted : undefined;
   return {
-    send: (body: Body<"decide">, options: { expectedVersion?: number } = {}) => {
+    send: (body: Body<"decide">) => {
       if (!draft || body.outcome !== draftedOutcome(draft)) {
         setVia("plain");
-        return plain.send(body, options);
+        return plain.send(body);
       }
       setVia("draft");
-      const input = commandInput(body, { ...scope, ...options });
+      const input = commandInput("decide", body, scope);
       return drafted
         .mutateAsync({ input })
         .then(({ result }) => result)

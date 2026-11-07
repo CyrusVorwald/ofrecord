@@ -27,7 +27,11 @@ export function ReconfirmButton({
   const id = useId();
   const online = useOnline();
   const { case: row } = detail;
-  const command = useCommand("reconfirm", { projectId: row.project_id, caseId: row.id });
+  const command = useCommand("reconfirm", {
+    projectId: row.project_id,
+    caseId: row.id,
+    version: row.version,
+  });
   const body = { decision_id: decisionId, ...(onBehalfOf ? { on_behalf_of: onBehalfOf } : {}) };
   const preview = useQuery({
     ...casePreviewOptions("reconfirm", {
@@ -47,7 +51,7 @@ export function ReconfirmButton({
         onClick={async () => {
           // Sent only while its confirmation shows; a press before asks for it.
           if (awaitsConfirmation(preview)) return;
-          const result = await command.send(body, { expectedVersion: row.version });
+          const result = await command.send(body);
           if (result) onDone(result);
         }}
         touch

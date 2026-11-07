@@ -37,7 +37,7 @@ const item = (n: number): DecideItem => ({
   projectId: PROJECT_ID,
   caseId: caseId(n),
   body: { requirement_id: "approval", outcome: "Approve" },
-  expectedVersion: 3,
+  version: 3,
 });
 
 /** Answers each request by the case its path names; records each body and key. */

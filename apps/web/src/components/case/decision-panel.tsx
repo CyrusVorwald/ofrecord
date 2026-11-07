@@ -282,7 +282,7 @@ export function DecisionPanel({
   const online = useOnline();
   const { case: theCase, evaluation } = detail;
   const command = useDecideOrDraft(
-    { projectId: theCase.project_id, caseId: theCase.id },
+    { projectId: theCase.project_id, caseId: theCase.id, version: theCase.version },
     draft,
     onLost,
   );
@@ -439,7 +439,7 @@ export function DecisionPanel({
     setDropped("");
     setSends((n) => n + 1);
     const asked = sent(outcome);
-    const result = await command.send(asked, { expectedVersion: theCase.version });
+    const result = await command.send(asked);
     setChosen(null);
     if (!result) return;
     // Only words sent are forgotten: a reason written for another Outcome stays (review S1).

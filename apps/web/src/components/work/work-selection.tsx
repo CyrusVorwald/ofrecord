@@ -32,7 +32,8 @@ const claimEach =
   (queryClient: QueryClient, release: boolean): Send =>
   (rows) =>
     sendEach(queryClient, rows, "claim-assignment", (row) =>
-      commandInput<"claim-assignment">(
+      commandInput(
+        "claim-assignment",
         { requirement_id: row.requirement_id, ...(release ? { release: true } : {}) },
         { projectId: row.project_id, caseId: row.case_id },
       ),
