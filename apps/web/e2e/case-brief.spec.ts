@@ -88,3 +88,38 @@ test("the demo meeting's brief appears, cites its sources, has a follow-up revie
     });
   }).toPass({ timeout: 30_000 });
 });
+
+// A brief asked for in one tab is followed in another as it is written (quality web-9b2): page B
+// opens the Brief tab first, then page A, in the same session, drafts the brief. B is told when
+// the brief's first Draft is made, reads the brief again, and follows its turn while the fixture
+// model writes it, a word every 20 ms.
+test("a brief asked for in one tab is followed in another as it is written @desktop", async ({
+  page,
+  person,
+}) => {
+  test.setTimeout(90_000);
+  const requester = await person("requester");
+  await actAs(page, requester);
+  const other = await page.context().newPage();
+  const driven = await startPurchase({ requester: requester.ctx, marker: marker() });
+  const briefTab = `/projects/purchasing/cases/${driven.caseId}?tab=brief`;
+  try {
+    await other.goto(briefTab);
+    await expect(other.getByRole("button", { name: "Draft the brief" })).toBeVisible();
+    await page.goto(briefTab);
+    await page.getByRole("button", { name: "Draft the brief" }).click();
+    await expect(other.getByText(/^Drafting at your request, started at \d\d:\d\d\./)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(other.getByRole("button", { name: "Drafting" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await expect(other.getByText(/^Drafted by the assistant for you,/)).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(other.getByRole("button", { name: "Draft again" })).toBeEnabled();
+  } finally {
+    await other.close();
+  }
+});
