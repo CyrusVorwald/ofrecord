@@ -20,7 +20,7 @@ import {
   recordSorts,
   sortDirections,
 } from "../lists.ts";
-import { countedPage, page, pageInput } from "../pagination.ts";
+import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { AttributeConfig, StoredAttributeConfig } from "../value-checks.ts";
 import { CaseListItem, Fact, RecordLink, ValueCounts, valueCountInput } from "./cases.ts";
@@ -454,7 +454,7 @@ export const searchRecords = contract({
     /** The Project whose Objects to search, with the Organization's; every open Project the caller reads when left out. */
     project_id: rowId.optional(),
     q: searchQuery,
-    limit: z.coerce.number().int().min(1).max(50).default(5),
+    limit: limitUpTo(50, 5),
   }),
   output: z.object({
     items: z.array(
