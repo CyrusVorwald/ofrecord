@@ -81,8 +81,8 @@ export const finishedWindows = ["all", "past_week", "past_month", "none"] as con
 export const attributeOwnerKinds = ["object", "process"] as const;
 
 /**
- * The Attribute types, in the order the service's type rules declare them (packages/service,
- * records/values.ts); a service test holds the two lists equal.
+ * The Attribute types, in the order a picker offers them. The value checks here and the service's
+ * type rules (records/values.ts) are keyed by them, so a type missing from either fails typecheck.
  */
 export const attributeTypeNames = [
   "text",
