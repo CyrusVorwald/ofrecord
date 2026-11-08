@@ -12,6 +12,7 @@ import { runAs } from "../registry/context.ts";
 import type { TurnEvent } from "../registry/definition.ts";
 import { rows, withSession } from "../session/index.ts";
 import {
+  asOwner,
   createHarness,
   failure,
   type Harness,
@@ -1214,6 +1215,36 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       expect(briefs).toEqual([]);
     } finally {
       await h.run("update-organization-settings", "admin", { meetings: { ai: null } });
+    }
+  });
+});
+
+/** Quality lane f1, review N-2: a brief is stored as every write is, never into an archived Project. */
+describe.skipIf(!hasDatabase())("a brief whose Project is archived while it is drafted", () => {
+  it("is refused when it is stored", async () => {
+    const other = await createHarness();
+    try {
+      await other.installPurchaseRequest();
+      const c = await other.submittedPurchase({ vendor: "Archived meanwhile" });
+      other.useText(scriptedText(callsThenAnswer([], () => ({ text: "" }))));
+      const caller = other.caller("reviewer", { channel: "web" });
+      const on = { projectId: other.organization.projectId, caseId: c.id };
+      const prepared = await makeBrief(other.deps, caller, on, "person", {
+        key: null,
+        takeOver: false,
+      });
+      // Archived meanwhile, its open Case aside, as archiving another way would leave it.
+      await asOwner(
+        other,
+        ["projects"],
+        sql`UPDATE projects SET archived_at = now() WHERE id = ${on.projectId}`,
+      );
+      const stored = await failure(
+        runAs(other.deps, caller, "draft-case-brief", (ctx) => storeBrief(ctx, prepared)),
+      );
+      expect(stored).toMatchObject({ code: "refused" });
+    } finally {
+      await other.close();
     }
   });
 });
