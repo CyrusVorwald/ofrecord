@@ -5,8 +5,9 @@ import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import type { ListField } from "@/lib/query-fields";
 import { type SubjectSearch, subjectInput } from "@/lib/subject-search";
+import { json } from "@/testing/fixtures";
 import { expectRows } from "@/testing/rows";
-import { PROJECT_ID, phone, purchasing, wide, withShell } from "@/testing/stories";
+import { held, mockApi, PROJECT_ID, phone, purchasing, wide, withShell } from "@/testing/stories";
 import { rowClasses, SubjectListPage, useSubjectList } from "./subject-list";
 import { RequirementRow } from "./subject-rows";
 
@@ -72,7 +73,7 @@ function Page({ search, onFilter }: { search: SubjectSearch; onFilter: () => voi
     <SubjectListPage<Item>
       project={purchasing()}
       title="Steps"
-      noun={["requirement", "requirements"]}
+      noun={["step", "steps"]}
       query={query}
       search={search}
       fields={fields}
@@ -184,5 +185,21 @@ export const RowStandardPhone: Story = {
   globals: phone,
   play: async ({ canvas }) => {
     await expectRows(canvas.getAllByRole("link", { name: /Sentinel case/ }));
+  },
+};
+
+/**
+ * While the list's first read is out, its bar says what it reads, under the header, the filter bar
+ * and the crumbs, not "Loading the page" (quality sweep f-26).
+ */
+export const LoadingNamesTheList: Story = {
+  globals: wide,
+  parameters: { queries: [] },
+  beforeEach: () => mockApi([[/GET .*\/requirements/, held(() => json(200, {}))]]),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("progressbar", { name: "Loading the steps" }),
+    ).toBeInTheDocument();
+    await expect(canvas.queryByRole("progressbar", { name: "Loading the page" })).toBeNull();
   },
 };

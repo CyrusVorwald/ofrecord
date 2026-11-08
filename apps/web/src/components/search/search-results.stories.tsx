@@ -5,7 +5,7 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import type { Project } from "@/lib/tables";
 import { caseRow, openRequirement, PROJECT_ID, settled, wide } from "@/testing/stories";
-import { matchCount, SearchField, SearchResults } from "./search-results";
+import { matchCount, SearchField, SearchResults, searchState } from "./search-results";
 
 const project = (id: string, name: string, slug: string): Project => ({
   id,
@@ -217,5 +217,15 @@ export const FieldFollowsTheAddress: StoryObj<typeof SearchField> = {
     await expect(field).toHaveValue("bar");
     await settled();
     await expect(args.onSearch).not.toHaveBeenCalled();
+  },
+};
+
+/** A search still being read says what it reads, across the top of the page (quality sweep f-26). */
+export const LoadingNamesTheSearch: Story = {
+  render: () => <div>{searchState("Learning", null, undefined)}</div>,
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("progressbar", { name: "Loading the search results" }),
+    ).toBeInTheDocument();
   },
 };

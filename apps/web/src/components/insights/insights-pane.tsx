@@ -14,7 +14,7 @@ import { ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { LoadError } from "@/components/error-message";
-import { ListLoading, PageLoading } from "@/components/page-loading";
+import { ListLoading } from "@/components/page-loading";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { metaOptions } from "@/lib/assistant";
 import { isDrill } from "@/lib/case-list";
@@ -75,6 +75,10 @@ export interface InsightsPaneProps {
   fullscreen?: boolean;
 }
 
+/** Whether its read is out: the first, or one again while the last answer stays shown. */
+const readOut = (query: { isLoading: boolean; isPlaceholderData: boolean }) =>
+  query.isLoading || query.isPlaceholderData;
+
 export function InsightsPane(props: InsightsPaneProps) {
   const { reading, onReading } = props;
   const input = props.input(reading);
@@ -86,6 +90,7 @@ export function InsightsPane(props: InsightsPaneProps) {
   const [wantStages, setWantStages] = useState(false);
   const stages = useStageChoices(input.project_id, unstaged || wantStages || !!reading.stages);
   const insight = unstaged ? undefined : query.data;
+  const busy = readOut(query);
   // Fullscreen hides the list, so a bar lists its rows under the reading there, as Linear's does.
   const { mark, drilled, press, setMark } = useMarks(props, insight);
 
@@ -131,11 +136,10 @@ export function InsightsPane(props: InsightsPaneProps) {
           onChange={change}
           onMeasureOpen={() => setWantStages(true)}
         />
-        <div
-          aria-busy={query.isPlaceholderData || undefined}
-          className="relative flex flex-col gap-3"
-        >
-          <ListLoading active={query.isPlaceholderData} what="insight" over />
+        <div aria-busy={busy || undefined} className="relative flex flex-col gap-3">
+          {/* At the top of the reading, its first read too: the pane's place is held, so the bar
+              never crosses the window (docs/client-architecture.md, Loading). */}
+          <ListLoading active={busy} what="insight" over />
           {unstaged ? (
             <p className="text-sm">{CHOOSE_A_STAGE}</p>
           ) : insight ? (
@@ -149,9 +153,7 @@ export function InsightsPane(props: InsightsPaneProps) {
             />
           ) : query.error ? (
             <LoadError what="The insight" error={query.error} retry={() => query.refetch()} />
-          ) : (
-            <PageLoading />
-          )}
+          ) : null}
         </div>
         {insight && mark && (
           <DrillList
