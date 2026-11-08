@@ -9,11 +9,12 @@ import { actAs } from "./support/session.ts";
 // The case brief against the running app (ADR 0018, section 4; wave 6, slice E): the demo's
 // scripted meeting arrives on a case with mail and chat linked, the worker drafts the uploader's
 // brief past the threshold with the committed replies, "Why is this here" opens the transcript line
-// a line rests on, a follow-up is sent in place, and the brief turns stale once new context arrives.
+// a line rests on, a follow-up is reviewed on its Draft's page and sent there, and the brief turns
+// stale once new context arrives.
 
 const VTT = readFileSync(fileURLToPath(new URL("../../../dev/demo-meeting.vtt", import.meta.url)));
 
-test("the demo meeting's brief appears, cites its sources, sends a follow-up, and turns stale", async ({
+test("the demo meeting's brief appears, cites its sources, has a follow-up reviewed and sent, and turns stale", async ({
   page,
   person,
 }) => {
@@ -66,9 +67,14 @@ test("the demo meeting's brief appears, cites its sources, sends a follow-up, an
   await expect(why.getByText("Dana Pike")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // A follow-up is sent in place, as the requester's own comment.
+  // A follow-up opens its Draft's page by Review, where it is sent as the requester's own comment
+  // under the act the server names (`sendLabel`); the page then goes to the case, so the spec goes
+  // back to the brief's tab itself, where the follow-up reads Sent.
   const followUps = page.getByRole("region", { name: "Follow-ups" });
-  await followUps.getByRole("button", { name: "Send" }).first().click();
+  await followUps.getByRole("link", { name: "Review" }).first().click();
+  await page.getByRole("button", { name: "Post comment" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/drafts/"));
+  await page.goto(`/projects/purchasing/cases/${at.case_id}?tab=brief`);
   await expect(followUps.getByText("Sent")).toBeVisible({ timeout: 15_000 });
 
   // New context arrives: the brief says it has changed since.
