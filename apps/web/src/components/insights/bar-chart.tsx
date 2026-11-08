@@ -5,9 +5,10 @@ import { toneOf } from "./tones";
 /**
  * A count, as bars (docs/client/lists.md, Insights): a row per group, its name and count,
  * and its bar split by segment in the segment's tone. A row is one button, so the group drills by
- * pointer or keyboard; with segments, each part drills into its own rows. Laid out across, not up,
- * because the pane is narrow and a requirement's name is long (Linear draws columns in a wider
- * pane). No legend: the table under it names each segment beside its swatch.
+ * pointer or keyboard. The bar's parts are only drawn, hidden from assistive technology and not
+ * pressable: a segment's rows are reached through its count in the table under it. Laid out
+ * across, not up, because the pane is narrow and a requirement's name is long (Linear draws
+ * columns in a wider pane). No legend: the table under it names each segment beside its swatch.
  */
 export function BarChart({
   insight,
