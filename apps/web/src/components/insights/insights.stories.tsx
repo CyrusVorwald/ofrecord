@@ -743,7 +743,10 @@ export const MenuWaitsForTheInsight: Story = {
   },
 };
 
-/** A reading that failed is not said to be loading still: the items say it could not be read. */
+/**
+ * A reading that failed is not said to be loading still: the items say it could not be read. Its
+ * heading stands under the pane's (quality web-9b, B).
+ */
 export const MenuAfterAFailedRead: Story = {
   globals: wide,
   parameters: besideParameters,
@@ -753,7 +756,12 @@ export const MenuAfterAFailedRead: Story = {
     ]),
   render: () => beside(),
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole("heading", { name: /The insight could not be/ }, { timeout: 5000 });
+    // Headed under the pane's own heading, Insights (level 2).
+    await canvas.findByRole(
+      "heading",
+      { name: /The insight could not be/, level: 3 },
+      { timeout: 5000 },
+    );
     const keep = await menuItem(canvas, userEvent, "Keep this run");
     await expect(keep).toHaveAttribute("aria-disabled", "true");
     await expect(keep).not.toHaveTextContent("still loading");
