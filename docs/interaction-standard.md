@@ -436,6 +436,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 
 **KB-3. One key has one meaning in each scope, and Linear's meaning wins where both apps have the act.**
 - C creates. ⌘K opens the palette. ⌘Z undoes. G then a letter goes somewhere, within 1.2 s. Number keys choose in a picker. j and k move. x selects. I assigns to me and, pressed again, unassigns (Linear's I), replacing the repo's t and Shift T when "Take" becomes "Assign to me" (CP-1).
+- Off a Mac, a chord the browser owns as its own shortcut moves from Ctrl to Alt (`commandOrAlt` in `src/lib/actions.ts`), and a chord it does not own stays on Ctrl: ⌘J is Alt J, since Ctrl J opens the browser's Downloads. Whether the browser owns a chord is read from the browsers' own lists of their shortcuts. The palette's ⌘K stays Ctrl K although the browser lists it, as Linear's does (the one exception).
 - **No new single letter may send a command.** A single letter may move, select, open, focus or make a soft write. Assign to me is the one command on a single key, because it only changes who is asked and its opposite undoes it (FB-2). A decision is never on a single key: D and the number keys focus or open, and Enter sends.
 - A page key never fires in a field, a dialog or a menu, unless the action opts in.
 - Collisions fail a test.
