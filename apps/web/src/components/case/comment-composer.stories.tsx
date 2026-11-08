@@ -523,6 +523,12 @@ export const SendsTheSameCommentAfterADroppedAnswer: Story = {
   },
 };
 
+/** The texts of the comments the store holds, in order. */
+const storedTexts = (canvas: ReturnType<typeof within>) =>
+  within(canvas.getByRole("list", { name: "Stored comments" }))
+    .getAllByRole("listitem")
+    .map((li) => li.textContent);
+
 /** The field, and under it the comments the store holds. */
 const withStored = (args: ComponentProps<typeof CommentComposer>) => (
   <>
@@ -586,8 +592,54 @@ export const TwoCommentsQuickly: Story = {
   },
 };
 
-/** Lets the first comment `FirstCommentLostAfterASecond` holds have its answer lost. */
+/** What a send that never reached the server says. */
+const NETWORK = "The server could not be reached. Check your connection and try again.";
+
+/** Lets the first comment `loseFirstComment` holds have its answer lost. */
 let loseFirst = () => {};
+
+/**
+ * The comments API where the first comment's answer is lost, the send and its one retry, though
+ * the server posts it; every later send is answered.
+ */
+function loseFirstComment() {
+  sends.length = 0;
+  const caseId = "0190a000-0000-7000-8000-0000000000e9";
+  // What the server holds, by id: a send again of the same id is the first one, replayed.
+  const server = new Map<string, Comment>();
+  const gate = new Promise<void>((resolve) => {
+    loseFirst = resolve;
+  });
+  let calls = 0;
+  mockApi([
+    [
+      /GET .*\/comments\?/,
+      () => json(200, { items: [...server.values()], next_cursor: null, read_through: null }),
+    ],
+    [
+      /POST .*\/comments$/,
+      async (request, body) => {
+        const n = calls++;
+        sends.push({ id: body.id, key: request.headers.get("idempotency-key"), body: body.body });
+        const id = String(body.id);
+        if (!server.has(id))
+          server.set(
+            id,
+            comment(server.size + 1, {
+              id,
+              case_id: caseId,
+              body: String(body.body),
+              author_actor_id: people.ada.id,
+            }),
+          );
+        if (n === 0) await gate;
+        // The first send and its retry landed, but their answers are lost.
+        if (n === 0 || n === 2) throw new TypeError("Failed to fetch");
+        return json(201, server.get(id));
+      },
+    ],
+  ]);
+}
 
 /**
  * The first comment's answer is lost (the send and its one retry) after a second was sent and
@@ -598,49 +650,14 @@ let loseFirst = () => {};
 export const FirstCommentLostAfterASecond: Story = {
   ...ownCase(9),
   render: withStored,
-  beforeEach: () => {
-    sends.length = 0;
-    const caseId = "0190a000-0000-7000-8000-0000000000e9";
-    // What the server holds, by id: a send again of the same id is the first one, replayed.
-    const server = new Map<string, Comment>();
-    const gate = new Promise<void>((resolve) => {
-      loseFirst = resolve;
-    });
-    let calls = 0;
-    mockApi([
-      [
-        /GET .*\/comments\?/,
-        () => json(200, { items: [...server.values()], next_cursor: null, read_through: null }),
-      ],
-      [
-        /POST .*\/comments$/,
-        async (request, body) => {
-          const n = calls++;
-          sends.push({ id: body.id, key: request.headers.get("idempotency-key"), body: body.body });
-          const id = String(body.id);
-          if (!server.has(id))
-            server.set(
-              id,
-              comment(server.size + 1, {
-                id,
-                case_id: caseId,
-                body: String(body.body),
-                author_actor_id: people.ada.id,
-              }),
-            );
-          if (n === 0) await gate;
-          // The first send and its retry landed, but their answers are lost.
-          if (n === 0 || n === 2) throw new TypeError("Failed to fetch");
-          return json(201, server.get(id));
-        },
-      ],
-    ]);
-  },
+  beforeEach: loseFirstComment,
   play: async ({ canvas, canvasElement, userEvent }) => {
     const textbox = await sendTwo(canvas, canvasElement, userEvent);
     loseFirst();
     await waitFor(() => expect(sends).toHaveLength(3), { timeout: 4000 });
     await waitFor(() => expect(textbox).toHaveTextContent("Sentinel first."));
+    // That send's own failure, not the second's success (quality web-9b, A).
+    await expect(await canvas.findByText(NETWORK)).toBeVisible();
     const send = canvas.getByRole("button", { name: "Comment" });
     await waitFor(() => expect(send).not.toHaveAttribute("aria-disabled", "true"));
     await userEvent.click(send);
@@ -648,11 +665,39 @@ export const FirstCommentLostAfterASecond: Story = {
     await settled();
     await expect(sends[3]?.id).toBe(sends[0]?.id);
     await expect(sends[3]?.key).toBe(sends[0]?.key);
-    const stored = canvas.getByRole("list", { name: "Stored comments" });
-    await expect(
-      within(stored)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["Sentinel first.", "Sentinel second."]);
+    await expect(storedTexts(canvas)).toEqual(["Sentinel first.", "Sentinel second."]);
+  },
+};
+
+/**
+ * The first comment's answer is lost while a third is typed: the field keeps the third, and under
+ * it the first is said not posted, with why and Send again, which sends it again as the same
+ * comment, its first id under its first key; then the line goes (quality web-9b, A).
+ */
+export const FirstCommentFailsWhileAThirdIsTyped: Story = {
+  ...ownCase(9),
+  render: withStored,
+  beforeEach: loseFirstComment,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const textbox = await sendTwo(canvas, canvasElement, userEvent);
+    await userEvent.type(textbox, "Sentinel third.");
+    loseFirst();
+    await waitFor(() => expect(sends).toHaveLength(3), { timeout: 4000 });
+    const line = await canvas.findByText("Not posted: Sentinel first.");
+    await expect(line).toBeVisible();
+    await expect(textbox).toHaveTextContent("Sentinel third.");
+    const failed = canvas.getByRole("list", { name: "Not posted" });
+    await expect(within(failed).getByRole("alert")).toHaveTextContent(NETWORK);
+    await userEvent.click(within(failed).getByRole("button", { name: "Send again" }));
+    // The line goes at the press, and focus with it to the field, not the page's body.
+    await waitFor(() => expect(textbox).toHaveFocus());
+    await waitFor(() => expect(sends).toHaveLength(4));
+    await expect(sends[3]?.id).toBe(sends[0]?.id);
+    await expect(sends[3]?.key).toBe(sends[0]?.key);
+    await expect(textbox).toHaveTextContent("Sentinel third.");
+    await settled();
+    // Posted once, and no line comes back.
+    await expect(storedTexts(canvas)).toEqual(["Sentinel first.", "Sentinel second."]);
+    await expect(canvas.queryByRole("list", { name: "Not posted" })).toBeNull();
   },
 };

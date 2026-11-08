@@ -6,7 +6,9 @@ import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { problemAt } from "@/components/fields";
 import { UnlinkedMentions } from "@/components/pages/unlinked-mentions";
+import { isTransient } from "@/lib/api";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
+import { useAnswer } from "@/lib/form-answer";
 import { useOnline } from "@/lib/online";
 import { pendingRow } from "@/lib/pending-comment";
 import { SEND_KEY, SendKeyHint } from "@/lib/send-keys";
@@ -83,6 +85,14 @@ export function CommentComposer({
   const typed = useRef(text);
   const [posted, setPosted] = useState("");
   const [edits, setEdits] = useState(0);
+  // A send whose text came back into the empty field: why, until the field changes.
+  const [returned, setReturned] = useState<unknown>(null);
+  // With what a server's dry run found merged in, as `useWrite` shows its own error.
+  const returnedNow = useAnswer(returned);
+  // Sends that failed while new words were typed, kept under the field until sent again or
+  // discarded (quality web-9b, A).
+  const [failed, setFailed] = useState<FailedComment[]>([]);
+  const failures = useRef(0);
   const { actor } = useSession();
   const { queryKey } = commentList(place.subject);
   const write = useWrite("create-comment", {
@@ -97,6 +107,23 @@ export function CommentComposer({
     typed.current = value;
     unsent.keep(value);
   };
+  // Under the round's key and id: a press again after a lost answer is the same comment, which the
+  // server replays (web-8, f-6). The round is the body's, since a second comment may be sent while
+  // the first is out, and its answer must not end the first's round (web-8c).
+  const post = (body: string) =>
+    round.send(
+      (key, id) =>
+        write.mutateAsync(
+          { id, ...place.subject, ...(parentId ? { parent_comment_id: parentId } : {}), body },
+          key,
+        ),
+      body,
+    );
+  const keepFailed = (body: string, error: unknown) => {
+    failures.current += 1;
+    const id = failures.current;
+    setFailed((was) => [...was, { id, body, error }]);
+  };
   const send = () => {
     const body = typed.current.trim();
     if (!body || !online) return;
@@ -104,27 +131,31 @@ export function CommentComposer({
     unsent.clear();
     editor.current?.setMarkdown("");
     setPosted("");
-    // Under the round's key and id: a press again after a lost answer is the same comment, which
-    // the server replays (web-8, f-6). The round is the body's, since a second comment may be sent
-    // while the first is out, and its answer must not end the first's round (web-8c).
-    void round
-      .send(
-        (key, id) =>
-          write.mutateAsync(
-            { id, ...place.subject, ...(parentId ? { parent_comment_id: parentId } : {}), body },
-            key,
-          ),
-        body,
-      )
-      .then(
-        () => setPosted(words.posted),
-        // What was sent comes back, unless something new has been typed since.
-        () => {
-          if (typed.current) return;
-          keep(body);
-          editor.current?.setMarkdown(body);
-        },
-      );
+    setReturned(null);
+    void post(body).then(
+      () => setPosted(words.posted),
+      // What was sent comes back with why, unless something new has been typed since: then it is
+      // said under the field, not lost.
+      (error: unknown) => {
+        if (typed.current) return keepFailed(body, error);
+        keep(body);
+        editor.current?.setMarkdown(body);
+        setReturned(error);
+      },
+    );
+  };
+  const drop = (id: number) => setFailed((was) => was.filter((f) => f.id !== id));
+  const focusField = () =>
+    document.getElementById(parentId ? `reply-${parentId}` : COMPOSER)?.focus();
+  const sendAgain = (gone: FailedComment) => {
+    drop(gone.id);
+    // The line and its button go at the press, so focus goes to the field, as Discard's does.
+    focusField();
+    setPosted("");
+    void post(gone.body).then(
+      () => setPosted(words.posted),
+      (error: unknown) => keepFailed(gone.body, error),
+    );
   };
   const onCase =
     "case_id" in place.subject && place.projectId
@@ -139,7 +170,7 @@ export function CommentComposer({
         text={text}
         sendable={text.trim() !== ""}
         offline={!online}
-        error={write.error}
+        error={returnedNow}
         standing={standing}
         editor={editor}
         autoFocus={parentId ? () => !standing : composerFocusWanted}
@@ -147,15 +178,108 @@ export function CommentComposer({
         onChange={(value) => {
           keep(value);
           setEdits((n) => n + 1);
-          if (write.error) write.reset();
+          if (returned) setReturned(null);
         }}
         onSend={send}
         onEscape={text ? undefined : onClose}
         {...(onEditLast ? { onEditLast } : {})}
         {...(onClose ? { onClose } : {})}
       />
+      <NotPosted
+        failed={failed}
+        onSendAgain={sendAgain}
+        onDiscard={(gone) => {
+          drop(gone.id);
+          focusField();
+        }}
+      />
       {onCase && <UnlinkedMentions at={onCase} source={editor} edits={edits} enabled={edits > 0} />}
     </>
+  );
+}
+
+/** A comment whose send failed while new words were typed in the field. */
+interface FailedComment {
+  id: number;
+  body: string;
+  error: unknown;
+}
+
+/** The first words of a comment, as its line under the field names it. */
+const firstWords = (body: string) => (body.length > 60 ? `${body.slice(0, 59)}…` : body);
+
+/**
+ * The comments that failed while new words were typed, under the field in the order sent, each
+ * "Not posted:" with its first words, why, Send again where trying again can help (a failure of
+ * the network or of the server's own, as `LoadError` offers Try again), and Discard. Slack keeps a
+ * failed message in its place in the list, marked failed; here the feed's store holds no failed
+ * state, and a toast may not say a problem (docs/client-architecture.md, Toasts and undo), so it is
+ * said under the field where it was typed.
+ */
+function NotPosted({
+  failed,
+  onSendAgain,
+  onDiscard,
+}: {
+  failed: FailedComment[];
+  onSendAgain: (comment: FailedComment) => void;
+  onDiscard: (comment: FailedComment) => void;
+}) {
+  const id = useId();
+  if (failed.length === 0) return null;
+  return (
+    <ul aria-label="Not posted" className="flex flex-col gap-3">
+      {failed.map((f) => (
+        <NotPostedLine
+          key={f.id}
+          failed={f}
+          id={`${id}-${f.id}`}
+          onSendAgain={onSendAgain}
+          onDiscard={onDiscard}
+        />
+      ))}
+    </ul>
+  );
+}
+
+/** One comment not posted: its first words, why, and what can be done with it. */
+function NotPostedLine({
+  failed: f,
+  id,
+  onSendAgain,
+  onDiscard,
+}: {
+  failed: FailedComment;
+  /** The line's own id, which its buttons are described by. */
+  id: string;
+  onSendAgain: (comment: FailedComment) => void;
+  onDiscard: (comment: FailedComment) => void;
+}) {
+  // With what a server's dry run found merged in, as `useWrite` shows its own error.
+  const error = useAnswer(f.error);
+  return (
+    <li className="flex flex-col gap-1 text-sm">
+      <p id={id} className="font-medium">
+        Not posted: {firstWords(f.body)}
+      </p>
+      <ErrorMessage error={error} />
+      <div className="flex flex-wrap gap-2">
+        {isTransient(error) && (
+          <Button
+            variant="outline"
+            size="sm"
+            touch
+            aria-describedby={id}
+            onClick={() => onSendAgain(f)}
+          >
+            Send again
+          </Button>
+        )}
+        <Button variant="ghost" size="sm" touch aria-describedby={id} onClick={() => onDiscard(f)}>
+          Discard
+        </Button>
+      </div>
+    </li>
   );
 }
 
