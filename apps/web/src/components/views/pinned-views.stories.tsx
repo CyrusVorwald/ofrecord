@@ -3,7 +3,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { recordCases } from "@/lib/tables";
 import { viewList } from "@/lib/views";
-import { json } from "@/testing/fixtures";
+import { failure, json } from "@/testing/fixtures";
 import {
   caseRow,
   grants,
@@ -14,6 +14,7 @@ import {
   page,
   people,
   purchasing,
+  type Route,
   recordId,
   session,
   settled,
@@ -49,34 +50,37 @@ const tab = {
   created_by_actor_id: shared.owner_actor_id,
 };
 
+/** The page's tabs and their cases read, a pin answered by `pin`. */
+const tabsApi = (pin: Route[1]) => () =>
+  mockApi([
+    [/GET .*\/view-tabs/, () => json(200, { items: [tab] })],
+    [/POST .*\/view-tabs/, pin],
+    [
+      /GET .*\/cases\?/,
+      (request) => {
+        const late = new URL(request.url).searchParams.get("overdue") === "true";
+        return json(200, {
+          items: late ? [caseRow(7)] : [caseRow(14), caseRow(13)],
+          next_cursor: null,
+          total: late ? 1 : 12,
+          coverage: null,
+          group_totals: null,
+          sub_group_totals: null,
+          group_keys: null,
+          sub_group_keys: null,
+          placements: null,
+          column_values: null,
+        });
+      },
+    ],
+  ]);
+
 const meta = {
   title: "Views/Pinned tabs",
   component: PinnedViews,
   parameters: { layout: "padded", queries: listQueries([shared, other]) },
   args: { project: { id: PROJECT_ID, slug: "purchasing" }, page: { process_id: PROCESS_ID } },
-  beforeEach: () =>
-    mockApi([
-      [/GET .*\/view-tabs/, () => json(200, { items: [tab] })],
-      [/POST .*\/view-tabs/, () => json(201, tab)],
-      [
-        /GET .*\/cases\?/,
-        (request) => {
-          const late = new URL(request.url).searchParams.get("overdue") === "true";
-          return json(200, {
-            items: late ? [caseRow(7)] : [caseRow(14), caseRow(13)],
-            next_cursor: null,
-            total: late ? 1 : 12,
-            coverage: null,
-            group_totals: null,
-            sub_group_totals: null,
-            group_keys: null,
-            sub_group_keys: null,
-            placements: null,
-            column_values: null,
-          });
-        },
-      ],
-    ]),
+  beforeEach: tabsApi(() => json(201, tab)),
 } satisfies Meta<typeof PinnedViews>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -149,22 +153,23 @@ export const AttributeColumn: Story = {
   },
 };
 
+/** The reads of a page shown to whoever may share a View, and so pin one. */
+const pinnerQueries = [
+  ...listQueries([shared, other]),
+  [
+    keys.session(),
+    session(people.ada, {
+      organization: [],
+      projects: { [PROJECT_ID]: ["project.read", "project.write"] },
+    }),
+  ],
+];
+
 /** Whoever may share a View pins another, or removes the tab shown, from one quiet menu. */
 export const PinAndRemove: Story = {
   name: "Pin and remove",
   globals: wide,
-  parameters: {
-    queries: [
-      ...listQueries([shared, other]),
-      [
-        keys.session(),
-        session(people.ada, {
-          organization: [],
-          projects: { [PROJECT_ID]: ["project.read", "project.write"] },
-        }),
-      ],
-    ],
-  },
+  parameters: { queries: pinnerQueries },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("tab", { name: "Sentinel team overdue" }));
     await userEvent.click(canvas.getByRole("button", { name: "Tabs" }));
@@ -175,6 +180,25 @@ export const PinAndRemove: Story = {
     await expect(
       menu.getByRole("menuitem", { name: "Remove the tab Sentinel team overdue" }),
     ).toBeVisible();
+  },
+};
+
+/** A pin the server refuses says its sentence under the tabs (quality web-9b, C). */
+export const PinRefused: Story = {
+  globals: wide,
+  parameters: { queries: pinnerQueries },
+  beforeEach: tabsApi(() =>
+    json(422, failure("refused", "Sentinel the view may not be pinned here.")),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("tab", { name: "Sentinel team overdue" });
+    await userEvent.click(canvas.getByRole("button", { name: "Tabs" }));
+    const menu = within(await screen.findByRole("menu"));
+    await userEvent.click(await menu.findByRole("menuitem", { name: "Sentinel large" }));
+    const section = canvas.getByRole("region", { name: "Cases" });
+    await expect(await within(section).findByRole("alert")).toHaveTextContent(
+      "Sentinel the view may not be pinned here.",
+    );
   },
 };
 
