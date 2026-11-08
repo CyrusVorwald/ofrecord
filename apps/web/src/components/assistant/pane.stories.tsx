@@ -128,6 +128,63 @@ export const WideEdgeUnderTouch: Story = {
   },
 };
 
+/** The ring's colour as the browser computes it, read from an element painted with it. */
+function ringColour() {
+  const probe = document.createElement("div");
+  probe.style.backgroundColor = "var(--ring)";
+  document.body.append(probe);
+  const colour = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return colour;
+}
+
+const transparent = "rgba(0, 0, 0, 0)";
+
+/** What is painted of the edge: its own background, or its `::before`'s where that is coloured. */
+function paintedOf(edge: HTMLElement) {
+  const before = getComputedStyle(edge, "::before");
+  if (before.content !== "none" && before.backgroundColor !== transparent)
+    return { width: Number.parseFloat(before.width), colour: before.backgroundColor };
+  return {
+    width: edge.getBoundingClientRect().width,
+    colour: getComputedStyle(edge).backgroundColor,
+  };
+}
+
+/** Tabs until the edge has focus, as a keyboard reaches it. */
+async function tabTo(edge: HTMLElement) {
+  for (let i = 0; i < 20 && document.activeElement !== edge; i++) await userEvent.tab();
+  await expect(edge).toHaveFocus();
+}
+
+/** Focused from the keyboard under a mouse, the edge shows as an 8 px line in the ring's colour. */
+export const FocusedEdge: Story = {
+  globals: wide,
+  play: async ({ canvasElement }) => {
+    const edge = await edgeOf(canvasElement);
+    await tabTo(edge);
+    await waitFor(() => expect(paintedOf(edge)).toEqual({ width: 8, colour: ringColour() }));
+  },
+};
+
+/**
+ * Under a coarse pointer the focused edge shows as with a mouse, an 8 px line in the ring's colour
+ * centred on the border, while a finger still takes it 24 px wide (quality web-9b, 8).
+ */
+export const FocusedEdgeUnderTouch: Story = {
+  tags: ["touch"],
+  globals: wide,
+  play: async ({ canvasElement }) => {
+    const edge = await edgeOf(canvasElement);
+    await tabTo(edge);
+    await waitFor(() => expect(getComputedStyle(edge).backgroundColor).toBe(transparent));
+    const before = getComputedStyle(edge, "::before");
+    await expect(Number.parseFloat(before.width)).toBe(8);
+    await expect(before.backgroundColor).toBe(ringColour());
+    await expect(edge.getBoundingClientRect().width).toBe(24);
+  },
+};
+
 /** On a phone, a sheet over the page instead of a pane beside it. */
 export const PhoneSheet: Story = {
   globals: phone,
