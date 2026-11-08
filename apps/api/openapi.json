@@ -16979,7 +16979,7 @@
           },
           "examples": {
             "items": {
-              "$ref": "#/components/schemas/PermissionRuleExampleRead"
+              "$ref": "#/components/schemas/StoredPermissionRuleExample"
             },
             "type": "array"
           },
@@ -17094,52 +17094,8 @@
             "type": "string"
           },
           "process": {
-            "pattern": "^[a-z0-9][a-z0-9-]{0,99}$",
-            "type": "string"
-          },
-          "project_id": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "operation",
-          "channel",
-          "expect"
-        ],
-        "type": "object"
-      },
-      "PermissionRuleExampleRead": {
-        "additionalProperties": false,
-        "properties": {
-          "channel": {
-            "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
-            "type": "string"
-          },
-          "expect": {
-            "enum": [
-              "act",
-              "draft",
-              "deny",
-              "unknown"
-            ],
-            "type": "string",
-            "x-ofrecord-open-enum": true
-          },
-          "fields": {
-            "items": {
-              "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_-]{0,63})?$",
-              "type": "string"
-            },
-            "maxItems": 50,
-            "type": "array"
-          },
-          "operation": {
-            "pattern": "^[a-z][a-z0-9-]{0,63}$",
-            "type": "string"
-          },
-          "process": {
-            "pattern": "^[a-z0-9][a-z0-9-]{0,99}$",
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9_-]*$",
             "type": "string"
           },
           "project_id": {
@@ -21686,6 +21642,49 @@
           "status",
           "open",
           "explanation"
+        ],
+        "type": "object"
+      },
+      "StoredPermissionRuleExample": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "expect": {
+            "enum": [
+              "act",
+              "draft",
+              "deny",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "fields": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_-]{0,63})?$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "operation": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "type": "string"
+          },
+          "process": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "channel",
+          "expect"
         ],
         "type": "object"
       },
@@ -53687,7 +53686,8 @@
                   },
                   "processes": {
                     "items": {
-                      "pattern": "^[a-z0-9][a-z0-9-]{0,99}$",
+                      "maxLength": 100,
+                      "pattern": "^[a-z][a-z0-9_-]*$",
                       "type": "string"
                     },
                     "maxItems": 50,
@@ -53904,7 +53904,8 @@
             "name": "process",
             "required": false,
             "schema": {
-              "pattern": "^[a-z0-9][a-z0-9-]{0,99}$",
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9_-]*$",
               "type": "string"
             }
           },

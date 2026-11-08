@@ -16979,7 +16979,7 @@
           },
           "examples": {
             "items": {
-              "$ref": "#/components/schemas/PermissionRuleExampleRead"
+              "$ref": "#/components/schemas/StoredPermissionRuleExample"
             },
             "type": "array"
           },
@@ -17094,52 +17094,8 @@
             "type": "string"
           },
           "process": {
-            "pattern": "^[a-z0-9][a-z0-9-]{0,99}$",
-            "type": "string"
-          },
-          "project_id": {
-            "format": "uuid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "operation",
-          "channel",
-          "expect"
-        ],
-        "type": "object"
-      },
-      "PermissionRuleExampleRead": {
-        "additionalProperties": false,
-        "properties": {
-          "channel": {
-            "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
-            "type": "string"
-          },
-          "expect": {
-            "enum": [
-              "act",
-              "draft",
-              "deny",
-              "unknown"
-            ],
-            "type": "string",
-            "x-ofrecord-open-enum": true
-          },
-          "fields": {
-            "items": {
-              "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_-]{0,63})?$",
-              "type": "string"
-            },
-            "maxItems": 50,
-            "type": "array"
-          },
-          "operation": {
-            "pattern": "^[a-z][a-z0-9-]{0,63}$",
-            "type": "string"
-          },
-          "process": {
-            "pattern": "^[a-z0-9][a-z0-9-]{0,99}$",
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9_-]*$",
             "type": "string"
           },
           "project_id": {
@@ -21689,6 +21645,49 @@
         ],
         "type": "object"
       },
+      "StoredPermissionRuleExample": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "expect": {
+            "enum": [
+              "act",
+              "draft",
+              "deny",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "fields": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_-]{0,63})?$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "operation": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "type": "string"
+          },
+          "process": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "channel",
+          "expect"
+        ],
+        "type": "object"
+      },
       "SyncEvent": {
         "properties": {
           "case_id": {
@@ -24630,11 +24629,20 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "get-case-brief's drafting names who started the brief being drafted and the turn to follow (quality web-9b2)",
-      "date": "2026-11-08",
+      "reason": "schemas: a permission rule and explain-permission name a process by inputs.ts's slug, the one create-process takes, so sub_award is no longer refused (quality schemas A-1)",
+      "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "get-case-brief's drafting becomes who started the brief and its turn, before the public API ships (quality web-9b2)",
+        "reason": "schemas: a permission rule and explain-permission name a process by inputs.ts's slug, the one create-process takes, so sub_award is no longer refused (quality schemas A-1)",
         "changes": [
+          "response-property-max-length-unset",
+          "response-property-pattern-removed",
+          "response-property-pattern-removed",
+          "response-property-max-length-unset",
+          "response-property-pattern-removed",
+          "response-property-pattern-removed",
+          "response-property-max-length-unset",
+          "response-property-pattern-removed",
+          "response-property-pattern-removed",
           "response-property-any-of-added",
           "response-property-type-changed"
         ]
@@ -53698,7 +53706,8 @@
                   },
                   "processes": {
                     "items": {
-                      "pattern": "^[a-z0-9][a-z0-9-]{0,99}$",
+                      "maxLength": 100,
+                      "pattern": "^[a-z][a-z0-9_-]*$",
                       "type": "string"
                     },
                     "maxItems": 50,
@@ -53915,7 +53924,8 @@
             "name": "process",
             "required": false,
             "schema": {
-              "pattern": "^[a-z0-9][a-z0-9-]{0,99}$",
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9_-]*$",
               "type": "string"
             }
           },

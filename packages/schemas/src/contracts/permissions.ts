@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PermissionDecision, RuleRef } from "../drafts.ts";
-import { named, rowId } from "../inputs.ts";
+import { named, rowId, slug } from "../inputs.ts";
 import { channelKinds, channelModes, permissionEffects, ruleLayers } from "../lists.ts";
 import { contract } from "../registry.ts";
 
@@ -41,7 +41,8 @@ const operationName = z
 const fieldName = z
   .string()
   .regex(/^[a-z][a-z0-9_]{0,63}(\.[a-z][a-z0-9_-]{0,63})?$/, "That is not a field.");
-const processSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/, "That is not a process.");
+/** A process by its slug, as create-process takes it (schemas A-1). */
+const processSlug = slug;
 
 /** An act a rule's author expects it to decide one way, checked when the rule is saved. */
 const RuleExample = z
@@ -54,6 +55,15 @@ const RuleExample = z
     expect: z.enum(permissionEffects),
   })
   .meta({ id: "PermissionRuleExample" });
+
+/**
+ * An example as a saved rule holds it, read back with no request rule on its channel or process, so
+ * a rule saved before those rules tightened still lists (review 3).
+ */
+const StoredRuleExample = RuleExample.extend({
+  channel: z.string(),
+  process: z.string().optional(),
+}).meta({ id: "StoredPermissionRuleExample" });
 
 const PermissionRule = z
   .object({
@@ -69,7 +79,7 @@ const PermissionRule = z
     processes: z.array(z.string()),
     fields: z.array(z.string()),
     judge_required: z.boolean(),
-    examples: z.array(RuleExample),
+    examples: z.array(StoredRuleExample),
     removed: z.boolean(),
     /** Set on the rule that is an App's Installation's grants, which only its Installation changes. */
     installation_id: z.string().nullable(),
