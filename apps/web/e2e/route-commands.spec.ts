@@ -205,7 +205,12 @@ test("a route command's form keeps what was typed through Escape and Back, and o
   await page.goto(`${casePage}?requirement=budget`);
   const menu = page.getByRole("button", { name: "Actions for Budget review" });
   await menu.click();
+  // Read once the menu shows: `allTextContents` does not wait, so a read before the menu opened would
+  // give no items, and the rounds below would check no form and still pass. Its items come
+  // together, so once the first shows they all do; the list is the budget review's own.
+  await expect(page.getByRole("menuitem").first()).toBeVisible();
   const items = await page.getByRole("menuitem").allTextContents();
+  expect(items).toEqual(["Reassign", "Waive", "Remove"]);
   await page.keyboard.press("Escape");
   const reasonOf = async (open: () => Promise<void>, name: string) => {
     await open();
