@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  calendarProviders,
   contextShapes,
   contextShapeWords,
   contextSources,
   contextSourceWords,
   groupBySource,
+  isCalendarProvider,
 } from "./context.ts";
 
 describe("context vocabulary", () => {
@@ -35,5 +37,12 @@ describe("context vocabulary", () => {
     expect(groups[1]?.words).toBe("Outlook");
     expect(groups[2]?.words).toBe("acme");
     expect(groupBySource([])).toEqual([]);
+  });
+});
+
+describe("isCalendarProvider", () => {
+  it("knows each provider OfRecord connects, and no other name", () => {
+    for (const provider of calendarProviders) expect(isCalendarProvider(provider)).toBe(true);
+    expect(isCalendarProvider("dropbox")).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import {
   type ContextSource,
   contextProviderWords,
   contextSourceWords,
+  isCalendarProvider,
 } from "@ofrecord/schemas/context";
 import {
   type AccountPurpose,
@@ -185,7 +186,7 @@ export function accountNeeded(
 }
 
 const providerWords = (provider: string) =>
-  contextProviderWords[provider as keyof typeof contextProviderWords] ?? provider;
+  isCalendarProvider(provider) ? contextProviderWords[provider] : provider;
 
 /** Whether a person may connect an account at this provider here, for search or a source. */
 export const connectable = (ports: ServiceDeps["ports"], provider: string) =>

@@ -1,4 +1,8 @@
-import { contextProviderWords, contextSourceWords } from "@ofrecord/schemas/context";
+import {
+  contextProviderWords,
+  contextSourceWords,
+  isCalendarProvider,
+} from "@ofrecord/schemas/context";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ListGroup } from "@/components/list-rows";
 import { apiFetch, type Output } from "@/lib/api";
@@ -16,8 +20,7 @@ const returnWords: Record<string, string> = {
   expired: "That sign-in has expired or is not yours. Choose Connect again.",
 };
 
-const providerName = (p: string) =>
-  contextProviderWords[p as keyof typeof contextProviderWords] ?? p;
+const providerName = (p: string) => (isCalendarProvider(p) ? contextProviderWords[p] : p);
 const appsIn = (apps: string[]) =>
   apps.map((a) => contextSourceWords[a as keyof typeof contextSourceWords] ?? a).join(", ");
 
