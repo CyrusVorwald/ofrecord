@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
-import { type Act, type CaseSearch, openAct } from "@/lib/case";
+import { type Act, type CaseAct, type CaseSearch, openAct } from "@/lib/case";
 import { mayRun, useSession } from "@/lib/session";
 import { processList } from "@/lib/tables";
 import { focusAuditPackage } from "./audit-packages";
@@ -30,7 +30,7 @@ export function useNewerVersion(detail: CaseDetail): VersionRef | undefined {
 export function offeredCaseActs(
   detail: CaseDetail,
   newer?: VersionRef,
-): { act: Act; label: string }[] {
+): { act: CaseAct; label: string }[] {
   const offers = (command: string) => detail.evaluation.actions.some((a) => a.command === command);
   return [
     ...(offers("add-requirement") ? [{ act: "add", label: "Add step" } as const] : []),

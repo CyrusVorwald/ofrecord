@@ -108,7 +108,9 @@ export const previewFor = <P>(preview: P, asked: unknown, body: unknown) =>
 const requirementActs = ["reassign", "waive", "override", "reopen", "remove", "set-code"] as const;
 /** The forms that change the case. */
 const caseActs = ["add", "close", "migrate", "reopen-case"] as const;
-export type Act = (typeof requirementActs)[number] | (typeof caseActs)[number];
+/** One of the case's own forms, as `offeredCaseActs` offers them. */
+export type CaseAct = (typeof caseActs)[number];
+export type Act = (typeof requirementActs)[number] | CaseAct;
 const isAct = (value: unknown): value is Act =>
   [...requirementActs, ...caseActs].includes(value as Act);
 const isRequirementAct = (act: Act | undefined) =>
