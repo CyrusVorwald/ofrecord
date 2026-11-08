@@ -1233,6 +1233,17 @@
               "null"
             ]
           },
+          "status": {
+            "enum": [
+              "running",
+              "completed",
+              "stopped",
+              "failed",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
           "text": {
             "type": "string"
           },
@@ -1250,6 +1261,7 @@
         "required": [
           "id",
           "role",
+          "status",
           "text",
           "citations",
           "coverage",
@@ -24612,8 +24624,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "quality web-5b2, before the public API ships: the sync feed's brief.changed, export.changed and import.changed events (A-5), get-sync-delta's reset answer (B-6), and a builtin view key held to the eight built-in lists (D-5)",
-      "date": "2026-11-07"
+      "reason": "quality F-1, before the public API ships: a Turn's status, an answer stored running and ended completed, stopped or failed",
+      "date": "2026-11-08"
     }
   },
   "openapi": "3.1.0",
