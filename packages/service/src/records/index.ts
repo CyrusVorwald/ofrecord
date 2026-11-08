@@ -9,6 +9,7 @@ import {
   type ValueRow,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/data";
+import type { AttributeTypeName } from "@ofrecord/schemas/lists";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -46,7 +47,6 @@ import { displayNameOf, mayBeNamed, recordNames } from "./display-name.ts";
 import { setManyValues } from "./many-values.ts";
 import {
   type AttributeDef,
-  type AttributeTypeName,
   attributesOfObject,
   definitionIssues,
   foreignRecordIssues,

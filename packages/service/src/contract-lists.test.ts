@@ -7,7 +7,6 @@ import * as context from "@ofrecord/schemas/context";
 import { importOnMatch } from "@ofrecord/schemas/contracts/imports";
 import { describe, expect, it } from "vitest";
 import { builtinRoles } from "./permissions.ts";
-import { attributeTypeNames as ruledAttributeTypes } from "./records/values.ts";
 
 /**
  * Closed lists a contract names are copied into packages/schemas, which imports no workspace
@@ -33,11 +32,11 @@ const bindings: Record<string, () => void> = {
   actorKinds: same(schemas.actorKinds, stored.actorKinds),
   assignmentStatuses: same(schemas.assignmentStatuses, stored.assignmentStatuses),
   attributeOwnerKinds: same(schemas.attributeOwnerKinds, stored.attributeOwnerKinds),
-  // The column's order fixes its check constraint; the contract's is the picker's.
-  attributeTypeNames: () => {
-    same(schemas.attributeTypeNames, ruledAttributeTypes)();
-    expect([...schemas.attributeTypeNames].sort()).toEqual([...stored.attributeTypes].sort());
-  },
+  // The column's order fixes its check constraint; the contract's is the picker's. The service's
+  // type rules and schemas' value checks are keyed by the contract's type (satisfies), so the
+  // compiler holds them to it.
+  attributeTypeNames: () =>
+    expect([...schemas.attributeTypeNames].sort()).toEqual([...stored.attributeTypes].sort()),
   auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
   auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
   exportKinds: same(schemas.exportKinds, stored.exportKinds),

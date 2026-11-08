@@ -16,7 +16,7 @@ import {
   SelectOptions,
 } from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
-import { addressParts } from "@ofrecord/schemas/lists";
+import { type AttributeTypeName, addressParts } from "@ofrecord/schemas/lists";
 import {
   attributeProblem,
   checkAttributeValue,
@@ -27,7 +27,6 @@ import {
   ratingMax,
   recordValueIssues,
   type TypedField,
-  type ValueTypeName,
   withDefaults,
 } from "@ofrecord/schemas/value-checks";
 import { type SQL, sql } from "drizzle-orm";
@@ -196,13 +195,7 @@ const attributeTypes = {
     const id = (v as { actor_id?: string }).actor_id;
     return id ? actorName(id) : "";
   }),
-} satisfies Record<ValueTypeName, AttributeType>;
-
-export type AttributeTypeName = keyof typeof attributeTypes;
-export const attributeTypeNames = Object.keys(attributeTypes) as [
-  AttributeTypeName,
-  ...AttributeTypeName[],
-];
+} satisfies Record<AttributeTypeName, AttributeType>;
 
 /** The Attribute type of a type name; undefined for a name that is none. */
 const typeFor = (type: string): AttributeType | undefined =>

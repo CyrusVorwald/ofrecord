@@ -281,9 +281,7 @@ export const valueChecks = {
   },
   record_reference: reference("record_id", "a record"),
   actor_reference: reference("actor_id", "a person"),
-} satisfies Record<string, (value: unknown, field: TypedField) => Checked>;
-
-export type ValueTypeName = keyof typeof valueChecks;
+} satisfies Record<AttributeTypeName, (value: unknown, field: TypedField) => Checked>;
 
 /** One element of a value, checked by its field's type. */
 export function checkElement(field: TypedField, value: unknown): Checked {
