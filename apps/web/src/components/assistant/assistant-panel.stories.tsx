@@ -8,9 +8,11 @@ import { failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
   comment,
+  held,
   mockApi,
   PROJECT_ID,
   phone,
+  release,
   session,
   untilAnswered,
 } from "@/testing/stories";
@@ -173,6 +175,16 @@ async function expectShownAndReady(canvas: ReturnType<typeof within>) {
   );
 }
 
+/** No word that the conversation is empty, no suggested questions, and Ask waiting. */
+async function expectNothingOfferedAndAskWaits(canvas: ReturnType<typeof within>) {
+  await expect(canvas.queryByRole("list", { name: "Suggested questions" })).toBeNull();
+  await expect(canvas.queryByText(/Ask what this case still needs/)).toBeNull();
+  await expect(canvas.getByRole("button", { name: "Ask" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+}
+
 /** The story's query client, kept for a play that waits on a read's state the page does not show. */
 let kept: QueryClient | undefined;
 function KeepClient() {
@@ -194,16 +206,35 @@ export const ConversationReadFails: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByText("The conversation could not be loaded", {}, { timeout: 4000 });
-    await expect(canvas.queryByRole("list", { name: "Suggested questions" })).toBeNull();
-    await expect(canvas.queryByText(/Ask what this case still needs/)).toBeNull();
-    await expect(canvas.getByRole("button", { name: "Ask" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    await expectNothingOfferedAndAskWaits(canvas);
     readsFail = false;
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
     await canvas.findByText(/Based on Case 35 at version 12/);
     await expectShownAndReady(canvas);
+  },
+};
+
+/**
+ * While the conversation is still being read, nothing says it is empty: no hint and no suggested
+ * questions, and Ask waits. Once it is read and holds no turns, both show.
+ */
+export const HintOnceRead: Story = {
+  parameters: { queries: [reader, meta(true)] },
+  beforeEach: () =>
+    mockApi([
+      [/GET \/api\/v1\/conversations\?/, held(() => json(200, { items: [], next_cursor: null }))],
+    ]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("textbox", { name: "Ask the assistant" });
+    await expectNothingOfferedAndAskWaits(canvas);
+    release();
+    await canvas.findByRole("list", { name: "Suggested questions" });
+    await expect(canvas.getByText(/Ask what this case still needs/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Ask" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   },
 };
 
