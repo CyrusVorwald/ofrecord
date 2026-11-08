@@ -165,13 +165,14 @@ test("on a phone the tab bar holds the Inbox and My work with their counts, and 
       .getByRole("menu")
       .getByRole("menuitem", { name: /^Select/ })
       .click();
-    // Until the menu has closed, it still holds focus and takes an Escape meant for the
-    // selection: a known product gap, in the same family as a layer's refusal a render behind.
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    // The first menu gone before the second press, so that press finds one menu.
+    if (n === 0) await expect(page.getByRole("menu")).toHaveCount(0);
   }
-  await expect(page.getByRole("region", { name: "Selected rows" })).toBeVisible();
-  await expect(bar).toBeHidden();
+  // Escape at once, while the last menu may still be fading out with focus on Select: it is the
+  // page's even so, and clears the selection. This reproduces only by timing (2 of 10 on the base);
+  // lib/actions.test.ts proves the fence.
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("region", { name: "Selected rows" })).toBeHidden();
   await expect(bar).toBeVisible();
   await bar.getByRole("button", { name: "Search or go to" }).tap();
   await expect(page.getByRole("combobox", { name: "Search or go to" })).toBeFocused();
