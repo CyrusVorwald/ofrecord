@@ -54,18 +54,12 @@ const named = (input: Named) =>
     input.policy_id,
     input.object_id,
   ].filter((v) => v !== undefined).length;
-const oneSubject = (input: Named) => named(input) === 1;
-const subjectError = {
+const oneSubject = {
   message: "Name one case, record, process, form, policy, or object.",
   path: ["case_id"],
 };
 /** A definition is named on its own, for its editor's drafts. */
-const oneDefinition = (input: Named) =>
-  named(input) === 1 &&
-  input.case_id === undefined &&
-  input.record_id === undefined &&
-  input.object_id === undefined;
-const definitionError = { message: "Name one process, form, or policy.", path: ["process_id"] };
+const oneDefinition = { message: "Name one process, form, or policy.", path: ["process_id"] };
 /**
  * Where each subject's words are kept: a case's and a Record's at their fields; a Process's at its
  * intake form or its next version; a Form's and a Policy's at their next version.
@@ -124,7 +118,8 @@ export const listUnsentTexts = contract({
   method: "GET",
   path: "/unsent-texts",
   input: oneFieldSet(
-    z.strictObject(subject).refine(oneSubject, subjectError),
+    z.strictObject(subject),
+    oneSubject,
     ["case_id"],
     ["record_id"],
     ["process_id"],
@@ -159,9 +154,9 @@ export const saveUnsentText = contract({
          */
         client_at: instant.optional(),
       })
-      .refine(oneSubject, subjectError)
       .refine(placeFits, placeError)
       .refine(fitsPlace, lengthError),
+    oneSubject,
     ["case_id"],
     ["record_id"],
     ["process_id"],
@@ -186,13 +181,12 @@ export const listVersionDrafts = contract({
   method: "GET",
   path: "/version-drafts",
   input: oneFieldSet(
-    z
-      .strictObject({
-        process_id: rowId.optional(),
-        form_id: rowId.optional(),
-        policy_id: rowId.optional(),
-      })
-      .refine(oneDefinition, definitionError),
+    z.strictObject({
+      process_id: rowId.optional(),
+      form_id: rowId.optional(),
+      policy_id: rowId.optional(),
+    }),
+    oneDefinition,
     ["process_id"],
     ["form_id"],
     ["policy_id"],
