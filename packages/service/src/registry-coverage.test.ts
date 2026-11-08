@@ -281,6 +281,7 @@ describe("contracts", () => {
         retryWhenBusy: _r,
         storedAnswer: _a,
         projectLock: _l,
+        keyedByRun: _k,
         ...definition
       } = op;
       expect(Object.keys(definition).sort(), op.name).toEqual(Object.keys(declared).sort());
