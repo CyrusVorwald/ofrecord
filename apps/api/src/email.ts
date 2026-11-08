@@ -215,10 +215,10 @@ function decideBody(link: ResolvedLink, fields: DecisionFields, overrides: unkno
   };
 }
 
-/** A service refusal's code, or "" for any other failure. */
 /** A posted reason field, named by its run: `reason_<run id>` or `reason_kind_<run id>`. */
 const REASON_FIELD = new RegExp(`^reason_(?:kind_)?(${LOWER_UUID})$`);
 
+/** A service refusal's code, or "" for any other failure. */
 const refusalCodeOf = (error: ServiceError) =>
   (error.details.refusal as { code?: string } | undefined)?.code ?? "";
 

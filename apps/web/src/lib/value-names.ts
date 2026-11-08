@@ -1,5 +1,3 @@
-// One non-id refuses the whole read (`z.array(rowId)`), so only a row id (`isRowId`) goes to it.
-
 import type { QueryCondition } from "@ofrecord/schemas/query";
 import { isRowId } from "@ofrecord/schemas/uuid";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
@@ -9,7 +7,10 @@ import { actorDirectory, type RecordRow, recordName, recordsByIds } from "@/lib/
 /** A chosen record's name when its read failed; "Another record" means the read found none. */
 export const NAME_NOT_LOADED = "Name not loaded";
 
-/** How many ids `get-records-by-ids` takes at once. */
+/**
+ * How many ids `get-records-by-ids` takes at once. One non-id refuses the whole read
+ * (`z.array(rowId)`), so only a row id (`isRowId`) goes to it.
+ */
 const IDS_AT_ONCE = 200;
 
 /** A record's name in a sentence: its title, its first fact, or else the noun. */
