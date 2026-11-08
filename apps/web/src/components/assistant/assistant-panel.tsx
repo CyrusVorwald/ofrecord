@@ -207,8 +207,9 @@ function Pane({
         tabIndex={0}
         onPointerDown={drag}
         onKeyDown={nudge}
-        // 8 px under a mouse, 24 px under a finger, centred on the border either way.
-        className="absolute inset-y-0 -left-1 w-2 cursor-col-resize touch-none outline-none hover:bg-border focus-visible:bg-ring pointer-coarse:-left-3 pointer-coarse:w-6"
+        // 8 px to grab under a mouse, 24 px under a finger, centred on the border either way; what
+        // shows on hover or focus is its ::before, 8 px at every pointer.
+        className="absolute inset-y-0 -left-1 w-2 cursor-col-resize touch-none outline-none before:absolute before:inset-y-0 before:left-1/2 before:w-2 before:-translate-x-1/2 hover:before:bg-border focus-visible:before:bg-ring pointer-coarse:-left-3 pointer-coarse:w-6"
       />
       <div className="flex items-start justify-between gap-2 border-b p-4">
         <div className="flex flex-col gap-1">
