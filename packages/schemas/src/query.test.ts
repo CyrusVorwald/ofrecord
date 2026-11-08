@@ -8,10 +8,10 @@ import {
   dayIn,
   dayStart,
   type QueryFilter as Filter,
-  legacyCaseFilter,
   operatorsOf,
   type QueryField,
   resolveRelative,
+  shortcutConditions,
   splitFlat,
 } from "./query.ts";
 import { conditionWords, filterRefusal, type QueryScope } from "./query-check.ts";
@@ -184,7 +184,7 @@ describe("the zod form", () => {
 describe("list-cases's flat filters are conditions of the tree", () => {
   it("names each as the tree's condition, in list-cases's order", () => {
     expect(
-      legacyCaseFilter({
+      shortcutConditions({
         final_state: "active",
         assignee_actor_id: "me",
         started_from: new Date("2026-05-01T00:00:00Z"),
@@ -220,7 +220,7 @@ describe("an address carries the tree as flat filters and the rest", () => {
         ),
         fc.boolean(),
         (flat, withRest) => {
-          const tree = allOf(...legacyCaseFilter(flat), ...(withRest ? [rest] : []));
+          const tree = allOf(...shortcutConditions(flat), ...(withRest ? [rest] : []));
           const split = splitFlat(tree);
           expect(split.flat).toEqual(flat);
           expect(split.rest).toEqual(withRest ? rest : undefined);

@@ -9,16 +9,16 @@ import {
 } from "@ofrecord/schemas/lists";
 import {
   allOf,
+  type CaseFilterShortcuts,
   isAnd,
   isCondition,
   isNot,
   isOr,
-  type LegacyCaseFilters,
-  legacyCaseFilter,
   QUERY_LIMITS,
   type QueryCondition,
   type QueryFilter,
   queryOperators,
+  shortcutConditions,
   splitFlat,
 } from "@ofrecord/schemas/query";
 import { SLUG_LENGTH_MAX } from "@ofrecord/schemas/slug";
@@ -35,7 +35,7 @@ import { searchText } from "./search-params";
 
 /** The flat names an address gives the case query's simple conditions. */
 type FlatKeys = Pick<
-  LegacyCaseFilters,
+  CaseFilterShortcuts,
   | "process_id"
   | "final_state"
   | "assignee_actor_id"
@@ -249,7 +249,7 @@ const flatOf = (search: CasesSearch): FlatKeys =>
 
 /** The one case query a search holds: its flat filters as conditions, and its `filter`. */
 export function treeOf(search: CasesSearch): QueryFilter | undefined {
-  const parts = [...legacyCaseFilter(flatOf(search)), ...(search.filter ? [search.filter] : [])];
+  const parts = [...shortcutConditions(flatOf(search)), ...(search.filter ? [search.filter] : [])];
   return parts.length === 0 ? undefined : allOf(...parts);
 }
 
@@ -429,7 +429,7 @@ export function viewOf(search: CasesSearch, display: ListDisplay = displayOf(sea
   const tree = treeOf(search);
   const { flat, rest } = splitFlat(tree);
   const { process_id, ...others } = flat;
-  const filter = allOf(...legacyCaseFilter(others as FlatKeys), ...(rest ? [rest] : []));
+  const filter = allOf(...shortcutConditions(others as FlatKeys), ...(rest ? [rest] : []));
   return {
     process_id: (process_id as string | undefined) ?? null,
     definition: {

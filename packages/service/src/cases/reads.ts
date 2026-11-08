@@ -25,7 +25,7 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/index";
 import type { caseTimeliness } from "@ofrecord/schemas/lists";
 import { byCodeUnit } from "@ofrecord/schemas/order";
-import { allOf, legacyCaseFilter } from "@ofrecord/schemas/query";
+import { allOf, shortcutConditions } from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
@@ -413,7 +413,7 @@ type CaseListFilter = z.infer<typeof contracts.caseListFilter> & {
 
 /**
  * The case list's filter over Case `c` (docs/api-surface.md, `list-cases`): the flat filters,
- * which name conditions of the case query (`legacyCaseFilter`), and the filter tree, compiled by
+ * which name conditions of the case query (`shortcutConditions`), and the filter tree, compiled by
  * the one case query at the list's instant, with the search. One predicate for `list-cases` and
  * the Cases a package of several resolves.
  */
@@ -427,7 +427,7 @@ export async function caseListWhere(
     subject: "cases",
     place: { projectId },
     filters: [
-      { filter: allOf(...legacyCaseFilter(input)), path: [] },
+      { filter: allOf(...shortcutConditions(input)), path: [] },
       ...(input.filter ? [{ filter: input.filter, path: ["filter"] }] : []),
     ],
     asOf,
