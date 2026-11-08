@@ -170,12 +170,9 @@ export const updateDraft = contract({
   input: z.strictObject({
     draft_id: rowId,
     /** The act's input as the person has it now: their edits, with unticked fields left out. */
+    // No provenance: the server works out who wrote which part from the stored spans and the edit
+    // (wave 5 static review A8), so a client cannot relabel the model's words as the person's.
     input: shownInput,
-    /**
-     * Ignored: the server works out who wrote which part from the stored spans and the edit
-     * (wave 5 static review A8), so a client cannot relabel the model's words as the person's.
-     */
-    provenance: z.array(FieldProvenance).max(100).optional(),
   }),
   output: DraftDetail,
   permissions: [],

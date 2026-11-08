@@ -6924,7 +6924,7 @@
           },
           "provenance": {
             "items": {
-              "$ref": "#/components/schemas/DraftFieldProvenanceRead"
+              "$ref": "#/components/schemas/DraftFieldProvenance"
             },
             "type": "array"
           },
@@ -7067,51 +7067,6 @@
         "type": "object"
       },
       "DraftFieldProvenance": {
-        "additionalProperties": false,
-        "properties": {
-          "field": {
-            "maxLength": 200,
-            "minLength": 1,
-            "type": "string"
-          },
-          "spans": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "by": {
-                  "enum": [
-                    "model",
-                    "person"
-                  ],
-                  "type": "string"
-                },
-                "end": {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "start": {
-                  "minimum": 0,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "start",
-                "end",
-                "by"
-              ],
-              "type": "object"
-            },
-            "maxItems": 2000,
-            "type": "array"
-          }
-        },
-        "required": [
-          "field",
-          "spans"
-        ],
-        "type": "object"
-      },
-      "DraftFieldProvenanceRead": {
         "additionalProperties": false,
         "properties": {
           "field": {
@@ -24624,18 +24579,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "quality schemas B-12: the burn-up measure is opened_and_closed, as it counts",
-      "date": "2026-11-08",
-      "allowed_breaking": {
-        "reason": "Nothing has shipped; the web lane ruled to start clean with no stored View rewritten",
-        "changes": [
-          "request-parameter-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed"
-        ]
-      }
+      "reason": "quality schemas A-4: update-draft takes no provenance; the server works out who wrote which part",
+      "date": "2026-11-08"
     }
   },
   "openapi": "3.1.0",
@@ -36335,13 +36280,6 @@
                     "additionalProperties": {},
                     "maxProperties": 1000,
                     "type": "object"
-                  },
-                  "provenance": {
-                    "items": {
-                      "$ref": "#/components/schemas/DraftFieldProvenance"
-                    },
-                    "maxItems": 100,
-                    "type": "array"
                   }
                 },
                 "required": [
@@ -36666,7 +36604,7 @@
                         },
                         "provenance": {
                           "items": {
-                            "$ref": "#/components/schemas/DraftFieldProvenanceRead"
+                            "$ref": "#/components/schemas/DraftFieldProvenance"
                           },
                           "type": "array"
                         },

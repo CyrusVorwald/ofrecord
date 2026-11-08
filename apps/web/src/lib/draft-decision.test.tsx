@@ -81,17 +81,11 @@ describe("useDecideOrDraft", () => {
     const { result } = decide();
     const edited = "Within budget, and checked.";
     await press(result, edited);
-    // The model's "Within budget" and full stop kept, the reader's ", and checked" between them.
-    const spans = [
-      { start: 0, end: 13, by: "model" },
-      { start: 13, end: 26, by: "person" },
-      { start: 26, end: 27, by: "model" },
-    ];
     expect(requests()).toEqual([
       {
         method: "PATCH",
         path: `/drafts/${draft.id}`,
-        body: { input: shown(edited), provenance: [{ field: "rationale", spans }] },
+        body: { input: shown(edited) },
       },
       {
         method: "POST",

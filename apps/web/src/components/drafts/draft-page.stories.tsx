@@ -214,8 +214,8 @@ export const Open: Story = {
 };
 
 /**
- * Editing the text marks the Draft edited by the reader and keeps the edit, with who wrote which
- * part, before it is sent, so the Draft sent is the one the page shows.
+ * Editing the text marks the Draft edited by the reader and keeps the edit before it is sent, so
+ * the Draft sent is the one the page shows.
  */
 export const EditThenSend: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -225,17 +225,9 @@ export const EditThenSend: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Post comment" }));
     await waitFor(() => expect(sent.map((s) => s.line)).toHaveLength(2));
     await expect(sent[0]?.line).toBe(`PATCH /api/v1/drafts/${DRAFT_ID}`);
-    await expect(sent[0]?.body).toMatchObject({
+    // Who wrote which part is the server's to work out, so the edit goes without it.
+    await expect(sent[0]?.body).toEqual({
       input: { case_id: CASE_ID, body: "Looks right. Thanks." },
-      provenance: [
-        {
-          field: "body",
-          spans: [
-            { start: 0, end: 12, by: "model" },
-            { start: 12, end: 20, by: "person" },
-          ],
-        },
-      ],
     });
     await expect(sent[1]?.body).toEqual({
       input: { case_id: CASE_ID, body: "Looks right. Thanks." },

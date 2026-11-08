@@ -1,5 +1,4 @@
 import { sameReviewedInput } from "@ofrecord/schemas/draft-input";
-import { respan } from "@ofrecord/schemas/provenance";
 import { notifyManager, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { DraftDetail } from "./act-drafts";
@@ -72,19 +71,12 @@ function updateOf(
 ): Input<"update-draft"> | null {
   // Compared as the server compares it, so what it holds as unchanged is sent as the drafter's.
   if (sameReviewedInput(shown, heldInput(draft))) return null;
-  const before = draftedReason(draft);
-  const spans = draft.provenance.find((p) => p.field === "rationale")?.spans ?? [];
-  const after = String(shown.rationale ?? "");
-  return {
-    draft_id: draft.id,
-    input: shown,
-    provenance: after ? [{ field: "rationale", spans: respan(before, after, spans) }] : [],
-  };
+  return { draft_id: draft.id, input: shown };
 }
 
 /**
  * Sends the Draft with `shown`, the decision as the panel shows it: the reader's changes kept on
- * the Draft first, with who wrote which part of the reason, then the send against the case's
+ * the Draft first (the server works out who wrote which part of the reason), then the send against the case's
  * version the panel showed, `base`, which reviews a stale Draft again (ADR 0013, section 5).
  *
  * A press again after a send whose answer was lost is safe because the server answers a sent Draft

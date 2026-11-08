@@ -303,7 +303,7 @@ function OpenDraft({ draft }: { draft: DraftDetail }) {
   };
   const submit = async () => {
     // The edits are kept first, so the Draft sent is the one this page shows.
-    if (dirty) await update.mutateAsync({ draft_id: draft.id, input, provenance });
+    if (dirty) await update.mutateAsync({ draft_id: draft.id, input });
     await send.mutateAsync({ draft_id: draft.id, input, base_version: review.base });
     await queryClient.invalidateQueries({ queryKey: keys.draft(draft.id) });
     const home = subjectHome(draft);
