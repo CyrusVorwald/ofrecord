@@ -9,7 +9,7 @@ import {
   rowId,
   searchQuery,
 } from "../inputs.ts";
-import { sortDirections } from "../lists.ts";
+import { chatPlatforms, sortDirections } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { caseListFilter } from "./cases.ts";
@@ -305,7 +305,7 @@ export const recordCaseOpen = contract({
     project_id: rowId,
     case_id: rowId,
     evidence_id: rowId.optional(),
-    from: z.enum(["teams", "slack"]).optional(),
+    from: z.enum(chatPlatforms).optional(),
   }),
   output: z.object({
     /** How many first opens this call recorded: 0 when each was already recorded or nothing asks the caller. */
