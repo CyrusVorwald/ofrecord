@@ -18037,7 +18037,28 @@
               },
               "permissions": {
                 "items": {
-                  "type": "string"
+                  "enum": [
+                    "org.manage",
+                    "org.members.manage",
+                    "org.definitions.manage",
+                    "org.audit.read",
+                    "org.records.manage",
+                    "project.manage",
+                    "project.definitions.manage",
+                    "project.read",
+                    "project.cases.read_all",
+                    "project.write",
+                    "project.assignments.complete",
+                    "project.assignments.manage",
+                    "project.route",
+                    "project.waive",
+                    "project.audit_package.generate",
+                    "project.override",
+                    "project.export",
+                    "unknown"
+                  ],
+                  "type": "string",
+                  "x-ofrecord-open-enum": true
                 },
                 "type": "array"
               },
@@ -25117,10 +25138,10 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas: find-unlinked-mentions names each block by page.ts's blockId, the rule every other contract takes, so an id a b is refused (quality schemas A-8)",
+      "reason": "schemas: a query run's basis names its permissions as the product's permission names, as a role and whoami already do (quality schemas A-12)",
       "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "schemas: find-unlinked-mentions names each block by page.ts's blockId, the rule every other contract takes, so an id a b is refused (quality schemas A-8)",
+        "reason": "schemas: a query run's basis names its permissions as the product's permission names, as a role and whoami already do (quality schemas A-12)",
         "changes": [
           "response-property-max-length-unset",
           "response-property-pattern-removed",

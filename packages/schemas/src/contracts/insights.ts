@@ -10,6 +10,7 @@ import {
   insightMeasures,
   insightPercentiles,
 } from "../insights.ts";
+import { permissionNames } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { querySubjects, timelinessValues } from "../query.ts";
 import { contract } from "../registry.ts";
@@ -283,7 +284,7 @@ export const QueryRun = z
     as_of: z.string(),
     /** What allowed the read: the permissions in force, and whether every case or only one's own. */
     basis: z.object({
-      permissions: z.array(z.string()),
+      permissions: z.array(z.enum(permissionNames)),
       read: z.enum(["all", "own"]),
       /** Whose access it was read under: the runner's, a replay's the person who replayed it. */
       actor_id: z.string(),
