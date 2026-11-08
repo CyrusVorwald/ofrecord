@@ -14,6 +14,9 @@ export const RuleRef = z
   .meta({ id: "RuleRef" });
 export type RuleRef = z.infer<typeof RuleRef>;
 
+/** The rule that let an outside client act or read by itself, and every rule that matched. */
+export const PermissionBasis = z.object({ rule: RuleRef, matched: z.array(RuleRef) });
+
 /**
  * What decided one act of the assistant or an outside client (ADR 0013, section 9; ADR 0017,
  * section 7): the effect, why when it is not to act, the rule that decided it, and every rule that

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { identificationMethodEnum } from "../actors.ts";
 import { filterFor, QueryCoverage, QueryFilter } from "../case-query.ts";
+import { PermissionBasis } from "../drafts.ts";
 import { Channel } from "../history.ts";
 import { instant, optionalInstant, rowId } from "../inputs.ts";
 import {
@@ -268,38 +269,6 @@ export const listRequirements = contract({
 /** Why a run was kept: a number left the screen (owner, 2026-10-15). */
 export const queryRunReasons = ["kept", "copied", "exported", "cited", "agent"] as const;
 
-/** A stored run, as `get-query-run` answers it. */
-export const QueryRun = z
-  .object({
-    id: z.string(),
-    project_id: z.string(),
-    actor: z.object({ id: z.string(), name: z.string() }),
-    channel: Channel,
-    why: z.enum(queryRunReasons),
-    /** The query, canonical: the list's filter as one tree, the search, the reading, and the instant. */
-    spec: z.record(z.string(), z.unknown()),
-    spec_hash: z.string(),
-    /** The list's filter in words. */
-    filter_words: z.string(),
-    as_of: z.string(),
-    /** What allowed the read: the permissions in force, and whether every case or only one's own. */
-    basis: z.object({
-      permissions: z.array(z.enum(permissionNames)),
-      read: z.enum(["all", "own"]),
-      /** Whose access it was read under: the runner's, a replay's the person who replayed it. */
-      actor_id: z.string(),
-    }),
-    /** The permission rule that let an outside client read, when one did. */
-    permission: z.record(z.string(), z.unknown()).nullable(),
-    row_ids: z.array(z.string()),
-    result: Insight,
-    result_hash: z.string(),
-    code_version: z.string(),
-    replays_run_id: z.string().nullable(),
-    computed_at: z.string(),
-  })
-  .meta({ id: "QueryRun" });
-
 /**
  * A query run's stored query (`query_runs.spec`), every part named, null where it was not given:
  * read back through this, never cast, as a View's definition is read (`readViewDefinition`).
@@ -320,6 +289,38 @@ export const StoredQuerySpec = z.strictObject({
   stages: z.array(z.string()).optional(),
 });
 export type StoredQuerySpec = z.infer<typeof StoredQuerySpec>;
+
+/** A stored run, as `get-query-run` answers it. */
+export const QueryRun = z
+  .object({
+    id: z.string(),
+    project_id: z.string(),
+    actor: z.object({ id: z.string(), name: z.string() }),
+    channel: Channel,
+    why: z.enum(queryRunReasons),
+    /** The query, canonical: the list's filter as one tree, the search, the reading, and the instant. */
+    spec: StoredQuerySpec,
+    spec_hash: z.string(),
+    /** The list's filter in words. */
+    filter_words: z.string(),
+    as_of: z.string(),
+    /** What allowed the read: the permissions in force, and whether every case or only one's own. */
+    basis: z.object({
+      permissions: z.array(z.enum(permissionNames)),
+      read: z.enum(["all", "own"]),
+      /** Whose access it was read under: the runner's, a replay's the person who replayed it. */
+      actor_id: z.string(),
+    }),
+    /** The permission rule that let an outside client read, when one did. */
+    permission: PermissionBasis.nullable(),
+    row_ids: z.array(z.string()),
+    result: Insight,
+    result_hash: z.string(),
+    code_version: z.string(),
+    replays_run_id: z.string().nullable(),
+    computed_at: z.string(),
+  })
+  .meta({ id: "QueryRun" });
 
 export const keepQueryRun = contract({
   name: "keep-query-run",

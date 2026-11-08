@@ -18095,7 +18095,21 @@
             "type": "string"
           },
           "permission": {
-            "additionalProperties": {},
+            "properties": {
+              "matched": {
+                "items": {
+                  "$ref": "#/components/schemas/RuleRef"
+                },
+                "type": "array"
+              },
+              "rule": {
+                "$ref": "#/components/schemas/RuleRef"
+              }
+            },
+            "required": [
+              "rule",
+              "matched"
+            ],
             "type": [
               "object",
               "null"
@@ -18123,7 +18137,101 @@
             "type": "array"
           },
           "spec": {
-            "additionalProperties": {},
+            "additionalProperties": false,
+            "properties": {
+              "bucket": {
+                "enum": [
+                  "day",
+                  "week",
+                  "month",
+                  "quarter",
+                  "year",
+                  null,
+                  "unknown"
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-ofrecord-open-enum": true
+              },
+              "drill": {
+                "$ref": "#/components/schemas/QueryFilterRead"
+              },
+              "filter": {
+                "$ref": "#/components/schemas/QueryFilterRead"
+              },
+              "measure": {
+                "enum": [
+                  "cases",
+                  "requirements",
+                  "decisions",
+                  "time_to_decide",
+                  "time_open",
+                  "time_in_stage",
+                  "returns",
+                  "draft_outcomes",
+                  "evidence_opened",
+                  "decided_by_agent",
+                  "sampled_disagreed",
+                  "opened_and_closed",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
+              },
+              "percentiles": {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "project_id": {
+                "type": "string"
+              },
+              "q": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "segment": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "since": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "slice": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stages": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "project_id",
+              "filter",
+              "q",
+              "measure",
+              "slice",
+              "segment",
+              "bucket",
+              "percentiles",
+              "since",
+              "drill"
+            ],
             "type": "object"
           },
           "spec_hash": {
@@ -25275,10 +25383,10 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas: a webhook answers its events and its last delivery's status from their own lists, the delivery log is page(DeliveryRow), and the service's two DeliveryRow casts go (quality schemas A-23)",
+      "reason": "schemas: a query run answers its spec as StoredQuerySpec, the shape the service reads it by, and its permission as the rule and the matched rules, PermissionBasis beside RuleRef, which a history entry's detail shares (quality schemas A-13)",
       "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "schemas: a webhook answers its events and its last delivery's status from their own lists, the delivery log is page(DeliveryRow), and the service's two DeliveryRow casts go (quality schemas A-23)",
+        "reason": "schemas: a query run answers its spec as StoredQuerySpec, the shape the service reads it by, and its permission as the rule and the matched rules, PermissionBasis beside RuleRef, which a history entry's detail shares (quality schemas A-13)",
         "changes": [
           "response-property-max-length-unset",
           "response-property-pattern-removed",
