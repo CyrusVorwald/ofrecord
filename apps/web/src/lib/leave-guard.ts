@@ -1,7 +1,7 @@
 import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { waitingIn } from "./online";
-import { unsentWaiting } from "./unsent";
+import { outboxBusy } from "./outbox";
 import { anyHeld } from "./writes";
 
 // The waiting changes live in this tab's memory alone (DECISIONS.md, offline reads), so leaving the
@@ -12,7 +12,7 @@ import { anyHeld } from "./writes";
  * held under its toast or unsent words, which the page unloading could not send.
  */
 export const wouldLose = (queryClient: QueryClient): boolean =>
-  waitingIn(queryClient) > 0 || (!onlineManager.isOnline() && (anyHeld() || unsentWaiting()));
+  waitingIn(queryClient) > 0 || (!onlineManager.isOnline() && (anyHeld() || outboxBusy()));
 
 /**
  * Asks before the page unloads while `armed` and something would be lost. Listened for only while

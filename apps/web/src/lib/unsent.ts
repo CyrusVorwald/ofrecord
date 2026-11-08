@@ -1,8 +1,8 @@
-import { onlineManager, type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { apiFetch, isTransient } from "./api";
-import { uuidv7 } from "./ids";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { apiFetch } from "./api";
 import { keys } from "./keys";
+import { busy, change, flush, release, type Slot, slotIfAny, slotOf } from "./outbox";
 
 // A person's unsent words, kept on the server for them alone (docs/client-architecture.md,
 // Unsent words; DECISIONS.md): a comment, a reply, a decision's reason, a Return's own asks, an
@@ -37,42 +37,13 @@ export const unsentList = (subject: UnsentSubject) => ({
   refetchOnWindowFocus: false,
 });
 
-/**
- * One place's words on their way to the server, as Slack's draft sync sends them: one save at a
- * time and only the newest, each stamped with when it was typed (`client_at`), which the server
- * weighs so a save that lands late never overtakes a newer one, a send's clear included. A save
- * that never reached the server waits for the connection to come back; one waiting or on its way
- * when the page unloads goes with it.
- */
-interface Outgoing {
-  subject: UnsentSubject;
-  place: string;
-  body: string;
-  /** When the newest words were typed, in this tab's order. */
+/** A place's newest words, stamped with when they were typed, in this tab's order. */
+interface Words {
+  text: string;
   at: number;
-  /** The newest words' idempotency key, the same each time they are sent again. */
-  key: string;
-  /** The second after typing, before the newest words are sent. */
-  timer: ReturnType<typeof setTimeout> | undefined;
-  /** The newest words are not sent yet. */
-  waiting: boolean;
-  sending: boolean;
-  /** When the server last answered a save from this tab. */
-  savedAt: number;
-  /** The fields showing the place now. */
-  users: number;
-  /** The client its list is read through, so the place leaves only once no read is out. */
-  client: QueryClient | undefined;
 }
+type WordsSlot = Slot<Words, undefined, unknown>;
 
-/**
- * The places shown now or still sending (runtime R2-18). A place leaves once no field shows it,
- * nothing typed there waits, and no read of its list is out. Its `savedAt` goes with it, which is
- * safe: `savedAt` only marks a read that left before the last save was answered as older, and a
- * read out when the place would leave holds it until that read lands, so every read after left
- * after the save and is taken as it is.
- */
-const outbox = new Map<string, Outgoing>();
 let lastStamp = 0;
 /** Strictly later than the last, even within one millisecond. */
 const stamp = () => {
@@ -80,148 +51,56 @@ const stamp = () => {
   return lastStamp;
 };
 
-const idOf = (subject: UnsentSubject, place: string) => JSON.stringify([subject, place]);
-
-function slotOf(subject: UnsentSubject, place: string): Outgoing {
-  const id = idOf(subject, place);
-  let slot = outbox.get(id);
-  if (!slot) {
-    slot = {
-      subject,
-      place,
-      body: "",
-      at: 0,
-      key: "",
-      timer: undefined,
-      waiting: false,
-      sending: false,
-      savedAt: 0,
-      users: 0,
-      client: undefined,
-    };
-    outbox.set(id, slot);
-  }
-  return slot;
-}
-
-const inputOf = (slot: Outgoing) => ({
-  ...slot.subject,
-  place: slot.place,
-  body: slot.body,
-  client_at: new Date(slot.at).toISOString(),
-});
-
-function pump(slot: Outgoing) {
-  if (slot.sending || !slot.waiting || !onlineManager.isOnline()) return;
-  slot.sending = true;
-  slot.waiting = false;
-  const at = slot.at;
-  apiFetch("save-unsent-text", inputOf(slot), { idempotencyKey: slot.key }).then(
-    () => {
-      slot.sending = false;
-      slot.savedAt = Date.now();
-      pump(slot);
-      release(slot);
-    },
-    (error: unknown) => {
-      slot.sending = false;
-      // A refusal is not sent again; words that never arrived are, once connected.
-      if (!isTransient(error)) {
-        pump(slot);
-        return release(slot);
-      }
-      if (slot.at === at) slot.waiting = true;
-    },
-  );
-}
-
-/** The newest words at a place, sent after `delay` or at once. */
-function change(slot: Outgoing, body: string, delay: number) {
-  clearTimeout(slot.timer);
-  slot.timer = undefined;
-  slot.body = body;
-  slot.at = stamp();
-  slot.key = uuidv7();
-  const send = () => {
-    slot.timer = undefined;
-    slot.waiting = true;
-    pump(slot);
-  };
-  if (delay > 0) slot.timer = setTimeout(send, delay);
-  else send();
-}
-
-/** Words typed here and not yet answered by the server. */
-const busy = (slot: Outgoing) => slot.timer !== undefined || slot.waiting || slot.sending;
+const idOf = (subject: UnsentSubject, place: string) => JSON.stringify(["unsent", subject, place]);
 
 /**
- * Lets the place leave the outbox when no field shows it and nothing waits; while a read of its
- * list is out, once that read lands or is removed.
+ * One place's words on their way to the server, through the outbox (`lib/outbox.ts`), as Slack's
+ * draft sync sends them: each stamped with when it was typed (`client_at`), which the server weighs
+ * so a save that lands late never overtakes a newer one, a send's clear included.
+ *
+ * The place leaves the outbox once no field shows it, nothing typed there waits, and no read of its
+ * list is out (runtime R2-18). Its last answer's time goes with it, which is safe: that time only
+ * marks a read that left before the last save was answered as older, and a read out when the
+ * place would leave holds it until that read lands, so every read after left after the save and is
+ * taken as it is.
  */
-function release(slot: Outgoing) {
-  if (slot.users > 0 || busy(slot)) return;
-  const id = idOf(slot.subject, slot.place);
-  if (outbox.get(id) !== slot) return;
-  const queries = slot.client?.getQueryCache();
-  const read = queries?.find({ queryKey: unsentList(slot.subject).queryKey, exact: true });
-  if (queries && read?.state.fetchStatus === "fetching") {
-    // Removed, as signing out clears every read, the read never lands: the place goes now.
-    const stop = queries.subscribe((event) => {
-      if (event.query !== read) return;
-      if (event.type !== "removed" && read.state.fetchStatus === "fetching") return;
-      stop();
-      release(slot);
-    });
-    return;
-  }
-  outbox.delete(id);
+function slotFor(subject: UnsentSubject, place: string, client: QueryClient): WordsSlot {
+  return slotOf<Words, undefined, unknown>(idOf(subject, place), {
+    send: (entry, options) =>
+      apiFetch(
+        "save-unsent-text",
+        {
+          ...subject,
+          place,
+          body: entry.body.text,
+          client_at: new Date(entry.body.at).toISOString(),
+        },
+        { idempotencyKey: entry.key, ...options },
+      ),
+    pin: () => undefined,
+    holds: (again) => {
+      const queries = client.getQueryCache();
+      const read = queries?.find({ queryKey: unsentList(subject).queryKey, exact: true });
+      if (read?.state.fetchStatus !== "fetching") return false;
+      // Removed, as signing out clears every read, the read never lands: the place goes now.
+      const stop = queries.subscribe((event) => {
+        if (event.query !== read) return;
+        if (event.type !== "removed" && read.state.fetchStatus === "fetching") return;
+        stop();
+        again();
+      });
+      return true;
+    },
+  });
 }
-
-/** Whether words typed in this tab have not yet reached the server. */
-export const unsentWaiting = (): boolean => [...outbox.values()].some(busy);
-
-/** The places the outbox holds: those shown now, and those whose words are still on their way. */
-export const outboxPlaces = (): number => outbox.size;
 
 /**
  * Whether a read of the place shows another device's newer words, to fill the field with: nothing
  * typed here waits to be answered, and the read left after the last save here was answered, so it
  * holds that save or something newer. A read with no time, set by hand, is taken as it is.
  */
-const newerElsewhere = (slot: Outgoing | undefined, readAt: number | undefined) =>
-  slot === undefined || (!busy(slot) && (readAt ?? Number.POSITIVE_INFINITY) > slot.savedAt);
-
-/** Sends at once what the second after typing still holds. */
-function flush(slot: Outgoing) {
-  if (slot.timer === undefined) return;
-  clearTimeout(slot.timer);
-  slot.timer = undefined;
-  slot.waiting = true;
-  pump(slot);
-}
-
-if (typeof window !== "undefined") {
-  onlineManager.subscribe((online) => {
-    if (online) for (const slot of outbox.values()) pump(slot);
-  });
-  // The page unloading sends what is not yet sent, as a held write is (writes.ts), and sends again
-  // what is on its way unanswered: the browser drops an ordinary request as the page goes, so words
-  // that had not reached the server would be lost. The same key makes a copy that arrives as well
-  // take effect once, and its `client_at` never lets it overtake newer words. These copies share
-  // the browser's keepalive budget (about 64 KiB) with the held writes `writes.ts` sends here.
-  window.addEventListener("pagehide", () => {
-    for (const slot of outbox.values()) {
-      if (!busy(slot)) continue;
-      clearTimeout(slot.timer);
-      slot.timer = undefined;
-      slot.waiting = false;
-      apiFetch("save-unsent-text", inputOf(slot), {
-        idempotencyKey: slot.key,
-        keepalive: true,
-      }).catch(() => undefined);
-    }
-  });
-}
+const newerElsewhere = (slot: WordsSlot | undefined, readAt: number | undefined) =>
+  slot === undefined || (!busy(slot) && (readAt ?? Number.POSITIVE_INFINITY) > slot.answeredAt);
 
 /**
  * One place's unsent words: what the page read of the server's, kept in step as they are typed so
@@ -246,17 +125,20 @@ export function useUnsentText(
   // (StrictMode, a remount) may find the slot it last saw already gone from the outbox.
   const id = subject ? idOf(subject, place) : undefined;
   const subjectNow = useRef(subject);
-  subjectNow.current = subject;
   // What the server keeps fills the field when it is newer than what was typed here: the first
   // read, or another device's words, which its change on the event stream reads again (Slack's
   // `draft_update`), a send there included.
   const shown = useRef(text);
-  shown.current = text;
   // Read as they are now when the read arrives, so a new callback or slot asks nothing again.
   const arrive = useRef(onArrive);
-  arrive.current = onArrive;
+  // Kept current after each render, never while rendering (React's rule for refs).
+  useLayoutEffect(() => {
+    subjectNow.current = subject;
+    shown.current = text;
+    arrive.current = onArrive;
+  });
   useEffect(() => {
-    const slot = id === undefined ? undefined : outbox.get(id);
+    const slot = id === undefined ? undefined : slotIfAny<Words, undefined, unknown>(id);
     if (!kept.data || !newerElsewhere(slot, kept.data.readAt)) return;
     const stored = kept.data.items.find((u) => u.place === place)?.body ?? "";
     if (stored === shown.current) return;
@@ -268,9 +150,8 @@ export function useUnsentText(
   useEffect(() => {
     const subject = subjectNow.current;
     if (id === undefined || subject === undefined) return;
-    const slot = slotOf(subject, place);
+    const slot = slotFor(subject, place, queryClient);
     slot.users += 1;
-    slot.client = queryClient;
     return () => {
       slot.users -= 1;
       flush(slot);
@@ -297,12 +178,17 @@ export function useUnsentText(
   const keep = (value: string, now = false) => {
     setText(value);
     remember(value);
-    if (subject) change(slotOf(subject, place), value, now ? 0 : UNSENT_DELAY_MS);
+    if (subject)
+      change(
+        slotFor(subject, place, queryClient),
+        { text: value, at: stamp() },
+        now ? 0 : UNSENT_DELAY_MS,
+      );
   };
   const clear = () => {
     setText("");
     remember("");
-    if (subject) change(slotOf(subject, place), "", 0);
+    if (subject) change(slotFor(subject, place, queryClient), { text: "", at: stamp() }, 0);
   };
   return { text, keep, clear };
 }
