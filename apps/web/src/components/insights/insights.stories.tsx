@@ -19,8 +19,10 @@ import {
   type Route,
   release,
   session,
+  settled,
   viewRow,
   wide,
+  withToaster,
 } from "@/testing/stories";
 import { BarChart } from "./bar-chart";
 import { BurnUp } from "./burn-up";
@@ -693,5 +695,100 @@ export const SetDefaultRefused: Story = {
     const again = await screen.findByRole("alertdialog");
     await waitFor(() => expect(again).toBeVisible());
     await expect(within(again).queryByText("Sentinel the view changed since.")).toBeNull();
+  },
+};
+
+/**
+ * A run the server will not keep says its sentence, never "Kept this run." (quality sweep f-19).
+ */
+export const KeepThisRunRefused: Story = {
+  globals: wide,
+  parameters: besideParameters,
+  decorators: [withToaster],
+  beforeEach: () =>
+    mockApi([
+      answered,
+      [
+        /^POST .*\/query-runs$/,
+        () => json(409, failure("conflict", "Sentinel the run could not be kept.")),
+      ],
+    ]),
+  render: () => beside(),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("button", { name: /^Review/ });
+    await userEvent.click(await menuItem(canvas, userEvent, "Keep this run"));
+    await expect(await screen.findByText("Sentinel the run could not be kept.")).toBeVisible();
+    await settled();
+    await expect(screen.queryByText("Kept this run.")).toBeNull();
+  },
+};
+
+/**
+ * What leaves the screen waits for the reading: Copy link, Keep this run and Export CSV say the
+ * insight is still loading until it is read (quality sweep f-19).
+ */
+export const MenuWaitsForTheInsight: Story = {
+  globals: wide,
+  parameters: besideParameters,
+  beforeEach: () => mockApi([[/GET .*\/insight\?/, held(() => json(200, byStage))]]),
+  render: () => beside(),
+  play: async ({ canvas, userEvent }) => {
+    const keep = await menuItem(canvas, userEvent, "Keep this run");
+    await expect(keep).toHaveAttribute("aria-disabled", "true");
+    await expect(keep).toHaveTextContent("The insight is still loading.");
+    for (const name of ["Copy link", "Export CSV"])
+      await expect(
+        within(document.body).getByRole("menuitem", { name: new RegExp(`^${name}`) }),
+      ).toHaveTextContent("The insight is still loading.");
+  },
+};
+
+/** A reading that failed is not said to be loading still: the items say it could not be read. */
+export const MenuAfterAFailedRead: Story = {
+  globals: wide,
+  parameters: besideParameters,
+  beforeEach: () =>
+    mockApi([
+      [/GET .*\/insight\?/, () => json(500, failure("internal", "Sentinel the server failed."))],
+    ]),
+  render: () => beside(),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("heading", { name: /The insight could not be/ }, { timeout: 5000 });
+    const keep = await menuItem(canvas, userEvent, "Keep this run");
+    await expect(keep).toHaveAttribute("aria-disabled", "true");
+    await expect(keep).not.toHaveTextContent("still loading");
+    await expect(keep).toHaveTextContent("The insight could not be read.");
+  },
+};
+
+/** The insight reads the story's pane sent. */
+const reads: string[] = [];
+
+/**
+ * Time in stage with no stage chosen reads nothing, and the items say what to do, never that the
+ * insight is still loading (quality sweep f-19).
+ */
+export const MenuAsksForAStage: Story = {
+  globals: wide,
+  parameters: { queries: [...besideParameters.queries, ...processQueries] },
+  beforeEach: () => {
+    reads.length = 0;
+    mockApi([
+      [
+        /GET .*\/insight\?/,
+        (request) => {
+          reads.push(request.url);
+          return json(400, failure("bad", "Sentinel choose a stage."));
+        },
+      ],
+    ]);
+  },
+  render: () => beside(sharedView({ measure: "time_in_stage" })),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText("Choose at least one stage.")).toBeVisible();
+    const keep = await menuItem(canvas, userEvent, "Keep this run");
+    await expect(keep).toHaveTextContent("Choose at least one stage.");
+    await settled();
+    await expect(reads).toEqual([]);
   },
 };
