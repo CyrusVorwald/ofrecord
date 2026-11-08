@@ -33,11 +33,10 @@ const events = z
 const description = z.string().trim().max(200, "A description is at most 200 characters.");
 
 const webhookStatuses = ["active", "disabled"] as const;
-/** Why a webhook stopped: its owner turned it off, or its deliveries failed for three days. */
 /**
  * Why a webhook is off: its owner turned it off, its deliveries failed for three days, its receiver
  * answered 410 Gone (Standard Webhooks), or its owner was removed from the Organization. An open
- * response enum (`x-ofrecord-open-enum`), so a reason added within the API version is an addition.
+ * response enum (`x-ofrecord-open-enum`), so a reason added later is an addition.
  */
 const disabledReasons = ["by_owner", "failing", "receiver_gone", "owner_removed"] as const;
 export const WebhookRow = z

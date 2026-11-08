@@ -167,8 +167,7 @@ export const pathFields = (path: string): string[] =>
 export const contract = <const D extends OperationDefinition>(definition: D): D => definition;
 
 /** The API version an operation arrived in: its own `since`, else the first API version. */
-export const sinceOf = (op: Pick<OperationDefinition, "name" | "since">): ApiVersion =>
-  op.since ?? FIRST_API_VERSION;
+export const sinceOf = (op: OperationDefinition): ApiVersion => op.since ?? FIRST_API_VERSION;
 
 /**
  * What the assistant and an outside client may do with an operation by themselves (ADR 0013,
@@ -178,9 +177,7 @@ export const sinceOf = (op: Pick<OperationDefinition, "name" | "since">): ApiVer
  */
 export type AssistantMode = "direct" | "draft" | "person";
 
-export const assistantOf = (
-  op: Pick<OperationDefinition, "tier" | "sensitive" | "tierByRequirementKind">,
-): AssistantMode => {
+export const assistantOf = (op: Pick<OperationDefinition, "tier" | "sensitive">): AssistantMode => {
   if (op.tier === 4) return "person";
   if (op.tier === 3) return "draft";
   return op.sensitive ? "draft" : "direct";
