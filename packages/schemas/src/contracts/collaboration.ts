@@ -573,26 +573,6 @@ export const deleteView = contract({
     "Deletes a view: the caller's own, a shared one only with write access, or any shared one when the caller manages the project's definitions.",
 });
 
-/** A reader's own display of one list (docs/api-surface.md, Collaboration). */
-export const ViewPreferenceRow = z
-  .object({
-    /**
-     * `view:<id>` for a saved View, a built-in list's key, such as `builtin:active`, or
-     * `records:<object id>` for all of an Object's Records (wave 7).
-     */
-    view_key: z.string(),
-    display: CaseDisplay,
-    /**
-     * The reader's last filter of the list, which its plain address brings back, as Linear
-     * remembers a view's last filter; null while they use the View's own.
-     */
-    filter: QueryFilter.nullable(),
-    /** The reader's own Insights reading of the list: what it measures and how it slices it; null until set. */
-    insight: InsightSetting.nullable(),
-    updated_at: z.string(),
-  })
-  .meta({ id: "ViewPreferenceRow" });
-
 /** A list's key: a saved View's, or a built-in list's. */
 const viewKey = z.union([
   // The built-in lists are a closed list, stated in the pattern so the API document names them.
@@ -610,6 +590,26 @@ const viewKey = z.union([
       "Name an object's records as records:<object id>.",
     ),
 ]);
+
+/** A reader's own display of one list (docs/api-surface.md, Collaboration). */
+export const ViewPreferenceRow = z
+  .object({
+    /**
+     * `view:<id>` for a saved View, a built-in list's key, such as `builtin:active`, or
+     * `records:<object id>` for all of an Object's Records (wave 7).
+     */
+    view_key: viewKey,
+    display: CaseDisplay,
+    /**
+     * The reader's last filter of the list, which its plain address brings back, as Linear
+     * remembers a view's last filter; null while they use the View's own.
+     */
+    filter: QueryFilter.nullable(),
+    /** The reader's own Insights reading of the list: what it measures and how it slices it; null until set. */
+    insight: InsightSetting.nullable(),
+    updated_at: z.string(),
+  })
+  .meta({ id: "ViewPreferenceRow" });
 
 export const listViewPreferences = contract({
   name: "list-view-preferences",
@@ -663,7 +663,7 @@ export const resetViewPreference = contract({
   method: "DELETE",
   path: "/projects/{project_id}/view-preferences",
   input: z.strictObject({ project_id: rowId, view_key: viewKey }),
-  output: z.object({ view_key: z.string(), reset: z.literal(true) }),
+  output: z.object({ view_key: viewKey, reset: z.literal(true) }),
   permissions: ["project.read"],
   archived: "allowed",
   description:
