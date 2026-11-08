@@ -158,11 +158,16 @@ const KiB = 1024;
  * the answer, its unread conversation, Share's write under a round and its pending row, the round's
  * kept key, the palette's floor, and the keys off a Mac): on main 66432ad4e a page under a case
  * rose 553.20 KiB to 554.60 and the median route 437.94 to 439.28, so 555.
+ * 2026-11-08, lane f1 and quality web-8b, each measured from a clean checkout of its sha. Lane f1's
+ * assistant, which follows an answer still being worked (`conversation.tsx`, `lib/assistant.ts`),
+ * took a page under a case from 554.44 KiB on main 66f03be3d to 555.16 on main f3ca37f06, and the
+ * median route 439.18 to 439.92, so main failed its own check. web-8b on top adds 0.17 KiB to a
+ * page under a case, to 555.33 on 8fe711945, and the median to 440.03, so 556.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 555 * KiB,
+  route: 556 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
