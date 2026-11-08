@@ -26,7 +26,7 @@ import {
   UsersIcon,
   VideoIcon,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage, Pending } from "@/components/error-message";
@@ -323,7 +323,18 @@ function ContextRow({
   );
 }
 
-/** Suggestions a rule made, each with why, Link, and Dismiss, apart from what is linked. */
+/** Suggestions by the rule that made them, in the order first seen; a null rule says nothing. */
+function byRule(items: ContextItem[]) {
+  const groups = new Map<string | null, ContextItem[]>();
+  for (const item of items)
+    groups.set(item.linked.rule, [...(groups.get(item.linked.rule) ?? []), item]);
+  return groups;
+}
+
+/**
+ * Suggestions a rule made, apart from what is linked, each group of them with the rule that made it
+ * beneath, and each row with Link and Dismiss.
+ */
 function Suggestions({
   at,
   items,
@@ -338,14 +349,16 @@ function Suggestions({
       <h3 className="px-2 text-xs font-medium text-muted-foreground">
         {contextLinkWords.suggestion}
       </h3>
-      <ul className="flex flex-col">
-        {items.map((item) => (
-          <SuggestionRow key={item.id} at={at} item={item} mayLink={mayLink} />
-        ))}
-      </ul>
-      {items[0]?.linked.rule && (
-        <p className="px-2 text-xs text-muted-foreground">{items[0].linked.rule}</p>
-      )}
+      {[...byRule(items)].map(([rule, group]) => (
+        <Fragment key={rule === null ? "no rule" : `rule: ${rule}`}>
+          <ul className="flex flex-col">
+            {group.map((item) => (
+              <SuggestionRow key={item.id} at={at} item={item} mayLink={mayLink} />
+            ))}
+          </ul>
+          {rule && <p className="px-2 text-xs text-muted-foreground">{rule}</p>}
+        </Fragment>
+      ))}
     </section>
   );
 }
