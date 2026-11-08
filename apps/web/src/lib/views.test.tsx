@@ -124,6 +124,14 @@ describe("saving a view", () => {
     );
   });
 
+  it("saves a view whose row the store already holds, as a replay after it came by sync", async () => {
+    answers(json(201, zeta));
+    const result = writes();
+    await act(() => result.current.create.mutateAsync({ ...create("Zeta"), id: zeta.id }));
+    expect(writesSent()).toHaveLength(1);
+    expect(shown()).toEqual([zeta]);
+  });
+
   it("sends a retry after a lost connection with the key minted for the save", async () => {
     answers(new TypeError("Failed to fetch"), json(201, view({ name: "Alpha" })));
     const result = writes();

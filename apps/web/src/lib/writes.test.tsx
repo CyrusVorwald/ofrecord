@@ -323,6 +323,117 @@ describe("useRoundKey (f-6)", () => {
     expect(id).toBe(firstId);
   });
 
+  /** A fetch whose every answer the test gives by hand, in the order the requests were sent. */
+  const byHand = () => {
+    const out: { answer: (r: Response) => void; fail: (e: Error) => void }[] = [];
+    fetch = vi.fn(
+      () =>
+        new Promise<Response>((answer, fail) => {
+          out.push({ answer, fail });
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    return out;
+  };
+
+  it("leaves the first request's round alone when a second, named apart, is sent while it is out", async () => {
+    const out = byHand();
+    const result = round();
+    const other = { ...read, read_through: "2026-09-28T10:00:00.000Z" };
+    let firstId = "";
+    let a: Promise<unknown> = Promise.resolve();
+    let b: Promise<unknown> = Promise.resolve();
+    act(() => {
+      a = result.current.round
+        .send((key, id) => {
+          firstId = id;
+          return result.current.write.mutateAsync(read, key);
+        }, "A")
+        .catch(() => undefined);
+      b = result.current.round.send((key) => result.current.write.mutateAsync(other, key), "B");
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      out[1]?.answer(marked());
+      await b;
+    });
+    await act(async () => {
+      out[0]?.fail(lost());
+      // The write's one retry after a lost connection waits a second first.
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3), { timeout: 3000 });
+      out[2]?.fail(lost());
+      await a;
+    });
+    let id = "";
+    let again: Promise<unknown> = Promise.resolve();
+    act(() => {
+      again = result.current.round.send((key, roundId) => {
+        id = roundId;
+        return result.current.write.mutateAsync(read, key);
+      }, "A");
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+    await act(async () => {
+      out[3]?.answer(marked());
+      await again;
+    });
+    expect(keyOf(1)).not.toBe(keyOf(0));
+    expect(keyOf(3)).toBe(keyOf(0));
+    expect(id).toBe(firstId);
+  });
+
+  it("ends only its own named round on a refusal", async () => {
+    const out = byHand();
+    const result = round();
+    const other = { ...read, read_through: "2026-09-28T10:00:00.000Z" };
+    let firstId = "";
+    let b: Promise<unknown> = Promise.resolve();
+    let a: Promise<unknown> = Promise.resolve();
+    // B goes out and is held.
+    act(() => {
+      b = result.current.round
+        .send((key, id) => {
+          firstId = id;
+          return result.current.write.mutateAsync(other, key);
+        }, "B")
+        .catch(() => undefined);
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    // A is refused.
+    act(() => {
+      a = result.current.round
+        .send((key) => result.current.write.mutateAsync(read, key), "A")
+        .catch(() => undefined);
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      out[1]?.answer(json(400, failure("invalid", "Sentinel refused.")));
+      await a;
+    });
+    // B's answer is lost.
+    await act(async () => {
+      out[0]?.fail(lost());
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3), { timeout: 3000 });
+      out[2]?.fail(lost());
+      await b;
+    });
+    let id = "";
+    let again: Promise<unknown> = Promise.resolve();
+    act(() => {
+      again = result.current.round.send((key, roundId) => {
+        id = roundId;
+        return result.current.write.mutateAsync(other, key);
+      }, "B");
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+    await act(async () => {
+      out[3]?.answer(marked());
+      await again;
+    });
+    expect(keyOf(3)).toBe(keyOf(0));
+    expect(id).toBe(firstId);
+  });
+
   it("lets a key go once its write is refused, so it is sent again rather than refused here", async () => {
     answers(json(400, failure("invalid", "Sentinel refused.")), marked());
     const result = write();
@@ -432,6 +543,21 @@ describe("useWrite in the store", () => {
       await writing;
     });
     await vi.waitFor(() => expect(shown()).toBeUndefined());
+  });
+
+  it("leaves a row the store already holds when a pending insert names it, as a replay after sync", async () => {
+    // The server's own row came by a read before the send again of the same comment.
+    replicaOf(queryClient).store.put(
+      "comments",
+      "comment",
+      [{ id: posted.id, data: posted }],
+      "10",
+    );
+    answers(json(201, posted));
+    const result = writeComment();
+    await act(() => result.current.mutateAsync(input));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual(posted);
   });
 
   it("rolls a refused change back to what a delta brought while it was pending, not to before it", async () => {

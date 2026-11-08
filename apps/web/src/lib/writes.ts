@@ -97,9 +97,13 @@ function editStore<M extends SoftModel, I>(
     edit(
       {
         insert: (data) => {
-          before.set((data as { id: string }).id, null);
+          const id = (data as { id: string }).id;
+          // A row the store already holds, as the server's own after a send again of the same
+          // request, is left as it is: the pending row would only stand in for it.
+          if (collection.has(id)) return;
+          before.set(id, null);
           collection.insert({
-            id: (data as { id: string }).id,
+            id,
             at: "0",
             scope: scopeOf(model, data),
             data,
@@ -453,18 +457,21 @@ const freshRound = () => ({ key: uuidv7(), id: uuidv7() });
  * after a dropped connection, a failure of the server's, a send still in flight, and a success
  * whose answer could not be read (`keepsRound`). A success or any other refusal ends it, and the
  * next press is new. An input changed since the key was sent is a new request: the round ends and
- * it is sent once more, under a new key and id.
+ * it is sent once more, under a new key and id. A caller that may send a second request while the
+ * first is out names each one (`of`, a comment's body), so each has a round of its own and the
+ * second's answer never ends the first's; with no name, the form has one round.
  */
 export function useRoundKey() {
-  const round = useRef(freshRound());
+  const rounds = useRef(new Map<string, ReturnType<typeof freshRound>>());
   /**
-   * One send under the round, ending it unless what came back keeps it: its own round only, as a
-   * second send may have begun another while this one was out.
+   * One send under the round of `of`, ending it unless what came back keeps it: its own round
+   * only, as a second send may have begun another while this one was out.
    */
-  const once = async <T>(send: (key: string, id: string) => Promise<T>): Promise<T> => {
-    const mine = round.current;
+  const once = async <T>(send: (key: string, id: string) => Promise<T>, of: string): Promise<T> => {
+    const mine = rounds.current.get(of) ?? freshRound();
+    rounds.current.set(of, mine);
     const end = () => {
-      if (round.current === mine) round.current = freshRound();
+      if (rounds.current.get(of) === mine) rounds.current.delete(of);
     };
     try {
       const answer = await send(mine.key, mine.id);
@@ -476,12 +483,16 @@ export function useRoundKey() {
     }
   };
   return {
-    /** Sends under the round's key and id, `id` for a write whose body carries its own. */
-    send: async <T>(send: (key: string, id: string) => Promise<T>): Promise<T> => {
+    /**
+     * Sends under the key and id of the round `of` names, `id` for a write whose body carries its
+     * own.
+     */
+    send: async <T>(send: (key: string, id: string) => Promise<T>, of = ""): Promise<T> => {
       try {
-        return await once(send);
+        return await once(send, of);
       } catch (error) {
-        if (error instanceof ApiError && error.code === "idempotency_mismatch") return once(send);
+        if (error instanceof ApiError && error.code === "idempotency_mismatch")
+          return once(send, of);
         throw error;
       }
     },
