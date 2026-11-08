@@ -27,13 +27,24 @@ const field = (f: Partial<DraftDetail["fields"][number]>): DraftDetail["fields"]
 
 describe("a Draft's label", () => {
   it("names who drafted it, and that the reader edited it, in words", () => {
-    expect(draftLabel({ drafted_by: "Claude", edited: false })).toBe("Drafted in Claude");
-    expect(draftLabel({ drafted_by: "Claude", edited: true })).toBe(
+    expect(draftLabel({ drafted_via: "mcp:claude", drafted_by: "Claude", edited: false })).toBe(
+      "Drafted in Claude",
+    );
+    expect(draftLabel({ drafted_via: "mcp:claude", drafted_by: "Claude", edited: true })).toBe(
       "Drafted in Claude, edited by you",
     );
-    expect(draftLabel({ drafted_by: "the assistant", edited: true })).toBe(
-      "Drafted by the assistant, edited by you",
-    );
+    expect(
+      draftLabel({ drafted_via: "assistant", drafted_by: "the assistant", edited: true }),
+    ).toBe("Drafted by the assistant, edited by you");
+  });
+
+  it("words a Draft by its channel, not its display name", () => {
+    expect(
+      draftLabel({ drafted_via: "assistant", drafted_by: "The assistant", edited: false }),
+    ).toBe("Drafted by The assistant");
+    expect(
+      draftLabel({ drafted_via: "mcp:claude-code", drafted_by: "Claude Code", edited: false }),
+    ).toBe("Drafted in Claude Code");
   });
 });
 

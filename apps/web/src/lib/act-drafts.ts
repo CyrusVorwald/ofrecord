@@ -114,16 +114,22 @@ export function audienceWords(names: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
 }
 
-/** Where the label names the drafter: "Drafted in Claude", or "Drafted by the assistant". */
-const draftedBy = (by: string) =>
-  by === "the assistant" ? `Drafted by ${by}` : `Drafted in ${by}`;
+/**
+ * Where the label names the drafter: "Drafted by the assistant" for OfRecord's own assistant, read
+ * from the channel and not the words the server names it by, and "Drafted in Claude" for an app.
+ */
+const draftedBy = ({
+  drafted_via,
+  drafted_by,
+}: Pick<DraftSummary, "drafted_via" | "drafted_by">) =>
+  drafted_via === "assistant" ? `Drafted by ${drafted_by}` : `Drafted in ${drafted_by}`;
 
 /**
  * The label a Draft carries until it is sent, in words, never by colour alone (DECISIONS.md, the
  * labels): who drafted it, and once the reader changed anything, that they did.
  */
-export const draftLabel = (draft: Pick<DraftSummary, "drafted_by" | "edited">) =>
-  draft.edited ? `${draftedBy(draft.drafted_by)}, edited by you` : draftedBy(draft.drafted_by);
+export const draftLabel = (draft: Pick<DraftSummary, "drafted_via" | "drafted_by" | "edited">) =>
+  draft.edited ? `${draftedBy(draft)}, edited by you` : draftedBy(draft);
 
 /** The line a stale Draft shows above everything (DECISIONS.md, Values the ADRs rely on). */
 export const STALE_LINE = "This case changed since the draft was made. Review it again.";
