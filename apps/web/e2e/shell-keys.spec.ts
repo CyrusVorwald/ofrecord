@@ -1,7 +1,8 @@
-import { expect, marker, test } from "./support/fixtures.ts";
+import { expect, marker, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
 import { expectNoAxeViolations, openPalette } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
+import { anotherAtApproval } from "./support/purchase.ts";
 
 // The shell's keys, its phone tab bar, and the palette's ranking (wave 7, p2-shell: SC-5, KB-7,
 // D-8, D-9, D-11, SHE-X4).
@@ -70,9 +71,11 @@ test("C from the Inbox opens New case in the Project the reader was last in, whi
 
 test("with single-key shortcuts off, J, C and [ do nothing and Ctrl or Cmd with K still opens the palette", {
   tag: "@desktop",
-}, async ({ page, signedIn }) => {
-  // A phone has no keys.
-  await signedIn("reviewer");
+}, async ({ page, person, origin, atApproval }) => {
+  // A phone has no keys. Two notices of the approver's own, so J has a row to move to.
+  test.slow();
+  const second = await anotherAtApproval(person, origin, `${atApproval.run}-b`);
+  await onlyInboxOn(page, [atApproval.caseId, second.caseId]);
   // The person's preference, as whoami answers it to this page alone: the shared test people keep
   // theirs on for every other worker.
   await page.route("**/api/v1/whoami", async (route) => {
@@ -90,7 +93,10 @@ test("with single-key shortcuts off, J, C and [ do nothing and Ctrl or Cmd with 
   for (const key of ["j", "c", "["]) await page.keyboard.press(key);
   await expect(page).toHaveURL(/\/inbox$/);
   // A row with focus hears no J either: the cursor stays on it (S2).
-  const first = page.getByRole("region", { name: "Notices" }).getByRole("link").first();
+  const notices = page.getByRole("region", { name: "Notices" }).getByRole("link");
+  // Two notices, so J has a row to move to were it heard.
+  await expect(notices).toHaveCount(2);
+  const first = notices.first();
   await first.focus();
   await page.keyboard.press("j");
   await expect(first).toBeFocused();
@@ -131,8 +137,12 @@ test("⌘K, a case's word, Enter goes to the case: three presses, the case ranke
 
 test("on a phone the tab bar holds the Inbox and My work with their counts, and Search", {
   tag: "@phone",
-}, async ({ page, atApproval }) => {
-  // The tab bar is a phone's.
+}, async ({ page, person, origin, atApproval }) => {
+  // The tab bar is a phone's. Two rows waiting on the approver, since the selection bar shows
+  // from two.
+  test.slow();
+  const second = await anotherAtApproval(person, origin, `${atApproval.run}-b`);
+  await onlyWorkOn(page, [atApproval.caseId, second.caseId]);
   await page.goto("/inbox");
   const bar = page.getByRole("navigation", { name: "Places" });
   await expect(bar).toBeVisible();
@@ -155,6 +165,9 @@ test("on a phone the tab bar holds the Inbox and My work with their counts, and 
       .getByRole("menu")
       .getByRole("menuitem", { name: /^Select/ })
       .click();
+    // Until the menu has closed, it still holds focus and takes an Escape meant for the
+    // selection: a known product gap, in the same family as a layer's refusal a render behind.
+    await expect(page.getByRole("menu")).toHaveCount(0);
   }
   await expect(page.getByRole("region", { name: "Selected rows" })).toBeVisible();
   await expect(bar).toBeHidden();
