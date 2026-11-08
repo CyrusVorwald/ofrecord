@@ -31,7 +31,9 @@ import {
  */
 
 type Turn = {
+  id: string;
   role: string;
+  status: string;
   text: string;
   citations: {
     start: number;
@@ -255,6 +257,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       text: "Stop me.",
     });
     expect(turns[0].text).toBe("Stop me.");
+    expect(turns.map((t) => t.status)).toEqual(["completed", "stopped"]);
     expect(turns[1].work_log.find((w) => w.operation === "create-comment")?.outcome).toBe(
       "drafted",
     );
@@ -286,6 +289,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(first.turns[1].text).toBe(
       "The assistant could not finish. What it did is listed below.",
     );
+    expect(first.turns[1].status).toBe("failed");
     const asked = port.inputs.length;
     const again = await asking();
     expect(again.turns[1].text).toBe(first.turns[1].text);
@@ -310,13 +314,202 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(turns[1].drafts.map((d) => d.operation)).toEqual(["create-comment"]);
   });
 
-  it("refuses a turn whose model failed having changed nothing, so a retry runs it afresh", async () => {
-    script(() => {
+  it("stores a turn whose model failed having changed nothing as failed, and a retry replays it", async () => {
+    const on = await freshCase("Down vendor");
+    const port = script(() => {
       throw new PortError("unavailable", "The model is down.");
     });
-    expect((await failure(ask("approver", {}))).message).toBe(
-      "The assistant could not answer just now. Try again.",
+    const key = uuidv7();
+    const asking = () =>
+      h.run<Asked>("ask-assistant", web("approver", { idempotencyKey: key }), {
+        scope_kind: "case",
+        ...on,
+        text: "Is anything missing?",
+      });
+    const first = await asking();
+    expect(first.turns.map((t) => t.status)).toEqual(["completed", "failed"]);
+    expect(first.turns[1].text).toBe("The assistant could not answer just now. Ask again.");
+    const asked = port.inputs.length;
+    expect((await asking()).turns[1]).toEqual(first.turns[1]);
+    expect(port.inputs.length).toBe(asked);
+    expect(await conversationsOn(on.case_id)).toBe(1);
+  });
+
+  /** The approver's turns of a conversation as stored, in order. */
+  const storedTurns = (conversationId: string) =>
+    h.sql("approver", (tx) =>
+      rows<{
+        id: string;
+        role: string;
+        status: string;
+        request_key: string | null;
+        drafts: { operation: string }[];
+        work_log: { operation: string; outcome: string }[];
+      }>(
+        tx,
+        sql`SELECT id, role, status, request_key, drafts, work_log FROM conversation_turns
+             WHERE conversation_id = ${conversationId} ORDER BY created_at, role = 'assistant', id`,
+      ),
     );
+  /** The approver's turns about a case as stored, whatever conversation holds them. */
+  const turnsOn = (caseId: string) =>
+    h
+      .sql("approver", (tx) =>
+        rows<{ conversation_id: string }>(
+          tx,
+          sql`SELECT t.conversation_id FROM conversation_turns t JOIN conversations c
+              ON c.id = t.conversation_id WHERE c.scope->>'case_id' = ${caseId}`,
+        ),
+      )
+      .then(async (found) => (found[0] ? storedTurns(found[0].conversation_id) : []));
+
+  /**
+   * The scripted model, with `before` awaited ahead of each round, given how many rounds were asked
+   * before it, so a test reads the database while the turn is between rounds.
+   */
+  const scriptBetween = (
+    respond: Parameters<typeof scriptedText>[0],
+    before: (asked: number) => Promise<void>,
+  ) => {
+    const port = scriptedText(respond);
+    h.useText({
+      ...port,
+      complete: async (input, follow) => {
+        await before(port.inputs.length);
+        return port.complete(input, follow);
+      },
+    });
+    return port;
+  };
+
+  it("stores the turn as running before its first round, keyed by the request", async () => {
+    const on = await freshCase("Running vendor");
+    const key = uuidv7();
+    let during: Awaited<ReturnType<typeof turnsOn>> = [];
+    scriptBetween(citeEachSource, async (asked) => {
+      if (asked === 0) during = await turnsOn(on.case_id);
+    });
+    const { turns } = await h.run<Asked>(
+      "ask-assistant",
+      web("approver", { idempotencyKey: key }),
+      { scope_kind: "case", ...on, text: "Store me first." },
+    );
+    expect(during.map((t) => [t.role, t.status, t.request_key])).toEqual([
+      ["person", "completed", null],
+      ["assistant", "running", key],
+    ]);
+    expect(during[1]?.id).toBe(turns[1].id);
+    expect(turns.map((t) => t.status)).toEqual(["completed", "completed"]);
+  });
+
+  it("names a write on the running turn in the write's own commit", async () => {
+    const on = await freshCase("Logged vendor");
+    let during: Awaited<ReturnType<typeof turnsOn>> = [];
+    scriptBetween(
+      commentsThen(on, () => ({ text: "Done." })),
+      async (asked) => {
+        if (asked === 1) during = await turnsOn(on.case_id);
+      },
+    );
+    await ask("approver", { ...on, text: "Comment on it." });
+    const running = during[1];
+    expect(running?.status).toBe("running");
+    expect(running?.drafts.map((d) => d.operation)).toEqual(["create-comment"]);
+    expect(running?.work_log.map((w) => [w.operation, w.outcome])).toEqual([
+      ["create-comment", "drafted"],
+    ]);
+  });
+
+  it("never works a turn again for a retry with its key past the takeover", async () => {
+    const on = await freshCase("Retried vendor");
+    const key = uuidv7();
+    const asking = () =>
+      h.run<Asked>("ask-assistant", web("approver", { idempotencyKey: key }), {
+        scope_kind: "case",
+        ...on,
+        text: "Comment on it.",
+      });
+    let retry: Asked | undefined;
+    const port = scriptBetween(
+      commentsThen(on, () => ({ text: "Done." })),
+      async (asked) => {
+        if (asked !== 1) return;
+        // The first turn has drafted its comment; the client gives up and asks again past the
+        // takeover, while this turn still runs.
+        h.clock.advance(6 * 60_000);
+        retry = await asking();
+      },
+    );
+    const first = await asking();
+    expect(port.inputs.length).toBe(2);
+    expect(retry?.turns[1].id).toBe(first.turns[1].id);
+    expect(retry?.turns[1].status).toBe("failed");
+    // The first turn still stored how it ended and what it did, which a later retry answers.
+    expect(first.turns[1].status).toBe("completed");
+    expect(first.turns[1].drafts.map((d) => d.operation)).toEqual(["create-comment"]);
+    expect(await commentDrafts(on.case_id)).toHaveLength(1);
+    expect((await asking()).turns[1]).toEqual(first.turns[1]);
+    expect(port.inputs.length).toBe(2);
+    await expect(
+      h.run("ask-assistant", web("approver", { idempotencyKey: key }), {
+        scope_kind: "case",
+        ...on,
+        text: "Another question.",
+      }),
+    ).rejects.toMatchObject({ code: "idempotency_mismatch" });
+  });
+
+  it("answers in_flight to a retry with its key while the turn runs", async () => {
+    const on = await freshCase("In flight vendor");
+    const key = uuidv7();
+    const asking = () =>
+      h.run<Asked>("ask-assistant", web("approver", { idempotencyKey: key }), {
+        scope_kind: "case",
+        ...on,
+        text: "What is missing?",
+      });
+    let retried: unknown;
+    scriptBetween(citeEachSource, async () => {
+      retried = await failure(asking());
+    });
+    const { turns } = await asking();
+    expect(retried).toMatchObject({ code: "in_flight" });
+    expect(turns[1].status).toBe("completed");
+  });
+
+  it("reads a turn whose work was cut off as failed once its time is past, and leaves it out of the history", async () => {
+    const on = await freshCase("Cut off vendor");
+    script(citeEachSource);
+    const { conversation } = await ask("approver", { ...on, text: "First question." });
+    // A process that died mid-turn leaves its answer running.
+    const started = h.clock.now();
+    await h.sql("approver", async (tx) => {
+      const person = uuidv7();
+      await tx.execute(
+        sql`INSERT INTO conversation_turns (id, organization_id, conversation_id, role, text, started_at, created_by_actor_id)
+            SELECT ${person}, organization_id, id, 'person', 'Cut off.', ${started}, owner_actor_id
+              FROM conversations WHERE id = ${conversation.id}`,
+      );
+      await tx.execute(
+        sql`INSERT INTO conversation_turns (id, organization_id, conversation_id, role, status, text, started_at, created_by_actor_id)
+            SELECT ${uuidv7()}, organization_id, id, 'assistant', 'running', '', ${started}, owner_actor_id
+              FROM conversations WHERE id = ${conversation.id}`,
+      );
+    });
+    const read = () =>
+      h.run<{ turns: Turn[] }>("get-conversation", web("approver"), {
+        conversation_id: conversation.id,
+      });
+    expect((await read()).turns.at(-1)?.status).toBe("running");
+    h.clock.advance(5 * 60_000);
+    const cut = (await read()).turns.at(-1);
+    expect(cut?.status).toBe("failed");
+    expect(cut?.text).toBe("The assistant could not answer just now. Ask again.");
+    const port = script(citeEachSource);
+    await ask("approver", { conversation_id: conversation.id, text: "Next question." });
+    const sent = port.inputs[0]?.messages.map((m) => ("text" in m ? m.text : "")) ?? [];
+    expect(sent).toContain("First question.");
+    expect(sent).not.toContain("Cut off.");
   });
 
   it("ends a turn before the key's takeover, its last round told to answer", async () => {
@@ -361,14 +554,14 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     script(citeEachSource);
     const question = `Busy once ${uuidv7()}`;
     const fn = `busy_once_${uuidv7().replaceAll("-", "_")}`;
-    // The first store of this question's turn finds the database busy, as a lock wait cut short does.
+    // The first end of the turn finds the database busy, as a lock wait cut short does.
     await h.db.execute(
       sql.raw(`CREATE SEQUENCE ${fn}; GRANT USAGE ON SEQUENCE ${fn} TO ofrecord_app;
         CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN IF NEW.text = '${question}' AND nextval('${fn}') = 1 THEN
+        BEGIN IF OLD.status = 'running' AND NEW.status <> 'running' AND nextval('${fn}') = 1 THEN
           RAISE EXCEPTION 'canceling statement due to lock timeout' USING ERRCODE = '55P03'; END IF;
           RETURN NEW; END $$;
-        CREATE TRIGGER ${fn} BEFORE INSERT ON conversation_turns FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
+        CREATE TRIGGER ${fn} BEFORE UPDATE ON conversation_turns FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
     );
     try {
       const { turns } = await ask("approver", { text: question });
