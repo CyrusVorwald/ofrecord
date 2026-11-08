@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { QueryFilter } from "../case-query.ts";
+import { Channel } from "../history.ts";
 import {
   clientId,
   instant,
@@ -35,7 +36,7 @@ export const CommentRow = z
     /** Markdown; null once deleted. */
     body: z.string().nullable(),
     author_actor_id: z.string(),
-    channel: z.string(),
+    channel: Channel,
     deleted_at: z.string().nullable(),
     /** Who deleted it: its author, or someone who manages the Project. */
     deleted_by_actor_id: z.string().nullable(),

@@ -1,4 +1,5 @@
 import { auditText, caseLabel } from "@ofrecord/engine";
+import type { Channel } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 
 /** What the audit log is filtered by (`list-audit-events`, `export-audit-log`; wave 7, SA-3). */
@@ -63,7 +64,7 @@ export interface ReadEvent {
   id: string;
   kind: string;
   actor_id: string | null;
-  channel: string;
+  channel: Channel;
   subject_kind: string | null;
   subject_id: string | null;
   affected_actor_id: string | null;

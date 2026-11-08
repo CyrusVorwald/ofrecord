@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
+import { type CaseDetail, Channel, type HistoryEntryPublic } from "@ofrecord/schemas";
+import { sql, withSession } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEMO_SLOTS, demoCasesSchema, seedPurchases } from "./demo.ts";
 import { seedApps } from "./demo-apps.ts";
@@ -205,6 +206,29 @@ describe.skipIf(!hasDatabase())("the purchasing demo seed", () => {
     expect(views[0]?.view.length).toBeGreaterThan(30);
     expect(views[1]?.view).toEqual(views[0]?.view);
     expect(again).toEqual([0, 0]);
+  });
+
+  // A row's channel is read through the closed Channel (schemas D-8), so every one the seeds wrote,
+  // through the web, email, MCP, an App, the assistant, or the System, must be one it names.
+  it("writes every channel as Channel names one", async () => {
+    const written = new Set<string>();
+    for (const t of apps) {
+      const { organizationId, admin } = t.harness.organization;
+      await withSession(t.harness.db, { organizationId, actorId: admin.actorId }, async (tx) => {
+        const tables = await tx.execute<{ table_name: string }>(
+          sql`SELECT table_name FROM information_schema.columns
+               WHERE table_schema = 'public' AND column_name = 'channel' AND data_type = 'text'`,
+        );
+        for (const { table_name } of tables.rows) {
+          const found = await tx.execute<{ channel: string }>(
+            sql`SELECT DISTINCT channel FROM ${sql.identifier(table_name)}`,
+          );
+          for (const { channel } of found.rows) written.add(channel);
+        }
+      });
+    }
+    expect([...written]).toContain("web");
+    expect([...written].filter((c) => !Channel.safeParse(c).success)).toEqual([]);
   });
 
   it("leaves no approved case with a Requirement that applies undecided (C-17)", () => {

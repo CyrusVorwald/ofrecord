@@ -166,8 +166,8 @@ export const assignmentStatuses = ["open", "completed", "no_longer_needed", "can
  * Where a change came from: the web app, an emailed link, the API, the System, an import, a
  * Check's Decision (A), the FAC, for a Fact the single audit watch set (2), or a button on an
  * approval card in Teams or Slack (ADR 0014), or the in-app assistant acting as the person who asked
- * (ADR 0013, section 2; wave 6); a call through MCP records `mcp:<client>` beside
- * these (history.ts, `Channel`).
+ * (ADR 0013, section 2; wave 6); a call through MCP records `mcp:<client>`, and an App acting
+ * through its Installation `app:<slug>`, beside these (history.ts, `Channel`).
  */
 export const channels = [
   "web",

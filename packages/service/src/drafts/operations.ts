@@ -1,4 +1,4 @@
-import type { ActorKind, OperationDefinition } from "@ofrecord/schemas";
+import type { ActorKind, Channel, OperationDefinition } from "@ofrecord/schemas";
 import { contracts as all } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/drafts";
 import { sameReviewedInput } from "@ofrecord/schemas/draft-input";
@@ -311,7 +311,7 @@ const auditDraft = implement(contracts.auditDraft, {
     const events = await rows<{
       kind: string;
       actor_id: string;
-      channel: string;
+      channel: Channel;
       reason: string | null;
       created_at: Date;
     }>(

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LANDING_HREF } from "./citation-landing.ts";
+import { Channel } from "./history.ts";
 import { rowId } from "./inputs.ts";
 import {
   ALLOWED_LINK,
@@ -208,7 +209,7 @@ export const PageRevisionRow = z
     draft_id: z.string().nullable(),
     /** The Version this revision was frozen into, by its number; null when it was not. */
     frozen_version_number: z.int().nullable(),
-    channel: z.string(),
+    channel: Channel,
     created_at: z.string(),
     created_by_actor_id: z.string(),
   })

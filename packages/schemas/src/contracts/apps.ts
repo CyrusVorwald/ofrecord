@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Channel } from "../history.ts";
 import { appSlug, named, queryBoolean, rowId } from "../inputs.ts";
 import { contract } from "../registry.ts";
 
@@ -114,7 +115,7 @@ export const InstallationRow = z
     description: z.string().nullable(),
     publisher: z.string().nullable(),
     /** The channel its calls are recorded on, `app:<slug>`. */
-    channel: z.string(),
+    channel: Channel,
     /** The App Actor: the one Actor it acts as. */
     actor_id: z.string(),
     /** The client id its token requests name. */

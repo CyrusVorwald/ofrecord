@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Channel } from "../history.ts";
 import {
   documentName,
   named,
@@ -58,7 +59,7 @@ export const DocumentVersionRow = z
     source_changed_at: z.string().nullable(),
     /** When the Version became ready; the current Version at an instant is the newest ready by then. */
     ready_at: z.string().nullable(),
-    channel: z.string(),
+    channel: Channel,
     note: z.string().nullable(),
     created_at: z.string(),
     created_by_actor_id: z.string(),

@@ -407,7 +407,7 @@ describe("the package HTML", () => {
       form_response_id: null,
       role: null,
       supersedes_evidence_id: null,
-      channel: "web",
+      channel: "web" as const,
       history_id: H1,
       created_at: "2026-05-01T09:00:00.000Z",
       created_by_actor_id: ANA,
@@ -436,7 +436,7 @@ describe("the package HTML", () => {
     const [c] = base.cases;
     if (!c) throw new Error("no case");
     const decision = decisionOf({
-      channel: "email",
+      channel: "email" as const,
       rationale: null,
       occurred_at: "2026-05-02T14:05:00.000Z",
       identification_method: "email_link" as const,

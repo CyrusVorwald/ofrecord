@@ -11,6 +11,7 @@ import {
 import {
   type AuthorSpan,
   type BlockNode,
+  type Channel,
   type InlineNode,
   type PageDetail,
   type PageDoc,
@@ -80,7 +81,7 @@ export interface StoredRevision {
   spans: AuthorSpan[];
   draft_id: string | null;
   frozen_version_number: number | null;
-  channel: string;
+  channel: Channel;
   created_at: Date;
   created_by_actor_id: string;
 }

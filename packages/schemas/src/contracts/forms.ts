@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
 import { FormSchema, NewFormSchema } from "../form.ts";
+import { Channel } from "../history.ts";
 import { named, nullableProject, rowId, slug, versionReason } from "../inputs.ts";
 import { VALUES_MAX } from "../limits.ts";
 import { page, pageInput } from "../pagination.ts";
@@ -67,7 +68,7 @@ export const FormResponseRow = z
     form_version_id: z.string(),
     values: z.record(z.string(), z.unknown()),
     submitted_by_actor_id: z.string(),
-    channel: z.string(),
+    channel: Channel,
     submitted_at: z.string(),
     created_at: z.string(),
   })

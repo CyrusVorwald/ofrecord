@@ -5,7 +5,7 @@ import { documentName, named } from "../inputs.ts";
 import { channelKinds, type PermissionName } from "../lists.ts";
 import { pathFields } from "../registry.ts";
 import { AppManifest } from "./apps.ts";
-import { countCaseValues, listCases } from "./cases.ts";
+import { countCaseValues, DecisionRow, listCases } from "./cases.ts";
 import { getCheckAccuracy, listCheckRuns } from "./checks.ts";
 import { createComment, createView, listComments, updateView } from "./collaboration.ts";
 import { addRequirement, commandContracts } from "./commands.ts";
@@ -23,6 +23,7 @@ import { createForm } from "./forms.ts";
 import { contracts } from "./index.ts";
 import { QueryRun } from "./insights.ts";
 import { createMeeting } from "./meetings.ts";
+import { listOauthClients } from "./oauth.ts";
 import { createProject, grantRole, RoleRow, type whoami } from "./organization.ts";
 import { findUnlinkedMentions } from "./pages.ts";
 import { explainPermission, savePermissionRule } from "./permissions.ts";
@@ -412,6 +413,19 @@ describe("a value count's field", () => {
       expect(cases(field), field).toEqual(["field"]);
     expect(records("attribute:tier")).toEqual([]);
     for (const field of ["state", "title"]) expect(records(field), field).toEqual(["field"]);
+  });
+});
+
+// A row's channel is the closed Channel, as history's is (schemas D-8).
+describe("a row's channel", () => {
+  it("is one of the channels, an MCP client's, or an App's", () => {
+    const channel = DecisionRow.shape.channel;
+    for (const c of ["web", "mcp:claude", "app:ledger"])
+      expect(channel.safeParse(c).success, c).toBe(true);
+    expect(channel.safeParse("fax").success).toBe(false);
+    const client = listOauthClients.output.shape.items.element.shape.channel;
+    expect(client.safeParse("mcp:claude").success).toBe(true);
+    expect(client.safeParse("web").success).toBe(false);
   });
 });
 
