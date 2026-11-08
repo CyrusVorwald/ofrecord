@@ -210,6 +210,7 @@
             "type": "string"
           },
           "set_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -333,6 +334,7 @@
       "ActorRow": {
         "properties": {
           "disabled_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -690,15 +692,18 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "due_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "due_on": {
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -779,6 +784,7 @@
             "type": "string"
           },
           "since": {
+            "format": "date-time",
             "type": "string"
           },
           "status": {
@@ -796,6 +802,7 @@
             "type": "integer"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -867,9 +874,11 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "due_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -919,6 +928,7 @@
             "x-ofrecord-open-enum": true
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -1061,6 +1071,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "drafts": {
@@ -1234,6 +1245,7 @@
       "AttributeRow": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -1279,6 +1291,7 @@
             "type": "object"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "default_value": {},
@@ -1352,6 +1365,7 @@
             "x-ofrecord-open-enum": true
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -1473,6 +1487,7 @@
             "type": "string"
           },
           "occurred_at": {
+            "format": "date-time",
             "type": "string"
           },
           "project_id": {
@@ -1537,6 +1552,7 @@
       "AuditPackageRow": {
         "properties": {
           "as_of": {
+            "format": "date-time",
             "type": "string"
           },
           "case_id": {
@@ -1546,6 +1562,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "failure_reason": {
@@ -1574,6 +1591,7 @@
             "type": "array"
           },
           "generated_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -1632,12 +1650,14 @@
             ]
           },
           "timestamped_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -1739,6 +1759,7 @@
       "AuditViewRow": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "definition": {
@@ -1760,6 +1781,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -1821,6 +1843,7 @@
             "type": "boolean"
           },
           "connected_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -1847,6 +1870,7 @@
       "CalendarEvent": {
         "properties": {
           "ends_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -1888,6 +1912,7 @@
             "x-ofrecord-open-enum": true
           },
           "starts_at": {
+            "format": "date-time",
             "type": "string"
           },
           "teams": {
@@ -2159,6 +2184,7 @@
           {
             "properties": {
               "expires_at": {
+                "format": "date-time",
                 "type": "string"
               },
               "notice_text": {
@@ -2303,6 +2329,7 @@
             "type": "string"
           },
           "made_at": {
+            "format": "date-time",
             "type": "string"
           },
           "meeting_id": {
@@ -2442,12 +2469,14 @@
             "x-ofrecord-open-enum": true
           },
           "ended_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "expires_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -2540,6 +2569,7 @@
                   ]
                 },
                 "send_again_after": {
+                  "format": "date-time",
                   "type": [
                     "string",
                     "null"
@@ -2857,12 +2887,14 @@
       "CaseListItem": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
             "type": "string"
           },
           "ended_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -2942,6 +2974,7 @@
             "type": "string"
           },
           "started_at": {
+            "format": "date-time",
             "type": "string"
           },
           "started_by_actor_id": {
@@ -2957,6 +2990,7 @@
             "type": "integer"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           },
           "version": {
@@ -3014,6 +3048,7 @@
             "items": {
               "properties": {
                 "due_at": {
+                  "format": "date-time",
                   "type": [
                     "string",
                     "null"
@@ -3108,6 +3143,7 @@
             "type": "string"
           },
           "previous": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -3117,6 +3153,7 @@
             "type": "string"
           },
           "remind_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -3134,12 +3171,14 @@
       "CaseRow": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
             "type": "string"
           },
           "ended_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -3216,12 +3255,14 @@
             "type": "string"
           },
           "started_at": {
+            "format": "date-time",
             "type": "string"
           },
           "started_by_actor_id": {
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           },
           "version": {
@@ -3471,6 +3512,7 @@
             "x-ofrecord-open-enum": true
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "display_name": {
@@ -3514,6 +3556,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -3978,6 +4021,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "decision_id": {
@@ -4563,6 +4607,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -4660,6 +4705,7 @@
             ]
           },
           "effective_from": {
+            "format": "date",
             "type": "string"
           },
           "policy_id": {
@@ -4826,6 +4872,7 @@
           "callback": {
             "properties": {
               "expires_at": {
+                "format": "date-time",
                 "type": "string"
               },
               "id": {
@@ -4893,6 +4940,7 @@
                   ]
                 },
                 "send_again_after": {
+                  "format": "date-time",
                   "type": [
                     "string",
                     "null"
@@ -5086,9 +5134,11 @@
             "$ref": "#/components/schemas/Channel"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "deleted_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -5101,6 +5151,7 @@
             ]
           },
           "edited_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -5128,6 +5179,7 @@
             ]
           },
           "resolved_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -5165,6 +5217,7 @@
             "type": "string"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -5565,9 +5618,11 @@
             "type": "string"
           },
           "connected_at": {
+            "format": "date-time",
             "type": "string"
           },
           "last_used_at": {
+            "format": "date-time",
             "type": "string"
           },
           "name": {
@@ -5605,6 +5660,7 @@
             "type": "boolean"
           },
           "connected_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -5707,6 +5763,7 @@
             ]
           },
           "gone_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -5731,6 +5788,7 @@
             "$ref": "#/components/schemas/ContextLink"
           },
           "occurred_at": {
+            "format": "date-time",
             "type": "string"
           },
           "origin": {
@@ -5827,6 +5885,7 @@
             "x-ofrecord-open-enum": true
           },
           "occurred_at": {
+            "format": "date-time",
             "type": "string"
           },
           "provider": {
@@ -5867,6 +5926,7 @@
             "type": "string"
           },
           "at": {
+            "format": "date-time",
             "type": "string"
           },
           "by": {
@@ -5880,6 +5940,7 @@
             "x-ofrecord-open-enum": true
           },
           "confirmed_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -5913,6 +5974,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -5927,6 +5989,7 @@
       "CountCoverage": {
         "properties": {
           "as_of": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -5965,6 +6028,7 @@
             "$ref": "#/components/schemas/Channel"
           },
           "decided_at": {
+            "format": "date-time",
             "type": "string"
           },
           "decided_by": {
@@ -6080,6 +6144,7 @@
             "type": "string"
           },
           "at": {
+            "format": "date-time",
             "type": "string"
           },
           "deciderId": {
@@ -6192,6 +6257,7 @@
             ]
           },
           "occurred_at": {
+            "format": "date-time",
             "type": "string"
           },
           "on_behalf_of_actor_id": {
@@ -6222,6 +6288,7 @@
             ]
           },
           "reauthenticated_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -6277,6 +6344,7 @@
             ]
           },
           "signed_in_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -6360,6 +6428,7 @@
       "DefinitionSummary": {
         "properties": {
           "changed_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -6441,6 +6510,7 @@
       "DelegationRow": {
         "properties": {
           "ends_at": {
+            "format": "date-time",
             "type": "string"
           },
           "from_actor_id": {
@@ -6475,6 +6545,7 @@
             "type": "array"
           },
           "revoked_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -6492,6 +6563,7 @@
             "x-ofrecord-open-enum": true
           },
           "starts_at": {
+            "format": "date-time",
             "type": "string"
           },
           "text": {
@@ -6606,12 +6678,14 @@
       "DocumentRow": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -6639,6 +6713,7 @@
             ]
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -6658,12 +6733,14 @@
       "DocumentTypeRow": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -6695,6 +6772,7 @@
             "$ref": "#/components/schemas/Channel"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -6722,6 +6800,7 @@
             ]
           },
           "ready_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -6737,6 +6816,7 @@
             ]
           },
           "source_changed_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -6835,6 +6915,7 @@
             "type": "string"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "decision": {
@@ -6884,6 +6965,7 @@
             "type": "array"
           },
           "resolved_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -7157,6 +7239,7 @@
             "type": "string"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "drafted_by": {
@@ -7439,6 +7522,7 @@
           "ended": {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "reason": {
@@ -7599,6 +7683,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -7925,6 +8010,7 @@
             "type": "string"
           },
           "download_url_expires_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -7937,6 +8023,7 @@
       "ExportRow": {
         "properties": {
           "as_of": {
+            "format": "date-time",
             "type": "string"
           },
           "counts": {
@@ -7946,9 +8033,11 @@
             "type": "object"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "expires_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -8003,6 +8092,7 @@
             "type": "array"
           },
           "ready_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -8399,6 +8489,7 @@
             "$ref": "#/components/schemas/Channel"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "form_version_id": {
@@ -8411,6 +8502,7 @@
             "type": "string"
           },
           "submitted_at": {
+            "format": "date-time",
             "type": "string"
           },
           "submitted_by_actor_id": {
@@ -8436,6 +8528,7 @@
       "FormRow": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -8448,6 +8541,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "current_version_id": {
@@ -8472,6 +8566,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -8554,6 +8649,7 @@
             "type": "array"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "form_id": {
@@ -8667,6 +8763,7 @@
           {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "blocks": {
@@ -8747,6 +8844,7 @@
           {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "by": {
@@ -8786,6 +8884,7 @@
           {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "by": {
@@ -8820,6 +8919,7 @@
           {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "by": {
@@ -8854,6 +8954,7 @@
           {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "by": {
@@ -8892,6 +8993,7 @@
           {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "by": {
@@ -8933,6 +9035,7 @@
           {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "by": {
@@ -8972,6 +9075,7 @@
           {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "by": {
@@ -9012,6 +9116,7 @@
           {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "by": {
@@ -9152,12 +9257,14 @@
             "items": {
               "properties": {
                 "due_at": {
+                  "format": "date-time",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "due_on": {
+                  "format": "date",
                   "type": "string"
                 },
                 "requirement_id": {
@@ -9166,12 +9273,14 @@
                 "was": {
                   "properties": {
                     "due_at": {
+                      "format": "date-time",
                       "type": [
                         "string",
                         "null"
                       ]
                     },
                     "due_on": {
+                      "format": "date",
                       "type": "string"
                     }
                   },
@@ -9255,6 +9364,7 @@
             "items": {
               "properties": {
                 "at": {
+                  "format": "date-time",
                   "type": "string"
                 },
                 "requirement_id": {
@@ -9548,6 +9658,7 @@
             "type": "array"
           },
           "occurred_at": {
+            "format": "date-time",
             "type": "string"
           },
           "on_behalf_of_actor_id": {
@@ -9889,6 +10000,7 @@
       "ImportJob": {
         "properties": {
           "applied_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -9907,6 +10019,7 @@
             ]
           },
           "applying_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -9948,12 +10061,14 @@
             "type": "object"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
             "type": "string"
           },
           "discarded_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -10111,18 +10226,21 @@
             ]
           },
           "undo_until": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "undoing_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "undone_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -10305,6 +10423,7 @@
       "ImportSummary": {
         "properties": {
           "applied_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -10317,6 +10436,7 @@
             ]
           },
           "applying_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -10345,6 +10465,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -10376,18 +10497,21 @@
             "x-ofrecord-open-enum": true
           },
           "undo_until": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "undoing_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "undone_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -10555,6 +10679,7 @@
       "InboxGroupState": {
         "properties": {
           "done_through": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -10566,18 +10691,21 @@
           "previous": {
             "properties": {
               "done_through": {
+                "format": "date-time",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "read_through": {
+                "format": "date-time",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "snoozed_until": {
+                "format": "date-time",
                 "type": [
                   "string",
                   "null"
@@ -10592,12 +10720,14 @@
             "type": "object"
           },
           "read_through": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "snoozed_until": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -10662,6 +10792,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "excerpt": {
@@ -10796,6 +10927,7 @@
             "$ref": "#/components/schemas/AssignmentListItem"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "notice_id": {
@@ -10842,12 +10974,14 @@
             "$ref": "#/components/schemas/InboxNotice"
           },
           "marked_unread_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "moved_to_inbox_at": {
+            "format": "date-time",
             "type": "string"
           },
           "others": {
@@ -10857,6 +10991,7 @@
             "type": "array"
           },
           "snoozed_until": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -10882,6 +11017,7 @@
       "Insight": {
         "properties": {
           "as_of": {
+            "format": "date-time",
             "type": "string"
           },
           "bucket": {
@@ -10911,6 +11047,7 @@
             "x-ofrecord-open-enum": true
           },
           "computed_at": {
+            "format": "date-time",
             "type": "string"
           },
           "coverage": {
@@ -11068,6 +11205,7 @@
             "items": {
               "properties": {
                 "at": {
+                  "format": "date-time",
                   "type": "string"
                 },
                 "case_id": {
@@ -11434,6 +11572,7 @@
             "type": "string"
           },
           "approved_at": {
+            "format": "date-time",
             "type": "string"
           },
           "approved_by_actor_id": {
@@ -11473,12 +11612,14 @@
             "type": "string"
           },
           "installed_at": {
+            "format": "date-time",
             "type": "string"
           },
           "installed_by_actor_id": {
             "type": "string"
           },
           "last_used_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -11547,6 +11688,7 @@
                 "type": "string"
               },
               "requested_at": {
+                "format": "date-time",
                 "type": "string"
               },
               "version": {
@@ -11629,6 +11771,7 @@
             "x-ofrecord-open-enum": true
           },
           "uninstalled_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -11704,6 +11847,7 @@
             "type": "string"
           },
           "approved_at": {
+            "format": "date-time",
             "type": "string"
           },
           "approved_by_actor_id": {
@@ -11746,12 +11890,14 @@
             "type": "string"
           },
           "installed_at": {
+            "format": "date-time",
             "type": "string"
           },
           "installed_by_actor_id": {
             "type": "string"
           },
           "last_used_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -11820,6 +11966,7 @@
                 "type": "string"
               },
               "requested_at": {
+                "format": "date-time",
                 "type": "string"
               },
               "version": {
@@ -11905,6 +12052,7 @@
             "x-ofrecord-open-enum": true
           },
           "uninstalled_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -12074,6 +12222,7 @@
             "type": "string"
           },
           "verified_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -12184,12 +12333,14 @@
             "type": "array"
           },
           "deletion_resumes_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "ends_on": {
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -12205,6 +12356,7 @@
                   "type": "object"
                 },
                 "exported_at": {
+                  "format": "date-time",
                   "type": "string"
                 },
                 "exported_by_actor_id": {
@@ -12269,12 +12421,14 @@
             "type": "string"
           },
           "placed_at": {
+            "format": "date-time",
             "type": "string"
           },
           "placed_by_actor_id": {
             "type": "string"
           },
           "protection_ended_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -12284,6 +12438,7 @@
             "type": "string"
           },
           "released_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -12302,6 +12457,7 @@
             ]
           },
           "starts_on": {
+            "format": "date",
             "type": [
               "string",
               "null"
@@ -12458,6 +12614,7 @@
             ]
           },
           "capture_degraded_since": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -12494,6 +12651,7 @@
             "type": "array"
           },
           "ends_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -12534,6 +12692,7 @@
             "x-ofrecord-open-enum": true
           },
           "starts_at": {
+            "format": "date-time",
             "type": "string"
           },
           "title": {
@@ -12641,6 +12800,7 @@
             "x-ofrecord-open-enum": true
           },
           "occurred_at": {
+            "format": "date-time",
             "type": "string"
           },
           "rule_ids": {
@@ -12689,6 +12849,7 @@
             "type": "string"
           },
           "ends_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -12726,6 +12887,7 @@
             "x-ofrecord-open-enum": true
           },
           "starts_at": {
+            "format": "date-time",
             "type": "string"
           },
           "title": {
@@ -12991,12 +13153,14 @@
             ]
           },
           "away_until": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "display_name": {
@@ -13023,18 +13187,21 @@
             "type": "string"
           },
           "invited_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "joined_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "last_seen_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -13788,6 +13955,7 @@
             "type": "string"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -13812,6 +13980,7 @@
             "type": "array"
           },
           "revoked_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -13836,12 +14005,14 @@
       "ObjectRow": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -13872,6 +14043,7 @@
             ]
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -13892,6 +14064,7 @@
       "OrganizationProcessItem": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -13904,6 +14077,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "current_version_id": {
@@ -13934,6 +14108,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -14183,6 +14358,7 @@
       "PageDetail": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -14192,6 +14368,7 @@
             "type": "string"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -14267,6 +14444,7 @@
             "type": "string"
           },
           "ready_to_freeze_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -14333,6 +14511,7 @@
                   "$ref": "#/components/schemas/PageDocumentRead"
                 },
                 "created_at": {
+                  "format": "date-time",
                   "type": "string"
                 },
                 "draft_id": {
@@ -14358,6 +14537,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           },
           "writer_actor_id": {
@@ -14367,6 +14547,7 @@
             ]
           },
           "writer_until": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -16188,6 +16369,7 @@
             "$ref": "#/components/schemas/PageDocumentRead"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -16275,6 +16457,7 @@
             "$ref": "#/components/schemas/Channel"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -16347,6 +16530,7 @@
             "type": "string"
           },
           "disabled_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -16401,18 +16585,21 @@
             "x-ofrecord-open-enum": true
           },
           "invited_at": {
+            "format": "date-time",
             "type": "string"
           },
           "invited_by_actor_id": {
             "type": "string"
           },
           "last_acted_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "last_asked_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -16448,6 +16635,7 @@
             "type": "string"
           },
           "disabled_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -16480,12 +16668,14 @@
             "x-ofrecord-open-enum": true
           },
           "invited_at": {
+            "format": "date-time",
             "type": "string"
           },
           "invited_by_actor_id": {
             "type": "string"
           },
           "last_acted_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -16515,6 +16705,7 @@
             "type": "string"
           },
           "disabled_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -16569,12 +16760,14 @@
             "x-ofrecord-open-enum": true
           },
           "invited_at": {
+            "format": "date-time",
             "type": "string"
           },
           "invited_by_actor_id": {
             "type": "string"
           },
           "last_acted_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -16724,6 +16917,7 @@
             "type": "array"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -16875,6 +17069,7 @@
       "PersonalNotes": {
         "properties": {
           "client_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -16888,6 +17083,7 @@
             ]
           },
           "updated_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -16929,6 +17125,7 @@
             "type": "array"
           },
           "fetched_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -17002,6 +17199,7 @@
       "PolicyRow": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -17020,6 +17218,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "current_version_id": {
@@ -17044,6 +17243,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -17064,6 +17264,7 @@
       "PolicyVersionRow": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "effective_from": {
@@ -17159,6 +17360,7 @@
       "ProcessListItem": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -17171,6 +17373,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "current_version_id": {
@@ -17210,6 +17413,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -17477,6 +17681,7 @@
       "ProcessRow": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -17489,6 +17694,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "current_version_id": {
@@ -17513,6 +17719,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -17539,6 +17746,7 @@
             "type": "array"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "definition": {
@@ -17615,6 +17823,7 @@
             "type": "array"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "definition": {
@@ -17715,6 +17924,7 @@
       "ProjectDetail": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -17739,6 +17949,7 @@
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -17751,6 +17962,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -17768,12 +17980,14 @@
       "ProjectRow": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -17786,6 +18000,7 @@
             "type": "string"
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -17936,6 +18151,7 @@
       "QueryCoverage": {
         "properties": {
           "as_of": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -18079,6 +18295,7 @@
             "type": "object"
           },
           "as_of": {
+            "format": "date-time",
             "type": "string"
           },
           "basis": {
@@ -18137,6 +18354,7 @@
             "type": "string"
           },
           "computed_at": {
+            "format": "date-time",
             "type": "string"
           },
           "filter_words": {
@@ -18260,6 +18478,7 @@
                 ]
               },
               "since": {
+                "format": "date-time",
                 "type": [
                   "string",
                   "null"
@@ -18436,6 +18655,7 @@
             ]
           },
           "occurred_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -18490,12 +18710,14 @@
       "RecordRow": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "facts": {
@@ -18549,12 +18771,14 @@
       "RecordWithPeople": {
         "properties": {
           "archived_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "facts": {
@@ -19172,6 +19396,7 @@
       "RenditionInfo": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -19294,6 +19519,7 @@
                 "type": "string"
               },
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "kind": {
@@ -19340,9 +19566,11 @@
             "type": "object"
           },
           "dueAt": {
+            "format": "date-time",
             "type": "string"
           },
           "dueOn": {
+            "format": "date",
             "type": "string"
           },
           "dueSentence": {
@@ -19471,6 +19699,7 @@
             "type": "boolean"
           },
           "pausedSince": {
+            "format": "date-time",
             "type": "string"
           },
           "reasonHelp": {
@@ -19522,6 +19751,7 @@
                 "type": "string"
               },
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "reason": {
@@ -19587,12 +19817,14 @@
             "type": "string"
           },
           "closed_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
             ]
           },
           "due_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -19614,6 +19846,7 @@
             ]
           },
           "opened_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -20010,6 +20243,7 @@
             "type": "string"
           },
           "returned_at": {
+            "format": "date-time",
             "type": "string"
           },
           "waiting": {
@@ -20043,6 +20277,7 @@
       "RoleGrantRow": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -20058,6 +20293,7 @@
             ]
           },
           "revoked_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -20083,6 +20319,7 @@
             "type": "boolean"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -20098,6 +20335,7 @@
             ]
           },
           "revoked_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -20121,6 +20359,7 @@
       "RoleRow": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -22664,6 +22903,7 @@
             "type": "string"
           },
           "occurred_at": {
+            "format": "date-time",
             "type": "string"
           },
           "payload": {
@@ -23069,6 +23309,7 @@
             "type": "string"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -23596,6 +23837,7 @@
             "type": "string"
           },
           "last_comment_at": {
+            "format": "date-time",
             "type": "string"
           },
           "number": {
@@ -23675,6 +23917,7 @@
             ]
           },
           "updated_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -23703,6 +23946,7 @@
             "type": "string"
           },
           "approved_at": {
+            "format": "date-time",
             "type": "string"
           },
           "approved_by_actor_id": {
@@ -23745,12 +23989,14 @@
             "type": "string"
           },
           "installed_at": {
+            "format": "date-time",
             "type": "string"
           },
           "installed_by_actor_id": {
             "type": "string"
           },
           "last_used_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -23819,6 +24065,7 @@
                 "type": "string"
               },
               "requested_at": {
+                "format": "date-time",
                 "type": "string"
               },
               "version": {
@@ -23838,6 +24085,7 @@
             ]
           },
           "previous_signing_secret_expires_at": {
+            "format": "date-time",
             "type": "string"
           },
           "project_ids": {
@@ -23907,6 +24155,7 @@
             "x-ofrecord-open-enum": true
           },
           "uninstalled_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -23976,9 +24225,11 @@
       "ValueRow": {
         "properties": {
           "active_from": {
+            "format": "date-time",
             "type": "string"
           },
           "active_until": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -24188,6 +24439,7 @@
             ]
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           },
           "view_key": {
@@ -24230,6 +24482,7 @@
       "ViewRow": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -24284,6 +24537,7 @@
             "x-ofrecord-open-enum": true
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -24309,6 +24563,7 @@
       "ViewSubscriptionRow": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "project_id": {
@@ -24332,6 +24587,7 @@
       "ViewTabRow": {
         "properties": {
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "created_by_actor_id": {
@@ -24368,6 +24624,7 @@
             "x-ofrecord-open-enum": true
           },
           "updated_at": {
+            "format": "date-time",
             "type": "string"
           },
           "view_id": {
@@ -24394,6 +24651,7 @@
             "type": "string"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "description": {
@@ -24403,6 +24661,7 @@
             ]
           },
           "disabled_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -24486,6 +24745,7 @@
             "type": "array"
           },
           "failing_since": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -24503,6 +24763,7 @@
           "last_delivery": {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "status": {
@@ -24537,6 +24798,7 @@
             "type": "string"
           },
           "previous_secret_expires_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -24583,6 +24845,7 @@
             "items": {
               "properties": {
                 "attempted_at": {
+                  "format": "date-time",
                   "type": "string"
                 },
                 "duration_ms": {
@@ -24656,9 +24919,11 @@
             "type": "object"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "delivered_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -24677,6 +24942,7 @@
             "type": "string"
           },
           "next_attempt_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -24717,6 +24983,7 @@
             "type": "string"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "description": {
@@ -24726,6 +24993,7 @@
             ]
           },
           "disabled_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -24809,6 +25077,7 @@
             "type": "array"
           },
           "failing_since": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -24826,6 +25095,7 @@
           "last_delivery": {
             "properties": {
               "at": {
+                "format": "date-time",
                 "type": "string"
               },
               "status": {
@@ -24860,6 +25130,7 @@
             "type": "string"
           },
           "previous_secret_expires_at": {
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -25093,6 +25364,7 @@
       "WorkSignals": {
         "properties": {
           "changed_at": {
+            "format": "date-time",
             "type": "string"
           },
           "checks": {
@@ -31007,6 +31279,7 @@
                           ]
                         },
                         "read_through": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
@@ -33586,6 +33859,7 @@
                           "type": "array"
                         },
                         "updated_at": {
+                          "format": "date-time",
                           "type": "string"
                         }
                       },
@@ -34127,6 +34401,7 @@
                                 "x-ofrecord-open-enum": true
                               },
                               "modified_at": {
+                                "format": "date-time",
                                 "type": "string"
                               },
                               "name": {
@@ -34836,6 +35111,7 @@
                           "type": "string"
                         },
                         "download_url_expires_at": {
+                          "format": "date-time",
                           "type": "string"
                         },
                         "file": {
@@ -35008,6 +35284,7 @@
                           ]
                         },
                         "download_url_expires_at": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
@@ -36299,6 +36576,7 @@
                         "upload": {
                           "properties": {
                             "expires_at": {
+                              "format": "date-time",
                               "type": "string"
                             },
                             "headers": {
@@ -37478,6 +37756,7 @@
                           "type": "string"
                         },
                         "created_at": {
+                          "format": "date-time",
                           "type": "string"
                         },
                         "decision": {
@@ -37505,6 +37784,7 @@
                                 "type": "string"
                               },
                               "at": {
+                                "format": "date-time",
                                 "type": "string"
                               },
                               "channel": {
@@ -37563,6 +37843,7 @@
                           "type": "array"
                         },
                         "resolved_at": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
@@ -46962,6 +47243,7 @@
                                 "type": "string"
                               },
                               "starts_at": {
+                                "format": "date-time",
                                 "type": "string"
                               },
                               "title": {
@@ -47335,6 +47617,7 @@
                           "type": "string"
                         },
                         "download_url_expires_at": {
+                          "format": "date-time",
                           "type": "string"
                         },
                         "export": {
@@ -47346,6 +47629,7 @@
                               "type": "object"
                             },
                             "exported_at": {
+                              "format": "date-time",
                               "type": "string"
                             },
                             "exported_by_actor_id": {
@@ -48561,12 +48845,14 @@
                     {
                       "properties": {
                         "previous": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
                           ]
                         },
                         "seen_at": {
+                          "format": "date-time",
                           "type": "string"
                         }
                       },
@@ -58483,6 +58769,7 @@
                               ]
                             },
                             "download_url_expires_at": {
+                              "format": "date-time",
                               "type": [
                                 "string",
                                 "null"
@@ -58502,9 +58789,11 @@
                               "type": "integer"
                             },
                             "timestamped_at": {
+                              "format": "date-time",
                               "type": "string"
                             },
                             "valid_until": {
+                              "format": "date-time",
                               "type": "string"
                             }
                           },
@@ -58522,6 +58811,7 @@
                           ]
                         },
                         "as_of": {
+                          "format": "date-time",
                           "type": "string"
                         },
                         "case_id": {
@@ -58531,6 +58821,7 @@
                           ]
                         },
                         "created_at": {
+                          "format": "date-time",
                           "type": "string"
                         },
                         "download_url": {
@@ -58540,6 +58831,7 @@
                           ]
                         },
                         "download_url_expires_at": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
@@ -58581,6 +58873,7 @@
                           "type": "array"
                         },
                         "generated_at": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
@@ -58639,12 +58932,14 @@
                           ]
                         },
                         "timestamped_at": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
                           ]
                         },
                         "updated_at": {
+                          "format": "date-time",
                           "type": "string"
                         }
                       },
@@ -62989,6 +63284,7 @@
                                       "type": "string"
                                     },
                                     "started_at": {
+                                      "format": "date-time",
                                       "type": "string"
                                     },
                                     "trigger": {
@@ -64845,6 +65141,7 @@
                           "type": "string"
                         },
                         "unlinked_at": {
+                          "format": "date-time",
                           "type": "string"
                         }
                       },
@@ -67658,6 +67955,7 @@
                           "items": {
                             "properties": {
                               "archived_at": {
+                                "format": "date-time",
                                 "type": [
                                   "string",
                                   "null"
@@ -67667,6 +67965,7 @@
                                 "type": "string"
                               },
                               "created_at": {
+                                "format": "date-time",
                                 "type": "string"
                               },
                               "created_by_actor_id": {
@@ -67732,6 +68031,7 @@
                                 "type": "string"
                               },
                               "ready_to_freeze_at": {
+                                "format": "date-time",
                                 "type": [
                                   "string",
                                   "null"
@@ -67741,6 +68041,7 @@
                                 "type": "string"
                               },
                               "updated_at": {
+                                "format": "date-time",
                                 "type": "string"
                               },
                               "writer_actor_id": {
@@ -67750,6 +68051,7 @@
                                 ]
                               },
                               "writer_until": {
+                                "format": "date-time",
                                 "type": [
                                   "string",
                                   "null"
@@ -69872,15 +70174,18 @@
                     {
                       "properties": {
                         "read_through": {
+                          "format": "date-time",
                           "type": "string"
                         },
                         "was_inbox_read_through": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
                           ]
                         },
                         "was_read_through": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
@@ -73341,6 +73646,7 @@
                     {
                       "properties": {
                         "read_through": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
@@ -74701,6 +75007,7 @@
                           ]
                         },
                         "gone_at": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
@@ -74725,6 +75032,7 @@
                           "$ref": "#/components/schemas/ContextLink"
                         },
                         "occurred_at": {
+                          "format": "date-time",
                           "type": "string"
                         },
                         "origin": {
@@ -81472,6 +81780,7 @@
                     {
                       "properties": {
                         "archived_at": {
+                          "format": "date-time",
                           "type": [
                             "string",
                             "null"
@@ -81484,6 +81793,7 @@
                           ]
                         },
                         "created_at": {
+                          "format": "date-time",
                           "type": "string"
                         },
                         "current_version_id": {
@@ -81514,6 +81824,7 @@
                           "type": "string"
                         },
                         "updated_at": {
+                          "format": "date-time",
                           "type": "string"
                         }
                       },
@@ -82355,6 +82666,7 @@
                     {
                       "properties": {
                         "as_of": {
+                          "format": "date-time",
                           "type": "string"
                         },
                         "checks": {
@@ -83034,6 +83346,7 @@
                     {
                       "properties": {
                         "as_of": {
+                          "format": "date-time",
                           "type": "string"
                         },
                         "by_version": {
@@ -83401,6 +83714,7 @@
                                   "type": "object"
                                 },
                                 "from": {
+                                  "format": "date-time",
                                   "type": "string"
                                 },
                                 "hours_to_decide": {
@@ -83446,6 +83760,7 @@
                                   ]
                                 },
                                 "to": {
+                                  "format": "date-time",
                                   "type": "string"
                                 }
                               },
@@ -83518,6 +83833,7 @@
                                   "type": "object"
                                 },
                                 "from": {
+                                  "format": "date-time",
                                   "type": "string"
                                 },
                                 "hours_to_decide": {
@@ -83563,6 +83879,7 @@
                                   ]
                                 },
                                 "to": {
+                                  "format": "date-time",
                                   "type": "string"
                                 }
                               },
@@ -83583,6 +83900,7 @@
                               "type": "object"
                             },
                             "since": {
+                              "format": "date-time",
                               "type": "string"
                             }
                           },
@@ -87659,6 +87977,7 @@
                         "upload": {
                           "properties": {
                             "expires_at": {
+                              "format": "date-time",
                               "type": "string"
                             },
                             "headers": {
@@ -93446,6 +93765,7 @@
                           "items": {
                             "properties": {
                               "archived_at": {
+                                "format": "date-time",
                                 "type": [
                                   "string",
                                   "null"
@@ -93458,6 +93778,7 @@
                                 "type": "array"
                               },
                               "created_at": {
+                                "format": "date-time",
                                 "type": "string"
                               },
                               "facts": {
@@ -94589,6 +94910,7 @@
                                 "type": "string"
                               },
                               "remind_at": {
+                                "format": "date-time",
                                 "type": "string"
                               }
                             },
@@ -97155,6 +97477,7 @@
                                 "type": "string"
                               },
                               "updated_at": {
+                                "format": "date-time",
                                 "type": "string"
                               }
                             },

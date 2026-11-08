@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Difference } from "./difference.ts";
 import { PermissionBasis } from "./drafts.ts";
+import { answeredDay, answeredInstant } from "./inputs.ts";
 import { chatIdentityBases, chatPlatforms, finalStates, holidaySets } from "./lists.ts";
 import { ConditionSpec, StoredRequirement } from "./process-definition.ts";
 
@@ -10,7 +11,7 @@ import { ConditionSpec, StoredRequirement } from "./process-definition.ts";
  */
 const base = {
   sequence: z.int(),
-  at: z.string(),
+  at: answeredInstant,
   by: z.string(),
   reason: z.string().optional(),
 };
@@ -92,12 +93,12 @@ export const CaseCalendar = z
   .meta({ id: "CaseCalendar" });
 export type CaseCalendar = z.infer<typeof CaseCalendar>;
 
-const deadline = { due_at: z.string().nullable(), due_on: z.string().optional() };
+const deadline = { due_at: answeredInstant.nullable(), due_on: answeredDay.optional() };
 
 export const HistoryDetail = z
   .object({
     changes: z.array(HistoryChange),
-    opened: z.array(z.object({ requirement_id: z.string(), at: z.string() })).optional(),
+    opened: z.array(z.object({ requirement_id: z.string(), at: answeredInstant })).optional(),
     reassignment: z.object({ actor_ids: z.array(z.string()).nullable() }).optional(),
     /**
      * On a `remind` (wave 7, CL-3): whom it reminded, the people its open Assignments named and the

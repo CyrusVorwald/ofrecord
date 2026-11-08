@@ -2,7 +2,7 @@ import { z } from "zod";
 import { commandBodies, StartCase } from "../commands.ts";
 import { Difference } from "../difference.ts";
 import { Evaluation } from "../evaluation.ts";
-import { rowId } from "../inputs.ts";
+import { answeredInstant, rowId } from "../inputs.ts";
 import { contract, type OperationDefinition } from "../registry.ts";
 import { CaseDetail } from "./cases.ts";
 
@@ -19,7 +19,7 @@ export const CommandResult = CaseDetail.extend({
    * The callback a `start-case` from an App named (ADR 0014, section 3): its id, which
    * `cancel-case-callback` takes and each message it is sent carries, and when it expires.
    */
-  callback: z.object({ id: z.string(), expires_at: z.string() }).optional(),
+  callback: z.object({ id: z.string(), expires_at: answeredInstant }).optional(),
   /**
    * For a `start-case` that submitted (wave 7): whom the case went to, the engine's sentence for
    * its toast, "Sent to Rowan Reviewer for Budget review."; null when it waits on no one else.

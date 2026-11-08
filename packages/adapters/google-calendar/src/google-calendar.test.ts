@@ -106,6 +106,43 @@ describe("google calendar", () => {
     ]);
   });
 
+  // Diff review 4: an event Google answers with no start or end, or one that names no instant, has
+  // no place on a calendar, and an answer's instants are RFC 3339 (quality schemas A-17).
+  it("leaves out an event with no start or end it can read", async () => {
+    const redirectUri = `${origin}/cb`;
+    const granted = await port().exchange({
+      code: await signIn(redirectUri),
+      verifier,
+      redirectUri,
+    });
+    const timed = (id: string, start: unknown, end: unknown) => ({ id, summary: id, start, end });
+    handle = async (request) =>
+      new URL(request.url).pathname.endsWith("/events")
+        ? Response.json({
+            items: [
+              timed(
+                "kept",
+                { dateTime: "2026-10-16T14:00:00Z" },
+                { dateTime: "2026-10-16T15:00:00Z" },
+              ),
+              timed("no-start", {}, { dateTime: "2026-10-16T15:00:00Z" }),
+              timed("no-end", { dateTime: "2026-10-16T14:00:00Z" }, undefined),
+              timed("not-a-time", { dateTime: "soon" }, { dateTime: "2026-10-16T15:00:00Z" }),
+            ],
+          })
+        : fake.surface.fetch(request);
+    try {
+      const events = await port().events({
+        grant: { refreshToken: granted.refreshToken },
+        from: new Date("2026-10-15T00:00:00Z"),
+        to: new Date("2026-10-29T00:00:00Z"),
+      });
+      expect(events.map((e) => e.id)).toEqual(["kept"]);
+    } finally {
+      handle = (request) => fake.surface.fetch(request);
+    }
+  });
+
   it("refuses a grant that leaves out the calendar, and keeps the account's own id", async () => {
     const redirectUri = `${origin}/cb`;
     const limited = await signIn(redirectUri, "limited@example.com");

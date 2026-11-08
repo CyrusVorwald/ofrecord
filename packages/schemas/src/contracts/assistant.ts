@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { definitionRef, named, rowId } from "../inputs.ts";
+import { answeredInstant, definitionRef, named, rowId } from "../inputs.ts";
 import { draftStatuses } from "../lists.ts";
 import { blockId, PageDocument, SegmentMoment } from "../page.ts";
 import { referenceTargetKinds } from "../page-text.ts";
@@ -117,7 +117,7 @@ const Turn = z
     model: z.object({ adapter: z.string(), name: z.string(), version: z.string() }).nullable(),
     /** How long the turn's work took, for "Worked for 8 seconds". */
     worked_ms: z.int().min(0),
-    created_at: z.string(),
+    created_at: answeredInstant,
   })
   .meta({ id: "AssistantTurn" });
 
@@ -126,7 +126,7 @@ const Conversation = z
     id: z.string(),
     scope: Scope,
     title: z.string(),
-    updated_at: z.string(),
+    updated_at: answeredInstant,
   })
   .meta({ id: "Conversation" });
 
@@ -229,7 +229,7 @@ const CaseBrief = z
     source_meeting_id: z.string().nullable(),
     /** `person` when asked for; `transcript` when a meeting's transcript arrived. */
     trigger: briefTrigger,
-    made_at: z.string(),
+    made_at: answeredInstant,
     stale: z.boolean(),
     /** The page it drafted, as the person's Draft of `create-page`; null when it found nothing to cite. */
     draft: z
@@ -316,7 +316,7 @@ export const getCaseBrief = contract({
           trigger: z.literal(briefTrigger.enum.person),
           /** The turn `GET /conversations/turns/{turn_id}/stream` follows, which may be gone. */
           follow_id: z.string(),
-          started_at: z.string(),
+          started_at: answeredInstant,
         }),
         z.object({ trigger: z.literal(briefTrigger.enum.transcript) }),
       ])

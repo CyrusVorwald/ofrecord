@@ -2,6 +2,7 @@ import { z } from "zod";
 import { QueryFilter } from "../case-query.ts";
 import { Channel } from "../history.ts";
 import {
+  answeredInstant,
   clientId,
   instant,
   named,
@@ -37,17 +38,17 @@ export const CommentRow = z
     body: z.string().nullable(),
     author_actor_id: z.string(),
     channel: Channel,
-    deleted_at: z.string().nullable(),
+    deleted_at: answeredInstant.nullable(),
     /** Who deleted it: its author, or someone who manages the Project. */
     deleted_by_actor_id: z.string().nullable(),
     /** When its body last changed; null when it never changed, and once deleted. */
-    edited_at: z.string().nullable(),
-    created_at: z.string(),
+    edited_at: answeredInstant.nullable(),
+    created_at: answeredInstant,
     /**
      * When its thread was resolved, on a thread's first comment while it stands resolved (wave 7,
      * CMP-6); null for an open thread and for a reply.
      */
-    resolved_at: z.string().nullable().optional(),
+    resolved_at: answeredInstant.nullable().optional(),
     /** Who resolved its thread; null while it is open and for a reply. */
     resolved_by_actor_id: z.string().nullable().optional(),
   })
@@ -60,7 +61,7 @@ export const CommentVersionRow = z
     comment_id: z.string(),
     /** Markdown. */
     body: z.string(),
-    created_at: z.string(),
+    created_at: answeredInstant,
   })
   .meta({ id: "CommentVersionRow" });
 
@@ -120,7 +121,7 @@ export const listComments = contract({
   ),
   output: page(CommentRow).extend({
     /** How far the caller has read the case's comments; null for a record and before any read. */
-    read_through: z.string().nullable(),
+    read_through: answeredInstant.nullable(),
   }),
   permissions: ["project.read"],
   description:
@@ -224,7 +225,7 @@ export const ThreadResolutionRow = z
     /** True for a resolve, false for a reopen. */
     resolved: z.boolean(),
     actor_id: z.string(),
-    created_at: z.string(),
+    created_at: answeredInstant,
   })
   .meta({ id: "ThreadResolutionRow" });
 
@@ -272,11 +273,11 @@ export const markCaseRead = contract({
   path: "/projects/{project_id}/cases/{case_id}/read",
   input: z.strictObject({ project_id: rowId, case_id: rowId, read_through: instant }),
   output: z.object({
-    read_through: z.string(),
+    read_through: answeredInstant,
     /** Where the marker stood before, null when the caller had read nothing: what an Undo puts back. */
-    was_read_through: z.string().nullable(),
+    was_read_through: answeredInstant.nullable(),
     /** Where the case's inbox group was read through before, null for not at all: the Undo's too. */
-    was_inbox_read_through: z.string().nullable(),
+    was_inbox_read_through: answeredInstant.nullable(),
   }),
   permissions: ["project.read"],
   // A read marker is the reader's own and changes no record.
@@ -308,7 +309,7 @@ export const markCaseUnread = contract({
      */
     inbox_read_through: instant.nullable().optional(),
   }),
-  output: z.object({ read_through: z.string().nullable() }),
+  output: z.object({ read_through: answeredInstant.nullable() }),
   permissions: ["project.read"],
   archived: "allowed",
   description:
@@ -326,7 +327,7 @@ export const UnreadCaseRow = z
     /** How many comments the caller has not read. */
     unread: z.int(),
     /** When the newest of them was posted, and by whom. */
-    last_comment_at: z.string(),
+    last_comment_at: answeredInstant,
     last_author_actor_id: z.string(),
   })
   .meta({ id: "UnreadCaseRow" });
@@ -608,7 +609,7 @@ export const ViewPreferenceRow = z
     filter: QueryFilter.nullable(),
     /** The reader's own Insights reading of the list: what it measures and how it slices it; null until set. */
     insight: InsightSetting.nullable(),
-    updated_at: z.string(),
+    updated_at: answeredInstant,
   })
   .meta({ id: "ViewPreferenceRow" });
 
@@ -681,8 +682,8 @@ export const ViewTabRow = z
     process_id: z.string().nullable(),
     record_id: z.string().nullable(),
     position: z.int(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
     created_by_actor_id: z.string(),
   })
   .meta({ id: "ViewTabRow" });
@@ -875,7 +876,7 @@ export const ViewSubscriptionRow = z
     project_id: z.string(),
     /** Also told when a matching case's state changes: ended, as which, or reopened. */
     status_changes: z.boolean(),
-    created_at: z.string(),
+    created_at: answeredInstant,
   })
   .meta({ id: "ViewSubscriptionRow" });
 

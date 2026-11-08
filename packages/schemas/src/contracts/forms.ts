@@ -2,7 +2,7 @@ import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
 import { FormSchema, NewFormSchema } from "../form.ts";
 import { Channel } from "../history.ts";
-import { named, nullableProject, rowId, slug, versionReason } from "../inputs.ts";
+import { answeredInstant, named, nullableProject, rowId, slug, versionReason } from "../inputs.ts";
 import { VALUES_MAX } from "../limits.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -12,11 +12,11 @@ export const versionedHeader = {
   name: z.string(),
   slug: z.string(),
   current_version_id: z.string().nullable(),
-  archived_at: z.string().nullable(),
+  archived_at: answeredInstant.nullable(),
   /** Who archived it, while it is archived (wave 7, AU-4); null otherwise. */
   archived_by_actor_id: z.string().nullable(),
-  created_at: z.string(),
-  updated_at: z.string(),
+  created_at: answeredInstant,
+  updated_at: answeredInstant,
 };
 
 /**
@@ -26,7 +26,7 @@ export const versionedHeader = {
 export const published = {
   reason: z.string().nullable(),
   saved_by_actor_id: z.string(),
-  created_at: z.string(),
+  created_at: answeredInstant,
 };
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
@@ -69,8 +69,8 @@ export const FormResponseRow = z
     values: z.record(z.string(), z.unknown()),
     submitted_by_actor_id: z.string(),
     channel: Channel,
-    submitted_at: z.string(),
-    created_at: z.string(),
+    submitted_at: answeredInstant,
+    created_at: answeredInstant,
   })
   .meta({ id: "FormResponseRow" });
 

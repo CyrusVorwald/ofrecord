@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { boundedDepth } from "./bounded.ts";
-import { instant } from "./inputs.ts";
+import { answeredInstant, instant } from "./inputs.ts";
 import { caseGroups, caseSorts, sortDirections } from "./lists.ts";
 import {
   ATTRIBUTE_KEY,
@@ -140,7 +140,7 @@ export const QueryCoverage = z
     /** Rows the query counted, of those the reader may read now. */
     counted: z.int(),
     /** The instant the answer is about; null for now. */
-    as_of: z.string().nullable(),
+    as_of: answeredInstant.nullable(),
     /**
      * The zone a relative date's day was counted in: the Organization calendar's, else UTC
      * (`-P30D` is 30 days before the day the query's instant falls on there).

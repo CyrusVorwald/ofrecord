@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { eventTypes } from "../events.ts";
+import { answeredInstant } from "../inputs.ts";
 import { limitUpTo } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { ViewRow } from "../views.ts";
@@ -28,7 +29,7 @@ const SyncEvent = z
     subject_id: z.string(),
     project_id: z.string().nullable(),
     case_id: z.string().nullable(),
-    occurred_at: z.string(),
+    occurred_at: answeredInstant,
     payload: z.record(z.string(), z.unknown()),
   })
   .meta({ id: "SyncEvent" });

@@ -11,7 +11,10 @@ import type { DelegatedSignIn, RefreshGrant } from "./delegated.ts";
  * `timeout`, and `provider_error`.
  */
 export interface CalendarPort extends DelegatedSignIn {
-  /** Events from `from` to `to`, by start; the grant is told the refresh token the provider rotated to. */
+  /**
+   * Events from `from` to `to`, by start, leaving out one whose start or end the provider does not
+   * name as an instant or a day; the grant is told the refresh token the provider rotated to.
+   */
   events(input: { grant: RefreshGrant; from: Date; to: Date }): Promise<CalendarEvent[]>;
 }
 

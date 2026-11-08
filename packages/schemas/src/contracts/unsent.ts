@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { instant, oneFieldSet, rowId } from "../inputs.ts";
+import { answeredInstant, instant, oneFieldSet, rowId } from "../inputs.ts";
 import { UNSENT_TEXT_MAX, VERSION_DRAFT_MAX } from "../limits.ts";
 import { contract } from "../registry.ts";
 import { LOWER_UUID } from "../uuid.ts";
@@ -98,7 +98,7 @@ const UnsentText = z
     /** What was typed; empty once it was sent or cleared. */
     body: z.string(),
     /** When it last changed; null once it was sent or cleared. */
-    updated_at: z.string().nullable(),
+    updated_at: answeredInstant.nullable(),
   })
   .meta({ id: "UnsentText" });
 
@@ -192,7 +192,7 @@ export const listVersionDrafts = contract({
     ["policy_id"],
   ),
   output: z.object({
-    items: z.array(z.object({ actor_id: z.string(), updated_at: z.string() })),
+    items: z.array(z.object({ actor_id: z.string(), updated_at: answeredInstant })),
   }),
   permissions: ["project.definitions.manage"],
   description:

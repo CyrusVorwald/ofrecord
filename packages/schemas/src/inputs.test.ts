@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  answeredDay,
+  answeredInstant,
   clientId,
   fieldSets,
   instant,
@@ -217,5 +219,27 @@ describe("oneFieldSet", () => {
   });
   it("records the sets on the schema it answers, for the document", () => {
     expect(fieldSets.get(either)?.sets).toEqual([["case_id"], ["record_id"]]);
+  });
+});
+
+// Quality schemas A-17: an answer's instant is RFC 3339 with its offset, as a Date and a timestamptz
+// inside JSON are written; Postgres's own text form, which a top-level column read without rows()
+// is, fails the output parse.
+describe("an answer's instant and day", () => {
+  it.each([
+    new Date("2026-11-08T12:00:00Z").toISOString(),
+    "2026-11-08T12:00:00Z",
+    "2026-11-08T12:00:00+00:00",
+    "2026-11-08T12:00:00.123456+00:00",
+  ])("takes %s", (v) => expect(answeredInstant.safeParse(v).success).toBe(true));
+
+  it.each(["2026-11-08 12:00:00+00", "2026-11-08T12:00:00+00", "2026-11-08T12:00:00", ""])(
+    "refuses %j",
+    (v) => expect(answeredInstant.safeParse(v).success).toBe(false),
+  );
+
+  it("takes a day alone", () => {
+    expect(answeredDay.safeParse("2026-11-08").success).toBe(true);
+    expect(answeredDay.safeParse("2026-11-08T00:00:00Z").success).toBe(false);
   });
 });

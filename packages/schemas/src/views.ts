@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { attributeKey, caseOrderAndGroups, QueryFilter } from "./case-query.ts";
+import { answeredInstant } from "./inputs.ts";
 import {
   insightBuckets,
   insightDisplays,
@@ -135,8 +136,8 @@ export const ViewRow = z
     definition_schema_version: z.int(),
     owner_actor_id: z.string(),
     is_shared: z.boolean(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
     created_by_actor_id: z.string(),
     /** Whether the caller may change or delete it, as `update-view` and `delete-view` judge. */
     may_change: z.boolean(),

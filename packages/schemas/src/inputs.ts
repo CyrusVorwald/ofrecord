@@ -154,6 +154,16 @@ export const dayOf = (error: string) =>
 export const isoDate = dayOf("Enter a date.");
 
 /**
+ * An instant an answer carries: RFC 3339 with its offset, as `serialize` writes a Date and Postgres
+ * a `timestamptz` inside JSON, so OpenAPI names it a `date-time` and the output parse refuses one in
+ * Postgres's own text form (quality schemas A-17).
+ */
+export const answeredInstant = z.iso.datetime({ offset: true });
+
+/** A day an answer carries, `YYYY-MM-DD`, which OpenAPI names a `date`. */
+export const answeredDay = z.iso.date();
+
+/**
  * The field sets an input names exactly one of, beside the refinement that holds it, so OpenAPI can
  * say it (`oneOf` on a body, `x-ofrecord-one-of` on a read's query) and a generated client or a
  * fuzzer stays inside it. Kept apart from the schema's own metadata, which MCP's tool schemas carry,

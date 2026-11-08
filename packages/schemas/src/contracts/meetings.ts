@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
 import { calendarProviders } from "../context.ts";
-import { emailAddress, instant, named, rowId } from "../inputs.ts";
+import { answeredInstant, emailAddress, instant, named, rowId } from "../inputs.ts";
 import { VALUES_MAX } from "../limits.ts";
 import {
   attendeeKinds,
@@ -51,7 +51,7 @@ const ConsentEvent = z
     /** Where a spoken notice landed in the transcript. */
     segment_id: z.string().nullable(),
     detail: z.record(z.string(), z.unknown()),
-    occurred_at: z.string(),
+    occurred_at: answeredInstant,
   })
   .meta({ id: "MeetingConsentEvent" });
 
@@ -70,8 +70,8 @@ const Meeting = z
     id: z.string(),
     project_id: z.string(),
     title: z.string(),
-    starts_at: z.string(),
-    ends_at: z.string().nullable(),
+    starts_at: answeredInstant,
+    ends_at: answeredInstant.nullable(),
     source: z.enum(meetingSources),
     /**
      * Where a platform's transcript stands: waiting for it, fetched, blocked by the tenant's policy,
@@ -81,7 +81,7 @@ const Meeting = z
     capture_state: z.enum(captureStates),
     capture_actor_id: z.string().nullable(),
     /** Since when audio has arrived with nothing transcribed; null while transcription keeps up. */
-    capture_degraded_since: z.string().nullable(),
+    capture_degraded_since: answeredInstant.nullable(),
     case_ids: z.array(z.string()),
     attendees: z.array(Attendee),
     consent_events: z.array(ConsentEvent),
@@ -129,7 +129,7 @@ const CaptureStart = z
     z.object({
       status: z.literal("starting"),
       token: z.string(),
-      expires_at: z.string(),
+      expires_at: answeredInstant,
       /** The socket's path under the API's origin. */
       socket: z.string(),
       /** What the capturing person says first, which lands in the transcript. */
@@ -440,8 +440,8 @@ const PersonalNotes = z
   .object({
     /** The notepad's document, as the editor saves it; null before the first save. */
     content: z.record(z.string(), z.unknown()).nullable(),
-    client_at: z.string().nullable(),
-    updated_at: z.string().nullable(),
+    client_at: answeredInstant.nullable(),
+    updated_at: answeredInstant.nullable(),
   })
   .meta({ id: "PersonalNotes" });
 
@@ -503,7 +503,7 @@ const PlatformSummary = z
     action_items: z.array(
       z.object({ title: z.string(), text: z.string(), owner: z.string().nullable() }),
     ),
-    fetched_at: z.string(),
+    fetched_at: answeredInstant,
   })
   .meta({ id: "PlatformSummary" });
 
@@ -528,7 +528,7 @@ const CalendarConnection = z
     available: z.boolean(),
     /** The connected account, null when not connected. */
     account: z.string().nullable(),
-    connected_at: z.string().nullable(),
+    connected_at: answeredInstant.nullable(),
   })
   .meta({ id: "CalendarConnection" });
 
@@ -594,8 +594,8 @@ const CalendarEvent = z
     provider: z.enum(calendarProviders),
     id: z.string(),
     title: z.string(),
-    starts_at: z.string(),
-    ends_at: z.string(),
+    starts_at: answeredInstant,
+    ends_at: answeredInstant,
     join_url: z.string().nullable(),
     /** Whether the link is a Teams meeting whose transcript OfRecord can fetch. */
     teams: z.boolean(),

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { authorityEnum, identificationMethodEnum } from "./actors.ts";
 import { HistoryDetail } from "./history-detail.ts";
+import { answeredInstant } from "./inputs.ts";
 import { channels, checkOverrideReasonKinds, requirementStatuses } from "./lists.ts";
 import { enforcements } from "./process-definition.ts";
 
@@ -92,7 +93,7 @@ export const HistoryEntryPublic = z
     evidence_ids: z.array(z.string()),
     policy_version_ids: z.array(z.string()),
     xid: z.string(),
-    occurred_at: z.string(),
+    occurred_at: answeredInstant,
     /**
      * How the person who recorded the entry's Decision was identified, and the sign-in issuer it
      * rests on (docs/security.md, Identification at decision); null for an entry with no Decision.

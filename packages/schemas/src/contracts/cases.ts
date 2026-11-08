@@ -12,6 +12,8 @@ import { Evaluation } from "../evaluation.ts";
 import { Channel, HistoryEntryPublic } from "../history.ts";
 import {
   actorOrMe,
+  answeredDay,
+  answeredInstant,
   definitionRef,
   optionalInstant,
   queryBoolean,
@@ -51,10 +53,10 @@ export const CaseRow = z
     number: z.int(),
     version: z.int(),
     final_state: z.enum(finalStates).nullable(),
-    started_at: z.string(),
-    ended_at: z.string().nullable(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    started_at: answeredInstant,
+    ended_at: answeredInstant.nullable(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
     created_by_actor_id: z.string(),
     /**
      * Who started it: the Member an App filed it for, else who created it, the one starter every
@@ -92,12 +94,12 @@ export const AssignmentRow = z
     requirement_kind: z.enum(requirementKinds),
     assignee_actor_id: z.string().nullable(),
     assignee_role: z.string().nullable(),
-    due_at: z.string().nullable(),
+    due_at: answeredInstant.nullable(),
     overdue: z.boolean(),
     status: z.enum(assignmentStatuses),
     completed_by_history_id: z.string().nullable(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
     /** Reminders sent while it waited, and the most it may be sent (docs/process-definition.md, Reminders). */
     reminders_sent: z.int(),
     reminders_max: z.int(),
@@ -114,7 +116,7 @@ const CitedPolicyVersion = z
     citation: z.string().nullable(),
     version_number: z.int(),
     /** The day it took effect, `YYYY-MM-DD`. */
-    effective_from: z.string(),
+    effective_from: answeredDay,
     /** The version as the Audit package cites it: "Delegation of authority, schedule A, version 1". */
     text: z.string(),
   })
@@ -145,7 +147,7 @@ export const DecisionRow = z
     due_at_snapshot: z.string().nullable(),
     superseded_by_history_id: z.string().nullable(),
     reconfirms_decision_id: z.string().nullable(),
-    occurred_at: z.string(),
+    occurred_at: answeredInstant,
     /** How the person who recorded it was identified (docs/security.md, Identification at decision). */
     identification_method: identificationMethodEnum,
     /** The sign-in issuer the method rests on, for `signed_in`, `email_link_signed_in`, and `chat_same_tenant`; else null. */
@@ -158,10 +160,10 @@ export const DecisionRow = z
      */
     sign_in_methods: z.array(z.string()).nullable(),
     sign_in_context_class: z.string().nullable(),
-    signed_in_at: z.string().nullable(),
+    signed_in_at: answeredInstant.nullable(),
     sign_in_factors: z.enum(signInFactors).nullable(),
     /** Reserved for the high-assurance mode (designed, not built): when the person signed in again to decide. Null today. */
-    reauthenticated_at: z.string().nullable(),
+    reauthenticated_at: answeredInstant.nullable(),
     /** Reserved for the high-assurance mode: the meaning the signature carries, as printed. Null today. */
     signature_meaning: z.string().nullable(),
   })
@@ -180,7 +182,7 @@ export const EvidenceRow = z
     supersedes_evidence_id: z.string().nullable(),
     channel: Channel,
     history_id: z.string(),
-    created_at: z.string(),
+    created_at: answeredInstant,
     created_by_actor_id: z.string(),
   })
   .meta({ id: "EvidenceRow" });
@@ -293,7 +295,7 @@ export const AccessCodeState = z
     name: z.string(),
     state: z.enum(accessCodeStates),
     set_by_name: z.string().nullable(),
-    set_at: z.string().nullable(),
+    set_at: answeredInstant.nullable(),
     /** An ask of theirs is open and its email waits for the code, which OfRecord sends once one is set. */
     waiting: z.boolean(),
     may_set: z.boolean(),
@@ -386,7 +388,7 @@ export const CaseDetail = z
          * After a soft failure (a full mailbox), when the notice may go again unchanged; null when it
          * may now, or the failure was no soft one (wave 5 fix phase).
          */
-        send_again_after: z.string().nullable(),
+        send_again_after: answeredInstant.nullable(),
       }),
     ),
     /**
@@ -415,7 +417,7 @@ const CaseListSummary = z
       z.object({
         id: z.string(),
         name: z.string(),
-        due_at: z.string().nullable(),
+        due_at: answeredInstant.nullable(),
         /** Its deadline, from the engine, to follow whom it waits on: "Due 3 May 2026". */
         due_text: z.string().nullable(),
         /** The same, as a phone's row has room for: "3 May", with its year only in another year. */

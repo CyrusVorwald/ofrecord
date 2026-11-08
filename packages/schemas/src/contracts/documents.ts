@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Channel } from "../history.ts";
 import {
+  answeredInstant,
   documentName,
   named,
   nullableProject,
@@ -21,8 +22,8 @@ export const DocumentTypeRow = z
     name: z.string(),
     /** Whether an outside participant may send files of it, so their page lists it (wave 7, ET-10). */
     outside: z.boolean(),
-    archived_at: z.string().nullable(),
-    created_at: z.string(),
+    archived_at: answeredInstant.nullable(),
+    created_at: answeredInstant,
   })
   .meta({ id: "DocumentTypeRow" });
 
@@ -33,9 +34,9 @@ export const DocumentRow = z
     document_type_slug: z.string(),
     name: z.string(),
     current_version_id: z.string().nullable(),
-    archived_at: z.string().nullable(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    archived_at: answeredInstant.nullable(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
     created_by_actor_id: z.string(),
   })
   .meta({ id: "DocumentRow" });
@@ -56,12 +57,12 @@ export const DocumentVersionRow = z
     source_version: z.string().nullable(),
     source_account: z.string().nullable(),
     /** When a poll found the item changed at its source; the Version is then stale where bound. */
-    source_changed_at: z.string().nullable(),
+    source_changed_at: answeredInstant.nullable(),
     /** When the Version became ready; the current Version at an instant is the newest ready by then. */
-    ready_at: z.string().nullable(),
+    ready_at: answeredInstant.nullable(),
     channel: Channel,
     note: z.string().nullable(),
-    created_at: z.string(),
+    created_at: answeredInstant,
     created_by_actor_id: z.string(),
   })
   .meta({ id: "DocumentVersionRow" });
@@ -85,7 +86,7 @@ const UploadReserved = z.object({
     method: z.literal("PUT"),
     /** The headers to send with the bytes, exactly. */
     headers: z.record(z.string(), z.string()),
-    expires_at: z.string(),
+    expires_at: answeredInstant,
   }),
 });
 
@@ -106,7 +107,7 @@ export const RenditionInfo = z
   .object({
     id: z.string(),
     kind: z.enum(renditionKinds),
-    created_at: z.string(),
+    created_at: answeredInstant,
   })
   .meta({ id: "RenditionInfo" });
 
@@ -286,7 +287,7 @@ export const getDocumentVersion = contract({
     file: FileInfo,
     download_url: z.string(),
     /** When the signed link lapses; never later than the link's own expiry. */
-    download_url_expires_at: z.string(),
+    download_url_expires_at: answeredInstant,
   }),
   permissions: ["project.read"],
   description: "One document version with its file and a signed download link.",
@@ -410,7 +411,7 @@ export const listSourceItems = contract({
       version: z.string().optional(),
       content_type: z.string().optional(),
       size_bytes: z.int().optional(),
-      modified_at: z.string().optional(),
+      modified_at: answeredInstant.optional(),
     }),
   ),
   permissions: [],
@@ -456,7 +457,7 @@ export const getRendition = contract({
     content: z.string().nullable(),
     /** A signed link valid five minutes, for a Rendition stored as a file. */
     download_url: z.string().nullable(),
-    download_url_expires_at: z.string().nullable(),
+    download_url_expires_at: answeredInstant.nullable(),
   }),
   permissions: ["project.read"],
   description:

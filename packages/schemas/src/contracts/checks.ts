@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
 import { Channel } from "../history.ts";
-import { definitionRef, named, oneFieldSet, optionalInstant, rowId, written } from "../inputs.ts";
+import {
+  answeredInstant,
+  definitionRef,
+  named,
+  oneFieldSet,
+  optionalInstant,
+  rowId,
+  written,
+} from "../inputs.ts";
 import { COMMENT_MAX, VALUES_MAX } from "../limits.ts";
 import {
   checkOverrideReasonKinds,
@@ -107,7 +115,7 @@ export const CheckRunView = z
     latency_ms: z.int().nullable(),
     channel: Channel,
     asked_by_actor_id: z.string(),
-    created_at: z.string(),
+    created_at: answeredInstant,
     /** Display fields: the Check's name and version, and its Requirement, beside their ids. */
     check_name: z.string(),
     check_version: z.int(),
@@ -444,7 +452,7 @@ export const getCheckAccuracy = contract({
   output: z.object({
     process_id: z.string(),
     process_name: z.string(),
-    as_of: z.string(),
+    as_of: answeredInstant,
     totals: CheckTally,
     /** Each Check that ran on a case, by id, by code unit. */
     checks: z.array(CheckAccuracy),

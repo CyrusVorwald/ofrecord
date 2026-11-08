@@ -3,6 +3,7 @@ import { actorKinds } from "../actors.ts";
 import { ActorRef } from "../envelope.ts";
 import { Channel } from "../history.ts";
 import {
+  answeredInstant,
   emailAddress,
   idOf,
   isoDate,
@@ -44,7 +45,7 @@ export const MemberRow = z
     email: z.string(),
     display_name: z.string(),
     status: z.enum(memberStatuses),
-    created_at: z.string(),
+    created_at: answeredInstant,
     /**
      * Whether mail to their address is failing (wave 5): `bounced`, `blocked`, or `complained`, the
      * last failure the provider reported, until a notice is sent to it again; null when none stands.
@@ -54,25 +55,25 @@ export const MemberRow = z
      * When they joined (wave 7, SA-2): their first sign-in, else when an active member was made;
      * null while invited.
      */
-    joined_at: z.string().nullable(),
+    joined_at: answeredInstant.nullable(),
     /**
      * When they were last seen signed in: the newest of their sessions' activity and their last
      * sign-in; null before their first, and to a caller who does not hold `org.members.manage`
      * across the organization.
      */
-    last_seen_at: z.string().nullable(),
+    last_seen_at: answeredInstant.nullable(),
     /**
      * While a delegation of theirs is in force, when the last of those ends: they are away and
      * someone decides for them (wave 7, SA-6); null otherwise, and where the caller reads none.
      */
-    away_until: z.string().nullable(),
+    away_until: answeredInstant.nullable(),
     /**
      * The time zone that last delegation's days were named in, so its day is said in it wherever
      * it is read (final review I7); null when it named none or they are not away.
      */
     away_time_zone: z.string().nullable(),
     /** When they were last invited: an invitation sent again or a removed member invited again; null for one never invited. */
-    invited_at: z.string().nullable(),
+    invited_at: answeredInstant.nullable(),
   })
   .meta({ id: "MemberRow" });
 
@@ -82,7 +83,7 @@ export const RoleRow = z
     name: z.string(),
     permissions: z.array(z.enum(permissionNames)),
     is_builtin: z.boolean(),
-    created_at: z.string(),
+    created_at: answeredInstant,
   })
   .meta({ id: "RoleRow" });
 
@@ -91,9 +92,9 @@ export const ProjectRow = z
     id: z.string(),
     name: z.string(),
     slug: z.string(),
-    archived_at: z.string().nullable(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    archived_at: answeredInstant.nullable(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
   })
   .meta({ id: "ProjectRow" });
 
@@ -112,8 +113,8 @@ export const RoleGrantRow = z
     member_id: z.string(),
     role_id: z.string(),
     project_id: z.string().nullable(),
-    created_at: z.string(),
-    revoked_at: z.string().nullable(),
+    created_at: answeredInstant,
+    revoked_at: answeredInstant.nullable(),
   })
   .meta({ id: "RoleGrantRow" });
 
@@ -138,7 +139,7 @@ export const ActorRow = z
     id: z.string(),
     kind: z.enum(actorKinds),
     display_name: z.string(),
-    disabled_at: z.string().nullable(),
+    disabled_at: answeredInstant.nullable(),
   })
   .meta({ id: "ActorRow" });
 
@@ -278,9 +279,9 @@ export const markWorkSeen = contract({
   path: "/me/work-seen",
   input: z.strictObject({}),
   output: z.object({
-    seen_at: z.string(),
+    seen_at: answeredInstant,
     /** When the caller looked before this, which this visit's marks are against; null the first time. */
-    previous: z.string().nullable(),
+    previous: answeredInstant.nullable(),
   }),
   permissions: [],
   archived: "allowed",
@@ -887,7 +888,7 @@ export const JoinDomain = z
   .object({
     domain: z.string(),
     verified_by: z.enum(["address", "dns"]).nullable(),
-    verified_at: z.string().nullable(),
+    verified_at: answeredInstant.nullable(),
     /** The TXT record to publish at the domain: `ofrecord-domain-verification=<token>`. */
     record: z.string(),
   })

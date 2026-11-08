@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { contextKinds, contextLinkModes, contextOrigins, contextVisibilities } from "../context.ts";
-import { rowId } from "../inputs.ts";
+import { answeredInstant, rowId } from "../inputs.ts";
 import { referenceTargetKinds } from "../page-text.ts";
 import { contract } from "../registry.ts";
 
@@ -27,9 +27,9 @@ const ContextLink = z
     /** The rule that linked or suggested it, in words. */
     rule: z.string().nullable(),
     actor_id: z.string(),
-    at: z.string(),
+    at: answeredInstant,
     /** A suggestion a person linked. */
-    confirmed_at: z.string().nullable(),
+    confirmed_at: answeredInstant.nullable(),
   })
   .meta({ id: "ContextLink" });
 
@@ -48,12 +48,12 @@ const ContextItem = z
     /** Null when the reader may see its title alone. */
     excerpt: z.string().nullable(),
     author: ContextAuthor,
-    occurred_at: z.string(),
+    occurred_at: answeredInstant,
     /** Written outside the Organization: read as outside text (ADR 0013, section 8). */
     outside: z.boolean(),
     visibility: z.enum(contextVisibilities),
     /** When its app said it is gone. */
-    gone_at: z.string().nullable(),
+    gone_at: answeredInstant.nullable(),
     linked: ContextLink,
     /** What a reference to it names; null for a Meeting, whose transcript segments are cited. */
     cite: z
@@ -158,7 +158,7 @@ export const unlinkContext = contract({
   method: "DELETE",
   path: `${casePath}/{context_item_id}`,
   input: z.strictObject(onItem),
-  output: z.object({ context_item_id: z.string(), unlinked_at: z.string() }),
+  output: z.object({ context_item_id: z.string(), unlinked_at: answeredInstant }),
   permissions: ["project.write"],
   confirmation: "Remove this from the case.",
   errors: ["context-not-linked-here", "project-archived"],
@@ -188,7 +188,7 @@ const ContextLead = z
     title: z.string(),
     excerpt: z.string().nullable(),
     author: z.object({ name: z.string(), address: z.string().nullable() }),
-    occurred_at: z.string(),
+    occurred_at: answeredInstant,
   })
   .meta({ id: "ContextLead" });
 
@@ -212,7 +212,7 @@ const RecordHit = z
     excerpt: z.string().nullable(),
     project_id: z.string().nullable(),
     case_id: z.string().nullable(),
-    occurred_at: z.string().nullable(),
+    occurred_at: answeredInstant.nullable(),
     /** The meeting a transcript line is of; null for any other kind. */
     meeting_id: z.string().nullable(),
     /** Who wrote it, when they are outside the organization; null otherwise. */
@@ -320,7 +320,7 @@ const ContextAccount = z
     available: z.boolean(),
     /** The account connected, or null. */
     account: z.string().nullable(),
-    connected_at: z.string().nullable(),
+    connected_at: answeredInstant.nullable(),
     /**
      * The apps its grant serves now: each is asked for when the person first connects it (static
      * review N-scopes); empty when not connected.

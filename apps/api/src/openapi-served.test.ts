@@ -41,6 +41,29 @@ describe("the served OpenAPI document", async () => {
     expect(back.status).toBe(304);
   });
 
+  // Quality schemas A-17: an answer's instant is RFC 3339 and its day `YYYY-MM-DD`, and the document
+  // says so, so a generated client types each and the output parse refuses Postgres's text form.
+  // Each is known by its name: `*_at` an instant, `*_on` a day, and `*_until`, `*_through`,
+  // `*_since`, `as_of`, `at` and `since` one or the other (a policy is in force until a day).
+  it("says every instant and day an answer carries is a date-time or a date", async () => {
+    const doc = (await (await app.request(path)).json()) as Document;
+    const formatsOf = (name: string): string[] => {
+      if (name.endsWith("_at")) return ["date-time"];
+      if (name.endsWith("_on") && name !== "waiting_on") return ["date"];
+      return /_until$|_through$|_since$|^as_of$|^at$|^since$/.test(name)
+        ? ["date-time", "date"]
+        : [];
+    };
+    const untyped = [...answerProperties(doc)]
+      .filter(([name, , at]) => !NOT_INSTANTS.has(`${at}.${name}`))
+      .filter(([name, node]) => {
+        const formats = formatsOf(name);
+        return formats.length > 0 && !formats.some((f) => typed(node, doc, f));
+      })
+      .map(([name, , at]) => `${at}.${name}`);
+    expect([...new Set(untyped)].sort()).toEqual([]);
+  });
+
   it("builds the document once per app", async () => {
     let builds = 0;
     const served = new Hono();
@@ -57,3 +80,55 @@ describe("the served OpenAPI document", async () => {
     expect(builds).toBe(1);
   });
 });
+
+/** The answer properties named like an instant that are not one, each with what it is. */
+const NOT_INSTANTS = new Map([["MetaOutput.since", "an API version, named by its release's date"]]);
+
+type Json = Record<string, unknown>;
+type Document = { paths: Json; components: { schemas: Record<string, Json> } };
+const isJson = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+const REF = "#/components/schemas/";
+
+/** The node a reference names, or the node itself. */
+const followed = (node: unknown, doc: Document): unknown =>
+  isJson(node) && typeof node.$ref === "string" && node.$ref.startsWith(REF)
+    ? doc.components.schemas[node.$ref.slice(REF.length)]
+    : node;
+
+/** Whether a property's every non-null choice is a string of the format. */
+function typed(node: unknown, doc: Document, format: string): boolean {
+  const n = followed(node, doc);
+  if (!isJson(n)) return false;
+  const choices = Array.isArray(n.anyOf)
+    ? n.anyOf.filter((c) => !(isJson(c) && c.type === "null"))
+    : [n];
+  return choices.length > 0 && choices.every((c) => isJson(c) && c.format === format);
+}
+
+/**
+ * Every property an answer's schema holds, with the name of the operation it was met in, read
+ * through references, each named shape once.
+ */
+function* answerProperties(doc: Document): Generator<[string, unknown, string]> {
+  const seen = new Set<string>();
+  function* walk(node: unknown, at: string): Generator<[string, unknown, string]> {
+    if (Array.isArray(node)) for (const n of node) yield* walk(n, at);
+    else if (isJson(node)) yield* within(node, at);
+  }
+  function* within(node: Json, at: string): Generator<[string, unknown, string]> {
+    const ref = node.$ref;
+    if (typeof ref === "string") {
+      if (!seen.has(ref)) {
+        seen.add(ref);
+        yield* walk(followed(node, doc), ref.slice(REF.length));
+      }
+      return;
+    }
+    if (isJson(node.properties))
+      for (const [name, value] of Object.entries(node.properties)) yield [name, value, at];
+    for (const value of Object.values(node)) yield* walk(value, at);
+  }
+  for (const item of Object.values(doc.paths))
+    for (const op of Object.values(item as Json))
+      if (isJson(op) && isJson(op.responses)) yield* walk(op.responses, String(op.operationId));
+}

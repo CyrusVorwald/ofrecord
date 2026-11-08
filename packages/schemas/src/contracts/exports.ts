@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { attributeKey } from "../case-query.ts";
-import { rowId } from "../inputs.ts";
+import { answeredInstant, rowId } from "../inputs.ts";
 import {
   LIST_EXPORT_PICKED_MAX,
   LIST_EXPORT_ROWS_MAX,
@@ -49,18 +49,18 @@ export const ExportRow = z
     status: z.enum(exportStatuses),
     failure_reason: z.string().nullable(),
     /** What the export holds as of: when it was asked for. */
-    as_of: z.string(),
+    as_of: answeredInstant,
     /** How many of each thing it holds once ready: events, cases, packages, members, and more. */
     counts: z.record(z.string(), z.int()),
     /** What it left out, each with why. */
     left_out: z.array(z.object({ what: z.string(), why: z.string() })),
     size_bytes: z.int().nullable(),
     sha256: z.string().nullable(),
-    ready_at: z.string().nullable(),
+    ready_at: answeredInstant.nullable(),
     /** When the download stops working and the file is removed. */
-    expires_at: z.string().nullable(),
+    expires_at: answeredInstant.nullable(),
     requested_by_actor_id: z.string(),
-    created_at: z.string(),
+    created_at: answeredInstant,
     /** The file's name once built: a list export's is its project, its list, and the day. */
     filename: z.string().nullable(),
   })
@@ -145,7 +145,7 @@ export const downloadExport = contract({
     .object({
       /** A signed link to the file, valid five minutes. */
       download_url: z.string(),
-      download_url_expires_at: z.string(),
+      download_url_expires_at: answeredInstant,
     })
     .meta({ id: "ExportDownload" }),
   // The requester alone, an auditor for the organization's and the audit log's, and anyone for

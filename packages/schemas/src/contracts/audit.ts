@@ -2,6 +2,7 @@ import { z } from "zod";
 import { auditPackageFormats, auditPackageStatuses } from "../audit-package.ts";
 import { Channel } from "../history.ts";
 import {
+  answeredInstant,
   clientId,
   named,
   oneFieldSet,
@@ -42,7 +43,7 @@ export const AuditEventRow = z
     project_id: z.string().nullable(),
     /** The subject by name where its kind alone does not say it: "Case 12", an app's or a project's name. */
     subject_name: z.string().nullable(),
-    occurred_at: z.string(),
+    occurred_at: answeredInstant,
   })
   .meta({ id: "AuditEventRow" });
 
@@ -83,7 +84,7 @@ export const AuditPackageRow = z
     project_id: z.string(),
     /** The Case of a one-Case package; null for a package of several, which names its Cases itself. */
     case_id: z.string().nullable(),
-    as_of: z.string(),
+    as_of: answeredInstant,
     formats: z.array(z.enum(auditPackageFormats)),
     /** Whether the cited Evidence Versions' bytes were asked for. */
     include_file_content: z.boolean(),
@@ -106,14 +107,14 @@ export const AuditPackageRow = z
      * When the timestamp authority the profile names says the package existed, and its host; both
      * null until ready, and where the profile names none.
      */
-    timestamped_at: z.string().nullable(),
+    timestamped_at: answeredInstant.nullable(),
     timestamp_authority: z.string().nullable(),
     generator_version: z.string().nullable(),
-    generated_at: z.string().nullable(),
+    generated_at: answeredInstant.nullable(),
     /** Who asked for it; the job generates only while they may. */
     generated_by_actor_id: z.string(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
   })
   .meta({ id: "AuditPackageRow" });
 
@@ -243,7 +244,7 @@ export const getAuditPackage = contract({
     /** A signed link to the ZIP, valid five minutes, once it is ready. */
     download_url: z.string().nullable(),
     /** When `download_url` stops working, never later than the link's own expiry. */
-    download_url_expires_at: z.string().nullable(),
+    download_url_expires_at: answeredInstant.nullable(),
     /**
      * The PDF's archive timestamps (PAdES B-LTA, wave 5 fix phase): when the last was made and when
      * its authority certificate ends, the next renewal coming before; how many renewals followed the
@@ -253,12 +254,12 @@ export const getAuditPackage = contract({
      */
     archive: z
       .object({
-        timestamped_at: z.string(),
-        valid_until: z.string(),
+        timestamped_at: answeredInstant,
+        valid_until: answeredInstant,
         renewals: z.int(),
         file: FileInfo.nullable(),
         download_url: z.string().nullable(),
-        download_url_expires_at: z.string().nullable(),
+        download_url_expires_at: answeredInstant.nullable(),
       })
       .nullable(),
   }),
@@ -341,8 +342,8 @@ export const AuditViewRow = z
     definition: AuditViewDefinition,
     owner_actor_id: z.string(),
     is_shared: z.boolean(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
     /** Whether the caller may change or delete it: its owner, or an organization administrator. */
     may_change: z.boolean(),
   })

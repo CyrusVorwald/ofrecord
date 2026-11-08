@@ -4,6 +4,7 @@ import { attributeKey, filterFor } from "../case-query.ts";
 import { Issue } from "../envelope.ts";
 import { Channel } from "../history.ts";
 import {
+  answeredInstant,
   named,
   nullableProject,
   oneFieldSet,
@@ -41,9 +42,9 @@ export const ObjectRow = z
      * keeps the rule, its first text or record Attribute, in the order they were made, that holds a value.
      */
     title_attribute_id: z.string().nullable(),
-    archived_at: z.string().nullable(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    archived_at: answeredInstant.nullable(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
   })
   .meta({ id: "ObjectRow" });
 
@@ -63,9 +64,9 @@ export const AttributeRow = z
     is_builtin: z.boolean(),
     default_value: z.unknown().nullable(),
     config: StoredAttributeConfig,
-    archived_at: z.string().nullable(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    archived_at: answeredInstant.nullable(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
   })
   .meta({ id: "AttributeRow" });
 
@@ -74,8 +75,8 @@ export const RecordRow = z
     id: z.string(),
     object_id: z.string(),
     project_id: z.string().nullable(),
-    archived_at: z.string().nullable(),
-    created_at: z.string(),
+    archived_at: answeredInstant.nullable(),
+    created_at: answeredInstant,
     values: z.record(z.string(), z.unknown()),
     /** The display name: its first text value, on one line, or null when it holds none. */
     title: z.string().nullable(),
@@ -98,9 +99,9 @@ export const ParticipantRow = z
     email: z.string(),
     party_record_id: z.string(),
     invited_by_actor_id: z.string(),
-    invited_at: z.string(),
-    last_acted_at: z.string().nullable(),
-    disabled_at: z.string().nullable(),
+    invited_at: answeredInstant,
+    last_acted_at: answeredInstant.nullable(),
+    disabled_at: answeredInstant.nullable(),
     disabled_by_actor_id: z.string().nullable(),
     /** Whether mail to their address is failing (wave 5), as a Member's `email_state` says. */
     email_state: z.enum(emailAddressStates).nullable(),
@@ -124,7 +125,7 @@ const PartyPerson = ParticipantRow.extend({ disabling }).meta({ id: "PartyPerson
  */
 export const ParticipantListRow = ParticipantRow.extend({
   party_name: z.string(),
-  last_asked_at: z.string().nullable(),
+  last_asked_at: answeredInstant.nullable(),
   disabling,
 }).meta({ id: "ParticipantListRow" });
 
@@ -143,8 +144,8 @@ export const ValueRow = z
     /** The value as a person reads it, as the Audit package prints it. */
     text: z.string(),
     ordinal: z.int(),
-    active_from: z.string(),
-    active_until: z.string().nullable(),
+    active_from: answeredInstant,
+    active_until: answeredInstant.nullable(),
     channel: Channel,
     history_id: z.string().nullable(),
     created_by_actor_id: z.string(),

@@ -3,7 +3,7 @@ import { identificationMethodEnum } from "../actors.ts";
 import { filterFor, QueryCoverage, QueryFilter } from "../case-query.ts";
 import { PermissionBasis } from "../drafts.ts";
 import { Channel } from "../history.ts";
-import { instant, optionalInstant, rowId } from "../inputs.ts";
+import { answeredInstant, instant, optionalInstant, rowId } from "../inputs.ts";
 import {
   chartKinds,
   defaultPercentiles,
@@ -114,7 +114,7 @@ const InsightPoint = z.object({
   segment: z.string().nullable(),
   value: z.number().nullable(),
   /** When it is dated: decided, opened, resolved, or started. */
-  at: z.string(),
+  at: answeredInstant,
 });
 
 export const Insight = z
@@ -146,8 +146,8 @@ export const Insight = z
     /** Why it reads nothing, when it cannot (a measure that arrives later). */
     note: z.string().nullable(),
     /** The instant it is about, and when it was computed. */
-    as_of: z.string(),
-    computed_at: z.string(),
+    as_of: answeredInstant,
+    computed_at: answeredInstant,
     /** The hash of the query and of who may see it, which the server's cache keys by. */
     query_hash: z.string(),
     /** The hash of the numbers and rows, which a replay compares. */
@@ -205,7 +205,7 @@ export const DecisionListItem = z
     effect: z.string(),
     decided_by: z.object({ id: z.string(), name: z.string() }),
     on_behalf_of: z.object({ id: z.string(), name: z.string() }).nullable(),
-    decided_at: z.string(),
+    decided_at: answeredInstant,
     channel: Channel,
     how_identified: identificationMethodEnum,
     /** Documents it names as Evidence, and how many of them its decider opened before deciding. */
@@ -237,9 +237,9 @@ export const RequirementListItem = z
     kind: z.string(),
     /** Its status at the list's instant. */
     status: z.string(),
-    opened_at: z.string().nullable(),
-    due_at: z.string().nullable(),
-    closed_at: z.string().nullable(),
+    opened_at: answeredInstant.nullable(),
+    due_at: answeredInstant.nullable(),
+    closed_at: answeredInstant.nullable(),
     timeliness: z.enum(timelinessValues),
     /** Whom an open one waits on, from the engine, short: "Finance role"; null once it is not open. */
     waiting_on_short: z.string().nullable(),
@@ -283,7 +283,7 @@ export const StoredQuerySpec = z.strictObject({
   segment: z.string().nullable(),
   bucket: z.enum(insightBuckets).nullable(),
   percentiles: z.array(z.int()),
-  since: z.string().nullable(),
+  since: answeredInstant.nullable(),
   drill: QueryFilter.nullable(),
   /** Time in stage's stages; absent for every other measure, so their hashes stay as they were. */
   stages: z.array(z.string()).optional(),
@@ -303,7 +303,7 @@ export const QueryRun = z
     spec_hash: z.string(),
     /** The list's filter in words. */
     filter_words: z.string(),
-    as_of: z.string(),
+    as_of: answeredInstant,
     /** What allowed the read: the permissions in force, and whether every case or only one's own. */
     basis: z.object({
       permissions: z.array(z.enum(permissionNames)),
@@ -318,7 +318,7 @@ export const QueryRun = z
     result_hash: z.string(),
     code_version: z.string(),
     replays_run_id: z.string().nullable(),
-    computed_at: z.string(),
+    computed_at: answeredInstant,
   })
   .meta({ id: "QueryRun" });
 

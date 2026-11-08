@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PermissionDecision, RuleRef } from "../drafts.ts";
-import { APP_SLUG_PATTERN, definitionRef, named, rowId, slug } from "../inputs.ts";
+import { APP_SLUG_PATTERN, answeredInstant, definitionRef, named, rowId, slug } from "../inputs.ts";
 import { channelKinds, channelModes, permissionEffects, ruleLayers } from "../lists.ts";
 import { contract } from "../registry.ts";
 
@@ -86,7 +86,7 @@ const PermissionRule = z
     removed: z.boolean(),
     /** Set on the rule that is an App's Installation's grants, which only its Installation changes. */
     installation_id: z.string().nullable(),
-    created_at: z.string(),
+    created_at: answeredInstant,
     created_by_actor_id: z.string(),
   })
   .meta({ id: "PermissionRule" });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rowId } from "../inputs.ts";
+import { answeredInstant, rowId } from "../inputs.ts";
 import { chatIdentityBases, chatPlatforms } from "../lists.ts";
 import { contract } from "../registry.ts";
 
@@ -20,7 +20,7 @@ export const ChatIdentityRow = z
     /** The name the platform showed for the account when it was last heard from. */
     display_name: z.string().nullable(),
     basis: z.enum(chatIdentityBases),
-    created_at: z.string(),
+    created_at: answeredInstant,
   })
   .meta({ id: "ChatIdentity" });
 export type ChatIdentityRow = z.infer<typeof ChatIdentityRow>;
@@ -110,7 +110,7 @@ export const ChatWorkspaceRow = z
     tenant_id: z.string(),
     /** The workspace or organization's name, as the platform showed it when added. */
     name: z.string(),
-    created_at: z.string(),
+    created_at: answeredInstant,
     /** Who added it, by name, as Linear's integration says "Enabled by" (wave 7). */
     added_by: z.string().nullable(),
     /**

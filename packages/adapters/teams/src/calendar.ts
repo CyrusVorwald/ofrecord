@@ -34,19 +34,25 @@ const graph = vendorClient({
 /** What the adapter relies on in an event: its id. */
 const Event = z.looseObject({ id: z.string().min(1) });
 
-function eventOf(e: Record<string, unknown>): CalendarEvent {
-  return {
-    id: vendorShape(Event, e, "Microsoft Graph API").id,
-    title: textOf(e.subject) ?? "",
-    startsAt: graphInstant(e.start)?.toISOString() ?? "",
-    endsAt: graphInstant(e.end)?.toISOString() ?? "",
-    allDay: e.isAllDay === true,
-    joinUrl: textOf(jsonAt(e, "onlineMeeting", "joinUrl")) ?? null,
-    attendees: listOf(e.attendees).flatMap((a) => {
-      const email = textOf(jsonAt(a, "emailAddress", "address"));
-      return email ? [{ name: textOf(jsonAt(a, "emailAddress", "name")) ?? null, email }] : [];
-    }),
-  };
+/** An event, or none when Graph names no start or end it can read: such an event has no place on a calendar. */
+function eventOf(e: Record<string, unknown>): CalendarEvent[] {
+  const startsAt = graphInstant(e.start)?.toISOString();
+  const endsAt = graphInstant(e.end)?.toISOString();
+  if (!startsAt || !endsAt) return [];
+  return [
+    {
+      id: vendorShape(Event, e, "Microsoft Graph API").id,
+      title: textOf(e.subject) ?? "",
+      startsAt,
+      endsAt,
+      allDay: e.isAllDay === true,
+      joinUrl: textOf(jsonAt(e, "onlineMeeting", "joinUrl")) ?? null,
+      attendees: listOf(e.attendees).flatMap((a) => {
+        const email = textOf(jsonAt(a, "emailAddress", "address"));
+        return email ? [{ name: textOf(jsonAt(a, "emailAddress", "name")) ?? null, email }] : [];
+      }),
+    },
+  ];
 }
 
 export function microsoftCalendar(options: MicrosoftCalendarOptions): CalendarPort {
@@ -75,7 +81,7 @@ export function microsoftCalendar(options: MicrosoftCalendarOptions): CalendarPo
         view,
         CALENDAR_PAGES,
       );
-      return listed.map(eventOf).sort((a, b) => byCodeUnit(a.startsAt, b.startsAt));
+      return listed.flatMap(eventOf).sort((a, b) => byCodeUnit(a.startsAt, b.startsAt));
     },
   };
 }

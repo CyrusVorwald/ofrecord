@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { RequirementEvaluation } from "../evaluation.ts";
 import {
+  answeredDay,
+  answeredInstant,
   emailAddress,
   idOf,
   instantOf,
@@ -37,14 +39,14 @@ export const AssignmentListItem = AssignmentRow.extend({
   process_name: z.string(),
   ask: z.string().nullable(),
   facts: z.array(Fact.omit({ slug: true })),
-  since: z.string(),
+  since: answeredInstant,
   due_sentence: z.string().nullable(),
   /**
    * The day the deadline names, `YYYY-MM-DD`, when it is a day (counted in business days or from a
    * fact): `due_at` is then the midnight that ends that day in the calendar's zone, the next day's
    * date in UTC. Null for a deadline that is an instant, and when `due_sentence` is.
    */
-  due_on: z.string().nullable(),
+  due_on: answeredDay.nullable(),
   /** Open, not overdue, and due within 48 hours of now by the server's clock. */
   due_soon: z.boolean(),
   /** How many comments on the case the caller has not read: 0 unless they follow it. */
@@ -113,7 +115,7 @@ export const ReturnedItem = z
     requirement_id: z.string(),
     requirement_name: z.string(),
     /** When it was returned, from when its deadline is paused. */
-    returned_at: z.string(),
+    returned_at: answeredInstant,
     /** The engine's sentence: "Waiting for Quote to be resubmitted." */
     waiting: z.string(),
     /** Whom it waits on: the requester, for a submission returned, else others. */
@@ -163,7 +165,7 @@ export const WorkSignals = z
      * When it last changed for the caller: when it opened, or the newest notice about its case
      * that reached them, whichever is later; My work marks it new or changed after its last look.
      */
-    changed_at: z.string(),
+    changed_at: answeredInstant,
   })
   .meta({ id: "WorkSignals" });
 export type WorkSignals = z.infer<typeof WorkSignals>;
@@ -227,9 +229,9 @@ export const DelegationRow = z
     from_actor_id: z.string(),
     to_actor_id: z.string(),
     requirement_kinds: z.array(z.enum(delegableKinds)),
-    starts_at: z.string(),
-    ends_at: z.string(),
-    revoked_at: z.string().nullable(),
+    starts_at: answeredInstant,
+    ends_at: answeredInstant,
+    revoked_at: answeredInstant.nullable(),
     standing: z.enum(delegationStandings),
     text: z.string(),
     /** Whether the caller may revoke it: its delegator, or whoever manages the project's assignments, while it holds or waits to. */

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rowId } from "../inputs.ts";
+import { answeredInstant, rowId } from "../inputs.ts";
 import { IMPORT_BYTES_MAX } from "../limits.ts";
 import { addressParts, attributeTypeNames } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
@@ -208,30 +208,30 @@ export const ImportJob = z
      */
     values: z.array(ImportValue),
     value_totals: z.array(z.object({ column: z.int(), distinct: z.int() })),
-    created_at: z.string(),
+    created_at: answeredInstant,
     created_by_actor_id: z.string(),
-    applied_at: z.string().nullable(),
+    applied_at: answeredInstant.nullable(),
     applied_by_actor_id: z.string().nullable(),
     /** Until when it may be undone as one batch. */
-    undo_until: z.string().nullable(),
-    undone_at: z.string().nullable(),
+    undo_until: answeredInstant.nullable(),
+    undone_at: answeredInstant.nullable(),
     undone_by_actor_id: z.string().nullable(),
     /**
      * When its importer pressed Import for an import of more than `IMPORT_APPLY_AT_ONCE_CELLS`
      * cells to write, which is being applied in the background; null otherwise (R2-S4).
      */
-    applying_at: z.string().nullable(),
+    applying_at: answeredInstant.nullable(),
     /** Why the background apply did not happen, in plain words; null otherwise. */
     apply_error: z.string().nullable(),
     /**
      * When an Undo of more than `IMPORT_APPLY_AT_ONCE_CELLS` cells was pressed, which is being made
      * in the background; null otherwise (eow-c C10).
      */
-    undoing_at: z.string().nullable(),
+    undoing_at: answeredInstant.nullable(),
     /** Why the background Undo did not happen, in plain words; null otherwise. */
     undo_error: z.string().nullable(),
     /** When a draft was discarded and by whom (owner, 28 October); null while it is not. */
-    discarded_at: z.string().nullable(),
+    discarded_at: answeredInstant.nullable(),
     discarded_by_actor_id: z.string().nullable(),
     /**
      * What an Undo kept: records someone changed since or that something names now, values
