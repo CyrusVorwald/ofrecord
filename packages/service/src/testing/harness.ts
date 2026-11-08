@@ -370,11 +370,19 @@ export async function failure(run: Promise<unknown>): Promise<ServiceError> {
 }
 
 /**
+ * How long `untilWaiting` polls before it fails: two thirds of a service test's own timeout
+ * (`vitest.config.ts`, 30 s here and 90 s on CI's slower runner), so a session that is slow to
+ * reach its lock under load is still waited for, and one that never does fails with the helper's
+ * count, leaving the last third for the test's setup and the rest of its steps.
+ */
+const WAIT_LIMIT_MS = process.env.CI ? 60_000 : 20_000;
+
+/**
  * True once at least `n` sessions of the test database match `where` in pg_stat_activity; or,
  * given `work`, false once that settles first, as a test that allows either outcome expects. It
  * answers only once its poll has stopped: a poll left running after a race had answered went on
  * into the next test (the quality sweep's db flake, `packages/db/src/holds.test.ts`). Throws if
- * neither happens within 5 s.
+ * neither happens within `WAIT_LIMIT_MS`.
  */
 export async function untilWaiting(
   h: Harness,
@@ -387,7 +395,7 @@ export async function untilWaiting(
     ended = true;
   };
   work?.then(end, end);
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + WAIT_LIMIT_MS;
   let seen = 0;
   while (!ended && Date.now() < deadline) {
     const waiting = await h.db.execute(
@@ -398,7 +406,7 @@ export async function untilWaiting(
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   if (ended) return false;
-  throw new Error(`${seen} of ${n} sessions were waiting after 5 s`);
+  throw new Error(`${seen} of ${n} sessions were waiting after ${WAIT_LIMIT_MS / 1000} s`);
 }
 
 /**

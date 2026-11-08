@@ -11,7 +11,7 @@ const coverage = "src/registry-coverage.test.ts";
  * run coverage before the files it reads have finished: that fails the run, never passes it.
  * The longest scenarios, a case list paged thirty times or a submission held four ways, take eight
  * seconds on a ten-core laptop and forty on CI's runner, so CI gives each test and hook
- * ninety seconds.
+ * ninety seconds. `untilWaiting` (src/testing/harness.ts) waits two thirds of this; change both.
  */
 const timeout = process.env.CI ? 90_000 : 30_000;
 
