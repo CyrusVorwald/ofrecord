@@ -240,6 +240,8 @@ async function claimFor(
   const key = op.kind !== "read" && !caller.dryRun ? caller.idempotencyKey : undefined;
   if (key === undefined) return {};
   if (key.length > 255) throw invalid("An idempotency key is at most 255 characters.");
+  // An operation keyed by its own run answers a retry from its row (`keyedByRun`).
+  if (op.keyedByRun) return {};
   const { expected_version: _, ...body } = input;
   // A secret, an access code, reaches the stored hash only through scrypt salted by the key, as
   // slow to guess as the code's own stored hash, so the same key with another code is refused as a
@@ -286,6 +288,10 @@ async function run(
       async (ctx) => {
         const answer = await handled(executor.boundary, ctx, op, input, prepared);
         await executor.boundary.settle(ctx, op.name, input, answer);
+        // An assistant's act is named on its turn in the act's own commit; a preview commits nothing
+        // of the act, so it names nothing (quality F-1).
+        if (op.kind !== "read" && !caller.dryRun)
+          await caller.turn?.kept?.(ctx, { operation: op.name, body: answer });
         return answer;
       },
       executor.clock.now(),

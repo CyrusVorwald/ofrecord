@@ -315,10 +315,13 @@ async function refusedDryRun(
  * Whether a Draft found by the same call's hash answers this call: an open one always (it is the
  * same proposal, stale or not), a resolved one only for the very call that made it, at the same
  * case version. The same act proposed again after the case moved, once the first was sent or
- * discarded, is a new proposal and makes a new Draft for the person to decide.
+ * discarded, is a new proposal and makes a new Draft for the person to decide. A superseded one
+ * was set aside for the person, never by them, as a brief's that did not finish (quality F-7), so
+ * the call makes a new Draft rather than answering one the person no longer sees.
  */
 const isRetryOf = (found: DraftRow, input: Record<string, unknown>) =>
-  found.status === "open" || found.input.expected_version === input.expected_version;
+  found.status === "open" ||
+  (found.status !== "superseded" && found.input.expected_version === input.expected_version);
 
 /**
  * Holds a write as a Draft for its person (ADR 0013, section 4): the same call within a day answers
@@ -371,6 +374,11 @@ async function hold(
         const by: Span["by"] = byModel.has(field) ? "model" : "person";
         return { field, spans: [{ start: 0, end, by }] };
       }),
+    });
+    // An assistant's Draft is named on its turn in the Draft's own commit (quality F-1).
+    await caller.turn?.kept?.(ctx, {
+      operation: op.name,
+      draft: { id: row.id, confirmation: row.confirmation },
     });
     return asDrafted(row, deps.publicUrl, await draftCaseStanding(ctx.tx, row));
   });

@@ -301,7 +301,8 @@ export interface CallerContext {
   /**
    * Set when the person follows the assistant's turn as it is worked (wave 6): each round, each
    * piece of its text, and each entry of its work log as it happens; `signal` ends the turn when
-   * they stop it, and the turn is stored with what it did so far (quality F-1).
+   * they stop it, and the turn is stored with what it did so far (quality F-1). `turnId` is the id
+   * the follower knows it by, which the stored turn takes.
    */
   stream?: TurnStream;
 }
@@ -314,7 +315,13 @@ export type TurnEvent =
 interface TurnStream {
   emit(event: TurnEvent): void;
   signal: AbortSignal;
+  turnId?: string;
 }
+
+/** What a turn's write made, told in the write's own transaction (`AssistantTurn.kept`). */
+export type TurnMade =
+  | { operation: string; body: unknown }
+  | { operation: string; draft: { id: string; confirmation: string } };
 
 /** The person's turn with the assistant, as the gateway reads it. */
 interface AssistantTurn {
@@ -325,6 +332,11 @@ interface AssistantTurn {
    * person's Draft, whatever its tier, finding, or a rule says, so a follow-up never acts.
    */
   proposeOnly?: boolean;
+  /**
+   * Told in the transaction that commits a write the turn made, an act or a Draft, never a preview,
+   * so the turn's stored run names it in the same commit (quality F-1).
+   */
+  kept?(ctx: OperationContext, made: TurnMade): Promise<void>;
 }
 
 /** What an App's call carries into the registry's gate. */
@@ -472,6 +484,12 @@ interface Handled<
    * keeps `RUN_AGAIN` and a replay runs the request again. Absent, the whole answer is kept.
    */
   storedAnswer?: (answer: z.output<C["output"]>) => unknown;
+  /**
+   * The operation stores its own run under the request's `Idempotency-Key` (`ask-assistant` and
+   * `draft-case-brief`, quality F-1 and F-7): its row, written before the work, answers a retry, so
+   * the registry claims nothing for it and its end never waits on a claim a retry took over.
+   */
+  keyedByRun?: boolean;
   handler(
     ctx: OperationContext,
     input: z.output<C["input"]>,
