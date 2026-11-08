@@ -14,6 +14,7 @@ import {
   confirmDocumentVersion,
   createDocument,
   createDocumentType,
+  FileInfo,
   importSourceItem,
   listDocuments,
   updateDocument,
@@ -194,6 +195,11 @@ describe("a document", () => {
         ["note", "A note is at most 1,000 characters."],
       ]);
     }
+  });
+
+  it("counts a file's bytes in whole numbers (schemas A-22)", () => {
+    expect(FileInfo.shape.size_bytes.safeParse(1.5).success).toBe(false);
+    expect(FileInfo.shape.size_bytes.safeParse(2).success).toBe(true);
   });
 
   it("names its type by a slug (schemas A-25)", () => {

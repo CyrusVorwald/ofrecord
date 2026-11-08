@@ -7688,7 +7688,7 @@
           },
           "size_bytes": {
             "type": [
-              "number",
+              "integer",
               "null"
             ]
           },
@@ -8075,7 +8075,7 @@
             "type": "string"
           },
           "size_bytes": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -33834,7 +33834,7 @@
                                 "type": "string"
                               },
                               "size_bytes": {
-                                "type": "number"
+                                "type": "integer"
                               },
                               "version": {
                                 "type": "string"
@@ -58137,7 +58137,7 @@
                               ]
                             },
                             "renewals": {
-                              "type": "number"
+                              "type": "integer"
                             },
                             "timestamped_at": {
                               "type": "string"
@@ -87477,7 +87477,7 @@
                           "type": "boolean"
                         },
                         "size_bytes": {
-                          "type": "number"
+                          "type": "integer"
                         }
                       },
                       "required": [

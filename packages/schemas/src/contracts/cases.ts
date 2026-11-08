@@ -230,7 +230,7 @@ export const EvidenceItem = EvidenceRow.extend({
   current_version_id: z.string().nullable(),
   version_status: z.enum(versionStatuses).nullable(),
   content_type: z.string().nullable(),
-  size_bytes: z.number().nullable(),
+  size_bytes: z.int().nullable(),
   original_name: z.string().nullable(),
   has_text: z.boolean().nullable(),
   form_id: z.string().nullable(),

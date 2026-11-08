@@ -232,7 +232,7 @@ const RecordHit = z
         ]),
       target_id: z.string(),
       /** The version a reference pins: a policy's number, or a frozen page's. */
-      target_version: z.number().int().nullable(),
+      target_version: z.int().nullable(),
       /** The block of a frozen page it matched. */
       target_block_id: z.string().nullable(),
     }),

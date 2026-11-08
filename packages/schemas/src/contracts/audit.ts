@@ -254,7 +254,7 @@ export const getAuditPackage = contract({
       .object({
         timestamped_at: z.string(),
         valid_until: z.string(),
-        renewals: z.number(),
+        renewals: z.int(),
         file: FileInfo.nullable(),
         download_url: z.string().nullable(),
         download_url_expires_at: z.string().nullable(),
