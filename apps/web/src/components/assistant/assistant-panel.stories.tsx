@@ -206,6 +206,10 @@ export const ConversationReadFails: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByText("The conversation could not be loaded", {}, { timeout: 4000 });
+    // Under the pane's own heading, a level below it.
+    await expect(
+      canvas.getByRole("heading", { level: 3, name: "The conversation could not be loaded" }),
+    ).toBeVisible();
     await expectNothingOfferedAndAskWaits(canvas);
     readsFail = false;
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));

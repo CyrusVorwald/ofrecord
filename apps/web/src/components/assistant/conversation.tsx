@@ -104,6 +104,7 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
             <li>
               <LoadError
                 what="The conversation"
+                level={3}
                 error={latest.error}
                 retry={() => latest.refetch()}
                 className="p-0 md:px-0"
