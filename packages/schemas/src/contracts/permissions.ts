@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PermissionDecision, RuleRef } from "../drafts.ts";
-import { definitionRef, named, rowId, slug } from "../inputs.ts";
+import { APP_SLUG_PATTERN, definitionRef, named, rowId, slug } from "../inputs.ts";
 import { channelKinds, channelModes, permissionEffects, ruleLayers } from "../lists.ts";
 import { contract } from "../registry.ts";
 
@@ -14,7 +14,8 @@ import { contract } from "../registry.ts";
 
 /**
  * A channel a rule or an explanation names: a kind, or one client's or one App's channel, which
- * every kind but the assistant has (`mcp:<client>`, `api:<client>`, `app:<slug>`).
+ * every kind but the assistant has (`mcp:<client>`, `api:<client>`, `app:<slug>`); an App's by
+ * the App slug's own rule (schemas E-1).
  */
 const channel = z
   .string()
@@ -22,7 +23,9 @@ const channel = z
     new RegExp(
       `^(${[
         ...channelKinds,
-        ...channelKinds.filter((k) => k !== "assistant").map((k) => `${k}:[a-z0-9-]{1,48}`),
+        ...channelKinds
+          .filter((k) => k !== "assistant")
+          .map((k) => `${k}:${k === "app" ? APP_SLUG_PATTERN : "[a-z0-9-]{1,48}"}`),
       ].join("|")})$`,
     ),
     "That is not a channel.",

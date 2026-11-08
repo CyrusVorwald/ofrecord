@@ -283,9 +283,12 @@ describe("a permission explanation's channel and operation", () => {
   ])("names the channel %s", (channel) => {
     expect(problems({ channel })).toEqual([]);
   });
-  it.each(["assistant:x", "mcp:", "email", "mcp:Claude"])("refuses the channel %s", (channel) => {
-    expect(problems({ channel })).toEqual(["channel"]);
-  });
+  it.each(["assistant:x", "mcp:", "email", "mcp:Claude", "app:9x", `app:a${"b".repeat(40)}`])(
+    "refuses the channel %s",
+    (channel) => {
+      expect(problems({ channel })).toEqual(["channel"]);
+    },
+  );
   it("names an operation by its registry name only", () => {
     expect(problems({ operation: "add-comment" })).toEqual([]);
     for (const operation of ["*", "group:cases", "Add", "-x"])

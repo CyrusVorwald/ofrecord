@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { named, queryBoolean, rowId } from "../inputs.ts";
+import { appSlug, named, queryBoolean, rowId } from "../inputs.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -9,12 +9,6 @@ import { contract } from "../registry.ts";
  * a customer's own system, is approved by the Organization's administrator; OfRecord reviews only
  * Apps listed publicly, which are not built yet.
  */
-
-/** An App's slug: lowercase letters, digits, and dashes, as its channel `app:<slug>` names it. */
-const appSlug = z
-  .string({ error: "Enter the app's slug." })
-  .regex(/^[a-z][a-z0-9-]*$/, "An app's slug is lowercase letters, digits, and dashes.")
-  .max(40, "An app's slug is at most 40 characters.");
 
 const purpose = z
   .string({ error: "Say what the app needs this for." })
@@ -72,7 +66,7 @@ const PublicKey = z.strictObject({
  */
 export const AppManifest = z
   .strictObject({
-    slug: appSlug,
+    slug: appSlug(),
     name: named("name", 80),
     description: z.string().trim().max(500).optional(),
     publisher: z.string().trim().max(120).optional(),

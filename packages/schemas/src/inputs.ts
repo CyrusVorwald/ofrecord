@@ -41,6 +41,21 @@ export const slug = z
   )
   .max(SLUG_LENGTH_MAX, atMost("slug", SLUG_LENGTH_MAX));
 
+/** The longest App slug (schemas E-1). */
+const APP_SLUG_MAX = 40;
+/** An App's slug as a pattern, for its channel `app:<slug>` to embed: a slug at most 40 long. */
+export const APP_SLUG_PATTERN = `[a-z][a-z0-9-]{0,${APP_SLUG_MAX - 1}}`;
+
+/**
+ * An App's slug, as its channel `app:<slug>` names it: lowercase letters, digits, and dashes,
+ * starting with a letter, at most 40 (schemas E-1). `error`, where given, is every refusal's words.
+ */
+export const appSlug = (error?: string) =>
+  z
+    .string({ error: error ?? "Enter the app's slug." })
+    .regex(/^[a-z][a-z0-9-]*$/, error ?? "An app's slug is lowercase letters, digits, and dashes.")
+    .max(APP_SLUG_MAX, error ?? `An app's slug is at most ${APP_SLUG_MAX} characters.`);
+
 /**
  * A definition id of at most `max` characters (schemas A-5, N-1): a Requirement's, Stage's,
  * Milestone's, Rule table's, Check's or Outline's, an identifier as a slug is, since it reaches
