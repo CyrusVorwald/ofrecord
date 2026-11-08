@@ -996,10 +996,7 @@
           "read",
           "case_versions"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "AssistantScope": {
         "oneOf": [
@@ -1054,7 +1051,14 @@
             "type": "array"
           },
           "coverage": {
-            "$ref": "#/components/schemas/AssistantCoverage"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_at": {
             "type": "string"
@@ -2414,10 +2418,7 @@
           "workingDays",
           "holidays"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "CaseCallback": {
         "properties": {
@@ -4709,7 +4710,14 @@
             "type": "string"
           },
           "moment": {
-            "$ref": "#/components/schemas/SegmentMoment"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SegmentMoment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "newer_label": {
             "type": [
@@ -6779,10 +6787,7 @@
           "created_at",
           "created_by_actor_id"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "Draft": {
         "properties": {
@@ -6907,7 +6912,14 @@
             "x-ofrecord-open-enum": true
           },
           "subject": {
-            "$ref": "#/components/schemas/DraftSubject"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -7128,10 +7140,7 @@
           "requirement_name",
           "object_slug"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "DraftSummary": {
         "properties": {
@@ -7184,7 +7193,14 @@
             "x-ofrecord-open-enum": true
           },
           "subject": {
-            "$ref": "#/components/schemas/DraftSubject"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftSubject"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -8583,10 +8599,7 @@
           "saved_by_actor_id",
           "created_at"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "HeldCheck": {
         "properties": {
@@ -9033,10 +9046,24 @@
           "calendar": {
             "properties": {
               "from": {
-                "$ref": "#/components/schemas/CaseCalendar"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CaseCalendar"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "to": {
-                "$ref": "#/components/schemas/CaseCalendar"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CaseCalendar"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -9666,10 +9693,7 @@
           "kind",
           "id"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "HomeViewInput": {
         "additionalProperties": false,
@@ -9695,10 +9719,7 @@
         "required": [
           "kind"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "ImpactPolicy": {
         "additionalProperties": false,
@@ -10525,10 +10546,7 @@
           "state",
           "overdue"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "InboxGroupKey": {
         "pattern": "^(case|notice|reminders):(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -10805,7 +10823,14 @@
       "InboxRow": {
         "properties": {
           "case": {
-            "$ref": "#/components/schemas/InboxCase"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InboxCase"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "done": {
             "type": "boolean"
@@ -13963,7 +13988,14 @@
             "type": "boolean"
           },
           "calendar": {
-            "$ref": "#/components/schemas/WorkingCalendar"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkingCalendar"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "case_mailbox": {
             "type": [
@@ -14023,7 +14055,14 @@
             "x-ofrecord-open-enum": true
           },
           "default_home_view": {
-            "$ref": "#/components/schemas/HomeView"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "meetings": {
             "$ref": "#/components/schemas/MeetingSettings"
@@ -14032,7 +14071,14 @@
             "$ref": "#/components/schemas/MeetingSettingsDefault"
           },
           "reminders": {
-            "$ref": "#/components/schemas/RemindersSetting"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemindersSetting"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reminders_default": {
             "$ref": "#/components/schemas/RemindersSetting"
@@ -14168,7 +14214,14 @@
             ]
           },
           "head": {
-            "$ref": "#/components/schemas/PageRevision"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageRevision"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "head_number": {
             "type": [
@@ -16200,10 +16253,7 @@
           "spans",
           "changes"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "PageRevisionRow": {
         "properties": {
@@ -17066,10 +17116,7 @@
           "saved_by_actor_id",
           "created_at"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "PreviewResult": {
         "properties": {
@@ -17621,10 +17668,7 @@
           "saved_by_actor_id",
           "created_at"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "ProjectCounts": {
         "properties": {
@@ -17905,10 +17949,7 @@
           "time_zone",
           "note"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "QueryFilter": {
         "anyOf": [
@@ -18158,7 +18199,14 @@
                 "x-ofrecord-open-enum": true
               },
               "drill": {
-                "$ref": "#/components/schemas/QueryFilterRead"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QueryFilterRead"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "filter": {
                 "$ref": "#/components/schemas/QueryFilterRead"
@@ -19111,10 +19159,7 @@
           "warn_before_days",
           "max"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "RenditionInfo": {
         "properties": {
@@ -20469,10 +20514,7 @@
           "starts_ms",
           "speaker"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       },
       "SentAgain": {
         "properties": {
@@ -24118,7 +24160,14 @@
             "$ref": "#/components/schemas/CaseDisplayRead"
           },
           "filter": {
-            "$ref": "#/components/schemas/QueryFilterRead"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QueryFilterRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "insight": {
             "anyOf": [
@@ -24864,7 +24913,14 @@
                 "type": "string"
               },
               "home_view": {
-                "$ref": "#/components/schemas/HomeView"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/HomeView"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "id": {
                 "type": "string"
@@ -25108,10 +25164,7 @@
           "working_days",
           "holidays"
         ],
-        "type": [
-          "object",
-          "null"
-        ]
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -25385,271 +25438,25 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "PR 3 of the schemas lane: published shapes made exact (A-1, A-5, N-1, E-1, A-8, A-12, D-5, A-25, A-22, A-23, A-13, D-11, D-14, D-8)",
+      "reason": "api: a nullable reference is anyOf with null wherever its contract is nullable, and no component takes a null its own shape refuses; nullableAsFirstMet goes, and the snapshot test checks both field by field (quality api A-3 follow-up)",
       "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "PR 3 of the schemas lane: published shapes made exact (A-1, A-5, N-1, E-1, A-8, A-12, D-5, A-25, A-22, A-23, A-13, D-11, D-14, D-8)",
+        "reason": "api: a nullable reference is anyOf with null wherever its contract is nullable, and no component takes a null its own shape refuses; nullableAsFirstMet goes, and the snapshot test checks both field by field (quality api A-3 follow-up)",
         "changes": [
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "request-property-pattern-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "request-parameter-max-length-set",
-          "request-parameter-pattern-added",
-          "request-property-max-length-set",
-          "request-property-pattern-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
+          "response-property-max-length-unset",
           "response-property-pattern-removed",
           "response-property-pattern-removed",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
+          "response-property-max-length-unset",
           "response-property-pattern-removed",
           "response-property-pattern-removed",
-          "request-parameter-max-length-set",
-          "request-parameter-pattern-added",
+          "response-property-max-length-unset",
           "response-property-pattern-removed",
           "response-property-pattern-removed",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "response-property-any-of-added",
           "response-property-any-of-added",
           "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "request-property-pattern-added",
-          "request-parameter-pattern-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-required-property-removed",
           "response-property-one-of-added",
           "response-property-any-of-added",
           "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "request-property-max-length-decreased",
-          "request-property-pattern-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-pattern-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "request-property-pattern-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "response-property-type-changed",
-          "request-parameter-max-length-set",
-          "request-parameter-max-length-set",
-          "request-parameter-pattern-added",
-          "response-property-any-of-added",
-          "response-property-min-length-unset",
-          "response-property-type-changed",
-          "request-property-max-length-set",
-          "request-property-pattern-added",
-          "response-property-any-of-added",
-          "response-property-min-length-unset",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-min-length-unset",
-          "response-property-type-changed",
-          "request-property-max-length-set",
-          "response-property-any-of-added",
-          "response-property-any-of-added",
           "response-property-max-items-unset",
           "response-property-max-items-unset",
           "response-property-max-items-unset",
@@ -25692,109 +25499,23 @@
           "response-property-max-items-unset",
           "response-property-max-items-unset",
           "response-property-max-items-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
           "response-property-max-properties-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-parameter-pattern-added",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
           "response-property-any-of-added",
           "response-property-any-of-added",
           "response-property-max-items-unset",
@@ -25839,26 +25560,23 @@
           "response-property-max-items-unset",
           "response-property-max-items-unset",
           "response-property-max-items-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
           "response-property-max-properties-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
           "response-property-any-of-added",
           "response-property-any-of-added",
           "response-property-max-items-unset",
@@ -25903,68 +25621,23 @@
           "response-property-max-items-unset",
           "response-property-max-items-unset",
           "response-property-max-items-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
           "response-property-max-properties-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "request-parameter-max-length-set",
-          "request-parameter-pattern-added",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
           "response-property-any-of-added",
           "response-property-any-of-added",
           "response-property-max-items-unset",
@@ -26009,66 +25682,23 @@
           "response-property-max-items-unset",
           "response-property-max-items-unset",
           "response-property-max-items-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
           "response-property-max-properties-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-max-length-set",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
           "response-property-any-of-added",
           "response-property-any-of-added",
           "response-property-max-items-unset",
@@ -26113,444 +25743,23 @@
           "response-property-max-items-unset",
           "response-property-max-items-unset",
           "response-property-max-items-unset",
-          "response-property-max-properties-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "response-property-min-length-unset",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "request-property-pattern-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "request-parameter-pattern-added",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-any-of-added",
-          "response-property-type-changed",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-enum-value-added",
-          "response-property-any-of-added",
-          "response-property-type-changed"
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-length-unset",
+          "response-property-max-properties-unset"
         ]
       }
     }
@@ -36660,7 +35869,14 @@
                     {
                       "properties": {
                         "current_version": {
-                          "$ref": "#/components/schemas/DocumentVersionRow"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/DocumentVersionRow"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "document": {
                           "$ref": "#/components/schemas/DocumentRow"
@@ -38693,7 +37909,14 @@
                           "x-ofrecord-open-enum": true
                         },
                         "subject": {
-                          "$ref": "#/components/schemas/DraftSubject"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/DraftSubject"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "title": {
                           "type": "string"
@@ -40780,7 +40003,14 @@
                     {
                       "properties": {
                         "current_version": {
-                          "$ref": "#/components/schemas/FormVersionRow"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/FormVersionRow"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "form": {
                           "$ref": "#/components/schemas/FormRow"
@@ -40974,7 +40204,14 @@
                     {
                       "properties": {
                         "current_version": {
-                          "$ref": "#/components/schemas/FormVersionRow"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/FormVersionRow"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "form": {
                           "$ref": "#/components/schemas/FormRow"
@@ -49200,7 +48437,14 @@
                 "additionalProperties": false,
                 "properties": {
                   "home_view": {
-                    "$ref": "#/components/schemas/HomeViewInput"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HomeViewInput"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "single_key_shortcuts": {
                     "type": "boolean"
@@ -49239,7 +48483,14 @@
                           "$ref": "#/components/schemas/ResolvedHome"
                         },
                         "home_view": {
-                          "$ref": "#/components/schemas/HomeView"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/HomeView"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "single_key_shortcuts": {
                           "type": "boolean"
@@ -54449,7 +53700,14 @@
                     ]
                   },
                   "default_home_view": {
-                    "$ref": "#/components/schemas/HomeViewInput"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HomeViewInput"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "meetings": {
                     "additionalProperties": false,
@@ -54517,7 +53775,14 @@
                     "type": "object"
                   },
                   "reminders": {
-                    "$ref": "#/components/schemas/RemindersSetting"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/RemindersSetting"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "type": "object"
@@ -56678,7 +55943,14 @@
                           "$ref": "#/components/schemas/PolicyRow"
                         },
                         "version": {
-                          "$ref": "#/components/schemas/PolicyVersionRow"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/PolicyVersionRow"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "versions": {
                           "items": {
@@ -61394,7 +60666,14 @@
                           ]
                         },
                         "coverage": {
-                          "$ref": "#/components/schemas/QueryCoverage"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/QueryCoverage"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "group_keys": {
                           "additionalProperties": {
@@ -72031,7 +71310,14 @@
                           "type": "string"
                         },
                         "moment": {
-                          "$ref": "#/components/schemas/SegmentMoment"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/SegmentMoment"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "quotable": {
                           "type": "boolean"
@@ -76037,7 +75323,14 @@
                     {
                       "properties": {
                         "coverage": {
-                          "$ref": "#/components/schemas/QueryCoverage"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/QueryCoverage"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "filter_words": {
                           "type": [
@@ -82748,7 +82041,14 @@
                     {
                       "properties": {
                         "current_version": {
-                          "$ref": "#/components/schemas/ProcessVersionRow"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/ProcessVersionRow"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "intake_form": {
                           "properties": {
@@ -88273,7 +87573,14 @@
                     {
                       "properties": {
                         "coverage": {
-                          "$ref": "#/components/schemas/QueryCoverage"
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/QueryCoverage"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "filter_words": {
                           "type": [
@@ -90121,7 +89428,14 @@
                     "$ref": "#/components/schemas/CaseDisplay"
                   },
                   "filter": {
-                    "$ref": "#/components/schemas/QueryFilter"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "insight": {
                     "anyOf": [
