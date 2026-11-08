@@ -22,6 +22,7 @@ import {
 } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { AttributeConfig, StoredAttributeConfig } from "../value-checks.ts";
 import { CaseListItem, Fact, RecordLink, ValueCounts, valueCountInput } from "./cases.ts";
 
 /** Data group (docs/api-surface.md, Data): Objects, Attributes, Records, and their values. */
@@ -60,7 +61,7 @@ export const AttributeRow = z
     is_multi_value: z.boolean(),
     is_builtin: z.boolean(),
     default_value: z.unknown().nullable(),
-    config: z.record(z.string(), z.unknown()),
+    config: StoredAttributeConfig,
     archived_at: z.string().nullable(),
     created_at: z.string(),
     updated_at: z.string(),
@@ -169,7 +170,7 @@ const attributeBody = {
   is_unique: z.boolean().optional(),
   is_multi_value: z.boolean().optional(),
   default_value: z.unknown().optional(),
-  config: valuesByName().optional(),
+  config: AttributeConfig.optional(),
 };
 
 export const listObjects = contract({
@@ -297,7 +298,7 @@ export const updateAttribute = contract({
     is_required: z.boolean().optional(),
     is_unique: z.boolean().optional(),
     default_value: z.unknown().optional(),
-    config: valuesByName().optional(),
+    config: AttributeConfig.optional(),
   }),
   output: AttributeRow,
   permissions: ["project.definitions.manage"],

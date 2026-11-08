@@ -1324,7 +1324,42 @@
             ]
           },
           "config": {
-            "additionalProperties": {},
+            "properties": {
+              "currency": {
+                "description": "A currency attribute's ISO 4217 code, such as USD; required, and set when it is made.",
+                "type": "string"
+              },
+              "max": {
+                "description": "A rating's maximum, a whole number from 1 to 10; 5 when not set.",
+                "type": "integer"
+              },
+              "object_id": {
+                "description": "A record reference's Object, by id; required, and set when it is made.",
+                "type": "string"
+              },
+              "options": {
+                "description": "A select's or multi-select's options, each by id and label; required for those types.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "label": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
             "type": "object"
           },
           "created_at": {
@@ -24593,15 +24628,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "The transcript is read a page at a time by cursor (schemas A-2)",
-      "date": "2026-11-08",
-      "allowed_breaking": {
-        "reason": "list-transcript-segments takes limit and cursor for after and answers next_cursor, before the public API ships (DECISIONS.md:530)",
-        "changes": [
-          "request-property-max-properties-set",
-          "request-property-max-properties-set"
-        ]
-      }
+      "reason": "An Attribute's config is one typed object (schemas D-2)",
+      "date": "2026-11-08"
     }
   },
   "openapi": "3.1.0",
@@ -25605,8 +25633,48 @@
                 ],
                 "properties": {
                   "config": {
-                    "additionalProperties": {},
-                    "maxProperties": 1000,
+                    "additionalProperties": false,
+                    "properties": {
+                      "currency": {
+                        "description": "A currency attribute's ISO 4217 code, such as USD; required, and set when it is made.",
+                        "pattern": "^[A-Z]{3}$",
+                        "type": "string"
+                      },
+                      "max": {
+                        "description": "A rating's maximum, a whole number from 1 to 10; 5 when not set.",
+                        "maximum": 10,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "object_id": {
+                        "description": "A record reference's Object, by id; required, and set when it is made.",
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "options": {
+                        "description": "A select's or multi-select's options, each by id and label; required for those types.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "label": {
+                              "pattern": "\\S",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 5000,
+                        "type": "array"
+                      }
+                    },
                     "type": "object"
                   },
                   "default_value": {},
@@ -25873,8 +25941,48 @@
                 "additionalProperties": false,
                 "properties": {
                   "config": {
-                    "additionalProperties": {},
-                    "maxProperties": 1000,
+                    "additionalProperties": false,
+                    "properties": {
+                      "currency": {
+                        "description": "A currency attribute's ISO 4217 code, such as USD; required, and set when it is made.",
+                        "pattern": "^[A-Z]{3}$",
+                        "type": "string"
+                      },
+                      "max": {
+                        "description": "A rating's maximum, a whole number from 1 to 10; 5 when not set.",
+                        "maximum": 10,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "object_id": {
+                        "description": "A record reference's Object, by id; required, and set when it is made.",
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "options": {
+                        "description": "A select's or multi-select's options, each by id and label; required for those types.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "label": {
+                              "pattern": "\\S",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 5000,
+                        "type": "array"
+                      }
+                    },
                     "type": "object"
                   },
                   "default_value": {},

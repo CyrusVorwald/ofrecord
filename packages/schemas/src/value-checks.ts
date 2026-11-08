@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { minorUnits } from "./currency.ts";
 import type { Issue } from "./envelope.ts";
-import { type FormField, type FormSchema, StoredOptions } from "./form.ts";
-import { currencyCode, instant, isoDate } from "./inputs.ts";
-import { addressParts } from "./lists.ts";
+import { type FormField, type FormSchema, SelectOptions, StoredOptions } from "./form.ts";
+import { currencyCode, instant, isoDate, rowId } from "./inputs.ts";
+import { type AttributeTypeName, addressParts } from "./lists.ts";
 
 /**
  * How a value of each Attribute type is checked before it is stored (docs/data-model.md, Attribute
@@ -108,6 +108,55 @@ export const optionsOf = (config: Record<string, unknown>): z.infer<typeof Store
 /** A rating's maximum: its configuration's, else 5. */
 export const ratingMax = (config: Record<string, unknown>) =>
   typeof config.max === "number" ? config.max : 5;
+
+/** Why a rating's maximum is refused, by a request and by the service alike. */
+export const RATING_MAX_PROBLEM = "The maximum is a whole number from 1 to 10.";
+
+/** What each key of an Attribute's settings says, and the types that take it. */
+const configKeyWords = {
+  options: "A select's or multi-select's options, each by id and label; required for those types.",
+  max: "A rating's maximum, a whole number from 1 to 10; 5 when not set.",
+  currency: "A currency attribute's ISO 4217 code, such as USD; required, and set when it is made.",
+  object_id: "A record reference's Object, by id; required, and set when it is made.",
+};
+
+/** The types that take each key of an Attribute's settings; any other type refuses it. */
+export const configKeyTypes: Record<keyof typeof configKeyWords, readonly AttributeTypeName[]> = {
+  options: ["select", "multi_select"],
+  max: ["rating"],
+  currency: ["currency"],
+  object_id: ["record_reference"],
+};
+
+/**
+ * An Attribute's settings as a request sets them (docs/data-model.md, Attribute types): the same
+ * keys on every Attribute, each taken by the types `configKeyTypes` names, as Attio's attribute
+ * carries one `config` with `currency` and `record_reference` on every attribute. A key outside
+ * them is refused here, and a key the type does not take by the service.
+ */
+export const AttributeConfig = z.strictObject({
+  options: SelectOptions.optional().meta({ description: configKeyWords.options }),
+  max: z
+    .int({ error: RATING_MAX_PROBLEM })
+    .min(1, RATING_MAX_PROBLEM)
+    .max(10, RATING_MAX_PROBLEM)
+    .optional()
+    .meta({ description: configKeyWords.max }),
+  currency: currencyCode.optional().meta({ description: configKeyWords.currency }),
+  object_id: rowId.optional().meta({ description: configKeyWords.object_id }),
+});
+
+/**
+ * An Attribute's settings as stored and answered: the same keys, read without a request's limits,
+ * since every answer is parsed through its output and one row stored before a limit must not fail
+ * every read of its Attributes.
+ */
+export const StoredAttributeConfig = z.object({
+  options: StoredOptions.optional().meta({ description: configKeyWords.options }),
+  max: z.int().optional().meta({ description: configKeyWords.max }),
+  currency: z.string().optional().meta({ description: configKeyWords.currency }),
+  object_id: z.string().optional().meta({ description: configKeyWords.object_id }),
+});
 
 /** A value's parts the data model names (docs/data-model.md, Attribute types), since values are kept for good. */
 const only = (value: object, parts: readonly string[]) =>

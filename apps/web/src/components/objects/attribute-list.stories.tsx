@@ -31,7 +31,7 @@ const rows = [
   }),
   attributeRow(4, "name", "text", {}, { is_builtin: true, is_required: true }),
   attributeRow(5, "fax", "phone", {}, { archived_at: "2026-09-10T09:00:00.000Z" }),
-  attributeRow(6, "score", "rating", { max: 5, scale: "kept" }),
+  attributeRow(6, "score", "rating", { max: 5 }),
 ];
 const page = { items: rows, next_cursor: null };
 const queries = (reader = definitionManager()) => [
@@ -155,7 +155,10 @@ export const EnterAddsOption: Story = {
   },
 };
 
-/** An option left blank: the server's sentence under the options, and focus in that label. */
+/**
+ * An option left blank: the browser refuses it by the contract (schemas D-2) and the server's dry
+ * run agrees, so the contract's sentence shows under that option, with focus in its label.
+ */
 export const BlankOption: Story = {
   beforeEach: api([
     [
@@ -163,11 +166,11 @@ export const BlankOption: Story = {
       () =>
         json(
           400,
-          failure("invalid", "Sentinel each option needs a label.", {
+          failure("invalid", "Each option needs a label.", {
             issues: [
               {
                 path: ["config", "options", 2, "label"],
-                message: "Sentinel each option needs a label.",
+                message: "Each option needs a label.",
               },
             ],
           }),
@@ -181,7 +184,7 @@ export const BlankOption: Story = {
     const blank = canvas.getByRole("textbox", { name: "Option 3" });
     await waitFor(() => expect(blank).toHaveFocus());
     await expect(blank).toHaveAttribute("aria-invalid", "true");
-    await expect(blank).toHaveAccessibleDescription("Sentinel each option needs a label.");
+    await expect(blank).toHaveAccessibleDescription("Each option needs a label.");
   },
 };
 
@@ -213,7 +216,7 @@ export const SavesTypeFields: Story = {
     await userEvent.type(max, "8");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    await expect(sent[0]?.config).toEqual({ max: 8, scale: "kept" });
+    await expect(sent[0]?.config).toEqual({ max: 8 });
     await userEvent.click(canvas.getByRole("button", { name: "Add attribute" }));
     const form = within(canvas.getByRole("form", { name: "New attribute" }));
     await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());

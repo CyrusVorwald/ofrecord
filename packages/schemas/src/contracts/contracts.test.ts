@@ -391,3 +391,33 @@ describe("an id inside a stored key", () => {
     },
   );
 });
+
+// An Attribute's settings are one typed object, the same keys on every Attribute (schemas D-2).
+describe("an attribute's config", () => {
+  const body = (config: unknown) => ({
+    object_id: "0192f0a0-0000-7000-8000-000000000001",
+    name: "Tier",
+    slug: "tier",
+    type: "select",
+    config,
+  });
+  const problems = (config: unknown) =>
+    createAttribute.input
+      .safeParse(body(config))
+      .error?.issues.map((i) => `${i.path.join(".")}: ${i.message}`) ?? [];
+  it("takes the keys it names and refuses others, or a key of the wrong shape", () => {
+    expect(problems({ options: [{ id: "a", label: "A" }] })).toEqual([]);
+    expect(problems({ options: "x" })).not.toEqual([]);
+    expect(problems({ colour: "red" })).not.toEqual([]);
+    expect(problems({ object_id: "not an id" })).not.toEqual([]);
+  });
+  it("says a rating's maximum and a currency in the service's words", () => {
+    for (const max of [0, 11, 2.5])
+      expect(problems({ max })).toEqual([
+        "config.max: The maximum is a whole number from 1 to 10.",
+      ]);
+    expect(problems({ currency: "usd" })).toEqual([
+      "config.currency: A currency is three capital letters, such as USD.",
+    ]);
+  });
+});

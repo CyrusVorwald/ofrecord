@@ -520,8 +520,8 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       });
       return issues(h.run("update-attribute", "admin", { attribute_id: made.id, ...change }));
     };
-    expect(await fixed("currency", { currency: "USD" }, { config: { currency: "usd" } })).toEqual([
-      expect.stringMatching(/^config\.currency: /),
+    // A code that is no currency is the contract's refusal (schemas D-2); another code, the service's.
+    expect(await fixed("currency", { currency: "USD" }, { config: { currency: "EUR" } })).toEqual([
       "config.currency: Set when the attribute is made.",
     ]);
     expect(
