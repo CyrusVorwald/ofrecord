@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { eventTypes, privateEventTypes } from "../events.ts";
 import { rowId } from "../inputs.ts";
-import { pageInput } from "../pagination.ts";
+import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -24,6 +24,9 @@ const webhookUrl = z
 
 /** Every event but those that never leave OfRecord (`privateEventTypes`). */
 const webhookEvent = z.enum(eventTypes).exclude(privateEventTypes);
+/** A delivery's standing, which a webhook's last delivery and the delivery log answer. */
+const deliveryStatuses = ["pending", "delivered", "failed", "cancelled"] as const;
+
 /** The events chosen, at least one; leaving `events` out sends every event (wave 7: an empty list was read as every event). */
 const events = z
   .array(webhookEvent, { error: "Choose the events to send." })
@@ -45,7 +48,7 @@ export const WebhookRow = z
     url: z.string(),
     description: z.string().nullable(),
     /** The event types it sends; empty sends every type its owner reads. */
-    events: z.array(z.string()),
+    events: z.array(webhookEvent),
     status: z.enum(webhookStatuses),
     disabled_reason: z.enum(disabledReasons).nullable(),
     disabled_at: z.string().nullable(),
@@ -62,7 +65,7 @@ export const WebhookRow = z
     created_at: z.string(),
     /** Its newest delivery's standing, or null before its first. */
     last_delivery: z
-      .object({ status: z.string(), at: z.string(), status_code: z.int().nullable() })
+      .object({ status: z.enum(deliveryStatuses), at: z.string(), status_code: z.int().nullable() })
       .nullable(),
     /**
      * While a delivery is still being tried after failing, when the oldest such was made (wave 7,
@@ -77,8 +80,6 @@ export type WebhookRow = z.infer<typeof WebhookRow>;
 const WebhookWithSecret = WebhookRow.extend({ secret: z.string() }).meta({
   id: "WebhookWithSecret",
 });
-
-const deliveryStatuses = ["pending", "delivered", "failed", "cancelled"] as const;
 
 /** One try at sending a delivery, as the log keeps it: never changed once written. */
 const DeliveryAttempt = z.object({
@@ -244,7 +245,7 @@ export const listWebhookDeliveries = contract({
   method: "GET",
   path: "/webhooks/{webhook_id}/deliveries",
   input: z.strictObject({ ...webhookId, ...pageInput }),
-  output: z.object({ items: z.array(DeliveryRow), next_cursor: z.string().nullable() }),
+  output: page(DeliveryRow),
   permissions: [],
   description:
     "A webhook's delivery log, newest first: each delivery's body and every try at it, with what was sent and what the receiver answered.",

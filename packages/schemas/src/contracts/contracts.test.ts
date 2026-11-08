@@ -28,6 +28,7 @@ import { findUnlinkedMentions } from "./pages.ts";
 import { explainPermission, savePermissionRule } from "./permissions.ts";
 import { createPolicy, savePolicyVersion } from "./policies.ts";
 import { createProcess, saveProcessVersion } from "./processes.ts";
+import { WebhookRow } from "./webhooks.ts";
 
 // named()'s sentences, pinned once where they are made (inputs.test.ts); here, where each reaches.
 const nameSays = {
@@ -382,6 +383,18 @@ describe("a block find-unlinked-mentions reads", () => {
       ).map(([path]) => path);
     expect(find("b_1-x")).toEqual([]);
     expect(find("a b")).toEqual(["blocks.0.id"]);
+  });
+});
+
+// A webhook answers its events and a delivery's status from their own lists (schemas A-23).
+describe("a webhook as it is answered", () => {
+  it("names its events and its last delivery's status from their lists", () => {
+    const events = WebhookRow.shape.events;
+    expect(events.safeParse(["case.command_applied"]).success).toBe(true);
+    expect(events.safeParse(["nope"]).success).toBe(false);
+    const last = WebhookRow.shape.last_delivery.unwrap().shape.status;
+    expect(last.safeParse("delivered").success).toBe(true);
+    expect(last.safeParse("nope").success).toBe(false);
   });
 });
 
