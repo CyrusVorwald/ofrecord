@@ -95,6 +95,12 @@ const Turn = z
   .object({
     id: z.string(),
     role: z.enum(["person", "assistant"]),
+    /**
+     * How it stands: an answer is `running` from before its first round until it ends `completed`,
+     * `stopped` (Stop), or `failed`, its text then saying so; one whose work was cut off reads
+     * `failed` once its time is past. The person's own turn is `completed`.
+     */
+    status: z.enum(["running", "completed", "stopped", "failed"]),
     text: z.string(),
     citations: z.array(TurnCitation),
     coverage: Coverage.nullable(),

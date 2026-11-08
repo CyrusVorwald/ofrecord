@@ -4,13 +4,11 @@
  * the status and body in the effect's transaction, so a retry replays the first answer whatever it
  * was, and a row still in flight means no effect committed.
  *
- * Two operations break that last premise: `ask-assistant` and `draft-case-brief` work their turn
- * in `prepare`, where each write the turn makes commits in its own registry call before the answer
- * is stored. So a turn ends within its budget, under `IN_FLIGHT_TAKEOVER_MS`, and is never taken
- * over while it runs; a turn that acted or drafted is stored and answered 200 however it ended, so a
- * retry replays it; and only a process that dies mid-turn, or a store that fails after the turn
- * acted, leaves writes no stored turn explains, which waits for a turn stored as it runs (quality
- * F-1, BASELINE-TODO).
+ * Two operations break that last premise, `ask-assistant` and `draft-case-brief`, whose turn makes
+ * writes in their own commits in `prepare`: they claim no row here (`keyedByRun`). Their run is
+ * stored first, keyed by the request on its own row, and each write names itself on it in the
+ * write's commit, so the row answers a retry `in_flight` while it runs and replays the stored turn
+ * once it ended (quality F-1, F-7).
  */
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
