@@ -9,12 +9,14 @@ import { NotificationsPage } from "./notifications";
 type Preferences = Output<"get-notification-preferences">;
 /** The defaults, the reader's time zone known. */
 const defaults: Preferences = {
-  mentioned: "daily",
-  replied: "daily",
-  decided: "off",
-  commented: "off",
-  checks_ceiling_raised: "daily",
-  view_matched: "off",
+  modes: {
+    mentioned: "daily",
+    replied: "daily",
+    decided: "off",
+    commented: "off",
+    checks_ceiling_raised: "daily",
+    view_matched: "off",
+  },
   always_at_once: [
     "assigned",
     "reassigned",
@@ -42,7 +44,10 @@ const meta = {
   parameters: { layout: "fullscreen", queries: queries(defaults) },
   beforeEach: () => {
     sent = [];
-    const stored = () => Object.assign({}, defaults, ...sent);
+    const stored = () =>
+      Object.assign({}, defaults, ...sent, {
+        modes: Object.assign({}, defaults.modes, ...sent.map((change) => change.modes)),
+      });
     mockApi([
       [
         /PATCH \/api\/v1\/notification-preferences$/,
@@ -95,7 +100,7 @@ export const Defaults: Story = {
     );
     const replies = group(canvas, "Replies");
     await userEvent.click(replies.getByRole("radio", { name: "At once" }));
-    await waitFor(() => expect(sent).toEqual([{ replied: "immediate" }]));
+    await waitFor(() => expect(sent).toEqual([{ modes: { replied: "immediate" } }]));
     await expect(replies.getByRole("radio", { name: "At once" })).toBeChecked();
     await expect(replies.getByRole("radio", { name: "At once" })).toHaveFocus();
     // The others keep theirs.
@@ -129,7 +134,7 @@ export const Keyboard: Story = {
     await userEvent.click(mentions.getByRole("radio", { name: "Daily summary" }));
     await userEvent.keyboard("{ArrowRight}");
     await expect(mentions.getByRole("radio", { name: "Off" })).toBeChecked();
-    await waitFor(() => expect(sent).toEqual([{ mentioned: "off" }]));
+    await waitFor(() => expect(sent).toEqual([{ modes: { mentioned: "off" } }]));
   },
 };
 

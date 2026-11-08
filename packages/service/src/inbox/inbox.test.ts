@@ -76,7 +76,7 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
   });
 
   it("lists a notice whose email is turned off, and a mention leads its row with its words", async () => {
-    await h.run("update-notification-preferences", "reviewer", { mentioned: "off" });
+    await h.run("update-notification-preferences", "reviewer", { modes: { mentioned: "off" } });
     const c = await h.submittedPurchase({ vendor: "Mentioned" });
     const said = await comment("admin", c.id, `${at("reviewer")} can you check the quote?`);
     const row = await rowFor("reviewer", c.id);
@@ -86,7 +86,7 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
       excerpt: "@Rowan Reviewer can you check the quote?",
       reason: `${h.people.admin.displayName} mentioned you: @Rowan Reviewer can you check the quote?`,
     });
-    await h.run("update-notification-preferences", "reviewer", { mentioned: "daily" });
+    await h.run("update-notification-preferences", "reviewer", { modes: { mentioned: "daily" } });
   });
 
   it("marks a row read and unread, and counts unread rows", async () => {

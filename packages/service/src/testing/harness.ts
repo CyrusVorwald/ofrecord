@@ -1171,9 +1171,11 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       const all = ["admin", "requester", "reviewer", "approver"] as const;
       for (const person of persons.length ? persons : all)
         await setup("update-notification-preferences", person, {
-          mentioned: "immediate",
-          replied: "immediate",
-          checks_ceiling_raised: "immediate",
+          modes: {
+            mentioned: "immediate",
+            replied: "immediate",
+            checks_ceiling_raised: "immediate",
+          },
         });
     },
     async claimMicrosoftTenant(tenant) {

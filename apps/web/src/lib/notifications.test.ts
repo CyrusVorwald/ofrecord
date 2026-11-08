@@ -73,12 +73,14 @@ describe("notification settings", () => {
 
   it("reports the device's zone for a member who has not chosen one, and reads the session again (review S6)", async () => {
     const stored = {
-      mentioned: "daily",
-      replied: "daily",
-      decided: "off",
-      commented: "off",
-      checks_ceiling_raised: "daily",
-      view_matched: "off",
+      modes: {
+        mentioned: "daily",
+        replied: "daily",
+        decided: "off",
+        commented: "off",
+        checks_ceiling_raised: "daily",
+        view_matched: "off",
+      },
       always_at_once: ["assigned"],
       time_zone: browserTimeZone(),
       summary_hour: 8,

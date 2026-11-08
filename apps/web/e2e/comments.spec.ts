@@ -244,8 +244,12 @@ test("a mention tells the person, an edit shows live with its history, and a rep
   const requester = await person("requester");
   const reviewer = await person("reviewer");
   // Each hears of these at once, not in the daily summary, so their notices arrive as sent.
-  await api(reviewer.ctx).patch("/api/v1/notification-preferences", { mentioned: "immediate" });
-  await api(requester.ctx).patch("/api/v1/notification-preferences", { replied: "immediate" });
+  await api(reviewer.ctx).patch("/api/v1/notification-preferences", {
+    modes: { mentioned: "immediate" },
+  });
+  await api(requester.ctx).patch("/api/v1/notification-preferences", {
+    modes: { replied: "immediate" },
+  });
   const run = marker();
   const driven = await startPurchase({ requester: requester.ctx, marker: run });
   const admin = await signedIn("admin");

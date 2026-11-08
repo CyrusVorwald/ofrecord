@@ -10,12 +10,14 @@ import { ProfilePage } from "./profile";
 
 type Preferences = Output<"get-notification-preferences">;
 const defaults: Preferences = {
-  mentioned: "daily",
-  replied: "daily",
-  decided: "off",
-  commented: "off",
-  checks_ceiling_raised: "daily",
-  view_matched: "off",
+  modes: {
+    mentioned: "daily",
+    replied: "daily",
+    decided: "off",
+    commented: "off",
+    checks_ceiling_raised: "daily",
+    view_matched: "off",
+  },
   always_at_once: ["assigned"],
   time_zone: "Europe/London",
   summary_hour: 8,

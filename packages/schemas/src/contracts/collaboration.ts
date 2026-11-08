@@ -12,7 +12,7 @@ import {
   written,
 } from "../inputs.ts";
 import { COMMENT_MAX } from "../limits.ts";
-import { atOnceNoticeKinds, notificationModes, viewTabSources } from "../lists.ts";
+import { atOnceNoticeKinds, heldNoticeKinds, notificationModes, viewTabSources } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { LOWER_UUID } from "../uuid.ts";
@@ -369,13 +369,11 @@ const ALWAYS_AT_ONCE_REASON =
   "Assignments, returns, overdue reminders, new links, invitations, and failures are always sent at once, so you can act on them from email.";
 export const NotificationPreferences = z
   .object({
-    mentioned: mode,
-    replied: mode,
-    decided: mode,
-    commented: mode,
-    checks_ceiling_raised: mode,
-    /** A case newly matching a view the caller subscribes to (wave 6). */
-    view_matched: mode,
+    /**
+     * How each kind they may change comes, by kind: `mentioned`, `replied`, `decided`, `commented`,
+     * `checks_ceiling_raised`, and `view_matched` (a case newly matching a view they subscribe to).
+     */
+    modes: z.record(z.enum(heldNoticeKinds), mode),
     always_at_once: z.array(z.enum(atOnceNoticeKinds)),
     /** The IANA time zone the caller's browser reported, or they chose; null until then, read as UTC. */
     time_zone: z.string().nullable(),
@@ -409,23 +407,27 @@ export const updateNotificationPreferences = contract({
   idempotent: true,
   method: "PATCH",
   path: "/notification-preferences",
-  // A kind always sent at once is refused by name, with why, rather than dropped unread.
-  input: z.strictObject(
-    {
-      mentioned: mode.optional(),
-      replied: mode.optional(),
-      decided: mode.optional(),
-      commented: mode.optional(),
-      checks_ceiling_raised: mode.optional(),
-      view_matched: mode.optional(),
-      time_zone: timeZone.optional(),
-      /** Sent with `time_zone` when the person chose it; omitted, it is the device's (wave 7). */
-      time_zone_chosen: z.boolean().optional(),
-    },
-    {
-      error: (issue) => (issue.code === "unrecognized_keys" ? ALWAYS_AT_ONCE_REASON : undefined),
-    },
-  ),
+  input: z.strictObject({
+    /**
+     * The kinds to change, each with how it comes; a kind not named stays as it is. A kind always
+     * sent at once is refused by name, with why, rather than dropped unread.
+     */
+    modes: z
+      .partialRecord(z.enum(heldNoticeKinds), mode, {
+        // zod 4 reports a key outside the enum as `unrecognized_keys` on the record itself, a code
+        // its types for a record's issues leave out.
+        error: (issue) =>
+          (issue.code as string) === "unrecognized_keys" ? ALWAYS_AT_ONCE_REASON : undefined,
+      })
+      // Its keys are the six kinds, so it holds at most six; a key outside them is refused unread,
+      // as a strict object's is. Said in zod's JSON Schema, which the bounded-inputs test reads; the
+      // API's document closes the record instead.
+      .meta({ maxProperties: heldNoticeKinds.length })
+      .optional(),
+    time_zone: timeZone.optional(),
+    /** Sent with `time_zone` when the person chose it; omitted, it is the device's (wave 7). */
+    time_zone_chosen: z.boolean().optional(),
+  }),
   output: NotificationPreferences,
   permissions: [],
   // How a person hears of notices is their own and changes no record.

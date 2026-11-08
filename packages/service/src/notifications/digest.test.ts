@@ -179,12 +179,14 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
 
   it("holds mentions, replies, and a raised ceiling for the summary by default, keeps followed cases' news for the inbox, and sends the rest at once", async () => {
     expect(await settings("reviewer")).toEqual({
-      mentioned: "daily",
-      replied: "daily",
-      decided: "off",
-      commented: "off",
-      checks_ceiling_raised: "daily",
-      view_matched: "off",
+      modes: {
+        mentioned: "daily",
+        replied: "daily",
+        decided: "off",
+        commented: "off",
+        checks_ceiling_raised: "daily",
+        view_matched: "off",
+      },
       always_at_once: [
         "assigned",
         "reassigned",
@@ -255,20 +257,16 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
 
   it("stores a choice of each kind and the time zone, by its canonical name, as the caller's own", async () => {
     const after = await set("approver", {
-      mentioned: "immediate",
-      decided: "daily",
+      modes: { mentioned: "immediate", decided: "daily" },
       time_zone: "europe/london",
     });
     expect(after).toMatchObject({
-      mentioned: "immediate",
-      replied: "daily",
-      decided: "daily",
-      commented: "off",
+      modes: { mentioned: "immediate", replied: "daily", decided: "daily", commented: "off" },
       time_zone: "Europe/London",
     });
     expect(await settings("approver")).toEqual(after);
     // Another person's settings are their own.
-    expect((await settings("reviewer")).mentioned).toBe("daily");
+    expect((await settings("reviewer")).modes.mentioned).toBe("daily");
     type Zone = { member: { time_zone: string | null; time_zone_chosen: boolean } };
     const zoneOf = async () => (await h.run<Zone>("whoami", "approver", {})).member;
     // Named without saying, as above, it was chosen (review R2-N1); reported by the browser, it is
@@ -301,7 +299,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     expect(sent?.text).toMatch(
       /Change what OfRecord emails you: http\S+%2Fsettings%2Fnotifications/,
     );
-    await set("approver", { mentioned: "daily", decided: "off" });
+    await set("approver", { modes: { mentioned: "daily", decided: "off" } });
   });
 
   it("refuses an hourly run that names no slot, since the hour it runs in may be the next", async () => {
@@ -313,30 +311,36 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
   it("refuses a kind always sent at once, and a time zone it does not know", async () => {
     const refusal = (input: Record<string, unknown>) =>
       failure(h.run("update-notification-preferences", "reviewer", input));
-    const refused = await refusal({ assigned: "off" });
+    const refused = await refusal({ modes: { assigned: "off" } });
     expect(refused.code).toBe("invalid");
-    expect(refused.details.issues).toEqual([expect.objectContaining({ path: ["assigned"] })]);
+    expect(refused.details.issues).toEqual([
+      expect.objectContaining({ path: ["modes", "assigned"] }),
+    ]);
     const zone = await refusal({ time_zone: "Mars/Olympus" });
     expect(zone.code).toBe("invalid");
     expect(zone.details.issues).toEqual([expect.objectContaining({ path: ["time_zone"] })]);
     // Turned off, the kinds that may be still leave an assignment's notice to go at once.
-    await set("reviewer", { mentioned: "off", replied: "off", checks_ceiling_raised: "off" });
+    await set("reviewer", {
+      modes: { mentioned: "off", replied: "off", checks_ceiling_raised: "off" },
+    });
     const before = (await h.mailTo("reviewer")).length;
     await h.submittedPurchase({ vendor: "Still asked" });
     await h.drain();
     const asked = (await h.mailTo("reviewer")).slice(before);
     const [lead] = noticeLead("assigned", { requirement: "Budget review", caseNumber: 1 });
     expect(asked.some((m) => m.text.includes(lead as string))).toBe(true);
-    await set("reviewer", { mentioned: "daily", replied: "daily", checks_ceiling_raised: "daily" });
+    await set("reviewer", {
+      modes: { mentioned: "daily", replied: "daily", checks_ceiling_raised: "daily" },
+    });
   });
 
   it("drops a notice of a kind turned off as it is recorded", async () => {
-    await set("admin", { mentioned: "off" });
+    await set("admin", { modes: { mentioned: "off" } });
     const { commentId } = await mention("admin", "Off");
     const [notice] = await aboutComment(commentId);
     expect(notice).toMatchObject({ held: false, sent_at: null, drop_reason: "preference" });
     expect(await sendJobsFor(notice?.id as string)).toEqual([]);
-    await set("admin", { mentioned: "daily" });
+    await set("admin", { modes: { mentioned: "daily" } });
   });
 
   it("sends one summary at 08:00 where each person is, skipping a case they read, once a day", async () => {
@@ -410,7 +414,10 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
   });
 
   it("tells of decisions and comments on a followed case in the summary when the person chose it", async () => {
-    await set("requester", { decided: "daily", commented: "daily", time_zone: "Europe/Paris" });
+    await set("requester", {
+      modes: { decided: "daily", commented: "daily" },
+      time_zone: "Europe/Paris",
+    });
     const started = await h.purchaseToApproval({ vendor: "Summarized" });
     await h.run("create-comment", "reviewer", {
       case_id: started.case.id,
@@ -448,7 +455,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     expect(summary?.text).toContain(
       encodeURIComponent(`/cases/${started.case.id}?requirement=budget`),
     );
-    await set("requester", { decided: "off", commented: "off" });
+    await set("requester", { modes: { decided: "off", commented: "off" } });
   });
 
   it("tells of a subscribed view's new match in the summary when the person chose it", async () => {
@@ -467,7 +474,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
       project_id: h.organization.projectId,
       view_id: view.id,
     });
-    await set("requester", { view_matched: "daily", time_zone: "Europe/Paris" });
+    await set("requester", { modes: { view_matched: "daily" }, time_zone: "Europe/Paris" });
     const big = await h.startPurchase({ amount: "50000", vendor: "Matched" });
     await h.drain();
     const before = (await summaries("requester")).length;
@@ -477,7 +484,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     expect(summary?.subject).toContain("with new view matches");
     expect(summary?.text).toContain(inboxReason("view_matched", { what: "Large purchases" }));
     expect(summary?.text).toContain(encodeURIComponent(`/cases/${big.case.id}`));
-    await set("requester", { view_matched: "off" });
+    await set("requester", { modes: { view_matched: "off" } });
     await h.run("unsubscribe-view", "requester", {
       project_id: h.organization.projectId,
       view_id: view.id,
@@ -485,7 +492,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
   });
 
   it("sends a slot's summaries though its run is claimed an hour late, and the chain catches up", async () => {
-    await set("approver", { mentioned: "daily", time_zone: "Pacific/Auckland" });
+    await set("approver", { modes: { mentioned: "daily" }, time_zone: "Pacific/Auckland" });
     const late = await mention("approver", "Late slot");
     const before = (await summaries("approver")).length;
     toEightIn("Pacific/Auckland");
@@ -506,8 +513,8 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
       id: `digest-${h.slug}`,
       kinds: { [sendDigest.name]: failingFor(h.people.admin.id) },
     });
-    await set("reviewer", { mentioned: "daily", time_zone: "America/Sao_Paulo" });
-    await set("admin", { mentioned: "daily", time_zone: "America/Sao_Paulo" });
+    await set("reviewer", { modes: { mentioned: "daily" }, time_zone: "America/Sao_Paulo" });
+    await set("admin", { modes: { mentioned: "daily" }, time_zone: "America/Sao_Paulo" });
     await mention("reviewer", "Still sent");
     const kept = await mention("admin", "Held back");
     const before = (await summaries("reviewer")).length;
@@ -543,7 +550,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
   });
 
   it("leaves out a held notice it cannot read on a summary's last try, sends the rest, and keeps it held", async () => {
-    await set("approver", { mentioned: "daily", time_zone: "America/Sao_Paulo" });
+    await set("approver", { modes: { mentioned: "daily" }, time_zone: "America/Sao_Paulo" });
     const readable = await mention("approver", "Readable");
     const unreadable = await unreadableMention("approver", readable.caseId);
     const before = (await summaries("approver")).length;
@@ -588,7 +595,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
   });
 
   it("sends one summary when the chain catches up over two of a person's days after an outage", async () => {
-    await set("reviewer", { mentioned: "daily", time_zone: "Asia/Tokyo" });
+    await set("reviewer", { modes: { mentioned: "daily" }, time_zone: "Asia/Tokyo" });
     await h.drain();
     const missed = await mention("reviewer", "Outage");
     const before = (await summaries("reviewer")).length;

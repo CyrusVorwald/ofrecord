@@ -2283,7 +2283,9 @@ describe.skipIf(!hasDatabase())("stepping aside and hearing less from an email",
       body: `@[Ada Approver](actor:${t.harness.people.approver.id}) a look, please.`,
     });
     expect(mention.id).toBeTruthy();
-    await t.harness.run("update-notification-preferences", "approver", { mentioned: "immediate" });
+    await t.harness.run("update-notification-preferences", "approver", {
+      modes: { mentioned: "immediate" },
+    });
     await t.harness.run("create-comment", "requester", {
       case_id: caseId,
       body: `@[Ada Approver](actor:${t.harness.people.approver.id}) once more.`,
@@ -2298,8 +2300,13 @@ describe.skipIf(!hasDatabase())("stepping aside and hearing less from an email",
     expect(asked.status).toBe(200);
     expect(await asked.text()).toContain(">Stop these emails</button>");
     const mode = async () =>
-      (await t.harness.run<{ mentioned: string }>("get-notification-preferences", "approver", {}))
-        .mentioned;
+      (
+        await t.harness.run<{ modes: { mentioned: string } }>(
+          "get-notification-preferences",
+          "approver",
+          {},
+        )
+      ).modes.mentioned;
     expect(await mode()).toBe("immediate");
     // The mail provider posts with no Origin at all, as Gmail does, and the one-click POST takes it.
     const posted = await t.app.request(path, {
@@ -2310,7 +2317,9 @@ describe.skipIf(!hasDatabase())("stepping aside and hearing less from an email",
     expect(posted.status).toBe(200);
     expect(await mode()).toBe("off");
     // From another origin, too, since the mail client sends it.
-    await t.harness.run("update-notification-preferences", "approver", { mentioned: "immediate" });
+    await t.harness.run("update-notification-preferences", "approver", {
+      modes: { mentioned: "immediate" },
+    });
     const crossSite = await t.app.request(path, {
       method: "POST",
       headers: {

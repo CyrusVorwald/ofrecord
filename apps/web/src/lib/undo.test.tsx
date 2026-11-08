@@ -65,19 +65,22 @@ const quieten = () =>
         invalidates: [keys.notificationPreferences()],
         undo: () => ({
           title: "Mentions turned off.",
-          revert: (send) => send("update-notification-preferences", { mentioned: "daily" }),
+          revert: (send) =>
+            send("update-notification-preferences", { modes: { mentioned: "daily" } }),
         }),
       }),
     undefined,
     wrap,
   );
 const preferences = {
-  mentioned: "off",
-  replied: "daily",
-  decided: "off",
-  commented: "off",
-  checks_ceiling_raised: "daily",
-  view_matched: "off",
+  modes: {
+    mentioned: "off",
+    replied: "daily",
+    decided: "off",
+    commented: "off",
+    checks_ceiling_raised: "daily",
+    view_matched: "off",
+  },
   always_at_once: [],
   time_zone: null,
   summary_hour: 8,
@@ -237,7 +240,7 @@ describe("a held write in the store", () => {
 describe("an undoable write", () => {
   it("says what it did once applied, and Undo sends the write that reverts it", async () => {
     const { result, unmount } = quieten();
-    await act(() => result.current.mutateAsync({ mentioned: "off" }));
+    await act(() => result.current.mutateAsync({ modes: { mentioned: "off" } }));
     expect(document.body.textContent).toContain("Mentions turned off.");
     await act(async () => {
       undoLatest();
@@ -254,7 +257,7 @@ describe("an undoable write", () => {
 
   it("says Undone with what it undid once the undo is done, as Linear does", async () => {
     const { result, unmount } = quieten();
-    await act(() => result.current.mutateAsync({ mentioned: "off" }));
+    await act(() => result.current.mutateAsync({ modes: { mentioned: "off" } }));
     await act(async () => {
       undoLatest();
       await vi.advanceTimersByTimeAsync(10);
@@ -266,7 +269,7 @@ describe("an undoable write", () => {
 
   it("says nothing more when the undo is refused but why", async () => {
     const { result, unmount } = quieten();
-    await act(() => result.current.mutateAsync({ mentioned: "off" }));
+    await act(() => result.current.mutateAsync({ modes: { mentioned: "off" } }));
     fetch.mockImplementationOnce(async () =>
       json(403, {
         error: { code: "not_permitted", message: "You may not change it.", request_id: null },
@@ -289,7 +292,7 @@ describe("an undoable write", () => {
           undo: () => ({
             title: "Mentions turned off.",
             revert: async (send) => {
-              await send("update-notification-preferences", { mentioned: "daily" });
+              await send("update-notification-preferences", { modes: { mentioned: "daily" } });
               say("1 of 2 put back.");
               return false;
             },
@@ -298,7 +301,7 @@ describe("an undoable write", () => {
       undefined,
       wrap,
     );
-    await act(() => result.current.mutateAsync({ mentioned: "off" }));
+    await act(() => result.current.mutateAsync({ modes: { mentioned: "off" } }));
     await act(async () => {
       undoLatest();
       await vi.advanceTimersByTimeAsync(10);
@@ -311,7 +314,7 @@ describe("an undoable write", () => {
   it("is undone by Ctrl or Cmd with Z from the page, and only while its toast is open", async () => {
     const { result, unmount } = quieten();
     expect(pressUndoKey().defaultPrevented).toBe(false);
-    await act(() => result.current.mutateAsync({ mentioned: "off" }));
+    await act(() => result.current.mutateAsync({ modes: { mentioned: "off" } }));
     let press: KeyboardEvent | undefined;
     await act(async () => {
       press = pressUndoKey();
@@ -326,7 +329,7 @@ describe("an undoable write", () => {
 
   it("offers no Undo once the toast has timed out", async () => {
     const { result, unmount } = quieten();
-    await act(() => result.current.mutateAsync({ mentioned: "off" }));
+    await act(() => result.current.mutateAsync({ modes: { mentioned: "off" } }));
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100));
     expect(pressUndoKey().defaultPrevented).toBe(false);
     expect(calls()).toHaveLength(1);
