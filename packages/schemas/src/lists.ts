@@ -237,6 +237,16 @@ export type SignInFactors = (typeof signInFactors)[number];
 /** The chat platforms an approval card is drawn on (ADR 0014). */
 export const chatPlatforms = ["teams", "slack"] as const;
 export type ChatPlatform = (typeof chatPlatforms)[number];
+/** A chat platform's name in a sentence: "Connect your Teams account". */
+export const chatPlatformNames: Record<ChatPlatform, string> = { teams: "Teams", slack: "Slack" };
+/** A chat platform's full name, where it stands alone, as in Settings' list of accounts. */
+export const chatPlatformLongNames: Record<ChatPlatform, string> = {
+  teams: "Microsoft Teams",
+  slack: "Slack",
+};
+/** Whether a string, such as a Decision's channel, names a chat platform. */
+export const isChatPlatform = (value: string): value is ChatPlatform =>
+  (chatPlatforms as readonly string[]).includes(value);
 
 /**
  * How a chat identity was established (ADR 0014, Who is signed in): connected once through

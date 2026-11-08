@@ -1,3 +1,4 @@
+import { chatPlatformLongNames, chatPlatformNames } from "@ofrecord/schemas/lists";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -13,9 +14,6 @@ import { useOfflineReason } from "./settings-layout";
 
 type Identity = Output<"list-chat-identities">["items"][number];
 type Platform = Identity["platform"];
-
-const names: Record<Platform, string> = { teams: "Microsoft Teams", slack: "Slack" };
-const short: Record<Platform, string> = { teams: "Teams", slack: "Slack" };
 
 /** Where Sign in with Slack starts, on the API process; the return comes back to this page. */
 const CONNECT_SLACK = "/chat/slack/connect";
@@ -57,7 +55,7 @@ export function ChatAccountsSection({
   const tab = platform === "teams" && chat.teams_tab;
   if (!(chat[platform] || tab || items.length)) return null;
   return (
-    <Section id={platform} title={names[platform]}>
+    <Section id={platform} title={chatPlatformLongNames[platform]}>
       {returned && returnWords[returned] && (
         <p role="status" className="text-sm">
           {returnWords[returned]}
@@ -71,7 +69,7 @@ export function ChatAccountsSection({
       ) : (
         <>
           <p className="text-muted-foreground">
-            Approvals that need you also come to {short[platform]}, where {CARDS}
+            Approvals that need you also come to {chatPlatformNames[platform]}, where {CARDS}
           </p>
           <Accounts platform={platform} items={items} />
         </>
@@ -88,7 +86,7 @@ function Accounts({ platform, items }: { platform: Platform; items: Identity[] }
     <>
       {items.length ? (
         <ul
-          aria-label={`${short[platform]} accounts`}
+          aria-label={`${chatPlatformNames[platform]} accounts`}
           className="flex flex-col divide-y rounded-lg border"
         >
           {items.map((identity) => (
@@ -98,7 +96,7 @@ function Accounts({ platform, items }: { platform: Platform; items: Identity[] }
             >
               <div className="flex min-w-0 flex-col">
                 <span className="font-medium">
-                  {identity.display_name ?? `${short[platform]} account`}
+                  {identity.display_name ?? `${chatPlatformNames[platform]} account`}
                 </span>
                 <span className="text-muted-foreground">{basisLine(identity)}</span>
               </div>

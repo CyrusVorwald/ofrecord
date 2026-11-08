@@ -1,6 +1,7 @@
 import { X509Certificate } from "node:crypto";
 import { answerTypes, fromPem } from "@ofrecord/ports";
 import { type ChecksCeiling, checksCeilings } from "@ofrecord/schemas";
+import { type ChatPlatform, chatPlatformNames } from "@ofrecord/schemas/lists";
 import { z } from "zod";
 
 /**
@@ -528,10 +529,10 @@ function slackHostProblem(shape: Shape, host: string | undefined): Problem | und
  */
 function platformProblems(
   shape: Shape,
-  platform: "teams" | "slack",
+  platform: ChatPlatform,
   place: ChatPlace | undefined,
 ): Problem[] {
-  const name = platform === "teams" ? "Teams" : "Slack";
+  const name = chatPlatformNames[platform];
   if (!place) return [[["chat", platform], `selects ${platform} but names where ${name} is.`]];
   if (placeOf(place) === "local" && !shapes[shape].local_fakes)
     return [[["chat", platform], `uses the local fake ${name}, which only the dev profile may.`]];
@@ -552,7 +553,7 @@ function platformProblems(
 /** What is wrong with a file's chat selections, each platform's and each block without one. */
 function chatProblems(file: {
   shape: Shape;
-  adapters: { chat: readonly ("teams" | "slack")[] };
+  adapters: { chat: readonly ChatPlatform[] };
   chat: { teams?: ChatPlace | undefined; slack?: ChatPlace | undefined };
 }): Problem[] {
   const selected = file.adapters.chat;

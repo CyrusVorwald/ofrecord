@@ -1,4 +1,9 @@
-import type { IdentificationMethod, SignInFactors } from "./lists.ts";
+import {
+  chatPlatformNames,
+  type IdentificationMethod,
+  isChatPlatform,
+  type SignInFactors,
+} from "./lists.ts";
 
 /**
  * How a Decision's person was identified, as a person reads it (docs/security.md, Identification at
@@ -46,9 +51,6 @@ export function providerName(issuer: string): string {
   return `${url.host}${url.pathname.replace(/\/+$/, "")}`;
 }
 
-/** The platforms a chat account is connected on, as a person reads them. */
-const chatNames: Record<string, string> = { teams: "Teams", slack: "Slack" };
-
 /**
  * "Signed in through Microsoft Entra ID", "Emailed link, single use", "Slack, with an account
  * connected by signing in to OfRecord": a connected chat account names its platform, the Decision's
@@ -59,7 +61,7 @@ export function identificationText(
   provider: string | null,
   channel?: string,
 ): string {
-  const platform = channel ? chatNames[channel] : undefined;
+  const platform = channel && isChatPlatform(channel) ? chatPlatformNames[channel] : undefined;
   if (method === "chat_connected" && platform)
     return `${platform}, with an account connected by signing in to OfRecord`;
   const text = methodText[method];

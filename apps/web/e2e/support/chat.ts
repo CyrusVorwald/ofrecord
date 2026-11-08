@@ -1,4 +1,5 @@
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
+import { type ChatPlatform, chatPlatformNames } from "@ofrecord/schemas/lists";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { api } from "./api.ts";
 import { expect } from "./fixtures.ts";
@@ -11,7 +12,7 @@ export async function expectChatDecision(input: {
   ctx: APIRequestContext;
   actorId: string;
   casePath: string;
-  platform: "teams" | "slack";
+  platform: ChatPlatform;
 }): Promise<void> {
   const detail = await api(input.ctx).get<CaseDetail>(input.casePath);
   const decision = detail.decisions.find((d) => d.requirement_id === "approval");
@@ -23,7 +24,7 @@ export async function expectChatDecision(input: {
   const history = await api(input.ctx).get<{
     items: (HistoryEntryPublic & { sentence: string })[];
   }>(`${input.casePath}/history`);
-  const where = input.platform === "teams" ? "Teams" : "Slack";
+  const where = chatPlatformNames[input.platform];
   expect(history.items.map((h) => h.sentence)).toContainEqual(
     expect.stringMatching(new RegExp(`^You chose Approve on Approval in ${where}\\.`)),
   );
