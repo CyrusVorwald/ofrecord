@@ -91,6 +91,10 @@ export const contextSourceWords: Record<ContextSource, string> = {
 export const calendarProviders = ["microsoft", "google"] as const;
 export type CalendarProvider = (typeof calendarProviders)[number];
 
+/** Whether a stored or sent provider name is one OfRecord connects. */
+export const isCalendarProvider = (provider: string): provider is CalendarProvider =>
+  (calendarProviders as readonly string[]).includes(provider);
+
 /** Each connected account's provider, as a person reads its name. */
 export const contextProviderWords: Record<CalendarProvider, string> = {
   microsoft: "Microsoft 365",
