@@ -58,8 +58,10 @@ export const OPTIONS_MAX = 5000;
  */
 export const FORM_FIELDS_MAX = 300;
 export const NEW_FORM_FIELDS_MAX = 200;
+/** The capture rules a Process's meeting settings hold (ADR 0018, section 6, layer 2). */
+export const CAPTURE_RULES_MAX = 20;
 export const FORM_LABEL_MAX = 200;
-/** A request's values by name: an Attribute's settings, a Record's or form's values [17]. */
+/** A request's values by name: a Record's or form's values [17]. */
 export const VALUES_MAX = 1000;
 /**
  * A list of ids or names a request sets: the people asked, a people policy's members, the columns
