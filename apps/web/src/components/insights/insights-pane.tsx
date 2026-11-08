@@ -152,7 +152,12 @@ export function InsightsPane(props: InsightsPaneProps) {
               onOpenCase={props.onOpenCase}
             />
           ) : query.error ? (
-            <LoadError what="The insight" error={query.error} retry={() => query.refetch()} />
+            <LoadError
+              what="The insight"
+              error={query.error}
+              retry={() => query.refetch()}
+              level={3}
+            />
           ) : null}
         </div>
         {insight && mark && (
