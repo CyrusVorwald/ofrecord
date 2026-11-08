@@ -94,6 +94,7 @@ export function FormDialog({
   size = "md",
   finalFocus,
   initialFocus,
+  selectsInitial = false,
   trigger,
   history = "own",
   onOpenChangeComplete,
@@ -122,6 +123,11 @@ export function FormDialog({
   finalFocus?: FinalFocus | undefined;
   /** The id of the field focused as it opens, where it is not the first control (a tab row). */
   initialFocus?: string | undefined;
+  /**
+   * The text of the `initialFocus` field is selected as it opens, so typing replaces it and an
+   * arrow key keeps it, as a rename starting from the name (Save as new view's drafted name).
+   */
+  selectsInitial?: boolean;
   /** A control beside the title, left of the close button, which places itself (an Expand). */
   headerAction?: ReactNode;
   /** A key anywhere in it, such as the key that expands it while a field is being typed in. */
@@ -157,7 +163,13 @@ export function FormDialog({
         className={widths[size]}
         finalFocus={back.finalFocus}
         {...(initialFocus
-          ? { initialFocus: () => document.getElementById(initialFocus) ?? true }
+          ? {
+              initialFocus: () => {
+                const field = document.getElementById(initialFocus);
+                if (selectsInitial && field instanceof HTMLInputElement) field.select();
+                return field ?? true;
+              },
+            }
           : {})}
         keepMounted
         fullOnPhone
