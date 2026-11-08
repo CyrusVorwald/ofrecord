@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { type InsightSpec, NO_SLICE, segmentOf, sliceOf, specRefusal } from "./insights.ts";
+import {
+  type InsightSpec,
+  insightMeasures,
+  measures,
+  NO_SLICE,
+  segmentOf,
+  sliceOf,
+  specRefusal,
+} from "./insights.ts";
 import { builtInField, type QueryField } from "./query.ts";
 
 // The pure rules of which slice and segment a measure reads, owned and pinned here; the service's
@@ -80,7 +88,7 @@ describe("an Insight's spec", () => {
     ],
     [
       "a slice on a burn-up",
-      { measure: "opened_and_decided", slice: "state" },
+      { measure: "opened_and_closed", slice: "state" },
       {
         path: "slice",
         message: "Steps opened and closed is drawn over time; it takes no slice or segment.",
@@ -88,14 +96,14 @@ describe("an Insight's spec", () => {
     ],
     [
       "a segment on a burn-up",
-      { measure: "opened_and_decided", segment: "state" },
+      { measure: "opened_and_closed", segment: "state" },
       {
         path: "slice",
         message: "Steps opened and closed is drawn over time; it takes no slice or segment.",
       },
     ],
-    ["a burn-up as it is", { measure: "opened_and_decided" }, null],
-    ["a burn-up with no slice", { measure: "opened_and_decided", slice: NO_SLICE }, null],
+    ["a burn-up as it is", { measure: "opened_and_closed" }, null],
+    ["a burn-up with no slice", { measure: "opened_and_closed", slice: NO_SLICE }, null],
   ])("%s", (_, spec, refused) => {
     expect(refusal(spec)).toEqual(refused);
   });
@@ -107,6 +115,14 @@ describe("an Insight's spec", () => {
     expect(segmentOf({ measure: "requirements", slice: "stage", segment: "state" })).toBe("state");
     expect(segmentOf({ measure: "requirements", segment: NO_SLICE })).toBeNull();
     expect(sliceOf({ measure: "requirements", slice: NO_SLICE })).toBeNull();
-    expect(sliceOf({ measure: "opened_and_decided" })).toBeNull();
+    expect(sliceOf({ measure: "opened_and_closed" })).toBeNull();
+  });
+});
+
+// The burn-up counts steps opened and closed, so its key says so (schemas B-12).
+describe("the burn-up's key", () => {
+  it("names what it counts", () => {
+    expect(insightMeasures).toContain("opened_and_closed");
+    expect(measures.opened_and_closed.name).toBe("Steps opened and closed");
   });
 });

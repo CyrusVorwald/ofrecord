@@ -177,7 +177,7 @@ describe("insights in the browser", () => {
     const segments = choicesOf({ measure: "time_to_decide" }, "segment").map((c) => c.key);
     expect(segments).not.toContain("requirement");
     expect(segments).not.toContain("decided");
-    expect(choicesOf({ measure: "opened_and_decided" }, "slice")).toEqual([]);
+    expect(choicesOf({ measure: "opened_and_closed" }, "slice")).toEqual([]);
     expect(choicesOf({ measure: "returns" }, "segment")).toEqual([]);
     expect(isDateSlice({ measure: "time_to_decide", slice: "decided" })).toBe(true);
     expect(isDateSlice({ measure: "time_to_decide" })).toBe(false);

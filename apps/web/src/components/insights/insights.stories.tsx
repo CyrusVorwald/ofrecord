@@ -190,7 +190,7 @@ const counts: Insight = {
 
 const history: Insight = {
   ...counts,
-  measure: "opened_and_decided",
+  measure: "opened_and_closed",
   chart: "burn_up",
   slice: null,
   segment: null,

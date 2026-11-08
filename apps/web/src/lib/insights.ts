@@ -54,7 +54,7 @@ const measureGroups: [string, InsightMeasure[]][] = [
   ["Counts", ["cases", "requirements", "decisions"]],
   ["Speed", ["time_to_decide", "time_open", "time_in_stage"]],
   ["Outcomes", ["returns"]],
-  ["Over time", ["opened_and_decided"]],
+  ["Over time", ["opened_and_closed"]],
   [
     "Quality checks",
     ["evidence_opened", "draft_outcomes", "decided_by_agent", "sampled_disagreed"],

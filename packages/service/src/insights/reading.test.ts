@@ -200,11 +200,11 @@ describe.skipIf(!hasDatabase())("readings", () => {
       ["agents' decisions", "admin", { measure: "decided_by_agent" }],
       ["what became of Drafts", "admin", { measure: "draft_outcomes" }],
       ["cases started in a window", "admin", { measure: "cases", since: "WINDOW" }],
-      ["requirements opened and closed, by week", "admin", { measure: "opened_and_decided" }],
+      ["requirements opened and closed, by week", "admin", { measure: "opened_and_closed" }],
       [
         "requirements opened and closed, by day",
         "admin",
-        { measure: "opened_and_decided", bucket: "day" },
+        { measure: "opened_and_closed", bucket: "day" },
       ],
     ];
 
@@ -409,7 +409,7 @@ describe.skipIf(!hasDatabase())("readings", () => {
     it("hashes a reading's numbers with the digest of the rows it counted", async () => {
       for (const input of [
         { measure: "cases", slice: "state" },
-        { measure: "opened_and_decided" },
+        { measure: "opened_and_closed" },
       ]) {
         const answer = await compute("admin", input);
         const { insight } = answer;
@@ -682,7 +682,7 @@ describe.skipIf(!hasDatabase())("readings", () => {
     for (const m of insightMeasures) if ((await answer(m)) !== first.get(m)) changed.push(m);
     expect(changed.filter((m) => !saysClock(m))).toEqual([]);
     expect(changed).toEqual(
-      expect.arrayContaining(["time_open", "time_in_stage", "opened_and_decided"]),
+      expect.arrayContaining(["time_open", "time_in_stage", "opened_and_closed"]),
     );
   });
 });

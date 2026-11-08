@@ -11180,7 +11180,7 @@
               "evidence_opened",
               "decided_by_agent",
               "sampled_disagreed",
-              "opened_and_decided",
+              "opened_and_closed",
               "unknown"
             ],
             "type": "string",
@@ -11434,7 +11434,7 @@
               "evidence_opened",
               "decided_by_agent",
               "sampled_disagreed",
-              "opened_and_decided"
+              "opened_and_closed"
             ],
             "type": "string"
           },
@@ -11515,7 +11515,7 @@
               "evidence_opened",
               "decided_by_agent",
               "sampled_disagreed",
-              "opened_and_decided",
+              "opened_and_closed",
               "unknown"
             ],
             "type": "string",
@@ -24624,14 +24624,16 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "quality schemas B-7: an id inside a stored key or an Attribute key is a row id in lower case, built from the one UUID rule",
+      "reason": "quality schemas B-12: the burn-up measure is opened_and_closed, as it counts",
       "date": "2026-11-08",
       "allowed_breaking": {
-        "reason": "Nothing has shipped; the narrower patterns refuse only ids the database or the service would refuse or never match",
+        "reason": "Nothing has shipped; the web lane ruled to start clean with no stored View rewritten",
         "changes": [
-          "request-property-any-of-removed",
-          "request-property-any-of-removed",
-          "response-property-one-of-added"
+          "request-parameter-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed"
         ]
       }
     }
@@ -75182,7 +75184,7 @@
                 "evidence_opened",
                 "decided_by_agent",
                 "sampled_disagreed",
-                "opened_and_decided"
+                "opened_and_closed"
               ],
               "type": "string"
             }
@@ -85303,7 +85305,7 @@
                       "evidence_opened",
                       "decided_by_agent",
                       "sampled_disagreed",
-                      "opened_and_decided"
+                      "opened_and_closed"
                     ],
                     "type": "string"
                   },
