@@ -2770,7 +2770,7 @@
             "type": "string"
           },
           "group_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
           "sort": {
@@ -2784,7 +2784,7 @@
             "type": "string"
           },
           "sort_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
           "sub_group": {
@@ -2800,7 +2800,7 @@
             "type": "string"
           },
           "sub_group_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           }
         },
@@ -2851,7 +2851,7 @@
             "x-ofrecord-open-enum": true
           },
           "group_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
           "sort": {
@@ -2867,7 +2867,7 @@
             "x-ofrecord-open-enum": true
           },
           "sort_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
           "sub_group": {
@@ -2885,7 +2885,7 @@
             "x-ofrecord-open-enum": true
           },
           "sub_group_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           }
         },
@@ -3342,7 +3342,7 @@
             "type": "string"
           },
           "group_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
           "insight": {
@@ -3359,7 +3359,7 @@
             "type": "string"
           },
           "sort_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
           "sub_group": {
@@ -3375,7 +3375,7 @@
             "type": "string"
           },
           "sub_group_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           }
         },
@@ -3434,7 +3434,7 @@
             "x-ofrecord-open-enum": true
           },
           "group_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
           "insight": {
@@ -3453,7 +3453,7 @@
             "x-ofrecord-open-enum": true
           },
           "sort_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
           "sub_group": {
@@ -3471,7 +3471,7 @@
             "x-ofrecord-open-enum": true
           },
           "sub_group_attribute": {
-            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           }
         },
@@ -10696,7 +10696,7 @@
         ]
       },
       "InboxGroupKey": {
-        "pattern": "^(case|notice|reminders):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "pattern": "^(case|notice|reminders):(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
         "type": "string"
       },
       "InboxGroupState": {
@@ -22955,7 +22955,7 @@
         "type": "object"
       },
       "UnsentPlace": {
-        "pattern": "^(comment|reply:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake|version|new)$",
+        "pattern": "^(comment|reply:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake|version|new)$",
         "type": "string"
       },
       "UnsentText": {
@@ -24624,8 +24624,16 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "quality F-1, before the public API ships: a Turn's status, an answer stored running and ended completed, stopped or failed",
-      "date": "2026-11-08"
+      "reason": "quality schemas B-7: an id inside a stored key or an Attribute key is a row id in lower case, built from the one UUID rule",
+      "date": "2026-11-08",
+      "allowed_breaking": {
+        "reason": "Nothing has shipped; the narrower patterns refuse only ids the database or the service would refuse or never match",
+        "changes": [
+          "request-property-any-of-removed",
+          "request-property-any-of-removed",
+          "response-property-one-of-added"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -58083,7 +58091,7 @@
                   },
                   "columns": {
                     "items": {
-                      "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+                      "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                       "type": "string"
                     },
                     "maxItems": 20,
@@ -58195,7 +58203,7 @@
                     "type": "string"
                   },
                   "group_attribute": {
-                    "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+                    "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                     "type": "string"
                   },
                   "list_name": {
@@ -58266,7 +58274,7 @@
                     "type": "string"
                   },
                   "sort_attribute": {
-                    "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+                    "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                     "type": "string"
                   },
                   "stage_id": {
@@ -58309,7 +58317,7 @@
                     "type": "string"
                   },
                   "sub_group_attribute": {
-                    "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+                    "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                     "type": "string"
                   },
                   "waiting_on_role": {
@@ -59212,7 +59220,7 @@
             "name": "sort_attribute",
             "required": false,
             "schema": {
-              "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+              "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
               "type": "string"
             }
           },
@@ -59252,7 +59260,7 @@
             "name": "group_attribute",
             "required": false,
             "schema": {
-              "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+              "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
               "type": "string"
             }
           },
@@ -59278,7 +59286,7 @@
             "name": "sub_group_attribute",
             "required": false,
             "schema": {
-              "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+              "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
               "type": "string"
             }
           },
@@ -59288,7 +59296,7 @@
             "required": false,
             "schema": {
               "items": {
-                "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+                "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                 "type": "string"
               },
               "maxItems": 20,
@@ -87577,11 +87585,11 @@
                   "view_key": {
                     "anyOf": [
                       {
-                        "pattern": "^(view:[0-9a-f-]{36}|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
+                        "pattern": "^(view:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
                         "type": "string"
                       },
                       {
-                        "pattern": "^records:[0-9a-f-]{36}$",
+                        "pattern": "^records:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                         "type": "string"
                       }
                     ]
@@ -87957,11 +87965,11 @@
                   "view_key": {
                     "anyOf": [
                       {
-                        "pattern": "^(view:[0-9a-f-]{36}|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
+                        "pattern": "^(view:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
                         "type": "string"
                       },
                       {
-                        "pattern": "^records:[0-9a-f-]{36}$",
+                        "pattern": "^records:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                         "type": "string"
                       }
                     ]
@@ -90718,7 +90726,7 @@
                   },
                   "columns": {
                     "items": {
-                      "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+                      "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                       "type": "string"
                     },
                     "maxItems": 100,
@@ -90827,7 +90835,7 @@
                     "type": "string"
                   },
                   "sort_attribute": {
-                    "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+                    "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                     "type": "string"
                   }
                 },
@@ -91566,7 +91574,7 @@
             "name": "sort_attribute",
             "required": false,
             "schema": {
-              "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+              "pattern": "^attribute:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
               "type": "string"
             }
           },

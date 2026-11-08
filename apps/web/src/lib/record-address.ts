@@ -1,4 +1,5 @@
 import type { QueryFilter } from "@ofrecord/schemas/query";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { isFilter } from "@/lib/case-list";
 import { sameValue } from "./same-value";
 import { searchText } from "./search-params";
@@ -15,13 +16,11 @@ export interface ObjectSearch {
   filter?: QueryFilter | undefined;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** An object page's address read: what it does not hold is left out. */
 export const validateObjectSearch = (search: Record<string, unknown>): ObjectSearch => {
   const q = searchText(search.q);
   return {
-    ...(typeof search.view === "string" && UUID.test(search.view) ? { view: search.view } : {}),
+    ...(typeof search.view === "string" && isRowId(search.view) ? { view: search.view } : {}),
     ...(q ? { q } : {}),
     ...(isFilter(search.filter) ? { filter: search.filter } : {}),
   };

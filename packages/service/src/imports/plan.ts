@@ -2,6 +2,7 @@ import { canonical } from "@ofrecord/engine";
 import type { Issue } from "@ofrecord/schemas";
 import { RECORD_ID_KEY } from "@ofrecord/schemas/contracts/imports";
 import { splitValues } from "@ofrecord/schemas/csv-split";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { type SQL, sql } from "drizzle-orm";
 import { asSystem } from "../permissions.ts";
 import { displayNameOf } from "../records/display-name.ts";
@@ -630,11 +631,7 @@ function fillFrom(target: Record<string, unknown>, values: Readonly<Record<strin
 /** The ids among a Record ID column's cells that are records of the Object the caller reads. */
 async function idsHeld(tx: Tx, objectId: string, cells: readonly string[][], column: number) {
   const ids = [
-    ...new Set(
-      cells
-        .map((row) => (row[column] ?? "").trim().toLowerCase())
-        .filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)),
-    ),
+    ...new Set(cells.map((row) => (row[column] ?? "").trim().toLowerCase()).filter(isRowId)),
   ];
   if (!ids.length) return new Set<string>();
   const found = await rows<{ id: string }>(

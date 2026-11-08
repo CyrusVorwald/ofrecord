@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { rowId } from "./inputs.ts";
-import { isRowId } from "./uuid.ts";
+import { isRowId, LOWER_UUID } from "./uuid.ts";
 
 describe("isRowId", () => {
   it("reads a UUID as rowId does, in either case", async () => {
@@ -34,5 +34,20 @@ describe("isRowId", () => {
       id.replace("-8", "-c"),
     ])
       expect(isRowId(text), text).toBe(false);
+  });
+});
+
+describe("LOWER_UUID", () => {
+  const whole = new RegExp(`^${LOWER_UUID}$`);
+  // An id inside a stored key, which the database checks in lower case.
+  it("reads a row id in lower case only", async () => {
+    await fc.assert(
+      fc.property(fc.uuid(), (id) => {
+        expect(whole.test(id)).toBe(isRowId(id));
+        expect(whole.test(id.toUpperCase())).toBe(id.toUpperCase() === id && isRowId(id));
+      }),
+    );
+    expect(whole.test("ffffffff-ffff-ffff-ffff-ffffffffffff")).toBe(true);
+    expect(whole.test("0192f0a0-0000-0000-8000-000000000001")).toBe(false);
   });
 });

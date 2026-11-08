@@ -8,6 +8,7 @@ import {
   EMAIL_UPLOAD_LIMIT,
   FORM_BODY_LIMIT,
 } from "@ofrecord/schemas/limits";
+import { isRowId, LOWER_UUID } from "@ofrecord/schemas/uuid";
 import {
   type ClosedAsk,
   fileSizeText,
@@ -129,9 +130,7 @@ function fieldsOf(form: FormData, posted: PostedFile[] = []) {
   const text = (v: unknown) => (typeof v === "string" ? v : undefined);
   const list = (name: string) => form.getAll(name).filter((x) => typeof x === "string");
   const names = new Set(form.keys());
-  const runIds = new Set(
-    [...names].flatMap((k) => /^reason_(?:kind_)?([0-9a-f-]{36})$/.exec(k)?.[1] ?? []),
-  );
+  const runIds = new Set([...names].flatMap((k) => REASON_FIELD.exec(k)?.[1] ?? []));
   const file = posted.find((f) => f.field === "file")?.file;
   // One file per asked document (wave 7, outside slice B): `file[<type>]`, the row's type.
   const rows = posted.flatMap(({ field, file }) => {
@@ -143,7 +142,7 @@ function fieldsOf(form: FormData, posted: PostedFile[] = []) {
     uploadKey: text(at("upload_key")) ?? "",
     outcome: text(at("outcome"))?.trim() ?? "",
     /** The check runs whose concerns the page showed with its confirmation; none before it. */
-    concernsSeen: (text(at("concerns_seen")) ?? "").split(/\s+/).filter(isUuid),
+    concernsSeen: (text(at("concerns_seen")) ?? "").split(/\s+/).filter(isRowId),
     /** The file chosen on a page that takes one, stored as it arrived; none when nothing was chosen. */
     file,
     /** Every file chosen, each with the type of its row, or of the card's "What is it?". */
@@ -217,12 +216,11 @@ function decideBody(link: ResolvedLink, fields: DecisionFields, overrides: unkno
 }
 
 /** A service refusal's code, or "" for any other failure. */
+/** A posted reason field, named by its run: `reason_<run id>` or `reason_kind_<run id>`. */
+const REASON_FIELD = new RegExp(`^reason_(?:kind_)?(${LOWER_UUID})$`);
+
 const refusalCodeOf = (error: ServiceError) =>
   (error.details.refusal as { code?: string } | undefined)?.code ?? "";
-
-/** Whether a posted value is a row id, as a confirmation's runs are. */
-const isUuid = (v: string) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 
 /**
  * What a refused decision shows again: the reason typed and why; and for a submit the Checks held,

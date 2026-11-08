@@ -15,6 +15,7 @@ import { COMMENT_MAX } from "../limits.ts";
 import { atOnceNoticeKinds, notificationModes, viewTabSources } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { LOWER_UUID } from "../uuid.ts";
 import { builtinViewIds } from "../view-keys.ts";
 import { CaseDisplay, CaseViewDefinition, InsightSetting, ViewRow, viewTargets } from "../views.ts";
 
@@ -603,11 +604,16 @@ const viewKey = z.union([
   z
     .string()
     .regex(
-      new RegExp(`^(view:[0-9a-f-]{36}|builtin:(${builtinViewIds.join("|")}))$`),
+      new RegExp(`^(view:${LOWER_UUID}|builtin:(${builtinViewIds.join("|")}))$`),
       `Name a view as view:<id> or builtin:<name>, the name one of ${builtinViewIds.join(", ")}.`,
     ),
   // All of an Object's Records (wave 7), since the API version that added the records list's display.
-  z.string().regex(/^records:[0-9a-f-]{36}$/, "Name an object's records as records:<object id>."),
+  z
+    .string()
+    .regex(
+      new RegExp(`^records:${LOWER_UUID}$`),
+      "Name an object's records as records:<object id>.",
+    ),
 ]);
 
 export const listViewPreferences = contract({

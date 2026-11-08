@@ -3,6 +3,7 @@ import { boundedDepth } from "./bounded.ts";
 import { instant } from "./inputs.ts";
 import { caseGroups, caseSorts, sortDirections } from "./lists.ts";
 import {
+  ATTRIBUTE_KEY,
   attributeRef,
   builtInField,
   QUERY_LIMITS,
@@ -112,13 +113,8 @@ export const filterFor = (subject: QuerySubject) => {
   );
 };
 
-/** An Attribute as a key a list orders, groups, or shows a column by: `attribute:<id>`. */
-export const attributeKey = z
-  .string()
-  .regex(
-    /^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-    "Name an attribute by its id.",
-  );
+/** An Attribute as a key a list orders, groups, or shows a column by: `attribute:<id>` (`ATTRIBUTE_KEY`). */
+export const attributeKey = z.string().regex(ATTRIBUTE_KEY, "Name an attribute by its id.");
 
 /**
  * How a case list is ordered and grouped (docs/api-surface.md, `list-cases`): an order and its

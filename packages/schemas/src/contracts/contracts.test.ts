@@ -365,3 +365,29 @@ describe("each contract reads its fields by the rule that states them", () => {
     }
   });
 });
+
+// One UUID rule (schemas B-7): an id inside a key the database stores is a row id, in lower case.
+describe("an id inside a stored key", () => {
+  const byName = (name: string) => {
+    const found = contracts.find((c) => c.name === name);
+    if (!found) throw new Error(name);
+    return (input: unknown) => found.input.safeParse(input).success;
+  };
+  const row = "0192f0a0-0000-7000-8000-000000000001";
+  const versionless = row.replace("-7000", "-0000");
+  const cases: [string, (key: string) => unknown, (id: string) => string][] = [
+    ["mark-inbox-unread", (k) => ({ group_keys: [k] }), (i) => `case:${i}`],
+    ["save-unsent-text", (k) => ({ case_id: row, place: k, body: "x" }), (i) => `reply:${i}`],
+    ["set-view-preference", (k) => ({ project_id: row, view_key: k }), (i) => `records:${i}`],
+    ["list-cases", (k) => ({ project_id: row, sort_attribute: k }), (i) => `attribute:${i}`],
+  ];
+  it.each(cases)(
+    "%s takes a row id and refuses one with no version or in upper case",
+    (name, input, key) => {
+      const takes = byName(name);
+      expect(takes(input(key(row)))).toBe(true);
+      expect(takes(input(key(versionless)))).toBe(false);
+      expect(takes(input(key(row.toUpperCase())))).toBe(false);
+    },
+  );
+});

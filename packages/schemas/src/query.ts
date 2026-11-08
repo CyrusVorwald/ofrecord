@@ -1,6 +1,6 @@
 import { contextShapes } from "./context.ts";
 import { type AttributeTypeName, caseStates, channels, identificationMethods } from "./lists.ts";
-import { isRowId } from "./uuid.ts";
+import { isRowId, LOWER_UUID } from "./uuid.ts";
 import { localTime, wallTime } from "./wall-time.ts";
 
 /**
@@ -287,6 +287,9 @@ export const builtInField = (subject: QuerySubject, key: string) =>
 
 /** An Attribute's field key: `attribute:<id>`, or `attribute:<slug>`, which a query resolves to the id. */
 export const ATTRIBUTE_FIELD = "attribute:";
+/** An Attribute as a key a list orders, groups, or shows a column by: `attribute:<id>`, the id in lower case. */
+export const ATTRIBUTE_KEY = new RegExp(`^${ATTRIBUTE_FIELD}${LOWER_UUID}$`);
+export const isAttributeKey = (key: string): boolean => ATTRIBUTE_KEY.test(key);
 export const attributeRef = (key: string) =>
   key.startsWith(ATTRIBUTE_FIELD) ? key.slice(ATTRIBUTE_FIELD.length) : null;
 
