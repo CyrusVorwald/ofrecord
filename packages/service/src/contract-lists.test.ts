@@ -170,6 +170,8 @@ const bindings: Record<string, () => void> = {
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
+  draftSpanAuthors:
+    "Who wrote a part of a Draft's text, kept in the drafts row's provenance JSON; no column lists it.",
   channels:
     "Where a change came from; every writer takes it typed as Channel (history.ts), so the compiler checks each one, and the columns are free text.",
   inviteOutcomes:
