@@ -37,7 +37,7 @@ async function placeOf(
   viewKey: string,
 ): Promise<{ subject: "cases" | "records"; place: QueryPlace }> {
   const cases = { subject: "cases" as const, place: { projectId } };
-  // The contract holds the key to its forms; one whose id is no UUID names no View or Object.
+  // The contract holds the key to its forms, an id in lower case, so every key it lets through parses.
   const key = parseViewKey(viewKey);
   if (!key) throw notFound("That view was not found.");
   if (key.kind === "builtin") return cases;

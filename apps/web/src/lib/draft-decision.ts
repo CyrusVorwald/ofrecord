@@ -76,8 +76,9 @@ function updateOf(
 
 /**
  * Sends the Draft with `shown`, the decision as the panel shows it: the reader's changes kept on
- * the Draft first (the server works out who wrote which part of the reason), then the send against the case's
- * version the panel showed, `base`, which reviews a stale Draft again (ADR 0013, section 5).
+ * the Draft first (the server works out who wrote which part of the reason), then the send
+ * against the case's version the panel showed, `base`, which reviews a stale Draft again (ADR
+ * 0013, section 5).
  *
  * A press again after a send whose answer was lost is safe because the server answers a sent Draft
  * whose input matches again as it was sent (drafts/send.ts, `ready`'s replay), with no feed

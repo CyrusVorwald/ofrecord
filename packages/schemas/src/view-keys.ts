@@ -2,7 +2,10 @@
 // built-in list's, or all of an Object's Records. Built and read here alone, in plain code, so the
 // browser, the service and the contract name one closed list of built-in lists.
 
-import { isRowId } from "./uuid.ts";
+import { LOWER_UUID } from "./uuid.ts";
+
+/** An id inside a key, in lower case as the contract and the database hold it. */
+const KEY_ID = new RegExp(`^${LOWER_UUID}$`);
 
 /** The built-in lists every Project's case list has, by the name the web gives each. */
 export const builtinViewIds = [
@@ -38,6 +41,6 @@ export function parseViewKey(key: string): ViewKey | undefined {
   const kind = key.slice(0, at);
   const id = key.slice(at + 1);
   if (kind === "builtin") return isBuiltin(id) ? { kind, id } : undefined;
-  if ((kind === "view" || kind === "records") && isRowId(id)) return { kind, id };
+  if ((kind === "view" || kind === "records") && KEY_ID.test(id)) return { kind, id };
   return undefined;
 }
