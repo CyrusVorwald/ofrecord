@@ -24630,8 +24630,15 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "PR 2 of the schemas lane: a working calendar's time zone is the API's one timeZone, trimmed and at most its length (A-11)",
-      "date": "2026-11-08"
+      "reason": "get-case-brief's drafting names who started the brief being drafted and the turn to follow (quality web-9b2)",
+      "date": "2026-11-08",
+      "allowed_breaking": {
+        "reason": "get-case-brief's drafting becomes who started the brief and its turn, before the public API ships (quality web-9b2)",
+        "changes": [
+          "response-property-any-of-added",
+          "response-property-type-changed"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -62061,7 +62068,51 @@
                           ]
                         },
                         "drafting": {
-                          "type": "boolean"
+                          "anyOf": [
+                            {
+                              "oneOf": [
+                                {
+                                  "properties": {
+                                    "follow_id": {
+                                      "type": "string"
+                                    },
+                                    "started_at": {
+                                      "type": "string"
+                                    },
+                                    "trigger": {
+                                      "enum": [
+                                        "person"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "trigger",
+                                    "follow_id",
+                                    "started_at"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "properties": {
+                                    "trigger": {
+                                      "enum": [
+                                        "transcript"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "trigger"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
