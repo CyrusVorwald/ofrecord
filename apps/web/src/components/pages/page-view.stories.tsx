@@ -5,13 +5,18 @@ import { keys } from "@/lib/keys";
 import type { PageDetail } from "@/lib/pages";
 import { caseDetail, failure, json } from "@/testing/fixtures";
 import {
+  assistantMeta,
   CASE_ID,
   caseQueries,
+  held,
   listboxClosed,
   mockApi,
   never,
+  openMenu,
   PROJECT_ID,
   people,
+  type Route,
+  release,
   session,
 } from "@/testing/stories";
 import { PageView } from "./page-view";
@@ -190,12 +195,15 @@ export const Frozen: Story = {
   },
 };
 
-/** Freeze waits for the server: "Freezing" and no Version until it answers. */
+/** Freeze waits for the server: "Sending" and no Version until it answers. */
 export const Freezing: Story = {
   beforeEach: () => mockApi([[/POST \/api\/v1\/.*\/freeze$/, never]]),
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Freeze" }));
-    await expect(await canvas.findByRole("button", { name: "Freezing…" })).toBeDisabled();
+    await expect(await canvas.findByRole("button", { name: "Sending" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await expect(canvas.queryByText(/Frozen as version/)).toBeNull();
   },
 };
@@ -239,6 +247,102 @@ export const FreezeRefused: Story = {
     await waitFor(() =>
       expect(canvasElement.querySelector('[data-flagged="true"]')).not.toBeNull(),
     );
+  },
+};
+
+/** The writes a story's page sent, by what they were, since its mock API was set up. */
+const sentHere: string[] = [];
+const SAVE = /POST \/api\/v1\/.*\/pages\/[^/]+\/revisions$/;
+const recording =
+  (what: string, answer: Route[1]): Route[1] =>
+  (request, body) => {
+    sentHere.push(what);
+    return answer(request, body);
+  };
+const saveFailed = () =>
+  json(500, {
+    error: { code: "internal", message: "Sentinel the server failed.", request_id: "req-save" },
+  });
+
+/** The reader types at the end of the page's text. */
+const typeInto = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"]) => {
+  const editor = await canvas.findByRole("textbox", { name: "Risk determination" });
+  await userEvent.type(editor, " More words");
+  return editor;
+};
+
+/**
+ * Freeze pressed while a save is out that then fails: it reads Sending from the press, nothing is
+ * frozen, and the page says the save failed with its reference.
+ */
+export const FreezeAfterFailedSave: Story = {
+  beforeEach: () => {
+    sentHere.length = 0;
+    mockApi([
+      [SAVE, recording("save", held(saveFailed))],
+      [/POST \/api\/v1\/.*\/freeze$/, recording("freeze", never)],
+    ]);
+  },
+  play: async ({ canvas }) => {
+    await typeInto(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Freeze" }));
+    await expect(await canvas.findByRole("button", { name: "Sending" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    release();
+    await expect(await canvas.findByText("The page could not be saved.")).toBeVisible();
+    await expect(canvas.getByText("req-save")).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Freeze" })).toHaveAttribute(
+        "aria-disabled",
+        "false",
+      ),
+    );
+    await expect(sentHere).not.toContain("freeze");
+  },
+};
+
+/** Freeze pressed while someone else saved first: nothing is frozen, and the newer text shows. */
+export const FreezeAfterConflict: Story = {
+  beforeEach: () => {
+    sentHere.length = 0;
+    mockApi([
+      [
+        SAVE,
+        recording("save", () =>
+          json(409, failure("conflict", "Sentinel the page changed since you read it.")),
+        ),
+      ],
+      [/GET \/api\/v1\/.*\/pages\/[^/?]+$/, () => json(200, detail({ head_number: 3 }))],
+      [/POST \/api\/v1\/.*\/freeze$/, recording("freeze", never)],
+    ]);
+  },
+  play: async ({ canvas }) => {
+    await typeInto(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Freeze" }));
+    await expect(await canvas.findByText(/Someone saved this page while you wrote/)).toBeVisible();
+    await expect(sentHere).not.toContain("freeze");
+  },
+};
+
+/** Suggest chosen after a save failed: nothing is asked of the assistant about text not saved. */
+export const SuggestAfterFailedSave: Story = {
+  parameters: { queries: [...queriesFor(detail()), assistantMeta(true)] },
+  beforeEach: () => {
+    sentHere.length = 0;
+    mockApi([
+      [SAVE, recording("save", saveFailed)],
+      [/POST \/api\/v1\/conversations\/ask/, recording("ask", never)],
+    ]);
+  },
+  play: async ({ canvas }) => {
+    await typeInto(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Suggest" }));
+    await userEvent.click(within(await openMenu()).getByRole("menuitem", { name: "Shorten this" }));
+    await expect(await canvas.findByText("The page could not be saved.")).toBeVisible();
+    await expect(sentHere).toContain("save");
+    await expect(sentHere).not.toContain("ask");
   },
 };
 

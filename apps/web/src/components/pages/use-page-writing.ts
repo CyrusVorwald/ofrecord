@@ -114,6 +114,8 @@ export function usePageWriting(
     const newer = await queryClient.fetchQuery({
       queryKey: pageKey,
       queryFn: () => apiFetch("get-page", at),
+      // Read now: the cache's copy is the head the save was turned back from.
+      staleTime: 0,
     });
     bases.set(id, newer.head?.id ?? null);
     if (newer.head) editor.current?.setDoc(newer.head.content);

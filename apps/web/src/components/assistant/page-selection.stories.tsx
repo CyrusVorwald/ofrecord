@@ -26,7 +26,7 @@ export default {
   args: {
     at,
     selected: () => paragraph,
-    beforeAsk: fn(async () => {}),
+    beforeAsk: fn(async () => true),
     onAnswered: fn(),
   },
   parameters: { queries: [assistantMeta(true)] },
