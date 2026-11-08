@@ -22,6 +22,7 @@ import {
 } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { MEETING_AI_OFF, meetingsWithAiOff } from "../meetings/operations.ts";
+import { readProject, refuseIfArchived } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import {
   type CallerContext,
@@ -417,6 +418,9 @@ export async function storeBrief(ctx: OperationContext, prepared: Prepared): Pro
     );
   if (!prepared.made) return readBack();
   const { outcome, brief: made } = prepared.made;
+  // Stored outside the registry's own check, so it holds the Project as every write does: a
+  // Project archived while the brief was drafted refuses it, and the brief ends failed.
+  refuseIfArchived(await readProject(ctx.tx, at.projectId, { lock: true, visible: false }));
   await lockTx(ctx.tx, "brief", `${ctx.actor.id}:${at.caseId}`);
   await supersedeEarlier(ctx, at);
   const { basis, hash } = await basisOf(ctx.tx, at.caseId);
