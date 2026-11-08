@@ -8,7 +8,7 @@ import type { MenuAction } from "@/components/actions-menu";
 import { SidePanel } from "@/components/layers";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import { useWide } from "@/hooks/use-wide";
-import { bind, commandOrAlt, ESCAPE_RANK, useActions } from "@/lib/actions";
+import { bind, ESCAPE_RANK, EXPAND_KEY, useActions } from "@/lib/actions";
 import { type CasesSearch, isDrill, type ListDisplay, treeOf, type View } from "@/lib/case-list";
 import { copyLink } from "@/lib/copy-link";
 import { type Reading, setDefaultLabel, useOwnReading, useSetDefault } from "@/lib/display";
@@ -25,6 +25,7 @@ import {
   useInsight,
   withListCases,
 } from "@/lib/insights";
+import { apple } from "@/lib/platform";
 import type { ListField } from "@/lib/query-fields";
 import { mayExport, useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
@@ -210,13 +211,10 @@ function ListInsights({
 }
 
 /**
- * ⌘⇧F (Ctrl Shift F off a Mac), beside ⌘⇧I; Linear uses ⌃⇧F, a Control the key registry does not
- * hold apart on a Mac. Off a Mac a chord the browser owns moves from Ctrl to Alt (`commandOrAlt`,
- * lib/actions.ts, interaction standard KB-3), and this one stays on Ctrl: Chrome's and Edge's lists
- * of their shortcuts (read 7 November 2026) and Firefox's key definitions in its source (read 8
- * November 2026; its help page could not be read) name no Ctrl Shift F.
+ * Expand's key (`EXPAND_KEY`, lib/actions.ts): ⌃⇧F on a Mac, Linear's own, and Alt Shift K
+ * elsewhere, where Ctrl Shift F opens Firefox's Add-ons Manager.
  */
-const FULLSCREEN_KEY = bind("f", { mod: true, shift: true });
+const FULLSCREEN_KEY = EXPAND_KEY;
 
 /** A reading on screen, the input it was read with, and its answer. */
 interface ShownReading {
@@ -374,10 +372,12 @@ function useMenu({
 }
 
 /**
- * ⌘⇧I, Linear's key for its Insights tab; Alt Shift I off a Mac, where Ctrl Shift I opens the
- * browser's developer tools.
+ * ⌘⇧I, Linear's key for its Insights tab; Alt I off a Mac, where Ctrl Shift I opens the browser's
+ * developer tools and Alt Shift I Chrome's and Edge's feedback form (interaction standard KB-3).
  */
-export const INSIGHTS_KEY = commandOrAlt("i", { shift: true });
+export const INSIGHTS_KEY = apple
+  ? bind("i", { mod: true, shift: true })
+  : bind("i", { alt: true });
 
 /** The header's switch for the Insights pane, and its key. */
 export function InsightsToggle({

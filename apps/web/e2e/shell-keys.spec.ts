@@ -1,5 +1,5 @@
 import { expect, marker, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, openPalette } from "./support/page.ts";
+import { expectNoAxeViolations, modifier, openPalette } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { anotherAtApproval } from "./support/purchase.ts";
@@ -102,7 +102,7 @@ test("with single-key shortcuts off, J, C and [ do nothing and Ctrl or Cmd with 
   await expect(first).toBeFocused();
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
-  await page.keyboard.press("ControlOrMeta+/");
+  await page.keyboard.press(`${await modifier(page)}+/`);
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(help.getByText(/Single-key shortcuts are off/)).toBeVisible();
   await page.keyboard.press("Escape");

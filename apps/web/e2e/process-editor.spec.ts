@@ -13,7 +13,7 @@ import {
   unfold,
 } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, openPalette } from "./support/page.ts";
+import { expectNoAxeViolations, modifier, openPalette } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -392,10 +392,11 @@ test("the editor's Remove is said with Undo, which brings the requirement back s
     await page.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(legal).toHaveCount(0);
     await page.locator("#editor-heading").focus();
-    await page.keyboard.press("ControlOrMeta+z");
+    const mod = await modifier(page);
+    await page.keyboard.press(`${mod}+z`);
     await expect(legal).toBeVisible();
     await page.locator("#editor-heading").focus();
-    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await page.keyboard.press(`${mod}+Shift+z`);
     await expect(legal).toHaveCount(0);
     await expect(page.getByRole("dialog", { name: "Redone: Removed Legal review" })).toBeVisible();
     // The help lists the stack's own keys and the draft's undo under On this page; nothing is

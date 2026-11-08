@@ -7,20 +7,19 @@ import { type KeyboardEvent, useEffect, useState } from "react";
 import { IntakeForm } from "@/components/case/intake-form";
 import { FormDialog, headerActionPlace } from "@/components/form-dialog";
 import { textLink } from "@/components/tab-link";
+import { EXPAND_KEY, pressed } from "@/lib/actions";
 import { intakeContainer, processOptions, processToStart, startableProcesses } from "@/lib/intake";
 import { newCasePage, newTitle, rememberLastProcess, useStartsElsewhere } from "@/lib/new-case";
 import { mayStartCase, useSession } from "@/lib/session";
 import { type Project, projectList } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 
-/** Ctrl with Shift and F, Linear's key for its create dialog's Expand, heard while typing too. */
-const EXPAND_KEYS = "Control+Shift+F";
-
 /**
  * New case over the page the reader is on (wave 7; docs/interaction-standard.md, CT-3, CT-4, EF-7):
  * the route `/projects/{slug}/cases/new` shown as a dialog, the page kept under it. Its form is the
- * one the page draws, with Expand (Ctrl with Shift and F) to full width keeping every value and
- * focus, and Create more. A form of more than one screen of fields, several processes to choose
+ * one the page draws, with Expand (`EXPAND_KEY`: ⌃⇧F on a Mac, Linear's key for its create
+ * dialog's Expand, and Alt Shift K elsewhere; heard while typing too) to full width keeping every
+ * value and focus, and Create more. A form of more than one screen of fields, several processes to choose
  * from, and a phone open the page itself, at the same address. Escape, Back, or a press outside
  * closes it, keeping what was typed as the draft; a start closes it and a toast names whom the
  * case went to, with View case. A `FormDialog` whose open state is the address's (`history=
@@ -71,7 +70,7 @@ export function NewCaseDialog({
     router.history.back();
   };
   const expandKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "f") {
+    if (pressed(EXPAND_KEY, event.nativeEvent)) {
       event.preventDefault();
       setExpanded((was) => !was);
     }
@@ -92,7 +91,7 @@ export function NewCaseDialog({
           variant="ghost"
           size="icon-sm"
           aria-label={expanded ? "Collapse" : "Expand"}
-          aria-keyshortcuts={EXPAND_KEYS}
+          aria-keyshortcuts={EXPAND_KEY.aria}
           aria-pressed={expanded}
           onClick={() => setExpanded((was) => !was)}
           className={headerActionPlace}

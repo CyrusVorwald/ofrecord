@@ -1,5 +1,5 @@
 import { expect, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, openPalette, phone } from "./support/page.ts";
+import { expectNoAxeViolations, modifier, openPalette, phone } from "./support/page.ts";
 import { assignFromMenu, openWorkOn } from "./support/work.ts";
 
 // One action registry behind the keys, the row menus, and the palette: G then W and G then C go,
@@ -130,7 +130,7 @@ test("Escape on a case goes back to the list it was opened from, its row focused
   // The help lists it, and opens with Ctrl or Cmd with "/" as Linear's does, with a search.
   await page.goto(`/projects/purchasing/cases/${atApproval.caseId}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(atApproval.run);
-  await page.keyboard.press("ControlOrMeta+/");
+  await page.keyboard.press(`${await modifier(page)}+/`);
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   const search = help.getByRole("searchbox", { name: "Search shortcuts" });
   await expect(search).toBeFocused();

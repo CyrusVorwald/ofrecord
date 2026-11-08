@@ -60,9 +60,10 @@ describe("the page's primary list", () => {
     press("K", { shiftKey: true });
     press("ArrowUp", { shiftKey: true });
     expect(selection.extend.mock.calls).toEqual([["next"], ["next"], ["previous"], ["previous"]]);
-    press("a", { metaKey: true });
+    // Off a Mac, as jsdom is, Ctrl with A selects them all, and the Windows key with A does not.
     press("a", { ctrlKey: true });
-    expect(selection.all).toHaveBeenCalledTimes(2);
+    press("a", { metaKey: true });
+    expect(selection.all).toHaveBeenCalledOnce();
     expect(keydown("Escape").defaultPrevented).toBe(false);
     expect(selection.clear).not.toHaveBeenCalled();
     hook.rerender(selectable(2));

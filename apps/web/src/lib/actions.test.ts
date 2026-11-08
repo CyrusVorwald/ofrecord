@@ -16,6 +16,7 @@ import {
   isSingleKey,
   keyParts,
   nearestFirst,
+  pressed,
   registered,
   resolve,
   SEQUENCE_MS,
@@ -212,6 +213,71 @@ describe("an action's key", () => {
     expect(answers(toggle, chord("j", false, true))).toBe(true);
   });
 
+  it("answers Cmd alone on a Mac and Ctrl alone elsewhere, and Control on a Mac only where it says so", () => {
+    const base = {
+      defaultPrevented: false,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      isComposing: false,
+      target: document.body,
+    };
+    const held = (key: string, mods: Partial<typeof base>, onApple: boolean) =>
+      chordOf({ ...base, key, ...mods }, onApple) as Chord;
+    // Undo, select all, a condition's Duplicate and Group, and Redo.
+    const keys: [ActionKey, string, boolean][] = [
+      [bind("z", { mod: true }), "z", false],
+      [bind("a", { mod: true }), "a", false],
+      [bind("d", { mod: true }), "d", false],
+      [bind("g", { mod: true }), "g", false],
+      [bind("z", { mod: true, shift: true }), "Z", true],
+    ];
+    for (const [key, typed, shiftKey] of keys) {
+      expect(answers(key, held(typed, { metaKey: true, shiftKey }, true))).toBe(true);
+      expect(answers(key, held(typed, { ctrlKey: true, shiftKey }, true))).toBe(false);
+      expect(answers(key, held(typed, { ctrlKey: true, shiftKey }, false))).toBe(true);
+      expect(answers(key, held(typed, { metaKey: true, shiftKey }, false))).toBe(false);
+    }
+    // Off a Mac the Windows key (Linux's Super, ChromeOS's Search) is held apart too: Meta with a
+    // letter is not the bare letter, so it runs no single-key action, and no key names it.
+    for (const key of [bind("c"), bind("c", { mod: true }), bind("c", { shift: true })])
+      expect(answers(key, held("c", { metaKey: true }, false))).toBe(false);
+    expect(answers(bind("c"), held("c", {}, false))).toBe(true);
+    // ⌃⇧I on a Mac is Linear's Focus issue description, not Insights' ⌘⇧I.
+    const insights = bind("i", { mod: true, shift: true });
+    expect(answers(insights, held("I", { metaKey: true, shiftKey: true }, true))).toBe(true);
+    expect(answers(insights, held("I", { ctrlKey: true, shiftKey: true }, true))).toBe(false);
+    // ⌃⇧F, Linear's Expand, is not ⌘⇧F, and is shown and named as Control.
+    const expand = bind("f", { ctrl: true, shift: true });
+    expect(answers(expand, held("F", { ctrlKey: true, shiftKey: true }, true))).toBe(true);
+    expect(answers(expand, held("F", { metaKey: true, shiftKey: true }, true))).toBe(false);
+    expect(expand.aria).toBe("Control+Shift+F");
+  });
+
+  it("hears a key its own element takes as the registry reads it, in a field too", () => {
+    const field = document.createElement("input");
+    document.body.append(field);
+    const press = {
+      key: "F",
+      defaultPrevented: false,
+      altKey: false,
+      ctrlKey: true,
+      metaKey: false,
+      shiftKey: true,
+      isComposing: false,
+      target: field,
+    };
+    const expand = bind("f", { ctrl: true, shift: true });
+    expect(pressed(expand, press, true)).toBe(true);
+    expect(pressed(expand, { ...press, ctrlKey: false, metaKey: true }, true)).toBe(false);
+    expect(pressed(expand, { ...press, isComposing: true }, true)).toBe(false);
+    const offMac = bind("k", { alt: true, shift: true });
+    expect(
+      pressed(offMac, { ...press, key: "K", ctrlKey: false, altKey: true, code: "KeyK" }),
+    ).toBe(true);
+  });
+
   it("answers a sequence only after its keys, and the key alone only without them", () => {
     expect(answers(GO_KEYS.work, chord("w"))).toBe(false);
     expect(answers(GO_KEYS.work, chord("w"), ["g"])).toBe(true);
@@ -233,10 +299,13 @@ describe("an action's key", () => {
     });
     const field = document.createElement("input");
     document.body.append(field);
-    expect(chordOf({ ...base, key: "z", metaKey: true, target: document.body })).toMatchObject({
-      key: "z",
-      mod: true,
-    });
+    // Cmd is the held key on a Mac, Ctrl elsewhere.
+    expect(
+      chordOf({ ...base, key: "z", metaKey: true, target: document.body }, true),
+    ).toMatchObject({ key: "z", mod: true });
+    expect(
+      chordOf({ ...base, key: "z", ctrlKey: true, target: document.body }, false),
+    ).toMatchObject({ key: "z", mod: true });
     // Alt with a letter is the page's, read by the key's place (macOS types a dead key under it);
     // Alt with anything else, or with Cmd, is not.
     expect(
@@ -526,7 +595,7 @@ describe("single-key shortcuts (KB-7)", () => {
     expect(press("g").defaultPrevented).toBe(false);
     expect(press("w").defaultPrevented).toBe(false);
     expect(next).not.toHaveBeenCalled();
-    expect(press("z", { metaKey: true }).defaultPrevented).toBe(true);
+    expect(press("z", { ctrlKey: true }).defaultPrevented).toBe(true);
     expect(undo).toHaveBeenCalledOnce();
     setSingleKeys(true);
     press("j");

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { apple } from "@/lib/platform";
 import type { ListField } from "@/lib/query-fields";
 import { caseQueries, phone, wide } from "@/testing/stories";
 import { AdvancedFilter } from "./advanced-filter";
@@ -97,7 +98,10 @@ export const Keys: Story = {
       expect(d.getByRole("button", { name: "Group 1 of 2" })).toBeInTheDocument(),
     );
     d.getByRole("button", { name: "Condition 2 of 2" }).focus();
-    await userEvent.keyboard("{Control>}d{/Control}");
+    // ⌘D on a Mac, Ctrl D elsewhere; ⌃D on a Mac does nothing here, as the key registry reads it.
+    await userEvent.keyboard(apple ? "{Control>}d{/Control}" : "{Meta>}d{/Meta}");
+    await expect(d.queryByRole("button", { name: "Condition 3 of 3" })).toBeNull();
+    await userEvent.keyboard(apple ? "{Meta>}d{/Meta}" : "{Control>}d{/Control}");
     await waitFor(() =>
       expect(d.getByRole("button", { name: "Condition 3 of 3" })).toBeInTheDocument(),
     );
