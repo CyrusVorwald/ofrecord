@@ -1,7 +1,8 @@
 import type { Action, CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type ComponentProps, useState } from "react";
 import { expect, screen, waitFor } from "storybook/test";
-import { commandResult, json } from "@/testing/fixtures";
+import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   asked,
   assignmentRow,
@@ -13,7 +14,9 @@ import {
   posted,
   requirementOf,
   storyCase,
+  withToaster,
 } from "@/testing/stories";
+import { OwnershipLine as Line } from "./claim-button";
 import { RequirementDetail } from "./requirement-detail";
 
 /** Budget review's open pool assignment, waiting on the Finance role. */
@@ -178,5 +181,63 @@ export const NothingToTake: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole("button", { name: /^(Assign to me|Unassign me)$/ })).toBeNull();
     await expect(canvas.queryByText(/^(Unassigned|Assigned to)/)).toBeNull();
+  },
+};
+
+/**
+ * The ownership line until "Hide the line" is pressed, as My work drops a row once its person
+ * changes, so the control that sent the claim is gone before its Undo is pressed.
+ */
+function UntilHidden(props: ComponentProps<typeof Line>) {
+  const [shown, setShown] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setShown(false)}>
+        Hide the line
+      </button>
+      {shown && <Line {...props} />}
+    </>
+  );
+}
+
+/** How many claims the story was sent, the first answered as applied and the next refused. */
+let claims = 0;
+
+/**
+ * Assign to me is applied and its toast offers Undo; the line goes, as the row leaves My work; Undo
+ * is refused. With its control gone, the refusal is said in a toast, and no "Undone:" toast claims
+ * it was undone (quality web-9, C-3, as web-1's R2-1 made it).
+ */
+export const TakeThenUndoRefusedAfterTheRowLeaves: Story = {
+  decorators: [withToaster],
+  render: (args) => <UntilHidden {...args} onDone={() => {}} />,
+  beforeEach: () => {
+    claims = 0;
+    return commandApi(never, () =>
+      claims++ === 0
+        ? json(200, commandResult(claiming({ release: true })))
+        : json(
+            422,
+            failure("refused", "Sentinel the claim cannot be given back now.", {
+              refusal: {
+                code: "not-claimed",
+                message: "Sentinel the claim cannot be given back now.",
+              },
+            }),
+          ),
+    )();
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Assign to me" }));
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    await userEvent.click(canvas.getByRole("button", { name: "Hide the line" }));
+    await expect(canvas.queryByRole("button", { name: /^(Assign to me|Unassign me)$/ })).toBeNull();
+    await userEvent.click(undo);
+    await waitFor(() => expect(posted).toHaveLength(2));
+    await expect(posted[1]).toMatchObject({ requirement_id: "budget", release: true });
+    await expect(
+      await screen.findByText("Sentinel the claim cannot be given back now."),
+    ).toBeVisible();
+    await expect(screen.queryByText(/^Undone:/)).toBeNull();
   },
 };
