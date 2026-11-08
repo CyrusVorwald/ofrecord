@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Extension, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import Suggestion from "@tiptap/suggestion";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { type Suggesting, SuggestionList, useSuggestionMenu } from "@/components/suggestion-menu";
 import { citationKinds } from "@/lib/citations";
@@ -107,15 +107,24 @@ function Quoting({
   });
   const [span, setSpan] = useState<{ start: number; end: number } | null>(null);
   const text = read.data?.text ?? "";
-  // A read-only field: the browser selects in it by mouse and keyboard, and says where.
+  const field = useRef<HTMLTextAreaElement>(null);
+  // A read-only field: the browser selects in it by mouse and keyboard, and says where. Nothing is
+  // picked from "Reading…", which is not the source's text.
   const pick = (field: HTMLTextAreaElement) =>
     setSpan(
-      field.selectionEnd > field.selectionStart
+      !read.isPending && field.selectionEnd > field.selectionStart
         ? { start: field.selectionStart, end: field.selectionEnd }
         : null,
     );
+  // A quote cited, the dialog's draft is cleared, as a form's is once its write lands, so the same
+  // source opened again starts with nothing selected; Escape keeps it, as a layer keeps typing.
+  const cite = (attrs: ReferenceAttrs) => {
+    onCite(attrs);
+    setSpan(null);
+    field.current?.setSelectionRange(0, 0);
+  };
   const quote = () => {
-    if (span) onCite(referenceTo(target, { ...span, quote: text.slice(span.start, span.end) }));
+    if (span) cite(referenceTo(target, { ...span, quote: text.slice(span.start, span.end) }));
   };
   return (
     <DialogForm
@@ -123,14 +132,15 @@ function Quoting({
       label={`Quote ${target.label}`}
       act="Quote passage"
       pending={false}
-      actProps={{ disabled: span === null }}
+      actProps={{ disabled: span === null || read.isPending }}
       secondary={
-        <Button type="button" variant="outline" touch onClick={() => onCite(referenceTo(target))}>
+        <Button type="button" variant="outline" touch onClick={() => cite(referenceTo(target))}>
           Cite whole
         </Button>
       }
     >
       <textarea
+        ref={field}
         readOnly
         aria-label={`Text of ${target.label}`}
         value={read.isPending ? "Reading…" : text}
