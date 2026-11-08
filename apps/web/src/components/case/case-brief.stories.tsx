@@ -311,25 +311,42 @@ export const SaveAsPageReadFailsAfterLeaving: Story = {
 };
 
 /**
- * A follow-up's Discard refused, the Draft already sent elsewhere, a conflict as the service
- * answers it (`discardDraft`, packages/service/src/drafts/operations.ts): the server's sentence
- * under that Discard, not at the head of the tab (quality web-9, C-4).
+ * A server that refuses every Discard, the Draft already sent elsewhere, a conflict as the service
+ * answers it (`discardDraft`, packages/service/src/drafts/operations.ts).
+ */
+const refuseDiscard = () =>
+  mockApi([
+    [
+      /POST \/api\/v1\/drafts\/[^/]+\/discard$/,
+      () =>
+        json(409, {
+          error: {
+            code: "conflict",
+            message: "Sentinel this draft was already sent.",
+            request_id: "req-discard",
+          },
+        }),
+    ],
+  ]);
+
+/** Presses the brief's own Discard, in its foot: the foot. */
+async function discardBrief(canvas: ReturnType<typeof within>) {
+  const foot = within(
+    (await canvas.findByText(/^Based on Case 35/)).closest("footer") as HTMLElement,
+  );
+  await userEvent.click(foot.getByRole("button", { name: "Discard" }));
+  return foot;
+}
+
+/** What every refused Discard of a Draft says. */
+const NOT_DISCARDED = "The draft was not discarded: it was sent first, here or in another tab.";
+
+/**
+ * A follow-up's Discard refused: said under that Discard, not at the head of the tab (quality
+ * web-9, C-4), as what happened (quality web-9b, 5), with focus back on it (review M1).
  */
 export const DiscardRefused: Story = {
-  beforeEach: () =>
-    mockApi([
-      [
-        /POST \/api\/v1\/drafts\/[^/]+\/discard$/,
-        () =>
-          json(409, {
-            error: {
-              code: "conflict",
-              message: "Sentinel this draft was already sent.",
-              request_id: "req-discard",
-            },
-          }),
-      ],
-    ]),
+  beforeEach: refuseDiscard,
   play: async ({ canvas }) => {
     const section = within(await canvas.findByRole("region", { name: "Follow-ups" }));
     const row = section
@@ -337,10 +354,118 @@ export const DiscardRefused: Story = {
       .closest("li") as HTMLElement;
     const discard = within(row).getByRole("button", { name: "Discard" });
     await userEvent.click(discard);
-    await expect(await within(row).findByRole("alert")).toHaveTextContent(
-      "Sentinel this draft was already sent.",
+    // Said as what happened, as every Discard of a Draft says it (quality web-9b, 5), under the
+    // Discard drawn again, which takes focus back so the refusal is reached.
+    await expect(await within(row).findByRole("alert")).toHaveTextContent(NOT_DISCARDED);
+    const again = within(row).getByRole("button", { name: "Discard" });
+    await expect(again).toBeVisible();
+    await expect(again).toHaveAccessibleDescription(/not discarded/);
+    await waitFor(() => expect(again).toHaveFocus());
+  },
+};
+
+/**
+ * The brief's Discard refused: Save as page and Discard come back with the refusal under Discard,
+ * which takes focus back from Draft again (quality web-9b, 5, review M1).
+ */
+export const BriefDiscardRefused: Story = {
+  beforeEach: refuseDiscard,
+  play: async ({ canvas }) => {
+    const foot = await discardBrief(canvas);
+    await expect(await foot.findByRole("alert")).toHaveTextContent(NOT_DISCARDED);
+    const again = foot.getByRole("button", { name: "Discard" });
+    await expect(again).toHaveAccessibleDescription(/not discarded/);
+    await waitFor(() => expect(again).toHaveFocus());
+  },
+};
+
+const FOLLOW_UP = "0190a000-0000-7000-8000-00000000b201";
+/** The discards and restores the story sent, by line. */
+const draftWrites: string[] = [];
+
+/**
+ * A server that remembers whether it holds the Draft `draftId` discarded: a discard or restore of
+ * it answers the Draft so, and the brief is read with it so.
+ */
+const discarding = (draftId: string) => () => {
+  draftWrites.length = 0;
+  let status: "open" | "discarded" = "open";
+  const shown = () => {
+    const b = brief();
+    if (draftId === BRIEF_DRAFT)
+      return brief({ draft: { ...(b.draft as NonNullable<Brief["draft"]>), status } });
+    return brief({
+      follow_ups: b.follow_ups.map((f) => (f.id === draftId ? { ...f, status } : f)),
+    });
+  };
+  mockApi([
+    [
+      /POST \/api\/v1\/drafts\/[^/]+\/(discard|restore)$/,
+      (request) => {
+        const path = new URL(request.url).pathname;
+        draftWrites.push(`POST ${path}`);
+        status = path.endsWith("/discard") ? "discarded" : "open";
+        return json(200, decideDraft(draftId, { status }));
+      },
+    ],
+    [/GET .*\/briefs\/latest/, () => json(200, { brief: shown(), drafting: false })],
+  ]);
+};
+
+/** The toasts' region. */
+const toasts = () => within(document.body).getByRole("region", { name: "Notifications" });
+
+/**
+ * The brief's Discard is done at once, with Undo in a toast, as a Draft's page discards (quality
+ * web-9b, 5): Save as page and Discard go, the head offers Draft again; Undo restores the Draft
+ * and puts focus back on Discard.
+ */
+export const DiscardWithUndo: Story = {
+  decorators: [withToaster],
+  beforeEach: discarding(BRIEF_DRAFT),
+  play: async ({ canvas }) => {
+    const foot = await discardBrief(canvas);
+    await expect(canvas.queryByRole("button", { name: "Save as page" })).toBeNull();
+    await expect(foot.queryByRole("button", { name: "Discard" })).toBeNull();
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Draft again" })).toHaveFocus());
+    const toast = await within(toasts()).findByRole("dialog", { name: "Discarded the brief" });
+    await waitFor(() =>
+      expect(draftWrites).toEqual([`POST /api/v1/drafts/${BRIEF_DRAFT}/discard`]),
     );
-    await expect(discard).toHaveAttribute("aria-describedby");
+    await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(draftWrites.at(-1)).toBe(`POST /api/v1/drafts/${BRIEF_DRAFT}/restore`),
+    );
+    const again = await foot.findByRole("button", { name: "Discard" });
+    await waitFor(() => expect(again).toHaveFocus());
+  },
+};
+
+/**
+ * A follow-up's Discard is done at once, with Undo in a toast: its row reads Discarded, and Undo
+ * puts its Discard back with focus on it (quality web-9b, 5).
+ */
+export const FollowUpDiscardWithUndo: Story = {
+  decorators: [withToaster],
+  beforeEach: discarding(FOLLOW_UP),
+  play: async ({ canvas }) => {
+    const section = within(await canvas.findByRole("region", { name: "Follow-ups" }));
+    const row = within(
+      section
+        .getByText("Return Budget review with 1 ask: the second quote.")
+        .closest("li") as HTMLElement,
+    );
+    await userEvent.click(row.getByRole("button", { name: "Discard" }));
+    await expect(row.getByText("Discarded")).toBeVisible();
+    await expect(row.queryByRole("button", { name: "Discard" })).toBeNull();
+    await waitFor(() => expect(row.getByText("Discarded")).toHaveFocus());
+    const toast = await within(toasts()).findByRole("dialog", { name: "Discarded the follow-up" });
+    await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(draftWrites.at(-1)).toBe(`POST /api/v1/drafts/${FOLLOW_UP}/restore`),
+    );
+    const again = await row.findByRole("button", { name: "Discard" });
+    await waitFor(() => expect(again).toHaveFocus());
   },
 };
 

@@ -10,7 +10,7 @@ import { CitationLink } from "@/components/citation-link";
 import { CommandButton, type SentWrite } from "@/components/command-button";
 import { ErrorMessage, Pending } from "@/components/error-message";
 import { textLink } from "@/components/tab-link";
-import { draftOptions } from "@/lib/act-drafts";
+import { draftOptions, useDiscardDraft, useDiscarding } from "@/lib/act-drafts";
 import { useAssistantAvailable } from "@/lib/assistant";
 import {
   type Brief,
@@ -22,6 +22,7 @@ import {
   writingText,
 } from "@/lib/brief";
 import { citationKinds, sourceUnavailable } from "@/lib/citations";
+import { focusShown } from "@/lib/focus";
 import { type Key, keys } from "@/lib/keys";
 import { offsetWords } from "@/lib/meetings";
 import { referenceTargetText } from "@/lib/pages";
@@ -32,6 +33,10 @@ interface OnCase {
   project_id: string;
   case_id: string;
 }
+
+/** The brief's own Discard, and Draft again, which focus goes to and comes back from. */
+const BRIEF_DISCARD = "brief-discard";
+const DRAFT_AGAIN = "brief-draft-again";
 
 /** One source a line rests on, read by its id as the reader reads it now, quoted exactly. */
 function CitedSource({ at, source }: { at: OnCase; source: ReferenceAttrs }) {
@@ -152,7 +157,8 @@ const statusWords: Record<string, string> = {
 /**
  * The follow-ups it proposed, each a Draft of a real operation, as its confirmation with Review,
  * which opens its Draft's page, where what it sends and to whom is shown, edited, and sent, and
- * Discard (docs/client/case-page.md, The case brief). Nothing is sent from here.
+ * Discard, done at once with Undo (docs/client/case-page.md, The case brief). Nothing is sent from
+ * here.
  */
 function FollowUps({ brief, invalidates }: { brief: Brief; invalidates: Key[] }) {
   if (brief.follow_ups.length === 0) return null;
@@ -168,7 +174,11 @@ function FollowUps({ brief, invalidates }: { brief: Brief; invalidates: Key[] })
   );
 }
 
-/** One follow-up, whose Discard is its own write, so a refusal shows under it alone. */
+/**
+ * One follow-up, whose Discard is done at once with Undo, as a Draft's own (`useDiscardDraft`): the
+ * row reads Discarded, focus on that word, and Undo puts the Discard back with focus on it; a
+ * refusal shows under that Discard alone.
+ */
 function FollowUpRow({
   followUp: f,
   invalidates,
@@ -176,29 +186,82 @@ function FollowUpRow({
   followUp: Brief["follow_ups"][number];
   invalidates: Key[];
 }) {
-  const discard = useWrite("discard-draft", { invalidates });
+  const discard = useDiscardDraft(f.id, { invalidates, title: "Discarded the follow-up" });
+  const status = useDiscarding(f.id) === undefined ? f.status : "discarded";
+  const button = `discard-${f.id}`;
+  const said = `status-${f.id}`;
   return (
     <li className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-b py-1.5 text-sm last:border-b-0">
       <span className="min-w-0 flex-1 text-pretty">{f.confirmation}</span>
-      {f.status === "open" ? (
+      {status === "open" ? (
         <span className="flex items-baseline gap-3">
           <Link to="/drafts/$draftId" params={{ draftId: f.id }} className={textLink}>
             Review
           </Link>
-          <CommandButton
-            write={discard}
-            size="sm"
-            variant="ghost"
-            touch
-            onClick={() => discard.mutate({ draft_id: f.id })}
-          >
-            Discard
-          </CommandButton>
+          <DiscardButton
+            id={button}
+            error={discard.error}
+            onClick={() => {
+              // Undo or a refusal draws Discard again, which takes focus back.
+              discard.hold(
+                () => refocus(button),
+                () => refocus(button),
+              );
+              refocus(said);
+            }}
+          />
         </span>
       ) : (
-        <span className="text-xs text-muted-foreground">{statusWords[f.status]}</span>
+        <span id={said} tabIndex={-1} className="text-xs text-muted-foreground outline-none">
+          {statusWords[status]}
+        </span>
       )}
     </li>
+  );
+}
+
+/** The brief as shown: its Draft discarded at once while its discard is sent. */
+const shownBrief = (brief: Brief | null, discarding: boolean): Brief | null =>
+  brief?.draft && discarding
+    ? { ...brief, draft: { ...brief.draft, status: "discarded" as const } }
+    : brief;
+
+/** Focus on the element `id` once it is drawn, as after a Discard or its Undo. */
+const refocus = (id: string) =>
+  requestAnimationFrame(() => focusShown(document.getElementById(id)));
+
+/** A Discard done at once, its refusal under it. */
+function DiscardButton({
+  id,
+  error,
+  disabled = false,
+  onClick,
+}: {
+  id: string;
+  error: Error | undefined;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const problem = `${id}-problem`;
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <Button
+        id={id}
+        size="sm"
+        variant="ghost"
+        touch
+        disabled={disabled}
+        aria-describedby={error ? problem : undefined}
+        onClick={onClick}
+      >
+        Discard
+      </Button>
+      {error && (
+        <span id={problem}>
+          <ErrorMessage error={error} />
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -220,9 +283,9 @@ export function Writing({ text, onStop }: { text: string; onStop: () => void }) 
 }
 
 /**
- * Saving the brief as a page sends its Draft; the page is the reader's from then. Save as page and
- * Discard each say "Sending" while out, and the latest refusal under the button pressed; each waits
- * while the other is out.
+ * Saving the brief as a page sends its Draft; the page is the reader's from then. Save as page says
+ * "Sending" while out and its refusal under it; Discard is done at once with Undo, its refusal
+ * under it. Each waits while the other is out.
  */
 function PageActions({
   at,
@@ -235,7 +298,7 @@ function PageActions({
   brief: Brief;
   projectSlug: string;
   save: SentWrite & { mutate: () => void };
-  discard: SentWrite & { mutate: (input: { draft_id: string }) => void };
+  discard: ReturnType<typeof useDiscardDraft>;
 }) {
   const draft = brief.draft;
   if (!draft) return null;
@@ -250,7 +313,7 @@ function PageActions({
       </Link>
     );
   if (draft.status !== "open") return null;
-  const sending = save.isPending || discard.isPending;
+  const sending = save.isPending || discard.pending;
   return (
     <div className="flex items-start gap-1">
       <CommandButton
@@ -266,19 +329,22 @@ function PageActions({
       >
         Save as page
       </CommandButton>
-      <CommandButton
-        write={discard}
-        size="sm"
-        variant="ghost"
-        touch
+      <DiscardButton
+        id={BRIEF_DISCARD}
+        error={discard.error}
         disabled={sending}
         onClick={() => {
           save.reset?.();
-          discard.mutate({ draft_id: draft.id });
+          discard.reset();
+          // Undo or a refusal gives focus back to Discard, shown again; meanwhile the head's Draft
+          // again has it.
+          discard.hold(
+            () => refocus(BRIEF_DISCARD),
+            () => refocus(BRIEF_DISCARD),
+          );
+          refocus(DRAFT_AGAIN);
         }}
-      >
-        Discard
-      </CommandButton>
+      />
     </div>
   );
 }
@@ -296,11 +362,16 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
   const invalidates = [query.queryKey, keys.lists("drafts")];
   const stream = useBriefStream(at);
   const queryClient = useQueryClient();
-  const discard = useWrite("discard-draft", { invalidates });
+  const draftId = brief?.brief?.draft?.id;
+  const discard = useDiscardDraft(draftId ?? "", {
+    invalidates: [query.queryKey],
+    title: "Discarded the brief",
+  });
+  // Discarded at once while its discard is sent, as a Draft's page shows it.
+  const discarding = useDiscarding(draftId ?? "") !== undefined;
   const send = useWrite("send-draft", {
     invalidates: [...invalidates, keys.pages(at.case_id), keys.everyCase()],
   });
-  const draftId = brief?.brief?.draft?.id;
   // Save as page sends the Draft as it stands, read from the server first, so "Sending" and a
   // failure of either cover both. A read that fails once the tab has gone is said in a toast, as
   // `useWrite` says the send's.
@@ -325,7 +396,7 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
   // Never a blank tab: a placeholder while it is read, and why where it cannot be (clarity critique).
   if (brief === undefined) return <Pending error={read.error} what="brief" lines={2} />;
   const drafting = stream.following !== null;
-  const current = brief.brief;
+  const current = shownBrief(brief.brief, discarding);
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -333,12 +404,14 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
           {briefStatus(current, drafting, brief.drafting)}
         </p>
         <Button
+          id={DRAFT_AGAIN}
           size="sm"
           variant={current && !current.stale ? "ghost" : "outline"}
           touch
           // A new brief waits for the page's own Save as page and Discard; a follow-up's Discard
-          // does not touch the brief.
-          disabled={save.isPending || discard.isPending || drafting}
+          // does not touch the brief. Focusable while it waits, as Discard gives it focus.
+          disabled={save.isPending || discard.pending || drafting}
+          focusableWhenDisabled
           onClick={() => void stream.draft()}
         >
           {drafting ? "Drafting" : current ? "Draft again" : "Draft the brief"}
@@ -349,7 +422,7 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
       {current && !drafting && (
         <>
           <Sections at={at} brief={current} />
-          <FollowUps brief={current} invalidates={invalidates} />
+          <FollowUps brief={current} invalidates={[query.queryKey]} />
           <footer className="flex flex-col gap-2 border-t pt-3">
             <p className="text-xs text-muted-foreground">
               {current.coverage.sentence}
