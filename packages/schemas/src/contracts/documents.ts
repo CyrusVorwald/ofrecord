@@ -70,7 +70,7 @@ export const FileInfo = z
   .object({
     id: z.string(),
     sha256: z.string(),
-    size_bytes: z.number(),
+    size_bytes: z.int(),
     content_type: z.string(),
     original_name: z.string(),
   })
@@ -356,7 +356,7 @@ export const readUpload = contract({
   input: z.strictObject({ project_id: rowId, file_id: rowId }),
   output: z.object({
     file_id: rowId,
-    size_bytes: z.number(),
+    size_bytes: z.int(),
     /** Whether the file has text a check can read; an image or an office file has none yet. */
     has_text: z.boolean(),
   }),
@@ -408,7 +408,7 @@ export const listSourceItems = contract({
       kind: z.enum(["file", "folder"]),
       version: z.string().optional(),
       content_type: z.string().optional(),
-      size_bytes: z.number().optional(),
+      size_bytes: z.int().optional(),
       modified_at: z.string().optional(),
     }),
   ),

@@ -7688,7 +7688,7 @@
           },
           "size_bytes": {
             "type": [
-              "number",
+              "integer",
               "null"
             ]
           },
@@ -8075,7 +8075,7 @@
             "type": "string"
           },
           "size_bytes": {
-            "type": "number"
+            "type": "integer"
           }
         },
         "required": [
@@ -25147,10 +25147,10 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas: create-document and list-documents name a document type by inputs.ts's slug, as create-document-type makes it, so Not A Slug is refused at its field (quality schemas A-25)",
+      "reason": "schemas: a file's size, a renewal count, a context item's target version and an Audit package's case numbers are z.int(), the package's one whole-number form (quality schemas A-22)",
       "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "schemas: create-document and list-documents name a document type by inputs.ts's slug, as create-document-type makes it, so Not A Slug is refused at its field (quality schemas A-25)",
+        "reason": "schemas: a file's size, a renewal count, a context item's target version and an Audit package's case numbers are z.int(), the package's one whole-number form (quality schemas A-22)",
         "changes": [
           "response-property-max-length-unset",
           "response-property-pattern-removed",
@@ -34160,7 +34160,7 @@
                                 "type": "string"
                               },
                               "size_bytes": {
-                                "type": "number"
+                                "type": "integer"
                               },
                               "version": {
                                 "type": "string"
@@ -58463,7 +58463,7 @@
                               ]
                             },
                             "renewals": {
-                              "type": "number"
+                              "type": "integer"
                             },
                             "timestamped_at": {
                               "type": "string"
@@ -87803,7 +87803,7 @@
                           "type": "boolean"
                         },
                         "size_bytes": {
-                          "type": "number"
+                          "type": "integer"
                         }
                       },
                       "required": [

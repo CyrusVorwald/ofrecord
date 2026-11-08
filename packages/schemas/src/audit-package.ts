@@ -508,7 +508,7 @@ export const PackageVerification = z.discriminatedUnion("matches", [
   z.strictObject({
     matches: z.literal(true),
     /** The numbers of the Cases the package holds, lowest first. */
-    case_numbers: z.array(z.number().int()),
+    case_numbers: z.array(z.int()),
     /** Each time OfRecord generated a package with this hash, earliest first. */
     generated_at: z.array(z.string()),
     /** The key that sealed each of those, in the same order; null for one not sealed. */
