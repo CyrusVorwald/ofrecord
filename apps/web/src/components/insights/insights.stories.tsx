@@ -20,7 +20,9 @@ import {
   type Route,
   release,
   session,
+  setDefaultRefused,
   settled,
+  VIEW_CHANGED,
   viewRow,
   wide,
   withToaster,
@@ -674,28 +676,14 @@ export const SetDefaultRefused: Story = {
   beforeEach: () =>
     mockApi([
       answered,
-      [
-        /^PATCH .*\/views\/[^?]+$/,
-        held(() => json(409, failure("conflict", "Sentinel the view changed since."))),
-      ],
+      [/^PATCH .*\/views\/[^?]+$/, held(() => json(409, failure("conflict", VIEW_CHANGED)))],
     ]),
   render: () => beside(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await menuItem(canvas, userEvent, "Set default for everyone"));
-    const asked = await screen.findByRole("alertdialog", {
-      name: "Set this insight as the default?",
-    });
-    await userEvent.click(within(asked).getByRole("button", { name: "Set as default" }));
-    await expect(await within(asked).findByRole("button", { name: "Sending" })).toBeVisible();
-    release();
-    await expect(await within(asked).findByText("Sentinel the view changed since.")).toBeVisible();
-    await expect(screen.getByRole("alertdialog")).toBeVisible();
-    await userEvent.click(within(asked).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    await userEvent.click(await menuItem(canvas, userEvent, "Set default for everyone"));
-    const again = await screen.findByRole("alertdialog");
-    await waitFor(() => expect(again).toBeVisible());
-    await expect(within(again).queryByText("Sentinel the view changed since.")).toBeNull();
+    const ask = async () =>
+      userEvent.click(await menuItem(canvas, userEvent, "Set default for everyone"));
+    await ask();
+    await setDefaultRefused("insight", userEvent, release, ask);
   },
 };
 

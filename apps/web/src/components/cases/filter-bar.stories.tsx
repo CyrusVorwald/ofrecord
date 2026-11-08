@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { ApiError } from "@/lib/api";
 import { type CasesSearch, listDefaults } from "@/lib/case-list";
 import type { ListField } from "@/lib/query-fields";
 import { objectList, recordOptions } from "@/lib/tables";
@@ -22,7 +23,9 @@ import {
   people,
   recordRow,
   refused,
+  setDefaultRefused,
   settled,
+  VIEW_CHANGED,
   wide,
 } from "@/testing/stories";
 import { FilterBar } from "./filter-bar";
@@ -492,24 +495,26 @@ export const ShiftV: Story = {
   },
 };
 
+/** The reader's own display of a shared View they may make the default for everyone. */
+const ownDisplay = {
+  display: listDefaults,
+  onChange: fn(),
+  differs: true,
+  onReset: fn(),
+  defaultFor: { whom: "everyone who opens Sentinel open in Purchasing", shared: true },
+  fields: [],
+};
+
 /**
  * The display is one popover, whose button says the order: each change is the reader's own, a dot
  * on the button says theirs differs, and Reset and Set default for everyone close it; the
- * default for everyone asks first, naming whom it changes.
+ * default for everyone asks first, naming whom it changes, and closes its question once the server
+ * agreed.
  */
 export const Display: Story = {
   globals: wide,
-  args: {
-    display: {
-      display: listDefaults,
-      onChange: fn(),
-      differs: true,
-      onReset: fn(),
-      onSetDefault: fn(),
-      defaultFor: { whom: "everyone who opens Sentinel open in Purchasing", shared: true },
-      fields: [],
-    },
-  },
+  // The server agrees at once.
+  args: { display: { ...ownDisplay, onSetDefault: fn((then: () => void) => then()) } },
   play: async ({ canvas, args, userEvent }) => {
     const button = canvas.getByRole("button", { name: /^Display · Last changed first/ });
     await expect(within(button).getByRole("img", { name: "Your own display" })).toBeVisible();
@@ -544,10 +549,58 @@ export const Display: Story = {
     await expect(args.display.onSetDefault).not.toHaveBeenCalled();
     await userEvent.click(confirm.getByRole("button", { name: "Set as default" }));
     await expect(args.display.onSetDefault).toHaveBeenCalled();
-    // The Display panel's question closes at once, as it always has.
+    // The question closes once the server agreed.
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     await userEvent.click(panel.getByRole("button", { name: "Reset" }));
     await expect(args.display.onReset).toHaveBeenCalled();
+  },
+};
+
+/** Lets the story's Set default answer, refused. */
+let refuseDefault = () => {};
+
+/**
+ * Set default for everyone waits for the server: the question says "Sending" while the write is
+ * out, and a refusal inside it, which stays open; asked again, the old refusal is gone, as the
+ * Insights pane's question does (quality web-9b, C). The story drives the state the list passes
+ * by hand, so it proves the panel's wiring; the records list's "Set default refused" proves
+ * `useSetDefault` itself through its `PATCH`.
+ */
+export const DisplaySetDefaultRefused: Story = {
+  globals: wide,
+  args: { display: ownDisplay },
+  render: function Render(args) {
+    const [state, setState] = useState<{ pending: boolean; error: Error | null }>({
+      pending: false,
+      error: null,
+    });
+    refuseDefault = () =>
+      setState({
+        pending: false,
+        error: new ApiError(409, {
+          error: { code: "conflict", message: VIEW_CHANGED, request_id: "req-1" },
+        }),
+      });
+    return (
+      <main className="flex flex-col">
+        <FilterBar
+          {...args}
+          display={{
+            ...args.display,
+            onSetDefault: () => setState({ pending: true, error: null }),
+            setDefaultState: { ...state, reset: () => setState({ pending: false, error: null }) },
+          }}
+        />
+      </main>
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /^Display · / }));
+    const panel = within(await screen.findByRole("dialog"));
+    const ask = () =>
+      userEvent.click(panel.getByRole("button", { name: "Set default for everyone" }));
+    await ask();
+    await setDefaultRefused("display", userEvent, () => refuseDefault(), ask);
   },
 };
 
@@ -564,7 +617,7 @@ export const DisplayPrivateView: Story = {
       onChange: fn(),
       differs: true,
       onReset: fn(),
-      onSetDefault: fn(),
+      onSetDefault: fn((then: () => void) => then()),
       defaultFor: { whom: "you alone, since Sentinel mine is a private view", shared: false },
       fields: [],
     },

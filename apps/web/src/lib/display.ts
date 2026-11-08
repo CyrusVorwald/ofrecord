@@ -269,9 +269,12 @@ export function useSetDefault(
         : `you alone, since ${row.name} is a private view`,
       shared: row.is_shared,
     },
-    /** Sends `definition`, the View's with the reader's display over it. */
+    /**
+     * Sends `definition`, the View's with the reader's display over it; `then` runs once the
+     * server agreed, after `onConfirmed`, as a question closing.
+     */
     setDefault: row?.may_change
-      ? (definition: ViewRow["definition"]) =>
+      ? (definition: ViewRow["definition"], then?: () => void) =>
           writes.update.mutate(
             {
               project_id: projectId,
@@ -279,7 +282,12 @@ export function useSetDefault(
               expected_updated_at: row.updated_at,
               definition,
             },
-            { onSuccess: onConfirmed },
+            {
+              onSuccess: () => {
+                onConfirmed();
+                then?.();
+              },
+            },
           )
       : undefined,
     error: writes.update.error,
