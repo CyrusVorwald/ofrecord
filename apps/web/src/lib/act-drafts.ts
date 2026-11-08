@@ -4,7 +4,7 @@ import { UNDO_DEADLINE_MS } from "@ofrecord/schemas/undo";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { ApiError, apiFetch, type Output } from "./api";
 import { counted } from "./format";
-import { keys } from "./keys";
+import { type Key, keys } from "./keys";
 import type { ProjectKey } from "./project-key";
 import { scopes, usePendingValue, useUndoableWrite } from "./writes";
 
@@ -196,12 +196,20 @@ const pressed = new WeakMap<object, string>();
  */
 export function useShownDraft(draftId: string): DraftDetail {
   const read = useSuspenseQuery(draftOptions(draftId)).data;
-  const discarding = usePendingValue<object>(scopes.draft(draftId))
-    .map((input) => pressed.get(input))
-    .findLast((at) => at !== undefined);
+  const discarding = useDiscarding(draftId);
   return discarding === undefined
     ? read
     : { ...read, status: "discarded", discard_reason: null, resolved_at: discarding };
+}
+
+/**
+ * When the discard of the Draft `draftId` still being sent was pressed, or undefined while none
+ * is: what shows a Draft discarded at once, on its page and in the brief.
+ */
+export function useDiscarding(draftId: string): string | undefined {
+  return usePendingValue<object>(scopes.draft(draftId))
+    .map((input) => pressed.get(input))
+    .findLast((at) => at !== undefined);
 }
 
 /**
@@ -212,11 +220,15 @@ export function useShownDraft(draftId: string): DraftDetail {
  * the server takes while it holds the discard (`UNDO_HOLD_MS`; eow-c C8). The toast's deadline
  * keeps Undo inside that hold, counted from the press. `onUndo` puts back what the caller
  * changed; `onFail` hears a refused discard, said in `NOT_DISCARDED`'s words when the Draft was
- * sent first.
+ * sent first. A caller names what else reads the Draft (`invalidates`, the brief's read) and what
+ * the toast calls it (`title`, "Discarded the brief"); `pending` and `reset` let a button wait on it.
  */
-export function useDiscardDraft(draftId: string) {
+export function useDiscardDraft(
+  draftId: string,
+  { invalidates = [], title = "Discarded the draft" }: { invalidates?: Key[]; title?: string } = {},
+) {
   const write = useUndoableWrite("discard-draft", {
-    invalidates: [keys.lists("drafts"), keys.draft(draftId)],
+    invalidates: [keys.lists("drafts"), keys.draft(draftId), ...invalidates],
     scope: scopes.draft(draftId),
   });
   return {
@@ -225,7 +237,7 @@ export function useDiscardDraft(draftId: string) {
       pressed.set(input, now());
       write
         .sendSaying(input, {
-          title: "Discarded the draft",
+          title,
           revert: async (send) => {
             await send("restore-draft", { draft_id: draftId });
             onUndo?.();
@@ -235,6 +247,8 @@ export function useDiscardDraft(draftId: string) {
         .catch((error: Error) => onFail?.(notDiscarded(error)));
     },
     error: write.error ? notDiscarded(write.error) : undefined,
+    pending: write.isPending,
+    reset: write.reset,
   };
 }
 
@@ -247,4 +261,9 @@ const now = () => new Date().toISOString();
  */
 const NOT_DISCARDED = "The draft was not discarded: it was sent first, here or in another tab.";
 const notDiscarded = (error: Error) =>
-  error instanceof ApiError && error.code === "conflict" ? new Error(NOT_DISCARDED) : error;
+  error instanceof ApiError && error.code === "conflict"
+    ? // Still the server's conflict, so `ErrorMessage` says its sentence, not a fault of the page.
+      new ApiError(error.status, {
+        error: { code: error.code, message: NOT_DISCARDED, request_id: error.requestId },
+      })
+    : error;
