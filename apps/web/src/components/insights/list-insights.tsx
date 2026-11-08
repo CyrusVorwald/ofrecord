@@ -140,15 +140,16 @@ function ListInsights({
             shared: row.is_shared,
           }
         }
-        onConfirm={() =>
-          row &&
-          writes.update.mutate({
-            project_id: project.id,
-            view_id: row.id,
-            expected_updated_at: row.updated_at,
-            definition: { ...row.definition, insight: reading },
-          })
-        }
+        onConfirm={() => {
+          setConfirming(false);
+          if (row)
+            writes.update.mutate({
+              project_id: project.id,
+              view_id: row.id,
+              expected_updated_at: row.updated_at,
+              definition: { ...row.definition, insight: reading },
+            });
+        }}
       />
       <InsightsPane
         fullscreen={fullscreen}

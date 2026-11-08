@@ -7,7 +7,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { AnchoredLayer } from "@/components/anchored-form";
-import { ConfirmDefault } from "@/components/views/confirm-default";
+import { ConfirmDefault, type DefaultFor } from "@/components/views/confirm-default";
 import { bind } from "@/lib/actions";
 import { type ListDisplay, orders, orderWords } from "@/lib/case-list";
 import { setDefaultLabel } from "@/lib/display";
@@ -33,7 +33,7 @@ export interface DisplayProps {
    * Whom a new default changes, as the confirmation says ("everyone who opens Open purchases in
    * Purchasing"), and whether the View is shared, which the audit log records a change of.
    */
-  defaultFor?: { whom: string; shared: boolean } | undefined;
+  defaultFor?: DefaultFor | undefined;
   fields: ListField[];
 }
 
@@ -306,7 +306,11 @@ function SetDefault({
         what="display"
         chose={chose}
         whom={whom}
-        onConfirm={onConfirm}
+        // Closed at once: the list's own display stays the reader's until the server agrees.
+        onConfirm={() => {
+          setOpen(false);
+          onConfirm();
+        }}
       />
     </>
   );

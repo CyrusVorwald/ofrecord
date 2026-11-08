@@ -283,5 +283,9 @@ export function useSetDefault(
           )
       : undefined,
     error: writes.update.error,
+    /** The write is out. */
+    pending: writes.update.isPending,
+    /** Forgets the last refusal, so a question asked again does not show it. */
+    reset: writes.update.reset,
   };
 }
