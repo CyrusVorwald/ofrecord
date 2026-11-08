@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Action, heard } from "@/lib/actions";
+import { FOLLOWING_VIEW } from "@/lib/case-list";
+import { viewShown } from "@/lib/shown-views";
 import { failure, json } from "@/testing/fixtures";
 import { renderHook } from "@/testing/render-hook";
 import { storyCase } from "@/testing/stories";
@@ -102,5 +104,19 @@ describe("a refused or offline Follow", () => {
     // Nothing more comes: the sentence is said by one of the two, never both.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(said(added, REFUSED)).toBe(1);
+  });
+});
+
+describe("the case page's Follow and Following (quality web-9b, 2)", () => {
+  it("reads again whether the Project's Following shows, once a Follow is answered", async () => {
+    const detail = storyCase({ following: false });
+    const shown = viewShown(detail.case.project_id, FOLLOWING_VIEW);
+    queryClient.setQueryData(shown.queryKey, { total: 0, items: [] });
+    answering(() => Promise.resolve(json(200, { case_id: detail.case.id, following: true })));
+    const { result } = follow(detail);
+    act(() => result.current.toggle(false));
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryState(shown.queryKey)?.isInvalidated).toBe(true),
+    );
   });
 });

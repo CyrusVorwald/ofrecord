@@ -5,6 +5,7 @@ import { BellIcon, BellOffIcon } from "lucide-react";
 import { useState } from "react";
 import { KeyTip } from "@/components/key-tip";
 import { type Action, bind } from "@/lib/actions";
+import { FOLLOWING_VIEW } from "@/lib/case-list";
 import { keys } from "@/lib/keys";
 import { announce } from "@/lib/title";
 import { say } from "@/lib/toasts";
@@ -29,16 +30,18 @@ export function useFollow(detail: CaseDetail) {
   const caseId = detail.case.id;
   const body = { project_id: detail.case.project_id, case_id: caseId };
   const number = detail.case.number;
+  const followingView = { project_id: detail.case.project_id, view: FOLLOWING_VIEW };
   // What the reader asked for while it is sent; the case read again then holds it.
   const [asked, setAsked] = useState<{ want: boolean; was: boolean }>();
   // Follow and Unfollow share the case's scope, so they reach the server in the order pressed.
   // Written inline, so a key the write does not read fails to compile.
+  // Each also reads again whether the Project's Following View shows (lib/shown-views.ts).
   const follow = useUndoableWrite("follow-case", {
-    invalidates: [keys.caseDetail(caseId)],
+    invalidates: [keys.caseDetail(caseId), keys.lists("view-shown", followingView)],
     scope: scopes.follow(caseId),
   });
   const unfollow = useUndoableWrite("unfollow-case", {
-    invalidates: [keys.caseDetail(caseId)],
+    invalidates: [keys.caseDetail(caseId), keys.lists("view-shown", followingView)],
     scope: scopes.follow(caseId),
   });
   const shown = useShown();
