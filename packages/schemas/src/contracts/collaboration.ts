@@ -67,11 +67,7 @@ export const CommentVersionRow = z
 export const EMPTY_COMMENT = "Write a comment first.";
 const commentBody = written(COMMENT_MAX, "comment").min(1, EMPTY_COMMENT);
 /** A comment is on a case or on a record, never both. */
-const oneSubject = [
-  (v: { case_id?: string | undefined; record_id?: string | undefined }) =>
-    (v.case_id === undefined) !== (v.record_id === undefined),
-  "Name a case or a record.",
-] as const;
+const oneSubject = { message: "Name a case or a record." };
 
 export const createComment = contract({
   name: "create-comment",
@@ -82,15 +78,14 @@ export const createComment = contract({
   method: "POST",
   path: "/comments",
   input: oneFieldSet(
-    z
-      .strictObject({
-        id: clientId,
-        case_id: rowId.optional(),
-        record_id: rowId.optional(),
-        parent_comment_id: rowId.optional(),
-        body: commentBody,
-      })
-      .refine(...oneSubject),
+    z.strictObject({
+      id: clientId,
+      case_id: rowId.optional(),
+      record_id: rowId.optional(),
+      parent_comment_id: rowId.optional(),
+      body: commentBody,
+    }),
+    oneSubject,
     ["case_id"],
     ["record_id"],
   ),
@@ -111,15 +106,14 @@ export const listComments = contract({
   method: "GET",
   path: "/comments",
   input: oneFieldSet(
-    z
-      .strictObject({
-        case_id: rowId.optional(),
-        record_id: rowId.optional(),
-        replies: queryBoolean,
-        as_of: optionalInstant,
-        ...pageInput,
-      })
-      .refine(...oneSubject),
+    z.strictObject({
+      case_id: rowId.optional(),
+      record_id: rowId.optional(),
+      replies: queryBoolean,
+      as_of: optionalInstant,
+      ...pageInput,
+    }),
+    oneSubject,
     ["case_id"],
     ["record_id"],
   ),
@@ -246,14 +240,13 @@ export const listThreadResolutions = contract({
   method: "GET",
   path: "/comment-resolutions",
   input: oneFieldSet(
-    z
-      .strictObject({
-        case_id: rowId.optional(),
-        record_id: rowId.optional(),
-        as_of: optionalInstant,
-        ...pageInput,
-      })
-      .refine(...oneSubject),
+    z.strictObject({
+      case_id: rowId.optional(),
+      record_id: rowId.optional(),
+      as_of: optionalInstant,
+      ...pageInput,
+    }),
+    oneSubject,
     ["case_id"],
     ["record_id"],
   ),
@@ -695,11 +688,7 @@ export const ViewTabRow = z
 
 /** A page a View is pinned on: a Process's or a Record's, exactly one. */
 const pageFields = { process_id: rowId.optional(), record_id: rowId.optional() };
-const onePage = [
-  (v: { process_id?: string | undefined; record_id?: string | undefined }) =>
-    (v.process_id === undefined) !== (v.record_id === undefined),
-  "Name a process or a record, not both.",
-] as const;
+const onePage = { message: "Name a process or a record, not both." };
 
 export const listViewTabs = contract({
   name: "list-view-tabs",
@@ -709,7 +698,8 @@ export const listViewTabs = contract({
   method: "GET",
   path: "/projects/{project_id}/view-tabs",
   input: oneFieldSet(
-    z.strictObject({ project_id: rowId, ...pageFields }).refine(...onePage),
+    z.strictObject({ project_id: rowId, ...pageFields }),
+    onePage,
     ["process_id"],
     ["record_id"],
   ),
@@ -727,7 +717,8 @@ export const pinView = contract({
   method: "POST",
   path: "/projects/{project_id}/view-tabs",
   input: oneFieldSet(
-    z.strictObject({ project_id: rowId, view_id: rowId, ...pageFields }).refine(...onePage),
+    z.strictObject({ project_id: rowId, view_id: rowId, ...pageFields }),
+    onePage,
     ["process_id"],
     ["record_id"],
   ),

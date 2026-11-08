@@ -194,12 +194,8 @@ export const listAttributeDefinitions = contract({
   method: "GET",
   path: "/attributes",
   input: oneFieldSet(
-    z
-      .strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...pageInput })
-      .refine(
-        (v) => v.object_id !== undefined || v.process_id !== undefined,
-        "Name an object or a process.",
-      ),
+    z.strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...pageInput }),
+    { message: "Name an object or a process." },
     ["object_id"],
     ["process_id"],
     ["object_id", "process_id"],
@@ -266,12 +262,8 @@ export const createAttribute = contract({
   method: "POST",
   path: "/attributes",
   input: oneFieldSet(
-    z
-      .strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...attributeBody })
-      .refine(
-        (v) => (v.object_id === undefined) !== (v.process_id === undefined),
-        "Name an object or a process.",
-      ),
+    z.strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...attributeBody }),
+    { message: "Name an object or a process." },
     ["object_id"],
     ["process_id"],
   ),
@@ -374,12 +366,8 @@ export const listAttributeUses = contract({
   method: "GET",
   path: "/attribute-uses",
   input: oneFieldSet(
-    z
-      .strictObject({ object_id: rowId.optional(), process_id: rowId.optional() })
-      .refine(
-        (v) => (v.object_id === undefined) !== (v.process_id === undefined),
-        "Name an object or a process.",
-      ),
+    z.strictObject({ object_id: rowId.optional(), process_id: rowId.optional() }),
+    { message: "Name an object or a process." },
     ["object_id"],
     ["process_id"],
   ),

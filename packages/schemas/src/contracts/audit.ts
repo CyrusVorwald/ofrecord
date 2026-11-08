@@ -209,19 +209,15 @@ export const generateCasesAuditPackage = contract({
   status: 202,
   path: "/projects/{project_id}/audit-packages",
   input: oneFieldSet(
-    z
-      .strictObject({
-        project_id: rowId,
-        /** The Cases by id; or `filter`, not both. */
-        case_ids: z.array(rowId).min(1).max(MAX_PACKAGE_CASES, PACKAGE_CASES_LIMIT).optional(),
-        /** A `list-cases` filter, resolved when the request is made and recorded in the package. */
-        filter: caseListFilter.optional(),
-        ...packageAsked,
-      })
-      .refine(
-        (v) => (v.case_ids === undefined) !== (v.filter === undefined),
-        "Name the cases or a filter, not both.",
-      ),
+    z.strictObject({
+      project_id: rowId,
+      /** The Cases by id; or `filter`, not both. */
+      case_ids: z.array(rowId).min(1).max(MAX_PACKAGE_CASES, PACKAGE_CASES_LIMIT).optional(),
+      /** A `list-cases` filter, resolved when the request is made and recorded in the package. */
+      filter: caseListFilter.optional(),
+      ...packageAsked,
+    }),
+    { message: "Name the cases or a filter, not both." },
     ["case_ids"],
     ["filter"],
   ),

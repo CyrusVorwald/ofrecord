@@ -147,24 +147,13 @@ export const HeldCheck = z
   .meta({ id: "HeldCheck" });
 export type HeldCheck = z.output<typeof HeldCheck>;
 
-const bodyFields = [
-  "process_id",
-  "form",
-  "values",
-  "case_id",
-  "requirement_id",
-  "document_version_id",
-] as const;
-/** The fields of each body a run may have, in `bodyFields` order. */
+/** The fields of each body a run may have: a Form's draft, a Case's Requirement, or a Document Version. */
 const bodies = [
   "process_id,form,values",
   "case_id,requirement_id",
   "document_version_id",
   "case_id,document_version_id",
 ];
-/** A run's body names a Form's draft, a Case's Requirement, or a Document Version, and one only. */
-const oneBody = (v: Partial<Record<(typeof bodyFields)[number], unknown>>) =>
-  bodies.includes(bodyFields.filter((k) => v[k] !== undefined).join());
 
 /**
  * A file a new case's form holds (wave 7): an upload of the caller's, read (`read-upload`), and its
@@ -216,33 +205,31 @@ export const runChecks = contract({
   method: "POST",
   path: "/projects/{project_id}/check-runs",
   input: oneFieldSet(
-    z
-      .strictObject({
-        project_id: rowId,
-        process_id: rowId.optional(),
-        /** The slug of a Form the Process's checks are attached to. */
-        form: z.string().min(1).optional(),
-        /** The draft values, keyed by field slug, as a response would hold them. */
-        values: boundedRecord(z.string(), z.unknown(), VALUES_MAX).optional(),
-        case_id: rowId.optional(),
-        requirement_id: z.string().min(1).optional(),
-        document_version_id: rowId.optional(),
-        /**
-         * With a form's draft (wave 7): the files the form holds, each classified when it has no
-         * type and read by its type's checks when it has one, before any case binds them.
-         */
-        files: z.array(FormFile).max(INTAKE_FILES_MAX).optional(),
-        /** With a form's draft (wave 7): the values the person took from a file, as start-case takes them. */
-        sources: boundedRecord(
-          z.string(),
-          z.strictObject({ check_run_id: rowId }),
-          VALUES_MAX,
-        ).optional(),
-      })
-      .refine(
-        oneBody,
-        "Name a process, a form, and its values; a case and a step; or a document version.",
-      ),
+    z.strictObject({
+      project_id: rowId,
+      process_id: rowId.optional(),
+      /** The slug of a Form the Process's checks are attached to. */
+      form: z.string().min(1).optional(),
+      /** The draft values, keyed by field slug, as a response would hold them. */
+      values: boundedRecord(z.string(), z.unknown(), VALUES_MAX).optional(),
+      case_id: rowId.optional(),
+      requirement_id: z.string().min(1).optional(),
+      document_version_id: rowId.optional(),
+      /**
+       * With a form's draft (wave 7): the files the form holds, each classified when it has no
+       * type and read by its type's checks when it has one, before any case binds them.
+       */
+      files: z.array(FormFile).max(INTAKE_FILES_MAX).optional(),
+      /** With a form's draft (wave 7): the values the person took from a file, as start-case takes them. */
+      sources: boundedRecord(
+        z.string(),
+        z.strictObject({ check_run_id: rowId }),
+        VALUES_MAX,
+      ).optional(),
+    }),
+    {
+      message: "Name a process, a form, and its values; a case and a step; or a document version.",
+    },
     ...bodies.map((fields) => fields.split(",")),
   ),
   output: z.object({

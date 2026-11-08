@@ -117,11 +117,27 @@ export const isoDate = dayOf("Enter a date.");
  */
 export const fieldSets = z.registry<{ sets: readonly (readonly string[])[] }>();
 
-/** Records that `schema` names exactly one of `sets`, as its refinement checks. */
-export const oneFieldSet = <T extends z.ZodType>(schema: T, ...sets: (readonly string[])[]): T => {
-  fieldSets.add(schema, { sets });
-  return schema;
-};
+/**
+ * `schema` naming exactly one of `sets`: the fields present among the sets' fields are one set's
+ * fields, else `message`, at `path` (the whole input unless named). Checked and recorded in one
+ * place, so the document's one-of and the refusal cannot drift apart (schemas D-1).
+ */
+export function oneFieldSet<T extends z.ZodType<object>>(
+  schema: T,
+  refusal: { message: string; path?: string[] },
+  ...sets: (readonly string[])[]
+): T {
+  const fields = [...new Set(sets.flat())];
+  const keyOf = (names: readonly string[]) => [...names].sort().join();
+  const allowed = new Set(sets.map(keyOf));
+  const checked = schema.superRefine((value, ctx) => {
+    const present = fields.filter((f) => (value as Record<string, unknown>)[f] !== undefined);
+    if (!allowed.has(keyOf(present)))
+      ctx.addIssue({ code: "custom", message: refusal.message, path: refusal.path ?? [] });
+  });
+  fieldSets.add(checked, { sets });
+  return checked;
+}
 
 /** An ISO 4217 currency code. */
 const notCurrency = "A currency is three capital letters, such as USD.";

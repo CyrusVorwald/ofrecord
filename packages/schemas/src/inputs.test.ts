@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   clientId,
+  fieldSets,
   instant,
   isoDate,
   named,
+  oneFieldSet,
   optionalInstant,
   queryBoolean,
   rowId,
@@ -177,5 +180,42 @@ describe("an instant, as the case query and the contracts read it", () => {
     "2026-01-01t00:00:00z",
   ])("%s", (value) => {
     expect(isInstantText(value)).toBe(instant.safeParse(value).success);
+  });
+});
+
+// One rule names exactly one of a contract's field sets, checked where it is recorded (schemas D-1).
+describe("oneFieldSet", () => {
+  const either = oneFieldSet(
+    z.strictObject({ case_id: z.string().optional(), record_id: z.string().optional() }),
+    { message: "Name a case or a record." },
+    ["case_id"],
+    ["record_id"],
+  );
+  it("takes exactly one set, and refuses none or both with its sentence", () => {
+    expect(either.safeParse({ case_id: "c" }).success).toBe(true);
+    expect(either.safeParse({ record_id: "r" }).success).toBe(true);
+    for (const input of [{}, { case_id: "c", record_id: "r" }])
+      expect(either.safeParse(input).error?.issues.map((i) => i.message)).toEqual([
+        "Name a case or a record.",
+      ]);
+  });
+  it("compares a set of several fields as a whole, in any order", () => {
+    const sets = oneFieldSet(
+      z.strictObject({
+        a: z.string().optional(),
+        b: z.string().optional(),
+        c: z.string().optional(),
+      }),
+      { message: "Send a and b, or c." },
+      ["a", "b"],
+      ["c"],
+    );
+    expect(sets.safeParse({ b: "2", a: "1" }).success).toBe(true);
+    expect(sets.safeParse({ c: "3" }).success).toBe(true);
+    for (const input of [{ a: "1" }, { a: "1", c: "3" }])
+      expect(sets.safeParse(input).success).toBe(false);
+  });
+  it("records the sets on the schema it answers, for the document", () => {
+    expect(fieldSets.get(either)?.sets).toEqual([["case_id"], ["record_id"]]);
   });
 });
