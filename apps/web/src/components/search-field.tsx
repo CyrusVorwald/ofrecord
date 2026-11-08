@@ -2,6 +2,7 @@ import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import { Button } from "@ofrecord/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
 import { Kbd } from "@ofrecord/ui/components/kbd";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { SearchIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { bind, useActions } from "@/lib/actions";
@@ -19,6 +20,8 @@ export function SearchField({
   label = "Search cases",
   placeholder = label,
   open: always = false,
+  autoFocus = false,
+  className,
 }: {
   value: string | undefined;
   onChange: (q: string | undefined, replace: boolean) => void;
@@ -28,6 +31,10 @@ export function SearchField({
   placeholder?: string;
   /** Shown on a phone too, not behind its icon, where the search is the page's first control. */
   open?: boolean;
+  /** Focused as the page opens, where the search is what the page is for. */
+  autoFocus?: boolean;
+  /** The field's own width where the row gives it more, over the lists' 256 px. */
+  className?: string;
 }) {
   const [text, setText] = useState(value ?? "");
   const [open, setOpen] = useState(false);
@@ -81,11 +88,12 @@ export function SearchField({
       )}
       <InputGroup
         // Beside other controls on a row it gives way first, down to its icon (review R3-3).
-        className={
+        className={cn(
           shown
             ? "w-full max-md:order-last pointer-coarse:h-11 md:w-64 md:min-w-9 md:shrink-8 md:overflow-hidden"
-            : "w-64 max-md:hidden md:min-w-9 md:shrink-8 md:overflow-hidden"
-        }
+            : "w-64 max-md:hidden md:min-w-9 md:shrink-8 md:overflow-hidden",
+          className,
+        )}
       >
         <InputGroupAddon>
           <SearchIcon aria-hidden />
@@ -98,6 +106,7 @@ export function SearchField({
           placeholder={placeholder}
           maxLength={SEARCH_QUERY_MAX}
           value={text}
+          autoFocus={autoFocus}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
