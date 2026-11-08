@@ -292,6 +292,31 @@ describe("a permission explanation's channel and operation", () => {
   });
 });
 
+// A rule names a process by the slug create-process takes (schemas A-1), underscores included.
+describe("a permission rule's process", () => {
+  it("is any slug create-process accepts", () => {
+    expect(createProcess.input.shape.slug.safeParse("sub_award").success).toBe(true);
+    expect(
+      explainPermission.input.safeParse({
+        operation: "decide",
+        channel: "assistant",
+        process: "sub_award",
+      }).success,
+    ).toBe(true);
+    const rule = {
+      layer: "organization",
+      effect: "act",
+      name: "Sub-awards",
+      operations: ["decide"],
+      processes: ["sub_award"],
+      examples: [
+        { operation: "decide", channel: "assistant", process: "sub_award", expect: "act" },
+      ],
+    };
+    expect(problems(savePermissionRule.input.safeParse(rule))).toEqual([]);
+  });
+});
+
 // A name a person gives is one line (schemas A-10): each takes named()'s rule and its words.
 describe("a name a person gives a meeting or a rule", () => {
   const lineBreak = (what?: string) =>
