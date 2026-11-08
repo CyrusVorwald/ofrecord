@@ -24480,7 +24480,7 @@
               "list-roles": "The roles of the organization and the permissions each grants.",
               "list-source-items": "The items a member may see in a document source.",
               "list-thread-resolutions": "Each resolve and reopen of the comment threads on a case or a record, oldest first, with who did it and when, or those made by a time.",
-              "list-transcript-segments": "A meeting's transcript in order, for the members who attended it: each final segment with its time, speaker, how the speaker is known, and the model that wrote it.",
+              "list-transcript-segments": "A meeting's transcript in order, a page at a time, for the members who attended it: each final segment with its time, speaker, how the speaker is known, and the model that wrote it.",
               "list-unread-cases": "The cases the caller follows that have comments they have not read, in every project they can see, the newest comment first, 25 at most to a page, the first page saying how many there are.",
               "list-unsent-texts": "What the caller typed on a case, a record, a process, a form, a policy, or an object and has not sent: a comment, replies, reasons, and asks, each by its place, an intake form's values, an editor's draft of the next version, or New record's values on an object.",
               "list-version-drafts": "Who else keeps an unsaved draft of the next version of a process, a form, or a policy the caller may save versions of, and when each last changed it, newest first.",
@@ -77099,7 +77099,7 @@
     },
     "/api/v1/projects/{project_id}/meetings/{meeting_id}/segments": {
       "get": {
-        "description": "A meeting's transcript in order, for the members who attended it: each final segment with its time, speaker, how the speaker is known, and the model that wrote it. Interim text is never kept.",
+        "description": "A meeting's transcript in order, a page at a time, for the members who attended it: each final segment with its time, speaker, how the speaker is known, and the model that wrote it. Interim text is never kept.",
         "operationId": "list-transcript-segments",
         "parameters": [
           {
@@ -77122,14 +77122,22 @@
           },
           {
             "in": "query",
-            "name": "after",
+            "name": "limit",
             "required": false,
             "schema": {
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
             }
           },
           {
@@ -77156,10 +77164,17 @@
                             "$ref": "#/components/schemas/TranscriptSegment"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },

@@ -10,6 +10,7 @@ import { sql } from "drizzle-orm";
 import { type AuditKind, audit } from "../audit/log.ts";
 import { invalid, notFound, refused, ServiceError } from "../errors.ts";
 import { createNotices, noticeKey } from "../notifications/index.ts";
+import { integerKey, type KeysetSort, pagedRowsBy } from "../pagination.ts";
 import { caseIn } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -409,17 +410,26 @@ const shownSegment = ({ redacted_at, excluded_attendee_id, ...s }: SegmentRow) =
   excluded: excluded_attendee_id !== null,
 });
 
+/** A transcript in the order it was said: `sequence`, unique within a meeting. */
+const transcriptOrder: KeysetSort = {
+  name: "transcript-segments",
+  direction: "asc",
+  keys: [integerKey(sql`sequence`)],
+};
+
 const listTranscriptSegments = implement(contracts.listTranscriptSegments, {
   scope: "project",
   async handler(ctx, input) {
     await meetingOf(ctx, input.project_id, input.meeting_id);
-    const items = await rows<SegmentRow>(
+    const { items, next_cursor } = await pagedRowsBy<SegmentRow>(
       ctx.tx,
-      sql`SELECT ${segmentColumns} FROM transcript_segments
-           WHERE meeting_id = ${input.meeting_id} AND sequence > ${input.after ?? 0}
-           ORDER BY sequence LIMIT 1000`,
+      input,
+      transcriptOrder,
+      ({ after, tail, keys }) =>
+        sql`SELECT ${segmentColumns}${keys} FROM transcript_segments
+             WHERE meeting_id = ${input.meeting_id} AND ${after} ${tail}`,
     );
-    return { items: items.map(shownSegment) };
+    return { items: items.map(shownSegment), next_cursor };
   },
 });
 

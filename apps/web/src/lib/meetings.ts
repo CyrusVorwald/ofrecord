@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
 import { metaOptions } from "./assistant";
+import { everyPage } from "./collections";
 import { formatWeekdayTime } from "./format";
 import { keys, readFreshness } from "./keys";
 
@@ -39,7 +40,8 @@ export const meetingOptions = (at: OnMeeting) =>
 export const transcriptOptions = (at: OnMeeting) =>
   queryOptions({
     queryKey: keys.transcript(at.meeting_id),
-    queryFn: ({ signal }) => apiFetch("list-transcript-segments", at, { signal }),
+    // Every page, in the order said, so a long meeting's transcript is read whole.
+    queryFn: ({ signal }) => everyPage("list-transcript-segments", { ...at, limit: 200 }, signal),
   });
 
 export const notesOptions = (at: OnMeeting) =>

@@ -81,9 +81,11 @@ export const resourceKinds: readonly ResourceKind[] = [
     uriTemplate: "ofrecord://projects/{project_id}/meetings/{meeting_id}/transcript",
     name: "transcript",
     title: "A meeting's transcript",
-    description: "The segments of a meeting's transcript, each with its speaker and time.",
+    description:
+      "The first 200 segments of a meeting's transcript, in the order said, each with its speaker and time. The list-transcript-segments tool pages through the rest.",
     mimeType: "application/json",
     operation: "list-transcript-segments",
+    fixed: { limit: 200 },
     ids: each("meeting_id"),
   },
 ];

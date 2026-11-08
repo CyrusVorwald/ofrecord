@@ -1,6 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CASE_ID as caseId, json, PROJECT_ID as projectId } from "../testing/fixtures";
+import { segment } from "../testing/meetings";
+import { everyPage } from "./collections";
 import { keys } from "./keys";
 import { cases, history, projectList } from "./tables";
 
@@ -51,5 +53,20 @@ describe("a collection", () => {
     expect(fetch.mock.calls[1]?.[0]).toBe(
       "/api/v1/projects?include_archived=true&limit=200&cursor=next",
     );
+  });
+
+  it("reads every page of a list that is no table's into one, by its cursor (schemas A-2)", async () => {
+    const fetch = vi.fn(async (url: string) =>
+      url.includes("cursor=")
+        ? json(200, page([segment(2)]))
+        : json(200, page([segment(1)], "next")),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const at = { project_id: projectId, meeting_id: caseId, limit: 200 };
+    const all = await everyPage("list-transcript-segments", at, new AbortController().signal);
+    expect(all.items.map((l) => l.sequence)).toEqual([1, 2]);
+    expect(all.next_cursor).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1]?.[0]).toContain("cursor=next");
   });
 });

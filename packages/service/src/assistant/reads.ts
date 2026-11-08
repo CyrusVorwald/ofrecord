@@ -346,17 +346,7 @@ async function readTranscripts(
   );
   for (const m of meetings.filter((x) => !off.has(String(x.id))).slice(0, MEETINGS_PER_CASE)) {
     run.meetings.push({ id: String(m.id), title: String(m.title), projectId: ref.projectId });
-    const got = await call(
-      run,
-      "list-transcript-segments",
-      { project_id: ref.projectId, meeting_id: m.id },
-      (b) =>
-        readSentence({ kind: "transcript", meeting: String(m.title), n: list(b.items).length }),
-      () => [String(m.id)],
-    );
-    const spoken = list(got?.items)
-      .filter((g) => g.excluded !== true && g.redacted !== true && String(g.text ?? "").trim())
-      .slice(0, SEGMENTS_PER_MEETING);
+    const spoken = await spokenLines(run, ref.projectId, m);
     const who = await people(
       run,
       spoken.map((g) => String(g.speaker_actor_id ?? "")),
@@ -374,6 +364,32 @@ async function readTranscripts(
   for (const m of meetings.filter((x) => off.has(String(x.id))))
     run.ledger.notRead.push(`the transcript of ${String(m.title)}, whose AI is off`);
   return read;
+}
+
+/**
+ * A meeting's lines to hand on, at most `SEGMENTS_PER_MEETING`: read a page at a time until it holds
+ * that many or the transcript ends, so the work log shows a read for each page.
+ */
+async function spokenLines(run: TurnRun, projectId: string, m: Json): Promise<Json[]> {
+  const spoken: Json[] = [];
+  let cursor: string | undefined;
+  do {
+    const got = await call(
+      run,
+      "list-transcript-segments",
+      { project_id: projectId, meeting_id: m.id, limit: 200, ...(cursor && { cursor }) },
+      (b) =>
+        readSentence({ kind: "transcript", meeting: String(m.title), n: list(b.items).length }),
+      () => [String(m.id)],
+    );
+    spoken.push(
+      ...list(got?.items).filter(
+        (g) => g.excluded !== true && g.redacted !== true && String(g.text ?? "").trim(),
+      ),
+    );
+    cursor = typeof got?.next_cursor === "string" ? got.next_cursor : undefined;
+  } while (cursor && spoken.length < SEGMENTS_PER_MEETING);
+  return spoken.slice(0, SEGMENTS_PER_MEETING);
 }
 
 /** The meetings among `ids` whose AI is off, as the person reads their settings. */

@@ -25,6 +25,29 @@ interface Replicated<L extends OperationName> {
   scope?: (params: ListParams<L>) => string | null;
 }
 
+/**
+ * Every page of a list read in turn into one, with what else the first page says, for a read a
+ * screen needs whole that is not a replicated table's.
+ */
+export async function everyPage<L extends OperationName>(
+  list: L,
+  params: ListParams<L>,
+  signal: AbortSignal,
+): Promise<Output<L> & Page<RowOf<L>>> {
+  const items: RowOf<L>[] = [];
+  let first: Output<L> | undefined;
+  let cursor: string | undefined;
+  do {
+    const next = (await apiFetch(list, { ...params, cursor } as Input<L>, {
+      signal,
+    })) as Output<L> & Page<RowOf<L>>;
+    first ??= next;
+    items.push(...next.items);
+    cursor = next.next_cursor ?? undefined;
+  } while (cursor);
+  return { ...(first as Output<L> & object), items, next_cursor: null };
+}
+
 const earlier = (a: string | undefined, b: string) =>
   a === undefined || laterOrSame(a, b) ? b : a;
 

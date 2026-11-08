@@ -57,12 +57,11 @@ const defOf = (schema: unknown) => (schema as ZodLike)._zod.def;
  * - a template's text part is any characters, `.*`;
  * - a format zod checks by its own pattern (`uuid`, `date-time`, `email`) names the format alone;
  * - an integer zod bounds only by JavaScript's safe range carries no bound.
- * Five more say what the released snapshots say though it is wrong, until both dated snapshots are
+ * Four more say what the released snapshots say though it is wrong, until both dated snapshots are
  * rewritten with the correction (queued after wave 7; quality api A-3 review):
  * - a pattern's flags follow it (`^(https?:|mailto:)/i`, which no link matches);
  * - a literal of several values names its first alone (`percentiles`, which takes 25, 50, 75, 90
  *   and 95);
- * - a coerced value takes null (`list-transcript-segments`'s `after`);
  * - a named shape first met as nullable takes null itself, so its other references admit a null
  *   the server never sends or takes (`nullableAsFirstMet`);
  * - a nullable reference to a named union is bare, though the union has no null choice, so the
@@ -173,12 +172,6 @@ const unboundedInteger: Rule = (json) => {
   if (json.maximum === Number.MAX_SAFE_INTEGER) delete json.maximum;
 };
 
-/** As released: a coerced value takes null (`Number(null)` is 0). */
-const coercedNull: Rule = (json, def, schema) => {
-  if (def.coerce === true && typeof json.type === "string" && schema.safeParse(null).success)
-    json.type = [json.type, "null"];
-};
-
 const rules: Rule[] = [
   openObject,
   unionOfUnions,
@@ -190,7 +183,6 @@ const rules: Rule[] = [
   templateText,
   formatAlone,
   unboundedInteger,
-  coercedNull,
 ];
 
 /** The unions whose choices are being read, so one met again inside itself is not read again. */
