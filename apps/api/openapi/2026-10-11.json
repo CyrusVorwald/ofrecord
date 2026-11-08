@@ -25383,10 +25383,10 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas: a query run answers its spec as StoredQuerySpec, the shape the service reads it by, and its permission as the rule and the matched rules, PermissionBasis beside RuleRef, which a history entry's detail shares (quality schemas A-13)",
+      "reason": "schemas: a value count's field is its subject's countable built-in fields, or attribute:<id or slug> by template, in place of any string up to a magic length; the countable kinds move into query.ts, which the service reads (quality schemas D-11)",
       "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "schemas: a query run answers its spec as StoredQuerySpec, the shape the service reads it by, and its permission as the rule and the matched rules, PermissionBasis beside RuleRef, which a history entry's detail shares (quality schemas A-13)",
+        "reason": "schemas: a value count's field is its subject's countable built-in fields, or attribute:<id or slug> by template, in place of any string up to a magic length; the countable kinds move into query.ts, which the service reads (quality schemas D-11)",
         "changes": [
           "response-property-max-length-unset",
           "response-property-pattern-removed",
@@ -59926,9 +59926,33 @@
             "name": "field",
             "required": true,
             "schema": {
-              "maxLength": 110,
-              "minLength": 1,
-              "type": "string"
+              "anyOf": [
+                {
+                  "enum": [
+                    "process",
+                    "process_version",
+                    "state",
+                    "stage",
+                    "open_requirement",
+                    "milestone",
+                    "waiting_on",
+                    "overdue",
+                    "delivery_failed",
+                    "no_one_able",
+                    "started_by",
+                    "following",
+                    "record",
+                    "party",
+                    "context",
+                    "context_from"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "pattern": "^attribute:(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)|[a-z][a-z0-9_-]*)$",
+                  "type": "string"
+                }
+              ]
             }
           },
           {
@@ -92580,8 +92604,7 @@
             "name": "field",
             "required": true,
             "schema": {
-              "maxLength": 110,
-              "minLength": 1,
+              "pattern": "^attribute:(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)|[a-z][a-z0-9_-]*)$",
               "type": "string"
             }
           },

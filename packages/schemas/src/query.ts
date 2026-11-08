@@ -305,6 +305,14 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
   ],
 };
 
+/** The kinds whose values a filter menu counts: a closed set, a person, a Record, or yes or no. */
+const countableKinds: readonly FieldKind[] = ["choice", "person", "reference", "yes_no"];
+/** Whether a filter menu counts a field of `kind` value by value (schemas D-11). */
+export const isCountable = (kind: FieldKind): boolean => countableKinds.includes(kind);
+/** The built-in fields of `subject` a filter menu counts, by key. */
+export const countableFields = (subject: QuerySubject): string[] =>
+  builtInFields[subject].filter((f) => isCountable(f.kind)).map((f) => f.key);
+
 /** The built-in field of a subject by its key. */
 export const builtInField = (subject: QuerySubject, key: string) =>
   builtInFields[subject].find((f) => f.key === key);

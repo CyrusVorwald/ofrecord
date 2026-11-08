@@ -17,6 +17,7 @@ import {
   queryBoolean,
   rowId,
   searchQuery,
+  slug,
 } from "../inputs.ts";
 import {
   accessCodeStates,
@@ -32,6 +33,7 @@ import {
 } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { checkSettings } from "../process-definition.ts";
+import { ATTRIBUTE_FIELD, countableFields } from "../query.ts";
 import { contract } from "../registry.ts";
 import { ReturnedAsks } from "../return-asks.ts";
 import { SLUG_LENGTH_MAX } from "../slug.ts";
@@ -645,15 +647,22 @@ export const listCaseReaders = contract({
 /** How many values a count asks about at once: a closed list's, or the first page of a search's. */
 const MAX_COUNTED_VALUES = 100;
 
-/** What a filter menu's count asks: one field, and some of its values. */
-export const valueCountInput = {
-  /** The field counted: a built-in one of a closed set, or an Attribute (`attribute:<id or slug>`). */
-  field: z
-    .string()
-    .min(1)
-    .max(SLUG_LENGTH_MAX + 10),
-  /** The values counted, each as a condition names it: an option's, a Process's, a person's, or a Record's id, `me`, or `true` and `false`. */
-  values: z.array(z.string().min(1).max(SLUG_LENGTH_MAX)).min(1).max(MAX_COUNTED_VALUES),
+/**
+ * What a filter menu's count asks of `subject`'s rows (schemas D-11): one field, a built-in one it
+ * counts value by value (`countableFields`) or an Attribute, and some of its values.
+ */
+export const valueCountInput = (subject: "cases" | "records") => {
+  const error =
+    "Choose a field to count: a built-in field with a list of values, or attribute:<id or slug>.";
+  /** An Attribute, by id or slug: `attribute:<id or slug>`. */
+  const attribute = z.templateLiteral([ATTRIBUTE_FIELD, z.union([z.uuid(), slug])], { error });
+  const [first, ...rest] = countableFields(subject);
+  return {
+    /** The field counted: a built-in one of a closed set, a person, a Record, or yes or no, or an Attribute. */
+    field: first ? z.union([z.enum([first, ...rest]), attribute], { error }) : attribute,
+    /** The values counted, each as a condition names it: an option's, a Process's, a person's, or a Record's id, `me`, or `true` and `false`. */
+    values: z.array(z.string().min(1).max(SLUG_LENGTH_MAX)).min(1).max(MAX_COUNTED_VALUES),
+  };
 };
 
 /** How many rows hold each value asked about, and none. */
@@ -679,7 +688,11 @@ export const countCaseValues = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/case-values",
-  input: caseListFilter.extend({ project_id: rowId, as_of: optionalInstant, ...valueCountInput }),
+  input: caseListFilter.extend({
+    project_id: rowId,
+    as_of: optionalInstant,
+    ...valueCountInput("cases"),
+  }),
   output: ValueCounts,
   permissions: ["project.read"],
   description:
