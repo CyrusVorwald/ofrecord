@@ -4,6 +4,7 @@ import { commandBodies } from "../commands.ts";
 import { documentName, named } from "../inputs.ts";
 import { channelKinds, type PermissionName } from "../lists.ts";
 import { pathFields } from "../registry.ts";
+import { AppManifest } from "./apps.ts";
 import { listCases } from "./cases.ts";
 import { createComment, createView, listComments, updateView } from "./collaboration.ts";
 import { addRequirement, commandContracts } from "./commands.ts";
@@ -419,5 +420,27 @@ describe("an attribute's config", () => {
     expect(problems({ currency: "usd" })).toEqual([
       "config.currency: A currency is three capital letters, such as USD.",
     ]);
+  });
+});
+
+// Every name a person gives is one line (schemas A-10): an app's name and a folder's.
+describe("a name on one line", () => {
+  it("refuses an app's name or a folder's name holding a line break", () => {
+    const byName = (name: string) => {
+      const found = contracts.find((c) => c.name === name);
+      if (!found) throw new Error(name);
+      return found.input;
+    };
+    const row = "0192f0a0-0000-7000-8000-000000000001";
+    const folder = byName("file-favorite-view");
+    expect(folder.safeParse({ project_id: row, view_id: row, folder: "Grants" }).success).toBe(
+      true,
+    );
+    expect(folder.safeParse({ project_id: row, view_id: row, folder: "Grants\nOld" }).success).toBe(
+      false,
+    );
+    const app = AppManifest.shape.name;
+    expect(app.safeParse("Ledger sync").success).toBe(true);
+    expect(app.safeParse("Ledger\nsync").success).toBe(false);
   });
 });

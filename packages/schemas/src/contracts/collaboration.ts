@@ -797,11 +797,7 @@ export const ViewFavoriteRow = z
   .meta({ id: "ViewFavoriteRow" });
 
 /** A favorite folder's name: what the sidebar heads its favorites with. */
-const folderName = z
-  .string()
-  .trim()
-  .min(1, "Name the folder.")
-  .max(60, "Use 60 characters or fewer.");
+const folderName = named("folder name", 60);
 
 export const fileFavoriteView = contract({
   name: "file-favorite-view",
