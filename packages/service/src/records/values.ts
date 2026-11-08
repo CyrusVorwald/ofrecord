@@ -16,7 +16,9 @@ import {
   attributeProblem,
   checkAttributeValue,
   checkElement as checkedElement,
+  configKeyTypes,
   optionsOf,
+  RATING_MAX_PROBLEM,
   ratingMax,
   recordValueIssues,
   type TypedField,
@@ -143,7 +145,7 @@ const attributeTypes = {
     config: ({ max }) =>
       max === undefined || (Number.isInteger(max) && (max as number) >= 1 && (max as number) <= 10)
         ? null
-        : { path: ["max"], message: "The maximum is a whole number from 1 to 10." },
+        : { path: ["max"], message: RATING_MAX_PROBLEM },
   },
   currency: {
     literal: (v) => Number((v as { amount: string }).amount),
@@ -276,6 +278,32 @@ const holdsOne: Record<string, string> = {
 
 /** Types whose default would name a row or a place no check can vouch for. */
 const takesNoDefault = new Set(["record_reference", "actor_reference", "location"]);
+
+/** Each setting as a sentence names it. */
+const settingWords: Record<keyof typeof configKeyTypes, string> = {
+  options: "options",
+  max: "maximum",
+  currency: "currency",
+  object_id: "object",
+};
+
+/**
+ * A setting the Attribute's type does not take, at its key (schemas D-2): every Attribute carries
+ * the same keys, each taken only by the types `configKeyTypes` names. Read of the config a request
+ * sends, so a key stored before the rule never refuses a change that does not touch it.
+ */
+export function strayConfig(a: { type: string; config: Record<string, unknown> }): Issue | null {
+  const key = Object.keys(a.config).find(
+    (k) => !(configKeyTypes as Record<string, readonly string[]>)[k]?.includes(a.type),
+  );
+  if (key === undefined) return null;
+  const type = a.type.replaceAll("_", " ");
+  const words = (settingWords as Record<string, string>)[key] ?? key;
+  return {
+    path: ["config", key],
+    message: `${/^[aeiou]/.test(type) ? "An" : "A"} ${type} attribute takes no ${words}.`,
+  };
+}
 
 /**
  * The first problem with an Attribute's definition, at its field: its configuration, by its type,

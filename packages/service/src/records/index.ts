@@ -56,6 +56,7 @@ import {
   readValues,
   recordIssues,
   setValues,
+  strayConfig,
   valueTexter,
   withDefaults,
 } from "./values.ts";
@@ -406,7 +407,10 @@ const createAttribute = implement(contracts.createAttribute, {
       config: input.config ?? {},
       default_value: input.default_value ?? null,
     };
-    const issues = [...definitionIssues(a), ...(await targetIssues(ctx, a, owner.projectId))];
+    const stray = strayConfig(a);
+    const issues = stray
+      ? [stray]
+      : [...definitionIssues(a), ...(await targetIssues(ctx, a, owner.projectId))];
     if (issues.length) throw invalidFields(issues);
     const clash = await one(
       ctx.tx,
@@ -632,7 +636,10 @@ const updateAttribute = implement(contracts.updateAttribute, {
       config: input.config ?? row.config,
       default_value: input.default_value === undefined ? row.default_value : input.default_value,
     };
-    const issues = [...definitionIssues(changed), ...fixedConfig(row, changed.config)];
+    const stray = input.config && strayConfig({ type: row.type, config: input.config });
+    const issues = stray
+      ? [stray]
+      : [...definitionIssues(changed), ...fixedConfig(row, changed.config)];
     if (issues.length) throw invalidFields(issues);
     // A default a step counts on is not cleared silently: the change is refused, saying why.
     if (row.default_value != null && changed.default_value == null) {

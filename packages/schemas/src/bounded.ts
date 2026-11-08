@@ -38,7 +38,7 @@ export function boundedRecord<K extends z.core.$ZodRecordKey, V extends z.core.S
     .meta({ maxProperties: max });
 }
 
-/** Free-form values by name, at most `VALUES_MAX`: a Record's values, an Attribute's settings. */
+/** Free-form values by name, at most `VALUES_MAX`: a Record's values. */
 export const valuesByName = () => boundedRecord(z.string(), z.unknown(), VALUES_MAX);
 
 /** Whether `value`'s arrays and objects nest more than `max` deep, counted without recursion. */

@@ -4,6 +4,7 @@ import {
   checkElement,
   definitionIssues,
   recordIssues,
+  strayConfig,
   toLiteral,
   valueText,
   withDefaults,
@@ -254,6 +255,26 @@ describe("an attribute's definition", () => {
         "config.max: The maximum is a whole number from 1 to 10.",
       ]);
     expect(issues("rating", { max: 10 })).toEqual([]);
+  });
+
+  const stray = (type: string, config: Record<string, unknown>) =>
+    [strayConfig({ type, config })].flatMap((i) =>
+      i ? [`${i.path.join(".")}: ${i.message}`] : [],
+    );
+
+  it("refuses a setting the attribute's type does not take, at its key (schemas D-2)", () => {
+    expect(stray("text", { options: [{ id: "a", label: "A" }] })).toEqual([
+      "config.options: A text attribute takes no options.",
+    ]);
+    expect(stray("select", { options: [{ id: "a", label: "A" }], max: 5 })).toEqual([
+      "config.max: A select attribute takes no maximum.",
+    ]);
+    expect(stray("number", { currency: "USD" })).toEqual([
+      "config.currency: A number attribute takes no currency.",
+    ]);
+    expect(stray("actor_reference", { object_id: "01a14000-0000-7000-8000-000000000000" })).toEqual(
+      ["config.object_id: An actor reference attribute takes no object."],
+    );
   });
 
   it("checks a default as a value of the attribute", () => {
