@@ -765,7 +765,7 @@ async function assignmentDrop(
             ),
           }
         : {}),
-      ...cantTask(requirement, requirements),
+      ...(await cantTask(ctx.tx, requirement, requirements)),
       // The deadline as a date and how far off, never its rule (wave 7, outside O4).
       ...dueOf(requirement, ctx.now, loaded.state.calendar?.timeZone, false),
       overdue: requirement.overdue,
@@ -778,11 +778,12 @@ async function assignmentDrop(
  * Requirement the person cannot act on, through sign-in (wave 7, outside O25): its name, its one
  * sentence, and "Reassign Approval".
  */
-function cantTask(
+async function cantTask(
+  tx: Tx,
   requirement: Evaluation["requirements"][number],
   requirements: Evaluation["requirements"],
-): Pick<AssignmentNotice["requirement"], "task"> {
-  const target = cantTarget(requirement.id);
+): Promise<Pick<AssignmentNotice["requirement"], "task">> {
+  const target = await cantTarget(tx, requirement.id);
   if (!target) return {};
   const name = requirements.find((r) => r.id === target)?.name ?? target;
   return {

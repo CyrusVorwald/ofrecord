@@ -1,5 +1,4 @@
 import type { CaseDetail, Requirement } from "@ofrecord/schemas";
-import { slugOf } from "@ofrecord/schemas/slug";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -9,7 +8,7 @@ import { useId, useState } from "react";
 import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { RadioChoice } from "@/components/radio-choice";
 import { kindLabels, kinds } from "@/lib/format";
-import { uniqueId } from "@/lib/process-draft";
+import { stepIdOf } from "@/lib/process-draft";
 import { roleList } from "@/lib/tables";
 import { offeredCaseActs } from "./case-actions";
 import { openRequirement } from "./requirement-detail";
@@ -68,7 +67,7 @@ function AddRequirementForm({
   const values = useStore(form.store, (s) => s.values);
   const taken = [...requirements, ...stages, ...milestones, ...offered].map((p) => p.id);
   const requirement: Requirement = {
-    id: uniqueId(slugOf(values.name, "requirement"), taken),
+    id: stepIdOf(values.name, taken),
     name: values.name.trim(),
     kind: values.kind,
     satisfiedBy: { any: true },

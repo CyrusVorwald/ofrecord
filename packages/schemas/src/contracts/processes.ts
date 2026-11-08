@@ -1,11 +1,19 @@
 import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
 import { FormSchema } from "../form.ts";
-import { named, optionalInstant, queryBoolean, rowId, slug, versionReason } from "../inputs.ts";
+import {
+  NAMED_MAX,
+  named,
+  optionalInstant,
+  queryBoolean,
+  rowId,
+  slug,
+  versionReason,
+} from "../inputs.ts";
 import { VALUES_MAX } from "../limits.ts";
 import { requirementStatuses } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
-import { NewProcessDefinition, ProcessDefinition } from "../process-definition.ts";
+import { NewProcessDefinition, StoredProcessDefinition } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { ReturnAskAbout } from "../return-asks.ts";
 import { DefinitionSentences, VerificationReport } from "../verification.ts";
@@ -27,7 +35,8 @@ export const ProcessVersionRow = z
     id: z.string(),
     process_id: z.string(),
     version_number: z.int(),
-    definition: ProcessDefinition,
+    /** As it was saved, read with no request maximum (runtime R5-1). */
+    definition: StoredProcessDefinition,
     definition_schema_version: z.int(),
     verification_report: VerificationReport,
     /** Each part of the definition in a sentence, by id, naming what it cites as named when saved. */
@@ -519,7 +528,7 @@ export const enableTemplate = contract({
      * (wave 5; docs/process-definition.md, Fallback); none leaves such a case waiting, as
      * verification warns.
      */
-    fallback_role: z.string().min(1, "Choose a role.").optional(),
+    fallback_role: named("role", NAMED_MAX, "Choose").optional(),
   }),
   output: z.object({
     template: z.string(),

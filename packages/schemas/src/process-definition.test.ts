@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { named } from "./inputs.ts";
-import { NewProcessDefinition, ProcessDefinition, Requirement } from "./process-definition.ts";
+import {
+  NewProcessDefinition,
+  ProcessDefinition,
+  Requirement,
+  StoredRequirement,
+} from "./process-definition.ts";
 
 // named()'s sentences, pinned once where they are made (inputs.test.ts); here, where each reaches.
 const nameSays = {
@@ -492,6 +497,45 @@ describe("a definition's names as an author gives them", () => {
   });
 });
 
+// A definition id is an identifier, as a slug is (schemas A-5, N-1): it reaches URLs and references.
+describe("a definition's ids", () => {
+  const issues = (definition: unknown) =>
+    ProcessDefinition.safeParse(definition).error?.issues.map((i) => [
+      i.path.join("."),
+      i.message,
+    ]) ?? [];
+  const withRequirementId = (id: string) => ({
+    ...example,
+    requirements: example.requirements.map((r, i) => (i ? r : { ...r, id })),
+  });
+
+  it("refuse an id that is not an identifier, and one past 64 characters", () => {
+    for (const id of ["Has space", "", "1st", "a".repeat(65)])
+      expect(
+        issues(withRequirementId(id)).map(([path]) => path),
+        id,
+      ).toEqual(["requirements.0.id"]);
+    expect(issues(withRequirementId("a".repeat(65)))[0]?.[1]).toBe(
+      "An id is at most 64 characters.",
+    );
+  });
+
+  it("take a reference long enough for a Condition's derived ids", () => {
+    const derived = `${"a".repeat(64)}-condition-12-provide`;
+    const budget = { ...example.requirements[1], dependsOn: [derived] };
+    expect(issues({ ...example, requirements: [example.requirements[0], budget] })).toEqual([]);
+    const tooLong = { ...budget, dependsOn: ["a".repeat(101)] };
+    expect(issues({ ...example, requirements: [example.requirements[0], tooLong] })).toEqual([
+      ["requirements.1.dependsOn.0", "An id is at most 100 characters."],
+    ]);
+  });
+
+  it("read a stored Requirement's id at any length, as a raised acknowledgement's can be", () => {
+    const id = `cant-0190a000-0000-7000-8000-000000000001-${"a".repeat(64)}-condition-1-verify`;
+    expect(StoredRequirement.parse({ ...example.requirements[0], id }).id).toBe(id);
+  });
+});
+
 describe("a stored definition's names", () => {
   it("read as they were saved, before the names had their rule", () => {
     const long = "n".repeat(300);
@@ -792,7 +836,9 @@ describe("a definition's checks as an author gives them", () => {
       [[...at, "id"], "The id steering-probe is kept for the product's own check."],
     ]);
     expect(issues(withChecks([check({ id: "steering-probes" })]))).toBeUndefined();
-    expect(issues(withChecks([check({ id: "" })]), "code")).toEqual([[[...at, "id"], "too_small"]]);
+    expect(issues(withChecks([check({ id: "" })]), "code")).toEqual([
+      [[...at, "id"], "invalid_format"],
+    ]);
     expect(ProcessDefinition.safeParse(withChecks([check({ id: "steering-probe" })])).success).toBe(
       true,
     );

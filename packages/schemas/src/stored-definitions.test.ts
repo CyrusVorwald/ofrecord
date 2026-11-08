@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { ProcessVersionRow } from "./contracts/processes.ts";
+import { HistoryDetail } from "./history-detail.ts";
 import { CHOICES_MAX, DEFINITION_LIST_MAX, IDS_MAX, TABLE_ROWS_MAX } from "./limits.ts";
 import {
   ProcessDefinition,
@@ -6,6 +8,8 @@ import {
   StoredRequirement,
 } from "./process-definition.ts";
 import { readViewDefinition, VIEW_DEFINITION_SCHEMA_VERSION } from "./views.ts";
+
+const ProcessVersionDefinition = ProcessVersionRow.shape.definition;
 
 /** One more than `n` items. */
 const over = (n: number) => Array.from({ length: n + 1 }, (_, i) => i);
@@ -54,7 +58,9 @@ const pastCaps: [string, object][] = [
   [
     "milestones.0.requires",
     definition({
-      milestones: [{ id: "done", name: "Done", requires: over(DEFINITION_LIST_MAX).map(String) }],
+      milestones: [
+        { id: "done", name: "Done", requires: over(DEFINITION_LIST_MAX).map((i) => `r${i}`) },
+      ],
     }),
   ],
   [
@@ -106,5 +112,19 @@ describe("stored data read without request maxima", () => {
     expect(readViewDefinition(VIEW_DEFINITION_SCHEMA_VERSION, view).columns).toHaveLength(
       IDS_MAX + 1,
     );
+  });
+});
+
+// A Condition's steps are added with ids the engine derives, past the 64 an author gives (review 3).
+describe("a stored step the engine derived", () => {
+  const id = `${"a".repeat(64)}-condition-12-provide`;
+  it("reads from a history entry's added change", () => {
+    const spec = { ...requirement(0), id };
+    const change = { kind: "added", requirementId: id, spec, sequence: 1, at: "x", by: "y" };
+    expect(HistoryDetail.safeParse({ changes: [change] }).error).toBeUndefined();
+  });
+  it("reads in a stored version's definition", () => {
+    const stored = definition({ requirements: [{ ...requirement(0), id }] });
+    expect(ProcessVersionDefinition.safeParse(stored).error).toBeUndefined();
   });
 });

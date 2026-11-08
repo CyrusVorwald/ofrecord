@@ -6,6 +6,7 @@ import { channelKinds, type PermissionName } from "../lists.ts";
 import { pathFields } from "../registry.ts";
 import { AppManifest } from "./apps.ts";
 import { listCases } from "./cases.ts";
+import { getCheckAccuracy, listCheckRuns } from "./checks.ts";
 import { createComment, createView, listComments, updateView } from "./collaboration.ts";
 import { addRequirement, commandContracts } from "./commands.ts";
 import { createAttribute, createObject, createRecord } from "./data.ts";
@@ -314,6 +315,27 @@ describe("a permission rule's process", () => {
       ],
     };
     expect(problems(savePermissionRule.input.safeParse(rule))).toEqual([]);
+  });
+});
+
+// A contract names a definition id as the definition does (schemas A-5, N-1), at a reference's length.
+describe("a definition id a contract names", () => {
+  const project_id = id;
+  it("is an identifier of at most 100 characters", () => {
+    const listed = (requirement_id: string) =>
+      problems(listCheckRuns.input.safeParse({ project_id, requirement_id }));
+    expect(listed("a".repeat(100))).toEqual([]);
+    expect(listed("a".repeat(101))).toEqual([
+      ["requirement_id", "An id is at most 100 characters."],
+    ]);
+    expect(listed("Has space").map(([path]) => path)).toEqual(["requirement_id"]);
+    const accuracy = (check_id: string) =>
+      problems(getCheckAccuracy.input.safeParse({ project_id, process_id: id, check_id }));
+    expect(accuracy("Has space").map(([path]) => path)).toEqual(["check_id"]);
+    // A Return's ask runs as `ask:<about>`, which list-check-runs still names.
+    expect(
+      listCheckRuns.input.safeParse({ project_id, check_id: "ask:document:quote" }).success,
+    ).toBe(true);
   });
 });
 

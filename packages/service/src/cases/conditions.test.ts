@@ -1,3 +1,4 @@
+import { cantDo } from "@ofrecord/engine";
 import { htmlText } from "@ofrecord/ports/testing";
 import type {
   AuditBundle,
@@ -171,6 +172,27 @@ describe.skipIf(!hasDatabase())("conditions", () => {
     const mail = (await h.mailTo("requester")).filter((m) => m.text.includes(text)).at(-1);
     expect(mail?.text).toMatch(/^Condition on Legal review is waiting on you\.\n/);
     expect(mail?.text).not.toContain(`${text} is waiting on you`);
+  });
+
+  // "Can't do this?" raises an acknowledgement added like any step, so its id must fit the 64
+  // characters an added step's id takes, though a Condition's step's id is 25 already (review 3).
+  it("raises \"Can't do this?\" on a Condition's step, its notice reassigning that step", async () => {
+    const c = await withCondition();
+    await h.drain();
+    const { link } = await h.linkFor("requester", provide);
+    await h.service.emailCantDo(link, { reason: "The vendor is away." });
+    const raised = await h.sql("system", (tx) =>
+      rows<{ requirement_id: string }>(
+        tx,
+        sql`SELECT requirement_id FROM case_requirements
+             WHERE case_id = ${c.id} AND requirement_id LIKE 'cant-%'`,
+      ),
+    );
+    expect(raised).toHaveLength(1);
+    expect(raised[0]?.requirement_id.length).toBeLessThanOrEqual(64);
+    await h.drain();
+    const told = (await h.mailTo("admin")).filter((m) => m.text.includes(cantDo.action(text)));
+    expect(told).not.toEqual([]);
   });
 
   it("a closure condition, stored and reloaded, blocks the final milestone and close-case until verified", async () => {

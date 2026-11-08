@@ -2,6 +2,13 @@
 export const SLUG_LENGTH_MAX = 100;
 
 /**
+ * The longest id an author gives a Requirement, Stage, Milestone, Rule table, Check or Outline (a
+ * DNS label's length), so the ids the engine derives from one, `<id>-condition-<n>-provide`, stay
+ * within the SLUG_LENGTH_MAX a reference to one takes (schemas N-1).
+ */
+export const DEFINITION_ID_MAX = 64;
+
+/**
  * A name as a slug: lowercase words joined by dashes, accents dropped, opening with a letter, else
  * with `prefix`. The service derives a project's slug with it, the web app shows a project's or a
  * process's as its name is typed and mints a requirement's id; it imports nothing, so the browser

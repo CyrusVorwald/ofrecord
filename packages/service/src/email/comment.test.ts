@@ -187,7 +187,7 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
     );
     expect(still).toEqual({ status: "open", used_at: null });
     // Beside the comment, an acknowledgement tells them at once, whatever their summary setting,
-    // named for what the person cannot do, its id naming the Requirement to reassign.
+    // named for what the person cannot do, its id naming the Requirement to reassign by its row.
     const acked = await h.sql("system", (tx) =>
       rows<{ id: string; name: string; assignee: string }>(
         tx,
@@ -198,7 +198,7 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
     );
     expect(acked).toEqual([
       {
-        id: expect.stringMatching(new RegExp(`-${link.requirementId}$`)),
+        id: expect.stringMatching(/^cant-[0-9a-f-]{36}-[0-9a-f]{12}$/),
         name: expect.stringMatching(/^Ada Approver can't approve /),
         assignee: h.people.admin.displayName,
       },

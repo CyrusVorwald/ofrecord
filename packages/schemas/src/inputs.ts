@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { NAME_LENGTH_MAX, SEARCH_QUERY_MAX } from "./limits.ts";
-import { SLUG_LENGTH_MAX } from "./slug.ts";
+import { DEFINITION_ID_MAX, SLUG_LENGTH_MAX } from "./slug.ts";
 import { fromYearOne, heldOffset, isInstantText } from "./wall-time.ts";
 
 // In the browser zod never tries `Function("")` to see whether it may compile its parsers: the
@@ -12,8 +12,8 @@ if ("document" in globalThis) z.config({ jitless: true });
 
 /**
  * A row's id: every table's primary key is a UUID, so a malformed one is refused as invalid before
- * any query runs. Definition ids (Requirements, Stages, Milestones, Outcomes) and slugs are free
- * strings an author chooses, and a document source names its items in its own way; neither is this.
+ * any query runs. Definition ids and slugs are identifiers an author chooses (`definitionId`,
+ * `slug`), and a document source names its items in its own way; neither is this.
  * It is read in lower case, the form Postgres answers, so a string comparison agrees with the database.
  */
 export const idOf = (error: string) => z.uuid({ error }).toLowerCase();
@@ -29,14 +29,40 @@ export const searchQuery = z.string().min(1).max(SEARCH_QUERY_MAX);
 const atMost = (what: string, max: number) =>
   `A ${what} is at most ${max.toLocaleString("en-GB")} characters.`;
 
+/** An identifier: lowercase letters, digits, dashes, and underscores, starting with a letter. */
+const IDENTIFIER = /^[a-z][a-z0-9_-]*$/;
+
 /** Lowercase letters, digits, dashes, and underscores; starts with a letter; at most 100. */
 export const slug = z
   .string()
   .regex(
-    /^[a-z][a-z0-9_-]*$/,
+    IDENTIFIER,
     "A slug is lowercase letters, digits, dashes, and underscores, and starts with a letter.",
   )
   .max(SLUG_LENGTH_MAX, atMost("slug", SLUG_LENGTH_MAX));
+
+/**
+ * A definition id of at most `max` characters (schemas A-5, N-1): a Requirement's, Stage's,
+ * Milestone's, Rule table's, Check's or Outline's, an identifier as a slug is, since it reaches
+ * URLs and the references that name it; `empty` is what an empty one is told, where a person
+ * chooses it. Outcomes and Roles have none: they are named.
+ */
+export const definitionIdUpTo = (max: number, empty?: string) =>
+  (empty ? z.string().min(1, { error: empty, abort: true }) : z.string())
+    .regex(
+      IDENTIFIER,
+      "An id is lowercase letters, digits, dashes, and underscores, and starts with a letter.",
+    )
+    .max(max, `An id is at most ${max} characters.`);
+
+/** A definition id as an author gives one: at most 64 characters. */
+export const definitionId = definitionIdUpTo(DEFINITION_ID_MAX);
+
+/**
+ * A definition id as a reference names one: at most 100, so it takes the ids the engine derives
+ * from an authored one, a Condition's `<id>-condition-<n>-provide`.
+ */
+export const definitionRef = definitionIdUpTo(SLUG_LENGTH_MAX);
 
 /**
  * Why an administration write was made, for the record (wave 7, SA-1): kept in its audit entry
@@ -63,12 +89,15 @@ export const versionReason = z
 /** The most a name a person gives anything holds, unless its field says otherwise (`named`). */
 export const NAMED_MAX = 200;
 
-/** A name a person gives anything, trimmed and on one line: "Enter a name." when empty or missing. */
-export const named = (what = "name", max = NAMED_MAX) =>
+/**
+ * A name a person gives anything, trimmed and on one line: "Enter a name." when empty or missing,
+ * or "Choose a role." with `verb` "Choose", where the name is picked from a list.
+ */
+export const named = (what = "name", max = NAMED_MAX, verb: "Enter" | "Choose" = "Enter") =>
   z
-    .string({ error: `Enter a ${what}.` })
+    .string({ error: `${verb} a ${what}.` })
     .trim()
-    .min(1, `Enter a ${what}.`)
+    .min(1, `${verb} a ${what}.`)
     .max(max, atMost(what, max))
     .refine((s) => !/\p{Cc}/u.test(s), `A ${what} cannot hold tabs or line breaks.`);
 

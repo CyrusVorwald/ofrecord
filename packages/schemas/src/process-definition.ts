@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { boundedDepth, boundedRecord } from "./bounded.ts";
-import { dayOf, key, named } from "./inputs.ts";
+import { dayOf, definitionId, definitionIdUpTo, key, named, slug } from "./inputs.ts";
 import { CHOICES_MAX, DEFINITION_LIST_MAX, IDS_MAX, TABLE_ROWS_MAX } from "./limits.ts";
 import { outcomeEffects, requirementKinds } from "./lists.ts";
 import { ProcessMeetingSettings } from "./meetings.ts";
 import { RetentionRules } from "./records.ts";
+import { DEFINITION_ID_MAX, SLUG_LENGTH_MAX } from "./slug.ts";
 
 /**
  * The Process definition as it is stored and read (docs/process-definition.md, Schema). Objects
@@ -49,6 +50,10 @@ export interface DefinitionLimits {
   ids: number;
   /** A range's open ends. */
   ends: number;
+  /** An id's length as an author gives one (schemas N-1). */
+  id: number;
+  /** A reference's length, which takes the ids the engine derives from an authored one. */
+  reference: number;
 }
 const requestLimits: DefinitionLimits = {
   list: DEFINITION_LIST_MAX,
@@ -56,6 +61,8 @@ const requestLimits: DefinitionLimits = {
   choices: CHOICES_MAX,
   ids: IDS_MAX,
   ends: 2,
+  id: DEFINITION_ID_MAX,
+  reference: SLUG_LENGTH_MAX,
 };
 const storedLimits: DefinitionLimits = {
   list: Infinity,
@@ -63,6 +70,8 @@ const storedLimits: DefinitionLimits = {
   choices: Infinity,
   ids: Infinity,
   ends: Infinity,
+  id: Infinity,
+  reference: Infinity,
 };
 
 export type Applicability =
@@ -204,12 +213,16 @@ const Reminders = z
 const outlineKinds = ["minutes", "determination", "memo"] as const;
 
 /**
- * The definition's schemas under `limits`; `withIds` gives each its id in the API's document, which
- * only the request's set takes, so the stored set is never written there.
+ * The definition's schemas under `limits`, each with its id in the API's document after `prefix`:
+ * none for a request's set, `Stored` for the stored set, which an answer reads back from storage
+ * (`StoredProcessDefinition`, a history entry's added step).
  */
-function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
+function definitionSchemas(limits: DefinitionLimits, prefix: "" | "Stored") {
   const id = <T extends z.ZodType>(schema: T, name: { id: string }): T =>
-    withIds ? schema.meta(name) : schema;
+    schema.meta({ id: `${prefix}${name.id}` });
+  /** A part's own id, and a reference to one (schemas A-5, N-1). */
+  const ownId = definitionIdUpTo(limits.id);
+  const reference = (empty?: string) => definitionIdUpTo(limits.reference, empty);
 
   const UnaryTest = z.union([
     Literal,
@@ -271,7 +284,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
   const RuleTable = id(
     z
       .strictObject({
-        id: z.string().min(1),
+        id: ownId,
         name: z.string().min(1, "Enter a name."),
         inputs: z
           .array(
@@ -297,7 +310,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
             }),
           )
           .max(limits.rows),
-        cites: z.array(z.string().min(1)).max(limits.list).optional(),
+        cites: z.array(slug).max(limits.list).optional(),
       })
       .refine((t) => t.rules.every((r) => r.when.length === t.inputs.length), {
         error: "Each rule tests every input once.",
@@ -375,7 +388,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
     z.strictObject({
       name: z.string().min(1),
       effect: z.enum(outcomeEffects),
-      returns: z.array(z.string().min(1)).max(limits.list).optional(),
+      returns: z.array(reference()).max(limits.list).optional(),
       condition: ConditionSpec.optional(),
     }),
     { id: "Outcome" },
@@ -392,7 +405,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
    */
   const Check = id(
     z.strictObject({
-      id: z.string().min(1),
+      id: ownId,
       name: z.string().min(1, "Enter a name."),
       question: z.string().min(1, "Enter a question."),
       answer: CheckAnswer,
@@ -408,23 +421,23 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
   const Requirement = id(
     z.strictObject(
       {
-        id: z.string().min(1),
+        id: ownId,
         name: z.string().min(1, "Enter a name."),
         kind: z.enum(requirementKinds),
         description: z.string().optional(),
         appliesWhen: Applicability.optional(),
-        dependsOn: z.array(z.string().min(1)).max(limits.list).optional(),
+        dependsOn: z.array(reference()).max(limits.list).optional(),
         satisfiedBy: Satisfaction,
         assignment: RequirementAssignment,
         requires: z
           .strictObject({
             documents: z.array(DocumentRequirement).max(limits.list).optional(),
             evidence: z.strictObject({ min: z.int().min(1) }).optional(),
-            forms: z.array(z.string().min(1)).max(limits.list).optional(),
+            forms: z.array(slug).max(limits.list).optional(),
           })
           .optional(),
-        cites: z.array(z.string().min(1)).max(limits.list).optional(),
-        distinctFrom: z.array(z.string().min(1)).max(limits.list).optional(),
+        cites: z.array(slug).max(limits.list).optional(),
+        distinctFrom: z.array(reference()).max(limits.list).optional(),
         /** The person who submitted the case may not decide it (docs/process-definition.md, Separation of duties). */
         distinctFromSubmitter: z.boolean().optional(),
         enforcement: z.enum(enforcements).optional(),
@@ -481,20 +494,20 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
 
   const Stage = id(
     z.strictObject({
-      id: z.string().min(1),
+      id: ownId,
       name: z.string().min(1, "Enter a name."),
-      requirements: z.array(z.string().min(1)).max(limits.list),
-      entersWhen: z.string().min(1).optional(),
-      completesAt: z.string().min(1, "Choose a milestone."),
+      requirements: z.array(reference()).max(limits.list),
+      entersWhen: reference().optional(),
+      completesAt: reference("Choose a milestone."),
     }),
     { id: "Stage" },
   );
 
   const Milestone = id(
     z.strictObject({
-      id: z.string().min(1),
+      id: ownId,
       name: z.string().min(1, "Enter a name."),
-      requires: z.array(z.string().min(1)).max(limits.list),
+      requires: z.array(reference()).max(limits.list),
       final: z.enum(milestoneFinals).optional(),
     }),
     { id: "Milestone" },
@@ -518,13 +531,13 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
    */
   const Outline = id(
     z.strictObject({
-      id: key,
+      id: ownId,
       kind: z.enum(outlineKinds, { error: "Choose minutes, a determination, or a memo." }),
       name: named("name"),
       /** The Requirement whose Evidence the frozen page is meant to be. */
-      requirement: z.string().min(1).optional(),
+      requirement: reference().optional(),
       /** Attribute slugs filled as a facts block at the instant the page starts. */
-      facts: z.array(z.string().min(1)).max(limits.list).optional(),
+      facts: z.array(slug).max(limits.list).optional(),
       sections: z
         .array(
           z.strictObject({
@@ -602,7 +615,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
   };
 }
 
-const requested = definitionSchemas(requestLimits, true);
+const requested = definitionSchemas(requestLimits, "");
 /** The definition's schemas as every request and write path checks them. */
 export const {
   UnaryTest,
@@ -637,7 +650,7 @@ export type ImpactPolicy = z.infer<typeof ImpactPolicy>;
 export type Outline = z.infer<typeof Outline>;
 export type ProcessDefinition = z.infer<typeof ProcessDefinition>;
 
-const stored = definitionSchemas(storedLimits, false);
+const stored = definitionSchemas(storedLimits, "Stored");
 /**
  * A Process version's definition as stored, read back with no request maximum (runtime R5-1), so a
  * version saved under a larger limit still reads; written only through `ProcessDefinition`.
@@ -659,13 +672,10 @@ const distinct = (keys: string[]) => new Set(keys).size === keys.length;
  */
 const NewCheck = Check.extend({
   ...authored,
-  id: z
-    .string()
-    .min(1)
-    .refine(
-      (id) => id !== STEERING_PROBE_ID,
-      "The id steering-probe is kept for the product's own check.",
-    ),
+  id: definitionId.refine(
+    (id) => id !== STEERING_PROBE_ID,
+    "The id steering-probe is kept for the product's own check.",
+  ),
   question: named("question", 300),
   answer: checkAnswer(
     z
