@@ -1,7 +1,7 @@
 import type { Action, CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
-import { expect, screen, waitFor } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   asked,
@@ -13,6 +13,7 @@ import {
   people,
   posted,
   requirementOf,
+  settled,
   storyCase,
   withToaster,
 } from "@/testing/stories";
@@ -239,5 +240,61 @@ export const TakeThenUndoRefusedAfterTheRowLeaves: Story = {
       await screen.findByText("Sentinel the claim cannot be given back now."),
     ).toBeVisible();
     await expect(screen.queryByText(/^Undone:/)).toBeNull();
+  },
+};
+
+/** The ownership line on the case as each claim's answer leaves it, as the case page holds it. */
+function Following(props: ComponentProps<typeof Line>) {
+  const [detail, setDetail] = useState(props.detail);
+  return (
+    <Line
+      {...props}
+      detail={detail}
+      requirement={requirementOf(detail, "budget")}
+      onDone={setDetail}
+    />
+  );
+}
+
+/** Lets the second claim of `UndoWhileAClaimIsSending` answer. */
+let answerSecond = () => {};
+
+/**
+ * Assign to me is applied; Unassign me is pressed and still out when the first toast's Undo is
+ * pressed: Undo says the claim is still being sent and sends nothing, and no "Undone:" follows
+ * (quality web-9b, 7).
+ */
+export const UndoWhileAClaimIsSending: Story = {
+  decorators: [withToaster],
+  render: (args) => <Following {...args} onDone={() => {}} />,
+  beforeEach: () => {
+    claims = 0;
+    const gate = new Promise<void>((resolve) => {
+      answerSecond = resolve;
+    });
+    return commandApi(never, async () => {
+      const n = claims++;
+      if (n === 0) return json(200, commandResult(claiming({ release: true })));
+      if (n === 1) await gate;
+      return json(200, commandResult(claiming()));
+    })();
+  },
+  play: async ({ userEvent }) => {
+    // I assigns, and pressed again unassigns.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("i");
+    const toast = await screen.findByRole("dialog", { name: "Assigned Budget review to you" });
+    await userEvent.keyboard("i");
+    await waitFor(() => expect(posted).toHaveLength(2));
+    await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
+    await expect(
+      await screen.findByText("Not undone: Budget review is still being sent."),
+    ).toBeVisible();
+    await settled();
+    // No third claim while the second is out.
+    await expect(posted).toHaveLength(2);
+    await expect(screen.queryByText(/^Undone:/)).toBeNull();
+    answerSecond();
+    await expect(await screen.findByText("Unassigned you from Budget review")).toBeVisible();
   },
 };
