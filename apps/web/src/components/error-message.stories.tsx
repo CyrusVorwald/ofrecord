@@ -83,24 +83,29 @@ export const Conflict: Story = {
   },
 };
 
+const listFailed = new ApiError(500, {
+  error: { code: "internal", message: "Sentinel the list failed.", request_id: "req-9" },
+});
+
 /** A page that could not be read says what, and why, with the request's reference. */
 export const LoadFailed: StoryObj = {
-  render: () => (
-    <LoadError
-      what="The cases"
-      error={
-        new ApiError(500, {
-          error: { code: "internal", message: "Sentinel the list failed.", request_id: "req-9" },
-        })
-      }
-    />
-  ),
+  render: () => <LoadError what="The cases" error={listFailed} />,
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("heading", { name: "The cases could not be loaded" }),
     ).toBeVisible();
     await expect(canvas.getByText("Sentinel the list failed.")).toBeVisible();
     await expect(canvas.getByText("req-9")).toBeVisible();
+  },
+};
+
+/** Under a section's own heading, as a pane's, its heading is a level below that one. */
+export const UnderASectionHeading: StoryObj = {
+  render: () => <LoadError what="The cases" level={3} error={listFailed} />,
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("heading", { level: 3, name: "The cases could not be loaded" }),
+    ).toBeVisible();
   },
 };
 
