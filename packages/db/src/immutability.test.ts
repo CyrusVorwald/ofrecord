@@ -43,8 +43,6 @@ it("keeps every reviewed append-only table append-only", () => {
     "draft_events",
     "draft_outcomes",
     "query_runs",
-    "case_briefs",
-    "conversation_turns",
     "permission_rules",
     "case_opens",
     "assignment_notices",
@@ -695,6 +693,88 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
         await admin().updater("drafts", other)(`${UNDO}, amended_input = '{"body": "x"}'`),
       ).toBe(REFUSED);
       expect(await admin().updater("drafts", other)(UNDO)).toBeNull();
+    });
+  });
+
+  describe("an assistant turn and a case brief change only while they run (quality F-1, F-7)", () => {
+    const conversation = () =>
+      fx.rows.find((r) => r.table === "conversations" && r.organizationId === fx.A.id)?.id ?? "";
+    /** An answer of A's Admin in the fixture's conversation, `running` or ended. */
+    const turn = (status: string) =>
+      fresh("conversation_turns", {
+        id: uuidv7(),
+        organization_id: fx.A.id,
+        conversation_id: conversation(),
+        role: "assistant",
+        text: status === "running" ? "" : "An answer.",
+        status,
+        adapter: status === "running" ? null : "fixture",
+        started_at: new Date(),
+        created_by_actor_id: fx.A.adminActorId,
+      });
+    /** A brief of A's Admin on the Case, `drafting` or ended. */
+    const brief = (status: string) =>
+      fresh("case_briefs", {
+        id: uuidv7(),
+        organization_id: fx.A.id,
+        project_id: project().id,
+        case_id: project().caseId,
+        owner_actor_id: fx.A.adminActorId,
+        trigger: "person",
+        status,
+        ...(status === "ready"
+          ? {
+              basis: { case_version: 2, items: 0 },
+              basis_hash: "5".repeat(64),
+              adapter: "fixture",
+              model_name: "fixture",
+              model_version: "1",
+              made_at: new Date(),
+            }
+          : {}),
+        created_by_actor_id: fx.A.adminActorId,
+      });
+
+    it("lets a running turn take its answer, and an ended one change nothing", async () => {
+      const running = admin().updater("conversation_turns", await turn("running"));
+      expect(await running('work_log = \'[{"operation": "set-fact"}]\'')).toBeNull();
+      expect(await running("text = 'Done.', status = 'completed', adapter = 'fixture'")).toBeNull();
+      expect(await running("text = 'Again.'")).toBe(REFUSED);
+      for (const status of ["stopped", "failed"]) {
+        const ended = admin().updater("conversation_turns", await turn(status));
+        expect(await ended("text = 'Changed.'")).toBe(REFUSED);
+        expect(await ended("status = 'running'")).toBe(REFUSED);
+      }
+      // Never its conversation, its author, or when it started, even while it runs.
+      expect(
+        await admin().updater("conversation_turns", await turn("running"))("started_at = now()"),
+      ).toBe(DENIED);
+    });
+
+    it("lets a drafting brief name its Drafts and end, and an ended one change nothing", async () => {
+      const drafting = admin().updater("case_briefs", await brief("drafting"));
+      expect(await drafting("dropped_lines = 1")).toBeNull();
+      expect(await drafting("status = 'failed'")).toBeNull();
+      expect(await drafting("status = 'drafting'")).toBe(REFUSED);
+      const ready = admin().updater("case_briefs", await brief("ready"));
+      expect(await ready("dropped_lines = 2")).toBe(REFUSED);
+      expect(await ready("made_at = now()")).toBe(REFUSED);
+    });
+
+    it("keeps an ended turn from the owner too", async () => {
+      const id = await turn("completed");
+      const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
+      const changed = actingAs(client, fx.A.admin, owner).tx(
+        async (c) => {
+          await c.query(`ALTER TABLE conversation_turns NO FORCE ROW LEVEL SECURITY`);
+          await c.query(`UPDATE conversation_turns SET text = 'Rewritten.' WHERE id = $1`, [id]);
+        },
+        { commit: false },
+      );
+      await expect(changed).rejects.toMatchObject({
+        code: REFUSED,
+        message: "A completed turn does not change.",
+      });
     });
   });
 

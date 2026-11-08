@@ -599,10 +599,51 @@ export const tableGrants = {
   query_runs: { policy: "project", update: [], delete: false },
   /** The assistant's conversation (wave 6): its title and when it last moved change. */
   conversations: { policy: "home", update: ["title", "updated_at"], delete: false },
-  /** A case brief the assistant made for one person; append-only (wave 6, slice E). */
-  case_briefs: { policy: "home", update: [], delete: false },
-  /** A conversation's turns; append-only. */
-  conversation_turns: { policy: "home", update: [], delete: false },
+  /**
+   * A case brief the assistant made for one person (wave 6, slice E): its run's columns change while
+   * it is drafting, and none once it is ready or failed (`case_briefs_lifecycle`, quality F-7).
+   */
+  case_briefs: {
+    policy: "home",
+    update: [
+      "status",
+      "draft_id",
+      "follow_up_draft_ids",
+      "basis",
+      "basis_hash",
+      "coverage",
+      "read_outside_text",
+      "dropped_lines",
+      "adapter",
+      "model_name",
+      "model_version",
+      "made_at",
+    ],
+    delete: false,
+    freeze: [],
+  },
+  /**
+   * A conversation's turns: an answer's columns change while it runs, and none once it ended
+   * (`conversation_turns_lifecycle`, quality F-1).
+   */
+  conversation_turns: {
+    policy: "home",
+    update: [
+      "status",
+      "text",
+      "citations",
+      "coverage",
+      "work_log",
+      "drafts",
+      "read_outside_text",
+      "adapter",
+      "model_name",
+      "model_version",
+      "usage",
+    ],
+    delete: false,
+    freeze: [],
+  },
   /** A rule's versions; saving or removing one adds a version, so the table is append-only. */
   permission_rules: { policy: "home", update: [], delete: false },
   /** A layer's mode for a channel kind: changed in place, cleared by deleting it. */
