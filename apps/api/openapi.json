@@ -11301,7 +11301,11 @@
           "percentiles": {
             "items": {
               "enum": [
-                25
+                25,
+                50,
+                75,
+                90,
+                95
               ],
               "type": "number"
             },
@@ -11384,7 +11388,11 @@
           "percentiles": {
             "items": {
               "enum": [
-                25
+                25,
+                50,
+                75,
+                90,
+                95
               ],
               "type": "number"
             },

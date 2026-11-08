@@ -28,3 +28,13 @@ describe("a record over an enum's keys", () => {
     expect(io.input(z.record(kinds, z.string()))).not.toHaveProperty("additionalProperties");
   });
 });
+
+describe("a literal", () => {
+  // A view's percentiles take 25, 50, 75, 90 and 95 (quality api A-3 follow-up).
+  it("is an enum of every value it takes", () => {
+    const io = schemaComponents();
+    expect(io.input(z.literal([25, 50, 75]))).toMatchObject({ enum: [25, 50, 75] });
+    expect(io.output(z.literal("one"))).toMatchObject({ enum: ["one"] });
+    expect(io.output(z.literal("one"))).not.toHaveProperty("const");
+  });
+});

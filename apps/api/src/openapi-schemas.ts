@@ -50,15 +50,16 @@ const defOf = (schema: unknown) => (schema as ZodLike)._zod.def;
  *   a request or a response alike;
  * - a union of unions is one list of its choices, a nested union's, a named one's, and a nullable
  *   union's alike (`anyOf: [...its choices, { type: "null" }]`);
- * - a nullable reference is `anyOf: [<the reference>, { type: "null" }]` wherever the contract
- *   says `.nullable()`, and a named shape takes null only if its own shape does;
  * - a copy of a named shape made by adding to it is written out whole (see `COPY`);
  * - a record over an enum's keys is an object with each key a field, each required as zod says
  *   (every key of a record, none of a partial record's), and a partial record is closed;
- * - a literal is a one-value `enum`, which `pnpm api:compat`'s open-enum rules read, not `const`;
+ * - a literal is an `enum` of each value it takes, which `pnpm api:compat`'s open-enum rules read,
+ *   not `const`;
  * - a template's text part is any characters, `.*`;
  * - a format zod checks by its own pattern (`uuid`, `date-time`, `email`) names the format alone;
  * - an integer zod bounds only by JavaScript's safe range carries no bound.
+ * A nullable reference stays zod's own `anyOf: [<the reference>, { type: "null" }]`, wherever the
+ * contract says `.nullable()`, and a named shape takes null only if its own shape does.
  */
 function documented(io: "input" | "output") {
   return ({ zodSchema, jsonSchema: json }: OverrideContext) => {
@@ -128,10 +129,7 @@ const recordOfKeys: Rule = (json, def) => {
   if (def.partial === true) json.additionalProperties = false;
 };
 
-const literal: Rule = (json, def) => {
-  // As released: a literal of several values names its first alone.
-  if (def.type === "literal" && Array.isArray(def.values) && def.values.length > 1)
-    json.enum = [def.values[0]];
+const literal: Rule = (json) => {
   if ("const" in json) {
     json.enum = [json.const];
     delete json.const;
