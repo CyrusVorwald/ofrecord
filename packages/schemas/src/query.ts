@@ -426,7 +426,7 @@ export function resolveRelative(value: string, at: Date, timeZone = "UTC"): stri
 }
 
 /** `list-cases`'s flat filters, which stay in the API as names for conditions of the tree. */
-export interface LegacyCaseFilters {
+export interface CaseFilterShortcuts {
   process_id?: string | undefined;
   process_version_id?: string | undefined;
   final_state?: string | undefined;
@@ -454,8 +454,8 @@ const anyOf = (field: string, value: string): QueryCondition => ({
 const iso = (v: Date | string) => (v instanceof Date ? v.toISOString() : v);
 
 /** Each flat filter's condition, in `list-cases`'s order; the one meaning both forms share. */
-const legacyConditions: {
-  [K in keyof LegacyCaseFilters]-?: (v: NonNullable<LegacyCaseFilters[K]>) => QueryFilter;
+const shortcutTable: {
+  [K in keyof CaseFilterShortcuts]-?: (v: NonNullable<CaseFilterShortcuts[K]>) => QueryFilter;
 } = {
   process_id: (v) => anyOf("process", v),
   process_version_id: (v) => anyOf("process_version", v),
@@ -475,20 +475,18 @@ const legacyConditions: {
   started_from: (v) => ({ not: { field: "started", op: "before", value: iso(v) } }),
   started_until: (v) => ({ field: "started", op: "before", value: iso(v) }),
 };
-const legacyCaseFilterKeys = Object.keys(legacyConditions) as (keyof LegacyCaseFilters)[];
+const shortcutKeys = Object.keys(shortcutTable) as (keyof CaseFilterShortcuts)[];
 
 /** The flat filters given, as conditions of the tree to join with AND; none when none is given. */
-export function legacyCaseFilter(flat: LegacyCaseFilters): QueryFilter[] {
-  return legacyCaseFilterKeys.flatMap((key) => {
+export function shortcutConditions(flat: CaseFilterShortcuts): QueryFilter[] {
+  return shortcutKeys.flatMap((key) => {
     const value = flat[key];
-    return value === undefined
-      ? []
-      : [(legacyConditions[key] as (v: unknown) => QueryFilter)(value)];
+    return value === undefined ? [] : [(shortcutTable[key] as (v: unknown) => QueryFilter)(value)];
   });
 }
 
 /** The flat filter a condition is, read back: its key and value, or null when it is no alias. */
-function aliasOf(f: QueryFilter): [keyof LegacyCaseFilters, string | boolean] | null {
+function aliasOf(f: QueryFilter): [keyof CaseFilterShortcuts, string | boolean] | null {
   if (isNot(f)) {
     const inner = f.not;
     return isCondition(inner) && inner.field === "started" && inner.op === "before"
@@ -500,8 +498,8 @@ function aliasOf(f: QueryFilter): [keyof LegacyCaseFilters, string | boolean] | 
   if (value === undefined) return null;
   const waiting = waitingOnAlias(f, value);
   if (waiting !== undefined) return waiting;
-  for (const key of legacyCaseFilterKeys) {
-    const made = (legacyConditions[key] as (v: unknown) => QueryFilter)(value);
+  for (const key of shortcutKeys) {
+    const made = (shortcutTable[key] as (v: unknown) => QueryFilter)(value);
     if (
       isCondition(made) &&
       made.field === f.field &&
@@ -521,7 +519,7 @@ function aliasOf(f: QueryFilter): [keyof LegacyCaseFilters, string | boolean] | 
 function waitingOnAlias(
   f: QueryCondition,
   value: string | boolean,
-): [keyof LegacyCaseFilters, string] | null | undefined {
+): [keyof CaseFilterShortcuts, string] | null | undefined {
   if (f.field !== "waiting_on" || typeof value !== "string") return undefined;
   const role = roleOfValue(value);
   if (role !== null)
@@ -539,13 +537,13 @@ const singleValue = (c: QueryCondition): string | boolean | undefined =>
 /**
  * A filter split into the flat filters its top-level conditions name, each at most once, and the
  * rest of the tree: how an address carries the case query readably (`final_state=active`), with
- * `legacyCaseFilter` reading it back to the same tree.
+ * `shortcutConditions` reading it back to the same tree.
  */
 export function splitFlat(filter: QueryFilter | undefined): {
-  flat: Partial<Record<keyof LegacyCaseFilters, string | boolean>>;
+  flat: Partial<Record<keyof CaseFilterShortcuts, string | boolean>>;
   rest: QueryFilter | undefined;
 } {
-  const flat: Partial<Record<keyof LegacyCaseFilters, string | boolean>> = {};
+  const flat: Partial<Record<keyof CaseFilterShortcuts, string | boolean>> = {};
   if (!filter) return { flat, rest: undefined };
   const parts = isAnd(filter) ? filter.and : [filter];
   const rest: QueryFilter[] = [];

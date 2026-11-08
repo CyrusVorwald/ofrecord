@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { canonical, replaySentence, rowNoun, SOMEONE } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/insights";
 import { measures, NO_SLICE, segmentOf, sliceOf } from "@ofrecord/schemas/insights";
-import { allOf, legacyCaseFilter } from "@ofrecord/schemas/query";
+import { allOf, shortcutConditions } from "@ofrecord/schemas/query";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { notFound } from "../errors.ts";
@@ -69,7 +69,7 @@ async function newestEvent(ctx: OperationContext, projectId: string) {
  */
 function readsClock(input: InsightInput) {
   const m = measures[input.measure];
-  const listFilter = allOf(...legacyCaseFilter(input), input.filter);
+  const listFilter = allOf(...shortcutConditions(input), input.filter);
   return (
     m.clock === true ||
     readsTheClock("cases", listFilter) ||

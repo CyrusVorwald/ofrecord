@@ -1,7 +1,7 @@
 import type { AuditFilterTerm } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { caseListFilter } from "@ofrecord/schemas/contracts/cases";
-import { allOf, type LegacyCaseFilters, legacyCaseFilter } from "@ofrecord/schemas/query";
+import { allOf, type CaseFilterShortcuts, shortcutConditions } from "@ofrecord/schemas/query";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { caseListWhere } from "../cases/reads.ts";
@@ -45,7 +45,7 @@ async function filterTerms(
         ? ctx.actor.id
         : given
     ) as Value;
-    const conditions = legacyCaseFilter({ [field]: value } as LegacyCaseFilters);
+    const conditions = shortcutConditions({ [field]: value } as CaseFilterShortcuts);
     const text = await filterSentence(ctx, allOf(...conditions), catalog);
     terms.push({ field, value: value instanceof Date ? value.toISOString() : value, text });
   }
