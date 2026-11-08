@@ -19,6 +19,7 @@ import {
 } from "./documents.ts";
 import { createForm } from "./forms.ts";
 import { contracts } from "./index.ts";
+import { QueryRun } from "./insights.ts";
 import { createMeeting } from "./meetings.ts";
 import { createProject, grantRole, RoleRow, type whoami } from "./organization.ts";
 import { findUnlinkedMentions } from "./pages.ts";
@@ -78,6 +79,12 @@ describe("contracts", () => {
       projects: Record<string, PermissionName[]>;
     }>();
     expect(RoleRow.shape.permissions.safeParse(["case.read", "nope"]).success).toBe(false);
+  });
+
+  it("type a query run's basis as the product's permission names (schemas A-12)", () => {
+    const permissions = QueryRun.shape.basis.shape.permissions;
+    expectTypeOf<z.output<typeof permissions>>().toEqualTypeOf<PermissionName[]>();
+    expect(permissions.safeParse(["project.read", "nope"]).success).toBe(false);
   });
 });
 
