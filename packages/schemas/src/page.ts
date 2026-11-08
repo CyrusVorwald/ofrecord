@@ -4,7 +4,8 @@ import { rowId } from "./inputs.ts";
 import {
   ALLOWED_LINK,
   BLOCK_ID,
-  type PageDoc,
+  type ListItemNode,
+  type ListNode,
   pageKinds,
   referenceSourceKinds,
   referenceTargetKinds,
@@ -29,7 +30,7 @@ export const blockId = z
     "A block's id is 1 to 64 letters, digits, dashes, or underscores.",
   );
 /** A node's id, which the server mints when a client leaves it out (`withBlockIds`). */
-const nodeId = blockId.optional();
+const nodeId = blockId.exactOptional();
 const offset = z.int().min(0).max(10_000_000);
 
 const Mark = z.union([
@@ -56,9 +57,9 @@ const ReferenceAttributes = z
     target_end: offset.nullable(),
     quote: z.string().min(1).max(5_000).nullable(),
     label: z.string().min(1).max(300),
-    unavailable: z.boolean().optional(),
+    unavailable: z.boolean().exactOptional(),
     /** Where it opens, as the server last resolved it for its reader (`landingHref`). */
-    href: z.string().max(500).regex(LANDING_HREF).optional(),
+    href: z.string().max(500).regex(LANDING_HREF).exactOptional(),
   })
   .meta({ id: "ReferenceAttrs" });
 
@@ -66,12 +67,12 @@ const Inline = z.union([
   z.strictObject({
     type: z.literal("text"),
     text: z.string().min(1).max(MAX_TEXT),
-    marks: z.array(Mark).max(5).optional(),
+    marks: z.array(Mark).max(5).exactOptional(),
   }),
   z.strictObject({ type: z.literal("hardBreak") }),
   z.strictObject({ type: z.literal("reference"), attrs: ReferenceAttributes }),
 ]);
-const inlines = z.array(Inline).max(5_000).optional();
+const inlines = z.array(Inline).max(5_000).exactOptional();
 
 const Paragraph = z.strictObject({
   type: z.literal("paragraph"),
@@ -87,9 +88,10 @@ const Heading = z.strictObject({
   content: inlines,
 });
 
-// A list item holds paragraphs and lists, which hold list items: one recursive pair.
-type ListShape = z.ZodType<unknown>;
-const ListItem: z.ZodType<unknown> = z
+// A list item holds paragraphs and lists, which hold list items: one recursive pair. zod infers no
+// type through z.lazy, so each is annotated with its plain type, which its shape must meet. Optional
+// fields are exact (absent, never undefined), so the parsed tree is PageDoc itself.
+const ListItem: z.ZodType<ListItemNode, ListItemNode> = z
   .lazy(() =>
     z.strictObject({
       type: z.literal("listItem"),
@@ -101,7 +103,7 @@ const ListItem: z.ZodType<unknown> = z
     }),
   )
   .meta({ id: "PageListItem" });
-const List: ListShape = z
+const List: z.ZodType<ListNode, ListNode> = z
   .lazy(() =>
     z.union([
       z.strictObject({
@@ -111,7 +113,7 @@ const List: ListShape = z
       }),
       z.strictObject({
         type: z.literal("orderedList"),
-        attrs: z.strictObject({ id: nodeId, start: z.int().min(0).max(1_000_000).optional() }),
+        attrs: z.strictObject({ id: nodeId, start: z.int().min(0).max(1_000_000).exactOptional() }),
         content: z.array(ListItem).min(1).max(MAX_BLOCKS),
       }),
     ]),
@@ -122,8 +124,8 @@ const Cell = z.strictObject({
   type: z.enum(["tableCell", "tableHeader"]),
   attrs: z.strictObject({
     id: nodeId,
-    colspan: z.int().min(1).max(100).optional(),
-    rowspan: z.int().min(1).max(100).optional(),
+    colspan: z.int().min(1).max(100).exactOptional(),
+    rowspan: z.int().min(1).max(100).exactOptional(),
   }),
   content: z.array(Paragraph).min(1).max(100),
 });
@@ -148,7 +150,7 @@ export const PageDocument = z
     type: z.literal("doc"),
     content: z.array(z.union([Paragraph, Heading, List, Table])).max(MAX_BLOCKS),
   })
-  .meta({ id: "PageDocument" }) as unknown as z.ZodType<PageDoc, PageDoc>;
+  .meta({ id: "PageDocument" });
 
 /** Who wrote a span of a block's text, stored with the revision and never worked out later. */
 export const AuthorSpan = z

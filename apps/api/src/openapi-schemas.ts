@@ -45,8 +45,9 @@ const defOf = (schema: unknown) => (schema as ZodLike)._zod.def;
  * - an object a contract leaves open stays open: zod's output mode closes every object, and an
  *   envelope's `allOf: [result, { meta }]` would then admit no body at all, against ADR 0015's
  *   additive fields. Only `z.strictObject` (a `catchall` of never) is closed;
- * - a field is required when it cannot be left out: one with a default, or one that takes any
- *   value, may be, in a request or a response alike;
+ * - a field is required when it cannot be left out: one with a default, one that takes any value,
+ *   or an exact optional one (`exactOptional`, which may be absent but never `undefined`) may be, in
+ *   a request or a response alike;
  * - a union of unions is one list of its choices, a nested union's, a named one's, and a nullable
  *   union's alike (`anyOf: [...its choices, { type: "null" }]`);
  * - a copy of a named shape made by adding to it is written out whole (see `COPY`);
@@ -81,7 +82,11 @@ const openObject: Rule = (json, def) => {
   if (def.type !== "object" || !isNode(json.properties)) return;
   if (def.catchall === undefined) delete json.additionalProperties;
   const shape = def.shape as Record<string, ZodLike>;
-  const required = Object.keys(shape).filter((k) => !shape[k]?.safeParse(undefined).success);
+  // An exact optional field refuses undefined, so it is read by its own type; one wrapped again
+  // (`.exactOptional().nullable()`) would read as required, and no contract writes one.
+  const mayLeaveOut = (field: ZodLike | undefined) =>
+    field?._zod.def.type === "optional" || field?.safeParse(undefined).success;
+  const required = Object.keys(shape).filter((k) => !mayLeaveOut(shape[k]));
   if (required.length) json.required = required;
   else delete json.required;
 };
