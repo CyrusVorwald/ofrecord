@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useQuery } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { apple } from "@/lib/platform";
@@ -12,6 +13,7 @@ import { expectCoarse } from "@/testing/stability";
 import {
   CASE_ID,
   caseQueries,
+  comment,
   commenter,
   listboxClosed,
   mockApi,
@@ -521,6 +523,33 @@ export const SendsTheSameCommentAfterADroppedAnswer: Story = {
   },
 };
 
+/** The field, and under it the comments the store holds. */
+const withStored = (args: ComponentProps<typeof CommentComposer>) => (
+  <>
+    <CommentComposer {...args} />
+    <Stored subject={args.place.subject} />
+  </>
+);
+
+/** Types and sends a first comment, then a second while the first is out: the field. */
+async function sendTwo(
+  canvas: ReturnType<typeof within>,
+  canvasElement: HTMLElement,
+  userEvent: {
+    type: (to: Element, text: string) => Promise<void>;
+    click: (on: Element) => Promise<void>;
+  },
+) {
+  const textbox = await field(canvasElement);
+  await userEvent.type(textbox, "Sentinel first.");
+  await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
+  await waitFor(() => expect(sends).toHaveLength(1));
+  await userEvent.type(textbox, "Sentinel second.");
+  await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
+  await waitFor(() => expect(sends).toHaveLength(2));
+  return textbox;
+}
+
 /** Lets the first comment `firstHeld` held answer. */
 let answerBoth = () => {};
 
@@ -530,12 +559,7 @@ let answerBoth = () => {};
  */
 export const TwoCommentsQuickly: Story = {
   ...ownCase(8),
-  render: (args) => (
-    <>
-      <CommentComposer {...args} />
-      <Stored subject={args.place.subject} />
-    </>
-  ),
+  render: withStored,
   beforeEach: () => {
     sends.length = 0;
     const gate = new Promise<void>((resolve) => {
@@ -544,13 +568,7 @@ export const TwoCommentsQuickly: Story = {
     commentsApi(() => gate);
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const textbox = await field(canvasElement);
-    await userEvent.type(textbox, "Sentinel first.");
-    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
-    await waitFor(() => expect(sends).toHaveLength(1));
-    await userEvent.type(textbox, "Sentinel second.");
-    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
-    await waitFor(() => expect(sends).toHaveLength(2));
+    await sendTwo(canvas, canvasElement, userEvent);
     // Both are drawn at once, before either is answered.
     const stored = canvas.getByRole("list", { name: "Stored comments" });
     await waitFor(() =>
@@ -565,5 +583,76 @@ export const TwoCommentsQuickly: Story = {
     await expect(sends.map((s) => s.body)).toEqual(["Sentinel first.", "Sentinel second."]);
     await expect(sends[1]?.id).not.toBe(sends[0]?.id);
     await expect(sends[1]?.key).not.toBe(sends[0]?.key);
+  },
+};
+
+/** Lets the first comment `FirstCommentLostAfterASecond` holds have its answer lost. */
+let loseFirst = () => {};
+
+/**
+ * The first comment's answer is lost (the send and its one retry) after a second was sent and
+ * posted, though the server did post the first: its text comes back, and Comment sends it again as
+ * the same comment, its first id under its first key, which the server replays. The feed shows it
+ * once (web-8c, bug b).
+ */
+export const FirstCommentLostAfterASecond: Story = {
+  ...ownCase(9),
+  render: withStored,
+  beforeEach: () => {
+    sends.length = 0;
+    const caseId = "0190a000-0000-7000-8000-0000000000e9";
+    // What the server holds, by id: a send again of the same id is the first one, replayed.
+    const server = new Map<string, Comment>();
+    const gate = new Promise<void>((resolve) => {
+      loseFirst = resolve;
+    });
+    let calls = 0;
+    mockApi([
+      [
+        /GET .*\/comments\?/,
+        () => json(200, { items: [...server.values()], next_cursor: null, read_through: null }),
+      ],
+      [
+        /POST .*\/comments$/,
+        async (request, body) => {
+          const n = calls++;
+          sends.push({ id: body.id, key: request.headers.get("idempotency-key"), body: body.body });
+          const id = String(body.id);
+          if (!server.has(id))
+            server.set(
+              id,
+              comment(server.size + 1, {
+                id,
+                case_id: caseId,
+                body: String(body.body),
+                author_actor_id: people.ada.id,
+              }),
+            );
+          if (n === 0) await gate;
+          // The first send and its retry landed, but their answers are lost.
+          if (n === 0 || n === 2) throw new TypeError("Failed to fetch");
+          return json(201, server.get(id));
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const textbox = await sendTwo(canvas, canvasElement, userEvent);
+    loseFirst();
+    await waitFor(() => expect(sends).toHaveLength(3), { timeout: 4000 });
+    await waitFor(() => expect(textbox).toHaveTextContent("Sentinel first."));
+    const send = canvas.getByRole("button", { name: "Comment" });
+    await waitFor(() => expect(send).not.toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(send);
+    await waitFor(() => expect(sends).toHaveLength(4));
+    await settled();
+    await expect(sends[3]?.id).toBe(sends[0]?.id);
+    await expect(sends[3]?.key).toBe(sends[0]?.key);
+    const stored = canvas.getByRole("list", { name: "Stored comments" });
+    await expect(
+      within(stored)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Sentinel first.", "Sentinel second."]);
   },
 };
