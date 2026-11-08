@@ -13,10 +13,10 @@ import { type CasesSearch, isDrill, type ListDisplay, treeOf, type View } from "
 import { copyLink } from "@/lib/copy-link";
 import { type Reading, setDefaultLabel, useOwnReading, useSetDefault } from "@/lib/display";
 import {
-  type csvOf,
   decodeReading,
   encodeReading,
   firstReading,
+  type Insight,
   type InsightInput,
   insightInput,
   percentilesOf,
@@ -67,6 +67,14 @@ function ListInsights({
   // Time in stage reads only once a stage is chosen, as the pane does (CMP-9).
   const unstaged = measures[reading.measure].stages === true && !reading.stages?.length;
   const shown = useInsight(input(reading), !unstaged);
+  // The reading the screen shows, with its answer: the last one read, which stays on screen while a
+  // changed reading is read. Set as its answer arrives, once per answer (React's adjusting state
+  // while rendering), so what leaves the screen acts on what the reader sees.
+  const [shownReading, setShownReading] = useState<ShownReading | null>(null);
+  if (shown.data && !shown.isPlaceholderData && shown.data !== shownReading?.answer)
+    setShownReading({ reading, input: input(reading), answer: shown.data });
+  // Only while an answer is on screen, the last one kept or the reading's own.
+  const onScreen = shown.data ? shownReading : null;
   const runs = useRuns(project.id);
   const wide = useWide();
   /**
@@ -89,9 +97,8 @@ function ListInsights({
   };
   // Reached only once the reading is read, its items disabled until then (`waitingFor`).
   const keepThen = async (why: "kept" | "copied" | "exported") => {
-    const at = shown.data?.as_of;
-    if (!at) throw new Error("The insight is not read yet.");
-    return runs.keep({ ...input(reading), as_of: at, why });
+    if (!onScreen) throw new Error("The insight is not read yet.");
+    return runs.keep({ ...onScreen.input, as_of: onScreen.answer.as_of, why });
   };
   const paneShown = useShown();
   const [confirming, setConfirming] = useState(false);
@@ -109,9 +116,9 @@ function ListInsights({
     own,
     onReading,
     keepThen,
-    waiting: waitingFor(unstaged, shown),
+    waiting: waitingFor(unstaged, onScreen, shown.error),
     leaving: (run) => leaving(paneShown, run),
-    shownCsv: shown.data,
+    shown: onScreen,
     // The last refusal goes as the question is asked again.
     onSetDefault: setDefault.setDefault
       ? () => {
@@ -211,6 +218,13 @@ function ListInsights({
  */
 const FULLSCREEN_KEY = bind("f", { mod: true, shift: true });
 
+/** A reading on screen, the input it was read with, and its answer. */
+interface ShownReading {
+  reading: Reading;
+  input: InsightInput;
+  answer: Insight;
+}
+
 /** The address's word for an open pane showing the reader's own reading. */
 const OPEN = "open";
 
@@ -250,13 +264,10 @@ function useRuns(projectId: string) {
  * Why what leaves the screen cannot yet: no stage chosen for time in stage, a reading that could
  * not be read, or one still being read; nothing once the reading is in.
  */
-function waitingFor(
-  unstaged: boolean,
-  shown: { data: { as_of: string } | undefined; error: unknown },
-) {
+function waitingFor(unstaged: boolean, shown: ShownReading | null, error: unknown) {
   if (unstaged) return CHOOSE_A_STAGE;
-  if (shown.data?.as_of !== undefined) return undefined;
-  return shown.error ? "The insight could not be read." : "The insight is still loading.";
+  if (shown) return undefined;
+  return error ? "The insight could not be read." : "The insight is still loading.";
 }
 
 /**
@@ -283,7 +294,7 @@ function useMenu({
   keepThen,
   waiting,
   leaving,
-  shownCsv,
+  shown,
   onSetDefault,
   fullscreen,
   onFullscreen,
@@ -299,7 +310,8 @@ function useMenu({
   waiting: string | undefined;
   /** An item's act, its refusal said. */
   leaving: (run: () => Promise<void>) => () => Promise<void>;
-  shownCsv: Parameters<typeof csvOf>[0] | undefined;
+  /** The reading on screen with its answer, which Copy link and Export CSV act on. */
+  shown: ShownReading | null;
   /** Asks to make the reading the View's; absent where the reader may not change the View. */
   onSetDefault: (() => void) | undefined;
   fullscreen: boolean;
@@ -316,7 +328,7 @@ function useMenu({
       run: leaving(async () => {
         const href = keepThen("copied").then(() => {
           const url = new URL(window.location.href);
-          url.searchParams.set("insights", encodeReading(reading));
+          url.searchParams.set("insights", encodeReading(shown?.reading ?? reading));
           return url.href;
         });
         await copyLink(href, "this insight");
@@ -338,7 +350,7 @@ function useMenu({
       disabledReason: waiting,
       run: leaving(async () => {
         const run = await keepThen("exported");
-        if (shownCsv) saveInsightCsv(`insight-${run.id}.csv`, shownCsv);
+        if (shown) saveInsightCsv(`insight-${run.id}.csv`, shown.answer);
       }),
     });
   if (reading.measure === "time_to_decide" || reading.measure === "time_open")

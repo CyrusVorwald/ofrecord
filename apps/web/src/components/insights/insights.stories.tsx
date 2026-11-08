@@ -11,6 +11,7 @@ import { settled as stable } from "@/testing/stability";
 import {
   held,
   mockApi,
+  never,
   PROJECT_ID,
   page,
   processListItem,
@@ -798,6 +799,62 @@ export const CopyLinkInsideThePress: Story = {
     await expect(copied).toHaveLength(1);
     await expect(copied[0]).toContain("insights=");
     await expect(writeText).not.toHaveBeenCalled();
+  },
+};
+
+/** The bodies Export CSV's runs were kept with. */
+const keptBodies: Record<string, unknown>[] = [];
+
+/**
+ * While a changed reading is read, the pane keeps the last answer on screen, and Export CSV saves
+ * that one: its run is kept of the reading shown, at that answer's instant, never of the reading
+ * still being read (quality web-9b, 1).
+ */
+export const ExportKeepsTheReadingShown: Story = {
+  globals: wide,
+  parameters: besideParameters,
+  beforeEach: () => {
+    keptBodies.length = 0;
+    mockApi([
+      [/GET .*\/insight\?.*time_open/, held(() => json(200, byStage))],
+      answered,
+      // The reader's own reading stays as sent, its write never answered.
+      [/^PATCH .*\/view-preferences$/, never],
+      [
+        /^POST .*\/query-runs$/,
+        (_request, body) => {
+          keptBodies.push(body);
+          return json(201, keptRun(byStage));
+        },
+      ],
+    ]);
+  },
+  render: () => beside(),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("button", { name: /^Review/ });
+    await userEvent.selectOptions(canvas.getByLabelText("Measure"), "time_open");
+    const exported = await menuItem(canvas, userEvent, "Export CSV");
+    await expect(exported).not.toHaveAttribute("aria-disabled", "true");
+    await expect(exported).not.toHaveTextContent("still loading");
+    // The file saved, read from the Blob it is made of.
+    const files = spyOn(URL, "createObjectURL");
+    try {
+      await userEvent.click(exported);
+      await waitFor(() => expect(keptBodies).toHaveLength(1));
+      await expect(keptBodies[0]).toMatchObject({
+        measure: "cases",
+        slice: "stage",
+        as_of: byStage.as_of,
+      });
+      // The file holds the numbers of the run kept, the reading shown: cases by stage.
+      await waitFor(() => expect(files).toHaveBeenCalledOnce());
+      const [file] = files.mock.calls[0] ?? [];
+      const csv = await (file as Blob).text();
+      await expect(csv).toContain("Stage,Count\r\nReview,17\r\nDecision,9");
+    } finally {
+      files.mockRestore();
+      release();
+    }
   },
 };
 
