@@ -256,7 +256,7 @@ export const formatHours = (...hours: (number | null)[]): string =>
 const two = (n: number) => String(n).padStart(2, "0");
 
 /** The zone's short name at an instant, "EDT", "BST", "UTC", or "GMT-3" where it has none. */
-const zoneName = (instant: string, timeZone: string): string =>
+export const zoneName = (instant: string, timeZone: string): string =>
   formatter("zone", timeZone, { timeZoneName: "short" })
     .formatToParts(new Date(instant))
     .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
