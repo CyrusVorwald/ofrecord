@@ -51,12 +51,11 @@ export function useDraftHere(caseId: string, requirementId: string) {
  * panel prefilled: "Your draft from Claude Code: Approve ends Case 4 as approved. Review".
  */
 export function DraftWaits({ draft }: { draft: DraftSummary }) {
-  const from = draft.drafted_by === "the assistant" ? "the assistant" : draft.drafted_by;
   return (
     <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
       <SparklesIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
       <span className="text-pretty">
-        Your draft from {from}: {draft.confirmation}{" "}
+        Your draft from {draft.drafted_by}: {draft.confirmation}{" "}
         <Link {...draftLink(draft)} className={textLink}>
           Review
         </Link>
