@@ -761,20 +761,39 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
       expect(await ready("made_at = now()")).toBe(REFUSED);
     });
 
-    it("keeps an ended turn from the owner too", async () => {
-      const id = await turn("completed");
+    it("keeps an ended turn and a ready brief from the owner too, and lets the owner remove neither", async () => {
       const { owner } = await admin().one<{ owner: string }>("SELECT session_user AS owner");
-      const changed = actingAs(client, fx.A.admin, owner).tx(
-        async (c) => {
-          await c.query(`ALTER TABLE conversation_turns NO FORCE ROW LEVEL SECURITY`);
-          await c.query(`UPDATE conversation_turns SET text = 'Rewritten.' WHERE id = $1`, [id]);
-        },
-        { commit: false },
-      );
-      await expect(changed).rejects.toMatchObject({
-        code: REFUSED,
-        message: "A completed turn does not change.",
-      });
+      const asOwner = (table: string, statement: string, id: string) =>
+        actingAs(client, fx.A.admin, owner).tx(
+          async (c) => {
+            await c.query(`ALTER TABLE ${table} NO FORCE ROW LEVEL SECURITY`);
+            await c.query(statement, statement.includes("$1") ? [id] : []);
+          },
+          { commit: false },
+        );
+      const turnId = await turn("completed");
+      await expect(
+        asOwner(
+          "conversation_turns",
+          `UPDATE conversation_turns SET text = 'Rewritten.' WHERE id = $1`,
+          turnId,
+        ),
+      ).rejects.toMatchObject({ code: REFUSED, message: "A completed turn does not change." });
+      const briefId = await brief("ready");
+      await expect(
+        asOwner("case_briefs", `UPDATE case_briefs SET dropped_lines = 9 WHERE id = $1`, briefId),
+      ).rejects.toMatchObject({ code: REFUSED, message: "A ready brief does not change." });
+      for (const [table, id] of [
+        ["conversation_turns", turnId],
+        ["case_briefs", briefId],
+      ] as const) {
+        await expect(
+          asOwner(table, `DELETE FROM ${table} WHERE id = $1`, id),
+        ).rejects.toMatchObject({ code: REFUSED });
+        await expect(asOwner(table, `TRUNCATE ${table} CASCADE`, id)).rejects.toMatchObject({
+          code: REFUSED,
+        });
+      }
     });
   });
 
