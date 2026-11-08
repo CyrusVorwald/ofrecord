@@ -5,6 +5,7 @@ import { type FormEvent, useId, useState } from "react";
 import { CitationLink } from "@/components/citation-link";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
+import { problemAt } from "@/components/fields";
 import { apiFetch, type Output } from "@/lib/api";
 import { formatAge, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
@@ -43,15 +44,17 @@ export function ContextSearch({ at }: { at: OnCase }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const [pending, setPending] = useState(false);
-  const [problem, setProblem] = useState<string | undefined>();
+  // The failure itself, so one that is not the words' keeps its reference.
+  const [failed, setFailed] = useState<unknown>(null);
+  const problem = problemAt(failed, "q");
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setProblem(undefined);
+    setFailed(null);
     setPending(true);
     try {
       setFound(await apiFetch("search-context", { ...at, q: q.trim() }));
     } catch (error) {
-      setProblem((error as Error).message);
+      setFailed(error);
     } finally {
       setPending(false);
     }
@@ -77,6 +80,7 @@ export function ContextSearch({ at }: { at: OnCase }) {
           </Button>
         </div>
         <FieldProblem id={id} problem={problem} alert />
+        {failed !== null && !problem && <ErrorMessage error={failed} />}
       </form>
       {found && <Results at={at} found={found} />}
     </section>
