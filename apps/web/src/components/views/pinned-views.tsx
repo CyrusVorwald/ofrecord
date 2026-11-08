@@ -17,7 +17,7 @@ import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { CaseRow } from "@/components/cases/case-row";
-import { Pending } from "@/components/error-message";
+import { ErrorMessage, Pending } from "@/components/error-message";
 import { textLink } from "@/components/tab-link";
 import { bind, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
@@ -106,6 +106,12 @@ export function PinnedViews({
   const invalidates = [keys.viewTabs(project.id, page)];
   const pin = useWrite("pin-view", { invalidates });
   const unpin = useWrite("unpin-view", { invalidates });
+  // Each press forgets the last refusal of either, so the one shown is the latest's.
+  const forget = () => {
+    pin.reset();
+    unpin.reset();
+  };
+  const failed = pin.error ?? unpin.error;
   useActions(
     (numberKeys ? tabs.slice(0, 9) : []).map((tab, i) => ({
       id: `tab:${tab.id}`,
@@ -150,14 +156,20 @@ export function PinnedViews({
           <TabMenu
             pinnable={pinnable}
             current={current}
-            onPin={(view) => pin.mutate({ project_id: project.id, view_id: view.id, ...page })}
+            onPin={(view) => {
+              forget();
+              pin.mutate({ project_id: project.id, view_id: view.id, ...page });
+            }}
             onUnpin={(tabId) => {
+              forget();
               setShown(builtIn ? "open" : "");
               unpin.mutate({ project_id: project.id, view_tab_id: tabId });
             }}
           />
         )}
       </div>
+      {/* A refused pin or unpin, said under the tabs, as the case list's Views bar says one. */}
+      {failed && <ErrorMessage error={failed} />}
       {tabs.map((tab) => (
         <TabsContent
           key={tab.id}
@@ -317,24 +329,31 @@ export function PinViewMenu({ project, page }: { project: InProject; page: TabPa
   );
   if (!mayShareViews(session, project.id) || !pinnable.length) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button variant="ghost" size="sm" touch className="text-muted-foreground">
-            Pin a view
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end" className="max-w-72 min-w-56">
-        {pinnable.map((view) => (
-          <DropdownMenuItem
-            key={view.id}
-            onClick={() => pin.mutate({ project_id: project.id, view_id: view.id, ...page })}
-          >
-            <span className="truncate">{view.name}</span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex flex-col items-end gap-1">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button variant="ghost" size="sm" touch className="text-muted-foreground">
+              Pin a view
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end" className="max-w-72 min-w-56">
+          {pinnable.map((view) => (
+            <DropdownMenuItem
+              key={view.id}
+              onClick={() => {
+                pin.reset();
+                pin.mutate({ project_id: project.id, view_id: view.id, ...page });
+              }}
+            >
+              <span className="truncate">{view.name}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {/* A refused pin, said under the button. */}
+      {pin.error && <ErrorMessage error={pin.error} />}
+    </div>
   );
 }
