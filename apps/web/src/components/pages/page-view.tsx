@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { PageSelectionActions } from "@/components/assistant/page-selection";
+import { ErrorLines } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useCaseDetail } from "@/lib/case";
@@ -172,7 +173,7 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
             <PageEditor
               at={at}
               ref={editor}
-              initial={page.head.content}
+              initial={writing.opening ?? page.head.content}
               label={page.title}
               editable={mayWrite}
               onChange={(doc) => {
@@ -220,10 +221,16 @@ function Standing({
   writing: Writing;
   heldByOther: boolean;
 }) {
-  const words = writing.state === "failed" ? writing.message : writingWords[writing.state];
+  const words = writingWords[writing.state];
   const frozen = page.frozen_version_number;
   return (
     <>
+      {writing.state === "failed" && (
+        <div role="alert" className="flex basis-full flex-col gap-0.5 text-sm">
+          <p className="text-destructive">{writing.what}</p>
+          <ErrorLines error={writing.error} />
+        </div>
+      )}
       {heldByOther && page.writer_actor_id && (
         <span>
           <ActorName id={page.writer_actor_id} /> is editing

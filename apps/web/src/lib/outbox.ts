@@ -22,6 +22,8 @@ export interface SlotOptions<B, P, A> {
   send(entry: Entry<B, P>, options: { keepalive?: true }): Promise<A>;
   /** What a body takes from the caller's state as it is first sent, kept for every send of it. */
   pin(): P;
+  /** Hears each send as it starts, but those as the page unloads. */
+  sent?(entry: Entry<B, P>): void;
   /** Hears each answer, live or replayed. */
   answered?(answer: A, entry: Entry<B, P>): void;
   /** Hears a refusal, which is not sent again. */
@@ -103,7 +105,7 @@ export const busy = (slot: AnySlot): boolean =>
   slot.timer !== undefined || slot.next !== undefined || slot.out !== undefined || slot.sending;
 
 /** The newest body typed at the place and not yet answered, or undefined. */
-export const newest = <B>(slot: Slot<B, unknown, unknown>): B | undefined =>
+export const newest = <B, P, A>(slot: Slot<B, P, A>): B | undefined =>
   slot.next ? slot.next.body : slot.out?.body;
 
 /**
@@ -152,6 +154,7 @@ function backoff(slot: AnySlot) {
 
 function send(slot: AnySlot, entry: Entry<unknown, unknown>) {
   slot.sending = true;
+  slot.options.sent?.(entry);
   slot.options.send(entry, {}).then(
     (answered: unknown) => {
       slot.sending = false;
@@ -207,7 +210,7 @@ function pump(slot: AnySlot) {
 }
 
 /** The newest body at a place, sent after `delay` or at once. */
-export function change<B>(slot: Slot<B, unknown, unknown>, body: B, delay: number) {
+export function change<B, P, A>(slot: Slot<B, P, A>, body: B, delay: number) {
   clearTimeout(slot.timer);
   slot.timer = undefined;
   slot.next = { body };
@@ -247,7 +250,7 @@ export function drop(slot: AnySlot) {
  * always hears. Typing after the call starts a pause it waits for too, so it may answer for text
  * newer than the call; Freeze blurs the editor as it is pressed, so nothing is typed meanwhile.
  */
-export function settled<A>(slot: Slot<unknown, unknown, A>): Promise<A | null> {
+export function settled<B, P, A>(slot: Slot<B, P, A>): Promise<A | null> {
   if (!busy(slot)) return Promise.resolve(slot.last ?? null);
   if (!slot.sending && slot.timer === undefined) return Promise.resolve(null);
   return new Promise((resolve) => slot.waiters.push(resolve));

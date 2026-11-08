@@ -4,6 +4,19 @@ import { expectNoAxeViolations } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { actAs } from "./support/session.ts";
 
+/** A memo the requester starts on the case at approval, and where its case's pages are. */
+async function memoBy(
+  requester: { ctx: Parameters<typeof api>[0] },
+  atApproval: { projectId: string; caseId: string },
+) {
+  const at = `/api/v1/projects/${atApproval.projectId}/cases/${atApproval.caseId}/pages`;
+  const created = await api(requester.ctx).post<{ id: string }>(at, {
+    kind: "memo",
+    title: "Memo",
+  });
+  return { at, created };
+}
+
 // A page on a case against the running app (ADR 0016): the requester starts a determination, writes
 // a heading, a table, and a sentence citing a passage of the Procurement policy chosen from its
 // text, freezes it into a Version, adds that to the case as evidence, sees the citation under the
@@ -104,11 +117,7 @@ test("a reader who is not the writer sends a suggestion with Suggest change", as
 }) => {
   test.setTimeout(120_000);
   const requester = await person("requester");
-  const at = `/api/v1/projects/${atApproval.projectId}/cases/${atApproval.caseId}/pages`;
-  const created = await api(requester.ctx).post<{ id: string }>(at, {
-    kind: "memo",
-    title: "Memo",
-  });
+  const { at, created } = await memoBy(requester, atApproval);
   // The requester takes the writer's place, as typing first does.
   await api(requester.ctx).post(`${at}/${created.id}/writer`, {});
 
@@ -124,4 +133,28 @@ test("a reader who is not the writer sends a suggestion with Suggest change", as
   await page.getByRole("button", { name: "Suggest change" }).click();
   await sent;
   await expect(page.getByText("Suggestion sent")).toBeVisible();
+});
+
+// The writer types and goes Back before the pause after typing is up, focus still in the editor:
+// the page saves what it held as it closes, so the words are there when the page opens again.
+test("a page typed and left before its pause keeps its words", async ({
+  page,
+  atApproval,
+  person,
+}) => {
+  test.setTimeout(120_000);
+  const requester = await person("requester");
+  const run = marker();
+  const { created } = await memoBy(requester, atApproval);
+  await actAs(page, requester);
+  await page.goto(`/projects/purchasing/cases/${atApproval.caseId}?tab=pages`);
+  await page.goto(`/projects/purchasing/cases/${atApproval.caseId}/pages/${created.id}`);
+  const editor = page.getByRole("textbox", { name: "Memo" });
+  await editor.click();
+  await page.keyboard.type(`Left at once ${run}`);
+  await page.goBack();
+  await page.goForward();
+  await expect(page.getByRole("textbox", { name: "Memo" })).toContainText(`Left at once ${run}`);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Memo" })).toContainText(`Left at once ${run}`);
 });
