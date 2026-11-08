@@ -8,6 +8,7 @@ import {
   assistantMeta,
   CASE_ID,
   caseQueries,
+  decideDraft,
   held,
   listboxClosed,
   mockApi,
@@ -18,6 +19,7 @@ import {
   type Route,
   release,
   session,
+  withToaster,
 } from "@/testing/stories";
 import { PageView } from "./page-view";
 
@@ -343,6 +345,153 @@ export const SuggestAfterFailedSave: Story = {
     await expect(await canvas.findByText("The page could not be saved.")).toBeVisible();
     await expect(sentHere).toContain("save");
     await expect(sentHere).not.toContain("ask");
+  },
+};
+
+const frozen = () =>
+  detail({
+    document_id: "0190a000-0000-7000-8000-00000000a0c1",
+    frozen_version_id: VERSION,
+    frozen_version_number: 1,
+    frozen_revision_id: HEAD,
+  });
+const REFUSED = "Sentinel this step takes no more evidence.";
+const refusal = () =>
+  json(422, failure("refused", REFUSED, { refusal: { code: "evidence-full", message: REFUSED } }));
+
+/** Add to, refused: the server's sentence under the header's row, where the reader chose. */
+export const AddToRefused: Story = {
+  parameters: { queries: queriesFor(frozen()) },
+  beforeEach: () => mockApi([[/POST .*\/add-evidence$/, refusal]]),
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add to" }));
+    await userEvent.click(
+      within(await openMenu()).getByRole("menuitem", { name: "The case, toward no step" }),
+    );
+    const alert = await canvas.findByRole("alert");
+    await expect(within(alert).getByText(REFUSED)).toBeVisible();
+  },
+};
+
+const suggestion = (n: number) => ({
+  draft_id: `0190a000-0000-7000-8000-00000000a0d${n}`,
+  suggested_by_actor_id: people.rowan.id,
+  base_revision_id: HEAD,
+  created_at: "2026-10-15T10:05:00.000Z",
+  content,
+  changes: [
+    {
+      block_id: "h1",
+      change: "changed" as const,
+      segments: [
+        { op: "equal" as const, text: "Budget" },
+        { op: "insert" as const, text: ` and risk ${n}` },
+      ],
+    },
+  ],
+});
+const twoSuggestions = queriesFor(detail({ suggestions: [suggestion(1), suggestion(2)] }));
+const rowOf = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"], n: number) =>
+  (await canvas.findByText(`and risk ${n}`)).closest("ol")?.closest("li") as HTMLElement;
+
+/** Accept pressed twice sends once; that row waits, the other does not. */
+export const AcceptTwice: Story = {
+  parameters: { queries: twoSuggestions },
+  beforeEach: () => {
+    sentHere.length = 0;
+    mockApi([[/POST .*\/drafts\/[^/]+\/send$/, recording("accept", never)]]);
+  },
+  play: async ({ canvas }) => {
+    const first = within(await rowOf(canvas, 1));
+    const second = within(await rowOf(canvas, 2));
+    await userEvent.click(first.getByRole("button", { name: "Accept" }));
+    await userEvent.click(first.getByRole("button", { name: "Sending" }));
+    await expect(sentHere).toEqual(["accept"]);
+    await expect(first.getByRole("button", { name: "Discard" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await expect(second.getByRole("button", { name: "Accept" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
+  },
+};
+
+/** Accept refused: the server's sentence under that suggestion. */
+export const AcceptRefused: Story = {
+  parameters: { queries: twoSuggestions },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST .*\/drafts\/[^/]+\/send$/,
+        () => json(422, failure("refused", "Sentinel the page moved on since.")),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    const first = within(await rowOf(canvas, 1));
+    await userEvent.click(first.getByRole("button", { name: "Accept" }));
+    await expect(await first.findByText("Sentinel the page moved on since.")).toBeVisible();
+    await expect(canvas.queryByText("That did not work.")).toBeNull();
+  },
+};
+
+/** Discard on a suggestion is done at once with Undo in a toast, which restores it. */
+export const DiscardSuggestionWithUndo: Story = {
+  decorators: [withToaster],
+  parameters: { queries: twoSuggestions },
+  beforeEach: () => {
+    sentHere.length = 0;
+    mockApi([
+      [
+        /POST .*\/drafts\/[^/]+\/discard$/,
+        recording("discard", () =>
+          json(200, decideDraft(suggestion(1).draft_id, { status: "discarded" })),
+        ),
+      ],
+      [
+        /POST .*\/drafts\/[^/]+\/restore$/,
+        recording("restore", () => json(200, decideDraft(suggestion(1).draft_id))),
+      ],
+    ]);
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const first = within(await rowOf(canvas, 1));
+    await userEvent.click(first.getByRole("button", { name: "Discard" }));
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await page.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sentHere).toEqual(["discard", "restore"]));
+  },
+};
+
+const revision = (n: number) => ({
+  ...(detail().head as NonNullable<PageDetail["head"]>),
+  id: n === 2 ? HEAD : `0190a000-0000-7000-8000-00000000a01${n}`,
+  number: n,
+});
+
+/** Restore refused: the server's sentence under Restore revision N. */
+export const RestoreRefused: Story = {
+  parameters: {
+    queries: [
+      ...queriesFor(detail()),
+      [
+        keys.pageRevisions(CASE_ID, PAGE_ID),
+        { items: [revision(2), revision(1)], next_cursor: null },
+      ],
+      [keys.pageRevision(CASE_ID, PAGE_ID, revision(1).id), revision(1)],
+      [keys.pageRevision(CASE_ID, PAGE_ID, revision(2).id), revision(2)],
+    ],
+  },
+  beforeEach: () =>
+    mockApi([[/POST .*\/restore$/, () => json(422, failure("refused", "Sentinel not restored."))]]),
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "History" }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^Revision 1/ }));
+    const restore = await canvas.findByRole("button", { name: "Restore revision 1" });
+    await userEvent.click(restore);
+    await expect(await canvas.findByText("Sentinel not restored.")).toBeVisible();
+    await expect(restore.closest("div")).toHaveTextContent("Sentinel not restored.");
   },
 };
 

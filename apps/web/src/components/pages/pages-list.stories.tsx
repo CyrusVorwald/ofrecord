@@ -1,8 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import type { PageListItem } from "@/lib/pages";
-import { CASE_ID, caseQueries, PROJECT_ID, page, people, session } from "@/testing/stories";
+import { failure, json } from "@/testing/fixtures";
+import {
+  CASE_ID,
+  caseQueries,
+  mockApi,
+  openMenu,
+  PROJECT_ID,
+  page,
+  people,
+  session,
+} from "@/testing/stories";
 import { PagesList } from "./pages-list";
 
 const row = (n: number, fields: Partial<PageListItem> = {}): PageListItem => ({
@@ -89,5 +99,27 @@ export const ReadOnly: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Sentinel page 1")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "New page" })).toBeNull();
+  },
+};
+
+/** New page refused: the server's sentence under New page, which may be pressed again. */
+export const NewPageRefused: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/.*\/pages$/,
+        () => json(422, failure("refused", "Sentinel the case is closed to new pages.")),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "New page" }));
+    await userEvent.click(within(await openMenu()).getByRole("menuitem", { name: "Memo" }));
+    await expect(
+      await canvas.findByText("Sentinel the case is closed to new pages."),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "New page" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
   },
 };

@@ -303,7 +303,10 @@ export function usePageWriting(
    * head that save answered; answers the restored page and the head it replaced, or null.
    */
   const bringBack = useCallback(
-    async (revisionId: string): Promise<{ detail: PageDetail; was: string } | null> => {
+    async (
+      revisionId: string,
+      refused?: (error: unknown) => void,
+    ): Promise<{ detail: PageDetail; was: string } | null> => {
       const head = await save();
       if (!head) return null;
       try {
@@ -317,7 +320,8 @@ export function usePageWriting(
         setWriting({ state: "saved" });
         return { detail, was: head.id };
       } catch (error) {
-        setWriting({ state: "failed", what: "The page could not be restored.", error });
+        // Said under Restore (`restoring`), or for an Undo, whose control is a toast, in a toast.
+        refused?.(error);
         return null;
       }
     },
@@ -334,7 +338,8 @@ export function usePageWriting(
       const number = restored?.detail.head?.restored_from_number;
       if (!restored || number == null) return;
       say(`Restored revision ${number}`, {
-        undo: async () => (await bringBack(restored.was)) !== null,
+        undo: async () =>
+          (await bringBack(restored.was, (error) => say(refusedSentence(error)))) !== null,
       });
     },
     [bringBack],
@@ -352,6 +357,8 @@ export function usePageWriting(
     putBack,
     restore,
     answered,
+    /** Restore's write, whose "Sending" and refusal Restore shows. */
+    restoring: restoreWrite,
     isDirty: () => {
       const slot = slotIfAny(id);
       return suggesting.current || (slot !== undefined && busy(slot));

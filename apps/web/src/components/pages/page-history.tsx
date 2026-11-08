@@ -1,8 +1,8 @@
-import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActorName } from "@/components/actor-name";
+import { CommandButton, type SentWrite } from "@/components/command-button";
 import { Section } from "@/components/section";
 import { byDay, formatDateTime, formatTime } from "@/lib/format";
 import { revisionList, revisionOptions } from "@/lib/pages";
@@ -37,12 +37,15 @@ export function PageHistory({
   pageId,
   headId,
   mayRestore,
+  restoring,
   onRestore,
 }: {
   at: OnCase;
   pageId: string;
   headId: string | null;
   mayRestore: boolean;
+  /** Restore's write: "Sending" while out, and its refusal under it. */
+  restoring: SentWrite;
   onRestore: (revisionId: string) => void;
 }) {
   const revisions = useRevisions(at, pageId);
@@ -74,15 +77,16 @@ export function PageHistory({
         <div className="flex flex-col gap-3 border-t pt-3">
           <PageChanges changes={detail.data.changes} />
           {mayRestore && detail.data.id !== headId && (
-            <Button
+            <CommandButton
               touch
               variant="outline"
               size="sm"
               className="self-start"
+              write={restoring}
               onClick={() => onRestore(detail.data.id)}
             >
               Restore revision {detail.data.number}
-            </Button>
+            </CommandButton>
           )}
         </div>
       )}
