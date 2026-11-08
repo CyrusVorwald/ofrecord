@@ -5,7 +5,8 @@ import { type AnyRouter, useRouter, useSearch } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import type { CaseSearch } from "@/lib/case";
-import { unsentList, unsentWaiting } from "@/lib/unsent";
+import { outboxBusy } from "@/lib/outbox";
+import { unsentList } from "@/lib/unsent";
 import { CASE_ID, commandResult, failure, json } from "@/testing/fixtures";
 import {
   asked,
@@ -552,7 +553,7 @@ export const BlankReasonAfterAnEmptyOneIsSaid: Story = {
     await waitFor(() => expect(reason).toHaveAccessibleDescription("Sentinel enter a reason."));
     // The blank words saved, `unsent_text.changed` reads them again: the server keeps none.
     await waitFor(() => expect(unsentSaved.at(-1)?.body).toBe("  "), { timeout: 3000 });
-    await waitFor(() => expect(unsentWaiting()).toBe(false));
+    await waitFor(() => expect(outboxBusy()).toBe(false));
     await client?.invalidateQueries({ queryKey: unsentList({ case_id: CASE_ID }).queryKey });
     await waitFor(() => expect(reason).toHaveValue(""));
     await expect(reason).toHaveAccessibleDescription("Sentinel enter a reason.");

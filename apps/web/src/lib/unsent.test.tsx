@@ -3,7 +3,8 @@ import { act, type ReactNode, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "../testing/render-hook";
 import { ApiError, apiFetch } from "./api";
-import { outboxPlaces, UNSENT_DELAY_MS, unsentList, useUnsentText } from "./unsent";
+import { outboxPlaces } from "./outbox";
+import { UNSENT_DELAY_MS, unsentList, useUnsentText } from "./unsent";
 
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -170,6 +171,30 @@ describe("unsent words", () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
+  it("sends words again on a backoff after a server failure while online, and stops once they land", async () => {
+    const answers = held();
+    const { result } = render("reason:backoff");
+    act(() => result.current.keep("Kept through a bad second"));
+    await act(async () => vi.advanceTimersByTime(UNSENT_DELAY_MS));
+    await act(async () =>
+      answers[0]?.reject(
+        new ApiError(500, {
+          error: { code: "internal", message: "x", request_id: "req-1" },
+        } as never),
+      ),
+    );
+    const bodies = () =>
+      saves()
+        .filter((s) => (s as { place: string }).place === "reason:backoff")
+        .map((s) => (s as { body: string }).body);
+    expect(bodies()).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(bodies()).toEqual(["Kept through a bad second", "Kept through a bad second"]);
+    await act(async () => answers[1]?.resolve());
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(bodies()).toHaveLength(2);
+  });
+
   it("holds words typed offline until the connection is back", async () => {
     act(() => onlineManager.setOnline(false));
     const { result } = render("asks:offline");
@@ -214,6 +239,24 @@ describe("unsent words", () => {
     ]);
     expect(calls[1]?.[2]).toMatchObject({ keepalive: true });
     expect(calls[1]?.[2]?.idempotencyKey).toBe(calls[0]?.[2]?.idempotencyKey);
+  });
+
+  it("sends only the newest words as the page unloads, not those still on their way too", async () => {
+    held();
+    const { result } = render("reason:newest-away");
+    act(() => result.current.keep("Sent, not yet answered"));
+    await act(async () => vi.advanceTimersByTime(UNSENT_DELAY_MS));
+    act(() => result.current.keep("Typed after"));
+    window.dispatchEvent(new Event("pagehide"));
+    const away = vi
+      .mocked(apiFetch)
+      .mock.calls.filter(
+        ([name, input, options]) =>
+          name === "save-unsent-text" &&
+          (input as { place: string }).place === "reason:newest-away" &&
+          options?.keepalive,
+      );
+    expect(away.map(([, input]) => (input as { body: string }).body)).toEqual(["Typed after"]);
   });
 
   it("fills an idle field with another device's newer words, and empties it when they were sent there", async () => {
