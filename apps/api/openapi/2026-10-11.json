@@ -24024,7 +24024,16 @@
             "type": "string"
           },
           "view_key": {
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^(view:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
+                "type": "string"
+              },
+              {
+                "pattern": "^records:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              }
+            ]
           }
         },
         "required": [
@@ -25138,10 +25147,10 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas: a query run's basis names its permissions as the product's permission names, as a role and whoami already do (quality schemas A-12)",
+      "reason": "schemas: the view key a view preference and its reset answer is typed by the view key's pattern, the one the request takes (quality schemas D-5)",
       "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "schemas: a query run's basis names its permissions as the product's permission names, as a role and whoami already do (quality schemas A-12)",
+        "reason": "schemas: the view key a view preference and its reset answer is typed by the view key's pattern, the one the request takes (quality schemas D-5)",
         "changes": [
           "response-property-max-length-unset",
           "response-property-pattern-removed",
@@ -88662,7 +88671,16 @@
                           "type": "boolean"
                         },
                         "view_key": {
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "pattern": "^(view:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
+                              "type": "string"
+                            },
+                            {
+                              "pattern": "^records:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            }
+                          ]
                         }
                       },
                       "required": [
