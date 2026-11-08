@@ -2,6 +2,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { Writing } from "@/components/case/case-brief";
+import { ErrorMessage } from "@/components/error-message";
 import { textLink } from "@/components/tab-link";
 import { useAssistantAvailable } from "@/lib/assistant";
 import { briefOptions, useBriefStream } from "@/lib/brief";
@@ -46,7 +47,6 @@ export function DraftMinutes({
   if (available !== true || !outline) return null;
   const draft = brief?.draft;
   const drafting = stream.following !== null;
-  const error = stream.error?.message ?? null;
   return (
     <section aria-label="Minutes" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span className="min-w-0 flex-1 text-muted-foreground" role="status">
@@ -67,10 +67,10 @@ export function DraftMinutes({
           <Writing text={stream.following.text} onStop={stream.stop} />
         </div>
       )}
-      {error && (
-        <p role="alert" className="w-full text-destructive">
-          {error}
-        </p>
+      {stream.error && (
+        <div className="w-full">
+          <ErrorMessage error={stream.error} />
+        </div>
       )}
     </section>
   );

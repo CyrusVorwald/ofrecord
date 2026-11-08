@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { forgetBrowser } from "@/lib/remembered";
+import { json } from "@/testing/fixtures";
 import { MEETING_ID } from "@/testing/meetings";
 import { CASE_ID, caseQueries, mockApi, PROJECT_ID, storyCase } from "@/testing/stories";
 import { DraftMinutes } from "./draft-minutes";
@@ -85,5 +86,32 @@ export const Writing: Story = {
     await expect(await canvas.findByText(/The second quote is due Friday/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Stop" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Drafting" })).toBeDisabled();
+  },
+};
+
+/**
+ * A draft that failed says the server's sentence with its reference to quote, as the brief does,
+ * not the bare message (quality web-9b, 6).
+ */
+export const DraftFailsWithItsReference: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/projects\/.*\/cases\/.*\/briefs\/stream/,
+        () =>
+          json(500, {
+            error: {
+              code: "internal",
+              message: "Sentinel the minutes could not be drafted.",
+              request_id: "req-minutes",
+            },
+          }),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Draft minutes" }));
+    const alert = await canvas.findByRole("alert", {}, { timeout: 5000 });
+    await expect(alert).toHaveTextContent("Sentinel the minutes could not be drafted.");
+    await expect(alert).toHaveTextContent("Reference req-minutes");
   },
 };
