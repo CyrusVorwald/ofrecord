@@ -105,13 +105,16 @@ export function CommentComposer({
     editor.current?.setMarkdown("");
     setPosted("");
     // Under the round's key and id: a press again after a lost answer is the same comment, which
-    // the server replays (web-8, f-6).
+    // the server replays (web-8, f-6). The round is the body's, since a second comment may be sent
+    // while the first is out, and its answer must not end the first's round (web-8c).
     void round
-      .send((key, id) =>
-        write.mutateAsync(
-          { id, ...place.subject, ...(parentId ? { parent_comment_id: parentId } : {}), body },
-          key,
-        ),
+      .send(
+        (key, id) =>
+          write.mutateAsync(
+            { id, ...place.subject, ...(parentId ? { parent_comment_id: parentId } : {}), body },
+            key,
+          ),
+        body,
       )
       .then(
         () => setPosted(words.posted),
