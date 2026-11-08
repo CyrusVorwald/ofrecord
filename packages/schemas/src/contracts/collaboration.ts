@@ -587,7 +587,7 @@ export const ViewPreferenceRow = z
      * remembers a view's last filter; null while they use the View's own.
      */
     filter: QueryFilter.nullable(),
-    /** The reader's own Insights reading of the list; slice V2's, null until set. */
+    /** The reader's own Insights reading of the list: what it measures and how it slices it; null until set. */
     insight: InsightSetting.nullable(),
     updated_at: z.string(),
   })
@@ -602,7 +602,7 @@ const viewKey = z.union([
       new RegExp(`^(view:${LOWER_UUID}|builtin:(${builtinViewIds.join("|")}))$`),
       `Name a view as view:<id> or builtin:<name>, the name one of ${builtinViewIds.join(", ")}.`,
     ),
-  // All of an Object's Records (wave 7), since the API version that added the records list's display.
+  // All of an Object's Records (wave 7): records:<the Object's id>.
   z
     .string()
     .regex(

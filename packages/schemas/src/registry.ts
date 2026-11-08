@@ -3,7 +3,6 @@ import { type ApiVersion, FIRST_API_VERSION, type LaterApiVersion } from "./api-
 import type { PermissionName, SensitiveReason } from "./lists.ts";
 import type { RefusalCode } from "./refusal.ts";
 
-/** One registry entry emits a REST route, an OpenAPI operation, and an MCP tool. See docs/api-surface.md. */
 type SafetyTier = 1 | 2 | 3 | 4;
 
 /**
@@ -12,6 +11,7 @@ type SafetyTier = 1 | 2 | 3 | 4;
  */
 type OperationKind = "read" | "write" | "command";
 
+/** One registry entry emits a REST route, an OpenAPI operation, and an MCP tool. See docs/api-surface.md. */
 export interface OperationDefinition<
   In extends z.ZodType = z.ZodType,
   Out extends z.ZodType = z.ZodType,

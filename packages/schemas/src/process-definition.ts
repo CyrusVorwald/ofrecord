@@ -7,11 +7,11 @@ import { ProcessMeetingSettings } from "./meetings.ts";
 import { RetentionRules } from "./records.ts";
 
 /**
- * Phase 1 Process definition (docs/process-definition.md, Schema), with the Checks of the assisted
- * submission slice. Objects are strict so every field marked Phase 2 or 3 in the document is
- * rejected until its package lands. The engine applies defaults at verification and evaluation, never these schemas, so a
- * saved definition is exactly what the author wrote; `defaultEnforcement` is held here only so the
- * engine and the Audit package read one value.
+ * The Process definition as it is stored and read (docs/process-definition.md, Schema). Objects
+ * are strict, so a field the schema does not name is refused. The engine applies defaults at
+ * verification and evaluation, never these schemas, so a saved definition is exactly what the
+ * author wrote; `defaultEnforcement` is held here only so the engine and the Audit package read
+ * one value.
  */
 export const enforcements = ["mandatory", "standard", "strict"] as const;
 export type Enforcement = (typeof enforcements)[number];
