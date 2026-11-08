@@ -22,9 +22,12 @@ import { API_BASE, bodyInput } from "./router.ts";
  * so a closed tab, a network blip, or a closed lid leaves it running to its normal limits and
  * storing its checked answer once; a client reattaches by the turn's id with `Last-Event-ID` and
  * hears what it missed (or, past the buffer, the turn as it stands), and one that comes back after
- * the turn ended hears its end, or, once the turn is forgotten, reads the conversation. Only an
- * explicit Stop ends a turn early, and then the turn is kept with what it streamed and what it did,
- * as Claude keeps a stopped answer; a brief stopped on purpose is not kept.
+ * the turn ended hears its end, or, once the turn is forgotten, reads the conversation, where the
+ * turn is stored as it runs, under the id this stream named it by (quality F-1). Only an explicit
+ * Stop ends a turn early, and then the turn is kept with what it streamed and what it did, as Claude
+ * keeps a stopped answer; a brief stopped on purpose is not kept. The request's `Idempotency-Key`
+ * goes with the turn, so a second request with it while the turn runs is answered `in_flight`, and
+ * once it ended, its stored answer.
  */
 
 /** Each followed turn's events kept for a reattaching client, at most. */
@@ -90,25 +93,23 @@ export class TurnHub {
       return turn;
     }
     const emit = (event: TurnEvent) => this.record(turn, event);
-    // The request's key belongs to the request; the turn is its own.
-    const { idempotencyKey: _key, ...person } = caller;
-    const work = service
-      .execute(operation, { ...person, stream: { emit, signal: turn.stop.signal } }, input)
-      .then(
-        // A turn stopped on purpose that the service kept ends `stopped`, carrying what it kept.
-        ({ body }) =>
-          this.end(turn, { name: turn.stop.signal.aborted ? "stopped" : "done", data: body }),
-        (error) => {
-          if (turn.stop.signal.aborted) return this.end(turn, { name: "stopped", data: {} });
-          const failure = apiErrorOf(error);
-          logFailure(`assistant turn ${turn.id}`, error);
-          // The error response's own body, with its status, so the page reads it as any refusal.
-          this.end(turn, {
-            name: "error",
-            data: { status: failure.status, ...errorBodyOf(failure, null) },
-          });
-        },
-      );
+    // The stored turn takes this turn's id, so a client that lost the stream finds it by that id.
+    const stream = { emit, signal: turn.stop.signal, turnId: turn.id };
+    const work = service.execute(operation, { ...caller, stream }, input).then(
+      // A turn stopped on purpose that the service kept ends `stopped`, carrying what it kept.
+      ({ body }) =>
+        this.end(turn, { name: turn.stop.signal.aborted ? "stopped" : "done", data: body }),
+      (error) => {
+        if (turn.stop.signal.aborted) return this.end(turn, { name: "stopped", data: {} });
+        const failure = apiErrorOf(error);
+        logFailure(`assistant turn ${turn.id}`, error);
+        // The error response's own body, with its status, so the page reads it as any refusal.
+        this.end(turn, {
+          name: "error",
+          data: { status: failure.status, ...errorBodyOf(failure, null) },
+        });
+      },
+    );
     this.working.add(work);
     void work.finally(() => this.working.delete(work));
     return turn;
@@ -259,7 +260,14 @@ export function bindAssistantStream(
       } catch (error) {
         return errorResponse(c, apiErrorOf(error));
       }
-      const turn = hub.start(service, caller, operation, inputOf(c, body));
+      // The request's key, as the router reads it, keys the turn's stored run (quality F-1).
+      const idempotencyKey = c.req.header("idempotency-key");
+      const turn = hub.start(
+        service,
+        idempotencyKey ? { ...caller, idempotencyKey } : caller,
+        operation,
+        inputOf(c, body),
+      );
       return streamSSE(c, (stream) =>
         logged(c, async () => {
           await write(stream, { name: "turn", data: { turn_id: turn.id } }, 0);

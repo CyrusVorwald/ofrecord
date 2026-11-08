@@ -1,4 +1,4 @@
-import { createHarness, reserveTurn } from "@ofrecord/service/testing";
+import { createHarness, reserveTurn, sql } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SESSION_COOKIE } from "./caller.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
@@ -260,6 +260,59 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     } finally {
       for (const release of places) release();
     }
+  });
+
+  /** Asks with an idempotency key, as the page asks so a dropped request is retried safely. */
+  const askKeyed = async (key: string, body: Record<string, unknown>) =>
+    t.app.request("/api/v1/conversations/ask/stream", {
+      method: "POST",
+      headers: { ...(await t.headersFor("approver")), "idempotency-key": key },
+      body: JSON.stringify(body),
+    });
+
+  it("stores the turn the stream names, and a retry with its key answers that turn without working it again (F-1)", async () => {
+    const body = { scope_kind: "case", ...at, text: "Keyed question?" };
+    const key = crypto.randomUUID();
+    const first = events(await (await askKeyed(key, body)).text());
+    const done = first.at(-1)?.data as {
+      conversation: { id: string };
+      turns: { id: string; role: string; status: string; text: string }[];
+    };
+    expect(first.at(-1)?.name).toBe("done");
+    // The turn the first event names is the answer stored.
+    expect(turnIdOf(first[0])).toBe(done.turns[1]?.id);
+    expect(done.turns[1]?.status).toBe("completed");
+    const again = events(await (await askKeyed(key, body)).text());
+    expect(again.at(-1)?.name).toBe("done");
+    expect(again.filter((e) => e.name === "work")).toEqual([]);
+    expect((again.at(-1)?.data as typeof done | undefined)?.turns).toEqual(done.turns);
+    expect(await turnsOf(done.conversation.id)).toBe(2);
+  });
+
+  it("answers a retry with its key in_flight while the turn it stored still runs (F-1)", async () => {
+    const body = { scope_kind: "case", ...at, text: "Still running?" };
+    const ended = events(await (await askKeyed(crypto.randomUUID(), body)).text());
+    const conversationId = (ended.at(-1)?.data as { conversation: { id: string } } | undefined)
+      ?.conversation.id;
+    // A turn of the same request still running under another key, as one whose stream dropped.
+    const key = crypto.randomUUID();
+    await t.harness.sql("approver", async (tx) => {
+      const hashed = await tx.execute(
+        sql`SELECT request_hash FROM conversation_turns
+             WHERE conversation_id = ${conversationId} AND request_hash IS NOT NULL`,
+      );
+      const hash = (hashed.rows[0] as { request_hash: string }).request_hash;
+      await tx.execute(
+        sql`INSERT INTO conversation_turns (id, organization_id, conversation_id, role, status, text,
+              request_key, request_hash, started_at, created_by_actor_id)
+            SELECT ${crypto.randomUUID()}, organization_id, id, 'assistant', 'running', '', ${key},
+              ${hash}, now(), owner_actor_id
+              FROM conversations WHERE id = ${conversationId}`,
+      );
+    });
+    const got = events(await (await askKeyed(key, body)).text());
+    expect(got.map((e) => e.name)).toEqual(["turn", "error"]);
+    expect(got[1]?.data).toMatchObject({ status: 409, error: { code: "in_flight" } });
   });
 
   it("refuses a stream asked with a token that no longer works 401 with the bearer challenge (A-25)", async () => {
