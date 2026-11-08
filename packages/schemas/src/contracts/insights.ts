@@ -11,7 +11,7 @@ import {
   insightPercentiles,
 } from "../insights.ts";
 import { page, pageInput } from "../pagination.ts";
-import { timelinessValues } from "../query.ts";
+import { querySubjects, timelinessValues } from "../query.ts";
 import { contract } from "../registry.ts";
 import { InsightSetting } from "../views.ts";
 import { caseListFilter } from "./cases.ts";
@@ -118,7 +118,7 @@ const InsightPoint = z.object({
 export const Insight = z
   .object({
     measure: z.enum(insightMeasures),
-    subject: z.enum(["cases", "requirements", "decisions"]),
+    subject: z.enum(querySubjects).exclude(["records"]),
     chart: z.enum(chartKinds),
     /** The slice and segment read, by field key and name; null for none. */
     slice: Named.nullable(),

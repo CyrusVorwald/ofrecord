@@ -150,7 +150,7 @@ export const addChatWorkspace = contract({
   path: "/chat-workspaces",
   status: 201,
   input: z.strictObject({
-    platform: z.enum(["slack"]),
+    platform: z.literal("slack"),
     /** The code Slack's Add to Slack page sent back, which works once. */
     code: z.string().min(1).max(512),
     /** The sealed state OfRecord sent with the browser to that page, which names the caller and works for 10 minutes. */
