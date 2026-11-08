@@ -32,7 +32,7 @@ import {
   MarkdownSerializer,
   type MarkdownSerializerState,
 } from "prosemirror-markdown";
-import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { referenceClasses } from "@/components/pages/reference-classes";
 import { CitePopover, useCiting } from "@/components/pages/reference-picker";
 import { indexText, textblocks } from "@/components/pages/text-index";
@@ -314,10 +314,13 @@ export function CommentEditor({
     latest.current = { onSubmit, onEscape, onEmptyArrowUp, open: mention.at !== null };
   });
   const { citing, ...commentCiting } = useCommentCiting(id, cite);
+  // The editor reads `content` only as it is made, so the first words are parsed once, not at
+  // each render the composer's keystrokes cause.
+  const [first] = useState(() => fromMarkdown(initial).toJSON());
   const editor = useEditor({
     immediatelyRender: false,
     injectCSS: false,
-    content: fromMarkdown(initial).toJSON(),
+    content: first,
     extensions: [
       ...content,
       Mention.configure({
