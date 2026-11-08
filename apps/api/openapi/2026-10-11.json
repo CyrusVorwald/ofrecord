@@ -24579,7 +24579,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "quality schemas A-4: update-draft takes no provenance; the server works out who wrote which part",
+      "reason": "PR 1a of the schemas lane: lower-case ids in stored keys (B-7), the burn-up key opened_and_closed (B-12), update-draft without provenance (A-4)",
       "date": "2026-11-08"
     }
   },
