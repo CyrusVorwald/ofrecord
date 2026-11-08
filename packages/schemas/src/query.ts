@@ -148,6 +148,12 @@ export interface QueryField {
    * Waiting on by (wave 7, RL-4 and CL-4); a person's id alone is any open assignment that asks them.
    */
   roles?: boolean;
+  /**
+   * False where an Insight may not slice or segment by it, though the filter takes it: no one value
+   * per row to group by, a value known only now, or the reader's own (packages/schemas, insights.ts
+   * `sliceable`).
+   */
+  slice?: false;
 }
 
 const ROLE_VALUE = "role:";
@@ -225,18 +231,27 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("milestone", "Milestone", "choice", { many: true }),
     field("waiting_on", "Waiting on", "person", { many: true, roles: true }),
     field("overdue", "Overdue", "yes_no", { operators: ["is"] }),
-    field("delivery_failed", "Delivery failed", "yes_no", { operators: ["is"], now_only: true }),
+    // Known only now, so no earlier instant groups by it.
+    field("delivery_failed", "Delivery failed", "yes_no", {
+      operators: ["is"],
+      now_only: true,
+      slice: false,
+    }),
     // The engine's verdict that no one can act on an open requirement (`noOneCanAct`,
     // engine/src/status.ts): it waits on no one, a barred or decided assignee counting as no one (CL-1).
-    field("no_one_able", "No one can act", "yes_no", { operators: ["is"] }),
+    // Not a slice: it is a test in its own SQL, with no column to group by (service insights/rows.ts).
+    field("no_one_able", "No one can act", "yes_no", { operators: ["is"], slice: false }),
     // Who started the case: the Member an App filed it for, else who started it (CMP-1).
     field("started_by", "Started by", "person"),
     // Whether the reader follows the case (ADR 0012).
-    field("following", "Following", "yes_no", { operators: ["is"], now_only: true }),
-    field("record", "Record", "reference"),
+    field("following", "Following", "yes_no", { operators: ["is"], now_only: true, slice: false }),
+    // A case's own Record is one per row, so grouping by it groups nothing.
+    field("record", "Record", "reference", { slice: false }),
+    // Tested by its own SQL, with no one value per row.
     field("party", "Party", "reference", {
       many: true,
       operators: ["any_of", "none_of", "includes_all"],
+      slice: false,
     }),
     // What is connected from other apps (ADR 0014, section 7): `teams.chat_thread`, and the
     // Parties whose people wrote it. Linked items only; a suggestion is not yet the Case's.
@@ -263,7 +278,7 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("closed", "Closed", "instant"),
     field("timeliness", "On time or late", "choice", { values: timelinessValues }),
     field("waiting_on", "Waiting on", "person", { many: true, roles: true }),
-    field("case", "Case", "case"),
+    field("case", "Case", "case", { slice: false }),
   ],
   decisions: [
     field("outcome", "Outcome", "choice"),
@@ -282,7 +297,7 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
       many: true,
       operators: ["any_of", "none_of", "includes_all"],
     }),
-    field("case", "Case", "case"),
+    field("case", "Case", "case", { slice: false }),
   ],
   records: [
     field("title", "Name", "text", { operators: ["contains", "not_contains"] }),
