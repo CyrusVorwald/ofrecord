@@ -1,17 +1,13 @@
 import type { CaseListItem } from "@ofrecord/schemas";
-import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import { buttonVariants } from "@ofrecord/ui/components/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
 import { Link } from "@tanstack/react-router";
-import { SearchIcon } from "lucide-react";
-import { useEffect, useState } from "react";
 import { CaseRow } from "@/components/cases/case-row";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { ListGroup } from "@/components/list-rows";
 import { PageLoading } from "@/components/page-loading";
+import { SearchField } from "@/components/search-field";
 import { useListNavigation } from "@/hooks/use-list-navigation";
-import { SEARCH_MS } from "@/lib/case-list";
 import { counted, noun } from "@/lib/format";
 import type { Project } from "@/lib/tables";
 
@@ -143,38 +139,20 @@ export const matchCount = (total: number | undefined, what: "cases" | "records" 
 };
 
 /**
- * The search field, bound to the page's `q` a moment after the last key, as the case list's is.
- * A search the address changes from elsewhere (the palette, Back) shows in the field, and is
- * never sent back over.
+ * The search page's field: the lists' own, so "/" reaches it and Escape clears it, focused as the
+ * page opens, 320 px wide so its placeholder is whole, and before the match count on a phone too.
+ * The page's search always replaces its history entry, so the field's `replace` is not read.
  */
-export function SearchField({ q, onSearch }: { q: string; onSearch: (q: string) => void }) {
-  const [text, setText] = useState(q);
-  const [seen, setSeen] = useState(q);
-  if (q !== seen) {
-    setSeen(q);
-    if (q !== text.trim()) setText(q);
-  }
-  useEffect(() => {
-    const next = text.trim();
-    if (next === q) return;
-    const timer = setTimeout(() => onSearch(next), SEARCH_MS);
-    return () => clearTimeout(timer);
-  }, [text, q, onSearch]);
+export function SearchPageField({ q, onSearch }: { q: string; onSearch: (q: string) => void }) {
   return (
-    <InputGroup className="pointer-coarse:h-11 md:w-80">
-      <InputGroupAddon>
-        <SearchIcon aria-hidden />
-      </InputGroupAddon>
-      <InputGroupInput
-        role="searchbox"
-        aria-label="Search cases and records"
-        placeholder="Search cases and records in every project"
-        maxLength={SEARCH_QUERY_MAX}
-        value={text}
-        autoFocus
-        onChange={(event) => setText(event.target.value)}
-        data-touch
-      />
-    </InputGroup>
+    <SearchField
+      value={q || undefined}
+      onChange={(next) => onSearch(next ?? "")}
+      label="Search cases and records"
+      placeholder="Search cases and records in every project"
+      open
+      autoFocus
+      className="max-md:order-none md:w-80"
+    />
   );
 }

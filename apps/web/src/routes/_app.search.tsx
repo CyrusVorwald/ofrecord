@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { RecordResults } from "@/components/search/record-results";
-import { matchCount, SearchField, SearchResults } from "@/components/search/search-results";
+import { matchCount, SearchPageField, SearchResults } from "@/components/search/search-results";
 import { PageHeader } from "@/components/shell/page-header";
 import { tabLink } from "@/components/tab-link";
 import { caseQuery } from "@/lib/case-list";
@@ -57,7 +57,7 @@ function SearchPage() {
       <PageHeader crumbs={[{ label: "Search" }]} />
       <h1 className="sr-only">Search</h1>
       <div className="flex items-center gap-3 px-4 py-2">
-        <SearchField q={q} onSearch={onSearch} />
+        <SearchPageField q={q} onSearch={onSearch} />
         <p role="status" className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
           {q && counts[tab] !== undefined ? matchCount(counts[tab], tab) : ""}
         </p>

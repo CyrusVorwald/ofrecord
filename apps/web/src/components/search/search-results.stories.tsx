@@ -5,7 +5,7 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import type { Project } from "@/lib/tables";
 import { caseRow, openRequirement, PROJECT_ID, settled, wide } from "@/testing/stories";
-import { matchCount, SearchField, SearchResults, searchState } from "./search-results";
+import { matchCount, SearchPageField, SearchResults, searchState } from "./search-results";
 
 const project = (id: string, name: string, slug: string): Project => ({
   id,
@@ -61,7 +61,7 @@ function Page({
   return (
     <div className="flex min-h-svh flex-col">
       <div className="flex items-center gap-3 border-b px-4 py-2">
-        <SearchField q={shown} onSearch={setShown} />
+        <SearchPageField q={shown} onSearch={setShown} />
         <p role="status" className="text-xs text-muted-foreground">
           {shown && !error ? matchCount(total) : ""}
         </p>
@@ -183,8 +183,8 @@ export const Failed: Story = {
  * The field sends what is typed a moment after the last key, and follows a search the address
  * changes from elsewhere without sending it back.
  */
-export const Field: StoryObj<typeof SearchField> = {
-  render: (args) => <SearchField {...args} />,
+export const Field: StoryObj<typeof SearchPageField> = {
+  render: (args) => <SearchPageField {...args} />,
   args: { q: "foo", onSearch: fn() },
   play: async ({ args, canvas, userEvent, step }) => {
     const field = canvas.getByRole("searchbox", { name: "Search cases and records" });
@@ -197,13 +197,13 @@ export const Field: StoryObj<typeof SearchField> = {
 };
 
 /** The address moves to another search: the field shows it, and sends nothing back. */
-export const FieldFollowsTheAddress: StoryObj<typeof SearchField> = {
+export const FieldFollowsTheAddress: StoryObj<typeof SearchPageField> = {
   name: "Field follows the address",
   render: function Render(args) {
     const [q, setQ] = useState("foo");
     return (
       <>
-        <SearchField {...args} q={q} />
+        <SearchPageField {...args} q={q} />
         <button type="button" onClick={() => setQ("bar")}>
           Elsewhere
         </button>
@@ -227,5 +227,38 @@ export const LoadingNamesTheSearch: Story = {
     await expect(
       canvas.getByRole("progressbar", { name: "Loading the search results" }),
     ).toBeInTheDocument();
+  },
+};
+
+/**
+ * The page's field is the lists' own: Escape empties it and the page says what it searches again,
+ * and "/" reaches it from the page (quality sweep f-37).
+ */
+export const EscapeClearsTheSearch: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("searchbox", { name: "Search cases and records" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await expect(field).toHaveValue("");
+    await expect(
+      await canvas.findByRole("heading", { name: "Search cases and records" }),
+    ).toBeVisible();
+    field.blur();
+    await userEvent.keyboard("/");
+    await waitFor(() => expect(field).toHaveFocus());
+  },
+};
+
+/** On a phone the field leads its row, the count after it, as on a wide screen (review N3). */
+export const FieldLeadsOnAPhone: Story = {
+  name: "Field leads, phone",
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    const field = canvas.getByRole("searchbox", { name: "Search cases and records" });
+    const count = canvas.getByRole("status");
+    await expect(count).toHaveTextContent("3 cases match");
+    await expect(count.getBoundingClientRect().left).toBeGreaterThan(
+      field.getBoundingClientRect().left,
+    );
   },
 };
