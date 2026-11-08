@@ -12,7 +12,7 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
-import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -71,13 +71,15 @@ type Tab = { id: string; name: string; search: CasesSearch; row?: ViewRow; tabId
  * Views pinned as tabs on a Process's or a Party's page (docs/client/lists.md, Views), as
  * Linear pins a saved view as a tab on a team's or project's page: first the page's open cases,
  * then each pinned View's cases of this page, the first ten with a link to the whole list. Keys 1
- * to 9 open a tab. Whoever may share a View pins one, or removes the tab shown.
+ * to 9 open a tab, unless `numberKeys` is false. Whoever may share a View pins one, or removes the
+ * tab shown.
  */
 export function PinnedViews({
   project,
   page,
   label = "Cases",
   builtIn = true,
+  numberKeys = true,
 }: {
   project: InProject;
   page: TabPage;
@@ -85,6 +87,8 @@ export function PinnedViews({
   label?: string;
   /** Whether the page's open cases lead the tabs; without them, the pinned Views alone, or nothing. */
   builtIn?: boolean;
+  /** Whether keys 1 to 9 open a tab: not where another tab list on the page would bind them too. */
+  numberKeys?: boolean;
 }) {
   const session = useSession();
   const mayPin = mayShareViews(session, project.id);
@@ -103,7 +107,7 @@ export function PinnedViews({
   const pin = useWrite("pin-view", { invalidates });
   const unpin = useWrite("unpin-view", { invalidates });
   useActions(
-    tabs.slice(0, 9).map((tab, i) => ({
+    (numberKeys ? tabs.slice(0, 9) : []).map((tab, i) => ({
       id: `tab:${tab.id}`,
       label: `Show ${tab.name}`,
       key: bind(String(i + 1)),
@@ -278,11 +282,18 @@ function TabCases({ project, page, tab }: { project: InProject; page: TabPage; t
 /**
  * The Views pinned on a Party's page in each Project it has cases in, under the Project's name
  * where there are several; nothing where none is pinned, since the page lists its cases already.
+ * Where Views are pinned in several Projects, the number keys open no tab: each Project's 1 would
+ * collide, and the registry gives a key to the latest that binds it (lib/actions.ts).
  */
 export function PartyViews({ recordId }: { recordId: string }) {
   const projects =
     useInfiniteQuery(recordCases.infiniteListOptions({ record_id: recordId, limit: 50 })).data
       ?.pages[0]?.projects ?? [];
+  // The same reads each Project's tabs make: how many Projects show a tab list here.
+  const pinned = useQueries({
+    queries: projects.map((p) => viewTabs(p.id, { record_id: recordId })),
+  });
+  const showing = pinned.filter((q) => (q.data?.items.length ?? 0) > 0).length;
   return projects.map((p) => (
     <PinnedViews
       key={p.id}
@@ -290,6 +301,7 @@ export function PartyViews({ recordId }: { recordId: string }) {
       page={{ record_id: recordId }}
       label={`Views in ${p.name}`}
       builtIn={false}
+      numberKeys={showing === 1}
     />
   ));
 }

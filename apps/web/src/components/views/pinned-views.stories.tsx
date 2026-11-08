@@ -1,19 +1,26 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
+import { recordCases } from "@/lib/tables";
+import { viewList } from "@/lib/views";
 import { json } from "@/testing/fixtures";
 import {
   caseRow,
+  grants,
   listQueries,
   mockApi,
   PROCESS_ID,
   PROJECT_ID,
+  page,
   people,
+  purchasing,
+  recordId,
   session,
+  settled,
   viewRow,
   wide,
 } from "@/testing/stories";
-import { PinnedViews } from "./pinned-views";
+import { PartyViews, PinnedViews } from "./pinned-views";
 
 const shared = viewRow({
   id: "0190a000-0000-7000-8000-00000000e002",
@@ -194,5 +201,134 @@ export const TabsMoveByArrowKeys: Story = {
     await userEvent.tab();
     await expect(panel).toHaveFocus();
     await expect(getComputedStyle(panel).boxShadow).not.toBe("none");
+  },
+};
+
+const party = recordId(1);
+/** A shared View of `project`, pinned on the Party's page as its tab at `position`. */
+const pinnedOn = (project: { id: string }, n: number, name: string) => {
+  const view = viewRow({
+    id: `0190a000-0000-7000-8000-0000000e1${project.id.slice(-2)}${n}`,
+    name,
+    project_id: project.id,
+    is_shared: true,
+  });
+  const pinned = {
+    ...tab,
+    id: `0190a000-0000-7000-8000-0000000d1${project.id.slice(-2)}${n}`,
+    project_id: project.id,
+    view_id: view.id,
+    source: "record",
+    process_id: null,
+    record_id: party,
+    position: n,
+  };
+  return { view, pinned };
+};
+const inPurchasing = [
+  pinnedOn(purchasing(), 0, "Sentinel purchasing first"),
+  pinnedOn(purchasing(), 1, "Sentinel purchasing second"),
+];
+const inGrants = [
+  pinnedOn(grants, 0, "Sentinel grants first"),
+  pinnedOn(grants, 1, "Sentinel grants second"),
+];
+
+const partyParameters = {
+  queries: [
+    ...listQueries(inPurchasing.map((p) => p.view)),
+    [
+      viewList(grants.id).queryKey,
+      page(inGrants.map((p) => p.view)),
+      { model: "view", scope: `project:${grants.id}` },
+    ],
+    [
+      recordCases.infiniteListOptions({ record_id: party, limit: 50 }).queryKey,
+      {
+        pages: [
+          {
+            items: [],
+            next_cursor: null,
+            total: 2,
+            projects: [
+              { ...purchasing(), total: 1 },
+              { ...grants, total: 1 },
+            ].map(({ id, name, slug, total }) => ({ id, name, slug, total })),
+          },
+        ],
+        pageParams: [undefined],
+      },
+    ],
+  ],
+};
+
+/** The pins on the Party's page, by Project: none in Sentinel grants unless `inBoth`. */
+const partyApi = (inBoth: boolean) => () =>
+  mockApi([
+    [
+      /GET .*\/view-tabs/,
+      (request) =>
+        json(200, {
+          items: (request.url.includes(grants.id) ? (inBoth ? inGrants : []) : inPurchasing).map(
+            (p) => p.pinned,
+          ),
+        }),
+    ],
+    [
+      /GET .*\/cases\?/,
+      () =>
+        json(200, {
+          items: [],
+          next_cursor: null,
+          total: 0,
+          coverage: null,
+          group_totals: null,
+          sub_group_totals: null,
+          group_keys: null,
+          sub_group_keys: null,
+          placements: null,
+          column_values: null,
+        }),
+    ],
+  ]);
+
+/**
+ * On a Party's page with Views pinned in two Projects, the number keys open no tab: each Project's
+ * tabs would bind 1 to 9, and the later would win (quality sweep f-16).
+ */
+export const PartyWithTwoProjectsBindsNoNumberKeys: StoryObj<typeof PartyViews> = {
+  globals: wide,
+  render: () => <PartyViews recordId={party} />,
+  parameters: partyParameters,
+  beforeEach: partyApi(true),
+  play: async ({ canvas, userEvent }) => {
+    // Each Project's tabs, first chosen; 2 then chooses neither's second.
+    const chosen = async (name: string) =>
+      expect(await canvas.findByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+    await chosen("Sentinel purchasing first");
+    await chosen("Sentinel grants first");
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("2");
+    await settled();
+    await chosen("Sentinel purchasing first");
+    await chosen("Sentinel grants first");
+  },
+};
+
+/**
+ * A Party with cases in two Projects but Views pinned in one keeps its number keys: only one tab
+ * list shows, so nothing collides (quality sweep f-16).
+ */
+export const PartyWithPinsInOneProjectKeepsNumberKeys: StoryObj<typeof PartyViews> = {
+  globals: wide,
+  render: () => <PartyViews recordId={party} />,
+  parameters: partyParameters,
+  beforeEach: partyApi(false),
+  play: async ({ canvas, userEvent }) => {
+    const second = await canvas.findByRole("tab", { name: "Sentinel purchasing second" });
+    await expect(canvas.getAllByRole("tablist")).toHaveLength(1);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("2");
+    await waitFor(() => expect(second).toHaveAttribute("aria-selected", "true"));
   },
 };
