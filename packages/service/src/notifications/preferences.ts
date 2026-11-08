@@ -89,7 +89,7 @@ async function preferencesOf(ctx: OperationContext): Promise<contracts.Notificat
   const modes = { ...DEFAULT_MODES };
   for (const p of stored) modes[p.kind] = p.mode;
   return {
-    ...modes,
+    modes,
     always_at_once: [...atOnceNoticeKinds],
     time_zone: member?.time_zone ?? null,
     time_zone_chosen: member?.time_zone_chosen ?? false,
@@ -115,7 +115,7 @@ const updateNotificationPreferences = implement(contracts.updateNotificationPref
   async handler(ctx, input) {
     const me = ctx.actor.id;
     for (const kind of heldNoticeKinds) {
-      const mode = input[kind];
+      const mode = input.modes?.[kind];
       if (!mode) continue;
       await ctx.tx.execute(
         sql`INSERT INTO notification_preferences (id, organization_id, actor_id, kind, mode, created_at, created_by_actor_id)

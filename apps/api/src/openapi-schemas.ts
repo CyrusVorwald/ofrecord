@@ -51,7 +51,8 @@ const defOf = (schema: unknown) => (schema as ZodLike)._zod.def;
  * - a union of unions is one list of its choices, a nested union's, a named one's, and a nullable
  *   union's alike (`anyOf: [...its choices, { type: "null" }]`);
  * - a copy of a named shape made by adding to it is written out whole (see `COPY`);
- * - a record over an enum's keys is an object with each key a field, none required;
+ * - a record over an enum's keys is an object with each key a field, each required as zod says
+ *   (every key of a record, none of a partial record's), and a partial record is closed;
  * - a literal is a one-value `enum`, which `pnpm api:compat`'s open-enum rules read, not `const`;
  * - a template's text part is any characters, `.*`;
  * - a format zod checks by its own pattern (`uuid`, `date-time`, `email`) names the format alone;
@@ -123,9 +124,16 @@ const recordOfKeys: Rule = (json, def) => {
   const keys = isNode(json.propertyNames) ? json.propertyNames.enum : undefined;
   if (def.type !== "record" || !Array.isArray(keys)) return;
   const value = json.additionalProperties;
+  // zod requires every key of a record over an enum, and none of a partial record's.
+  const required = json.required;
   for (const key of Object.keys(json)) delete json[key];
   json.type = "object";
   json.properties = Object.fromEntries(keys.map((k) => [String(k), structuredClone(value)]));
+  if (Array.isArray(required) && required.length) json.required = required;
+  // A partial record, which a request carries, refuses any other key as a strict object does; a
+  // whole record, which an answer carries, stays open to a kind added later. A named shape is
+  // written as a client sends it, so the document's `io` cannot tell the two apart.
+  if (def.partial === true) json.additionalProperties = false;
 };
 
 /** As released: the flags after the pattern. */

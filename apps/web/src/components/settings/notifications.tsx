@@ -1,4 +1,8 @@
-import { notificationModes } from "@ofrecord/schemas/lists";
+import {
+  type HeldNoticeKind,
+  type NotificationMode,
+  notificationModes,
+} from "@ofrecord/schemas/lists";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -47,21 +51,24 @@ export function NotificationsPage({
   // The choices still being sent, laid over what was read in the order made; a refusal ends its
   // write, so the stored value shows again (web A-3).
   const sending = usePendingValue<Change>(scopes.notificationPreferences());
-  // A change names only what it sets, each with a value.
-  const preferences: Preferences = Object.assign({}, stored, ...sending);
+  // A change names only what it sets, each with a value; its modes lay over the stored modes.
+  const preferences: Preferences = Object.assign({}, stored, ...sending, {
+    modes: Object.assign({}, stored.modes, ...sending.map((change) => change.modes)),
+  });
   const kinds = kindsFor(useSession());
   // One after another, so two quick choices are stored in the order made.
   const save = useWrite("update-notification-preferences", {
     invalidates: [keys.notificationPreferences(), keys.session()],
     scope: scopes.notificationPreferences(),
   });
-  const [failed, setFailed] = useState<{ on: keyof Change; error: Error }>();
+  const [failed, setFailed] = useState<{ on: HeldNoticeKind; error: Error }>();
   const offline = useOfflineReason();
-  const choose = (on: keyof Change, change: Change) => {
+  const choose = (on: HeldNoticeKind, mode: NotificationMode) => {
     setFailed(undefined);
-    save.mutate(change, { onError: (error) => setFailed({ on, error }) });
+    save.mutate({ modes: { [on]: mode } }, { onError: (error) => setFailed({ on, error }) });
   };
-  const problem = (on: keyof Change) => failed?.on === on && <ErrorMessage error={failed.error} />;
+  const problem = (on: HeldNoticeKind) =>
+    failed?.on === on && <ErrorMessage error={failed.error} />;
   return (
     <SettingsLayout section="Notifications">
       {/* The chat channels first, as Linear's notification settings lead with them (parity P-C1). */}
@@ -84,10 +91,10 @@ export function NotificationsPage({
                 <SegmentedChoice
                   legend={heldKindLabels[kind].label}
                   choices={modeChoices}
-                  value={preferences[kind]}
+                  value={preferences.modes[kind]}
                   disabled={offline !== undefined}
                   describedBy={offline}
-                  onChange={(mode) => choose(kind, { [kind]: mode })}
+                  onChange={(mode) => choose(kind, mode)}
                 />
               </div>
               {problem(kind)}

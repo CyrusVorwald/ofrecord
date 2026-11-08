@@ -82,7 +82,9 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
   });
 
   it("emails a decision on a followed case at once to a person who chose it", async () => {
-    await h.run("update-notification-preferences", "requester", { decided: "immediate" });
+    await h.run("update-notification-preferences", "requester", {
+      modes: { decided: "immediate" },
+    });
     const at = await h.purchaseToApproval({ vendor: "Emailed decision" });
     await h.drain();
     const decided = await noticesOn(at.case.id, "decided");
@@ -100,11 +102,13 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     // Through sign-in, to the case at the requirement decided; never an emailed link.
     expect(budget?.text).toContain(encodeURIComponent(`/cases/${at.case.id}?requirement=budget`));
     expect(budget?.text).not.toContain("/email/");
-    await h.run("update-notification-preferences", "requester", { decided: "off" });
+    await h.run("update-notification-preferences", "requester", { modes: { decided: "off" } });
   });
 
   it("threads a person's emails about a case by when each was made, though the later is sent first", async () => {
-    await h.run("update-notification-preferences", "requester", { decided: "immediate" });
+    await h.run("update-notification-preferences", "requester", {
+      modes: { decided: "immediate" },
+    });
     const at = await h.purchaseToApproval({ vendor: "Sent out of order" });
     const mine = await h.sql("system", (tx) =>
       rows<{ id: string }>(
@@ -134,7 +138,7 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     const subjectOf = (id: string) => subjects.find((n) => n.id === id)?.subject;
     expect(subjectOf(first.id)).toBe("Sent out of order, 30,000.00 USD");
     expect(subjectOf(second.id)).toBe("Re: Sent out of order, 30,000.00 USD");
-    await h.run("update-notification-preferences", "requester", { decided: "off" });
+    await h.run("update-notification-preferences", "requester", { modes: { decided: "off" } });
   });
 
   /** The notices of `kind` on the case to `person`, oldest first. */
@@ -168,7 +172,7 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     const at = await h.purchaseToApproval({ vendor: "Waited comment" });
     await h.drain();
     // Chosen after the case's first decisions, which stay in the inbox: the next email is the first.
-    const prefs = { decided: "immediate", commented: "immediate" } as const;
+    const prefs = { modes: { decided: "immediate", commented: "immediate" } } as const;
     await h.run("update-notification-preferences", "requester", prefs);
     // The comment's notice is made first and waits; the decision's, made a minute on, goes at once.
     h.clock.advance(1000);
@@ -187,13 +191,14 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
       inReplyTo: expect.stringContaining(`<${decided}@`),
     });
     await h.run("update-notification-preferences", "requester", {
-      decided: "off",
-      commented: "off",
+      modes: { decided: "off", commented: "off" },
     });
   });
 
   it("replies with the first's own subject, staging it first when it is due but not yet sent", async () => {
-    await h.run("update-notification-preferences", "approver", { commented: "immediate" });
+    await h.run("update-notification-preferences", "approver", {
+      modes: { commented: "immediate" },
+    });
     const at = await h.purchaseToApproval({ vendor: "Asked first" });
     // The approver's ask is due, its send held back; then a comment's wait passes.
     const [ask] = await h.sql("system", (tx) =>
@@ -219,11 +224,13 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     expect(asked?.subject).toBeTruthy();
     expect(asked?.subject).not.toBe("Asked first, 30,000.00 USD");
     expect((await sentAs(comment as string)).subject).toBe(`Re: ${asked?.subject}`);
-    await h.run("update-notification-preferences", "approver", { commented: "off" });
+    await h.run("update-notification-preferences", "approver", { modes: { commented: "off" } });
   });
 
   it("lets a first dropped before it is sent hand its place on, so no email replies to it", async () => {
-    await h.run("update-notification-preferences", "reviewer", { commented: "immediate" });
+    await h.run("update-notification-preferences", "reviewer", {
+      modes: { commented: "immediate" },
+    });
     const at = await h.purchaseToApproval({ vendor: "Read first" });
     h.clock.advance(1000);
     await h.run("create-comment", "requester", { case_id: at.case.id, body: "First word." });
@@ -248,11 +255,13 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     const sent = await sentAs(second as string);
     expect(sent.subject).toBe("Read first, 30,000.00 USD");
     expect(sent.inReplyTo).not.toContain(first as string);
-    await h.run("update-notification-preferences", "reviewer", { commented: "off" });
+    await h.run("update-notification-preferences", "reviewer", { modes: { commented: "off" } });
   });
 
   it("sends two replies at once past a dropped first without a deadlock, one thread", async () => {
-    await h.run("update-notification-preferences", "reviewer", { commented: "immediate" });
+    await h.run("update-notification-preferences", "reviewer", {
+      modes: { commented: "immediate" },
+    });
     const at = await h.purchaseToApproval({ vendor: "Three at once" });
     // Nothing else due, so each worker below claims the send it is let to.
     await h.drain();
@@ -336,11 +345,13 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
       subject: `Re: ${sent.subject}`,
       inReplyTo: expect.stringContaining(`<${second}@`),
     });
-    await h.run("update-notification-preferences", "reviewer", { commented: "off" });
+    await h.run("update-notification-preferences", "reviewer", { modes: { commented: "off" } });
   });
 
   it("emails a comment on a followed case after the wait to a person who chose it", async () => {
-    await h.run("update-notification-preferences", "reviewer", { commented: "immediate" });
+    await h.run("update-notification-preferences", "reviewer", {
+      modes: { commented: "immediate" },
+    });
     const at = await h.purchaseToApproval({ vendor: "Emailed comment" });
     // After the reviewer's last decision, which read their row of the case.
     h.clock.advance(1000);
@@ -368,7 +379,7 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
       `${commentNotice.lead("commented", "Riley Requester", at.case.number)}\n\n> The vendor confirmed the delivery date.`,
     );
     expect(mail?.text).toContain(encodeURIComponent(`#comment-${comment.id}`));
-    await h.run("update-notification-preferences", "reviewer", { commented: "off" });
+    await h.run("update-notification-preferences", "reviewer", { modes: { commented: "off" } });
   });
 
   it("follows an explicit Follow and leaves out an Unfollow, alike from the case and from the person", async () => {

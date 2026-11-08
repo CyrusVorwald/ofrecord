@@ -13796,55 +13796,78 @@
             },
             "type": "array"
           },
-          "checks_ceiling_raised": {
-            "enum": [
-              "immediate",
-              "daily",
-              "off",
-              "unknown"
+          "modes": {
+            "properties": {
+              "checks_ceiling_raised": {
+                "enum": [
+                  "immediate",
+                  "daily",
+                  "off",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
+              },
+              "commented": {
+                "enum": [
+                  "immediate",
+                  "daily",
+                  "off",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
+              },
+              "decided": {
+                "enum": [
+                  "immediate",
+                  "daily",
+                  "off",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
+              },
+              "mentioned": {
+                "enum": [
+                  "immediate",
+                  "daily",
+                  "off",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
+              },
+              "replied": {
+                "enum": [
+                  "immediate",
+                  "daily",
+                  "off",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
+              },
+              "view_matched": {
+                "enum": [
+                  "immediate",
+                  "daily",
+                  "off",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
+              }
+            },
+            "required": [
+              "mentioned",
+              "replied",
+              "decided",
+              "commented",
+              "checks_ceiling_raised",
+              "view_matched"
             ],
-            "type": "string",
-            "x-ofrecord-open-enum": true
-          },
-          "commented": {
-            "enum": [
-              "immediate",
-              "daily",
-              "off",
-              "unknown"
-            ],
-            "type": "string",
-            "x-ofrecord-open-enum": true
-          },
-          "decided": {
-            "enum": [
-              "immediate",
-              "daily",
-              "off",
-              "unknown"
-            ],
-            "type": "string",
-            "x-ofrecord-open-enum": true
-          },
-          "mentioned": {
-            "enum": [
-              "immediate",
-              "daily",
-              "off",
-              "unknown"
-            ],
-            "type": "string",
-            "x-ofrecord-open-enum": true
-          },
-          "replied": {
-            "enum": [
-              "immediate",
-              "daily",
-              "off",
-              "unknown"
-            ],
-            "type": "string",
-            "x-ofrecord-open-enum": true
+            "type": "object"
           },
           "summary_hour": {
             "type": "integer"
@@ -13857,25 +13880,10 @@
           },
           "time_zone_chosen": {
             "type": "boolean"
-          },
-          "view_matched": {
-            "enum": [
-              "immediate",
-              "daily",
-              "off",
-              "unknown"
-            ],
-            "type": "string",
-            "x-ofrecord-open-enum": true
           }
         },
         "required": [
-          "mentioned",
-          "replied",
-          "decided",
-          "commented",
-          "checks_ceiling_raised",
-          "view_matched",
+          "modes",
           "always_at_once",
           "time_zone",
           "time_zone_chosen",
@@ -46348,6 +46356,14 @@
                               "type": "integer"
                             }
                           },
+                          "required": [
+                            "transcript_segment",
+                            "personal_notes",
+                            "unsent_text",
+                            "context_item",
+                            "page_revision",
+                            "held_copy"
+                          ],
                           "type": "object"
                         },
                         "download_url": {
@@ -49043,45 +49059,59 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
-                  "checks_ceiling_raised": {
-                    "enum": [
-                      "immediate",
-                      "daily",
-                      "off"
-                    ],
-                    "type": "string"
-                  },
-                  "commented": {
-                    "enum": [
-                      "immediate",
-                      "daily",
-                      "off"
-                    ],
-                    "type": "string"
-                  },
-                  "decided": {
-                    "enum": [
-                      "immediate",
-                      "daily",
-                      "off"
-                    ],
-                    "type": "string"
-                  },
-                  "mentioned": {
-                    "enum": [
-                      "immediate",
-                      "daily",
-                      "off"
-                    ],
-                    "type": "string"
-                  },
-                  "replied": {
-                    "enum": [
-                      "immediate",
-                      "daily",
-                      "off"
-                    ],
-                    "type": "string"
+                  "modes": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "checks_ceiling_raised": {
+                        "enum": [
+                          "immediate",
+                          "daily",
+                          "off"
+                        ],
+                        "type": "string"
+                      },
+                      "commented": {
+                        "enum": [
+                          "immediate",
+                          "daily",
+                          "off"
+                        ],
+                        "type": "string"
+                      },
+                      "decided": {
+                        "enum": [
+                          "immediate",
+                          "daily",
+                          "off"
+                        ],
+                        "type": "string"
+                      },
+                      "mentioned": {
+                        "enum": [
+                          "immediate",
+                          "daily",
+                          "off"
+                        ],
+                        "type": "string"
+                      },
+                      "replied": {
+                        "enum": [
+                          "immediate",
+                          "daily",
+                          "off"
+                        ],
+                        "type": "string"
+                      },
+                      "view_matched": {
+                        "enum": [
+                          "immediate",
+                          "daily",
+                          "off"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
                   },
                   "time_zone": {
                     "maxLength": 64,
@@ -49090,14 +49120,6 @@
                   },
                   "time_zone_chosen": {
                     "type": "boolean"
-                  },
-                  "view_matched": {
-                    "enum": [
-                      "immediate",
-                      "daily",
-                      "off"
-                    ],
-                    "type": "string"
                   }
                 },
                 "type": "object"

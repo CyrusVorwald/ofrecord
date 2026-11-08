@@ -15,7 +15,7 @@ import { startPurchase } from "./support/purchase.ts";
 // summary of it. The summary runs once, as the approver, since its result does not depend on the
 // width; the approver is not the reviewer, whose mentions the comments tests read at once.
 
-type Preferences = { mentioned: string; time_zone: string | null };
+type Preferences = { modes: { mentioned: string }; time_zone: string | null };
 const PREFERENCES = "/api/v1/notification-preferences";
 
 /** A fixed-offset IANA zone whose clock reads 08:xx now: `Etc/GMT-9` is nine hours ahead of UTC. */
@@ -97,7 +97,7 @@ test("a mention held for the summary sends nothing at once, and the summary at 0
   const now = new Date();
   const zone = zoneAtEight(now);
   const slot = new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000).toISOString();
-  await calls.patch(PREFERENCES, { mentioned: "daily", time_zone: zone });
+  await calls.patch(PREFERENCES, { modes: { mentioned: "daily" }, time_zone: zone });
   const run = marker();
   const requester = await person("requester");
   const driven = await startPurchase({ requester: requester.ctx, marker: run });
@@ -131,11 +131,11 @@ test("a mention held for the summary sends nothing at once, and the summary at 0
   } finally {
     // A zone once set cannot be cleared through the API; the reader is the worker's own.
     await calls.patch(PREFERENCES, {
-      mentioned: before.mentioned,
+      modes: { mentioned: before.modes.mentioned },
       ...(before.time_zone && { time_zone: before.time_zone }),
     });
     await cleanUp(admin.ctx, driven.casePath);
   }
   // The reader hears of mentions as they did before the test.
-  expect((await calls.get<Preferences>(PREFERENCES)).mentioned).toBe(before.mentioned);
+  expect((await calls.get<Preferences>(PREFERENCES)).modes.mentioned).toBe(before.modes.mentioned);
 });

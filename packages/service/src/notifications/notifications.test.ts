@@ -10,6 +10,7 @@ import {
 } from "@ofrecord/engine";
 import type { OutboundEmail } from "@ofrecord/ports";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
+import { heldNoticeKinds } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { repairProjections } from "../cases/projections.ts";
@@ -704,6 +705,38 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(messageOf(sent)[0]?.text).toContain("> @Avery Admin four.");
   });
 
+  // The modes a person may change are one record keyed by the held kinds (schemas D-3).
+  it("answers and takes the modes as one record by kind, and refuses a kind always sent at once", async () => {
+    await h.run("update-notification-preferences", "admin", { modes: { replied: "daily" } });
+    const read = await h.run<{ modes: Record<string, string> }>(
+      "get-notification-preferences",
+      "admin",
+      {},
+    );
+    expect(read.modes).toMatchObject({ replied: "daily", decided: "off" });
+    expect(Object.keys(read.modes).sort()).toEqual([...heldNoticeKinds].sort());
+    // The refusal names the field, and the field's issue says why.
+    const issuesOf = (input: Record<string, unknown>) =>
+      h.run("update-notification-preferences", "admin", input).then(
+        () => [],
+        (error: { details?: { issues?: unknown[] } }) => error.details?.issues ?? [],
+      );
+    expect(await issuesOf({ modes: { assigned: "off" } })).toEqual([
+      expect.objectContaining({
+        path: ["modes", "assigned"],
+        message: expect.stringContaining("always sent at once"),
+        code: "unknown_field",
+      }),
+    ]);
+    // The old flat field is an unknown field, not a kind always sent at once.
+    expect(await issuesOf({ mentioned: "off" })).toEqual([
+      expect.objectContaining({
+        path: ["mentioned"],
+        message: expect.not.stringContaining("always sent at once"),
+      }),
+    ]);
+  });
+
   it("drops a notice of a kind turned off as it is recorded, and one held as the summary tells of it", async () => {
     const caseId = (await h.startPurchase({ amount: "10", vendor: "Summed" })).case.id;
     const at = mentionMarkdown(h.people.admin.displayName, h.people.admin.id);
@@ -714,10 +747,10 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       if (!n) throw new Error("no notice about the comment");
       return n;
     };
-    await h.run("update-notification-preferences", "admin", { mentioned: "off" });
+    await h.run("update-notification-preferences", "admin", { modes: { mentioned: "off" } });
     expectDropped(await about(await post(`${at} off.`)), "preference");
     await h.run("update-notification-preferences", "admin", {
-      mentioned: "daily",
+      modes: { mentioned: "daily" },
       time_zone: "UTC",
     });
     const held = await post(`${at} held.`);

@@ -14,3 +14,17 @@ describe("the document's object rules", () => {
       expect(schemaComponents()[io](shape), io).toMatchObject({ required: ["kept"] });
   });
 });
+
+describe("a record over an enum's keys", () => {
+  // A record answers every key, a partial record any (schemas D-3: the notice modes).
+  it("is an object whose keys are required as zod requires them", () => {
+    const kinds = z.enum(["a", "b"]);
+    const io = schemaComponents();
+    expect(io.output(z.record(kinds, z.string()))).toMatchObject({ required: ["a", "b"] });
+    expect(io.input(z.partialRecord(kinds, z.string()))).not.toHaveProperty("required");
+    expect(io.input(z.partialRecord(kinds, z.string()))).toMatchObject({
+      additionalProperties: false,
+    });
+    expect(io.input(z.record(kinds, z.string()))).not.toHaveProperty("additionalProperties");
+  });
+});

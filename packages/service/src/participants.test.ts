@@ -293,7 +293,7 @@ describe.skipIf(!hasDatabase())("external participants", () => {
   });
 
   it("names a participant with their Party in the history, the inbox, a notice, and a mention", async () => {
-    await h.run("update-notification-preferences", "reviewer", { decided: "immediate" });
+    await h.run("update-notification-preferences", "reviewer", { modes: { decided: "immediate" } });
     const nora = await f.invite(f.ferncliff, "nora@ferncliff.example", "Nora Vance");
     const label = "Nora Vance of Ferncliff Housing Alliance";
     await f.start(f.ferncliff);

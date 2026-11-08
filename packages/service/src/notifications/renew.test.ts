@@ -212,7 +212,7 @@ describe.skipIf(!hasDatabase())("a link's renewal and hearing less", () => {
     expect(modes).toEqual([{ kind: "mentioned", mode: "off" }]);
     // The summary's turns off every kind it gathers for them, by default replies and a raised
     // check ceiling, and leaves a kind they chose at once alone (review S8).
-    await h.run("update-notification-preferences", "approver", { decided: "immediate" });
+    await h.run("update-notification-preferences", "approver", { modes: { decided: "immediate" } });
     const summary = await unsubscribeHeaders(deps, { ...to, kind: "digest" });
     const all = /\/email\/unsubscribe\/([\w-]+)>$/.exec(summary["List-Unsubscribe"] ?? "")?.[1];
     expect(await unsubscribe(deps, all as string, h.clock.now())).toBe(true);
