@@ -1,7 +1,6 @@
 import type { ActorKind } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { supersedeDrafts } from "../drafts/store.ts";
 import { isServiceError, whileBusy } from "../errors.ts";
 import { briefChanged } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
@@ -9,7 +8,7 @@ import { meetingsWithAiOff } from "../meetings/operations.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
-import { BRIEF_JOB, madeBy, makeBrief, storeBrief } from "./brief-operations.ts";
+import { BRIEF_JOB, endBrief, makeBrief, storeBrief } from "./brief-operations.ts";
 
 /**
  * The case brief made after a meeting without asking (ADR 0018, section 4; DECISIONS.md, owner's
@@ -97,18 +96,20 @@ export const caseBriefAfterTranscript = defineJobKind({
       channel: "web" as const,
     };
     try {
+      // Keyed by the job, so its next try finds what this one stored: a ready brief it leaves as
+      // it is, or one a lost lease left drafting, whose Drafts it sets aside (quality F-7).
       const prepared = await makeBrief(
         worker.deps,
         caller,
         { projectId: project_id, caseId: case_id },
         "transcript",
+        { key: job.id, takeOver: true },
         meeting_id,
       );
       await whileBusy(() => worker.actingAs(actor, (ctx) => storeBrief(ctx, prepared))).catch(
         async (error: unknown) => {
-          // Not stored, so its Drafts are set aside before the job is tried again (quality F-7).
-          const ids = madeBy(prepared.made);
-          if (ids.length) await worker.actingAs(actor, (ctx) => supersedeDrafts(ctx, ids));
+          // Not stored, so the brief ends failed, its Drafts set aside, before the job is tried again.
+          await endBrief(worker.deps, caller, prepared.briefId);
           throw error;
         },
       );
