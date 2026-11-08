@@ -5,10 +5,13 @@
  * are UTF-16 code units, as `String.length` and an editor's selection count them.
  */
 
+/** Who wrote a part of a Draft's text: the model or the person. */
+export const draftSpanAuthors = ["model", "person"] as const;
+
 export interface Span {
   start: number;
   end: number;
-  by: "model" | "person";
+  by: (typeof draftSpanAuthors)[number];
 }
 
 /** The common prefix and suffix of two strings, the suffix never overlapping the prefix. */
