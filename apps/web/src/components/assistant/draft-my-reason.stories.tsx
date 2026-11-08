@@ -97,6 +97,7 @@ export const NoDraft: Story = {
               {
                 id: "0190a000-0000-7000-8000-00000000a002",
                 role: "assistant",
+                status: "completed",
                 text: "Approved.",
                 citations: [],
                 coverage: null,

@@ -40,6 +40,7 @@ const evidenceSource = {
 const answer = (fields: Partial<Turn> = {}): Turn => ({
   id: "0190a000-0000-7000-8000-00000000a002",
   role: "assistant",
+  status: "completed",
   text: "The quote is from Acme Ltd. Its total is 1,200.00 USD. Approval still waits on you.",
   citations: [
     { start: 0, end: 54, sources: [evidenceSource] },
@@ -85,6 +86,7 @@ const asked = (text: string): Turn => ({
   ...answer(),
   id: "0190a000-0000-7000-8000-00000000a001",
   role: "person",
+  status: "completed",
   text,
   citations: [],
   coverage: null,
@@ -657,6 +659,8 @@ export const Stopped: Story = {
     await untilAnswered(/POST \/api\/v1\/conversations\/turns\/.*\/stop/);
     await expect(canvas.queryByRole("alert")).toBeNull();
     await expect(canvas.queryByText(/The connection dropped/)).toBeNull();
+    // The live region keeps its last word (f-3).
+    await expect(canvas.getByRole("status")).toHaveTextContent("Stopped");
   },
 };
 
@@ -684,6 +688,183 @@ export const Refused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await askIn(canvasElement);
     await canvas.findByText("The assistant could not answer just now. Try again.");
+    // The alert says the refusal's words; the live region keeps that there was no answer (f-3).
+    await expect(canvas.getByRole("status")).toHaveTextContent("The assistant could not answer");
+  },
+};
+
+/** A turn that is stored and ends at once. */
+const answeredThenEnded = streaming(
+  [
+    ["turn", { turn_id: TURN }],
+    [
+      "done",
+      {
+        conversation: conversation([])[1],
+        turns: [asked("What is missing?"), answer({ id: TURN })],
+      },
+    ],
+  ],
+  true,
+);
+/**
+ * The answer's end is said in the live region, which keeps its last word until the next question:
+ * here that the assistant answered (quality web f-3).
+ */
+export const AnnouncesTheAnswerEnded: Story = {
+  parameters: { queries: [reader, meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  beforeEach: () => mockApi([[/POST \/api\/v1\/conversations\/ask\/stream/, answeredThenEnded]]),
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent("The assistant answered"),
+    );
+  },
+};
+
+/**
+ * An answer the server holds as still being worked that this tab does not follow, asked in another
+ * tab or lost with this one's stream, is followed from its first event and drawn once, with Stop
+ * (quality F-1).
+ */
+export const FollowsAnAnswerWorkedElsewhere: Story = {
+  parameters: {
+    queries: [
+      reader,
+      meta(true),
+      conversation([
+        asked("What is missing?"),
+        answer({
+          id: TURN,
+          status: "running",
+          text: "",
+          citations: [],
+          coverage: null,
+          work_log: [],
+        }),
+      ]),
+    ],
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET \/api\/v1\/conversations\/turns\/.*\/stream/,
+        streaming([
+          ["round", { type: "round" }],
+          ["text", { type: "text", delta: "The quote is from Acme Ltd." }],
+        ]),
+      ],
+    ]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("The quote is from Acme Ltd.", {}, { timeout: 4000 });
+    expect(canvas.getAllByText("What is missing?")).toHaveLength(1);
+    await canvas.findByRole("button", { name: "Stop" });
+    expect(canvas.getByRole("status")).toHaveTextContent("The assistant is answering");
+  },
+};
+
+/** The conversation as the server holds it while an answer is still being worked. */
+const stillWorked = conversation([
+  asked("What is missing?"),
+  answer({ id: TURN, status: "running", text: "", citations: [], coverage: null, work_log: [] }),
+]);
+/** `list-conversations` and `get-conversation`, answering the conversation `held` says. */
+const readsOf = (held: () => unknown[]): Parameters<typeof mockApi>[0] => [
+  [/GET \/api\/v1\/conversations\?/, () => json(200, { items: [held()[1]], next_cursor: null })],
+  [/GET \/api\/v1\/conversations\/[^/?]+$/, () => json(200, held()[1])],
+];
+const turnStream = /GET \/api\/v1\/conversations\/turns\/.*\/stream/;
+
+/**
+ * An answer worked elsewhere is followed to its end: its stored answer takes its place, drawn
+ * once, the live region says it answered, and the turn is never followed again (quality F-1).
+ */
+export const FollowsAnAnswerWorkedElsewhereToItsEnd: Story = {
+  parameters: { queries: [reader, meta(true), stillWorked] },
+  beforeEach: () =>
+    mockApi([
+      ...readsOf(() => conversation([asked("What is missing?"), answer({ id: TURN })])),
+      [
+        turnStream,
+        streaming(
+          [
+            ["text", { type: "text", delta: "The quote is from Acme Ltd." }],
+            [
+              "done",
+              {
+                conversation: conversation([])[1],
+                turns: [asked("What is missing?"), answer({ id: TURN })],
+              },
+            ],
+          ],
+          true,
+        ),
+      ],
+    ]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(/Based on Case 35 at version 12/, {}, { timeout: 4000 });
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent("The assistant answered"),
+    );
+    await untilAnswered(turnStream);
+    expect(canvas.getAllByText("What is missing?")).toHaveLength(1);
+    await expect(canvas.getByRole("button", { name: "Ask" })).toBeVisible();
+  },
+};
+
+/**
+ * This tab's own answer, read again while it is worked, is never followed a second time once it
+ * ended, even while the conversation still holds it as being worked (quality F-1).
+ */
+export const NeverFollowsItsOwnAnswerAgain: Story = {
+  parameters: { queries: [reader, meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  render: (args) => (
+    <>
+      <KeepClient />
+      <Conversation {...args} />
+    </>
+  ),
+  beforeEach: () =>
+    mockApi([
+      ...readsOf(() => stillWorked),
+      [/POST \/api\/v1\/conversations\/ask\/stream/, answeredThenEnded],
+      [turnStream, streaming([["text", { type: "text", delta: "Again." }]])],
+    ]),
+  play: async ({ canvasElement }) => {
+    const canvas = await askIn(canvasElement);
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent("The assistant answered"),
+    );
+    await untilAnswered(/GET \/api\/v1\/conversations\/[^/?]+$/);
+    await expect(canvas.getByRole("status")).toHaveTextContent("The assistant answered");
+    await expect(canvas.queryByText("Again.")).toBeNull();
+  },
+};
+
+/**
+ * An answer worked elsewhere that the server no longer follows, as one asked without its stream or
+ * after a restart, says so rather than seeming worked forever (quality F-1).
+ */
+export const AnswerNoLongerFollowedHere: Story = {
+  parameters: { queries: [reader, meta(true), stillWorked] },
+  beforeEach: () =>
+    mockApi([
+      ...readsOf(() => stillWorked),
+      [
+        turnStream,
+        () => json(404, failure("not_found", "That answer is no longer being followed.")),
+      ],
+    ]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(
+      "This answer is no longer being followed here. It shows here once it ends.",
+      {},
+      { timeout: 4000 },
+    );
+    expect(canvas.getAllByText("What is missing?")).toHaveLength(1);
   },
 };
 

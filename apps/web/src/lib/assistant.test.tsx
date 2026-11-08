@@ -2,13 +2,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/testing/render-hook";
+import { ApiError } from "./api";
 import {
+  endingSaid,
+  type Following,
+  readAgainAt,
   type Scope,
   segmentsOf,
   splitEvents,
   startersFor,
+  type Turn,
   useAsk,
   useAskStream,
+  workedElsewhere,
   workedFor,
 } from "./assistant";
 import { watchConnectivity } from "./online";
@@ -49,6 +55,83 @@ describe("the folded work log", () => {
     expect(workedFor(1200)).toBe("Worked for 1 second");
     expect(workedFor(8000)).toBe("Worked for 8 seconds");
     expect(workedFor(300_000)).toBe("Worked for 5 minutes");
+  });
+});
+
+describe("what the live region says once a followed turn ended", () => {
+  const done = (status: string) => ({
+    kind: "done" as const,
+    data: {
+      turns: [
+        { role: "person", status: "completed" },
+        { role: "assistant", status },
+      ],
+    },
+  });
+  it("says the assistant answered, stopped, or could not finish, as the stored answer ended", () => {
+    expect(endingSaid(done("completed"))).toBe("The assistant answered");
+    expect(endingSaid(done("stopped"))).toBe("Stopped");
+    expect(endingSaid(done("failed"))).toBe("The assistant could not finish");
+    expect(endingSaid({ kind: "done", data: {} })).toBe("The assistant answered");
+  });
+  it("says Stop as stopped, a refusal as no answer, and nothing before an end or for a lost turn", () => {
+    expect(endingSaid({ kind: "stopped" })).toBe("Stopped");
+    expect(
+      endingSaid({
+        kind: "error",
+        error: new ApiError(409, {
+          error: { code: "conflict", message: "Wait.", request_id: null },
+        }),
+      }),
+    ).toBe("The assistant could not answer");
+    expect(endingSaid(null)).toBe("");
+    expect(endingSaid({ kind: "forgotten", message: "Gone." })).toBe("");
+    expect(endingSaid({ kind: "dropped" })).toBe("");
+  });
+});
+
+describe("an answer still being worked that this tab does not follow", () => {
+  const turn = (id: string, role: "person" | "assistant", status: string, text = "") =>
+    ({ id, role, status, text }) as unknown as Turn;
+  const following = (turnId?: string): Following => ({
+    ...(turnId ? { turnId } : {}),
+    asked: "Asked?",
+    text: "",
+    work: [],
+    reconnecting: false,
+  });
+  it("names the newest running answer and the question it answers", () => {
+    const turns = [
+      turn("1", "person", "completed", "First?"),
+      turn("2", "assistant", "completed"),
+      turn("3", "person", "completed", "Second?"),
+      turn("4", "assistant", "running"),
+    ];
+    expect(workedElsewhere(turns, null)).toEqual({ turnId: "4", asked: "Second?" });
+  });
+  it("names none while this tab follows a turn, or when none runs", () => {
+    const turns = [turn("3", "person", "completed", "Second?"), turn("4", "assistant", "running")];
+    expect(workedElsewhere(turns, following("4"))).toBeNull();
+    expect(workedElsewhere(turns, following())).toBeNull();
+    expect(workedElsewhere([turn("2", "assistant", "completed")], null)).toBeNull();
+    expect(workedElsewhere(undefined, null)).toBeNull();
+  });
+});
+
+describe("when the conversation is read again for an answer past its time", () => {
+  const at = (created_at: string, status = "running") =>
+    ({ status, created_at }) as unknown as Turn;
+  const start = Date.parse("2026-11-07T12:00:00.000Z");
+  it("reads it once the oldest answer still being worked is past its five minutes", () => {
+    expect(
+      readAgainAt([at("2026-11-07T12:01:00.000Z"), at("2026-11-07T12:00:00.000Z")], start),
+    ).toBe(start + 5 * 60_000 + 1000);
+  });
+  it("reads it again ten seconds after a read that still found it worked, and never with none", () => {
+    const late = start + 6 * 60_000;
+    expect(readAgainAt([at("2026-11-07T12:00:00.000Z")], late)).toBe(late + 10_000);
+    expect(readAgainAt([at("2026-11-07T12:00:00.000Z", "completed")], late)).toBeNull();
+    expect(readAgainAt(undefined, late)).toBeNull();
   });
 });
 

@@ -36,6 +36,7 @@ type Story = StoryObj<typeof PageSelectionActions>;
 const turn = (fields: Partial<Turn>): Turn => ({
   id: "0190a000-0000-7000-8000-00000000a002",
   role: "assistant",
+  status: "completed",
   text: "",
   citations: [],
   coverage: null,
