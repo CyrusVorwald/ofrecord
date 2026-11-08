@@ -537,19 +537,32 @@ const withStored = (args: ComponentProps<typeof CommentComposer>) => (
   </>
 );
 
-/** Types and sends a first comment, then a second while the first is out: the field. */
-async function sendTwo(
+/** What a story's play is given to type and press with. */
+type Typist = {
+  type: (to: Element, text: string) => Promise<void>;
+  click: (on: Element) => Promise<void>;
+};
+
+/** Types and sends a first comment, once the server has it: the field. */
+async function sendFirst(
   canvas: ReturnType<typeof within>,
   canvasElement: HTMLElement,
-  userEvent: {
-    type: (to: Element, text: string) => Promise<void>;
-    click: (on: Element) => Promise<void>;
-  },
+  userEvent: Typist,
 ) {
   const textbox = await field(canvasElement);
   await userEvent.type(textbox, "Sentinel first.");
   await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
   await waitFor(() => expect(sends).toHaveLength(1));
+  return textbox;
+}
+
+/** Types and sends a first comment, then a second while the first is out: the field. */
+async function sendTwo(
+  canvas: ReturnType<typeof within>,
+  canvasElement: HTMLElement,
+  userEvent: Typist,
+) {
+  const textbox = await sendFirst(canvas, canvasElement, userEvent);
   await userEvent.type(textbox, "Sentinel second.");
   await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
   await waitFor(() => expect(sends).toHaveLength(2));
@@ -699,5 +712,67 @@ export const FirstCommentFailsWhileAThirdIsTyped: Story = {
     // Posted once, and no line comes back.
     await expect(storedTexts(canvas)).toEqual(["Sentinel first.", "Sentinel second."]);
     await expect(canvas.queryByRole("list", { name: "Not posted" })).toBeNull();
+  },
+};
+
+/** Lets the first comment `refuseFirstComment` holds be refused. */
+let refuseFirst = () => {};
+
+/** What the server says refusing the first comment. */
+const REFUSED = "Sentinel comments are closed on this case.";
+
+/** The comments API where the first comment is held, then refused; every later send is answered. */
+function refuseFirstComment() {
+  sends.length = 0;
+  const gate = new Promise<void>((resolve) => {
+    refuseFirst = resolve;
+  });
+  let calls = 0;
+  mockApi([
+    [/GET .*\/comments\?/, () => json(200, { items: [], next_cursor: null, read_through: null })],
+    [
+      /POST .*\/comments$/,
+      async (request, body) => {
+        sends.push({ id: body.id, key: request.headers.get("idempotency-key"), body: body.body });
+        if (calls++ > 0) return json(201, { ...body, edited_at: null });
+        await gate;
+        return json(422, failure("refused", REFUSED));
+      },
+    ],
+  ]);
+}
+
+/**
+ * The first comment is refused while a second is typed: under the field it is said not posted,
+ * with why and Edit, not Send again, since sending it again would be refused again. Edit waits
+ * for the field to be empty, so the words typed there are not lost, then puts the first back in
+ * the field, with focus (quality web-9b, A, the review's Edit).
+ */
+export const FirstCommentRefusedWhileASecondIsTyped: Story = {
+  ...ownCase(0),
+  beforeEach: refuseFirstComment,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const textbox = await sendFirst(canvas, canvasElement, userEvent);
+    await userEvent.type(textbox, "Sentinel second.");
+    refuseFirst();
+    const failed = await canvas.findByRole("list", { name: "Not posted" });
+    await expect(within(failed).getByText("Not posted: Sentinel first.")).toBeVisible();
+    await expect(within(failed).getByRole("alert")).toHaveTextContent(REFUSED);
+    await expect(within(failed).queryByRole("button", { name: "Send again" })).toBeNull();
+    const edit = within(failed).getByRole("button", { name: "Edit" });
+    await expect(edit).toHaveAttribute("aria-disabled", "true");
+    await expect(edit).toHaveAccessibleDescription(
+      "Not posted: Sentinel first. Edit puts it back in the field once the field is empty.",
+    );
+    await userEvent.click(textbox);
+    await userEvent.keyboard(
+      apple ? "{Meta>}a{/Meta}{Backspace}" : "{Control>}a{/Control}{Backspace}",
+    );
+    await waitFor(() => expect(edit).not.toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(edit);
+    await waitFor(() => expect(textbox).toHaveTextContent("Sentinel first."));
+    await expect(textbox).toHaveFocus();
+    await expect(canvas.queryByRole("list", { name: "Not posted" })).toBeNull();
+    await expect(sends).toHaveLength(1);
   },
 };

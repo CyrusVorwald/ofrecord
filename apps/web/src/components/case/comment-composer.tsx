@@ -187,7 +187,14 @@ export function CommentComposer({
       />
       <NotPosted
         failed={failed}
+        fieldEmpty={text.trim() === ""}
         onSendAgain={sendAgain}
+        onEdit={(gone) => {
+          drop(gone.id);
+          keep(gone.body);
+          editor.current?.setMarkdown(gone.body);
+          focusField();
+        }}
         onDiscard={(gone) => {
           drop(gone.id);
           focusField();
@@ -211,18 +218,24 @@ const firstWords = (body: string) => (body.length > 60 ? `${body.slice(0, 59)}â€
 /**
  * The comments that failed while new words were typed, under the field in the order sent, each
  * "Not posted:" with its first words, why, Send again where trying again can help (a failure of
- * the network or of the server's own, as `LoadError` offers Try again), and Discard. Slack keeps a
+ * the network or of the server's own, as `LoadError` offers Try again), Edit where it cannot (a
+ * refusal), which puts the words back in the field once it is empty, and Discard. Slack keeps a
  * failed message in its place in the list, marked failed; here the feed's store holds no failed
  * state, and a toast may not say a problem (docs/client-architecture.md, Toasts and undo), so it is
  * said under the field where it was typed.
  */
 function NotPosted({
   failed,
+  fieldEmpty,
   onSendAgain,
+  onEdit,
   onDiscard,
 }: {
   failed: FailedComment[];
+  /** Whether the field is empty, which Edit needs, so no words typed there are lost. */
+  fieldEmpty: boolean;
   onSendAgain: (comment: FailedComment) => void;
+  onEdit: (comment: FailedComment) => void;
   onDiscard: (comment: FailedComment) => void;
 }) {
   const id = useId();
@@ -234,7 +247,9 @@ function NotPosted({
           key={f.id}
           failed={f}
           id={`${id}-${f.id}`}
+          fieldEmpty={fieldEmpty}
           onSendAgain={onSendAgain}
+          onEdit={onEdit}
           onDiscard={onDiscard}
         />
       ))}
@@ -246,13 +261,18 @@ function NotPosted({
 function NotPostedLine({
   failed: f,
   id,
+  fieldEmpty,
   onSendAgain,
+  onEdit,
   onDiscard,
 }: {
   failed: FailedComment;
   /** The line's own id, which its buttons are described by. */
   id: string;
+  /** Whether the field is empty, which Edit needs, so no words typed there are lost. */
+  fieldEmpty: boolean;
   onSendAgain: (comment: FailedComment) => void;
+  onEdit: (comment: FailedComment) => void;
   onDiscard: (comment: FailedComment) => void;
 }) {
   // With what a server's dry run found merged in, as `useWrite` shows its own error.
@@ -264,7 +284,7 @@ function NotPostedLine({
       </p>
       <ErrorMessage error={error} />
       <div className="flex flex-wrap gap-2">
-        {isTransient(error) && (
+        {isTransient(error) ? (
           <Button
             variant="outline"
             size="sm"
@@ -274,11 +294,28 @@ function NotPostedLine({
           >
             Send again
           </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            touch
+            disabled={!fieldEmpty}
+            focusableWhenDisabled
+            aria-describedby={fieldEmpty ? id : `${id} ${id}-edit`}
+            onClick={() => onEdit(f)}
+          >
+            Edit
+          </Button>
         )}
         <Button variant="ghost" size="sm" touch aria-describedby={id} onClick={() => onDiscard(f)}>
           Discard
         </Button>
       </div>
+      {!isTransient(error) && !fieldEmpty && (
+        <p id={`${id}-edit`} className="text-muted-foreground">
+          Edit puts it back in the field once the field is empty.
+        </p>
+      )}
     </li>
   );
 }
