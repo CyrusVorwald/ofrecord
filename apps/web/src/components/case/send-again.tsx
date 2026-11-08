@@ -1,10 +1,11 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import { type ReactElement, useId, useState } from "react";
+import { type ReactElement, useId, useMemo, useState } from "react";
 import { TextField } from "@/components/fields";
 import { DialogForm, FormDialog, type Submittable } from "@/components/form-dialog";
 import { formatInstant } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import { useAfter } from "@/lib/pending";
 import { useWrite } from "@/lib/writes";
 
 type Failed = CaseDetail["delivery_failures"][string];
@@ -139,7 +140,17 @@ function SendAgainForm({
   const to = address.trim() || failed.address;
   // An address that bounces for good goes again only once corrected; a soft bounce after its wait.
   const waiting = failed.address_failing && !corrected;
-  const later = corrected ? null : waitingUntil(failed.send_again_after);
+  // Renders again the moment a soft bounce's wait ends, so the act opens then. The delay is taken
+  // as the timer starts, once per instant and again when an address put back starts it anew: a
+  // delay read at each render would restart it, and one kept from the first would end a whole wait
+  // after the address came back. A millisecond more, so a timer that fires early finds it passed.
+  const after = failed.send_again_after;
+  const ms = useMemo(
+    () => (after && !corrected ? Math.max(0, Date.parse(after) - Date.now() + 1) : 0),
+    [after, corrected],
+  );
+  useAfter(ms, after !== null && !corrected);
+  const later = corrected ? null : waitingUntil(after);
   const reason = waiting ? `${id}-email-description` : later ? `${id}-later` : undefined;
   return (
     <DialogForm

@@ -2,6 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { notifyManager, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { type ComponentProps, useState } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { caseDrafts, draftOptions } from "@/lib/act-drafts";
 import { caseOptions } from "@/lib/case";
@@ -782,6 +783,83 @@ export const DeliveryFailedSoftBounce: Story = {
       context,
       "It could not be delivered for now. You can send it again after 3 May 2099, 15:05:07 UTC.",
     );
+  },
+};
+
+/** When the wait `WaitEndingSoon` made ends, for the play to time its steps against. */
+let waitEnds = 0;
+
+/**
+ * The soft bounce's failure, its wait ending `ms` after the story first renders, so it ends while
+ * the dialog is already open; made at render, not as the module loads.
+ */
+function WaitEndingSoon({
+  ms,
+  ...args
+}: ComponentProps<typeof RequirementDetail> & { ms: number }) {
+  const [after] = useState(() => new Date(Date.now() + ms).toISOString());
+  waitEnds = Date.parse(after);
+  const failure = args.detail.delivery_failures.budget;
+  if (!failure) throw new Error("The story's failure is missing.");
+  const shown = {
+    ...args.detail,
+    delivery_failures: { budget: { ...failure, send_again_after: after } },
+  };
+  return <RequirementDetail {...args} detail={shown} />;
+}
+
+/** A soft bounce whose wait ends `ms` after the story renders, its address `correctable`. */
+const endingSoon = (correctable: boolean, ms: number): Story => ({
+  ...deliveryFailed("approval", correctable, false, "2099-05-03T15:05:07.000Z"),
+  render: (args) => <WaitEndingSoon {...args} ms={ms} />,
+  beforeEach: () => mockApi([previews]),
+});
+
+/** Opens Send again while its wait runs, and finds the act waiting. */
+async function openWhileWaiting({ canvas, userEvent }: Parameters<NonNullable<Story["play"]>>[0]) {
+  await userEvent.click(canvas.getByRole("button", { name: "Send again" }));
+  const dialog = within(await sendAgain());
+  const act = dialog.getByRole("button", { name: "Send again" });
+  await expect(act).toHaveAttribute("aria-disabled", "true");
+  return { dialog, act };
+}
+
+/**
+ * The soft bounce's wait ends while Send again is open: with no input the act opens and the wait's
+ * line goes, as Slack offers Retry once it can work (quality web-9, C-8).
+ */
+export const SendAgainOpensWhenTheWaitEnds: Story = {
+  name: "Delivery failed, soft bounce, the wait ends while open",
+  ...endingSoon(false, 2_000),
+  play: async (context) => {
+    const { dialog, act } = await openWhileWaiting(context);
+    await expect(dialog.getByText(/You can send it again after/)).toBeVisible();
+    await waitFor(() => expect(act).toHaveAttribute("aria-disabled", "false"));
+    await expect(dialog.queryByText(/You can send it again after/)).toBeNull();
+  },
+};
+
+/**
+ * An address corrected and put back partway through the wait: the act still opens when the wait
+ * ends, not a whole wait after the address was put back (quality web-9, C-8, review).
+ */
+export const SendAgainOpensWhenTheWaitEndsAfterARevert: Story = {
+  name: "Delivery failed, soft bounce, the wait ends after an address put back",
+  ...endingSoon(true, 4_000),
+  play: async (context) => {
+    const { userEvent } = context;
+    const { dialog, act } = await openWhileWaiting(context);
+    // Partway through the wait: the edit has to come late, or a timer restarted then would still
+    // end close to the wait, so this waits on the clock itself, not on the page.
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, waitEnds - 2_500 - Date.now())));
+    const email = dialog.getByLabelText("Email");
+    await userEvent.type(email, "x");
+    await expect(act).toHaveAttribute("aria-disabled", "false");
+    await userEvent.type(email, "{Backspace}");
+    await expect(act).toHaveAttribute("aria-disabled", "true");
+    await waitFor(() => expect(act).toHaveAttribute("aria-disabled", "false"), {
+      timeout: waitEnds - Date.now() + 1_000,
+    });
   },
 };
 
