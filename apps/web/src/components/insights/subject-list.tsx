@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
 import { rowLink } from "@/components/list-rows";
-import { ListLoading, PageLoading } from "@/components/page-loading";
+import { ListLoading } from "@/components/page-loading";
 import { ConditionChips } from "@/components/query/condition-chips";
 import { fieldGroups, joined, QueryFilterMenu } from "@/components/query/query-filter-menu";
 import { copyLinkAction, openLinkAction, RowMenu } from "@/components/row-menu";
@@ -48,6 +48,10 @@ export interface SubjectRow {
   link: (props: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>) => ReactNode;
 }
 
+/** Whether its read is out: the first, or one again while the last answer stays shown. */
+const readOut = (query: { isLoading: boolean; isPlaceholderData: boolean }) =>
+  query.isLoading || query.isPlaceholderData;
+
 /**
  * The page: its header and count, the Filter menu over the subject's fields with a chip for each
  * condition, the filter in the server's words, then the rows, which j and k or the arrows move
@@ -78,6 +82,7 @@ export function SubjectListPage<I extends { id: string }>({
   const first = query.data?.pages[0];
   const items = (query.data?.pages.flatMap((p: SubjectPage) => p.items as unknown[]) ?? []) as I[];
   const filtered = search.filter !== undefined;
+  const busy = readOut(query);
   const { itemProps, focusFirstLoaded } = useListNavigation(
     items.map((item) => item.id),
     undefined,
@@ -119,16 +124,16 @@ export function SubjectListPage<I extends { id: string }>({
         )}
       </div>
       <div
-        aria-busy={query.isPlaceholderData || undefined}
+        aria-busy={busy || undefined}
         className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto"
       >
-        <ListLoading active={query.isPlaceholderData} what={noun[1]} />
+        {/* Under the header, the filter bar and the crumbs, its first read too
+            (docs/client-architecture.md, Loading). */}
+        <ListLoading active={busy} what={noun[1]} />
         {!query.data ? (
           query.error ? (
             <LoadError what={`The ${noun[1]}`} error={query.error} retry={() => query.refetch()} />
-          ) : (
-            <PageLoading />
-          )
+          ) : null
         ) : items.length === 0 ? (
           <div className="flex flex-1 p-6">
             <NotHere

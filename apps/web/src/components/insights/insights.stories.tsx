@@ -5,8 +5,16 @@ import type { Reading } from "@/lib/display";
 import type { Insight } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { processList } from "@/lib/tables";
+import { json } from "@/testing/fixtures";
 import { settled } from "@/testing/stability";
-import { PROJECT_ID, page, processListItem, purchaseProcessQuery } from "@/testing/stories";
+import {
+  held,
+  mockApi,
+  PROJECT_ID,
+  page,
+  processListItem,
+  purchaseProcessQuery,
+} from "@/testing/stories";
 import { BarChart } from "./bar-chart";
 import { BurnUp } from "./burn-up";
 import { DotChart } from "./dot-chart";
@@ -585,5 +593,19 @@ export const BarMarked: Story = {
     await expect(review).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(review as HTMLElement);
     await expect(args.onDrill).toHaveBeenCalledWith(null);
+  },
+};
+
+/**
+ * While the first reading is out, the pane's own bar says what it reads, at the top of the reading,
+ * not "Loading the page" across the window (quality sweep f-26).
+ */
+export const LoadingNamesTheInsight: Story = {
+  beforeEach: () => mockApi([[/GET .*\/insight\?/, held(() => json(200, durations))]]),
+  render: (args) => paneOn({ measure: "time_to_decide" }, input, args),
+  play: async ({ canvas }) => {
+    const bar = await canvas.findByRole("progressbar", { name: "Loading the insight" });
+    await expect(canvas.getByRole("region", { name: "Insights" })).toContainElement(bar);
+    await expect(canvas.queryByRole("progressbar", { name: "Loading the page" })).toBeNull();
   },
 };

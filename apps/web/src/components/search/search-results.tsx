@@ -119,7 +119,7 @@ export function searchState(q: string, error: unknown, items: readonly unknown[]
         <ErrorMessage error={error} />
       </div>
     );
-  if (!items) return <PageLoading />;
+  if (!items) return <PageLoading what="search results" />;
   return undefined;
 }
 
