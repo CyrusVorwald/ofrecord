@@ -300,7 +300,7 @@ function definitionSchemas(limits: DefinitionLimits, withIds: boolean) {
         cites: z.array(z.string().min(1)).max(limits.list).optional(),
       })
       .refine((t) => t.rules.every((r) => r.when.length === t.inputs.length), {
-        message: "Each rule tests every input once.",
+        error: "Each rule tests every input once.",
         path: ["rules"],
       }),
     { id: "RuleTable" },

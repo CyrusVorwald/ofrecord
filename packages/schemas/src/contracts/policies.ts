@@ -111,7 +111,7 @@ export const savePolicyVersion = contract({
     })
     .refine((v) => !v.effective_until || v.effective_until > v.effective_from, {
       path: ["effective_until"],
-      message: "The version must end after it starts.",
+      error: "The version must end after it starts.",
       // Judged beside the other fields' problems once both days are days, so all come back at once.
       when: ({ issues }) =>
         !issues.some((i) => ["effective_from", "effective_until"].includes(String(i.path?.[0]))),

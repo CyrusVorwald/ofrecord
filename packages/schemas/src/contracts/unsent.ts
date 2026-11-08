@@ -74,7 +74,7 @@ const placeFits = (input: Named & { place: string }) =>
         ? input.place === "new"
         : input.place === "version");
 const placeError = {
-  message:
+  error:
     "A process keeps typing for its intake form or its next version; a form and a policy, for their next version; an object, for its new record.",
   path: ["place"],
 };
@@ -82,7 +82,7 @@ const placeError = {
 const fitsPlace = (input: { place: string; body: string }) =>
   input.place === "version" || input.body.length <= UNSENT_TEXT_MAX;
 const lengthError = {
-  message: `Typed text is kept up to ${UNSENT_TEXT_MAX} characters.`,
+  error: `Typed text is kept up to ${UNSENT_TEXT_MAX} characters.`,
   path: ["body"],
 };
 
