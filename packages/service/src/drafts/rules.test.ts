@@ -1,5 +1,4 @@
-import { type ChannelMode, draftReasons, recordedLayers } from "@ofrecord/schemas";
-import { contracts } from "@ofrecord/schemas/contracts/index";
+import { type ChannelMode, contracts, draftReasons, recordedLayers } from "@ofrecord/schemas";
 import { draftReasonSentences } from "@ofrecord/schemas/lists";
 import { describe, expect, it } from "vitest";
 import { auditKinds } from "../audit/log.ts";

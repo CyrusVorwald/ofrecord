@@ -8,9 +8,14 @@ import {
   type Scalar,
   SOMEONE,
 } from "@ofrecord/engine";
-import { type Channel, type Issue, optionsIssue, SelectOptions } from "@ofrecord/schemas";
+import {
+  type Channel,
+  currencyCode,
+  type Issue,
+  optionsIssue,
+  SelectOptions,
+} from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
-import { currencyCode } from "@ofrecord/schemas/inputs";
 import { addressParts } from "@ofrecord/schemas/lists";
 import {
   attributeProblem,
