@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { CASE_ID, caseQueries, PROJECT_ID, people, projectsQuery } from "@/testing/stories";
+import { CASE_ID, caseQueries, grants, PROJECT_ID, people, projectsQuery } from "@/testing/stories";
 import { CitedBy, CitedByCount } from "./cited-by";
 
 const TARGET = "0190a000-0000-7000-8000-00000000d001";
@@ -71,8 +71,24 @@ export const Listed: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Sentinel citing sentence 1.")).toBeVisible();
     await expect(canvas.getByText("3")).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Risk determination, case 4" })).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Reason, case 4" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Risk determination, Case 4" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Reason, Case 4" })).toBeVisible();
+  },
+};
+
+/** A reader who sees several Projects reads which one each case is in, as every surface names it. */
+export const ListedAcrossProjects: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      projectsQuery(grants),
+      [citedKey, { items: [citation(1, "page_revision")], next_cursor: null, total: 1 }],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("link", { name: "Risk determination, Case 4 in Purchasing" }),
+    ).toBeVisible();
   },
 };
 
