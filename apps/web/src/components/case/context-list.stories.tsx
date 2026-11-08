@@ -2,15 +2,17 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ContextItem } from "@/lib/context";
 import { keys } from "@/lib/keys";
-import { json } from "@/testing/fixtures";
+import { failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
   caseQueries,
+  held,
   mockApi,
   never,
   PROJECT_ID,
   people,
   phone,
+  release,
   session,
 } from "@/testing/stories";
 import { ContextList } from "./context-list";
@@ -212,6 +214,119 @@ export const Suggested: Story = {
     await expect(
       canvas.getByRole("button", { name: "Dismiss Harbor Records quote" }),
     ).toBeVisible();
+  },
+};
+
+/** A second suggestion, under the same rule as the first. */
+const alsoSuggested = item(6, {
+  title: "Harbor Records invoice",
+  source: "outlook",
+  kind: "mail_thread",
+  linked: suggested.linked,
+});
+
+/** The server's refusal of a context write, its sentence a sentinel. */
+const refusal = (code: string, message: string) =>
+  json(422, failure("refused", message, { refusal: { code, message } }));
+
+const twoSuggested: Story["parameters"] = {
+  queries: [
+    ...caseQueries(),
+    [keys.session(), writer],
+    [listKey, listed([item(1)], [suggested, alsoSuggested])],
+  ],
+};
+
+/** The row of the suggestion whose Link or Dismiss is `button`. */
+const rowOf = (button: HTMLElement) => button.closest("li") as HTMLElement;
+
+/**
+ * Link on one suggestion sends it alone: "Sending" on that Link, its Dismiss waiting, the other
+ * suggestion's untouched; refused, the server's sentence is said under that row, and Link may be
+ * pressed again (quality web-9, C-1).
+ */
+export const SuggestionLinkRefused: Story = {
+  parameters: twoSuggested,
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/projects\/.*\/cases\/.*\/context\/.*\/confirm$/,
+        held(() => refusal("project-archived", "Sentinel the Project is archived.")),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    const link = await canvas.findByRole("button", { name: "Link Harbor Records quote" });
+    await userEvent.click(link);
+    await waitFor(() => expect(link).toHaveTextContent("Sending"));
+    await expect(link).toHaveAttribute("aria-busy", "true");
+    await expect(
+      canvas.getByRole("button", { name: "Dismiss Harbor Records quote" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    const other = canvas.getByRole("button", { name: "Link Harbor Records invoice" });
+    await expect(other).not.toHaveAttribute("aria-disabled", "true");
+    await expect(other).not.toHaveTextContent("Sending");
+    release();
+    await expect(await within(rowOf(link)).findByRole("alert")).toHaveTextContent(
+      "Sentinel the Project is archived.",
+    );
+    await expect(within(rowOf(other)).queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(link).not.toHaveAttribute("aria-disabled", "true"));
+  },
+};
+
+/** Dismiss refused: the server's sentence under that suggestion's row (quality web-9, C-1). */
+export const DismissRefused: Story = {
+  parameters: twoSuggested,
+  beforeEach: () =>
+    mockApi([
+      [
+        /DELETE \/api\/v1\/projects\/.*\/cases\/.*\/context\/[^/]+$/,
+        () => refusal("context-not-linked-here", "Sentinel it is no longer suggested here."),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    const dismiss = await canvas.findByRole("button", { name: "Dismiss Harbor Records invoice" });
+    await userEvent.click(dismiss);
+    await expect(await within(rowOf(dismiss)).findByRole("alert")).toHaveTextContent(
+      "Sentinel it is no longer suggested here.",
+    );
+  },
+};
+
+/**
+ * Remove from case, in the row's menu a right press opens, refused: the server's sentence under
+ * the row, outside the menu's trigger, so a right press on it opens no menu (quality web-9, C-1).
+ */
+export const RemoveRefused: Story = {
+  parameters: {
+    queries: [...caseQueries(), [keys.session(), writer], [listKey, listed([item(1)])]],
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /DELETE \/api\/v1\/projects\/.*\/cases\/.*\/context\/[^/]+$/,
+        held(() => refusal("context-not-linked-here", "Sentinel it is no longer on this case.")),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    const row = await canvas.findByRole("link", { name: /Sentinel thread 1/ });
+    const remove = async () => {
+      await userEvent.pointer({ keys: "[MouseRight]", target: row });
+      return within(document.body).findByRole("menuitem", { name: /Remove from case/ });
+    };
+    await userEvent.click(await remove());
+    // While it is out, the menu's Remove from case waits and says why.
+    const waiting = await remove();
+    await expect(waiting).toHaveAttribute("aria-disabled", "true");
+    await expect(waiting).toHaveTextContent("Sending");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
+    release();
+    const alert = await within(rowOf(row)).findByRole("alert");
+    await expect(alert).toHaveTextContent("Sentinel it is no longer on this case.");
+    const trigger = row.closest('[data-slot="context-menu-trigger"]');
+    await expect(trigger).not.toBeNull();
+    await expect(trigger?.contains(alert)).toBe(false);
   },
 };
 

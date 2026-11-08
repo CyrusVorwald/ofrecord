@@ -28,7 +28,8 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
-import { Pending } from "@/components/error-message";
+import { CommandButton } from "@/components/command-button";
+import { ErrorMessage, Pending } from "@/components/error-message";
 import { TextField } from "@/components/fields";
 import { FormDialog } from "@/components/form-dialog";
 import {
@@ -255,7 +256,11 @@ function RowBody({ item }: { item: ContextItem }) {
   );
 }
 
-/** One item's row: a link back to its app when it has one; a menu to unlink a connector's item. */
+/**
+ * One item's row: a link back to its app when it has one; a menu to unlink a connector's item,
+ * whose Remove from case waits while it is sent and, refused, says why under the row, outside the
+ * menu's trigger.
+ */
 function ContextRow({
   at,
   item,
@@ -287,22 +292,34 @@ function ContextRow({
     );
   if (item.origin !== "context_item" || !mayUnlink) return body;
   return (
-    <RowMenu
-      label={item.title}
-      actions={[
-        {
-          id: "unlink",
-          label: "Remove from case",
-          scope: "row",
-          kind: "soft",
-          destructive: true,
-          run: () => unlink.mutate({ ...at, context_item_id: item.id }),
-        },
-      ]}
-      render={<div />}
-    >
-      {body}
-    </RowMenu>
+    <>
+      <RowMenu
+        label={item.title}
+        actions={[
+          {
+            id: "unlink",
+            label: "Remove from case",
+            scope: "row",
+            kind: "soft",
+            destructive: true,
+            enabled: !unlink.isPending,
+            disabledReason: unlink.isPending ? "Sending" : undefined,
+            run: () => {
+              unlink.reset();
+              unlink.mutate({ ...at, context_item_id: item.id });
+            },
+          },
+        ]}
+        render={<div />}
+      >
+        {body}
+      </RowMenu>
+      {unlink.error && (
+        <div className="px-2 pb-2">
+          <ErrorMessage error={unlink.error} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -316,9 +333,6 @@ function Suggestions({
   items: ContextItem[];
   mayLink: boolean;
 }) {
-  const invalidates = [keys.context(at.case_id)];
-  const confirm = useWrite("confirm-context", { invalidates });
-  const dismiss = useWrite("unlink-context", { invalidates });
   return (
     <section aria-label="Suggested" className="flex flex-col gap-1">
       <h3 className="px-2 text-xs font-medium text-muted-foreground">
@@ -326,37 +340,70 @@ function Suggestions({
       </h3>
       <ul className="flex flex-col">
         {items.map((item) => (
-          <li key={item.id} className={rowClasses}>
-            <RowBody item={item} />
-            {mayLink && (
-              <span className="flex shrink-0 gap-1">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  touch
-                  aria-label={`Link ${item.title}`}
-                  onClick={() => confirm.mutate({ ...at, context_item_id: item.id })}
-                >
-                  Link
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  touch
-                  aria-label={`Dismiss ${item.title}`}
-                  onClick={() => dismiss.mutate({ ...at, context_item_id: item.id })}
-                >
-                  Dismiss
-                </Button>
-              </span>
-            )}
-          </li>
+          <SuggestionRow key={item.id} at={at} item={item} mayLink={mayLink} />
         ))}
       </ul>
       {items[0]?.linked.rule && (
         <p className="px-2 text-xs text-muted-foreground">{items[0].linked.rule}</p>
       )}
     </section>
+  );
+}
+
+/**
+ * One suggestion, with Link and Dismiss, each its own write, so a send shows on this row alone:
+ * "Sending" on the one pressed while both wait, and a refusal under the row, the latest only.
+ */
+function SuggestionRow({ at, item, mayLink }: { at: OnCase; item: ContextItem; mayLink: boolean }) {
+  const invalidates = [keys.context(at.case_id)];
+  const confirm = useWrite("confirm-context", { invalidates });
+  const dismiss = useWrite("unlink-context", { invalidates });
+  const sending = confirm.isPending || dismiss.isPending;
+  const send = (write: typeof confirm | typeof dismiss) => {
+    confirm.reset();
+    dismiss.reset();
+    write.mutate({ ...at, context_item_id: item.id });
+  };
+  const refused = confirm.error ?? dismiss.error;
+  return (
+    <li className="flex flex-col">
+      <div className={rowClasses}>
+        <RowBody item={item} />
+        {mayLink && (
+          <span className="flex shrink-0 gap-1">
+            <CommandButton
+              write={confirm}
+              showError={false}
+              size="sm"
+              variant="ghost"
+              touch
+              aria-label={`Link ${item.title}`}
+              disabled={sending}
+              onClick={() => send(confirm)}
+            >
+              Link
+            </CommandButton>
+            <CommandButton
+              write={dismiss}
+              showError={false}
+              size="sm"
+              variant="ghost"
+              touch
+              aria-label={`Dismiss ${item.title}`}
+              disabled={sending}
+              onClick={() => send(dismiss)}
+            >
+              Dismiss
+            </CommandButton>
+          </span>
+        )}
+      </div>
+      {refused && (
+        <div className="px-2 pb-2">
+          <ErrorMessage error={refused} />
+        </div>
+      )}
+    </li>
   );
 }
 
