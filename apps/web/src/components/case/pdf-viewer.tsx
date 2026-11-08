@@ -205,12 +205,13 @@ export interface MenuItem {
 }
 
 /**
- * A PDF to read, drawn by PDFium in WebAssembly (EmbedPDF) in a worker of its own, which starts
- * when the viewer mounts and ends when it unmounts: pages that scroll, zoom, rotate, and can be
- * searched, with text that selects and copies. `data` is the file's bytes. Its controls go into
- * `slots`, and `menu` into the zoom menu; it draws nothing until the document is open,
- * then calls `onOpen`, which must keep its identity. A file that will not open or an engine that
- * cannot start throws to the nearest error boundary.
+ * A PDF to read, drawn by PDFium in WebAssembly (EmbedPDF) through the shared engine
+ * (`acquireEngine`), which starts with the first document and stops `ENGINE_IDLE_MS` after the
+ * last viewer leaves: pages that scroll, zoom, rotate, and can be searched, with text that
+ * selects and copies. `data` is the file's bytes. Its controls go into `slots`, and `menu` into
+ * the zoom menu; it draws nothing until the document is open, then calls `onOpen`, which must
+ * keep its identity. A file that will not open or an engine that cannot start throws to the
+ * nearest error boundary.
  */
 export function PdfViewer({
   data,
