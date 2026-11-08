@@ -81,19 +81,19 @@ type Story = StoryObj<typeof meta>;
 export const Tabs: Story = {
   globals: wide,
   play: async ({ canvas, userEvent }) => {
-    const nav = within(canvas.getByRole("navigation", { name: "Case views" }));
+    const tabs = within(canvas.getByRole("tablist", { name: "Case views" }));
     await waitFor(() =>
-      expect(nav.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      expect(tabs.getAllByRole("tab").map((b) => b.textContent)).toEqual([
         "Open cases",
         "Sentinel team overdue",
       ]),
     );
-    await expect(nav.getByRole("button", { name: "Open cases" })).toHaveAttribute(
-      "aria-current",
-      "page",
+    await expect(tabs.getByRole("tab", { name: "Open cases" })).toHaveAttribute(
+      "aria-selected",
+      "true",
     );
     await expect(await canvas.findByRole("link", { name: "All 12 in Cases" })).toBeVisible();
-    await userEvent.click(nav.getByRole("button", { name: "Sentinel team overdue" }));
+    await userEvent.click(tabs.getByRole("tab", { name: "Sentinel team overdue" }));
     await expect(await canvas.findByRole("link", { name: "Open in Cases" })).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Sentinel team overdue" }).children).toHaveLength(
       1,
@@ -135,8 +135,8 @@ export const AttributeColumn: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    const nav = within(canvas.getByRole("navigation", { name: "Case views" }));
-    await userEvent.click(await nav.findByRole("button", { name: "Sentinel team overdue" }));
+    const tabs = within(canvas.getByRole("tablist", { name: "Case views" }));
+    await userEvent.click(await tabs.findByRole("tab", { name: "Sentinel team overdue" }));
     const list = await canvas.findByRole("list", { name: "Sentinel team overdue" });
     await expect(await within(list).findByText("Sentinel 4,200.00 USD")).toBeInTheDocument();
   },
@@ -159,7 +159,7 @@ export const PinAndRemove: Story = {
     ],
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Sentinel team overdue" }));
+    await userEvent.click(await canvas.findByRole("tab", { name: "Sentinel team overdue" }));
     await userEvent.click(canvas.getByRole("button", { name: "Tabs" }));
     const menu = within(await screen.findByRole("menu"));
     await waitFor(() =>
@@ -168,5 +168,31 @@ export const PinAndRemove: Story = {
     await expect(
       menu.getByRole("menuitem", { name: "Remove the tab Sentinel team overdue" }),
     ).toBeVisible();
+  },
+};
+
+/**
+ * The tabs are a tab list (WAI-ARIA Tabs, as the Case page's): the arrow keys move between them
+ * and Enter shows the one focused, its panel listing its cases (quality sweep f-15).
+ */
+export const TabsMoveByArrowKeys: Story = {
+  globals: wide,
+  play: async ({ canvas, userEvent }) => {
+    const tabs = within(canvas.getByRole("tablist", { name: "Case views" }));
+    const open = tabs.getByRole("tab", { name: "Open cases" });
+    const overdue = await tabs.findByRole("tab", { name: "Sentinel team overdue" });
+    open.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(overdue).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(overdue).toHaveAttribute("aria-selected", "true");
+    const panel = await canvas.findByRole("tabpanel", { name: "Sentinel team overdue" });
+    await expect(
+      (await within(panel).findByRole("list", { name: "Sentinel team overdue" })).children,
+    ).toHaveLength(1);
+    // Tab reaches the panel, which shows where focus is, as the Case page's panels do.
+    await userEvent.tab();
+    await expect(panel).toHaveFocus();
+    await expect(getComputedStyle(panel).boxShadow).not.toBe("none");
   },
 };

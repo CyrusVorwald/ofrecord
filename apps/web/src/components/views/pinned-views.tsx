@@ -11,13 +11,14 @@ import {
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
 import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { CaseRow } from "@/components/cases/case-row";
 import { Pending } from "@/components/error-message";
-import { tabLink, textLink } from "@/components/tab-link";
+import { textLink } from "@/components/tab-link";
 import { bind, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import {
@@ -115,20 +116,30 @@ export function PinnedViews({
     (v) => v.is_shared && v.target === "cases" && !tabs.some((t) => t.id === v.id),
   );
   if (!current) return null;
+  // A tab list, as the Case page's tabs (WAI-ARIA Tabs): the arrow keys move between the tabs and
+  // Enter or Space shows one, since a tab's cases are read from the server. Only the panel shown
+  // is mounted, so one tab's cases are read at a time.
   return (
-    <section aria-label={label} className="flex flex-col gap-2">
+    <Tabs
+      value={current.id}
+      onValueChange={(value: string) => setShown(value)}
+      render={<section aria-label={label} />}
+      className="gap-2"
+    >
       <div className="flex min-w-0 items-center gap-4 border-b">
-        <ScrollStrip render={<nav aria-label="Case views" />} className="items-center gap-4">
+        <ScrollStrip
+          render={
+            <TabsList variant="line" aria-label="Case views" className="max-w-full justify-start" />
+          }
+        >
           {tabs.map((tab) => (
-            <button
+            <TabsTrigger
               key={tab.id}
-              type="button"
-              aria-current={tab.id === current.id ? "page" : undefined}
-              onClick={() => setShown(tab.id)}
-              className={`${tabLink} max-w-48 shrink-0`}
+              value={tab.id}
+              className="max-w-48 shrink-0 pointer-coarse:h-11"
             >
               <span className="truncate">{tab.name}</span>
-            </button>
+            </TabsTrigger>
           ))}
         </ScrollStrip>
         {mayPin && (pinnable.length > 0 || current.tabId) && (
@@ -143,8 +154,16 @@ export function PinnedViews({
           />
         )}
       </div>
-      <TabCases project={project} page={page} tab={current} />
-    </section>
+      {tabs.map((tab) => (
+        <TabsContent
+          key={tab.id}
+          value={tab.id}
+          className="rounded-md focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <TabCases project={project} page={page} tab={tab} />
+        </TabsContent>
+      ))}
+    </Tabs>
   );
 }
 

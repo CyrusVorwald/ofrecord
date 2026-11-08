@@ -146,20 +146,20 @@ test("pins a shared View as a tab on its Process's page", async ({ page, signedI
   try {
     // The "Case views" tabs are on the Process's Cases tab (process-page.tsx, `shown === "cases"`).
     await page.goto("/projects/purchasing/processes/purchase-request/cases");
-    const tabs = page.getByRole("navigation", { name: "Case views" });
-    await expect(tabs.getByRole("button", { name: "Open cases" })).toHaveAttribute(
-      "aria-current",
-      "page",
+    const tabs = page.getByRole("tablist", { name: "Case views" });
+    await expect(tabs.getByRole("tab", { name: "Open cases" })).toHaveAttribute(
+      "aria-selected",
+      "true",
     );
     await page.getByRole("button", { name: "Tabs" }).click();
     await page.getByRole("menuitem", { name: `Pinned ${run}` }).click();
-    await tabs.getByRole("button", { name: `Pinned ${run}` }).click();
-    await expect(tabs.getByRole("button", { name: `Pinned ${run}` })).toHaveAttribute(
-      "aria-current",
-      "page",
+    await tabs.getByRole("tab", { name: `Pinned ${run}` }).click();
+    await expect(tabs.getByRole("tab", { name: `Pinned ${run}` })).toHaveAttribute(
+      "aria-selected",
+      "true",
     );
     await page.reload();
-    await expect(tabs.getByRole("button", { name: `Pinned ${run}` })).toBeVisible();
+    await expect(tabs.getByRole("tab", { name: `Pinned ${run}` })).toBeVisible();
   } finally {
     await admin.ctx.delete(`/api/v1/projects/${view.project}/views/${view.id}`, {
       headers: { "content-type": "application/json" },
