@@ -1,3 +1,4 @@
+import { CHOOSE_A_STAGE, measures } from "@ofrecord/schemas/insights";
 import { allOf, type QueryCondition } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -28,7 +29,7 @@ import type { ListField } from "@/lib/query-fields";
 import { mayExport, useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { say } from "@/lib/toasts";
-import { useWrite } from "@/lib/writes";
+import { refusedSentence, useShown, useWrite } from "@/lib/writes";
 import { InsightsPane } from "./insights-pane";
 import type { QueryRun } from "./kept-run";
 
@@ -63,7 +64,9 @@ function ListInsights({
   const linked = search.insights && search.insights !== OPEN ? search.insights : undefined;
   const reading = (linked && decodeReading(linked)) || own.reading;
   const input = (r: Reading) => insightInput(project.id, search, display, r);
-  const shown = useInsight(input(reading));
+  // Time in stage reads only once a stage is chosen, as the pane does (CMP-9).
+  const unstaged = measures[reading.measure].stages === true && !reading.stages?.length;
+  const shown = useInsight(input(reading), !unstaged);
   const runs = useRuns(project.id);
   const wide = useWide();
   /**
@@ -84,11 +87,13 @@ function ListInsights({
     if (linked) go({ ...base, insights: OPEN }, { replace: true });
     else if (base !== search) go(base, { replace: true });
   };
+  // Reached only once the reading is read, its items disabled until then (`waitingFor`).
   const keepThen = async (why: "kept" | "copied" | "exported") => {
     const at = shown.data?.as_of;
-    if (!at) return undefined;
+    if (!at) throw new Error("The insight is not read yet.");
     return runs.keep({ ...input(reading), as_of: at, why });
   };
+  const paneShown = useShown();
   const [confirming, setConfirming] = useState(false);
   // The reader's own reading goes back to the View's once the server agreed, and the question
   // stays open until then, a refusal said inside it.
@@ -104,6 +109,8 @@ function ListInsights({
     own,
     onReading,
     keepThen,
+    waiting: waitingFor(unstaged, shown),
+    leaving: (run) => leaving(paneShown, run),
     shownCsv: shown.data,
     // The last refusal goes as the question is asked again.
     onSetDefault: setDefault.setDefault
@@ -239,6 +246,33 @@ function useRuns(projectId: string) {
   };
 }
 
+/**
+ * Why what leaves the screen cannot yet: no stage chosen for time in stage, a reading that could
+ * not be read, or one still being read; nothing once the reading is in.
+ */
+function waitingFor(
+  unstaged: boolean,
+  shown: { data: { as_of: string } | undefined; error: unknown },
+) {
+  if (unstaged) return CHOOSE_A_STAGE;
+  if (shown.data?.as_of !== undefined) return undefined;
+  return shown.error ? "The insight could not be read." : "The insight is still loading.";
+}
+
+/**
+ * A menu item's act, its refusal said in a toast: the menu has closed, so there is nowhere else
+ * (lib/copy-link.ts says the same for Copy link), and no rejection is left unhandled. Said only
+ * while the pane is shown, since a write whose pane has gone says its own (`useWrite`).
+ */
+const leaving =
+  (shown: { current: boolean }, run: () => Promise<void>) => async (): Promise<void> => {
+    try {
+      await run();
+    } catch (error) {
+      if (shown.current) say(refusedSentence(error));
+    }
+  };
+
 /** The pane's "⋯" menu: what leaves the screen, the percentiles, and the reading's default. */
 function useMenu({
   exports,
@@ -247,6 +281,8 @@ function useMenu({
   own,
   onReading,
   keepThen,
+  waiting,
+  leaving,
   shownCsv,
   onSetDefault,
   fullscreen,
@@ -258,7 +294,11 @@ function useMenu({
   reading: Reading;
   own: ReturnType<typeof useOwnReading>;
   onReading: (r: Reading) => void;
-  keepThen: (why: "kept" | "copied" | "exported") => Promise<QueryRun | undefined>;
+  keepThen: (why: "kept" | "copied" | "exported") => Promise<QueryRun>;
+  /** Why what leaves the screen waits, until the reading is read. */
+  waiting: string | undefined;
+  /** An item's act, its refusal said. */
+  leaving: (run: () => Promise<void>) => () => Promise<void>;
   shownCsv: Parameters<typeof csvOf>[0] | undefined;
   /** Asks to make the reading the View's; absent where the reader may not change the View. */
   onSetDefault: (() => void) | undefined;
@@ -270,22 +310,32 @@ function useMenu({
     {
       label: "Copy link",
       inGesture: true,
-      run: async () => {
+      disabledReason: waiting,
+      run: leaving(async () => {
         await keepThen("copied");
         const url = new URL(window.location.href);
         url.searchParams.set("insights", encodeReading(reading));
         await copyLink(url.href, "this insight");
-      },
+      }),
     },
-    { label: "Keep this run", run: () => void keepThen("kept").then(() => say("Kept this run.")) },
+    {
+      label: "Keep this run",
+      disabledReason: waiting,
+      // Said once the run is kept, never before.
+      run: leaving(async () => {
+        await keepThen("kept");
+        say("Kept this run.");
+      }),
+    },
   ];
   if (exports)
     actions.push({
       label: "Export CSV",
-      run: async () => {
+      disabledReason: waiting,
+      run: leaving(async () => {
         const run = await keepThen("exported");
-        if (shownCsv && run) saveInsightCsv(`insight-${run.id}.csv`, shownCsv);
-      },
+        if (shownCsv) saveInsightCsv(`insight-${run.id}.csv`, shownCsv);
+      }),
     });
   if (reading.measure === "time_to_decide" || reading.measure === "time_open")
     actions.push({
