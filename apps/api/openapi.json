@@ -11180,7 +11180,7 @@
               "evidence_opened",
               "decided_by_agent",
               "sampled_disagreed",
-              "opened_and_decided",
+              "opened_and_closed",
               "unknown"
             ],
             "type": "string",
@@ -11434,7 +11434,7 @@
               "evidence_opened",
               "decided_by_agent",
               "sampled_disagreed",
-              "opened_and_decided"
+              "opened_and_closed"
             ],
             "type": "string"
           },
@@ -11515,7 +11515,7 @@
               "evidence_opened",
               "decided_by_agent",
               "sampled_disagreed",
-              "opened_and_decided",
+              "opened_and_closed",
               "unknown"
             ],
             "type": "string",
@@ -75170,7 +75170,7 @@
                 "evidence_opened",
                 "decided_by_agent",
                 "sampled_disagreed",
-                "opened_and_decided"
+                "opened_and_closed"
               ],
               "type": "string"
             }
@@ -85291,7 +85291,7 @@
                       "evidence_opened",
                       "decided_by_agent",
                       "sampled_disagreed",
-                      "opened_and_decided"
+                      "opened_and_closed"
                     ],
                     "type": "string"
                   },

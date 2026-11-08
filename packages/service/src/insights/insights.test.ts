@@ -251,7 +251,7 @@ describe.skipIf(!hasDatabase())("insights", () => {
     const byDay = await read("admin", at({ measure: "cases", slice: "started", bucket: "day" }));
     expect(byDay.bucket).toBe("day");
     expect(byDay.groups.reduce((n, g) => n + g.count, 0)).toBe(3);
-    const burn = await read("admin", at({ measure: "opened_and_decided" }));
+    const burn = await read("admin", at({ measure: "opened_and_closed" }));
     expect(burn.chart).toBe("burn_up");
     expect(burn.series.length).toBeGreaterThan(0);
     const last = burn.series.at(-1);

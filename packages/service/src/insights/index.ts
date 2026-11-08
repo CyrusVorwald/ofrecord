@@ -236,7 +236,7 @@ function queryOfSpec(stored: Record<string, unknown>, asOf: Date): InsightInput 
     filter: spec.filter,
     q: given(spec.q),
     measure: spec.measure,
-    slice: spec.measure === "opened_and_decided" ? undefined : (given(spec.slice) ?? NO_SLICE),
+    slice: spec.measure === "opened_and_closed" ? undefined : (given(spec.slice) ?? NO_SLICE),
     segment: given(spec.segment),
     bucket: given(spec.bucket),
     percentiles: spec.percentiles.length ? spec.percentiles : undefined,

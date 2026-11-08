@@ -33,7 +33,7 @@ export const insightMeasures = [
   "evidence_opened",
   "decided_by_agent",
   "sampled_disagreed",
-  "opened_and_decided",
+  "opened_and_closed",
 ] as const;
 export type InsightMeasure = (typeof insightMeasures)[number];
 
@@ -203,7 +203,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     slice: "requirement",
     later: "No agent decision has been sampled yet; sampling comes with agents.",
   },
-  opened_and_decided: {
+  opened_and_closed: {
     name: "Steps opened and closed",
     description: "Steps opened and closed over time, each counted from the start.",
     subject: "requirements",
