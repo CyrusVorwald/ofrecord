@@ -2115,6 +2115,7 @@ async function seedProject(
     adapter: "fixture",
     model_name: "fixture",
     model_version: "1",
+    made_at: new Date(),
     ...base,
   });
   await s.insert("permission_rules", {

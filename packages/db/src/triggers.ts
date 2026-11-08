@@ -134,6 +134,14 @@ export const declaredTriggers: readonly DeclaredTrigger[] = [
     execute: "audit_packages_guard_update()",
   },
   {
+    table: "case_briefs",
+    name: "case_briefs_lifecycle",
+    timing: "BEFORE",
+    events: "UPDATE",
+    level: "ROW",
+    execute: "case_briefs_lifecycle()",
+  },
+  {
     table: "case_history",
     name: "case_history_number",
     timing: "BEFORE",
@@ -206,6 +214,14 @@ export const declaredTriggers: readonly DeclaredTrigger[] = [
     events: "UPDATE",
     level: "ROW",
     execute: "context_items_hold_update()",
+  },
+  {
+    table: "conversation_turns",
+    name: "conversation_turns_lifecycle",
+    timing: "BEFORE",
+    events: "UPDATE",
+    level: "ROW",
+    execute: "conversation_turns_lifecycle()",
   },
   {
     table: "decisions",

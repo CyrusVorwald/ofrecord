@@ -912,11 +912,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   case_briefs: {
     select: read(`owner_actor_id = ${ACTOR} AND (${HOME})`),
     insert: write(`owner_actor_id = ${ACTOR} AND created_by_actor_id = ${ACTOR} AND (${HOME})`),
+    update: both(`owner_actor_id = ${ACTOR} AND created_by_actor_id = ${ACTOR} AND (${HOME})`),
   },
   /** Read and written with their conversation, by its owner alone. */
   conversation_turns: {
     select: read(`conversation_id IN (SELECT id FROM conversations) AND (${HOME})`),
     insert: write(
+      `created_by_actor_id = ${ACTOR} AND conversation_id IN (SELECT id FROM conversations) AND (${HOME})`,
+    ),
+    update: both(
       `created_by_actor_id = ${ACTOR} AND conversation_id IN (SELECT id FROM conversations) AND (${HOME})`,
     ),
   },

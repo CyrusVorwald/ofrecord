@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
 import { createdAt, emptyObject, emptyUuidArray, id, timestamptz, updatedAt } from "./columns.ts";
 import { drafts } from "./drafts.ts";
@@ -8,6 +17,13 @@ import { constraints, createdByActorId, organizationId, type Scoped } from "./te
 
 /** The list equals a turn's `role` in `@ofrecord/schemas` (contracts/assistant.ts). */
 export const turnRoles = ["person", "assistant"] as const;
+
+/**
+ * How a turn stands (quality F-1): an assistant turn is stored `running` before its first round and
+ * ended `completed`, `stopped`, or `failed`; a person's turn is `completed` when stored. Equals the
+ * contract's `status` (contracts/assistant.ts).
+ */
+export const turnStatuses = ["running", "completed", "stopped", "failed"] as const;
 
 /**
  * The assistant's conversation (ADR 0013, section 2; docs/data-model.md, wave 6): its owner's
@@ -40,11 +56,13 @@ export const conversations = pgTable(
 );
 
 /**
- * One turn of a conversation, append-only: the person's words, or the assistant's answer with its
+ * One turn of a conversation: the person's words, or the assistant's answer with its
  * citations (character spans of `text`, each naming the ids, versions, and hashes it cites), its
  * coverage (what it read and could not), its work log (each operation it called and the ids it
  * read), the Drafts it made, whether it read text from outside the Organization, and which adapter
- * and model wrote it.
+ * and model wrote it. An answer is stored `running` before its first round, keyed by the request's
+ * idempotency key, each write it makes appended in that write's own transaction, and changes only
+ * while it runs; once ended it never changes (quality F-1).
  */
 export const conversationTurns = pgTable(
   "conversation_turns",
@@ -63,7 +81,12 @@ export const conversationTurns = pgTable(
     modelName: text("model_name"),
     modelVersion: text("model_version"),
     usage: jsonb("usage"),
-    /** When the turn's work began; `created_at` is when it was stored. */
+    status: text("status", { enum: turnStatuses }).notNull().default("completed"),
+    /** The request's idempotency key, on the answer it started; a retry with it answers this turn. */
+    requestKey: text("request_key"),
+    /** The request's hash, so the same key with another question is refused, never answered. */
+    requestHash: text("request_hash"),
+    /** When the turn's work began; `created_at` is when it was stored, with the person's turn. */
     startedAt: timestamptz("started_at").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
@@ -74,9 +97,18 @@ export const conversationTurns = pgTable(
       ...c.scoped(),
       c.ref(t.conversationId, () => conversations, { name: "conversation_id" }),
       c.oneOf(t.role, turnRoles),
+      c.oneOf(t.status, turnStatuses),
       c.check("text", sql`length(${t.text}) <= 40000`),
-      c.check("model", sql`(${t.role} = 'assistant') = (${t.adapter} is not null)`),
+      c.check(
+        "model",
+        sql`case when ${t.role} = 'assistant' then ${t.status} = 'running' or ${t.adapter} is not null
+             else ${t.adapter} is null and ${t.status} = 'completed' end`,
+      ),
+      c.check("request", sql`(${t.requestKey} is null) = (${t.requestHash} is null)`),
       c.index(t.conversationId),
+      uniqueIndex("conversation_turns_request_key_unique")
+        .on(t.organizationId, t.createdByActorId, t.requestKey)
+        .where(sql`${t.requestKey} is not null`),
     ];
   },
 );
@@ -85,12 +117,19 @@ export const conversationTurns = pgTable(
 export const briefTriggers = ["person", "transcript"] as const;
 
 /**
+ * How a brief stands (quality F-7): stored `drafting` before its turn, each Draft named on it as it is
+ * made, and ended `ready` or `failed`; a failed one's Drafts are set aside.
+ */
+export const briefStatuses = ["drafting", "ready", "failed"] as const;
+
+/**
  * A case brief or an Outline's draft the assistant made for one person (ADR 0018, section 4; ADR
- * 0016, section 7; docs/data-model.md, wave 6), append-only: the person's Draft of the page it is
+ * 0016, section 7; docs/data-model.md, wave 6): the person's Draft of the page it is
  * (`draft_id`), the Drafts of the follow-ups it proposed, what it was made from (`basis`, hashed in
  * `basis_hash`, so a later read says whether anything it read has changed since), its coverage, and
- * the model that wrote it. Its owner's alone, as a Draft is; the newest per owner, Case, and Outline
- * stands.
+ * the model that wrote it. Its owner's alone, as a Draft is; the newest `ready` per owner, Case, and
+ * Outline stands. It is stored `drafting` before its turn, keyed by its run (the job, or the request's
+ * idempotency key), each Draft named as it is made, and changes only while drafting (quality F-7).
  */
 export const caseBriefs = pgTable(
   "case_briefs",
@@ -109,15 +148,20 @@ export const caseBriefs = pgTable(
     trigger: text("trigger", { enum: briefTriggers }).notNull(),
     draftId: uuid("draft_id"),
     followUpDraftIds: uuid("follow_up_draft_ids").array().notNull().default(emptyUuidArray),
-    basis: jsonb("basis").notNull(),
-    basisHash: text("basis_hash").notNull(),
+    basis: jsonb("basis"),
+    basisHash: text("basis_hash"),
     coverage: jsonb("coverage").notNull().default(emptyObject),
     readOutsideText: boolean("read_outside_text").notNull().default(false),
     /** Lines the answer gave that cited nothing the turn read, dropped. */
     droppedLines: integer("dropped_lines").notNull().default(0),
-    adapter: text("adapter").notNull(),
-    modelName: text("model_name").notNull(),
-    modelVersion: text("model_version").notNull(),
+    adapter: text("adapter"),
+    modelName: text("model_name"),
+    modelVersion: text("model_version"),
+    status: text("status", { enum: briefStatuses }).notNull().default("ready"),
+    /** The job's id, or the request's idempotency key: a retry of the run finds this row. */
+    runKey: text("run_key"),
+    /** When it was ready; the newest stands by it, in the order briefs finished. */
+    madeAt: timestamptz("made_at"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -132,13 +176,18 @@ export const caseBriefs = pgTable(
       c.ref(t.sourceMeetingId, (): Scoped => meetings, { name: "source_meeting_id" }),
       c.actor(t.ownerActorId, "owner_actor_id"),
       c.oneOf(t.trigger, briefTriggers),
+      c.oneOf(t.status, briefStatuses),
       c.check("owner", sql`${t.ownerActorId} = ${t.createdByActorId}`),
-      index("case_briefs_owner_case_idx").on(
-        t.organizationId,
-        t.ownerActorId,
-        t.caseId,
-        t.createdAt,
+      c.check(
+        "ready",
+        sql`(${t.status} = 'ready') = (${t.madeAt} is not null) and (${t.status} <> 'ready' or (
+             ${t.basis} is not null and ${t.basisHash} is not null and ${t.adapter} is not null
+             and ${t.modelName} is not null and ${t.modelVersion} is not null))`,
       ),
+      index("case_briefs_owner_case_idx").on(t.organizationId, t.ownerActorId, t.caseId, t.madeAt),
+      uniqueIndex("case_briefs_run_key_unique")
+        .on(t.organizationId, t.ownerActorId, t.runKey)
+        .where(sql`${t.runKey} is not null and ${t.status} <> 'failed'`),
       c.index(t.draftId),
       c.index(t.meetingId),
       c.index(t.sourceMeetingId),

@@ -284,6 +284,21 @@ BEGIN
 END
 $function$;
 
+-- A brief changes only while it is drafting: once it ended, no column changes, whatever the role, the
+-- owner included (quality F-7).
+CREATE OR REPLACE FUNCTION public.case_briefs_lifecycle()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF OLD.status <> 'drafting' AND to_jsonb(NEW) IS DISTINCT FROM to_jsonb(OLD) THEN
+    RAISE EXCEPTION 'A % brief does not change.', OLD.status USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$function$;
+
 CREATE OR REPLACE FUNCTION public.case_reads_guard_update()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -320,6 +335,21 @@ AS $function$
 BEGIN
   IF OLD.deleted_at IS NOT NULL OR NEW.deleted_at IS NULL OR NEW.deleted_by_actor_id IS NULL THEN
     RAISE EXCEPTION 'A comment cannot be edited. It can be deleted once.' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$function$;
+
+-- A turn changes only while it is running: once it ended, no column changes, whatever the role, the
+-- owner included (quality F-1).
+CREATE OR REPLACE FUNCTION public.conversation_turns_lifecycle()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+  IF OLD.status <> 'running' AND to_jsonb(NEW) IS DISTINCT FROM to_jsonb(OLD) THEN
+    RAISE EXCEPTION 'A % turn does not change.', OLD.status USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END
