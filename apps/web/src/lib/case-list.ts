@@ -11,6 +11,7 @@ import {
   allOf,
   type CaseFilterShortcuts,
   isAnd,
+  isAttributeKey,
   isCondition,
   isNot,
   isOr,
@@ -22,6 +23,7 @@ import {
   splitFlat,
 } from "@ofrecord/schemas/query";
 import { SLUG_LENGTH_MAX } from "@ofrecord/schemas/slug";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { type BuiltinViewId, viewKeyOf as keyOf } from "@ofrecord/schemas/view-keys";
 import type { Input } from "./api";
 import { readInstant } from "./format";
@@ -126,9 +128,6 @@ const flatKeys = [...filterKeys, ...savedOnlyKeys] as const;
 /** How long a search waits after the last key before it is read. */
 export const SEARCH_MS = 250;
 
-/** `rowId` in packages/schemas/src/inputs.ts, written out since zod stays out of the client. */
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ATTRIBUTE = /^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 50;
 
 /** The columns a list shows when no one chose: everything but when a Case started. */
@@ -147,9 +146,9 @@ const text = (value: unknown, max = SLUG_LENGTH_MAX) =>
   typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined;
 const oneOf = <T>(value: unknown, allowed: readonly T[]) =>
   allowed.includes(value as T) ? (value as T) : undefined;
-const id = (value: unknown) => (typeof value === "string" && uuid.test(value) ? value : undefined);
+const id = (value: unknown) => (typeof value === "string" && isRowId(value) ? value : undefined);
 const attribute = (value: unknown) =>
-  typeof value === "string" && ATTRIBUTE.test(value) ? value : undefined;
+  typeof value === "string" && isAttributeKey(value) ? value : undefined;
 
 /**
  * Whether a value has the case query's shape, as far as a browser can judge without the Project's
@@ -377,7 +376,7 @@ export function listInput(
   const filter = allOf(
     ...[rest, finishedFilter(display.finished), search.drill].filter((f) => f !== undefined),
   );
-  const columns = display.columns.filter((c) => ATTRIBUTE.test(c));
+  const columns = display.columns.filter(isAttributeKey);
   return {
     project_id: projectId,
     ...flat,

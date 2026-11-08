@@ -28,6 +28,7 @@ import type {
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { threads } from "@ofrecord/schemas/comment-text";
 import { EMAIL_UPLOAD_BYTES_MAX } from "@ofrecord/schemas/limits";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { linkLife, type ResolvedLink } from "../auth/magic-links.ts";
@@ -51,7 +52,6 @@ import { actorNames } from "../members.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { isUuid } from "../text.ts";
 import { cantRecipients } from "./comment.ts";
 
 /**
@@ -703,7 +703,7 @@ export async function emailEvidenceUrl(
   link: ResolvedLink,
   evidenceId: string,
 ): Promise<string | null> {
-  if (!isUuid(evidenceId)) return null;
+  if (!isRowId(evidenceId)) return null;
   // A participant downloads only what they added toward the link's Requirement (2).
   const own =
     link.actor.kind === "external_participant"

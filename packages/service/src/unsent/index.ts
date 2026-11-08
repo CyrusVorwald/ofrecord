@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import * as contracts from "@ofrecord/schemas/contracts/unsent";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import { keepIntakeUploads } from "../documents/files.ts";
 import { notFound } from "../errors.ts";
@@ -206,7 +207,7 @@ function keptFileIds(body: string): string[] {
     if (!Array.isArray(files)) return [];
     return files.flatMap((f: unknown) => {
       const id = (f as { file_id?: unknown } | null)?.file_id;
-      return typeof id === "string" && /^[0-9a-f-]{36}$/.test(id) ? [id] : [];
+      return typeof id === "string" && isRowId(id) ? [id] : [];
     });
   } catch {
     return [];

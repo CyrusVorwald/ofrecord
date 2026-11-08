@@ -1,5 +1,6 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import type { recordSorts, sortDirections } from "@ofrecord/schemas/lists";
+import { isAttributeKey } from "@ofrecord/schemas/query";
 import { viewKeyOf } from "@ofrecord/schemas/view-keys";
 import type { Attribute, DataObject } from "./tables";
 
@@ -60,8 +61,6 @@ export function defaultColumns(
   return attributes.filter((a) => !a.archived_at && a.id !== naming?.id).map(columnKey);
 }
 
-const ATTRIBUTE = /^attribute:[0-9a-f-]{36}$/i;
-
 /**
  * Everyone's display of a list: a saved View's, its order and columns kept and anything a records
  * list has no place for left out, else the list's own, as made with every column.
@@ -80,9 +79,7 @@ export function recordViewDisplay(
     sort,
     ...(sort === "attribute" ? { sort_attribute: d?.sort_attribute } : {}),
     direction: direction === "desc" ? "desc" : "asc",
-    columns: d?.columns
-      ? d.columns.filter((c) => ATTRIBUTE.test(c))
-      : defaultColumns(object, attributes),
+    columns: d?.columns ? d.columns.filter(isAttributeKey) : defaultColumns(object, attributes),
   };
 }
 

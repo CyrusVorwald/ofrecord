@@ -1,5 +1,6 @@
 import { type InboxNoticeKind, inboxNoticeKinds } from "@ofrecord/schemas/lists";
 import { byCodeUnit } from "@ofrecord/schemas/order";
+import { LOWER_UUID } from "@ofrecord/schemas/uuid";
 import { counted, grouped, noun } from "@/lib/format";
 import type { Input, Output } from "./api";
 import { clockWords, instantOfWall, pinnedZone, wallOf } from "./format";
@@ -41,7 +42,8 @@ export type InboxPatch = { [K in keyof InboxSearch]?: InboxSearch[K] | undefined
 
 const named = (value: unknown): value is string => typeof value === "string" && value !== "";
 const on = (value: unknown) => value === true || value === "true" || value === 1 || value === "1";
-const GROUP = /^(case|notice|reminders):[0-9a-f-]{36}$/;
+/** An inbox group's key, as the contract reads it. */
+const GROUP = new RegExp(`^(case|notice|reminders):${LOWER_UUID}$`);
 
 /** Reads the Inbox's search, each part left out when it names nothing it may be. */
 export function validateInboxSearch(search: Record<string, unknown>): InboxSearch {

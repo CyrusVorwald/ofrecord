@@ -1,4 +1,7 @@
+// One non-id refuses the whole read (`z.array(rowId)`), so only a row id (`isRowId`) goes to it.
+
 import type { QueryCondition } from "@ofrecord/schemas/query";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import type { ListField } from "@/lib/query-fields";
 import { actorDirectory, type RecordRow, recordName, recordsByIds } from "@/lib/tables";
@@ -8,8 +11,6 @@ export const NAME_NOT_LOADED = "Name not loaded";
 
 /** How many ids `get-records-by-ids` takes at once. */
 const IDS_AT_ONCE = 200;
-/** One non-id refuses the whole read (`z.array(rowId)`), so only a row's id goes to it. */
-const ROW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A record's name in a sentence: its title, its first fact, or else the noun. */
 const nameOfRecord = (record: RecordRow) =>
@@ -36,8 +37,7 @@ export function useValueNames(
     if (field?.kind === "person") anyPerson = true;
     if (field?.kind !== "reference") continue;
     for (const value of [condition.value].flat())
-      if (typeof value === "string" && !knownName(field, value) && ROW_ID.test(value))
-        ids.add(value);
+      if (typeof value === "string" && !knownName(field, value) && isRowId(value)) ids.add(value);
   }
   const sorted = [...ids].sort();
   const chunks = Array.from({ length: Math.ceil(sorted.length / IDS_AT_ONCE) }, (_, i) =>
@@ -57,7 +57,7 @@ export function useValueNames(
     const record = records.get(value);
     if (record) return nameOfRecord(record);
     if (reads.some((r) => r.isError)) return NAME_NOT_LOADED;
-    return reading && ROW_ID.test(value) ? "" : "Another record";
+    return reading && isRowId(value) ? "" : "Another record";
   };
   const nameOfPerson = (value: string) =>
     actors?.find((a) => a.id === value)?.display_name ?? (actors ? "Someone" : "");

@@ -4,6 +4,7 @@ import { instant, queryBoolean, rowId } from "../inputs.ts";
 import { caseStates, inboxNoticeKinds } from "../lists.ts";
 import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { LOWER_UUID } from "../uuid.ts";
 import { AssignmentListItem } from "./assignments.ts";
 import { exportKinds } from "./exports.ts";
 
@@ -21,10 +22,7 @@ import { exportKinds } from "./exports.ts";
  */
 const inboxGroupKey = z
   .string()
-  .regex(
-    /^(case|notice|reminders):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
-    "That is not an inbox group.",
-  )
+  .regex(new RegExp(`^(case|notice|reminders):${LOWER_UUID}$`), "That is not an inbox group.")
   .meta({ id: "InboxGroupKey" });
 
 /**

@@ -2,14 +2,6 @@
  * Small text helpers the service shares: HTML escaping for the pages and documents it writes, and
  * text bound for a mail header. An id's shape is schemas' `isRowId`.
  */
-import { isRowId } from "@ofrecord/schemas/uuid";
-
-/**
- * schemas' one UUID test under its older name, for email/landing.ts (held) and
- * testing/audit-scenario.ts (another lane's folder) until each imports `isRowId` itself; nothing
- * else may import it.
- */
-export const isUuid = isRowId;
 
 /** Text safe inside HTML or XML element content and quoted attribute values. */
 export function escapeHtml(text: string): string {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { instant, oneFieldSet, rowId } from "../inputs.ts";
 import { UNSENT_TEXT_MAX, VERSION_DRAFT_MAX } from "../limits.ts";
 import { contract } from "../registry.ts";
+import { LOWER_UUID } from "../uuid.ts";
 
 /**
  * Unsent words (wave 4; docs/api-surface.md, Collaboration): what a person typed in a comment, a
@@ -13,12 +14,11 @@ import { contract } from "../registry.ts";
  * record, an event anyone else reads, or an Audit package; emptied when sent, saved, or cleared,
  * and purged 30 days after it last changed. The write is soft.
  */
-const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const place = z
   .string()
   .regex(
     new RegExp(
-      `^(comment|reply:${UUID}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake|version|new)$`,
+      `^(comment|reply:${LOWER_UUID}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100}|intake|version|new)$`,
     ),
     "That is not a place a comment, a reason, an ask, an intake form, a version's draft, or a new record is written.",
   )

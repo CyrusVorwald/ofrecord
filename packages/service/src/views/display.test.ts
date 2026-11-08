@@ -109,11 +109,11 @@ describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
         display: {},
       }),
     ).rejects.toSatisfy(isNotFound);
-    // A key the contract's pattern lets through whose id is no UUID names no View (D-5).
+    // A key whose id is no lower-case UUID is refused by the contract's pattern (D-5, schemas B-7).
     for (const view_key of [`view:${"0".repeat(36)}`, `records:${"-".repeat(36)}`])
       await expect(
         h.run("set-view-preference", "requester", { project_id: projectId, view_key, display: {} }),
-      ).rejects.toSatisfy(isNotFound);
+      ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
   it("remembers a reader's last filter of a list apart from the display, by Attribute id, until they clear it", async () => {

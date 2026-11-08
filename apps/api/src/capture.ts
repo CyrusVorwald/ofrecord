@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
+import { LOWER_UUID } from "@ofrecord/schemas/uuid";
 import {
   CAPTURE_CLOSE,
   type CaptureConnection,
@@ -19,7 +20,7 @@ import { logFailure } from "./caller.ts";
  */
 export const CAPTURE_PROTOCOL = "ofrecord.capture.v1";
 const TOKEN_PREFIX = "token.";
-const PATH = /^\/api\/v1\/meetings\/([0-9a-f-]{36})\/capture$/;
+const PATH = new RegExp(`^/api/v1/meetings/(${LOWER_UUID})/capture$`);
 /** A ping every ten seconds; a socket that missed the last one's pong is ended, as Granola's relay checks. */
 const HEARTBEAT_MS = 10_000;
 /** The largest message: one audio frame's header and 64,000 bytes. */

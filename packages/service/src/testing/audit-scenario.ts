@@ -1,6 +1,7 @@
 import { crc32, inflateRawSync } from "node:zlib";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { byCodeUnit } from "@ofrecord/schemas/order";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { evidenceLabel } from "../audit-package/html.ts";
@@ -8,7 +9,6 @@ import { writePackageZip } from "../audit-package/job.ts";
 import { jobKinds } from "../jobs/kinds/index.ts";
 import { SEND_NOTIFICATION_JOB } from "../notifications/index.ts";
 import { rows } from "../session/index.ts";
-import { isUuid } from "../text.ts";
 import type { Harness, Person, StartedCase } from "./harness.ts";
 
 /**
@@ -533,7 +533,7 @@ export function unresolvedIds(bundle: AuditBundle): string[] {
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   const visit = (value: unknown): void => {
     if (typeof value === "string") {
-      if (isUuid(value)) used.add(value);
+      if (isRowId(value)) used.add(value);
       return;
     }
     if (Array.isArray(value)) {

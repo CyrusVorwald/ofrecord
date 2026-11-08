@@ -58,8 +58,7 @@ const defOf = (schema: unknown) => (schema as ZodLike)._zod.def;
  * - an integer zod bounds only by JavaScript's safe range carries no bound.
  * Five more say what the released snapshots say though it is wrong, until both dated snapshots are
  * rewritten with the correction (queued after wave 7; quality api A-3 review):
- * - a pattern's flags follow it (`^(https?:|mailto:)/i`, which no link matches, and
- *   `^attribute:<uuid>$/i`);
+ * - a pattern's flags follow it (`^(https?:|mailto:)/i`, which no link matches);
  * - a literal of several values names its first alone (`percentiles`, which takes 25, 50, 75, 90
  *   and 95);
  * - a coerced value takes null (`list-transcript-segments`'s `after`);
