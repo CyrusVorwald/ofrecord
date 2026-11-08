@@ -11301,7 +11301,11 @@
           "percentiles": {
             "items": {
               "enum": [
-                25
+                25,
+                50,
+                75,
+                90,
+                95
               ],
               "type": "number"
             },
@@ -11384,7 +11388,11 @@
           "percentiles": {
             "items": {
               "enum": [
-                25
+                25,
+                50,
+                75,
+                90,
+                95
               ],
               "type": "number"
             },
@@ -25438,10 +25446,10 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas: a page link's rule writes its case in the class, so OpenAPI publishes the regex the server holds, and flaggedPattern goes (quality api A-3 follow-up)",
+      "reason": "api: a literal of several values is an enum of each, so a view's percentiles list 25, 50, 75, 90 and 95, not 25 alone (quality api A-3 follow-up)",
       "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "schemas: a page link's rule writes its case in the class, so OpenAPI publishes the regex the server holds, and flaggedPattern goes (quality api A-3 follow-up)",
+        "reason": "api: a literal of several values is an enum of each, so a view's percentiles list 25, 50, 75, 90 and 95, not 25 alone (quality api A-3 follow-up)",
         "changes": [
           "response-property-max-length-unset",
           "response-property-pattern-removed",
