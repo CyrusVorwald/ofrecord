@@ -73,26 +73,32 @@ function joinUrlOf(e: Json): string | null {
   return inText ?? text(e.hangoutLink) ?? text(video?.uri) ?? null;
 }
 
-/** An all-day event's date as midnight UTC; a timed one's instant. */
+/** An all-day event's date as midnight UTC; a timed one's instant; null when it names neither. */
 const instant = (v: unknown) => {
-  const at = text(jsonAt(v, "dateTime")) ?? text(jsonAt(v, "date"));
-  return at ? new Date(at).toISOString() : "";
+  const at = new Date(text(jsonAt(v, "dateTime")) ?? text(jsonAt(v, "date")) ?? NaN);
+  return Number.isNaN(at.getTime()) ? null : at.toISOString();
 };
 
-function eventOf(e: Json): CalendarEvent {
+/** An event, or none when Google names no start or end it can read: such an event has no place on a calendar. */
+function eventOf(e: Json): CalendarEvent[] {
+  const startsAt = instant(e.start);
+  const endsAt = instant(e.end);
+  if (!startsAt || !endsAt) return [];
   const attendees = listOf(e.attendees);
-  return {
-    id: vendorShape(Event, e, "Google Calendar API").id,
-    title: text(e.summary) ?? "",
-    startsAt: instant(e.start),
-    endsAt: instant(e.end),
-    // Google names an all-day event by `date` alone, never a `dateTime`.
-    allDay: !text(jsonAt(e.start, "dateTime")) && Boolean(text(jsonAt(e.start, "date"))),
-    joinUrl: joinUrlOf(e),
-    attendees: attendees
-      .filter((a) => text(a.email))
-      .map((a) => ({ name: text(a.displayName), email: String(a.email) })),
-  };
+  return [
+    {
+      id: vendorShape(Event, e, "Google Calendar API").id,
+      title: text(e.summary) ?? "",
+      startsAt,
+      endsAt,
+      // Google names an all-day event by `date` alone, never a `dateTime`.
+      allDay: !text(jsonAt(e.start, "dateTime")) && Boolean(text(jsonAt(e.start, "date"))),
+      joinUrl: joinUrlOf(e),
+      attendees: attendees
+        .filter((a) => text(a.email))
+        .map((a) => ({ name: text(a.displayName), email: String(a.email) })),
+    },
+  ];
 }
 
 export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
@@ -230,7 +236,7 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
       }
       return items
         .filter((e) => e.status !== "cancelled")
-        .map(eventOf)
+        .flatMap(eventOf)
         .sort((a, b) => byCodeUnit(a.startsAt, b.startsAt));
     },
   };

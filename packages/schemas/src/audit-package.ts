@@ -9,6 +9,7 @@ import {
   StageEvaluation,
 } from "./evaluation.ts";
 import { Channel, HistoryEntryPublic } from "./history.ts";
+import { answeredDay, answeredInstant } from "./inputs.ts";
 import {
   attributeOwnerKinds,
   attributeTypeNames,
@@ -118,8 +119,8 @@ const AuditFormResponse = z.strictObject({
   values: z.record(z.string(), z.unknown()),
   submitted_by_actor_id: z.string(),
   channel: Channel,
-  submitted_at: z.string(),
-  created_at: z.string(),
+  submitted_at: answeredInstant,
+  created_at: answeredInstant,
   form: IdName,
   form_version: z.strictObject({ id: z.string(), version_number: z.int() }),
   /** Each field's label and its value as shown, in the Form version's field order. */
@@ -140,9 +141,9 @@ const AuditAttributeValue = z.strictObject({
   attribute: z.string(),
   value: z.unknown(),
   ordinal: z.int(),
-  active_from: z.string(),
+  active_from: answeredInstant,
   /** Null when the value was still active at `as_of`. */
-  active_until: z.string().nullable(),
+  active_until: answeredInstant.nullable(),
   channel: Channel,
   history_id: z.string().nullable(),
   created_by_actor_id: z.string(),
@@ -174,26 +175,26 @@ const AuditComment = z.strictObject({
   body: z.string().nullable(),
   author_actor_id: z.string(),
   channel: Channel,
-  deleted_at: z.string().nullable(),
+  deleted_at: answeredInstant.nullable(),
   deleted_by_actor_id: z.string().nullable(),
-  created_at: z.string(),
+  created_at: answeredInstant,
   /** When its body last changed by `as_of`; absent when it never had, so such a package keeps its bytes. */
-  edited_at: z.string().optional(),
+  edited_at: answeredInstant.optional(),
   /** Its earlier bodies, oldest first, beside `edited_at`. */
-  versions: z.array(z.strictObject({ body: z.string(), created_at: z.string() })).optional(),
+  versions: z.array(z.strictObject({ body: z.string(), created_at: answeredInstant })).optional(),
   /**
    * Each resolve and reopen of its thread by `as_of`, in order, who and when, on a thread's first
    * comment (wave 7, CMP-6); absent when there was none, so such a package keeps its bytes.
    */
   resolutions: z
-    .array(z.strictObject({ resolved: z.boolean(), at: z.string(), by_actor_id: z.string() }))
+    .array(z.strictObject({ resolved: z.boolean(), at: answeredInstant, by_actor_id: z.string() }))
     .optional(),
 });
 
 const AuditMigration = z.strictObject({
   history_id: z.string(),
   sequence: z.int(),
-  occurred_at: z.string(),
+  occurred_at: answeredInstant,
   actor_id: z.string(),
   from_process_version_id: z.string(),
   to_process_version_id: z.string(),
@@ -207,10 +208,10 @@ const AuditMigration = z.strictObject({
 /** A `reopen-case` by `as_of` (2), with the end it undid (docs/audit-package.md, Summary). */
 const AuditReopening = z.strictObject({
   sequence: z.int(),
-  occurred_at: z.string(),
+  occurred_at: answeredInstant,
   actor_id: z.string(),
   reason: z.string(),
-  ended_at: z.string(),
+  ended_at: answeredInstant,
   final_state: z.enum(finalStates),
 });
 
@@ -224,7 +225,7 @@ const AuditOpen = z.strictObject({
   assignment_id: z.string().nullable(),
   document_version_id: z.string().nullable(),
   channel: z.enum(openChannels),
-  opened_at: z.string(),
+  opened_at: answeredInstant,
 });
 export type AuditOpen = z.infer<typeof AuditOpen>;
 
@@ -235,7 +236,7 @@ export type AuditOpen = z.infer<typeof AuditOpen>;
 const AuditNotice = z.strictObject({
   assignment_id: z.string(),
   channel: z.enum(noticeChannels),
-  sent_at: z.string(),
+  sent_at: answeredInstant,
 });
 export type AuditNotice = z.infer<typeof AuditNotice>;
 
@@ -255,8 +256,8 @@ const AuditIntegrity = z.strictObject({
 const AuditMeeting = z.strictObject({
   id: z.string(),
   title: z.string(),
-  starts_at: z.string(),
-  ends_at: z.string().nullable(),
+  starts_at: answeredInstant,
+  ends_at: answeredInstant.nullable(),
   source: z.enum(meetingSources),
   attendees: z.array(
     z.strictObject({
@@ -274,7 +275,7 @@ const AuditMeeting = z.strictObject({
       actor_id: z.string(),
       rule_ids: z.array(z.strictObject({ id: z.string(), version: z.int() })),
       segment_id: z.string().nullable(),
-      occurred_at: z.string(),
+      occurred_at: answeredInstant,
     }),
   ),
 });
@@ -306,9 +307,9 @@ const AuditLegalHold = z.strictObject({
   name: z.string(),
   kind: z.enum(legalHoldKinds),
   reason: z.string(),
-  placed_at: z.string(),
+  placed_at: answeredInstant,
   placed_by_actor_id: z.string(),
-  released_at: z.string().nullable(),
+  released_at: answeredInstant.nullable(),
   released_by_actor_id: z.string().nullable(),
   applies: z.enum(legalHoldApplies),
 });
@@ -323,7 +324,7 @@ const AuditDisposal = z.strictObject({
   count: z.int(),
   subject_ids: z.array(z.string()),
   hashes: z.array(z.string()),
-  ran_at: z.string(),
+  ran_at: answeredInstant,
 });
 export type AuditDisposal = z.infer<typeof AuditDisposal>;
 
@@ -334,9 +335,9 @@ export const AuditCase = z.strictObject({
   record: z.strictObject({ id: z.string(), object: IdName, display_name: z.string() }),
   process: IdName,
   process_version_id: z.string(),
-  started_at: z.string(),
+  started_at: answeredInstant,
   started_by_actor_id: z.string(),
-  ended_at: z.string().nullable(),
+  ended_at: answeredInstant.nullable(),
   final_state: z.enum(finalStates).nullable(),
   requirements_as_of: z.array(AuditRequirement),
   milestones_as_of: z.array(MilestoneEvaluation),
@@ -392,11 +393,11 @@ const AuditPolicyVersion = z.strictObject({
   policy_id: z.string(),
   version_number: z.int(),
   text: z.string(),
-  effective_from: z.string(),
-  effective_until: z.string().nullable(),
+  effective_from: answeredDay,
+  effective_until: answeredDay.nullable(),
   source_url: z.string().nullable(),
   saved_by_actor_id: z.string(),
-  created_at: z.string(),
+  created_at: answeredInstant,
   policy: z.strictObject({
     id: z.string(),
     name: z.string(),
@@ -414,7 +415,7 @@ const AuditProcessVersion = z.strictObject({
   verification_report: VerificationReport,
   source: z.record(z.string(), z.unknown()).nullable(),
   saved_by_actor_id: z.string(),
-  created_at: z.string(),
+  created_at: answeredInstant,
   process: IdName,
 });
 
@@ -431,7 +432,7 @@ export type AuditFilterTerm = z.infer<typeof AuditFilterTerm>;
 
 export const AuditBundle = z.strictObject({
   schema_version: z.literal(AUDIT_BUNDLE_SCHEMA_VERSION),
-  as_of: z.string(),
+  as_of: answeredInstant,
   organization: IdName,
   project: IdName,
   /** The Cases in the package's order, which is id order, and the filter that chose them, if one did. */
@@ -442,7 +443,7 @@ export const AuditBundle = z.strictObject({
      * When the filter chose the Cases: the instant the package was asked for, at which its
      * conditions, relative dates among them, were judged (wave 6).
      */
-    chosen_at: z.string().optional(),
+    chosen_at: answeredInstant.optional(),
   }),
   cases: z.array(AuditCase),
   actors: z.array(AuditActor),
@@ -457,12 +458,12 @@ export const AuditManifest = z.strictObject({
   generator_version: z.string(),
   inputs: z.strictObject({
     case_ids: z.array(z.string()),
-    as_of: z.string(),
+    as_of: answeredInstant,
     formats: z.array(z.enum(auditPackageFormats)),
     include_file_content: z.boolean(),
   }),
-  as_of: z.string(),
-  generated_at: z.string(),
+  as_of: answeredInstant,
+  generated_at: answeredInstant,
   generated_by: z.strictObject({ actor_id: z.string(), display_name: z.string() }),
   /** SHA-256 of `package.json`. */
   package_hash: z.string(),
@@ -488,7 +489,7 @@ export const AuditManifest = z.strictObject({
       timestamp: z
         .strictObject({
           authority: z.string(),
-          at: z.string(),
+          at: answeredInstant,
           response: z.literal("package.tsr"),
         })
         .nullable(),
@@ -517,7 +518,7 @@ export const PackageVerification = z.discriminatedUnion("matches", [
      * The trusted timestamp of each, in the same order: when the authority says it existed, and
      * the authority; null for one the deployment's profile gave no authority for.
      */
-    timestamps: z.array(z.strictObject({ at: z.string(), authority: z.string() }).nullable()),
+    timestamps: z.array(z.strictObject({ at: answeredInstant, authority: z.string() }).nullable()),
   }),
 ]);
 export type PackageVerification = z.infer<typeof PackageVerification>;
@@ -528,8 +529,8 @@ export const PublishedKey = z.strictObject({
   algorithm: z.literal("ES256"),
   public_key_pem: z.string(),
   certificate_pem: z.string(),
-  active_from: z.string(),
+  active_from: answeredInstant,
   /** Null for the key in use; a retired key still checks what it sealed before. */
-  retired_at: z.string().nullable(),
+  retired_at: answeredInstant.nullable(),
 });
 export type PublishedKey = z.infer<typeof PublishedKey>;

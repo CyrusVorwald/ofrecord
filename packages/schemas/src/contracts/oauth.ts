@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { McpChannel } from "../history.ts";
-import { rowId } from "../inputs.ts";
+import { answeredInstant, rowId } from "../inputs.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -28,8 +28,8 @@ const OAuthClientRow = z
     /** The API version its REST calls are served at when they name none (ADR 0015, section 4). */
     api_version: z.string(),
     allowed_by_actor_id: z.string(),
-    created_at: z.string(),
-    revoked_at: z.string().nullable(),
+    created_at: answeredInstant,
+    revoked_at: answeredInstant.nullable(),
   })
   .meta({ id: "OAuthClient" });
 
@@ -101,9 +101,9 @@ const ConnectionRow = z
     /** `write` to act as the caller under the draft rules, or `read` to only read, as an allowed client's. */
     access: z.enum(oauthClientAccess),
     /** When the caller first connected it. */
-    connected_at: z.string(),
+    connected_at: answeredInstant,
     /** When it last renewed its tokens, which it does at least hourly while in use. */
-    last_used_at: z.string(),
+    last_used_at: answeredInstant,
   })
   .meta({ id: "Connection" });
 

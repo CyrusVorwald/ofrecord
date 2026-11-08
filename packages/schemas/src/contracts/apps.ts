@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Channel } from "../history.ts";
-import { appSlug, named, queryBoolean, rowId } from "../inputs.ts";
+import { answeredInstant, appSlug, named, queryBoolean, rowId } from "../inputs.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -141,16 +141,16 @@ export const InstallationRow = z
         name: z.string(),
         added_scopes: z.array(InstallationScope),
         added_hosts: z.array(z.object({ host: z.string(), purpose: z.string() })),
-        requested_at: z.string(),
+        requested_at: answeredInstant,
       })
       .nullable(),
     installed_by_actor_id: z.string(),
-    installed_at: z.string(),
+    installed_at: answeredInstant,
     approved_by_actor_id: z.string(),
-    approved_at: z.string(),
-    uninstalled_at: z.string().nullable(),
+    approved_at: answeredInstant,
+    uninstalled_at: answeredInstant.nullable(),
     /** When one of its tokens was last used, kept at most once a minute; null before any. */
-    last_used_at: z.string().nullable(),
+    last_used_at: answeredInstant.nullable(),
     /**
      * What uninstalling would stop, for an administrator while it is active, else null: the open
      * Cases with an Assignment waiting on it, its webhooks, and the waiting outside systems told,
@@ -255,7 +255,7 @@ export const updateInstallation = contract({
     /** The new signing secret, when one was issued; shown this once. */
     signing_secret: z.string().optional(),
     /** While the old signing secret still signs, when it stops. */
-    previous_signing_secret_expires_at: z.string().optional(),
+    previous_signing_secret_expires_at: answeredInstant.optional(),
   }).meta({ id: "UpdatedInstallation" }),
   permissions: ["org.manage"],
   archived: "allowed",

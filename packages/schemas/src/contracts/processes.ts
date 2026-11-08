@@ -2,6 +2,7 @@ import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
 import { FormSchema } from "../form.ts";
 import {
+  answeredInstant,
   NAMED_MAX,
   named,
   optionalInstant,
@@ -607,7 +608,7 @@ const Measures = z.object({
   }),
 });
 
-const Window = Measures.extend({ from: z.string(), to: z.string() });
+const Window = Measures.extend({ from: answeredInstant, to: answeredInstant });
 
 const Health = z.object({
   /** Cases counted. */
@@ -637,12 +638,12 @@ export const getProcessHealth = contract({
   output: z.object({
     process_id: z.string(),
     process_name: z.string(),
-    as_of: z.string(),
+    as_of: answeredInstant,
     totals: Health,
     /** In version order, each version with a case under it. */
     by_version: z.array(Health.extend({ process_version_id: z.string(), version_number: z.int() })),
     /** The measures from `since` to `as_of`, beside those of as long a window just before. */
-    changed: z.object({ since: z.string(), before: Window, after: Window }),
+    changed: z.object({ since: answeredInstant, before: Window, after: Window }),
     /**
      * What the measures cover, the case query's coverage sentence (`coverageNote`), then whose
      * Decisions they judge: "Counted over 33 cases you can read now, as of …".
@@ -660,7 +661,7 @@ const DefinitionSummary = z
     kind: z.enum(["process", "form", "policy"]),
     id: z.string(),
     /** When its current version was published, and by whom; null before its first. */
-    changed_at: z.string().nullable(),
+    changed_at: answeredInstant.nullable(),
     changed_by_actor_id: z.string().nullable(),
     /**
      * The open processes of the project whose current version uses it: a form taken in or asked

@@ -207,6 +207,16 @@ describe.skipIf(!hasDatabase())("process health", () => {
     expect(plain.changed.after).toMatchObject({ judgements: 2, cases_returned: 1 });
   });
 
+  // Diff review 4: as long a window before a since from year 1 would start before year 1, which no
+  // instant an answer carries may (quality schemas A-17); it starts at year 1, the input's own bound.
+  it("starts the window before an early since at year 1", async () => {
+    const { changed } = await health("admin", end, new Date("0001-01-01T00:00:00Z"));
+    expect(changed.before).toMatchObject({
+      from: "0001-01-01T00:00:00.000Z",
+      to: "0001-01-01T00:00:00.000Z",
+    });
+  });
+
   it("refuses a since that is not before as of", async () => {
     const refused = await health("admin", end, end).catch((e: unknown) => e);
     expect(isServiceError(refused, "invalid")).toBe(true);

@@ -120,7 +120,14 @@ describe("a stored step the engine derived", () => {
   const id = `${"a".repeat(64)}-condition-12-provide`;
   it("reads from a history entry's added change", () => {
     const spec = { ...requirement(0), id };
-    const change = { kind: "added", requirementId: id, spec, sequence: 1, at: "x", by: "y" };
+    const change = {
+      kind: "added",
+      requirementId: id,
+      spec,
+      sequence: 1,
+      at: "2026-11-08T12:00:00.000Z",
+      by: "y",
+    };
     expect(HistoryDetail.safeParse({ changes: [change] }).error).toBeUndefined();
   });
   it("reads in a stored version's definition", () => {

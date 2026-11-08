@@ -38,8 +38,8 @@ describe("a collection", () => {
       name,
       slug: "s",
       archived_at: null,
-      created_at: "",
-      updated_at: "",
+      created_at: "2026-09-27T10:00:00.000Z",
+      updated_at: "2026-09-27T10:00:00.000Z",
     });
     const fetch = vi.fn(async (url: string) =>
       url.includes("cursor=")

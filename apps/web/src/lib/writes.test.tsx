@@ -68,7 +68,11 @@ describe("useWrite", () => {
         was_read_through: null,
         was_inbox_read_through: null,
       }),
-      json(200, { read_through: "x", was_read_through: null, was_inbox_read_through: null }),
+      json(200, {
+        read_through: "2026-09-27T10:01:00.000Z",
+        was_read_through: null,
+        was_inbox_read_through: null,
+      }),
     );
     const result = write();
     await act(() => result.current.mutateAsync(read));

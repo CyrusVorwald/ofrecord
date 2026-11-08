@@ -2,7 +2,7 @@ import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
 import { PermissionDecision } from "../drafts.ts";
 import { Channel } from "../history.ts";
-import { rowId } from "../inputs.ts";
+import { answeredInstant, rowId } from "../inputs.ts";
 import { VALUES_MAX } from "../limits.ts";
 import { draftReasons, draftStatuses } from "../lists.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
@@ -94,7 +94,7 @@ const DraftSummary = z
     /** The act its button names: "Create page", "Post comment", "Decide", "Update", "Send". */
     act: z.string().optional(),
     url: z.string(),
-    created_at: z.string(),
+    created_at: answeredInstant,
   })
   .meta({ id: "DraftSummary" });
 
@@ -119,7 +119,7 @@ const DraftDetail = DraftSummary.extend({
   fields: z.array(DraftField),
   provenance: z.array(FieldProvenance),
   discard_reason: z.string().nullable(),
-  resolved_at: z.string().nullable(),
+  resolved_at: answeredInstant.nullable(),
   /** What sending it answered. */
   result: z.unknown().nullable(),
 }).meta({ id: "Draft" });
@@ -266,7 +266,7 @@ export const auditDraft = contract({
         actor_id: z.string(),
         channel: Channel,
         reason: z.string().nullable(),
-        at: z.string(),
+        at: answeredInstant,
       }),
     ),
   }),

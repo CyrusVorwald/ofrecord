@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { eventTypes, privateEventTypes } from "../events.ts";
-import { rowId } from "../inputs.ts";
+import { answeredInstant, rowId } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -51,7 +51,7 @@ export const WebhookRow = z
     events: z.array(webhookEvent),
     status: z.enum(webhookStatuses),
     disabled_reason: z.enum(disabledReasons).nullable(),
-    disabled_at: z.string().nullable(),
+    disabled_at: answeredInstant.nullable(),
     /** The Member or App Actor it belongs to, whose reading decides what it delivers. */
     owner_actor_id: z.string(),
     /** The Installation whose App Actor owns it, or null for a Member's. */
@@ -61,17 +61,21 @@ export const WebhookRow = z
     /** The last characters of its secret, so its owner can tell which one a receiver holds. */
     secret_hint: z.string(),
     /** While a rotated secret still signs beside the new one, when it stops; else null. */
-    previous_secret_expires_at: z.string().nullable(),
-    created_at: z.string(),
+    previous_secret_expires_at: answeredInstant.nullable(),
+    created_at: answeredInstant,
     /** Its newest delivery's standing, or null before its first. */
     last_delivery: z
-      .object({ status: z.enum(deliveryStatuses), at: z.string(), status_code: z.int().nullable() })
+      .object({
+        status: z.enum(deliveryStatuses),
+        at: answeredInstant,
+        status_code: z.int().nullable(),
+      })
       .nullable(),
     /**
      * While a delivery is still being tried after failing, when the oldest such was made (wave 7,
      * SA-7): it turns the webhook off once it has failed for about three days. Null otherwise.
      */
-    failing_since: z.string().nullable(),
+    failing_since: answeredInstant.nullable(),
   })
   .meta({ id: "Webhook" });
 export type WebhookRow = z.infer<typeof WebhookRow>;
@@ -97,7 +101,7 @@ const DeliveryAttempt = z.object({
   /** Why it failed before an answer: a timeout, a refused address, an unreachable host. */
   error: z.string().nullable(),
   duration_ms: z.int(),
-  attempted_at: z.string(),
+  attempted_at: answeredInstant,
 });
 
 export const DeliveryRow = z
@@ -111,9 +115,9 @@ export const DeliveryRow = z
     /** The thin body as sent. */
     body: z.record(z.string(), z.unknown()),
     attempts: z.array(DeliveryAttempt),
-    next_attempt_at: z.string().nullable(),
-    created_at: z.string(),
-    delivered_at: z.string().nullable(),
+    next_attempt_at: answeredInstant.nullable(),
+    created_at: answeredInstant,
+    delivered_at: answeredInstant.nullable(),
   })
   .meta({ id: "WebhookDelivery" });
 export type DeliveryRow = z.infer<typeof DeliveryRow>;
@@ -293,8 +297,8 @@ const CaseCallbackRow = z
     case_id: z.string(),
     installation_id: z.string(),
     url: z.string(),
-    expires_at: z.string(),
-    ended_at: z.string().nullable(),
+    expires_at: answeredInstant,
+    ended_at: answeredInstant.nullable(),
     /** Why the wait ended: the case ended, it was cancelled, it expired, the receiver ended it, or the app was uninstalled. */
     end_reason: z
       .enum(["case_ended", "cancelled", "expired", "receiver_ended", "uninstalled"])

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { authorityEnum } from "./actors.ts";
+import { answeredDay, answeredInstant } from "./inputs.ts";
 import { finalStates, outcomeEffects, requirementKinds, requirementStatuses } from "./lists.ts";
 import { ConditionSpec, enforcements, milestoneFinals } from "./process-definition.ts";
 
@@ -12,7 +13,7 @@ export const DecisionRef = z
     actorId: z.string(),
     deciderId: z.string(),
     outcome: z.string(),
-    at: z.string(),
+    at: answeredInstant,
   })
   .meta({ id: "DecisionRef" });
 export type DecisionRef = z.infer<typeof DecisionRef>;
@@ -95,7 +96,7 @@ export const RequirementEvaluation = z
     blockedBy: z.array(z.string()),
     satisfiedBy: z.array(DecisionRef),
     needsReconfirmation: z.array(z.object({ decision: DecisionRef, trigger: z.string() })),
-    waivedBy: z.object({ actorId: z.string(), reason: z.string(), at: z.string() }).optional(),
+    waivedBy: z.object({ actorId: z.string(), reason: z.string(), at: answeredInstant }).optional(),
     /** The veto in force (2). */
     vetoedBy: DecisionRef.optional(),
     /** Who took it from its pool, while it is still to be worked (2). */
@@ -110,13 +111,13 @@ export const RequirementEvaluation = z
         kind: z.enum(["added", "removed"]),
         actorId: z.string(),
         reason: z.string().optional(),
-        at: z.string(),
+        at: answeredInstant,
       })
       .optional(),
     remaining: Remaining,
-    dueAt: z.string().optional(),
+    dueAt: answeredInstant.optional(),
     /** The day a deadline from a fact or in business days names, `YYYY-MM-DD`; it falls due at the midnight that ends it in the Organization's zone, `dueAt`. */
-    dueOn: z.string().optional(),
+    dueOn: answeredDay.optional(),
     /** The deadline of a Requirement still to be worked, as its own sentence: "It is due on 30 September 2026." */
     dueSentence: z.string().nullable(),
     overdue: z.boolean(),
@@ -124,7 +125,7 @@ export const RequirementEvaluation = z
      * Since when its deadline is paused, while a Return it made waits for what it returned to come
      * back (owner decision 2026-10-21); absent otherwise. Paused, it is neither overdue nor escalated.
      */
-    pausedSince: z.string().optional(),
+    pausedSince: answeredInstant.optional(),
     /**
      * A task an operation completes, never a decision (wave 7): the External Participant whose
      * access code it asks to be set, which the case page opens it on; absent otherwise.
@@ -235,7 +236,7 @@ export const Evaluation = z
     stages: z.array(StageEvaluation),
     milestones: z.array(MilestoneEvaluation),
     ended: z
-      .object({ state: z.enum(finalStates), reason: z.string().optional(), at: z.string() })
+      .object({ state: z.enum(finalStates), reason: z.string().optional(), at: answeredInstant })
       .optional(),
     blockers: z.array(z.string()),
     /**

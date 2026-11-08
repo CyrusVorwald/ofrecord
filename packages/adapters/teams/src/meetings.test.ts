@@ -197,6 +197,38 @@ describe("the outlook calendar", () => {
   });
 });
 
+describe("the outlook calendar's events", () => {
+  // Diff review 4: an event Graph answers with no start or end it can read has no place on a
+  // calendar, and an answer's instants are RFC 3339 (quality schemas A-17).
+  it("leaves out an event with no start or end it can read", async () => {
+    const calendar = microsoftCalendar({ cloud: fake.cloud, appId: APP_ID, appSecret: "secret" });
+    const redirectUri = `${origin}/api/v1/calendar/callback`;
+    const signedIn = await fetch(calendar.authorizeUrl({ state: "s", challenge, redirectUri }), {
+      redirect: "manual",
+    });
+    const code = new URL(signedIn.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    const { refreshToken } = await calendar.exchange({ code, verifier, redirectUri });
+    const at = (dateTime: string) => ({ dateTime, timeZone: "UTC" });
+    graphAnswers = [
+      Response.json({
+        value: [
+          {
+            id: "kept",
+            start: at("2026-10-23T10:00:00.0000000"),
+            end: at("2026-10-23T10:30:00.0000000"),
+          },
+          { id: "no-start", end: at("2026-10-23T10:30:00.0000000") },
+          { id: "no-end", start: at("2026-10-23T10:00:00.0000000") },
+          { id: "not-a-time", start: at("soon"), end: at("2026-10-23T10:30:00.0000000") },
+        ],
+      }),
+    ];
+    const range = { from: new Date("2026-10-23T00:00:00Z"), to: new Date("2026-10-24T00:00:00Z") };
+    const events = await calendar.events({ grant: { refreshToken }, ...range });
+    expect(events.map((e) => e.id)).toEqual(["kept"]);
+  });
+});
+
 describe("graph meetings", () => {
   it("finds a meeting by the link as pasted, whatever the case of its escapes", async () => {
     const link = fake.graph.joinUrl("transcribed");

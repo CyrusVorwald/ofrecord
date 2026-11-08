@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
-import { instant, queryBoolean, rowId } from "../inputs.ts";
+import { answeredInstant, instant, queryBoolean, rowId } from "../inputs.ts";
 import { caseStates, inboxNoticeKinds } from "../lists.ts";
 import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -44,7 +44,7 @@ export const InboxNotice = z
   .object({
     id: z.string(),
     kind: z.enum(inboxNoticeKinds),
-    created_at: z.string(),
+    created_at: answeredInstant,
     /** Newer than the caller's read mark of its group. */
     unread: z.boolean(),
     /** Who caused it: the person who commented, decided, or returned, else whoever's act made it; null when the caller cannot read them. */
@@ -111,11 +111,11 @@ export const InboxRow = z
     /** Every notice of it is Done; never true in `list-inbox`, which leaves such groups out. */
     done: z.boolean(),
     /** Until when the caller snoozed it, while that hides it; else null. */
-    snoozed_until: z.string().nullable(),
+    snoozed_until: answeredInstant.nullable(),
     /** When it last came into the inbox: its newest notice, or the end of a snooze, whichever is later. */
-    moved_to_inbox_at: z.string(),
+    moved_to_inbox_at: answeredInstant,
     /** When the caller last marked it unread, so a client does not read it again at once; else null. */
-    marked_unread_at: z.string().nullable(),
+    marked_unread_at: answeredInstant.nullable(),
   })
   .meta({ id: "InboxRow" });
 export type InboxRow = z.infer<typeof InboxRow>;
@@ -187,7 +187,7 @@ export const listInboxStandings = contract({
 export const InboxReminder = z
   .object({
     notice_id: z.string(),
-    created_at: z.string(),
+    created_at: answeredInstant,
     assignment: AssignmentListItem,
     /** Where the ask stands now; null when the caller can no longer read what it was about. */
     standing: InboxAskStanding.nullable(),
@@ -226,14 +226,14 @@ export const getInboxCount = contract({
 export const InboxGroupState = z
   .object({
     group_key: inboxGroupKey,
-    read_through: z.string().nullable(),
-    done_through: z.string().nullable(),
-    snoozed_until: z.string().nullable(),
+    read_through: answeredInstant.nullable(),
+    done_through: answeredInstant.nullable(),
+    snoozed_until: answeredInstant.nullable(),
     /** The marks before this write. */
     previous: z.object({
-      read_through: z.string().nullable(),
-      done_through: z.string().nullable(),
-      snoozed_until: z.string().nullable(),
+      read_through: answeredInstant.nullable(),
+      done_through: answeredInstant.nullable(),
+      snoozed_until: answeredInstant.nullable(),
     }),
   })
   .meta({ id: "InboxGroupState" });
@@ -400,8 +400,8 @@ export const CaseReminder = z
     case_id: z.string(),
     project_id: z.string(),
     /** When it comes; null once removed. */
-    remind_at: z.string().nullable(),
-    previous: z.string().nullable(),
+    remind_at: answeredInstant.nullable(),
+    previous: answeredInstant.nullable(),
   })
   .meta({ id: "CaseReminder" });
 
@@ -441,7 +441,7 @@ export const listMyReminders = contract({
   input: z.strictObject({}),
   output: z.object({
     items: z.array(
-      z.object({ case_id: z.string(), project_id: z.string(), remind_at: z.string() }),
+      z.object({ case_id: z.string(), project_id: z.string(), remind_at: answeredInstant }),
     ),
   }),
   permissions: [],

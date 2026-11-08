@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { holdScopeProblems } from "../hold-scope.ts";
-import { isoDate, named, rowId, written } from "../inputs.ts";
+import { answeredDay, answeredInstant, isoDate, named, rowId, written } from "../inputs.ts";
 import { heldMaterialKinds, legalHoldKinds } from "../records.ts";
 import { contract } from "../registry.ts";
 
@@ -27,7 +27,7 @@ const Named = z.object({
 
 const HoldExport = z.object({
   id: z.string(),
-  exported_at: z.string(),
+  exported_at: answeredInstant,
   exported_by_actor_id: z.string(),
   /** How many items of each kind it read. */
   counts: z.record(z.string(), z.int()),
@@ -48,17 +48,17 @@ export const LegalHold = z
     meetings: z.array(Named),
     custodians: z.array(Named),
     /** The first and last day of the material it covers, by when it was made; null is open. */
-    starts_on: z.string().nullable(),
-    ends_on: z.string().nullable(),
+    starts_on: answeredDay.nullable(),
+    ends_on: answeredDay.nullable(),
     state: z.enum(holdStates),
-    placed_at: z.string(),
+    placed_at: answeredInstant,
     placed_by_actor_id: z.string(),
-    released_at: z.string().nullable(),
+    released_at: answeredInstant.nullable(),
     released_by_actor_id: z.string().nullable(),
     /** When a records officer ended the 30 days of protection after release early; else null. */
-    protection_ended_at: z.string().nullable(),
+    protection_ended_at: answeredInstant.nullable(),
     /** For a released hold, when what it covered may be deleted again; null while in force. */
-    deletion_resumes_at: z.string().nullable(),
+    deletion_resumes_at: answeredInstant.nullable(),
     exports: z.array(HoldExport),
   })
   .meta({ id: "LegalHold" });
@@ -93,7 +93,7 @@ const HoldMeetingChoice = z.object({
   id: z.string(),
   project_id: z.string(),
   title: z.string(),
-  starts_at: z.string(),
+  starts_at: answeredInstant,
 });
 
 /**
@@ -221,7 +221,7 @@ export const exportHeldMaterial = contract({
     export: HoldExport,
     counts: z.record(z.enum(heldMaterialKinds), z.int()),
     download_url: z.string(),
-    download_url_expires_at: z.string(),
+    download_url_expires_at: answeredInstant,
   }),
   permissions: ["org.records.manage"],
   errors: ["hold-released"],

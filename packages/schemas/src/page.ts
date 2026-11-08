@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { LANDING_HREF } from "./citation-landing.ts";
 import { Channel } from "./history.ts";
-import { rowId } from "./inputs.ts";
+import { answeredInstant, rowId } from "./inputs.ts";
 import {
   ALLOWED_LINK,
   BLOCK_ID,
@@ -173,21 +173,21 @@ export const PageRow = z
     case_id: z.string(),
     kind: z.enum(pageKinds),
     title: z.string(),
-    archived_at: z.string().nullable(),
+    archived_at: answeredInstant.nullable(),
     outline_id: z.string().nullable(),
     head_revision_id: z.string().nullable(),
     head_number: z.int().nullable(),
     /** The one writer and until when their place holds; null when nobody holds it now. */
     writer_actor_id: z.string().nullable(),
-    writer_until: z.string().nullable(),
-    ready_to_freeze_at: z.string().nullable(),
+    writer_until: answeredInstant.nullable(),
+    ready_to_freeze_at: answeredInstant.nullable(),
     document_id: z.string().nullable(),
     /** The newest frozen Version, its number, and the revision it froze; null before any Freeze. */
     frozen_version_id: z.string().nullable(),
     frozen_version_number: z.int().nullable(),
     frozen_revision_id: z.string().nullable(),
-    created_at: z.string(),
-    updated_at: z.string(),
+    created_at: answeredInstant,
+    updated_at: answeredInstant,
     created_by_actor_id: z.string(),
   })
   .meta({ id: "PageRow" });
@@ -210,7 +210,7 @@ export const PageRevisionRow = z
     /** The Version this revision was frozen into, by its number; null when it was not. */
     frozen_version_number: z.int().nullable(),
     channel: Channel,
-    created_at: z.string(),
+    created_at: answeredInstant,
     created_by_actor_id: z.string(),
   })
   .meta({ id: "PageRevisionRow" });
@@ -243,7 +243,7 @@ export const PageDetail = PageRow.extend({
       draft_id: z.string(),
       suggested_by_actor_id: z.string(),
       base_revision_id: z.string(),
-      created_at: z.string(),
+      created_at: answeredInstant,
       content: PageDocument,
       changes: BlockChanges,
     }),
@@ -271,7 +271,7 @@ export const CitedByRow = z
     target_end: z.int().nullable(),
     /** The sentence that cites it, as the reader reads it now. */
     sentence: z.string(),
-    created_at: z.string(),
+    created_at: answeredInstant,
     created_by_actor_id: z.string(),
   })
   .meta({ id: "CitedByRow" });

@@ -275,9 +275,16 @@ const fatesOn = (cases: CaseRun[], fates: DraftFate[]) => {
   return fates.filter((f) => ids.has(f.case_id));
 };
 
-/** The windows "What changed" compares: from `since` to `asOf`, and as long a one just before. */
+/** The first instant an input takes (`instantOf`), and so the earliest a window may start. */
+const YEAR_ONE = Date.parse("0001-01-01T00:00:00Z");
+
+/**
+ * The windows "What changed" compares: from `since` to `asOf`, and as long a one just before, cut at
+ * year 1, the bound every instant an input takes is held to, since an answer's instant cannot be
+ * earlier (diff review 4).
+ */
 const windowsOf = (since: Date, asOf: Date) => ({
-  before: { from: 2 * since.getTime() - asOf.getTime(), to: since.getTime() },
+  before: { from: Math.max(YEAR_ONE, 2 * since.getTime() - asOf.getTime()), to: since.getTime() },
   after: { from: since.getTime(), to: asOf.getTime() },
 });
 
