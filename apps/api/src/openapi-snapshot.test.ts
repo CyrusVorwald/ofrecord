@@ -197,6 +197,23 @@ describe("OpenAPI snapshot", () => {
     expect(loosened).toEqual([]);
   });
 
+  // A pattern is the runtime's regex, which a client reads without flags (quality api A-3): a link
+  // takes http, https and mailto in any case, as URI schemes are (RFC 3986, 3.1), and no script.
+  it("writes the link pattern a client can test a link by", () => {
+    const patterns = new Set<string>();
+    JSON.stringify(contractsDocument(), (key, value) => {
+      // A page link's href, not a path inside the app (`^\/projects\/…`).
+      const pattern = key === "href" ? value?.pattern : undefined;
+      if (typeof pattern === "string" && !pattern.startsWith("^\\/")) patterns.add(pattern);
+      return value;
+    });
+    expect(patterns.size).toBe(1);
+    const [link] = [...patterns];
+    for (const url of ["https://example.com", "HTTP://example.com", "mailto:a@example.com"])
+      expect(new RegExp(String(link), "u").test(url), url).toBe(true);
+    expect(new RegExp(String(link), "u").test("javascript:alert(1)")).toBe(false);
+  });
+
   /** ADR 0017, section 8: a write answers with its result or a Draft, from the first API version. */
   it("lets every write answer with a Draft, and no read", () => {
     const doc = contractsDocument() as {

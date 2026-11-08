@@ -14444,7 +14444,7 @@
                                           "properties": {
                                             "href": {
                                               "maxLength": 2000,
-                                              "pattern": "^(https?:|mailto:)/i",
+                                              "pattern": "^(?:[hH][tT][tT][pP][sS]?|[mM][aA][iI][lL][tT][oO]):",
                                               "type": "string"
                                             }
                                           },
@@ -14614,7 +14614,7 @@
                                           "properties": {
                                             "href": {
                                               "maxLength": 2000,
-                                              "pattern": "^(https?:|mailto:)/i",
+                                              "pattern": "^(?:[hH][tT][tT][pP][sS]?|[mM][aA][iI][lL][tT][oO]):",
                                               "type": "string"
                                             }
                                           },
@@ -14814,7 +14814,7 @@
                                                             "properties": {
                                                               "href": {
                                                                 "maxLength": 2000,
-                                                                "pattern": "^(https?:|mailto:)/i",
+                                                                "pattern": "^(?:[hH][tT][tT][pP][sS]?|[mM][aA][iI][lL][tT][oO]):",
                                                                 "type": "string"
                                                               }
                                                             },
@@ -15040,7 +15040,7 @@
                                           "properties": {
                                             "href": {
                                               "maxLength": 2000,
-                                              "pattern": "^(https?:|mailto:)/i",
+                                              "pattern": "^(?:[hH][tT][tT][pP][sS]?|[mM][aA][iI][lL][tT][oO]):",
                                               "type": "string"
                                             }
                                           },
@@ -15212,7 +15212,7 @@
                                           "properties": {
                                             "href": {
                                               "maxLength": 2000,
-                                              "pattern": "^(https?:|mailto:)/i",
+                                              "pattern": "^(?:[hH][tT][tT][pP][sS]?|[mM][aA][iI][lL][tT][oO]):",
                                               "type": "string"
                                             }
                                           },
@@ -15414,7 +15414,7 @@
                                                             "properties": {
                                                               "href": {
                                                                 "maxLength": 2000,
-                                                                "pattern": "^(https?:|mailto:)/i",
+                                                                "pattern": "^(?:[hH][tT][tT][pP][sS]?|[mM][aA][iI][lL][tT][oO]):",
                                                                 "type": "string"
                                                               }
                                                             },
@@ -15729,7 +15729,7 @@
                                           "properties": {
                                             "href": {
                                               "maxLength": 2000,
-                                              "pattern": "^(https?:|mailto:)/i",
+                                              "pattern": "^(?:[hH][tT][tT][pP][sS]?|[mM][aA][iI][lL][tT][oO]):",
                                               "type": "string"
                                             }
                                           },
@@ -15915,7 +15915,7 @@
                                           "properties": {
                                             "href": {
                                               "maxLength": 2000,
-                                              "pattern": "^(https?:|mailto:)/i",
+                                              "pattern": "^(?:[hH][tT][tT][pP][sS]?|[mM][aA][iI][lL][tT][oO]):",
                                               "type": "string"
                                             }
                                           },

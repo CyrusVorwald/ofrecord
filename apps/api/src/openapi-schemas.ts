@@ -128,16 +128,6 @@ const recordOfKeys: Rule = (json, def) => {
   if (def.partial === true) json.additionalProperties = false;
 };
 
-/** As released: the flags after the pattern. */
-const flaggedPattern: Rule = (json, def) => {
-  if (typeof json.pattern !== "string") return;
-  const checks = Array.isArray(def.checks) ? (def.checks as ZodLike[]) : [];
-  const flagged = checks
-    .map((c) => c._zod.def.pattern)
-    .find((r): r is RegExp => r instanceof RegExp && r.flags !== "" && r.source === json.pattern);
-  if (flagged) json.pattern = `${flagged.source}/${flagged.flags}`;
-};
-
 const literal: Rule = (json, def) => {
   // As released: a literal of several values names its first alone.
   if (def.type === "literal" && Array.isArray(def.values) && def.values.length > 1)
@@ -171,7 +161,6 @@ const rules: Rule[] = [
   nullableUnion,
   copyOfNamed,
   recordOfKeys,
-  flaggedPattern,
   literal,
   templateText,
   formatAlone,
