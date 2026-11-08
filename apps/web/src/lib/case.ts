@@ -106,8 +106,8 @@ export const previewFor = <P>(preview: P, asked: unknown, body: unknown) =>
  * opens its access code's field, where a case just started lands (wave 7).
  */
 const requirementActs = ["reassign", "waive", "override", "reopen", "remove", "set-code"] as const;
-/** The forms that change the case. */
-const caseActs = ["add", "close", "migrate", "reopen-case"] as const;
+/** The forms that change the case, each one of the case's own forms (`case-command.tsx`). */
+export const caseActs = ["add", "close", "migrate", "reopen-case"] as const;
 /** One of the case's own forms, as `offeredCaseActs` offers them. */
 export type CaseAct = (typeof caseActs)[number];
 export type Act = (typeof requirementActs)[number] | CaseAct;

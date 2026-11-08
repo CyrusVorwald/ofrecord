@@ -1,5 +1,5 @@
 import type { CaseDetail, CaseRow } from "@ofrecord/schemas";
-import type { Act } from "@/lib/case";
+import { type Act, caseActs } from "@/lib/case";
 import type { Result } from "@/lib/command";
 import { AddRequirement } from "./add-requirement";
 import { CASE_ACTIONS, offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
@@ -16,8 +16,6 @@ import {
 export const CASE_HEADING = "case-heading";
 /** The case's name over an open requirement, where the case's column is not shown beside it. */
 export const CASE_HEADING_OVER = "case-heading-over";
-
-const caseActs = ["add", "close", "migrate", "reopen-case"] as const;
 
 /**
  * The case's own forms, Add requirement, Close case, Reopen case, and Migrate, each in a dialog
