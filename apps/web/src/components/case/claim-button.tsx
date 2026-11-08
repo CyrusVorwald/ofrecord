@@ -2,7 +2,7 @@ import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Kbd } from "@ofrecord/ui/components/kbd";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { CommandButton, OFFLINE_REASON, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { type Action, bind, useActions } from "@/lib/actions";
@@ -61,7 +61,8 @@ export function claimAction(
  * Sends `claim-assignment` for one requirement: `take`, or `release` the reader's own claim. Once
  * applied, a toast says "Assigned Budget review to you" or "Unassigned you from Budget review" with
  * Undo, which sends the other. An undo that is refused says why at the control while it shows,
- * and in a toast once it has gone, as when the row has left My work (`useCommand`).
+ * and in a toast once it has gone, as when the row has left My work (`useCommand`); one pressed
+ * while a claim is still being sent says so in a toast and sends nothing.
  */
 export function useClaim(
   {
@@ -72,21 +73,35 @@ export function useClaim(
   onDone: (result: CaseDetail) => void,
 ) {
   const command = useCommand("claim-assignment", { projectId, caseId });
+  // The claims out, counted as each is sent and answered, never in render: a toast's Undo holds
+  // the render its press was made in, whose `command.isPending` is stale by the time it is pressed.
+  const sending = useRef(0);
   // Whether it was applied, so an undo that was not says nothing more.
   const send = async (release: boolean, undoable = true): Promise<boolean> => {
     if (command.isPending) return false;
-    const result = await command.send({
-      requirement_id: requirementId,
-      ...(release ? { release: true } : {}),
-    });
+    sending.current += 1;
+    const result = await command
+      .send({ requirement_id: requirementId, ...(release ? { release: true } : {}) })
+      .finally(() => {
+        sending.current -= 1;
+      });
     if (!result) return false;
     onDone(result);
     // Named as Linear names an undo's subject: "Assigned Budget review to you".
     const name = result.evaluation.requirements.find((r) => r.id === requirementId)?.name;
     const what = name ?? "it";
     const said = release ? `Unassigned you from ${what}` : `Assigned ${what} to you`;
-    if (undoable) say(said, { undo: () => send(!release, false) });
+    if (undoable) say(said, { undo: () => undo(!release, what) });
     return true;
+  };
+  // An Undo pressed while another claim of this requirement is out says so and sends nothing: the
+  // claim out may itself be the other press, which a queued Undo would undo.
+  const undo = (release: boolean, what: string) => {
+    if (sending.current > 0) {
+      say(`Not undone: ${what} is still being sent.`);
+      return false;
+    }
+    return send(release, false);
   };
   return {
     take: () => void send(false),
