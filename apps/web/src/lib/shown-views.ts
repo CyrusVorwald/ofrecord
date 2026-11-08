@@ -15,7 +15,7 @@ import { mayRun, useSession } from "./session";
  * Linear shows no control with nothing behind it: Started by me, Following, No one can act, and
  * Delivery failed. One row read each, the count its first page answers; read again when the list opens,
  * Delivery failed's when a notice fails (events.ts), and Following's when a list's Follow or
- * Unfollow is answered (case-acts.tsx).
+ * Unfollow is answered (case-acts.tsx), and the case page's (follow-button.tsx).
  */
 export const viewShown = (projectId: string, view: string) => ({
   queryKey: keys.lists("view-shown", { project_id: projectId, view }),
