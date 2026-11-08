@@ -97,8 +97,8 @@ const ConnectionRow = z
     name: z.string(),
     /** The channel its calls are recorded on, `mcp:<slug>`. */
     channel: z.string(),
-    /** `read`, or `read write` to act as the caller under the draft rules. */
-    scope: z.string(),
+    /** `write` to act as the caller under the draft rules, or `read` to only read, as an allowed client's. */
+    access: z.enum(oauthClientAccess),
     /** When the caller first connected it. */
     connected_at: z.string(),
     /** When it last renewed its tokens, which it does at least hourly while in use. */
