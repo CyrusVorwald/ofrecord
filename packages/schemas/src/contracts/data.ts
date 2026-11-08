@@ -653,7 +653,7 @@ export const countRecordValues = contract({
     project_id: nullableProject,
     filter: filterFor("records").optional(),
     as_of: optionalInstant,
-    ...valueCountInput,
+    ...valueCountInput("records"),
   }),
   output: ValueCounts,
   permissions: ["project.read"],

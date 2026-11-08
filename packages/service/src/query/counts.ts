@@ -1,4 +1,9 @@
-import { operatorsOf, type QueryFilter, type QuerySubject } from "@ofrecord/schemas/query";
+import {
+  isCountable,
+  operatorsOf,
+  type QueryFilter,
+  type QuerySubject,
+} from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
 import { invalid } from "../errors.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -12,9 +17,6 @@ import { coverageOf, type QueryCatalog } from "./index.ts";
  * it, compiled by the one case query, so a count and the list its filter then shows always agree.
  * Read under the caller's session, so a row they cannot read is not counted, at the list's instant.
  */
-
-/** The kinds whose values a menu lists: a closed set, a person, a Record, or yes or no. */
-const countable = new Set(["choice", "person", "reference", "yes_no"]);
 
 /** The condition a value makes: yes or no is that value, anything else is any of it. */
 const conditionOf = (field: string, kind: string, value: string): QueryFilter =>
@@ -45,7 +47,7 @@ export async function countValues(
   const field = catalog.fieldOf(subject, query.field);
   if (field === undefined || field === "ambiguous")
     throw refused(`No field is called ${query.field}.`, "field");
-  if (!countable.has(field.kind))
+  if (!isCountable(field.kind))
     throw refused(`${field.name} has no list of values to count.`, "field");
   if (field.kind === "yes_no" && values.some((v) => v !== "true" && v !== "false"))
     throw refused(`${field.name} is counted as true or false.`, "values");

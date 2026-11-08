@@ -59600,9 +59600,33 @@
             "name": "field",
             "required": true,
             "schema": {
-              "maxLength": 110,
-              "minLength": 1,
-              "type": "string"
+              "anyOf": [
+                {
+                  "enum": [
+                    "process",
+                    "process_version",
+                    "state",
+                    "stage",
+                    "open_requirement",
+                    "milestone",
+                    "waiting_on",
+                    "overdue",
+                    "delivery_failed",
+                    "no_one_able",
+                    "started_by",
+                    "following",
+                    "record",
+                    "party",
+                    "context",
+                    "context_from"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "pattern": "^attribute:(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)|[a-z][a-z0-9_-]*)$",
+                  "type": "string"
+                }
+              ]
             }
           },
           {
@@ -92254,8 +92278,7 @@
             "name": "field",
             "required": true,
             "schema": {
-              "maxLength": 110,
-              "minLength": 1,
+              "pattern": "^attribute:(([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)|[a-z][a-z0-9_-]*)$",
               "type": "string"
             }
           },

@@ -5,11 +5,11 @@ import { documentName, named } from "../inputs.ts";
 import { channelKinds, type PermissionName } from "../lists.ts";
 import { pathFields } from "../registry.ts";
 import { AppManifest } from "./apps.ts";
-import { listCases } from "./cases.ts";
+import { countCaseValues, listCases } from "./cases.ts";
 import { getCheckAccuracy, listCheckRuns } from "./checks.ts";
 import { createComment, createView, listComments, updateView } from "./collaboration.ts";
 import { addRequirement, commandContracts } from "./commands.ts";
-import { createAttribute, createObject, createRecord } from "./data.ts";
+import { countRecordValues, createAttribute, createObject, createRecord } from "./data.ts";
 import {
   confirmDocumentVersion,
   createDocument,
@@ -395,6 +395,23 @@ describe("a webhook as it is answered", () => {
     const last = WebhookRow.shape.last_delivery.unwrap().shape.status;
     expect(last.safeParse("delivered").success).toBe(true);
     expect(last.safeParse("nope").success).toBe(false);
+  });
+});
+
+// A count names its field from the subject's countable fields, or an Attribute (schemas D-11).
+describe("a value count's field", () => {
+  const values = ["x"];
+  const cases = (field: string) =>
+    problems(countCaseValues.input.safeParse({ project_id: id, field, values })).map(([p]) => p);
+  const records = (field: string) =>
+    problems(countRecordValues.input.safeParse({ object_id: id, field, values })).map(([p]) => p);
+  it("is a countable built-in field of its subject, or an Attribute by id or slug", () => {
+    for (const field of ["state", "waiting_on", "overdue", `attribute:${id}`, "attribute:tier"])
+      expect(cases(field), field).toEqual([]);
+    for (const field of ["nope", "title", "number", "attribute:", "attribute:Not a slug"])
+      expect(cases(field), field).toEqual(["field"]);
+    expect(records("attribute:tier")).toEqual([]);
+    for (const field of ["state", "title"]) expect(records(field), field).toEqual(["field"]);
   });
 });
 
