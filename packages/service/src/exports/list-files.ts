@@ -1,4 +1,4 @@
-import type * as contracts from "@ofrecord/schemas/contracts/index";
+import type { listCases, listRecords } from "@ofrecord/schemas";
 import {
   type CsvColumn,
   type CsvValue,
@@ -27,10 +27,10 @@ import { rows } from "../session/index.ts";
  * read, written as lines, and let go before the next, so a list of 100,000 holds one page.
  */
 
-export type CaseListInput = z.output<typeof contracts.listCases.input>;
-export type RecordListInput = z.output<typeof contracts.listRecords.input>;
-type CaseItem = z.input<typeof contracts.listCases.output>["items"][number];
-type RecordItem = z.input<typeof contracts.listRecords.output>["items"][number];
+export type CaseListInput = z.output<typeof listCases.input>;
+export type RecordListInput = z.output<typeof listRecords.input>;
+type CaseItem = z.input<typeof listCases.output>["items"][number];
+type RecordItem = z.input<typeof listRecords.output>["items"][number];
 
 /** An Attribute shown as a column, with what writing its cells needs. */
 interface Column {

@@ -12,7 +12,14 @@ export * from "./events.ts";
 export * from "./form.ts";
 export * from "./history.ts";
 export * from "./history-detail.ts";
-export { fieldSets, instant, isoDate, queryBoolean, unwrapped } from "./inputs.ts";
+export {
+  currencyCode,
+  fieldSets,
+  instant,
+  isoDate,
+  queryBoolean,
+  unwrapped,
+} from "./inputs.ts";
 export * from "./lists.ts";
 export * from "./meetings.ts";
 export * from "./page.ts";
