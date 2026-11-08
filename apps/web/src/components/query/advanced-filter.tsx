@@ -17,7 +17,7 @@ import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native
 import { GripVerticalIcon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
-import { bind } from "@/lib/actions";
+import { bind, pressed } from "@/lib/actions";
 import {
   edits,
   type FilterNode,
@@ -349,13 +349,12 @@ function keyed(
   actions: Record<"remove" | "up" | "down" | "duplicate" | "wrap", () => void>,
   nest: boolean,
 ): (() => void) | null {
-  const mod = event.metaKey || event.ctrlKey;
-  const key = event.key.toLowerCase();
   if (event.key === "Delete" || event.key === "Backspace") return actions.remove;
   if (event.altKey && event.key === "ArrowUp") return actions.up;
   if (event.altKey && event.key === "ArrowDown") return actions.down;
-  if (mod && key === "d") return actions.duplicate;
-  return mod && key === "g" && nest ? actions.wrap : null;
+  // Cmd on a Mac and Ctrl elsewhere, read as the key registry reads them (⌃D is not ⌘D on a Mac).
+  if (pressed(ROW_KEYS.duplicate, event.nativeEvent)) return actions.duplicate;
+  return nest && pressed(ROW_KEYS.group, event.nativeEvent) ? actions.wrap : null;
 }
 
 /** A row's handle: its menu, and the keys that move, copy, group, or remove it. */

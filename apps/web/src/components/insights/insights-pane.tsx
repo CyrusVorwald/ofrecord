@@ -71,7 +71,10 @@ export interface InsightsPaneProps {
   /** Narrows the case list to a bar's cases, or clears it (null). */
   onDrill: (drill: QueryCondition | null) => void;
   onClose: () => void;
-  /** Whether the pane fills the page, its reading above the drilled rows (⌃⇧F, Linear's key). */
+  /**
+   * Whether the pane fills the page, its reading above the drilled rows (Expand's key: ⌃⇧F on a
+   * Mac, Linear's, and Alt Shift K elsewhere).
+   */
   fullscreen?: boolean;
 }
 

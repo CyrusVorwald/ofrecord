@@ -4,7 +4,7 @@ import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { expectNoAxeViolations, phone } from "./support/page.ts";
+import { expectNoAxeViolations, modifier, phone } from "./support/page.ts";
 import { dropFiles, expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
 import { actAs } from "./support/session.ts";
@@ -325,7 +325,8 @@ async function keptForm(page: Page, run: string, slug: string) {
   await item.fill(`Kept ${run}`);
   // Expand widens the same form, keeping what was typed and focus.
   const narrow = (await dialog.boundingBox())?.width ?? 0;
-  await page.keyboard.press("Control+Shift+F");
+  // ⌃⇧F where the page's platform is Apple's, Alt Shift K elsewhere.
+  await page.keyboard.press((await modifier(page)) === "Meta" ? "Control+Shift+F" : "Alt+Shift+K");
   await expect(dialog.getByRole("button", { name: "Collapse" })).toHaveAttribute(
     "aria-pressed",
     "true",

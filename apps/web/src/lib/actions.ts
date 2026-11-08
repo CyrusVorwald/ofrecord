@@ -22,7 +22,9 @@ type ActionKind = "navigate" | "focus" | "soft" | "command";
 /**
  * The key that does an action, `key` as `KeyboardEvent.key` names it, after the keys of `sequence`
  * pressed within `SEQUENCE_MS` of each other (G then W). A letter or a named key is held with Shift
- * only when `shift` says so, and with Ctrl or Cmd only when `mod` does (Cmd with Z); a sign such as "?" is matched however the layout types it.
+ * only when `shift` says so, with Cmd on a Mac and Ctrl elsewhere only when `mod` does (Cmd with Z),
+ * and with Control on a Mac only when `ctrl` does (⌃⇧F); a sign such as "?" is matched however the
+ * layout types it.
  * `fromNoControl` keys (the arrows, Enter) act only where focus is on no control; a `local` key is
  * heard by its own element, so the page lists it and never presses it. `display` is the key as the
  * page shows it, `aria` as `aria-keyshortcuts` names it, which a sequence cannot be.
@@ -31,6 +33,8 @@ export interface ActionKey {
   key: string;
   shift?: boolean;
   mod?: boolean;
+  /** Held with Control on a Mac, which is not Cmd there, as Linear's ⌃⇧F; never off a Mac. */
+  ctrl?: boolean;
   /** Held with Alt (Option), matched by the key's place, since macOS types a dead key under Option. */
   alt?: boolean;
   sequence?: string[];
@@ -87,18 +91,26 @@ const NAMES: Record<string, string> = {
   Escape: "Esc",
 };
 
+/** Each key that may be held with another, in the order the page shows them, and how it is named. */
+const HELD: [
+  "ctrl" | "mod" | "alt" | "shift",
+  { shown: string; aria: string },
+  { shown: string; aria: string },
+][] = [
+  ["ctrl", { shown: "⌃", aria: "Control+" }, { shown: "⌃", aria: "Control+" }],
+  ["mod", { shown: "⌘", aria: "Meta+" }, { shown: "Ctrl ", aria: "Control+" }],
+  ["alt", { shown: "⌥", aria: "Alt+" }, { shown: "Alt ", aria: "Alt+" }],
+  ["shift", { shown: "⇧", aria: "Shift+" }, { shown: "Shift ", aria: "Shift+" }],
+];
+
 /** The keys held with a key, as the page shows them and as `aria-keyshortcuts` names them. */
-function heldKeys({ shift, mod, alt }: Pick<Partial<ActionKey>, "shift" | "mod" | "alt">) {
-  const ctrl = mod
-    ? apple
-      ? { shown: "⌘", aria: "Meta+" }
-      : { shown: "Ctrl ", aria: "Control+" }
-    : undefined;
-  const sh = shift ? { shown: apple ? "⇧" : "Shift ", aria: "Shift+" } : undefined;
-  const opt = alt ? { shown: apple ? "⌥" : "Alt ", aria: "Alt+" } : undefined;
+function heldKeys(held: Pick<Partial<ActionKey>, "shift" | "mod" | "ctrl" | "alt">) {
+  const names = HELD.filter(([which]) => held[which]).map(([, mac, other]) =>
+    apple ? mac : other,
+  );
   return {
-    shown: `${ctrl?.shown ?? ""}${opt?.shown ?? ""}${sh?.shown ?? ""}`,
-    aria: `${ctrl?.aria ?? ""}${opt?.aria ?? ""}${sh?.aria ?? ""}`,
+    shown: names.map((name) => name.shown).join(""),
+    aria: names.map((name) => name.aria).join(""),
   };
 }
 
@@ -130,6 +142,18 @@ export function commandOrAlt(
 ): ActionKey {
   return bind(key, onApple ? { ...options, mod: true } : { ...options, alt: true });
 }
+
+/**
+ * Expand to fill the page, one key for New case's Expand and Fullscreen insights: ⌃⇧F on a Mac,
+ * Linear's key for both, a Control the registry holds apart from Cmd there. Off a Mac it is Alt
+ * Shift K: Ctrl Shift F opens Firefox's Add-ons Manager (its key definitions in its source, read 8
+ * November 2026), and a chord the browser owns moves from Ctrl to Alt (interaction standard KB-3);
+ * Alt Shift F is Linear's Clear all filters, and Ctrl Shift K is Firefox's Web Console and Edge's
+ * Duplicate tab.
+ */
+export const EXPAND_KEY = apple
+  ? bind("f", { ctrl: true, shift: true })
+  : bind("k", { alt: true, shift: true });
 
 /** `[` folds the sidebar and unfolds it, as Linear's "Collapse navigation sidebar" does. */
 export const SIDEBAR_KEY = bind("[");
@@ -239,8 +263,15 @@ const everyAction = () => [...entries].flatMap((entry) => entry.current);
 export interface Chord {
   key: string;
   shift: boolean;
-  /** Held with Ctrl or Cmd. */
+  /** Held with Cmd on a Mac, with Ctrl elsewhere. */
   mod: boolean;
+  /** Held with Control on a Mac, apart from Cmd, as the palette tells them apart. */
+  ctrl?: boolean;
+  /**
+   * Held with Meta off a Mac (the Windows key, Linux's Super, ChromeOS's Search), which no key
+   * names, so Meta with a letter is never the letter alone.
+   */
+  meta?: boolean;
   /** Held with Alt, and where on the keyboard the key is (`KeyboardEvent.code`), which Alt keys match. */
   alt?: boolean;
   code?: string;
@@ -283,10 +314,23 @@ const noControl = (target: Element | null) =>
   (/^H[1-6]$/.test(target.tagName) && (target as HTMLElement).tabIndex === -1);
 
 /**
- * The key pressed, unless it is not the page's: one something before took, held with Alt,
- * composing text, or pressed in a field, a dialog, or a menu. The menu key is Shift with F10.
+ * The keys held with a press: Cmd and Control apart on a Mac; Ctrl elsewhere, with Meta there held
+ * apart as a key no action names; and Alt by place.
  */
-export function chordOf(event: PressedKey): Chord | undefined {
+const heldWith = (event: PressedKey, onApple: boolean) => ({
+  mod: onApple ? event.metaKey : event.ctrlKey,
+  ...(onApple && event.ctrlKey ? { ctrl: true } : {}),
+  ...(!onApple && event.metaKey ? { meta: true } : {}),
+  ...(event.altKey ? { alt: true, code: event.code } : {}),
+});
+
+/**
+ * The key pressed, unless it is not the page's: one something before took, held with Alt,
+ * composing text, or pressed in a field, a dialog, or a menu. The menu key is Shift with F10. On a
+ * Mac Cmd is `mod` and Control is `ctrl`, so ⌃⇧F is not ⌘⇧F, as Linear and the palette hold them
+ * apart; elsewhere Ctrl is `mod`. `onApple` is the platform, which a test names.
+ */
+export function chordOf(event: PressedKey, onApple = apple): Chord | undefined {
   if (heldOrTaken(event)) return undefined;
   const target = elementOf(event.target);
   if (target?.closest(FENCED)) return undefined;
@@ -294,10 +338,26 @@ export function chordOf(event: PressedKey): Chord | undefined {
   return {
     key: menu ? "F10" : event.key,
     shift: menu || event.shiftKey,
-    mod: event.ctrlKey || event.metaKey,
-    ...(event.altKey ? { alt: true, code: event.code } : {}),
+    ...heldWith(event, onApple),
     noControl: noControl(target),
   };
+}
+
+/**
+ * Whether a key pressed where its own element hears it, in a dialog the registry leaves alone, is
+ * `key`, held as the registry reads it: New case's Expand while typing too.
+ */
+export function pressed(key: ActionKey, event: PressedKey, onApple = apple) {
+  if (heldOrTaken(event)) return false;
+  return answers(
+    { ...key, local: false },
+    {
+      key: event.key,
+      shift: event.shiftKey,
+      ...heldWith(event, onApple),
+      noControl: true,
+    },
+  );
 }
 
 const sameKeys = (a: readonly string[], b: readonly string[]) =>
@@ -305,11 +365,13 @@ const sameKeys = (a: readonly string[], b: readonly string[]) =>
 
 /** Whether `key` is the one pressed, after the keys `typed` before it. */
 export function answers(key: ActionKey, chord: Chord, typed: readonly string[] = []) {
-  if (key.local || !!key.alt !== !!chord.alt) return false;
+  if (key.local || chord.meta || !!key.alt !== !!chord.alt || !!key.ctrl !== !!chord.ctrl)
+    return false;
   if (key.alt) return chord.code === `Key${key.key.toUpperCase()}` && !!key.shift === chord.shift;
-  // With Ctrl or Cmd a letter is the same key whatever case Shift types it in (Shift, Cmd, Z).
+  // With Ctrl, Cmd or Control a letter is the same key whatever case Shift types it in (Shift,
+  // Cmd, Z).
   const sameKey =
-    key.mod && key.key.length === 1
+    (key.mod || key.ctrl) && key.key.length === 1
       ? key.key.toLowerCase() === chord.key.toLowerCase()
       : key.key === chord.key;
   if (!sameKey || !!key.mod !== chord.mod) return false;

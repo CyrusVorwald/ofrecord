@@ -1,6 +1,7 @@
 import type { Page as BrowserPage } from "@playwright/test";
 import { keptDraft, processIdOf, untilKept } from "./support/drafts.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
+import { modifier } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
 // An editor's draft on the server (wave 7, AU-11) against the running app: a toast's Undo that
@@ -35,7 +36,7 @@ test("a toast's Undo closes once the version is saved, so nothing saved is undon
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
     // The act's toast closed with its editor: nothing to undo, and the draft stays gone.
     await expect(page.getByRole("dialog", { name: "Removed Legal review" })).toHaveCount(0);
-    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press(`${await modifier(page)}+z`);
     await expect(page.getByRole("dialog", { name: /^Undone/ })).toHaveCount(0);
     await untilKept(admin.ctx, `process_id=${await processIdOf(admin.ctx, slug)}`, true);
     await page.reload();

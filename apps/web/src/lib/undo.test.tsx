@@ -90,7 +90,7 @@ const preferences = {
 const pressUndoKey = () => {
   const event = new KeyboardEvent("keydown", {
     key: "z",
-    metaKey: true,
+    // Ctrl, as off a Mac, which jsdom is; Meta held there too is a key no action names.
     ctrlKey: true,
     bubbles: true,
     cancelable: true,
