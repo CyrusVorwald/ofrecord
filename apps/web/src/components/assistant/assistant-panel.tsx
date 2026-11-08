@@ -207,7 +207,8 @@ function Pane({
         tabIndex={0}
         onPointerDown={drag}
         onKeyDown={nudge}
-        className="absolute inset-y-0 -left-1 w-2 cursor-col-resize touch-none outline-none hover:bg-border focus-visible:bg-ring"
+        // 8 px under a mouse, 24 px under a finger, centred on the border either way.
+        className="absolute inset-y-0 -left-1 w-2 cursor-col-resize touch-none outline-none hover:bg-border focus-visible:bg-ring pointer-coarse:-left-3 pointer-coarse:w-6"
       />
       <div className="flex items-start justify-between gap-2 border-b p-4">
         <div className="flex flex-col gap-1">

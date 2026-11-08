@@ -115,6 +115,19 @@ export const KeepsTheWidthOnceADragEnds: Story = {
   },
 };
 
+/**
+ * Under a coarse pointer, as a tablet's from 768 px, the pane's edge is 24 px wide, so a finger
+ * can take it; under a mouse it stays 8 px.
+ */
+export const WideEdgeUnderTouch: Story = {
+  tags: ["touch"],
+  globals: wide,
+  play: async ({ canvasElement }) => {
+    const edge = await edgeOf(canvasElement);
+    await expect(edge.getBoundingClientRect().width).toBe(24);
+  },
+};
+
 /** On a phone, a sheet over the page instead of a pane beside it. */
 export const PhoneSheet: Story = {
   globals: phone,
