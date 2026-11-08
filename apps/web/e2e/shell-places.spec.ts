@@ -106,7 +106,8 @@ test("the palette finds a case in another Project and searches every case", asyn
     // The page's timers on a clock the test runs past the search field's wait, installed first.
     await page.clock.install();
     await page.goto("/projects/purchasing/cases");
-    await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+    // Exact: the worker's Purchasing may hold no case, and its "No cases yet" is a heading too.
+    await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeAttached();
     const field = await openPalette(page);
     await field.fill(`Quillon ${run}`);
     const found = page.getByRole("option", {
@@ -231,8 +232,11 @@ test("every Project is a group in the sidebar, one press from its cases", async 
     await expect(page).toHaveURL(/\/inbox/);
     await page.reload();
     await openSidebar(page);
-    // Off a project's page New case goes across the projects (CMP-8); the group stays open.
-    await expect(page.getByRole("link", { name: "New case" })).toHaveAttribute("href", "/new");
+    // Off a project's page New case goes across the projects (CMP-8); the group stays open. The
+    // sidebar's: an empty Inbox offers New case in a Project too.
+    await expect(
+      page.locator('[data-sidebar="header"]').getByRole("link", { name: "New case" }),
+    ).toHaveAttribute("href", "/new");
     // The groups stay as they were left.
     await expect(group.getByRole("button", { name })).toHaveAttribute("aria-expanded", "true");
   } finally {
