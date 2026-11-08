@@ -33,10 +33,10 @@ import { AssistantAnswer } from "./assistant-answer";
  * until the server has kept the turn, whose stored answer then takes its place with its citations,
  * coverage note, and Drafts. A dropped connection or a closed pane leaves the turn running, and the
  * page comes back to it; Stop ends it, and the server keeps what it had, saying it was stopped,
- * which the conversation then shows, with no word of a dropped connection. An empty conversation
- * offers two or three questions from the case as it stands, which fill the box and send nothing
- * (CMP-11). A conversation that could not be read says so, with Try again, and Ask waits until it
- * is read.
+ * which the conversation then shows, with no word of a dropped connection. An empty conversation,
+ * once read, offers two or three questions from the case as it stands, which fill the box and send
+ * nothing (CMP-11); while it is still being read, nothing says it is empty. A conversation that
+ * could not be read says so, with Try again, and Ask waits until it is read.
  */
 export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoFocus?: boolean }) {
   const available = useAssistantAvailable();
@@ -110,7 +110,7 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
               />
             </li>
           )}
-          {!unread && !conversation?.turns.length && !stream.following && (
+          {ready && !conversation?.turns.length && !stream.following && (
             <li className="flex flex-col gap-3">
               <p className="text-sm text-pretty text-muted-foreground">{EMPTY_HINT[scope.kind]}</p>
               <Starters
