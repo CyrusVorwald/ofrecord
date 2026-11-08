@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, type Mock, waitFor, within } from "storybook/test";
+import { expect, fn, type Mock, screen, waitFor, within } from "storybook/test";
 import { ConfirmDefault } from "@/components/views/confirm-default";
+import { listDefaults } from "@/lib/case-list";
 import type { Reading } from "@/lib/display";
 import type { Insight } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { processList } from "@/lib/tables";
-import { json } from "@/testing/fixtures";
-import { settled } from "@/testing/stability";
+import { failure, json } from "@/testing/fixtures";
+import { settled as stable } from "@/testing/stability";
 import {
   held,
   mockApi,
@@ -14,6 +15,12 @@ import {
   page,
   processListItem,
   purchaseProcessQuery,
+  purchasing,
+  type Route,
+  release,
+  session,
+  viewRow,
+  wide,
 } from "@/testing/stories";
 import { BarChart } from "./bar-chart";
 import { BurnUp } from "./burn-up";
@@ -22,6 +29,7 @@ import { DrillList } from "./drill-list";
 import { InsightTable } from "./insight-table";
 import { InsightsPane } from "./insights-pane";
 import { KeptRun } from "./kept-run";
+import { InsightsBeside } from "./list-insights";
 
 const base: Pick<
   Insight,
@@ -537,12 +545,12 @@ export const TimeInStage: Story = {
     await userEvent.click(stages);
     const menu = within(document.body);
     const review = await menu.findByRole("menuitemcheckbox", { name: "Sentinel review" });
-    await settled(review);
+    await stable(review);
     await expect(review).toBeChecked();
     await userEvent.click(review);
     await expect(args.onReading).toHaveBeenCalledWith({ measure: "time_in_stage" });
     // Ticking keeps the menu open, as Linear's does; Escape closes it on its button.
-    await settled(await menu.findByRole("menuitemcheckbox", { name: "Sentinel review" }));
+    await stable(await menu.findByRole("menuitemcheckbox", { name: "Sentinel review" }));
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(stages).toHaveFocus());
   },
@@ -607,5 +615,83 @@ export const LoadingNamesTheInsight: Story = {
     const bar = await canvas.findByRole("progressbar", { name: "Loading the insight" });
     await expect(canvas.getByRole("region", { name: "Insights" })).toContainElement(bar);
     await expect(canvas.queryByRole("progressbar", { name: "Loading the page" })).toBeNull();
+  },
+};
+
+/** A shared View the reader may change, whose default reading is `insight`. */
+const sharedView = (insight?: Reading) => {
+  const row = viewRow({
+    id: "0190a000-0000-7000-8000-00000000e0a1",
+    name: "Sentinel open purchases",
+    is_shared: true,
+  });
+  const shared = { ...row, definition: { ...row.definition, ...(insight ? { insight } : {}) } };
+  return { id: shared.id, name: shared.name, search: {}, row: shared };
+};
+
+/** The case list's Insights pane, open on the View's reading, its reads and writes `routes`. */
+const beside = (view = sharedView()) => (
+  <InsightsBeside
+    project={purchasing()}
+    view={view}
+    search={{ insights: "open" }}
+    display={listDefaults}
+    fields={[]}
+    go={fn()}
+  >
+    <div />
+  </InsightsBeside>
+);
+const besideParameters = {
+  queries: [
+    [keys.session(), session()],
+    [keys.viewPreferences(PROJECT_ID), { items: [] }],
+  ],
+};
+const answered: Route = [/GET .*\/insight\?/, () => json(200, byStage)];
+
+/** Opens the pane's menu and answers its item `name`. */
+async function menuItem(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (e: Element) => Promise<void> },
+  name: string,
+) {
+  await userEvent.click(await canvas.findByRole("button", { name: "Insights options" }));
+  return within(document.body).findByRole("menuitem", { name: new RegExp(`^${name}`) });
+}
+
+/**
+ * Set default asks first, and waits for the server: "Sending" while the write is out, and a
+ * refusal said inside the question, which stays open; asked again, the old refusal is gone
+ * (quality sweep f-18).
+ */
+export const SetDefaultRefused: Story = {
+  globals: wide,
+  parameters: besideParameters,
+  beforeEach: () =>
+    mockApi([
+      answered,
+      [
+        /^PATCH .*\/views\/[^?]+$/,
+        held(() => json(409, failure("conflict", "Sentinel the view changed since."))),
+      ],
+    ]),
+  render: () => beside(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await menuItem(canvas, userEvent, "Set default for everyone"));
+    const asked = await screen.findByRole("alertdialog", {
+      name: "Set this insight as the default?",
+    });
+    await userEvent.click(within(asked).getByRole("button", { name: "Set as default" }));
+    await expect(await within(asked).findByRole("button", { name: "Sending" })).toBeVisible();
+    release();
+    await expect(await within(asked).findByText("Sentinel the view changed since.")).toBeVisible();
+    await expect(screen.getByRole("alertdialog")).toBeVisible();
+    await userEvent.click(within(asked).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await userEvent.click(await menuItem(canvas, userEvent, "Set default for everyone"));
+    const again = await screen.findByRole("alertdialog");
+    await waitFor(() => expect(again).toBeVisible());
+    await expect(within(again).queryByText("Sentinel the view changed since.")).toBeNull();
   },
 };
