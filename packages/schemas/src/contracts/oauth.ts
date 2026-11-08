@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { McpChannel } from "../history.ts";
 import { rowId } from "../inputs.ts";
 import { contract } from "../registry.ts";
 
@@ -19,7 +20,7 @@ const OAuthClientRow = z
     kind: z.enum(oauthClientKinds),
     name: z.string(),
     /** The channel its calls are recorded on, `mcp:<slug>`. */
-    channel: z.string(),
+    channel: McpChannel,
     /** Where the sign-in may send the person back to: the only places a code can reach. */
     redirect_uris: z.array(z.string()),
     /** `read` lets it only read; `write` lets it write as the person, under the draft rules. */
@@ -96,7 +97,7 @@ const ConnectionRow = z
     oauth_client_id: z.string(),
     name: z.string(),
     /** The channel its calls are recorded on, `mcp:<slug>`. */
-    channel: z.string(),
+    channel: McpChannel,
     /** `write` to act as the caller under the draft rules, or `read` to only read, as an allowed client's. */
     access: z.enum(oauthClientAccess),
     /** When the caller first connected it. */

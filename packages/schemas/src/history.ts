@@ -33,12 +33,10 @@ export type HistoryCommand = (typeof historyCommands)[number];
  * Where a change came from: one of `channels`, `mcp:<client>` for a call through MCP, or
  * `app:<slug>` for an App acting as itself through its Installation (ADR 0014, section 1).
  */
+/** An MCP client's channel, `mcp:<client>`, as an allowed client and a connection name theirs. */
+export const McpChannel = z.templateLiteral(["mcp:", z.string()]);
 export const Channel = z
-  .union([
-    z.enum(channels),
-    z.templateLiteral(["mcp:", z.string()]),
-    z.templateLiteral(["app:", z.string()]),
-  ])
+  .union([z.enum(channels), McpChannel, z.templateLiteral(["app:", z.string()])])
   .meta({ id: "Channel" });
 export type Channel = z.infer<typeof Channel>;
 

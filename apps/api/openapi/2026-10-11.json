@@ -1456,7 +1456,7 @@
             ]
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "detail": {
             "additionalProperties": {},
@@ -3843,7 +3843,7 @@
             ]
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "check_id": {
             "type": "string"
@@ -5075,7 +5075,7 @@
             ]
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "created_at": {
             "type": "string"
@@ -5553,6 +5553,7 @@
             "x-ofrecord-open-enum": true
           },
           "channel": {
+            "pattern": "^mcp:.*$",
             "type": "string"
           },
           "connected_at": {
@@ -6125,7 +6126,7 @@
             "type": "string"
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "due_at_snapshot": {
             "type": [
@@ -6683,7 +6684,7 @@
       "DocumentVersionRow": {
         "properties": {
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "created_at": {
             "type": "string"
@@ -7567,7 +7568,7 @@
             ]
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "checks": {
             "items": {
@@ -8379,7 +8380,7 @@
       "FormResponseRow": {
         "properties": {
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "created_at": {
             "type": "string"
@@ -11406,7 +11407,7 @@
             "type": "string"
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "client_id": {
             "type": "string"
@@ -11676,7 +11677,7 @@
             "type": "string"
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "client_id": {
             "type": "string"
@@ -13747,6 +13748,7 @@
             "type": "string"
           },
           "channel": {
+            "pattern": "^mcp:.*$",
             "type": "string"
           },
           "client_id": {
@@ -16119,7 +16121,7 @@
             "type": "array"
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "content": {
             "$ref": "#/components/schemas/PageDocumentRead"
@@ -16212,7 +16214,7 @@
             ]
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "created_at": {
             "type": "string"
@@ -23657,7 +23659,7 @@
             "type": "string"
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "client_id": {
             "type": "string"
@@ -23954,7 +23956,7 @@
             ]
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "created_by_actor_id": {
             "type": "string"
@@ -24851,7 +24853,7 @@
             "$ref": "#/components/schemas/ActorRef"
           },
           "channel": {
-            "type": "string"
+            "$ref": "#/components/schemas/Channel"
           },
           "home": {
             "$ref": "#/components/schemas/ResolvedHome"
@@ -25383,10 +25385,10 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas: explain-case answers ended_sentence, with a doc, in place of ended, a sentence named like a state (quality schemas D-14)",
+      "reason": "schemas: every row's channel is Channel, an OAuth client's and a connection's its mcp: member, and lists.ts's channels doc names app: too; the demo seed's test reads every channel it wrote as Channel (quality schemas D-8)",
       "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "schemas: explain-case answers ended_sentence, with a doc, in place of ended, a sentence named like a state (quality schemas D-14)",
+        "reason": "schemas: every row's channel is Channel, an OAuth client's and a connection's its mcp: member, and lists.ts's channels doc names app: too; the demo seed's test reads every channel it wrote as Channel (quality schemas D-8)",
         "changes": [
           "response-property-max-length-unset",
           "response-property-pattern-removed",
@@ -37764,7 +37766,7 @@
                                 "type": "string"
                               },
                               "channel": {
-                                "type": "string"
+                                "$ref": "#/components/schemas/Channel"
                               },
                               "kind": {
                                 "type": "string"

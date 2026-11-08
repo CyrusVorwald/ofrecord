@@ -9,7 +9,7 @@ import {
 } from "../case-query.ts";
 import { evidenceKinds } from "../commands.ts";
 import { Evaluation } from "../evaluation.ts";
-import { HistoryEntryPublic } from "../history.ts";
+import { Channel, HistoryEntryPublic } from "../history.ts";
 import {
   actorOrMe,
   definitionRef,
@@ -134,7 +134,7 @@ export const DecisionRow = z
     actor_display_name_snapshot: z.string(),
     authority: authorityEnum,
     on_behalf_of_actor_id: z.string().nullable(),
-    channel: z.string(),
+    channel: Channel,
     /** The decision as the engine says it to the reader: "You chose Approve on 27 September 2026." */
     sentence: z.string(),
     rationale: z.string().nullable(),
@@ -178,7 +178,7 @@ export const EvidenceRow = z
     form_response_id: z.string().nullable(),
     role: z.string().nullable(),
     supersedes_evidence_id: z.string().nullable(),
-    channel: z.string(),
+    channel: Channel,
     history_id: z.string(),
     created_at: z.string(),
     created_by_actor_id: z.string(),

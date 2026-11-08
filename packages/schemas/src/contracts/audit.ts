@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { auditPackageFormats, auditPackageStatuses } from "../audit-package.ts";
+import { Channel } from "../history.ts";
 import {
   clientId,
   named,
@@ -21,7 +22,7 @@ export const AuditEventRow = z
     id: z.string(),
     kind: z.string(),
     actor_id: z.string().nullable(),
-    channel: z.string(),
+    channel: Channel,
     subject_kind: z.string().nullable(),
     subject_id: z.string().nullable(),
     /**

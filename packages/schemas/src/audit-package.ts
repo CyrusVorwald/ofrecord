@@ -8,7 +8,7 @@ import {
   RequirementEvaluation,
   StageEvaluation,
 } from "./evaluation.ts";
-import { HistoryEntryPublic } from "./history.ts";
+import { Channel, HistoryEntryPublic } from "./history.ts";
 import {
   attributeOwnerKinds,
   attributeTypeNames,
@@ -117,7 +117,7 @@ const AuditFormResponse = z.strictObject({
   form_version_id: z.string(),
   values: z.record(z.string(), z.unknown()),
   submitted_by_actor_id: z.string(),
-  channel: z.string(),
+  channel: Channel,
   submitted_at: z.string(),
   created_at: z.string(),
   form: IdName,
@@ -143,7 +143,7 @@ const AuditAttributeValue = z.strictObject({
   active_from: z.string(),
   /** Null when the value was still active at `as_of`. */
   active_until: z.string().nullable(),
-  channel: z.string(),
+  channel: Channel,
   history_id: z.string().nullable(),
   created_by_actor_id: z.string(),
   /** Set when the value was held by the Case rather than its Record. */
@@ -173,7 +173,7 @@ const AuditComment = z.strictObject({
   /** Markdown; null when it was deleted at or before `as_of`. */
   body: z.string().nullable(),
   author_actor_id: z.string(),
-  channel: z.string(),
+  channel: Channel,
   deleted_at: z.string().nullable(),
   deleted_by_actor_id: z.string().nullable(),
   created_at: z.string(),

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { ActorRef } from "../envelope.ts";
+import { Channel } from "../history.ts";
 import {
   emailAddress,
   idOf,
@@ -213,7 +214,7 @@ const WhoamiOutput = z
       .nullable(),
     /** Where they land on opening OfRecord (wave 7, OWN-1). */
     home: ResolvedHome,
-    channel: z.string(),
+    channel: Channel,
     permissions: z.object({
       organization: z.array(z.enum(permissionNames)),
       projects: z.record(z.string(), z.array(z.enum(permissionNames))),

@@ -23,7 +23,7 @@ const deletedComment = {
   parent_comment_id: null,
   body: null,
   author_actor_id: "a",
-  channel: "web",
+  channel: "web" as const,
   deleted_at: "2026-10-10T10:00:00.000Z",
   deleted_by_actor_id: "a",
   edited_at: null,

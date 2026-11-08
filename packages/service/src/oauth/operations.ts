@@ -39,7 +39,7 @@ const asRow = (r: ClientRow) => ({
   client_id: r.client_id,
   kind: r.kind,
   name: r.name,
-  channel: `mcp:${r.slug}`,
+  channel: `mcp:${r.slug}` as const,
   redirect_uris: r.redirect_uris,
   access: r.access,
   api_version: r.api_version,
@@ -248,7 +248,7 @@ const listConnections = implement(contracts.listConnections, {
       items: found.map((r) => ({
         oauth_client_id: r.oauth_client_id,
         name: r.name,
-        channel: `mcp:${r.slug}`,
+        channel: `mcp:${r.slug}` as const,
         // The grant's OAuth scope is space-separated tokens (RFC 6749, section 3.3).
         access: r.scope.split(" ").includes("write") ? ("write" as const) : ("read" as const),
         connected_at: r.connected_at.toISOString(),

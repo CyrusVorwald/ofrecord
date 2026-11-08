@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
+import { Channel } from "../history.ts";
 import { definitionRef, named, oneFieldSet, optionalInstant, rowId, written } from "../inputs.ts";
 import { COMMENT_MAX, VALUES_MAX } from "../limits.ts";
 import {
@@ -104,7 +105,7 @@ export const CheckRunView = z
     input_units: z.int().nullable(),
     output_units: z.int().nullable(),
     latency_ms: z.int().nullable(),
-    channel: z.string(),
+    channel: Channel,
     asked_by_actor_id: z.string(),
     created_at: z.string(),
     /** Display fields: the Check's name and version, and its Requirement, beside their ids. */

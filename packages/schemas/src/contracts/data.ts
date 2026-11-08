@@ -2,6 +2,7 @@ import { z } from "zod";
 import { valuesByName } from "../bounded.ts";
 import { attributeKey, filterFor } from "../case-query.ts";
 import { Issue } from "../envelope.ts";
+import { Channel } from "../history.ts";
 import {
   named,
   nullableProject,
@@ -144,7 +145,7 @@ export const ValueRow = z
     ordinal: z.int(),
     active_from: z.string(),
     active_until: z.string().nullable(),
-    channel: z.string(),
+    channel: Channel,
     history_id: z.string().nullable(),
     created_by_actor_id: z.string(),
     /** Set when a Case on the Record held the value rather than the Record itself. */

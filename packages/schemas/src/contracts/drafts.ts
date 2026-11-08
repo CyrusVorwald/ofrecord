@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
 import { PermissionDecision } from "../drafts.ts";
+import { Channel } from "../history.ts";
 import { rowId } from "../inputs.ts";
 import { VALUES_MAX } from "../limits.ts";
 import { draftReasons, draftStatuses } from "../lists.ts";
@@ -263,7 +264,7 @@ export const auditDraft = contract({
       z.object({
         kind: z.string(),
         actor_id: z.string(),
-        channel: z.string(),
+        channel: Channel,
         reason: z.string().nullable(),
         at: z.string(),
       }),
