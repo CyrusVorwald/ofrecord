@@ -47,7 +47,14 @@ const at = { project_id: PROJECT_ID, case_id: CASE_ID };
 const meta = {
   title: "Pages/History",
   component: PageHistory,
-  args: { at, pageId: PAGE_ID, headId: rev(3).id, mayRestore: true, onRestore: () => {} },
+  args: {
+    at,
+    pageId: PAGE_ID,
+    headId: rev(3).id,
+    mayRestore: true,
+    restoring: { isPending: false },
+    onRestore: () => {},
+  },
   parameters: {
     queries: [
       ...caseQueries(),

@@ -1,5 +1,4 @@
 import type { PageKind } from "@ofrecord/schemas";
-import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,14 +9,15 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { FileTextIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
 import { ActorName } from "@/components/actor-name";
-import { apiFetch } from "@/lib/api";
+import { CommandButton } from "@/components/command-button";
+import { ErrorMessage } from "@/components/error-message";
 import { formatDate } from "@/lib/format";
 import { uuidv7 } from "@/lib/ids";
 import { keys } from "@/lib/keys";
 import { outlinesOf, type PageListItem, pageKindLabels, pageList } from "@/lib/pages";
 import { mayRun, useSession } from "@/lib/session";
+import { useWrite } from "@/lib/writes";
 
 interface OnCase {
   project_id: string;
@@ -56,29 +56,28 @@ export function PagesList({ at, processVersionId }: { at: OnCase; processVersion
   const { projectSlug } = useParams({ strict: false });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [starting, setStarting] = useState(false);
+  const create = useWrite("create-page", { invalidates: [keys.pages(at.case_id)] });
   const mayStart = mayRun(session, "create-page", at.project_id);
-  const start = async (kind: PageKind, outline?: { id: string; name: string }) => {
-    setStarting(true);
-    try {
-      const page = await apiFetch("create-page", {
+  const start = (kind: PageKind, outline?: { id: string; name: string }) =>
+    create.mutate(
+      {
         ...at,
         id: uuidv7(),
         kind,
         title: outline?.name ?? pageKindLabels[kind],
         ...(outline ? { outline_id: outline.id } : {}),
-      });
-      queryClient.setQueryData(keys.page(at.case_id, page.id), page);
-      void queryClient.invalidateQueries({ queryKey: keys.pages(at.case_id) });
-      if (projectSlug)
-        await navigate({
-          to: "/projects/$projectSlug/cases/$caseId/pages/$pageId",
-          params: { projectSlug, caseId: at.case_id, pageId: page.id },
-        });
-    } finally {
-      setStarting(false);
-    }
-  };
+      },
+      {
+        onSuccess: (page) => {
+          queryClient.setQueryData(keys.page(at.case_id, page.id), page);
+          if (projectSlug)
+            void navigate({
+              to: "/projects/$projectSlug/cases/$caseId/pages/$pageId",
+              params: { projectSlug, caseId: at.case_id, pageId: page.id },
+            });
+        },
+      },
+    );
   return (
     <div className="flex flex-col gap-3">
       {pages && pages.length === 0 && (
@@ -99,7 +98,14 @@ export function PagesList({ at, processVersionId }: { at: OnCase; processVersion
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button touch variant="ghost" size="sm" className="self-start" disabled={starting} />
+              <CommandButton
+                touch
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                write={create}
+                showError={false}
+              />
             }
           >
             <PlusIcon aria-hidden />
@@ -107,19 +113,20 @@ export function PagesList({ at, processVersionId }: { at: OnCase; processVersion
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-44">
             {outlines.map((o) => (
-              <DropdownMenuItem key={o.id} onClick={() => void start(o.kind, o)}>
+              <DropdownMenuItem key={o.id} onClick={() => start(o.kind, o)}>
                 {o.name}
               </DropdownMenuItem>
             ))}
             {outlines.length > 0 && <DropdownMenuSeparator />}
             {kinds.map((kind) => (
-              <DropdownMenuItem key={kind} onClick={() => void start(kind)}>
+              <DropdownMenuItem key={kind} onClick={() => start(kind)}>
                 {pageKindLabels[kind]}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      {create.error && <ErrorMessage error={create.error} />}
     </div>
   );
 }

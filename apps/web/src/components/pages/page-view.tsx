@@ -14,7 +14,8 @@ import { PageSelectionActions } from "@/components/assistant/page-selection";
 import { CommandButton } from "@/components/command-button";
 import { ErrorLines, ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
-import { ApiError, apiFetch } from "@/lib/api";
+import { useDiscardDraft } from "@/lib/act-drafts";
+import { ApiError } from "@/lib/api";
 import { useCaseDetail } from "@/lib/case";
 import { useCommand } from "@/lib/command";
 import { keys } from "@/lib/keys";
@@ -196,6 +197,7 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
             pageId={page.id}
             headId={page.head?.id ?? null}
             mayRestore={mayWrite && !writing.heldByOther}
+            restoring={writing.restoring}
             onRestore={(id) => void writing.restore(id)}
           />
         </div>
@@ -298,53 +300,92 @@ function Replaced({
 
 /** The suggestions waiting for the writer, each accepted or discarded in place, as Drafts are sent. */
 function Suggestions({ at, page, onDone }: { at: OnPage; page: PageDetail; onDone: () => void }) {
-  const detail = useCaseDetail(at.project_id, at.case_id);
-  const [error, setError] = useState<string | null>(null);
-  const act = async (s: PageDetail["suggestions"][number], send: boolean) => {
-    setError(null);
-    try {
-      if (send)
-        await apiFetch("send-draft", {
-          draft_id: s.draft_id,
-          input: { ...at, base_revision_id: s.base_revision_id, content: s.content },
-          base_version: detail.case.version,
-        });
-      else await apiFetch("discard-draft", { draft_id: s.draft_id });
-      onDone();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "That did not work.");
-    }
-  };
   return (
     <Section title="Suggestions">
       <ul className="flex flex-col gap-4">
         {page.suggestions.map((s) => (
-          <li key={s.draft_id} className="flex flex-col gap-2 rounded-md border px-3 py-2">
-            <p className="text-sm">
-              <ActorName id={s.suggested_by_actor_id} /> suggested a change
-            </p>
-            <PageChanges changes={s.changes} />
-            <div className="flex gap-2">
-              <Button touch size="sm" onClick={() => void act(s, true)}>
-                Accept
-              </Button>
-              <Button touch size="sm" variant="ghost" onClick={() => void act(s, false)}>
-                Discard
-              </Button>
-            </div>
-          </li>
+          <SuggestionRow key={s.draft_id} at={at} suggestion={s} onDone={onDone} />
         ))}
       </ul>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
     </Section>
   );
 }
 
-/** "Add to" a requirement: the frozen Version as Evidence, by `add-evidence`, a command. */
+/**
+ * One suggestion: Accept sends its Draft, as a Draft's own page sends one; Discard is done at once
+ * with Undo in a toast, as every Draft's is (`useDiscardDraft`). Each reads "Sending" while out, the
+ * other waits meanwhile, and a refusal shows under this suggestion alone.
+ */
+function SuggestionRow({
+  at,
+  suggestion: s,
+  onDone,
+}: {
+  at: OnPage;
+  suggestion: PageDetail["suggestions"][number];
+  onDone: () => void;
+}) {
+  const detail = useCaseDetail(at.project_id, at.case_id);
+  const pageKey = keys.page(at.case_id, at.page_id);
+  const accept = useWrite("send-draft", { invalidates: [pageKey] });
+  const discard = useDiscardDraft(s.draft_id, {
+    invalidates: [pageKey],
+    title: "Discarded the suggestion",
+  });
+  const out = accept.isPending || discard.pending;
+  const error = accept.error ?? discard.error;
+  return (
+    <li className="flex flex-col gap-2 rounded-md border px-3 py-2">
+      <p className="text-sm">
+        <ActorName id={s.suggested_by_actor_id} /> suggested a change
+      </p>
+      <PageChanges changes={s.changes} />
+      <div className="flex gap-2">
+        <CommandButton
+          touch
+          size="sm"
+          write={accept}
+          showError={false}
+          disabled={out}
+          onClick={() => {
+            discard.reset();
+            accept.mutate(
+              {
+                draft_id: s.draft_id,
+                input: { ...at, base_revision_id: s.base_revision_id, content: s.content },
+                base_version: detail.case.version,
+              },
+              { onSuccess: onDone },
+            );
+          }}
+        >
+          Accept
+        </CommandButton>
+        <CommandButton
+          touch
+          size="sm"
+          variant="ghost"
+          write={{ isPending: discard.pending }}
+          showError={false}
+          disabled={out}
+          onClick={() => {
+            accept.reset();
+            discard.reset();
+            discard.hold();
+          }}
+        >
+          Discard
+        </CommandButton>
+      </div>
+      {error && <ErrorMessage error={error} />}
+    </li>
+  );
+}
+
+/**
+ * "Add to" a requirement: the frozen Version as Evidence, by `add-evidence`, a command, reading
+ * "Sending" while out and its refusal said under the header's row.
+ */
 function AddToRequirement({ at, page }: { at: OnPage; page: PageDetail }) {
   const detail = useCaseDetail(at.project_id, at.case_id);
   const add = useCommand("add-evidence", { projectId: at.project_id, caseId: at.case_id });
@@ -354,31 +395,40 @@ function AddToRequirement({ at, page }: { at: OnPage; page: PageDetail }) {
     return <span className="self-center">Added as evidence</span>;
   const open = detail.evaluation.requirements.filter((r) => r.status === "open");
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button touch size="sm" disabled={add.isPending} />}>
-        {add.isPending ? "Adding…" : "Add to"}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-52">
-        {open.map((r) => (
-          <DropdownMenuItem
-            key={r.id}
-            onClick={() =>
-              void add.send({
-                kind: "document",
-                document_version_id: versionId,
-                requirement_id: r.id,
-              })
-            }
-          >
-            {r.name}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuItem
-          onClick={() => void add.send({ kind: "document", document_version_id: versionId })}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<CommandButton touch size="sm" write={add} showError={false} />}
         >
-          The case, toward no step
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          Add to
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-52">
+          {open.map((r) => (
+            <DropdownMenuItem
+              key={r.id}
+              onClick={() =>
+                void add.send({
+                  kind: "document",
+                  document_version_id: versionId,
+                  requirement_id: r.id,
+                })
+              }
+            >
+              {r.name}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuItem
+            onClick={() => void add.send({ kind: "document", document_version_id: versionId })}
+          >
+            The case, toward no step
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {add.error && (
+        <div className="basis-full">
+          <ErrorMessage error={add.error} />
+        </div>
+      )}
+    </>
   );
 }
