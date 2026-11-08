@@ -16,6 +16,7 @@ import {
   platformStates,
   speakerSources,
 } from "../meetings.ts";
+import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -195,15 +196,11 @@ export const listTranscriptSegments = contract({
   tier: 1,
   method: "GET",
   path: `${meetingPath}/segments`,
-  input: z.strictObject({
-    ...inMeeting,
-    /** Only segments after this sequence. */
-    after: z.coerce.number().int().min(0).optional(),
-  }),
-  output: z.object({ items: z.array(TranscriptSegment) }),
+  input: z.strictObject({ ...inMeeting, ...pageInput }),
+  output: page(TranscriptSegment),
   permissions: ["project.read"],
   description:
-    "A meeting's transcript in order, for the members who attended it: each final segment with its time, speaker, how the speaker is known, and the model that wrote it. Interim text is never kept.",
+    "A meeting's transcript in order, a page at a time, for the members who attended it: each final segment with its time, speaker, how the speaker is known, and the model that wrote it. Interim text is never kept.",
 });
 
 const capture = {

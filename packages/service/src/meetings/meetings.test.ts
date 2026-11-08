@@ -380,6 +380,38 @@ describe.skipIf(!hasDatabase())("meetings and capture consent", () => {
     expect(stored).toEqual([]);
   });
 
+  it("pages a transcript in order by a cursor, past the first 200 lines (schemas A-2)", async () => {
+    const m = await create();
+    // A second-long cue for each line, one after another.
+    const second = (n: number) =>
+      `00:${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+    const cues = Array.from(
+      { length: 201 },
+      (_, i) => `${second(i)}.000 --> ${second(i)}.900\n<v Rowan Reviewer>Line ${i + 1}.</v>`,
+    );
+    await h.run("upload-transcript", "requester", {
+      ...on(m),
+      format: "webvtt",
+      body: `WEBVTT\n\n${cues.join("\n\n")}\n`,
+    });
+    type Lines = { items: { sequence: number; text: string }[]; next_cursor: string | null };
+    const first = await h.run<Lines>("list-transcript-segments", "requester", {
+      ...on(m),
+      limit: 200,
+    });
+    expect(first.items).toHaveLength(200);
+    expect(first.next_cursor).toEqual(expect.any(String));
+    const rest = await h.run<Lines>("list-transcript-segments", "requester", {
+      ...on(m),
+      limit: 200,
+      cursor: first.next_cursor,
+    });
+    expect(rest.items.map((s) => s.text)).toEqual(["Line 201."]);
+    expect(rest.next_cursor).toBeNull();
+    const sequences = [...first.items, ...rest.items].map((s) => s.sequence);
+    expect(sequences).toEqual([...sequences].sort((a, b) => a - b));
+  });
+
   /**
    * A Meeting about a second Case, whose Process version carries `meetings`: added by SQL, since no
    * operation adds a second Case yet (service E-5).

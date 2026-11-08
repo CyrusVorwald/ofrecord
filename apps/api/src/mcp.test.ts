@@ -404,6 +404,31 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       meeting.id,
     );
     expect(reads.map((r) => r.operation)).toEqual(["get-meeting", "list-transcript-segments"]);
+    // A transcript past 200 lines answers the first 200 and the cursor the tool reads on with, so
+    // it never reads as whole when it is not (schemas A-2).
+    const long = (await t.harness.run("create-meeting", "requester", {
+      ...at,
+      title: "Long review",
+      starts_at: "2026-10-16T14:00:00Z",
+      attendees: [{ actor_id: t.harness.people.reviewer.id }],
+    })) as { id: string };
+    const second = (n: number) =>
+      `00:${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+    const cues = Array.from(
+      { length: 201 },
+      (_, i) => `${second(i)}.000 --> ${second(i)}.900\n<v Rowan Reviewer>Line ${i + 1}.</v>`,
+    );
+    await t.harness.run("upload-transcript", "requester", {
+      project_id: projectId,
+      meeting_id: long.id,
+      format: "webvtt",
+      body: `WEBVTT\n\n${cues.join("\n\n")}\n`,
+    });
+    const transcript = await text(
+      `ofrecord://projects/${projectId}/meetings/${long.id}/transcript`,
+    );
+    expect(transcript.items).toHaveLength(200);
+    expect(transcript.next_cursor).toEqual(expect.any(String));
     // A case the person cannot read is not found, never its contents.
     await expect(
       c.client.readResource({

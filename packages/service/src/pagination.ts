@@ -106,6 +106,18 @@ export const rankKey = (column: SQL): SortKey => ({
   direction: "asc",
 });
 
+/** The largest Postgres `integer`: a whole-number key's cursor past it names no row. */
+const INTEGER_MAX = 2_147_483_647;
+
+/** An `integer` column that is unique in the list, such as a transcript line's `sequence`, ascending. */
+export const integerKey = (column: SQL): SortKey => ({
+  column,
+  cursor: { text: sql`${column}::text` },
+  parse: (v) =>
+    /^-?\d{1,10}$/.test(v) && Math.abs(Number(v)) <= INTEGER_MAX ? sql`${Number(v)}::int` : null,
+  direction: "asc",
+});
+
 /**
  * A text key in the C collation, which the sort and the cursor comparison share (DECISIONS.md,
  * "Order is by code unit"). A key holding NUL is refused, since `text` cannot hold it.

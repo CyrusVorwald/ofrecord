@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { notFound, useRouteContext } from "@tanstack/react-router";
 import { apiFetch, type Input, type Output } from "./api";
-import { defineCollection } from "./collections";
+import { defineCollection, everyPage } from "./collections";
 import { readInstant } from "./format";
 import { keys, readFreshness, staleTimeOf, type Table, tableFreshness } from "./keys";
 import { scopeOf } from "./store";
@@ -222,20 +222,7 @@ export const threadResolutionList = (subject: CommentSubject, standing: string, 
   return queryOptions({
     queryKey: keys.list("comment-resolutions", { ...params, standing }, "all"),
     // Every page, oldest first, so the History never loses the newest past the first 200.
-    queryFn: async ({ signal }) => {
-      const items: Output<"list-thread-resolutions">["items"] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await apiFetch(
-          "list-thread-resolutions",
-          { ...params, ...(cursor ? { cursor } : {}) },
-          { signal },
-        );
-        items.push(...page.items);
-        cursor = page.next_cursor ?? undefined;
-      } while (cursor);
-      return { items, next_cursor: null };
-    },
+    queryFn: ({ signal }) => everyPage("list-thread-resolutions", params, signal),
   });
 };
 /** Who can read a case, by name, whom a comment on it may mention; under the case. */
