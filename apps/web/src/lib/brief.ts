@@ -12,6 +12,9 @@ import { keys } from "./keys";
  */
 export type Brief = NonNullable<Output<"get-case-brief">["brief"]>;
 
+/** The reader's brief being drafted now: asked for, with the turn to follow, or the job's; or null. */
+export type BriefDrafting = Output<"get-case-brief">["drafting"];
+
 interface OnCase {
   project_id: string;
   case_id: string;

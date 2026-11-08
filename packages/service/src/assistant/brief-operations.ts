@@ -46,11 +46,14 @@ import { failure, runTurn, type TurnOutcome } from "./turn.ts";
  * worked as the person on the assistant's channel, each Draft named on it as it is made; then it
  * ends `ready` with what it was made from, so a later read says whether anything has changed since,
  * or `failed`, its Drafts set aside (quality F-7). The job a transcript sets off runs the same two
- * steps as the person who uploaded or linked the meeting (`makeBrief`, `storeBrief`).
+ * steps as the person who uploaded or linked the meeting (`makeBrief`, `storeBrief`). A read says
+ * which brief is being drafted: the person's, with its row id, the turn any of their tabs follows,
+ * or the job's (`briefDrafting`).
  */
 
 type DraftInput = z.output<typeof contracts.draftCaseBrief.input>;
 type Brief = z.output<typeof contracts.getCaseBrief.output>["brief"];
+type Drafting = z.output<typeof contracts.getCaseBrief.output>["drafting"];
 type Trigger = "person" | "transcript";
 
 /** What a brief is about: a Case, and the Outline it fills, the Meeting its minutes are of. */
@@ -553,10 +556,33 @@ const getCaseBrief = implement(contracts.getCaseBrief, {
     );
     return {
       brief: row ? await shownBrief(ctx.tx, row) : null,
-      drafting: input.outline_id ? false : await briefQueued(ctx, input.case_id),
+      drafting: await briefDrafting(ctx, atOf(input)),
     };
   },
 });
+
+/**
+ * The caller's brief being drafted now (`get-case-brief`'s `drafting`). Their newest brief of the
+ * same Case, Outline, and Meeting they asked for, whatever its status, answers while it drafts and
+ * is in its time, as `failDead` judges, with its row id, the turn a stream follows: a newer brief
+ * hides one whose process died at once. Else, for the case brief alone, a job that waits or runs.
+ * The job, not its row, answers: a row its process left drafting would outlive the job's end.
+ */
+async function briefDrafting(ctx: OperationContext, at: BriefAt): Promise<Drafting> {
+  const asked = await one<{ id: string; status: string; created_at: Date }>(
+    ctx.tx,
+    sql`SELECT id, status, created_at FROM case_briefs
+         WHERE owner_actor_id = ${ctx.actor.id} AND trigger = 'person' AND ${sameBrief(at)}
+         ORDER BY created_at DESC, id DESC LIMIT 1`,
+  );
+  if (
+    asked?.status === "drafting" &&
+    ctx.now.getTime() - asked.created_at.getTime() < IN_FLIGHT_TAKEOVER_MS
+  )
+    return { trigger: "person", follow_id: asked.id, started_at: asked.created_at.toISOString() };
+  if (at.outlineId || at.meetingId) return null;
+  return (await briefQueued(ctx, at.caseId)) ? { trigger: "transcript" } : null;
+}
 
 /** The job kind that drafts a brief after a transcript arrives (`caseBriefAfterTranscript`). */
 export const BRIEF_JOB = "case-brief-after-transcript";

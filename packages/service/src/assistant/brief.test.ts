@@ -51,6 +51,11 @@ type Brief = {
   read_outside_text: boolean;
   dropped_lines: number;
 };
+/** The caller's brief being drafted now, as `get-case-brief` answers it. */
+type Drafting =
+  | { trigger: "person"; follow_id: string; started_at: string }
+  | { trigger: "transcript" }
+  | null;
 
 /** A pretend Teams, its threads by id. */
 function fakeTeams(): ContextSourcePort & { items: Map<string, ContextCandidate> } {
@@ -638,16 +643,16 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       format: "webvtt",
       body: words(100),
     });
-    // Until the worker drafts it, the Brief tab says it is being drafted, from the job itself.
-    const queued = await h.run<{ drafting: boolean }>("get-case-brief", web("reviewer"), on);
-    expect(queued.drafting).toBe(true);
+    // Until the worker drafts it, the Brief tab says the job drafts it, from the job itself.
+    const queued = await h.run<{ drafting: Drafting }>("get-case-brief", web("reviewer"), on);
+    expect(queued.drafting).toEqual({ trigger: "transcript" });
     await h.drain();
-    const after = await h.run<{ brief: Brief | null; drafting: boolean }>(
+    const after = await h.run<{ brief: Brief | null; drafting: Drafting }>(
       "get-case-brief",
       web("reviewer"),
       on,
     );
-    expect(after.drafting).toBe(false);
+    expect(after.drafting).toBeNull();
     const made = after.brief;
     // It records the meeting that set it off, apart from the minutes' own meeting.
     expect(made).toMatchObject({
@@ -686,6 +691,52 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     return m.id;
   };
 
+  /**
+   * Drafts a brief on its stream with this turn id, reading `get-case-brief` as the reviewer and
+   * as the requester while the model is asked.
+   */
+  const readWhileDrafting = async (on: { project_id: string; case_id: string }, turnId: string) => {
+    const port = scriptedText(() => ({ text: "" }));
+    let during: { mine: Drafting; theirs: Drafting } | undefined;
+    const reading = async (person: Person) =>
+      (await h.run<{ drafting: Drafting }>("get-case-brief", web(person), on)).drafting;
+    h.useText({
+      ...port,
+      complete: async (input, follow) => {
+        during ??= { mine: await reading("reviewer"), theirs: await reading("requester") };
+        return port.complete(input, follow);
+      },
+    });
+    const signal = new AbortController().signal;
+    await h.run(
+      "draft-case-brief",
+      h.caller("reviewer", { channel: "web", stream: { emit() {}, signal, turnId } }),
+      on,
+    );
+    if (!during) throw new Error("The model was never asked.");
+    return during;
+  };
+
+  /** A person's brief whose process dies mid-draft: its row is left drafting. */
+  const diesMidDraft = async (caseId: string) => {
+    h.useText(scriptedText(() => ({ text: "" })));
+    const fn = `brief_dies_${caseId.replaceAll("-", "_")}`;
+    await h.db.execute(
+      sql.raw(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.case_id = '${caseId}' AND NEW.status <> 'drafting' THEN
+          RAISE EXCEPTION 'The process died.'; END IF;
+          RETURN NEW; END $$;
+        CREATE TRIGGER ${fn} BEFORE UPDATE ON case_briefs FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
+    );
+    try {
+      await expect(
+        h.run("draft-case-brief", web("reviewer"), { project_id: at.project_id, case_id: caseId }),
+      ).rejects.toThrow(/UPDATE case_briefs/);
+    } finally {
+      await h.db.execute(sql.raw(`DROP TRIGGER ${fn} ON case_briefs; DROP FUNCTION ${fn}();`));
+    }
+  };
+
   it("announces a brief job's end to its person alone, written once the job is settled (A-5)", async () => {
     script(() => null, brief);
     const c = await h.submittedPurchase({ vendor: "Announced brief" });
@@ -699,8 +750,8 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     ]);
     // Read on it, the brief is no longer being drafted; and no one else hears of it.
     expect(
-      (await h.run<{ drafting: boolean }>("get-case-brief", web("reviewer"), on)).drafting,
-    ).toBe(false);
+      (await h.run<{ drafting: Drafting }>("get-case-brief", web("reviewer"), on)).drafting,
+    ).toBeNull();
     expect(await briefEnds("requester", c.id)).toEqual([]);
   });
 
@@ -737,14 +788,48 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       expect(await briefEnds("reviewer", c.id)).toEqual([]);
       // The job is still the later claim's, so the Brief tab still says it is being drafted.
       expect(
-        (await h.run<{ drafting: boolean }>("get-case-brief", web("reviewer"), on)).drafting,
-      ).toBe(true);
+        (await h.run<{ drafting: Drafting }>("get-case-brief", web("reviewer"), on)).drafting,
+      ).toEqual({ trigger: "transcript" });
     } finally {
       // Settled here, so no later drain runs it again and asks another test's model.
       await asWorker(
         sql`UPDATE jobs SET completed_at = now(), locked_by = NULL, locked_at = NULL WHERE id = ${ranId ?? null}`,
       );
     }
+  });
+
+  it("answers a person's brief being drafted before a queued job's, the one the tab can follow", async () => {
+    script(() => null, brief);
+    const c = await h.submittedPurchase({ vendor: "Person before job" });
+    const on = { project_id: at.project_id, case_id: c.id };
+    await longCall(on, "Queued call");
+    const turnId = uuidv7();
+    const during = await readWhileDrafting(on, turnId);
+    expect(during.mine).toEqual({
+      trigger: "person",
+      follow_id: turnId,
+      started_at: h.clock.now().toISOString(),
+    });
+    // Once the person's brief is made, the job still waits, and says so.
+    expect(
+      (await h.run<{ drafting: Drafting }>("get-case-brief", web("reviewer"), on)).drafting,
+    ).toEqual({ trigger: "transcript" });
+    // Settled here, so no later drain asks another test's model.
+    script(() => null, brief);
+    await h.drain();
+  });
+
+  it("never says the job drafts an outline's draft or a meeting's minutes, which it never does", async () => {
+    script(() => null, brief);
+    const c = await h.submittedPurchase({ vendor: "Outline not the job's" });
+    const on = { project_id: at.project_id, case_id: c.id };
+    const meeting = await longCall(on, "Outline call");
+    const read = (input: Record<string, unknown>) =>
+      h.run<{ drafting: Drafting }>("get-case-brief", web("reviewer"), { ...on, ...input });
+    expect((await read({ meeting_id: meeting })).drafting).toBeNull();
+    expect((await read({ outline_id: "review-minutes", meeting_id: meeting })).drafting).toBeNull();
+    expect((await read({})).drafting).toEqual({ trigger: "transcript" });
+    await h.drain();
   });
 
   it("makes one brief when two transcripts of a case arrive together, the model asked once", async () => {
@@ -946,6 +1031,53 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     expect(during[0]?.follow_up_draft_ids).toEqual(made.follow_ups.map((f) => f.id));
   });
 
+  it("answers a person's brief being drafted with the turn to follow, to that person alone", async () => {
+    const c = await h.submittedPurchase({ vendor: "Followed brief" });
+    const on = { project_id: at.project_id, case_id: c.id };
+    h.useText(scriptedText(() => ({ text: "" })));
+    const turnId = uuidv7();
+    const during = await readWhileDrafting(on, turnId);
+    expect(during).toEqual({
+      mine: { trigger: "person", follow_id: turnId, started_at: h.clock.now().toISOString() },
+      theirs: null,
+    });
+    // Once made, it is no longer being drafted.
+    expect(
+      (await h.run<{ drafting: Drafting }>("get-case-brief", web("reviewer"), on)).drafting,
+    ).toBeNull();
+  });
+
+  it("stops saying a person's brief whose process died is being drafted after five minutes", async () => {
+    const c = await h.submittedPurchase({ vendor: "Died mid draft" });
+    const on = { project_id: at.project_id, case_id: c.id };
+    await diesMidDraft(c.id);
+    const read = async () =>
+      (await h.run<{ drafting: Drafting }>("get-case-brief", web("reviewer"), on)).drafting;
+    expect(await read()).toMatchObject({ trigger: "person" });
+    h.clock.advance(6 * 60_000);
+    expect(await read()).toBeNull();
+  });
+
+  it("never says a dead brief is being drafted once a newer brief is made, though it is in its time", async () => {
+    const c = await h.submittedPurchase({ vendor: "Dead under newer" });
+    const on = { project_id: at.project_id, case_id: c.id };
+    await diesMidDraft(c.id);
+    h.clock.advance(60_000);
+    h.useText(scriptedText(() => ({ text: "" })));
+    await h.run("draft-case-brief", web("reviewer"), on);
+    // The dead row is still drafting, under the ready brief that came after it.
+    const statuses = await h.sql("reviewer", (tx) =>
+      rows<{ status: string }>(
+        tx,
+        sql`SELECT status FROM case_briefs WHERE case_id = ${c.id} ORDER BY created_at`,
+      ),
+    );
+    expect(statuses.map((b) => b.status)).toEqual(["drafting", "ready"]);
+    expect(
+      (await h.run<{ drafting: Drafting }>("get-case-brief", web("reviewer"), on)).drafting,
+    ).toBeNull();
+  });
+
   it("sets aside the Drafts a try that never ended named, when its run is tried again", async () => {
     const c = await h.submittedPurchase({ vendor: "Dead brief" });
     h.useText(
@@ -1028,12 +1160,13 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
         project_id: at.project_id,
         case_id: c.id,
       });
+    // Its first two briefs start at the same instant, so their ids, made in time order, break the tie.
     const briefStatuses = async () =>
       (
         await h.sql("reviewer", (tx) =>
           rows<{ status: string }>(
             tx,
-            sql`SELECT status FROM case_briefs WHERE case_id = ${c.id} ORDER BY created_at`,
+            sql`SELECT status FROM case_briefs WHERE case_id = ${c.id} ORDER BY created_at, id`,
           ),
         )
       ).map((b) => b.status);

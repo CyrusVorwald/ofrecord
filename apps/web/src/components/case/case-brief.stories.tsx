@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
-import type { Brief } from "@/lib/brief";
+import type { Brief, BriefDrafting } from "@/lib/brief";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
 import {
@@ -135,7 +135,7 @@ const brief = (fields: Partial<Brief> = {}): Brief => ({
   ...fields,
 });
 
-const queries = (b: Brief | null, drafting = false) => [
+const queries = (b: Brief | null, drafting: BriefDrafting = null) => [
   ...caseQueries(),
   metaQuery(true),
   [briefKey, { brief: b, drafting }],
@@ -194,7 +194,7 @@ export const Empty: Story = {
 /** The worker drafts the reader's brief (after a transcript, or again after it stopped): said quietly. */
 export const BeingDrafted: Story = {
   name: "Being drafted",
-  parameters: { queries: queries(null, true) },
+  parameters: { queries: queries(null, { trigger: "transcript" }) },
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText("Being drafted for you. It shows here once it is done."),
@@ -408,7 +408,7 @@ const discarding = (draftId: string) => () => {
         return json(200, decideDraft(draftId, { status }));
       },
     ],
-    [/GET .*\/briefs\/latest/, () => json(200, { brief: shown(), drafting: false })],
+    [/GET .*\/briefs\/latest/, () => json(200, { brief: shown(), drafting: null })],
   ]);
 };
 
@@ -557,7 +557,7 @@ export const Saved: Story = {
 /** Where no text adapter serves the deployment, it says so. */
 export const Unavailable: Story = {
   parameters: {
-    queries: [...caseQueries(), metaQuery(false), [briefKey, { brief: null, drafting: false }]],
+    queries: [...caseQueries(), metaQuery(false), [briefKey, { brief: null, drafting: null }]],
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/unavailable in this deployment/)).toBeVisible();

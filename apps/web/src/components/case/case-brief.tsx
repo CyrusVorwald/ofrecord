@@ -401,7 +401,7 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground" role="status">
-          {briefStatus(current, drafting, brief.drafting)}
+          {briefStatus(current, drafting, brief.drafting?.trigger === "transcript")}
         </p>
         <Button
           id={DRAFT_AGAIN}
