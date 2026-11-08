@@ -67,6 +67,15 @@ async function choose(canvas: ReturnType<typeof within>, name: string) {
   await userEvent.click(await within(document.body).findByRole("menuitem", { name }));
 }
 
+/** Opens Search apps and OfRecord from the "+", and answers its dialog, once it shows. */
+async function openSearch(canvas: ReturnType<typeof within>) {
+  await choose(canvas, "Search apps and OfRecord");
+  // A dialog over the page, the palette's shape: the field, then what it found.
+  const dialog = await screen.findByRole("dialog", { name: "Search apps and OfRecord" });
+  await waitFor(() => expect(dialog).toBeVisible());
+  return within(dialog);
+}
+
 /**
  * Nothing connected yet: what the tab is for, and one "+" in its head, as Linear's Resources has,
  * which opens every way to add context; nothing else waits at rest.
@@ -399,6 +408,62 @@ export const LinkRefused: Story = {
     await expect(await screen.findByRole("alert")).toHaveTextContent(
       "No connected app recognizes that link.",
     );
+    // The link's own refusal stays at the field, which it describes.
+    const field = screen.getByRole("textbox", { name: "Link to an item in a connected app" });
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(/No connected app recognizes that link\./);
+  },
+};
+
+/** The server's own failure, with its reference: not the reader's to fix, nor the link's. */
+const serverFailure = (requestId: string) =>
+  json(500, {
+    error: { code: "internal", message: "Sentinel something went wrong.", request_id: requestId },
+  });
+
+/**
+ * Link fails for a reason that is not the link's, here the server's own: said at the top of the
+ * popover with its reference, the field not marked as wrong (quality web-9, C-4). A 500 is tried
+ * again once, about a second later, before it shows.
+ */
+export const LinkFailedNotAboutTheLink: Story = {
+  beforeEach: () =>
+    mockApi([
+      [/POST \/api\/v1\/projects\/.*\/cases\/.*\/context$/, () => serverFailure("req-link")],
+    ]),
+  play: async ({ canvas }) => {
+    await choose(canvas, "Paste a link");
+    const field = screen.getByRole("textbox", { name: "Link to an item in a connected app" });
+    await userEvent.type(field, "https://teams.example/x");
+    await userEvent.click(screen.getByRole("button", { name: "Link" }));
+    const alert = await screen.findByRole("alert");
+    await expect(alert).toHaveTextContent("Sentinel something went wrong.");
+    await expect(alert).toHaveTextContent("Reference req-link");
+    await expect(field).not.toHaveAttribute("aria-invalid", "true");
+  },
+};
+
+/**
+ * Search fails on the server: the sentence and its reference under the field, which is not marked
+ * as wrong (quality web-9, C-4).
+ */
+export const SearchFailed: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET \/api\/v1\/projects\/.*\/cases\/.*\/context\/search\?/,
+        () => serverFailure("req-search"),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    const search = await openSearch(canvas);
+    const box = search.getByRole("searchbox", { name: "Search connected apps and OfRecord" });
+    await userEvent.type(box, "retention");
+    await userEvent.click(search.getByRole("button", { name: "Search" }));
+    const alert = await search.findByRole("alert");
+    await expect(alert).toHaveTextContent("Sentinel something went wrong.");
+    await expect(alert).toHaveTextContent("Reference req-search");
+    await expect(box).not.toHaveAttribute("aria-invalid", "true");
   },
 };
 
@@ -515,11 +580,7 @@ export const Search: Story = {
       ],
     ]),
   play: async ({ canvas }) => {
-    await choose(canvas, "Search apps and OfRecord");
-    // A dialog over the page, the palette's shape: the field, then what it found.
-    const dialog = await screen.findByRole("dialog", { name: "Search apps and OfRecord" });
-    await waitFor(() => expect(dialog).toBeVisible());
-    const search = within(dialog);
+    const search = await openSearch(canvas);
     await userEvent.type(
       search.getByRole("searchbox", { name: "Search connected apps and OfRecord" }),
       "retention",

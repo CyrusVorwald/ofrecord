@@ -30,7 +30,7 @@ import { Fragment, useId, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage, Pending } from "@/components/error-message";
-import { TextField } from "@/components/fields";
+import { problemAt, TextField } from "@/components/fields";
 import { FormDialog } from "@/components/form-dialog";
 import {
   type MeetingAct,
@@ -38,6 +38,7 @@ import {
   useMeetingActs,
 } from "@/components/meetings/meeting-actions";
 import { RowMenu } from "@/components/row-menu";
+import { ApiError } from "@/lib/api";
 import { type ContextItem, contextList } from "@/lib/context";
 import { formatAge, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
@@ -429,6 +430,17 @@ const addAnchor = {
 };
 
 /**
+ * What the field says of a failed link: why the link cannot be linked, or a problem the server
+ * named at it. Every other failure, an ended connection or the server's own, is the popover's.
+ */
+function linkProblem(error: unknown) {
+  const refusal = error instanceof ApiError ? error.refusal : undefined;
+  return refusal?.code === "context-link-unknown" || refusal?.code === "context-already-linked"
+    ? refusal.message
+    : problemAt(error, "url");
+}
+
+/**
  * One field for a pasted link, in a popover on the tab's "+" control (a sheet on a phone); the
  * server says what it found or why not.
  */
@@ -436,6 +448,7 @@ function LinkForm({ at, open, onClose }: { at: OnCase; open: boolean; onClose: (
   const id = useId();
   const [url, setUrl] = useState("");
   const link = useWrite("link-context", { invalidates: [keys.context(at.case_id)] });
+  const problem = linkProblem(link.error);
   const form = {
     handleSubmit: () =>
       link.mutateAsync({ ...at, url }).then(() => {
@@ -453,7 +466,7 @@ function LinkForm({ at, open, onClose }: { at: OnCase; open: boolean; onClose: (
       form={form}
       act="Link"
       pending={link.isPending}
-      error={null}
+      error={problem === undefined ? link.error : null}
     >
       <TextField
         id={id}
@@ -467,7 +480,7 @@ function LinkForm({ at, open, onClose }: { at: OnCase; open: boolean; onClose: (
           // Its problem stands until the link is edited (IN-5).
           if (link.error) link.reset();
         }}
-        problem={link.error?.message}
+        problem={problem}
         alert
       />
     </AnchoredForm>
