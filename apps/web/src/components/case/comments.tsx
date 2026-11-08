@@ -1,11 +1,8 @@
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ComponentProps, lazy, type ReactNode, Suspense } from "react";
-import { useStoredRows } from "@/lib/replica";
-import { scopeOf } from "@/lib/store";
-import { type Comment, commentList, threadResolutionList } from "@/lib/tables";
-
-const none: Comment[] = [];
+import { useComments } from "@/lib/comments";
+import { threadResolutionList } from "@/lib/tables";
 
 import type { CommentFeed as Feed } from "./comment-feed";
 
@@ -29,12 +26,8 @@ export function Comments({
   asOf?: string | undefined;
   foot?: ReactNode;
 }) {
-  const comments = useQuery(commentList(feed.place.subject, asOf));
   // The comments now are the store's, so one posted or changed elsewhere shows at once.
-  const rows = useStoredRows("comment", comments.data?.items ?? none, {
-    scope: scopeOf("comment", feed.place.subject),
-    past: asOf !== undefined,
-  }).rows;
+  const { rows, query: comments } = useComments(feed.place.subject, asOf);
   // Each resolve and reopen, told in the History in its place (final review CMP-6), read again as
   // a thread's standing in the store changes.
   const standing = rows

@@ -1,11 +1,29 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { focusShown } from "./focus";
+import { useStoredRows } from "./replica";
 import { mayRun, useSession } from "./session";
-import { type CommentSubject, projectList, readerList } from "./tables";
+import { scopeOf } from "./store";
+import { type Comment, type CommentSubject, commentList, projectList, readerList } from "./tables";
 
 /** The new comment's field, at the end of the History feed. */
 export const COMPOSER = "comment-composer";
+
+const none: Comment[] = [];
+
+/**
+ * A subject's comments, a case's or a record's, as of an instant when given: the read, and its rows
+ * as the store holds them now, so one posted, changed, deleted, or resolved elsewhere shows at
+ * once; empty until read. A read as of an instant is the past, which no delta changes.
+ */
+export function useComments(subject: CommentSubject, asOf?: string) {
+  const query = useQuery(commentList(subject, asOf));
+  const { rows } = useStoredRows("comment", query.data?.items ?? none, {
+    scope: scopeOf("comment", subject),
+    past: asOf !== undefined,
+  });
+  return { rows, query };
+}
 
 /**
  * Whether the reader may comment in the Project, or for an organization's record, across the
