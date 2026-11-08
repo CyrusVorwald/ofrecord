@@ -444,3 +444,21 @@ describe("a name on one line", () => {
     expect(app.safeParse("Ledger\nsync").success).toBe(false);
   });
 });
+
+// A working calendar's time zone is read as every other time zone the API takes (schemas A-11).
+describe("a working calendar's time zone", () => {
+  it("is trimmed, as a member's time zone is", () => {
+    const change = contracts.find((c) => c.name === "update-organization-settings");
+    if (!change) throw new Error("update-organization-settings");
+    const parsed = change.input.safeParse({ calendar: { time_zone: " Europe/London" } });
+    expect(parsed.data).toMatchObject({ calendar: { time_zone: "Europe/London" } });
+  });
+  it("answers one sentence for an empty or over-long zone, not two", () => {
+    const change = contracts.find((c) => c.name === "update-organization-settings");
+    if (!change) throw new Error("update-organization-settings");
+    for (const time_zone of ["", "x".repeat(65)])
+      expect(
+        change.input.safeParse({ calendar: { time_zone } }).error?.issues.map((i) => i.message),
+      ).toHaveLength(1);
+  });
+});

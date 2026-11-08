@@ -193,6 +193,7 @@ export function isTimeZone(zone: string): boolean {
 export const timeZone = z
   .string()
   .trim()
-  .min(1, "Choose a time zone.")
-  .max(64, "Choose a time zone such as Europe/London.")
+  // Each refusal stops the checks after it, so a time zone gets one sentence, not two.
+  .min(1, { error: "Choose a time zone.", abort: true })
+  .max(64, { error: "Choose a time zone such as Europe/London.", abort: true })
   .refine(isTimeZone, "Choose a time zone such as Europe/London.");

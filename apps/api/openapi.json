@@ -24333,6 +24333,8 @@
             "x-ofrecord-open-enum": true
           },
           "time_zone": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           },
           "working_days": {
@@ -52477,6 +52479,8 @@
                         "type": "string"
                       },
                       "time_zone": {
+                        "maxLength": 64,
+                        "minLength": 1,
                         "type": "string"
                       },
                       "working_days": {
