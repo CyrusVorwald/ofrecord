@@ -19,6 +19,7 @@ import {
   briefSections,
   briefStatus,
   useBriefStream,
+  useFollowAsked,
   writingText,
 } from "@/lib/brief";
 import { citationKinds, sourceUnavailable } from "@/lib/citations";
@@ -352,7 +353,9 @@ function PageActions({
 /**
  * The Brief tab (ADR 0018, section 4; docs/client/case-page.md, The case brief): the reader's own
  * Draft the assistant made from everything on the case, read only from the server. Drafting waits
- * for the server and shows "Drafting" meanwhile; nothing is shown before it answers.
+ * for the server and shows "Drafting" meanwhile; nothing is shown before it answers. A brief the
+ * reader asked for in another tab is followed here as it is written, as the conversation follows
+ * an answer worked elsewhere.
  */
 export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string }) {
   const available = useAssistantAvailable();
@@ -361,6 +364,7 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
   const brief = read.data;
   const invalidates = [query.queryKey, keys.lists("drafts")];
   const stream = useBriefStream(at);
+  useFollowAsked(stream, brief?.drafting);
   const queryClient = useQueryClient();
   const draftId = brief?.brief?.draft?.id;
   const discard = useDiscardDraft(draftId ?? "", {
@@ -397,11 +401,16 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
   if (brief === undefined) return <Pending error={read.error} what="brief" lines={2} />;
   const drafting = stream.following !== null;
   const current = shownBrief(brief.brief, discarding);
+  const status = briefStatus(current, {
+    here: stream.here,
+    drafting: stream.elsewhere ?? stream.drafting(brief.drafting),
+    stopped: stream.stopped,
+  });
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground" role="status">
-          {briefStatus(current, drafting, brief.drafting?.trigger === "transcript")}
+          {status}
         </p>
         <Button
           id={DRAFT_AGAIN}

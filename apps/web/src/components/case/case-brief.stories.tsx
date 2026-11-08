@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useState } from "react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { Brief, BriefDrafting } from "@/lib/brief";
@@ -15,6 +16,7 @@ import {
   phone,
   release,
   settled,
+  untilAnswered,
   withToaster,
 } from "@/testing/stories";
 import { CaseBrief } from "./case-brief";
@@ -191,14 +193,237 @@ export const Empty: Story = {
   },
 };
 
-/** The worker drafts the reader's brief (after a transcript, or again after it stopped): said quietly. */
+/**
+ * The worker drafts the reader's brief after a meeting's transcript arrived: said quietly, and
+ * Draft the brief still drafts one at once rather than wait behind a busy worker (web-9b2, owner
+ * question 1).
+ */
 export const BeingDrafted: Story = {
   name: "Being drafted",
   parameters: { queries: queries(null, { trigger: "transcript" }) },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText("Being drafted for you. It shows here once it is done."),
+      await canvas.findByText(
+        "Being drafted for you after a meeting's transcript arrived. It shows here once it is done.",
+      ),
     ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Draft the brief" })).toBeEnabled();
+  },
+};
+
+/** The turn of a brief asked for, as its stream names it. */
+const BRIEF_TURN = "0190a000-0000-7000-8000-00000000f0b1";
+/** Today at 14:02 in UTC, the zone the stories read in, so the head says the time alone. */
+const startedToday = () => `${new Date().toISOString().slice(0, 10)}T14:02:00.000Z`;
+const asked = (): BriefDrafting => ({
+  trigger: "person",
+  follow_id: BRIEF_TURN,
+  started_at: startedToday(),
+});
+const turnStream = /GET \/api\/v1\/conversations\/turns\/.*\/stream/;
+const WRITTEN = "Budget review needs a second quote.";
+const sse = (name: string, data: unknown, id: number) =>
+  new TextEncoder().encode(`event: ${name}\nid: ${id}\ndata: ${JSON.stringify(data)}\n\n`);
+/** A turn's stream: `events` at once, then, once `ended` resolves, `done` and its close. */
+const turnEvents =
+  (events: [string, unknown][], ended: Promise<void> = new Promise(() => {})) =>
+  () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const [i, [name, data]] of events.entries()) controller.enqueue(sse(name, data, i));
+          void ended.then(() => {
+            controller.enqueue(sse("done", {}, events.length));
+            controller.close();
+          });
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+/** The turn streams the story asked for, by line. */
+const turnsFollowed: string[] = [];
+const following = (answer: () => Promise<Response> | Response) => () => {
+  turnsFollowed.push(BRIEF_TURN);
+  return answer();
+};
+
+/** The brief as the server answers it once made, its ids as the server writes them. */
+const readBack = () =>
+  brief({
+    trigger: "person",
+    draft: {
+      ...(brief().draft as NonNullable<Brief["draft"]>),
+      content: {
+        type: "doc",
+        content: [
+          heading("What was said or decided"),
+          {
+            type: "bulletList",
+            attrs: {},
+            content: [
+              {
+                type: "listItem",
+                attrs: { id: "said-1" },
+                content: [
+                  {
+                    type: "paragraph",
+                    attrs: {},
+                    content: [
+                      { type: "text", text: "The finance lead starts at the end of next quarter." },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  });
+/** Ends the followed turn of the story that holds it. */
+let endFollowed = () => {};
+
+/**
+ * A brief asked for in another tab is followed here as it is written: the head says so with when
+ * it started, the text shows with Stop, and Draft again waits; at its end the brief is read again
+ * and its sections show (web-9b2).
+ */
+export const FollowsABriefDraftedInAnotherTab: Story = {
+  parameters: { queries: queries(null, asked()) },
+  beforeEach: () => {
+    turnsFollowed.length = 0;
+    let end = () => {};
+    const ended = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    endFollowed = end;
+    mockApi([
+      [turnStream, following(turnEvents([["text", { type: "text", delta: WRITTEN }]], ended))],
+      [/GET .*\/briefs\/latest/, () => json(200, { brief: readBack(), drafting: null })],
+    ]);
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        "Drafting at your request, started at 14:02. The assistant is reading the case.",
+      ),
+    ).toBeVisible();
+    await expect(await canvas.findByText(WRITTEN)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Drafting" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await expect(canvas.getByRole("button", { name: "Stop" })).toBeVisible();
+    endFollowed();
+    await expect(await canvas.findByText(/end of next quarter/)).toBeVisible();
+    await expect(canvas.getByRole("status")).toHaveTextContent(
+      /^Drafted by the assistant for you,/,
+    );
+    await expect(canvas.getByRole("button", { name: "Draft again" })).toBeEnabled();
+    await expect(turnsFollowed).toEqual([BRIEF_TURN]);
+  },
+};
+/**
+ * A brief asked for elsewhere whose turn the server no longer follows, as after a restart, says
+ * the draft stopped, and Draft the brief drafts again; the read that still names it does not
+ * follow it twice (web-9b2, owner question 2).
+ */
+export const FollowedDraftStopped: Story = {
+  parameters: { queries: queries(null, asked()) },
+  beforeEach: () => {
+    turnsFollowed.length = 0;
+    mockApi([
+      [
+        turnStream,
+        following(() =>
+          json(404, failure("not_found", "That answer is no longer being followed.")),
+        ),
+      ],
+      [/GET .*\/briefs\/latest/, () => json(200, { brief: null, drafting: asked() })],
+    ]);
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("The draft started at 14:02 stopped before it finished."),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Draft the brief" })).toBeEnabled();
+    await untilAnswered(/GET .*\/briefs\/latest/);
+    await expect(turnsFollowed).toEqual([BRIEF_TURN]);
+  },
+};
+
+/** The story's query client, kept for a play that reads the brief again as an event would. */
+let kept: QueryClient | undefined;
+function KeepClient() {
+  kept = useQueryClient();
+  return null;
+}
+
+/**
+ * This tab's own draft, read back from the server while it drafts (its Drafts are told as they
+ * are made), is never followed a second time nor said as one from elsewhere (web-9b2).
+ */
+export const OwnDraftIsNotFollowedAgain: Story = {
+  parameters: { queries: queries(null) },
+  render: (args) => (
+    <>
+      <KeepClient />
+      <CaseBrief {...args} />
+    </>
+  ),
+  beforeEach: () => {
+    turnsFollowed.length = 0;
+    mockApi([
+      [
+        /POST .*\/briefs\/stream/,
+        turnEvents([
+          ["turn", { turn_id: BRIEF_TURN }],
+          ["text", { type: "text", delta: WRITTEN }],
+        ]),
+      ],
+      [/GET .*\/briefs\/latest/, () => json(200, { brief: null, drafting: asked() })],
+      [turnStream, following(turnEvents([]))],
+    ]);
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Draft the brief" }));
+    await expect(await canvas.findByText(WRITTEN)).toBeVisible();
+    await kept?.invalidateQueries({ queryKey: briefKey });
+    await untilAnswered(/GET .*\/briefs\/latest/);
+    await expect(canvas.getByRole("status")).toHaveTextContent(
+      "Drafting. The assistant is reading the case.",
+    );
+    // Stopped, it is not followed either, though the read still names it, as the server does until
+    // the stopped turn ends its row; the head says nothing is being drafted, and this tab keeps no
+    // turn for the next story to come back to.
+    await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
+    await settled();
+    await expect(turnsFollowed).toEqual([]);
+    await expect(canvas.getByRole("status")).toHaveTextContent(/Only you see it until you save it/);
+    await expect(canvas.getByRole("button", { name: "Draft the brief" })).toBeEnabled();
+  },
+};
+
+/**
+ * A draft followed from another tab and stopped here is no longer said as being drafted, though
+ * the read still names it until the server ends its row (web-9b2, diff review M1).
+ */
+export const StopsADraftFollowedFromAnotherTab: Story = {
+  parameters: { queries: queries(null, asked()) },
+  beforeEach: () => {
+    turnsFollowed.length = 0;
+    mockApi([
+      [turnStream, following(turnEvents([["text", { type: "text", delta: WRITTEN }]]))],
+      [/GET .*\/briefs\/latest/, () => json(200, { brief: null, drafting: asked() })],
+    ]);
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(WRITTEN)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
+    await settled();
+    await expect(canvas.getByRole("status")).toHaveTextContent(/Only you see it until you save it/);
+    await expect(canvas.getByRole("button", { name: "Draft the brief" })).toBeEnabled();
+    await expect(turnsFollowed).toEqual([BRIEF_TURN]);
   },
 };
 
