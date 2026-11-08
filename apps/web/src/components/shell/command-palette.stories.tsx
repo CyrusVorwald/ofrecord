@@ -462,6 +462,42 @@ const held = (q: string, rows: ReturnType<typeof caseRow>[]): [RegExp, () => Pro
     }),
 ];
 
+/** Commands that match "courier" inside their words, and the case the server finds, held. */
+const casesArriveHeld = () => {
+  arrive = {};
+  show([
+    ...inGroup("Filter and display", [
+      {
+        id: "from",
+        label: "From: Jonah Whitlock of Quillon County Youth Works",
+        keywords: ["filter"],
+        strict: true,
+        kind: "soft",
+        run: () => ran.push("from"),
+      },
+    ]),
+    ...inGroup("Logs", [
+      { id: "log", label: "Read the Telecourier log", run: () => ran.push("log") },
+      { id: "archive", label: "Open the Telecourier archive", run: () => ran.push("archive") },
+    ]),
+  ]);
+  return mockApi([
+    held("courier", [caseRow(15, { title: "Courier account" })]),
+    held("courie", [caseRow(15, { title: "Courier account" })]),
+    [
+      /GET .*\/cases\?/,
+      () =>
+        json(200, {
+          items: [],
+          next_cursor: null,
+          total: 0,
+          group_totals: null,
+          ...caseListExtras,
+        }),
+    ],
+  ]);
+};
+
 /**
  * A word typed for a case finds the case first (D-8): a filter's value is found only by the starts
  * of its words, a command that matches only inside one of its words follows the cases found, and the
@@ -470,40 +506,7 @@ const held = (q: string, rows: ReturnType<typeof caseRow>[]): [RegExp, () => Pro
  */
 export const RanksTheCaseFirst: Story = {
   name: "Ranks the case first",
-  beforeEach: () => {
-    arrive = {};
-    show([
-      ...inGroup("Filter and display", [
-        {
-          id: "from",
-          label: "From: Jonah Whitlock of Quillon County Youth Works",
-          keywords: ["filter"],
-          strict: true,
-          kind: "soft",
-          run: () => ran.push("from"),
-        },
-      ]),
-      ...inGroup("Logs", [
-        { id: "log", label: "Read the Telecourier log", run: () => ran.push("log") },
-        { id: "archive", label: "Open the Telecourier archive", run: () => ran.push("archive") },
-      ]),
-    ]);
-    return mockApi([
-      held("courier", [caseRow(15, { title: "Courier account" })]),
-      held("courie", [caseRow(15, { title: "Courier account" })]),
-      [
-        /GET .*\/cases\?/,
-        () =>
-          json(200, {
-            items: [],
-            next_cursor: null,
-            total: 0,
-            group_totals: null,
-            ...caseListExtras,
-          }),
-      ],
-    ]);
-  },
+  beforeEach: casesArriveHeld,
   play: async ({ userEvent }) => {
     await opened(userEvent);
     await userEvent.keyboard("courier");
@@ -545,11 +548,38 @@ export const RanksTheCaseFirst: Story = {
     arrive.courie?.();
     await waitFor(() => expect(options()).toContain("Case 15Courier account"));
     await expect(highlighted()).toBe(moved);
-    // It arrives below the rows held, above the search of every case.
-    await expect(options().at(-1)).toBe("Search everything for courie");
+    // It arrives below every row held, the search of every case included.
+    await expect(options().at(-1)).toBe("Case 15Courier account");
     await expect(options().indexOf("Case 15Courier account")).toBeGreaterThan(
       options().indexOf(moved ?? ""),
     );
+  },
+};
+
+/**
+ * Moved by arrows to "Search everything", the highlight stays on it as a case arrives, and the case
+ * comes below it: Enter searches, as the reader chose, and never opens the case (command-palette.md,
+ * Late results below).
+ */
+export const SearchRowKeepsTheHighlight: Story = {
+  beforeEach: casesArriveHeld,
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await userEvent.keyboard("courie");
+    await waitFor(() => expect(arrive.courie).toBeDefined());
+    await waitFor(() => expect(options()).toContain("Search everything for courie"));
+    for (let i = 0; i < 5 && highlighted() !== "Search everything for courie"; i++)
+      await userEvent.keyboard("{ArrowDown}");
+    await expect(highlighted()).toBe("Search everything for courie");
+    arrive.courie?.();
+    await waitFor(() => expect(options()).toContain("Case 15Courier account"));
+    await settled();
+    await expect(highlighted()).toBe("Search everything for courie");
+    await expect(options().at(-1)).toBe("Case 15Courier account");
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    const address = screen.getByRole("status", { name: "Address", hidden: true });
+    await expect(address).toHaveTextContent("/search?q=courie");
   },
 };
 
