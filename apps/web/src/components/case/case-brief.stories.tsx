@@ -1,9 +1,22 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { type ComponentProps, useState } from "react";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { Brief } from "@/lib/brief";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
-import { CASE_ID, caseQueries, mockApi, never, PROJECT_ID, phone } from "@/testing/stories";
+import {
+  CASE_ID,
+  caseQueries,
+  decideDraft,
+  held,
+  mockApi,
+  never,
+  PROJECT_ID,
+  phone,
+  release,
+  settled,
+  withToaster,
+} from "@/testing/stories";
 import { CaseBrief } from "./case-brief";
 
 const at = { project_id: PROJECT_ID, case_id: CASE_ID };
@@ -218,6 +231,116 @@ export const FollowUpReviewOpensItsDraft: Story = {
     await expect(within(row).getAllByRole("link")).toEqual([review]);
     await expect(within(row).getByRole("button", { name: "Discard" })).toBeVisible();
     await expect(section.queryByRole("button", { name: "Send" })).toBeNull();
+  },
+};
+
+const BRIEF_DRAFT = "0190a000-0000-7000-8000-00000000b101";
+
+/**
+ * Save as page fails on the server after the Draft is read as it stands: the sentence and its
+ * reference under Save as page, which names them, not a bare line at the top of the tab (quality
+ * web-9, C-4). A 500 is tried again once, about a second later, before it shows.
+ */
+export const SaveAsPageFailed: Story = {
+  decorators: [withToaster],
+  beforeEach: () =>
+    mockApi([
+      [/GET \/api\/v1\/drafts\/[^/?]+$/, () => json(200, decideDraft(BRIEF_DRAFT))],
+      [
+        /POST \/api\/v1\/drafts\/[^/]+\/send$/,
+        () =>
+          json(500, {
+            error: {
+              code: "internal",
+              message: "Sentinel the page could not be saved.",
+              request_id: "req-save",
+            },
+          }),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    const save = await canvas.findByRole("button", { name: "Save as page" });
+    await userEvent.click(save);
+    await waitFor(() => expect(save).toHaveAttribute("aria-describedby"));
+    const described = document.getElementById(save.getAttribute("aria-describedby") ?? "");
+    await expect(described).toHaveTextContent("Sentinel the page could not be saved.");
+    await expect(described).toHaveTextContent("Reference req-save");
+    await expect(within(described as HTMLElement).getByRole("alert")).toBeVisible();
+    // Said once, under the button, while the tab is shown: no toast says it again.
+    await settled();
+    const said = screen.getAllByText(/Sentinel the page could not be saved\./);
+    await expect(said).toHaveLength(1);
+    await expect(described?.contains(said[0] as Node)).toBe(true);
+  },
+};
+
+/** The brief until "Leave the tab" is pressed, as the reader going to another tab unmounts it. */
+function UntilLeft(props: ComponentProps<typeof CaseBrief>) {
+  const [shown, setShown] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setShown(false)}>
+        Leave the tab
+      </button>
+      {shown && <CaseBrief {...props} />}
+    </>
+  );
+}
+
+/**
+ * Save as page pressed, then the tab left before the Draft is read: the read fails, and with its
+ * button gone the failure is said in a toast, as a write's is (quality web-9, C-4, review).
+ */
+export const SaveAsPageReadFailsAfterLeaving: Story = {
+  decorators: [withToaster],
+  render: (args) => <UntilLeft {...args} />,
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET \/api\/v1\/drafts\/[^/?]+$/,
+        held(() => json(404, failure("not_found", "Sentinel the draft is gone."))),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Save as page" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Leave the tab" }));
+    await expect(canvas.queryByRole("button", { name: "Save as page" })).toBeNull();
+    release();
+    await expect(await screen.findByText("Sentinel the draft is gone.")).toBeVisible();
+  },
+};
+
+/**
+ * A follow-up's Discard refused, the Draft already sent elsewhere, a conflict as the service
+ * answers it (`discardDraft`, packages/service/src/drafts/operations.ts): the server's sentence
+ * under that Discard, not at the head of the tab (quality web-9, C-4).
+ */
+export const DiscardRefused: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/drafts\/[^/]+\/discard$/,
+        () =>
+          json(409, {
+            error: {
+              code: "conflict",
+              message: "Sentinel this draft was already sent.",
+              request_id: "req-discard",
+            },
+          }),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    const section = within(await canvas.findByRole("region", { name: "Follow-ups" }));
+    const row = section
+      .getByText("Return Budget review with 1 ask: the second quote.")
+      .closest("li") as HTMLElement;
+    const discard = within(row).getByRole("button", { name: "Discard" });
+    await userEvent.click(discard);
+    await expect(await within(row).findByRole("alert")).toHaveTextContent(
+      "Sentinel this draft was already sent.",
+    );
+    await expect(discard).toHaveAttribute("aria-describedby");
   },
 };
 
