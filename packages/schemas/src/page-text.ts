@@ -10,10 +10,11 @@ import { UUID } from "./uuid.ts";
 
 /**
  * The addresses a link in a page or a Comment may go to: http, https, and mailto, never a script
- * (OWASP's allow-list of URL schemes). One rule, which page.ts's schema, the comment reader, and the
- * editors read.
+ * (OWASP's allow-list of URL schemes), in any case, as a scheme is (RFC 3986, 3.1). One rule, which
+ * page.ts's schema, the comment reader, and the editors read, and OpenAPI publishes as it is: the
+ * case is in the class, not a flag, since a pattern there carries none.
  */
-export const ALLOWED_LINK = /^(https?:|mailto:)/i;
+export const ALLOWED_LINK = /^(?:[hH][tT][tT][pP][sS]?|[mM][aA][iI][lL][tT][oO]):/;
 export const isAllowedLink = (url: string): boolean => ALLOWED_LINK.test(url);
 
 export const pageKinds = ["minutes", "determination", "memo", "analysis"] as const;
