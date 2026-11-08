@@ -896,10 +896,109 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       await h.drain();
       h.clock.advance(60 * 60_000);
     }
-    // Each try proposed the same follow-up, which answers one Draft; it is left set aside.
-    expect((await followUpsOn(c.id)).map((d) => d.status)).toEqual(["superseded"]);
+    // Each try proposed the same follow-up, a new Draft each time, since the last was set aside.
+    expect((await followUpsOn(c.id)).map((d) => d.status)).toEqual([
+      "superseded",
+      "superseded",
+      "superseded",
+    ]);
     // A try that will be retried tells no one; the last, out of attempts, tells its person (A-5).
     expect(await briefEnds("reviewer", c.id)).toHaveLength(1);
+  });
+
+  it("stores a brief as drafting before its turn, and names each Draft on it as it is made", async () => {
+    const c = await h.submittedPurchase({ vendor: "Drafting brief" });
+    const port = scriptedText(
+      callsThenAnswer(
+        [
+          [
+            {
+              name: "propose-follow-up",
+              input: { kind: "set_fact", attribute: "quantity", value: 3, text: "Three." },
+            },
+          ],
+        ],
+        () => ({ text: "" }),
+      ),
+    );
+    let during: { status: string; follow_up_draft_ids: string[] }[] = [];
+    h.useText({
+      ...port,
+      complete: async (input, follow) => {
+        if (port.inputs.length === 1)
+          during = await h.sql("reviewer", (tx) =>
+            rows<{ status: string; follow_up_draft_ids: string[] }>(
+              tx,
+              sql`SELECT status, follow_up_draft_ids FROM case_briefs WHERE case_id = ${c.id}`,
+            ),
+          );
+        return port.complete(input, follow);
+      },
+    });
+    const made = await h.run<Brief>("draft-case-brief", web("reviewer"), {
+      project_id: at.project_id,
+      case_id: c.id,
+    });
+    expect(during.map((b) => b.status)).toEqual(["drafting"]);
+    expect(during[0]?.follow_up_draft_ids).toEqual(made.follow_ups.map((f) => f.id));
+  });
+
+  it("sets aside the Drafts a try that never ended named, when its run is tried again", async () => {
+    const c = await h.submittedPurchase({ vendor: "Dead brief" });
+    h.useText(
+      scriptedText(
+        callsThenAnswer(
+          [
+            [
+              {
+                name: "propose-follow-up",
+                input: { kind: "set_fact", attribute: "quantity", value: 4, text: "Four." },
+              },
+            ],
+          ],
+          () => ({ text: "" }),
+        ),
+      ),
+    );
+    const key = uuidv7();
+    const asking = () =>
+      h.run<Brief>(
+        "draft-case-brief",
+        h.caller("reviewer", { channel: "web", idempotencyKey: key }),
+        {
+          project_id: at.project_id,
+          case_id: c.id,
+        },
+      );
+    // The first try's brief cannot end ready, as when its process dies before it is stored.
+    const fn = `never_ready_${c.id.replaceAll("-", "_")}`;
+    await h.db.execute(
+      sql.raw(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.case_id = '${c.id}' AND NEW.status = 'ready' THEN
+          RAISE EXCEPTION 'The process died.'; END IF;
+          RETURN NEW; END $$;
+        CREATE TRIGGER ${fn} BEFORE UPDATE ON case_briefs FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
+    );
+    try {
+      await expect(asking()).rejects.toThrow(/UPDATE case_briefs/);
+    } finally {
+      await h.db.execute(sql.raw(`DROP TRIGGER ${fn} ON case_briefs; DROP FUNCTION ${fn}();`));
+    }
+    expect((await followUpsOn(c.id)).map((d) => d.status)).toEqual(["open"]);
+    // While the first try is in its time, the retry waits for it.
+    expect(await failure(asking())).toMatchObject({ code: "in_flight" });
+    h.clock.advance(6 * 60_000);
+    const made = await asking();
+    const statuses = await h.sql("reviewer", (tx) =>
+      rows<{ status: string }>(
+        tx,
+        sql`SELECT status FROM case_briefs WHERE case_id = ${c.id} ORDER BY created_at`,
+      ),
+    );
+    expect(statuses.map((b) => b.status)).toEqual(["failed", "ready"]);
+    expect((await followUpsOn(c.id)).map((d) => d.status).sort()).toEqual(["open", "superseded"]);
+    expect(made.follow_ups.map((f) => f.status)).toEqual(["open"]);
+    expect(await asking()).toEqual(made);
   });
 
   it("sets aside what a brief job drafted when its brief cannot be stored", async () => {
@@ -919,9 +1018,10 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     const fn = `refuse_brief_${c.id.replaceAll("-", "_")}`;
     await h.db.execute(
       sql.raw(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN IF NEW.case_id = '${c.id}' THEN RAISE EXCEPTION 'The brief cannot be stored.'; END IF;
+        BEGIN IF NEW.case_id = '${c.id}' AND NEW.status = 'ready' THEN
+          RAISE EXCEPTION 'The brief cannot be stored.'; END IF;
           RETURN NEW; END $$;
-        CREATE TRIGGER ${fn} BEFORE INSERT ON case_briefs FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
+        CREATE TRIGGER ${fn} BEFORE UPDATE ON case_briefs FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
     );
     try {
       const m = await h.run<{ id: string }>("create-meeting", "reviewer", {

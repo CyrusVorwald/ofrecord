@@ -11,7 +11,7 @@ import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type DraftRow, draftCaseStandings, statusOf, supersedeDrafts } from "../drafts/store.ts";
-import { caseNotFound, invalid, notFound, refused, ServiceError } from "../errors.ts";
+import { caseNotFound, inFlight, invalid, notFound, refused, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { MEETING_AI_OFF, meetingsWithAiOff } from "../meetings/operations.ts";
 import { runAs } from "../registry/context.ts";
@@ -22,10 +22,12 @@ import {
   type RegistryDeps,
   type ServiceDeps,
 } from "../registry/definition.ts";
+import { IN_FLIGHT_TAKEOVER_MS } from "../registry/idempotency.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx, uuidArray } from "../sql.ts";
 import { type BriefMade, type BriefPlan, briefTask } from "./brief.ts";
 import { assistantSetting, refuseOffOwnPage, refuseUnlessServed } from "./enabled.ts";
+import type { KeepWrite } from "./reads.ts";
 import { reserveTurn } from "./running.ts";
 import { failure, runTurn, type TurnOutcome } from "./turn.ts";
 
@@ -49,13 +51,11 @@ interface BriefAt {
   meetingId?: string | undefined;
 }
 
+/** The brief's row, and what its turn made; none when an earlier try of the run stored it ready. */
 interface Prepared {
   at: BriefAt;
-  trigger: Trigger;
-  /** The meeting whose transcript set it off, for the job's brief. */
-  sourceMeetingId: string | null;
-  outcome: TurnOutcome;
-  made: BriefMade;
+  briefId: string;
+  made: { outcome: TurnOutcome; brief: BriefMade } | null;
 }
 
 /** The Case as a brief needs it: its number and title, and its Process version's Outlines. */
@@ -129,20 +129,160 @@ async function planOf(
 }
 
 /**
+ * The run a brief is drafted under (quality F-7): the job's id, or the request's idempotency key,
+ * which finds the row a try stored; `takeOver` takes over a row still drafting, as a job's next
+ * try does once the last lost its lease, where a person's retry waits for one still in its time.
+ */
+export interface BriefRun {
+  key: string | null;
+  id?: string | undefined;
+  takeOver: boolean;
+}
+
+/** A brief row as a retry of its run finds it. */
+interface RunRow {
+  id: string;
+  status: "drafting" | "ready";
+  case_id: string;
+  outline_id: string | null;
+  meeting_id: string | null;
+  draft_id: string | null;
+  follow_up_draft_ids: string[];
+  created_at: Date;
+}
+
+/** The refusal of a Draft to a brief that already ended: nothing more is drafted in it. */
+const briefEnded = () =>
+  new ServiceError("conflict", "This brief has already ended. Draft it again.");
+
+/** The Drafts a brief row names: its page's and its follow-ups'. */
+const namedBy = (row: Pick<RunRow, "draft_id" | "follow_up_draft_ids">): string[] =>
+  [row.draft_id, ...row.follow_up_draft_ids].filter((id): id is string => id !== null);
+
+/**
+ * Ends a drafting brief `failed` as the person, setting aside the Drafts it names in the same
+ * commit, each told as superseded: a brief that did not finish leaves no open Draft behind.
+ */
+async function failBrief(ctx: OperationContext, id: string): Promise<void> {
+  const row = await one<RunRow>(
+    ctx.tx,
+    sql`SELECT draft_id, follow_up_draft_ids FROM case_briefs
+         WHERE id = ${id} AND status = 'drafting' FOR UPDATE`,
+  );
+  if (!row) return;
+  await supersedeDrafts(ctx, namedBy(row));
+  await ctx.tx.execute(sql`UPDATE case_briefs SET status = 'failed' WHERE id = ${id}`);
+}
+
+/** Ends the brief `failed` in a transaction of its own (`failBrief`). */
+export const endBrief = (deps: ServiceDeps, caller: CallerContext, id: string) =>
+  runAs(deps, caller, contracts.draftCaseBrief.name, (ctx) => failBrief(ctx, id));
+
+/**
+ * What a retry of the run does with the row an earlier try stored: refused for another scope,
+ * true for a `ready` one, answered as it is; one still drafting is taken over, its Drafts set aside
+ * and the row failed, or, for a person's retry while it is in its time, answered `in_flight`.
+ */
+async function retaken(
+  ctx: OperationContext,
+  found: RunRow,
+  at: BriefAt,
+  run: BriefRun,
+): Promise<boolean> {
+  if (
+    found.case_id !== at.caseId ||
+    found.outline_id !== (at.outlineId ?? null) ||
+    found.meeting_id !== (at.meetingId ?? null)
+  )
+    throw new ServiceError(
+      "idempotency_mismatch",
+      "This idempotency key was already used with a different request.",
+    );
+  if (found.status === "ready") return true;
+  const live = ctx.now.getTime() - found.created_at.getTime() < IN_FLIGHT_TAKEOVER_MS;
+  if (live && !run.takeOver) throw inFlight();
+  await failBrief(ctx, found.id);
+  return false;
+}
+
+/**
+ * Stores the brief `drafting` before its turn, keyed by its run, as the person. A retry of the run
+ * finds the row an earlier try stored: a `ready` one is answered as it is; one still drafting is
+ * taken over, its Drafts set aside and the row failed, or, for a person's retry while it is in its
+ * time, answered `in_flight`. A try that failed left the key to the next.
+ */
+async function openBrief(
+  deps: ServiceDeps,
+  caller: CallerContext,
+  at: BriefAt,
+  trigger: Trigger,
+  sourceMeetingId: string | null,
+  run: BriefRun,
+): Promise<{ id: string; ready: boolean }> {
+  return runAs(deps, caller, contracts.draftCaseBrief.name, async (ctx) => {
+    const found = run.key
+      ? await one<RunRow>(
+          ctx.tx,
+          sql`SELECT id, status, case_id, outline_id, meeting_id, draft_id, follow_up_draft_ids,
+                     created_at FROM case_briefs
+               WHERE owner_actor_id = ${ctx.actor.id} AND run_key = ${run.key} AND status <> 'failed'
+               FOR UPDATE`,
+        )
+      : null;
+    if (found && (await retaken(ctx, found, at, run))) return { id: found.id, ready: true };
+    const id = run.id ?? uuidv7();
+    const [stored] = await rows<{ id: string }>(
+      ctx.tx,
+      sql`INSERT INTO case_briefs (id, organization_id, project_id, case_id, owner_actor_id,
+            outline_id, meeting_id, source_meeting_id, trigger, status, run_key, created_at,
+            created_by_actor_id)
+          VALUES (${id}, ${ctx.session.organizationId}, ${at.projectId}, ${at.caseId}, ${ctx.actor.id},
+            ${at.outlineId ?? null}, ${at.meetingId ?? null}, ${sourceMeetingId}, ${trigger},
+            'drafting', ${run.key}, ${ctx.now}, ${ctx.actor.id})
+          ON CONFLICT (organization_id, owner_actor_id, run_key)
+            WHERE run_key IS NOT NULL AND status <> 'failed' DO NOTHING
+          RETURNING id`,
+    );
+    // Another try of the run stored its row first.
+    if (!stored) throw inFlight();
+    return { id, ready: false };
+  });
+}
+
+/** Names each Draft the brief makes on its row, in the Draft's own commit: its page or a follow-up. */
+const keepOnBrief =
+  (id: string): KeepWrite =>
+  async (ctx, entry, draft) => {
+    if (!draft) return;
+    const named = await ctx.tx.execute(
+      entry.operation === "create-page"
+        ? sql`UPDATE case_briefs SET draft_id = ${draft.id} WHERE id = ${id} AND status = 'drafting'`
+        : sql`UPDATE case_briefs SET follow_up_draft_ids = array_append(follow_up_draft_ids, ${draft.id}::uuid)
+               WHERE id = ${id} AND status = 'drafting'`,
+    );
+    if (named.rowCount !== 1) throw briefEnded();
+  };
+
+/**
  * Works the brief's turn as the person on the assistant's channel, before any transaction opens:
  * refused where the assistant does not serve them, or the Outline or the meeting is not the case's.
+ * Its row is stored `drafting` first and names each Draft as it is made; a brief that does not
+ * finish ends `failed`, its Drafts set aside (quality F-7).
  */
 export async function makeBrief(
   deps: RegistryDeps,
   caller: CallerContext,
   at: BriefAt,
   trigger: Trigger,
+  run: BriefRun,
   sourceMeetingId: string | null = null,
 ): Promise<Prepared> {
   const plan = await withSession(deps.db, caller.session, async (tx) => {
     refuseUnlessServed(await assistantSetting(tx, deps, caller.session.organizationId));
     return planOf(tx, deps, caller.session, at, deps.clock.now());
   });
+  const opened = await openBrief(deps, caller, at, trigger, sourceMeetingId, run);
+  if (opened.ready) return { at, briefId: opened.id, made: null };
   const task = briefTask(plan);
   const { idempotencyKey: _key, ...person } = caller;
   const outcome = await runTurn({
@@ -153,27 +293,16 @@ export async function makeBrief(
     history: [],
     text: "",
     task,
+    keep: keepOnBrief(opened.id),
   });
   if (outcome.ended) {
-    // A brief that did not finish is not stored, so the Drafts it made are set aside, never left
-    // open with no brief naming them (quality F-7).
-    await setAside(deps, caller, madeBy(task.made));
+    await endBrief(deps, caller, opened.id);
     if (outcome.ended.how === "stopped")
       throw new ServiceError("unavailable", "You stopped the assistant. Nothing was kept.");
     failure(outcome.ended.error);
   }
-  return { at, trigger, sourceMeetingId, outcome, made: task.made };
+  return { at, briefId: opened.id, made: { outcome, brief: task.made } };
 }
-
-/** The Drafts a brief made: its page's and its follow-ups'. */
-export const madeBy = (made: BriefMade): string[] =>
-  [made.draftId, ...made.followUps].filter((id): id is string => id !== null);
-
-/** Sets the Drafts aside as the person, each told as superseded: a brief that was not stored. */
-const setAside = (deps: ServiceDeps, caller: CallerContext, ids: string[]) =>
-  ids.length
-    ? runAs(deps, caller, "draft-case-brief", (ctx) => supersedeDrafts(ctx, ids))
-    : Promise.resolve();
 
 /**
  * What a brief rests on now, as the reader reads it: the Case's version (every command moves it),
@@ -222,52 +351,62 @@ interface BriefRow {
   adapter: string;
   model_name: string;
   model_version: string;
-  created_at: Date;
+  made_at: Date;
 }
 
 const briefColumns = sql`id, case_id, outline_id, meeting_id, source_meeting_id, trigger, draft_id, follow_up_draft_ids,
-  basis_hash, coverage, read_outside_text, dropped_lines, adapter, model_name, model_version, created_at`;
+  basis_hash, coverage, read_outside_text, dropped_lines, adapter, model_name, model_version, made_at`;
 
 /** The same brief as its newest: one owner, Case, Outline, and Meeting. */
 const sameBrief = (at: BriefAt) =>
   sql`case_id = ${at.caseId} AND outline_id IS NOT DISTINCT FROM ${at.outlineId ?? null}
       AND meeting_id IS NOT DISTINCT FROM ${at.meetingId ?? null}::uuid`;
 
-/** Sets aside the open Drafts of the briefs a newer one replaces, each told as superseded. */
+/** Sets aside the open Drafts of the ready briefs a newer one replaces, each told as superseded. */
 async function supersedeEarlier(ctx: OperationContext, at: BriefAt) {
   const [earlier] = await rows<{ ids: string[] }>(
     ctx.tx,
     sql`SELECT coalesce(array_agg(x), '{}') AS ids FROM case_briefs b,
                unnest(array_append(b.follow_up_draft_ids, b.draft_id)) x
-         WHERE b.owner_actor_id = ${ctx.actor.id} AND ${sameBrief(at)} AND x IS NOT NULL`,
+         WHERE b.owner_actor_id = ${ctx.actor.id} AND b.status = 'ready' AND ${sameBrief(at)}
+           AND x IS NOT NULL`,
   );
   await supersedeDrafts(ctx, earlier?.ids ?? []);
 }
 
 /**
- * Stores the brief the turn made, as the person, with what it was made from. One brief of a Case,
- * Outline, and Meeting is stored for a person at a time (wave 6 fix phase, F8), so a second that
- * finished alongside sees the first and sets it aside.
+ * Ends the brief the turn made `ready`, as the person, with what it was made from. One brief of a
+ * Case, Outline, and Meeting stands for a person at a time (wave 6 fix phase, F8), so a second that
+ * finished alongside sees the first and sets it aside. A brief an earlier try of the run stored is
+ * answered as it is.
  */
 export async function storeBrief(ctx: OperationContext, prepared: Prepared): Promise<Brief> {
-  const { at, trigger, outcome, made } = prepared;
+  const { at, briefId: id } = prepared;
+  const readBack = async () =>
+    shownBrief(
+      ctx.tx,
+      (await one<BriefRow>(
+        ctx.tx,
+        sql`SELECT ${briefColumns} FROM case_briefs WHERE id = ${id}`,
+      )) as BriefRow,
+    );
+  if (!prepared.made) return readBack();
+  const { outcome, brief: made } = prepared.made;
   await lockTx(ctx.tx, "brief", `${ctx.actor.id}:${at.caseId}`);
   await supersedeEarlier(ctx, at);
   const { basis, hash } = await basisOf(ctx.tx, at.caseId);
-  const id = uuidv7();
-  await ctx.tx.execute(
-    sql`INSERT INTO case_briefs (id, organization_id, project_id, case_id, owner_actor_id, outline_id,
-          meeting_id, trigger, draft_id, follow_up_draft_ids, basis, basis_hash, coverage,
-          read_outside_text, dropped_lines, adapter, model_name, model_version, created_at, created_by_actor_id,
-          source_meeting_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${at.projectId}, ${at.caseId}, ${ctx.actor.id},
-          ${at.outlineId ?? null}, ${at.meetingId ?? null}, ${trigger}, ${made.draftId},
-          ${uuidArray(made.followUps)}, ${jsonb(basis)}, ${hash},
-          ${jsonb({ sentence: outcome.coverage.sentence, read: outcome.coverage.read })},
-          ${outcome.readOutsideText}, ${made.dropped}, ${outcome.model.adapter},
-          ${outcome.model.name}, ${outcome.model.version}, ${ctx.now}, ${ctx.actor.id},
-          ${prepared.sourceMeetingId})`,
+  const ready = await ctx.tx.execute(
+    sql`UPDATE case_briefs
+           SET status = 'ready', draft_id = ${made.draftId},
+               follow_up_draft_ids = ${uuidArray(made.followUps)}, basis = ${jsonb(basis)},
+               basis_hash = ${hash},
+               coverage = ${jsonb({ sentence: outcome.coverage.sentence, read: outcome.coverage.read })},
+               read_outside_text = ${outcome.readOutsideText}, dropped_lines = ${made.dropped},
+               adapter = ${outcome.model.adapter}, model_name = ${outcome.model.name},
+               model_version = ${outcome.model.version}, made_at = ${ctx.now}
+         WHERE id = ${id} AND status = 'drafting'`,
   );
+  if (ready.rowCount !== 1) throw briefEnded();
 
   // The person's pages hear of the brief as of its Draft, which the Brief tab reads (ADR 0011).
   if (made.draftId)
@@ -280,11 +419,7 @@ export async function storeBrief(ctx: OperationContext, prepared: Prepared): Pro
         payload: { draft_id: made.draftId, change: "made" },
       },
     ]);
-  const row = await one<BriefRow>(
-    ctx.tx,
-    sql`SELECT ${briefColumns} FROM case_briefs WHERE id = ${id}`,
-  );
-  return shownBrief(ctx.tx, row as BriefRow);
+  return readBack();
 }
 
 /** The brief as the reader reads it now: its Drafts where they stand, and whether it is stale. */
@@ -310,7 +445,7 @@ async function shownBrief(tx: Tx, row: BriefRow): Promise<NonNullable<Brief>> {
     meeting_id: row.meeting_id,
     source_meeting_id: row.source_meeting_id,
     trigger: row.trigger,
-    made_at: row.created_at.toISOString(),
+    made_at: row.made_at.toISOString(),
     stale: now.hash !== row.basis_hash,
     draft: page
       ? {
@@ -350,11 +485,17 @@ const draftCaseBrief = implement(contracts.draftCaseBrief, {
     // A brief is a turn of the person's too: one of their three places while it is written (A-7).
     const release = reserveTurn(caller.actor.id);
     try {
-      return await makeBrief(deps, caller, atOf(input), "person");
+      return await makeBrief(deps, caller, atOf(input), "person", {
+        key: caller.idempotencyKey ?? null,
+        id: caller.stream?.turnId,
+        takeOver: false,
+      });
     } finally {
       release();
     }
   },
+  // The brief is stored as it is drafted and answers its own retries (quality F-7).
+  keyedByRun: true,
   retryWhenBusy: true,
   async handler(ctx, _input, prepared) {
     return storeBrief(ctx, prepared as Prepared) as Promise<NonNullable<Brief>>;
@@ -368,8 +509,8 @@ const getCaseBrief = implement(contracts.getCaseBrief, {
     const row = await one<BriefRow>(
       ctx.tx,
       sql`SELECT ${briefColumns} FROM case_briefs
-           WHERE owner_actor_id = ${ctx.actor.id} AND ${sameBrief(atOf(input))}
-           ORDER BY created_at DESC, id DESC LIMIT 1`,
+           WHERE owner_actor_id = ${ctx.actor.id} AND status = 'ready' AND ${sameBrief(atOf(input))}
+           ORDER BY made_at DESC, id DESC LIMIT 1`,
     );
     return {
       brief: row ? await shownBrief(ctx.tx, row) : null,
