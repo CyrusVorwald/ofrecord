@@ -30,6 +30,34 @@ const scope: QueryScope = { subject: "cases", fieldOf, asOf: false };
 const refusal = (filter: Filter, asOf = false) =>
   filterRefusal(filter, { ...scope, asOf })?.message;
 
+// A requirement's status and kind, and a decision's effect and authority, are closed lists (schemas B-6).
+describe("the closed fields of requirements and decisions", () => {
+  it.each<[QueryScope["subject"], Filter, string]>([
+    [
+      "requirements",
+      { field: "status", op: "any_of", value: ["pending"] },
+      "Status has no value pending.",
+    ],
+    [
+      "requirements",
+      { field: "requirement_kind", op: "any_of", value: ["vote"] },
+      "Kind has no value vote.",
+    ],
+    [
+      "decisions",
+      { field: "effect", op: "any_of", value: ["approves"] },
+      "Effect has no value approves.",
+    ],
+    [
+      "decisions",
+      { field: "authority", op: "any_of", value: ["boss"] },
+      "Authority has no value boss.",
+    ],
+  ])("%s refuses %j", (subject, filter, message) => {
+    expect(filterRefusal(filter, { ...scope, subject })?.message).toBe(message);
+  });
+});
+
 describe("the case query refuses an illegal filter with a sentence", () => {
   it.each<[Filter, string]>([
     [

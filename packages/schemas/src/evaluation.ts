@@ -1,25 +1,7 @@
 import { z } from "zod";
 import { authorityEnum } from "./actors.ts";
-import { finalStates, requirementKinds } from "./lists.ts";
-import {
-  ConditionSpec,
-  enforcements,
-  milestoneFinals,
-  outcomeEffects,
-} from "./process-definition.ts";
-
-export const requirementStatuses = [
-  "not_applicable",
-  "blocked",
-  "open",
-  "satisfied",
-  "waived",
-  "vetoed",
-  "needs_reconfirmation",
-  "withdrawn",
-  "ended",
-] as const;
-export type RequirementStatus = (typeof requirementStatuses)[number];
+import { finalStates, outcomeEffects, requirementKinds, requirementStatuses } from "./lists.ts";
+import { ConditionSpec, enforcements, milestoneFinals } from "./process-definition.ts";
 
 export const requirementOrigins = ["definition", "added", "condition"] as const;
 const stageStatuses = ["not_entered", "active", "complete", "ended"] as const;

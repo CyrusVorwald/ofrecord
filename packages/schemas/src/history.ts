@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { authorityEnum, identificationMethodEnum } from "./actors.ts";
-import { requirementStatuses } from "./evaluation.ts";
 import { HistoryDetail } from "./history-detail.ts";
-import { channels, checkOverrideReasonKinds } from "./lists.ts";
+import { channels, checkOverrideReasonKinds, requirementStatuses } from "./lists.ts";
 import { enforcements } from "./process-definition.ts";
 
 /**

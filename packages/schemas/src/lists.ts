@@ -682,3 +682,50 @@ export const auditSubjectKinds = [
   "webhook",
 ] as const;
 export type AuditSubjectKind = (typeof auditSubjectKinds)[number];
+
+/** Where a Requirement stands, as the engine's evaluation says it. */
+export const requirementStatuses = [
+  "not_applicable",
+  "blocked",
+  "open",
+  "satisfied",
+  "waived",
+  "vetoed",
+  "needs_reconfirmation",
+  "withdrawn",
+  "ended",
+] as const;
+export type RequirementStatus = (typeof requirementStatuses)[number];
+
+/** What a Decision's outcome does to its Requirement. */
+export const outcomeEffects = [
+  "satisfies",
+  "returns",
+  "rejects",
+  "vetoes",
+  "satisfies_with_condition",
+] as const;
+export type OutcomeEffect = (typeof outcomeEffects)[number];
+
+/**
+ * The authority a history entry or an action records. The stored values keep both of their forms as
+ * written: a permission name for the data commands (`project.write`), and a short form for the rest,
+ * naming the permission (`route`, `waive`, `assignments.manage`) or the ground (`eligibility`,
+ * `assignee`, `system`), `check` for a Check whose setting in force is `decide` (A), `override`
+ * for setting a veto aside (2), and `delegation` for deciding on another Actor's behalf (2).
+ */
+export const authorities = [
+  "eligibility",
+  "route",
+  "waive",
+  "assignments.manage",
+  "assignee",
+  "project.write",
+  /** A remind by whoever started the case, which `project.read` allows (wave 7, CL-3). */
+  "project.read",
+  "system",
+  "check",
+  "override",
+  "delegation",
+] as const;
+export type Authority = (typeof authorities)[number];

@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
-import { requirementStatuses } from "../evaluation.ts";
 import { FormSchema } from "../form.ts";
 import { named, optionalInstant, queryBoolean, rowId, slug, versionReason } from "../inputs.ts";
 import { VALUES_MAX } from "../limits.ts";
+import { requirementStatuses } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { NewProcessDefinition, ProcessDefinition } from "../process-definition.ts";
 import { contract } from "../registry.ts";
