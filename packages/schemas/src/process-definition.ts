@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { boundedDepth, boundedRecord } from "./bounded.ts";
-import { dayOf, definitionId, definitionIdUpTo, key, named, slug } from "./inputs.ts";
+import { appSlug, dayOf, definitionId, definitionIdUpTo, key, named, slug } from "./inputs.ts";
 import { CHOICES_MAX, DEFINITION_LIST_MAX, IDS_MAX, TABLE_ROWS_MAX } from "./limits.ts";
 import { outcomeEffects, requirementKinds } from "./lists.ts";
 import { ProcessMeetingSettings } from "./meetings.ts";
@@ -341,10 +341,7 @@ function definitionSchemas(limits: DefinitionLimits, prefix: "" | "Stored") {
     [
       ...peoplePolicies,
       z.strictObject({
-        app: z
-          .string()
-          .regex(/^[a-z][a-z0-9-]*$/, "Choose an app by its slug.")
-          .max(40, "Choose an app by its slug."),
+        app: appSlug("Choose an app by its slug."),
       }),
     ],
     { error: "Choose a role." },

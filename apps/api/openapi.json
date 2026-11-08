@@ -16772,7 +16772,7 @@
         "additionalProperties": false,
         "properties": {
           "channel": {
-            "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
+            "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z][a-z0-9-]{0,39})$",
             "type": "string"
           },
           "expect": {
@@ -54117,7 +54117,7 @@
                   },
                   "channels": {
                     "items": {
-                      "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
+                      "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z][a-z0-9-]{0,39})$",
                       "type": "string"
                     },
                     "maxItems": 20,
@@ -54374,7 +54374,7 @@
             "name": "channel",
             "required": true,
             "schema": {
-              "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
+              "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z][a-z0-9-]{0,39})$",
               "type": "string"
             }
           },
