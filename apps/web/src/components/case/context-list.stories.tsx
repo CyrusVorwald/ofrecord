@@ -330,6 +330,45 @@ export const RemoveRefused: Story = {
   },
 };
 
+/**
+ * Suggestions two rules made: each rule's sentence after its own rows, never the first rule's
+ * under the second's (quality web-9, C-9).
+ */
+export const SuggestedByTwoRules: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), writer],
+      [
+        listKey,
+        listed(
+          [item(1)],
+          [
+            suggested,
+            item(6, {
+              title: "Sentinel kickoff thread",
+              linked: { ...suggested.linked, rule: "Sentinel the case's people are in it." },
+            }),
+          ],
+        ),
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const region = await canvas.findByRole("region", { name: "Suggested" });
+    const first = within(region).getByText("The case number is in its subject.");
+    const second = within(region).getByText("Sentinel the case's people are in it.");
+    const quote = within(region).getByText("Harbor Records quote");
+    const kickoff = within(region).getByText("Sentinel kickoff thread");
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    // The quote, then its rule; the kickoff thread, then its own.
+    await expect(follows(quote, first)).toBe(true);
+    await expect(follows(first, kickoff)).toBe(true);
+    await expect(follows(kickoff, second)).toBe(true);
+  },
+};
+
 /** A pasted link no app recognizes: the server's sentence at the field. */
 export const LinkRefused: Story = {
   beforeEach: () =>
