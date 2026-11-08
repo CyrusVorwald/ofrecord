@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { clientId, definitionRef, named, rowId, slug } from "../inputs.ts";
 import {
+  blockId,
   CitedByRow,
   PageDetail,
   PageDocument,
@@ -283,7 +284,7 @@ export const findUnlinkedMentions = contract({
     blocks: z
       .array(
         z.strictObject({
-          id: z.string().min(1).max(64),
+          id: blockId,
           text: z.string().max(20_000),
           linked: z.array(z.strictObject({ start: z.int().min(0), end: z.int().min(0) })).max(500),
         }),

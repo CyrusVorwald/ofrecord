@@ -21,6 +21,7 @@ import { createForm } from "./forms.ts";
 import { contracts } from "./index.ts";
 import { createMeeting } from "./meetings.ts";
 import { createProject, grantRole, RoleRow, type whoami } from "./organization.ts";
+import { findUnlinkedMentions } from "./pages.ts";
 import { explainPermission, savePermissionRule } from "./permissions.ts";
 import { createPolicy, savePolicyVersion } from "./policies.ts";
 import { createProcess, saveProcessVersion } from "./processes.ts";
@@ -339,6 +340,22 @@ describe("a definition id a contract names", () => {
     expect(
       listCheckRuns.input.safeParse({ project_id, check_id: "ask:document:quote" }).success,
     ).toBe(true);
+  });
+});
+
+// A block a contract names takes the page's one block id rule (schemas A-8).
+describe("a block find-unlinked-mentions reads", () => {
+  it("is named by a block id", () => {
+    const find = (blockId: string) =>
+      problems(
+        findUnlinkedMentions.input.safeParse({
+          project_id: id,
+          case_id: id,
+          blocks: [{ id: blockId, text: "x", linked: [] }],
+        }),
+      ).map(([path]) => path);
+    expect(find("b_1-x")).toEqual([]);
+    expect(find("a b")).toEqual(["blocks.0.id"]);
   });
 });
 
