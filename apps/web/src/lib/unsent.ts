@@ -41,8 +41,8 @@ export const unsentList = (subject: UnsentSubject) => ({
  * One place's words on their way to the server, as Slack's draft sync sends them: one save at a
  * time and only the newest, each stamped with when it was typed (`client_at`), which the server
  * weighs so a save that lands late never overtakes a newer one, a send's clear included. A save
- * that never reached the server waits for the connection to come back; one waiting when the page
- * unloads goes with it.
+ * that never reached the server waits for the connection to come back; one waiting or on its way
+ * when the page unloads goes with it.
  */
 interface Outgoing {
   subject: UnsentSubject;
@@ -204,10 +204,14 @@ if (typeof window !== "undefined") {
   onlineManager.subscribe((online) => {
     if (online) for (const slot of outbox.values()) pump(slot);
   });
-  // The page unloading sends what is not yet sent, as a held write is (writes.ts).
+  // The page unloading sends what is not yet sent, as a held write is (writes.ts), and sends again
+  // what is on its way unanswered: the browser drops an ordinary request as the page goes, so words
+  // that had not reached the server would be lost. The same key makes a copy that arrives as well
+  // take effect once, and its `client_at` never lets it overtake newer words. These copies share
+  // the browser's keepalive budget (about 64 KiB) with the held writes `writes.ts` sends here.
   window.addEventListener("pagehide", () => {
     for (const slot of outbox.values()) {
-      if (slot.timer === undefined && !slot.waiting) continue;
+      if (!busy(slot)) continue;
       clearTimeout(slot.timer);
       slot.timer = undefined;
       slot.waiting = false;

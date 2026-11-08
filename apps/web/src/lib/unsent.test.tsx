@@ -184,9 +184,36 @@ describe("unsent words", () => {
     const { result } = render("reason:unload");
     act(() => result.current.keep("Closing the tab"));
     window.dispatchEvent(new Event("pagehide"));
-    const call = vi.mocked(apiFetch).mock.calls.find(([name]) => name === "save-unsent-text");
-    expect(call?.[1]).toMatchObject({ place: "reason:unload", body: "Closing the tab" });
+    // The outbox is the module's, so earlier tests' unanswered saves go too: read this place's.
+    const call = vi
+      .mocked(apiFetch)
+      .mock.calls.find(
+        ([name, input]) =>
+          name === "save-unsent-text" && (input as { place: string }).place === "reason:unload",
+      );
+    expect(call?.[1]).toMatchObject({ body: "Closing the tab" });
     expect(call?.[2]).toMatchObject({ keepalive: true });
+  });
+
+  it("sends words still on their way again as the page unloads, with keepalive and the same key", async () => {
+    held();
+    const { result } = render("reason:in-flight");
+    act(() => result.current.keep("Sent, not yet answered"));
+    await act(async () => vi.advanceTimersByTime(UNSENT_DELAY_MS));
+    // The browser drops an ordinary request the page has not finished as it unloads.
+    window.dispatchEvent(new Event("pagehide"));
+    const calls = vi
+      .mocked(apiFetch)
+      .mock.calls.filter(
+        ([name, input]) =>
+          name === "save-unsent-text" && (input as { place: string }).place === "reason:in-flight",
+      );
+    expect(calls.map(([, input]) => (input as { body: string }).body)).toEqual([
+      "Sent, not yet answered",
+      "Sent, not yet answered",
+    ]);
+    expect(calls[1]?.[2]).toMatchObject({ keepalive: true });
+    expect(calls[1]?.[2]?.idempotencyKey).toBe(calls[0]?.[2]?.idempotencyKey);
   });
 
   it("fills an idle field with another device's newer words, and empties it when they were sent there", async () => {
