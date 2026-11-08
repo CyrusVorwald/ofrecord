@@ -58,7 +58,7 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * Rename folder, chosen from the folder's menu, names it in a dialog: Escape keeps the name typed
- * and puts focus back on the folder (review S2, S3), and Cancel discards the name.
+ * and puts focus back on the folder (review S2, S3), and Cancel puts the folder's name back.
  */
 export const RenameFromTheMenu: Story = {
   name: "Rename from the menu",
@@ -67,7 +67,7 @@ export const RenameFromTheMenu: Story = {
     const folder = favorites.getByRole("button", { name: "Sentinel vendors" });
     const rename = () => renaming(canvas, userEvent);
     let dialog = await rename();
-    await userEvent.type(dialog.getByLabelText("Name"), "Sentinel suppliers");
+    await userEvent.keyboard("Sentinel suppliers");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(folder).toHaveFocus());
@@ -77,7 +77,23 @@ export const RenameFromTheMenu: Story = {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(folder).toHaveFocus());
     dialog = await rename();
-    await expect(dialog.getByLabelText("Name")).toHaveValue("");
+    await expect(dialog.getByLabelText("Name")).toHaveValue("Sentinel vendors");
+  },
+};
+
+/**
+ * Rename folder opens on the folder's name, all of it selected, so typing replaces it and an arrow
+ * key keeps it, as Save as new view does (quality sweep f-38).
+ */
+export const RenameStartsFromTheName: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await renaming(canvas, userEvent);
+    const name = dialog.getByLabelText("Name") as HTMLInputElement;
+    await expect(name).toHaveValue("Sentinel vendors");
+    await waitFor(() => expect(name).toHaveFocus());
+    await expect([name.selectionStart, name.selectionEnd]).toEqual([0, "Sentinel vendors".length]);
+    await userEvent.keyboard("Sentinel suppliers");
+    await expect(name).toHaveValue("Sentinel suppliers");
   },
 };
 
@@ -117,7 +133,8 @@ export const FolderNameTooLongShowsTheContractsWords: Story = {
   play: async ({ canvas, userEvent }) => {
     const dialog = await renaming(canvas, userEvent);
     const name = dialog.getByLabelText("Name");
-    await userEvent.type(name, "x".repeat(61));
+    await waitFor(() => expect(name).toHaveFocus());
+    await userEvent.keyboard("x".repeat(61));
     await userEvent.click(dialog.getByRole("button", { name: "Rename" }));
     await waitFor(() => expect(name).toHaveAccessibleDescription("Use 60 characters or fewer."));
     await expect(renames).toEqual([]);
@@ -147,7 +164,8 @@ export const ARefusedRenameKeepsTheDialogOpen: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     const dialog = await renaming(canvas, userEvent);
-    await userEvent.type(dialog.getByLabelText("Name"), "Sentinel suppliers");
+    await waitFor(() => expect(dialog.getByLabelText("Name")).toHaveFocus());
+    await userEvent.keyboard("Sentinel suppliers");
     await userEvent.click(dialog.getByRole("button", { name: "Rename" }));
     await expect(await dialog.findByRole("button", { name: "Sending" })).toBeVisible();
     answer?.();

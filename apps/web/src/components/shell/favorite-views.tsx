@@ -209,7 +209,8 @@ function FavoriteItem({
 /**
  * The folder's name, for a new folder or a rename, in a small `FormDialog`; a folder is the name its
  * favorites share. Opened from a row's menu, focus goes back to that row (the folder by its new
- * name, once it is shown). Escape keeps the name typed for the same row; Cancel discards it.
+ * name, once it is shown). A rename starts from the folder's name. Escape keeps the name typed for
+ * the same row; Cancel discards it.
  */
 function FolderDialog({ naming, onClose }: { naming: Naming | null; onClose: () => void }) {
   // The last asked stays shown while it closes.
@@ -218,12 +219,18 @@ function FolderDialog({ naming, onClose }: { naming: Naming | null; onClose: () 
   const [named, setNamed] = useState<string | null>(null);
   const row =
     shown?.kind === "new" ? favoriteId(shown.favorite.view_id) : folderId(shown?.folder ?? "");
+  const id = useId();
+  // The name is said as the folder's when it is new and as the one it becomes when renamed; a
+  // rename starts from the name, selected, as Save as new view's drafted name and Finder's are.
+  const nameId = `${id}-name`;
   return (
     <FormDialog
       open={naming !== null}
       onOpenChange={(open) => !open && onClose()}
       size="sm"
       title={shown?.kind === "rename" ? "Rename folder" : "New folder"}
+      initialFocus={nameId}
+      selectsInitial
       finalFocus={() =>
         (named !== null && shown?.kind === "rename"
           ? document.getElementById(folderId(named))
@@ -232,6 +239,7 @@ function FolderDialog({ naming, onClose }: { naming: Naming | null; onClose: () 
     >
       <FolderForm
         key={row}
+        nameId={nameId}
         naming={shown}
         onDone={(name) => {
           setNamed(name);
@@ -248,18 +256,23 @@ function FolderDialog({ naming, onClose }: { naming: Naming | null; onClose: () 
  * (docs/client-architecture.md, Layers, not reveals). The name is checked by its contract alone.
  * Its writes are its own, so a refused move from a favorite's menu never shows here.
  */
-function FolderForm({ naming, onDone }: { naming: Naming | null; onDone: (name: string) => void }) {
-  const id = useId();
+function FolderForm({
+  nameId,
+  naming,
+  onDone,
+}: {
+  nameId: string;
+  naming: Naming | null;
+  onDone: (name: string) => void;
+}) {
   const writes = useFolderWrites();
   const write = naming?.kind === "rename" ? writes.rename : writes.file;
-  // The name is said as the folder's when it is new and as the one it becomes when renamed.
-  const nameId = `${id}-name`;
   const { problems, unshown } = useProblems(write.error, [
     ["folder", nameId],
     ["to", nameId],
   ]);
   const form = useForm({
-    defaultValues: { name: "" },
+    defaultValues: { name: naming?.kind === "rename" ? naming.folder : "" },
     onSubmit: async ({ value }) => {
       if (naming?.kind === "new")
         await writes.file.mutateAsync({
@@ -292,7 +305,6 @@ function FolderForm({ naming, onDone }: { naming: Naming | null; onDone: (name: 
             id={nameId}
             label="Name"
             value={field.state.value}
-            placeholder={naming?.kind === "rename" ? naming.folder : undefined}
             onChange={(e) => field.handleChange(e.target.value)}
             problem={problems.folder ?? problems.to}
           />
