@@ -61,7 +61,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
   const disconnect = useWrite("disconnect-connection", {
     invalidates: [keys.lists("connections")],
   });
-  const access = connection.scope.includes("write") ? "Reads and drafts" : "Reads only";
+  const access = connection.access === "write" ? "Reads and drafts" : "Reads only";
   return (
     <ListRow layout="plain" render={<li />} className="group/row flex-col items-stretch gap-2">
       <div className="flex w-full items-center gap-3">

@@ -530,10 +530,15 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     const answered = await refresh(exchanged.tokens.refresh_token);
     if (!answered.ok) throw new Error(answered.description);
     const mine = await h.run<{
-      items: { oauth_client_id: string; name: string; channel: string }[];
+      items: { oauth_client_id: string; name: string; channel: string; access: string }[];
     }>("list-connections", "approver", {});
     expect(mine.items).toHaveLength(1);
-    expect(mine.items[0]).toMatchObject({ name: "Claude Code", channel: "mcp:claude-code" });
+    // Granted `read write`, it acts for the person: the same field and words an allowed client has.
+    expect(mine.items[0]).toMatchObject({
+      name: "Claude Code",
+      channel: "mcp:claude-code",
+      access: "write",
+    });
     expect((await h.run<{ items: unknown[] }>("list-connections", "reviewer", {})).items).toEqual(
       [],
     );

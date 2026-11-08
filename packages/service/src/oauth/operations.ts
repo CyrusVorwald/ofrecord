@@ -249,7 +249,8 @@ const listConnections = implement(contracts.listConnections, {
         oauth_client_id: r.oauth_client_id,
         name: r.name,
         channel: `mcp:${r.slug}`,
-        scope: r.scope,
+        // The grant's OAuth scope is space-separated tokens (RFC 6749, section 3.3).
+        access: r.scope.split(" ").includes("write") ? ("write" as const) : ("read" as const),
         connected_at: r.connected_at.toISOString(),
         last_used_at: r.last_used_at.toISOString(),
       })),

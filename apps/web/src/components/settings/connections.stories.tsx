@@ -22,7 +22,7 @@ const connection = (n: number, fields: Partial<Connection> = {}): Connection => 
   oauth_client_id: `0190a000-0000-7000-8000-0000000000c${n}`,
   name: n === 1 ? "Claude Code" : "Codex",
   channel: n === 1 ? "mcp:claude-code" : "mcp:codex",
-  scope: "read write",
+  access: "write",
   connected_at: "2026-10-01T09:00:00.000Z",
   last_used_at: "2026-10-14T09:00:00.000Z",
   ...fields,
@@ -87,7 +87,7 @@ const api =
       ],
       [
         /GET \/api\/v1\/connections/,
-        () => json(200, { items: [connection(2, { scope: "read" })] }),
+        () => json(200, { items: [connection(2, { access: "read" })] }),
       ],
       [
         /POST \/api\/v1\/permission-modes/,
@@ -120,7 +120,7 @@ const meta = {
   component: ConnectionsPage,
   parameters: {
     layout: "fullscreen",
-    queries: queries([connection(1), connection(2, { scope: "read" })]),
+    queries: queries([connection(1), connection(2, { access: "read" })]),
   },
   beforeEach: api(),
   decorators: [withShell],

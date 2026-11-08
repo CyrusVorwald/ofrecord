@@ -5600,6 +5600,15 @@
       },
       "Connection": {
         "properties": {
+          "access": {
+            "enum": [
+              "read",
+              "write",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
           "channel": {
             "type": "string"
           },
@@ -5614,16 +5623,13 @@
           },
           "oauth_client_id": {
             "type": "string"
-          },
-          "scope": {
-            "type": "string"
           }
         },
         "required": [
           "oauth_client_id",
           "name",
           "channel",
-          "scope",
+          "access",
           "connected_at",
           "last_used_at"
         ],
@@ -24579,7 +24585,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "PR 1a of the schemas lane: lower-case ids in stored keys (B-7), the burn-up key opened_and_closed (B-12), update-draft without provenance (A-4)",
+      "reason": "A connection answers access (schemas A-24)",
       "date": "2026-11-08"
     }
   },
