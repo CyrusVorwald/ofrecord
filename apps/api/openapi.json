@@ -34841,6 +34841,8 @@
             "name": "document_type_slug",
             "required": false,
             "schema": {
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9_-]*$",
               "type": "string"
             }
           },
@@ -35032,6 +35034,8 @@
                 "additionalProperties": false,
                 "properties": {
                   "document_type_slug": {
+                    "maxLength": 100,
+                    "pattern": "^[a-z][a-z0-9_-]*$",
                     "type": "string"
                   },
                   "name": {

@@ -25147,10 +25147,10 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas: the view key a view preference and its reset answer is typed by the view key's pattern, the one the request takes (quality schemas D-5)",
+      "reason": "schemas: create-document and list-documents name a document type by inputs.ts's slug, as create-document-type makes it, so Not A Slug is refused at its field (quality schemas A-25)",
       "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "schemas: the view key a view preference and its reset answer is typed by the view key's pattern, the one the request takes (quality schemas D-5)",
+        "reason": "schemas: create-document and list-documents name a document type by inputs.ts's slug, as create-document-type makes it, so Not A Slug is refused at its field (quality schemas A-25)",
         "changes": [
           "response-property-max-length-unset",
           "response-property-pattern-removed",
@@ -35167,6 +35167,8 @@
             "name": "document_type_slug",
             "required": false,
             "schema": {
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9_-]*$",
               "type": "string"
             }
           },
@@ -35358,6 +35360,8 @@
                 "additionalProperties": false,
                 "properties": {
                   "document_type_slug": {
+                    "maxLength": 100,
+                    "pattern": "^[a-z][a-z0-9_-]*$",
                     "type": "string"
                   },
                   "name": {

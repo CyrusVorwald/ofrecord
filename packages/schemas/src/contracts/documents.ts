@@ -182,7 +182,7 @@ export const listDocuments = contract({
   path: "/documents",
   input: z.strictObject({
     project_id: nullableProject,
-    document_type_slug: z.string().optional(),
+    document_type_slug: slug.optional(),
     include_archived: queryBoolean,
     ...pageInput,
   }),
@@ -213,7 +213,7 @@ export const createDocument = contract({
   path: "/documents",
   input: z.strictObject({
     project_id: nullableProject,
-    document_type_slug: z.string(),
+    document_type_slug: slug,
     name: documentName,
   }),
   output: DocumentRow,
