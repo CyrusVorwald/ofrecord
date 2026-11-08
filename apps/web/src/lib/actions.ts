@@ -252,9 +252,13 @@ type PressedKey = Pick<
   "key" | "defaultPrevented" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "isComposing"
 > & { target: EventTarget | null; code?: string };
 
-/** Where keys belong to something else: a field, a dialog, a menu, a list box, or what is inert. */
+/**
+ * Where keys belong to something else: a field, a dialog, a menu, a list box, or what is inert. A
+ * menu Base UI has closed (`data-closed`) is not one: it fades out still holding focus on the item
+ * chosen, and a key pressed meanwhile is the page's, as Escape clearing the selection Select made.
+ */
 const FENCED =
-  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"], [inert]';
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="alertdialog"], [role="menu"]:not([data-closed]), [role="listbox"], [role="combobox"], [inert]';
 
 const elementOf = (target: EventTarget | null) =>
   typeof Element !== "undefined" && target instanceof Element ? target : null;
