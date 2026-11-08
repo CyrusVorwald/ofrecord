@@ -399,6 +399,14 @@ const fedStream = () =>
 const fromEnd = (scroller: HTMLElement) =>
   scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+/** Once the conversation overflows and is followed to its end, the reader scrolls up by the wheel. */
+async function scrollUpFromTheEnd(scroller: HTMLElement) {
+  await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight));
+  await waitFor(() => expect(fromEnd(scroller)).toBeLessThanOrEqual(16));
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
+  scroller.scrollTop -= 200;
+  await nextFrame();
+}
 
 /**
  * The answer's end is followed as it is written while the reader is at the end (f-2), as Claude's
@@ -422,12 +430,7 @@ export const FollowsTheAnswerUntilScrolledUp: Story = {
     ) as HTMLElement;
     feed?.(40);
     await canvas.findByText(/Line 40 of the answer/);
-    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight));
-    await waitFor(() => expect(fromEnd(scroller)).toBeLessThanOrEqual(16));
-    // The reader scrolls up by the wheel.
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
-    scroller.scrollTop -= 200;
-    await nextFrame();
+    await scrollUpFromTheEnd(scroller);
     const left = scroller.scrollTop;
     feed?.(10);
     await canvas.findByText(/Line 50 of the answer/);
@@ -439,6 +442,46 @@ export const FollowsTheAnswerUntilScrolledUp: Story = {
     await nextFrame();
     feed?.(10);
     await canvas.findByText(/Line 60 of the answer/);
+    await waitFor(() => expect(fromEnd(scroller)).toBeLessThanOrEqual(16));
+  },
+};
+
+/**
+ * Asking follows the end again wherever the reader had scrolled, as Claude's conversation scrolls
+ * to its end on a send: the new question and its answer are followed as they are written.
+ */
+export const FollowsAgainOnAsk: Story = {
+  parameters: {
+    queries: [
+      reader,
+      meta(true),
+      conversation([
+        asked("What is missing?"),
+        answer({
+          text: Array.from({ length: 120 }, (_, i) => `Line ${i + 1} of the stored answer.`).join(
+            "\n",
+          ),
+          citations: [],
+        }),
+      ]),
+    ],
+  },
+  beforeEach: () => {
+    feed = undefined;
+    mockApi([[/POST \/api\/v1\/conversations\/ask\/stream/, fedStream]]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(/Line 120 of the stored answer/);
+    const scroller = canvas.getByRole("region", { name: "The conversation" });
+    // The reader scrolls up to read the earlier answer.
+    await scrollUpFromTheEnd(scroller);
+    await expect(fromEnd(scroller)).toBeGreaterThan(16);
+    await userEvent.type(canvas.getByRole("textbox"), "And who approves?{Enter}");
+    await canvas.findByRole("button", { name: "Stop" });
+    await waitFor(() => expect(feed).toBeDefined());
+    feed?.(5);
+    await canvas.findByText(/Line 5 of the answer/);
     await waitFor(() => expect(fromEnd(scroller)).toBeLessThanOrEqual(16));
   },
 };

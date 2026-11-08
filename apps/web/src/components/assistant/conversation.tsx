@@ -53,10 +53,10 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
   const [text, setText] = useState("");
   const boxId = useId();
   const stream = useAskStream(scope);
-  // The answer's end is followed while the reader is at the end (f-2).
+  // The answer's end is followed while the reader is at the end (f-2), and again from each ask.
   const scroller = useRef<HTMLElement>(null);
   const turns = useRef<HTMLOListElement>(null);
-  useStickToBottom(scroller, turns);
+  const { follow } = useStickToBottom(scroller, turns);
   if (available === false)
     return (
       <p className="p-4 text-sm text-muted-foreground">
@@ -76,6 +76,7 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
       ? stream.lost
       : null;
   const ask = async (text: string) => {
+    follow();
     const answer = await stream.ask(text, conversation?.id);
     if (answer) setFresh(false);
     return answer !== null;
