@@ -72,7 +72,7 @@ export function CaseCommand({
 function CaseActForm({
   detail,
   act,
-  newer: newest,
+  newer,
   layer,
   onDone,
 }: {
@@ -84,28 +84,47 @@ function CaseActForm({
 }) {
   // Read from the case shown on every render: a form held from another case never sends its
   // version or its offer here (review M1).
-  const newer = newest;
   const offered = offeredCaseActs(detail, newer).find((i) => i.act === act);
   if (!offered) return null;
-  if (offered.act === "migrate")
-    return newer ? (
-      <MigrateForm
-        row={detail.case}
-        version={newer}
-        label={offered.label}
-        layer={layer}
-        onDone={onDone}
-      />
-    ) : null;
-  return (
-    <ReasonForm
-      row={detail.case}
-      name={offered.act === "reopen-case" ? "reopen-case" : "close-case"}
-      label={offered.label}
-      layer={layer}
-      onDone={onDone}
-    />
-  );
+  switch (offered.act) {
+    case "migrate":
+      return newer ? (
+        <MigrateForm
+          row={detail.case}
+          version={newer}
+          label={offered.label}
+          layer={layer}
+          onDone={onDone}
+        />
+      ) : null;
+    case "close":
+      return (
+        <ReasonForm
+          row={detail.case}
+          name="close-case"
+          label={offered.label}
+          layer={layer}
+          onDone={onDone}
+        />
+      );
+    case "reopen-case":
+      return (
+        <ReasonForm
+          row={detail.case}
+          name="reopen-case"
+          label={offered.label}
+          layer={layer}
+          onDone={onDone}
+        />
+      );
+    case "add":
+      // Add requirement is its own form, held by `CaseCommand` before this one.
+      return null;
+    default: {
+      const unhandled: never = offered.act;
+      return unhandled;
+    }
+  }
 }
 
 /** Moving the case `row` to `version`, its confirmation asked for as the form opens. */
