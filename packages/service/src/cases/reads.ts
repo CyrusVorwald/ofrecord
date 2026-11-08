@@ -661,7 +661,7 @@ const explainCase = implement(contracts.explainCase, {
         actions: evaluation.actions.filter((a) => a.requirementId === r.id).map((a) => a.command),
         why_you_may_act: r.whyYouMayAct,
       })),
-      ended: evaluation.ended
+      ended_sentence: evaluation.ended
         ? refusals.ended(
             evaluation.ended.state,
             new Date(evaluation.ended.at),

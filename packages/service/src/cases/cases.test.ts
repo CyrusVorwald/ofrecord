@@ -207,7 +207,9 @@ describe.skipIf(!hasDatabase())("cases", () => {
     const fresh = await h.startPurchase({ amount: "500" });
     const explained = await h.run<{
       requirements: { id: string; actions: string[]; why_you_may_act: string | null }[];
+      ended_sentence: string | null;
     }>("explain-case", "requester", { project_id: projectId, case_id: fresh.case.id });
+    expect(explained.ended_sentence).toBeNull();
     const documents = explained.requirements.find((r) => r.id === "documents");
     expect(documents?.why_you_may_act).toMatch(/^You hold the Requester role in .+\.$/);
     for (const r of explained.requirements.filter((r) => r.actions.length === 0)) {
@@ -462,14 +464,16 @@ describe.skipIf(!hasDatabase())("cases", () => {
     await expect(
       h.decide<CommandResult>("approver", c.case.id, "approval", "Approve"),
     ).rejects.toSatisfy(refusedWith("case-ended"));
-    const explained = await h.run<{ ended: string | null; blockers: string[] }>(
+    const explained = await h.run<{ ended_sentence: string | null; blockers: string[] }>(
       "explain-case",
       "approver",
       { project_id: projectId, case_id: c.case.id },
     );
     // The engine's own sentence, the same one the blockers carry.
-    expect(explained.ended).toMatch(/^This case ended on \d{1,2} [A-Z][a-z]+ \d{4} as approved\.$/);
-    expect(explained.blockers).toEqual([explained.ended]);
+    expect(explained.ended_sentence).toMatch(
+      /^This case ended on \d{1,2} [A-Z][a-z]+ \d{4} as approved\.$/,
+    );
+    expect(explained.blockers).toEqual([explained.ended_sentence]);
     const history = await h.run<{ items: { sequence: number; command: string; xid: string }[] }>(
       "get-case-history",
       "approver",

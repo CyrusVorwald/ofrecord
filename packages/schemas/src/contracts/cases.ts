@@ -605,7 +605,8 @@ export const explainCase = contract({
         why_you_may_act: z.string().nullable(),
       }),
     ),
-    ended: z.string().nullable(),
+    /** How the case ended, as the engine says it ("This case ended on 4 May 2026 as approved."); null while it is active. */
+    ended_sentence: z.string().nullable(),
   }),
   permissions: ["project.read"],
   description:

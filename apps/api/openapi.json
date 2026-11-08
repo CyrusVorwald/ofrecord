@@ -65854,7 +65854,7 @@
                           },
                           "type": "array"
                         },
-                        "ended": {
+                        "ended_sentence": {
                           "type": [
                             "string",
                             "null"
@@ -65921,7 +65921,7 @@
                       "required": [
                         "blockers",
                         "requirements",
-                        "ended"
+                        "ended_sentence"
                       ],
                       "type": "object"
                     },
