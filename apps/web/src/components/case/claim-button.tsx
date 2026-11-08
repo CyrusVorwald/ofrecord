@@ -60,8 +60,8 @@ export function claimAction(
 /**
  * Sends `claim-assignment` for one requirement: `take`, or `release` the reader's own claim. Once
  * applied, a toast says "Assigned Budget review to you" or "Unassigned you from Budget review" with
- * Undo, which sends the other; an undo that fails
- * says why at the control, as any press of it does.
+ * Undo, which sends the other. An undo that is refused says why at the control while it shows,
+ * and in a toast once it has gone, as when the row has left My work (`useCommand`).
  */
 export function useClaim(
   {
