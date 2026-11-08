@@ -1,13 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
+import { recordViews } from "@/components/objects/object-route";
 import { AppToaster } from "@/components/toaster";
 import { keys } from "@/lib/keys";
+import { recordListKey } from "@/lib/record-display";
 import { attributeList, records } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import { expectRows } from "@/testing/rows";
 import {
   caseQueries,
   commenter,
+  held,
   mockApi,
   OBJECT_ID,
   objectRow,
@@ -16,7 +19,11 @@ import {
   purchasing,
   recordAttributes,
   recordRow,
+  release,
+  setDefaultRefused,
   settled,
+  VIEW_CHANGED,
+  viewRow,
   wide,
   withShell,
 } from "@/testing/stories";
@@ -364,6 +371,66 @@ export const DisplayOpen: Story = {
       "aria-pressed",
       "true",
     );
+  },
+};
+
+const SAVED_VIEW = "0190a000-0000-7000-8000-0000000000e1";
+
+/**
+ * On a shared View the reader may change, with their own order over it, Set default for everyone
+ * waits for the server: "Sending" in its question, then a refusal inside it, which stays open
+ * (quality web-9b, C).
+ */
+export const SetDefaultRefused: Story = {
+  name: "Set default refused",
+  globals: wide,
+  parameters: {
+    url: `/?view=${SAVED_VIEW}`,
+    queries: [
+      ...queries().filter(
+        ([key]) => JSON.stringify(key) !== JSON.stringify(keys.viewPreferences(PROJECT_ID)),
+      ),
+      [
+        keys.viewPreferences(PROJECT_ID),
+        {
+          items: [
+            {
+              view_key: recordListKey(OBJECT_ID, SAVED_VIEW),
+              display: { sort: "created", direction: "asc" },
+              filter: null,
+              insight: null,
+              updated_at: "2026-09-01T09:00:00.000Z",
+            },
+          ],
+        },
+      ],
+      [
+        recordViews(PROJECT_ID, OBJECT_ID).queryKey,
+        {
+          items: [
+            viewRow({
+              id: SAVED_VIEW,
+              name: "Sentinel shared records",
+              target: "records",
+              object_id: OBJECT_ID,
+              is_shared: true,
+              definition: { sort: "updated", direction: "desc", group: "none", columns: [] },
+            }),
+          ],
+          next_cursor: null,
+        },
+      ],
+    ],
+  },
+  beforeEach: () =>
+    mockApi([
+      [/^PATCH .*\/views\/[^/?]+$/, held(() => json(409, failure("conflict", VIEW_CHANGED)))],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Display · / }));
+    const panel = within(await screen.findByRole("dialog", { name: "Display" }));
+    await userEvent.click(panel.getByRole("button", { name: "Set default for everyone" }));
+    await setDefaultRefused("display", userEvent, release);
   },
 };
 
