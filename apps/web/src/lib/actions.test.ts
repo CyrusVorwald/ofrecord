@@ -314,6 +314,28 @@ describe("where a key is the page's", () => {
       expect(chordOf({ ...key, isComposing: true }), where).toBeUndefined();
     }
   });
+
+  it("is the page's from the item chosen in a menu that has closed, while it fades out holding focus", () => {
+    const key = {
+      key: "Escape",
+      defaultPrevented: false,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      isComposing: false,
+    };
+    const closing = at(
+      '<div role="menu" data-closed data-ending-style><div role="menuitem">Select</div></div>',
+      '[role="menuitem"]',
+    );
+    expect(chordOf({ ...key, target: closing })?.noControl).toBe(false);
+    const open = at(
+      '<div role="menu" data-open><div role="menuitem">Select</div></div>',
+      '[role="menuitem"]',
+    );
+    expect(chordOf({ ...key, target: open })).toBeUndefined();
+  });
 });
 
 describe("which action a key does", () => {
