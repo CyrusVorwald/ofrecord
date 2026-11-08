@@ -1,13 +1,10 @@
 import { z } from "zod";
-import { key, rowId } from "../inputs.ts";
+import { definitionRef, named, rowId } from "../inputs.ts";
 import { draftStatuses } from "../lists.ts";
 import { blockId, PageDocument, SegmentMoment } from "../page.ts";
 import { referenceTargetKinds } from "../page-text.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { SLUG_LENGTH_MAX } from "../slug.ts";
-
-const definitionId = z.string().min(1).max(SLUG_LENGTH_MAX);
 
 /**
  * The assistant (ADR 0013, section 2; docs/api-surface.md, wave 6): it acts as the person who asked,
@@ -191,8 +188,9 @@ export const askAssistant = contract({
      * Draft of `decide` for them to edit and send. `page_selection`: below.
      */
     task: z.enum(["draft_reason", "page_selection"]).optional(),
-    requirement_id: definitionId.optional(),
-    outcome: definitionId.optional(),
+    requirement_id: definitionRef.optional(),
+    /** The Outcome the person chose, by its name. */
+    outcome: named().optional(),
     /**
      * `page_selection`: a selection action on one block of a page (ADR 0016, section 3), whose
      * result is a suggestion Draft of the page for the person: shorten the block, draft the
@@ -277,7 +275,7 @@ export const draftCaseBrief = contract({
     project_id: rowId,
     case_id: rowId,
     /** Fill this Outline of the Case's Process version instead of the case brief. */
-    outline_id: key.max(SLUG_LENGTH_MAX).optional(),
+    outline_id: definitionRef.optional(),
     /** The Meeting whose minutes it drafts, with an Outline of kind minutes. */
     meeting_id: rowId.optional(),
   }),
@@ -301,7 +299,7 @@ export const getCaseBrief = contract({
   input: z.strictObject({
     project_id: rowId,
     case_id: rowId,
-    outline_id: key.max(SLUG_LENGTH_MAX).optional(),
+    outline_id: definitionRef.optional(),
     meeting_id: rowId.optional(),
   }),
   output: z.object({

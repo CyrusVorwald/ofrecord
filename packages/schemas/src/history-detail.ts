@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Difference } from "./difference.ts";
 import { RuleRef } from "./drafts.ts";
 import { chatIdentityBases, chatPlatforms, finalStates, holidaySets } from "./lists.ts";
-import { ConditionSpec, Requirement } from "./process-definition.ts";
+import { ConditionSpec, StoredRequirement } from "./process-definition.ts";
 
 /**
  * The `case_history.detail` column: what the engine recorded with a command and needs back when the
@@ -24,7 +24,7 @@ export const HistoryChange = z
     z.object({
       kind: z.literal("added"),
       requirementId: z.string(),
-      spec: Requirement.optional(),
+      spec: StoredRequirement.optional(),
       byMigration: z.boolean().optional(),
       origin: z.literal("condition").optional(),
       decisionId: z.string().optional(),
@@ -34,7 +34,7 @@ export const HistoryChange = z
     z.object({
       kind: z.literal("removed"),
       requirementId: z.string(),
-      spec: Requirement.optional(),
+      spec: StoredRequirement.optional(),
       byMigration: z.boolean().optional(),
       ...base,
     }),

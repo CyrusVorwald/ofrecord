@@ -27,6 +27,7 @@ import {
   setStageOf,
   stackOf,
   stepAbove,
+  stepIdOf,
   uniqueId,
   updatePart,
   updateRequirement,
@@ -124,6 +125,19 @@ describe("the process draft", () => {
   it("numbers an id from 2 until it is free", () => {
     expect(uniqueId("insurance-check", ["budget"])).toBe("insurance-check");
     expect(uniqueId("budget", ["budget", "budget-2", "legal"])).toBe("budget-3");
+  });
+
+  it("mints an added step's id from its name, within an authored id's 64 characters", () => {
+    const name = `Review ${"the vendor's insurance certificate ".repeat(4)}`.slice(0, 120);
+    const id = stepIdOf(name, []);
+    expect(id).toBe("review-the-vendor-s-insurance-certificate-the-vendor-s-insur");
+    expect(
+      stepIdOf(
+        name,
+        Array.from({ length: 998 }, (_, i) => (i ? `${id}-${i + 1}` : id)),
+      ),
+    ).toBe(`${id}-999`);
+    expect(stepIdOf("Legal check", ["legal-check"])).toBe("legal-check-2");
   });
 
   it("mints ids from the part's kind, unique across every part, kept through a rename", () => {

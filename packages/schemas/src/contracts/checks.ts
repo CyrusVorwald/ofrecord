@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
-import { oneFieldSet, optionalInstant, rowId, written } from "../inputs.ts";
+import { definitionRef, named, oneFieldSet, optionalInstant, rowId, written } from "../inputs.ts";
 import { COMMENT_MAX, VALUES_MAX } from "../limits.ts";
 import {
   checkOverrideReasonKinds,
@@ -71,7 +71,11 @@ export const CheckRunView = z
     process_id: z.string(),
     process_version_id: z.string(),
     check_id: z.string(),
-    check_snapshot: Check,
+    /**
+     * The Check as it ran: a definition's, or one the server runs itself, a Return's ask
+     * (`ask:<about>`) or the steering probe, whose id is not a definition id.
+     */
+    check_snapshot: Check.extend({ id: z.string() }),
     attached_to: z.enum(checkRunAttachments),
     moment: z.enum(checkRunMoments),
     case_id: z.string().nullable(),
@@ -213,7 +217,7 @@ export const runChecks = contract({
       /** The draft values, keyed by field slug, as a response would hold them. */
       values: boundedRecord(z.string(), z.unknown(), VALUES_MAX).optional(),
       case_id: rowId.optional(),
-      requirement_id: z.string().min(1).optional(),
+      requirement_id: definitionRef.optional(),
       document_version_id: rowId.optional(),
       /**
        * With a form's draft (wave 7): the files the form holds, each classified when it has no
@@ -271,8 +275,12 @@ export const listCheckRuns = contract({
   input: z.strictObject({
     project_id: rowId,
     case_id: rowId.optional(),
-    requirement_id: z.string().min(1).optional(),
-    check_id: z.string().min(1).optional(),
+    requirement_id: definitionRef.optional(),
+    /**
+     * A Check's id, or the run of a Return's ask the server names `ask:<about>`, which is not a
+     * definition id (`checks/asks.ts`).
+     */
+    check_id: z.string().min(1).max(200).optional(),
     as_of: optionalInstant,
     ...pageInput,
   }),
@@ -313,8 +321,9 @@ export const suggestReturnAsks = contract({
   input: z.strictObject({
     project_id: rowId,
     case_id: rowId,
-    requirement_id: z.string().min(1),
-    outcome: z.string().min(1),
+    requirement_id: definitionRef,
+    /** The Outcome chosen, by its name. */
+    outcome: named(),
     /** The reason as drafted. */
     rationale: written(COMMENT_MAX, "reason").optional(),
   }),
@@ -428,7 +437,7 @@ export const getCheckAccuracy = contract({
   input: z.strictObject({
     project_id: rowId,
     process_id: rowId,
-    check_id: z.string().min(1).optional(),
+    check_id: definitionRef.optional(),
     as_of: optionalInstant,
   }),
   output: z.object({

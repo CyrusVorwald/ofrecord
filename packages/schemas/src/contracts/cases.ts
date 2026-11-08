@@ -10,7 +10,14 @@ import {
 import { evidenceKinds } from "../commands.ts";
 import { Evaluation } from "../evaluation.ts";
 import { HistoryEntryPublic } from "../history.ts";
-import { actorOrMe, optionalInstant, queryBoolean, rowId, searchQuery } from "../inputs.ts";
+import {
+  actorOrMe,
+  definitionRef,
+  optionalInstant,
+  queryBoolean,
+  rowId,
+  searchQuery,
+} from "../inputs.ts";
 import {
   accessCodeStates,
   assignmentStatuses,
@@ -441,9 +448,6 @@ export const CaseListItem = CaseRow.extend({
 }).meta({ id: "CaseListItem" });
 export type CaseListItem = z.infer<typeof CaseListItem>;
 
-/** A definition id a filter names: a Stage's, Requirement's, or Milestone's. */
-const definitionId = z.string().min(1).max(SLUG_LENGTH_MAX);
-
 /** `list-cases` filters as a query string carries them; a saved View derives its own (views.ts). */
 const caseFilters = {
   process_id: rowId.optional(),
@@ -466,9 +470,9 @@ const caseFilters = {
   started_by: actorOrMe.optional(),
   /** The cases the caller follows, or does not. */
   following: queryBoolean,
-  stage_id: definitionId.optional(),
-  requirement_id: definitionId.optional(),
-  milestone_id: definitionId.optional(),
+  stage_id: definitionRef.optional(),
+  requirement_id: definitionRef.optional(),
+  milestone_id: definitionRef.optional(),
   record_id: rowId.optional(),
   /** A Party's Cases: those whose Record is the Party, or whose Record or Case holds it in a current reference. */
   party_record_id: rowId.optional(),

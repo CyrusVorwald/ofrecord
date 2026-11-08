@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PermissionDecision, RuleRef } from "../drafts.ts";
-import { named, rowId, slug } from "../inputs.ts";
+import { definitionRef, named, rowId, slug } from "../inputs.ts";
 import { channelKinds, channelModes, permissionEffects, ruleLayers } from "../lists.ts";
 import { contract } from "../registry.ts";
 
@@ -220,7 +220,7 @@ export const explainPermission = contract({
      * it (static review N2); a judgement when absent.
      */
     case_id: rowId.optional(),
-    requirement_id: z.string().max(100).optional(),
+    requirement_id: definitionRef.optional(),
   }),
   output: PermissionDecision.extend({
     /** Each layer's part: its mode for the channel and the rules of it that matched. */

@@ -79,7 +79,11 @@ async function requirementOf(ctx: OperationContext, link: ResolvedLink) {
     sql`SELECT case_requirement_id FROM assignments WHERE id = ${link.assignmentId}`,
   );
   const spec = row && (await loadRequirementSpec(ctx.tx, row.case_requirement_id));
-  return { name: spec?.name ?? link.requirementId, kind: spec?.kind ?? "approval" };
+  return {
+    row: row?.case_requirement_id,
+    name: spec?.name ?? link.requirementId,
+    kind: spec?.kind ?? "approval",
+  };
 }
 
 /**
@@ -121,7 +125,7 @@ export async function emailCantDo(
     // the sender of a decline at once), and waits in My work until someone acts. It goes to those
     // who may reassign, and its notice's button opens the reassignment through sign-in.
     const c = await ackCase(ctx, link.caseId);
-    if (c) {
+    if (c && requirement.row) {
       const heading = await readCaseHeading(ctx.tx, link.caseId);
       const title = cantDo.title(link.actor.displayName, requirement.kind, heading.title);
       const said = cantDo.said(title, reason);
@@ -130,7 +134,7 @@ export async function emailCantDo(
         told.map((t) => t.actorId),
       );
       await raiseAcknowledgement(ctx, c, {
-        id: cantId(comment.id, link.requirementId),
+        id: cantId(requirement.row, comment.id),
         name: title.slice(0, 200),
         description: `${said} ${cantDo.acknowledge}`.slice(0, 2000),
         reason: said.slice(0, 1000),

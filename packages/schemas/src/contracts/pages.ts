@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { clientId, named, rowId, slug } from "../inputs.ts";
+import { clientId, definitionRef, named, rowId, slug } from "../inputs.ts";
 import {
   CitedByRow,
   PageDetail,
@@ -97,7 +97,7 @@ export const createPage = contract({
     title: named("title"),
     content: PageDocument.optional(),
     /** The Outline of the Case's Process version it starts from (ADR 0016, section 7). */
-    outline_id: z.string().min(1).max(200).optional(),
+    outline_id: definitionRef.optional(),
     /** The Meeting it records, for minutes (ADR 0018). */
     meeting_id: rowId.optional(),
   }),

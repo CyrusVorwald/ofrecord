@@ -8,6 +8,7 @@ import type {
   Stage,
   UnaryTest,
 } from "@ofrecord/schemas";
+import { DEFINITION_ID_MAX, slugOf } from "@ofrecord/schemas/slug";
 import { sameValue } from "./same-value";
 
 /** Each part's fields an edit sets as given, deleted only when undefined; the rest are pruned. */
@@ -170,6 +171,19 @@ export function uniqueId(base: string, taken: Iterable<string>): string {
   for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
   return id;
 }
+
+/**
+ * An added step's id from its name: its slug, cut so `uniqueId`'s number, up to `-999`, keeps it
+ * within the 64 characters an authored id takes (schemas A-5). Past that, the thousandth step of
+ * one 60-character name, the id runs to 65 and add-requirement refuses it at its field.
+ */
+export const stepIdOf = (name: string, taken: Iterable<string>): string =>
+  uniqueId(
+    slugOf(name, "requirement")
+      .slice(0, DEFINITION_ID_MAX - 4)
+      .replace(/-+$/, ""),
+    taken,
+  );
 
 /**
  * Adds an empty review with the id `id`, in a stage or none, for its card to fill, decided by
