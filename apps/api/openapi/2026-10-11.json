@@ -25117,10 +25117,10 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas: an App's slug is one appSlug in inputs.ts, which the definition and the apps contract take and the permission channel's app: part is built from, so a channel app:9x is refused (quality schemas E-1)",
+      "reason": "schemas: find-unlinked-mentions names each block by page.ts's blockId, the rule every other contract takes, so an id a b is refused (quality schemas A-8)",
       "date": "2026-11-10",
       "allowed_breaking": {
-        "reason": "schemas: an App's slug is one appSlug in inputs.ts, which the definition and the apps contract take and the permission channel's app: part is built from, so a channel app:9x is refused (quality schemas E-1)",
+        "reason": "schemas: find-unlinked-mentions names each block by page.ts's blockId, the rule every other contract takes, so an id a b is refused (quality schemas A-8)",
         "changes": [
           "response-property-max-length-unset",
           "response-property-pattern-removed",
@@ -72959,8 +72959,7 @@
                       "additionalProperties": false,
                       "properties": {
                         "id": {
-                          "maxLength": 64,
-                          "minLength": 1,
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$",
                           "type": "string"
                         },
                         "linked": {
