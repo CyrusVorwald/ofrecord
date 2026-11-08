@@ -62057,7 +62057,51 @@
                           ]
                         },
                         "drafting": {
-                          "type": "boolean"
+                          "anyOf": [
+                            {
+                              "oneOf": [
+                                {
+                                  "properties": {
+                                    "follow_id": {
+                                      "type": "string"
+                                    },
+                                    "started_at": {
+                                      "type": "string"
+                                    },
+                                    "trigger": {
+                                      "enum": [
+                                        "person"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "trigger",
+                                    "follow_id",
+                                    "started_at"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "properties": {
+                                    "trigger": {
+                                      "enum": [
+                                        "transcript"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "trigger"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
