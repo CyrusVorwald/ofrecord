@@ -28,8 +28,6 @@ export const commentMarkdown = new MarkdownIt("zero", { linkify: true }).enable(
 commentMarkdown.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
 
 const MENTION = new RegExp(`^${MENTION_SCHEME}:(${UUID})$`, "i");
-/** `isAllowedLink`, under the name the web's comment editor reads. */
-export const isCommentLink = isAllowedLink;
 commentMarkdown.validateLink = (url) =>
   isAllowedLink(url) || MENTION.test(url) || parseCiteLink(url) !== null;
 

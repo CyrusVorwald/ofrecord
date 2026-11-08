@@ -1,11 +1,6 @@
-import {
-  citationHref,
-  commentMarkdown,
-  isCommentLink,
-  mentionId,
-} from "@ofrecord/schemas/comment-markdown";
+import { citationHref, commentMarkdown, mentionId } from "@ofrecord/schemas/comment-markdown";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
-import { citeLink, parseCiteLink, writeCitation } from "@ofrecord/schemas/page-text";
+import { citeLink, isAllowedLink, parseCiteLink, writeCitation } from "@ofrecord/schemas/page-text";
 import { commentClasses } from "@ofrecord/ui/classes/comment";
 import { textareaClasses } from "@ofrecord/ui/components/textarea";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -67,7 +62,7 @@ const content = [
     ...classes("a"),
     openOnClick: false,
     defaultProtocol: "https",
-    isAllowedUri: isCommentLink,
+    isAllowedUri: isAllowedLink,
     shouldAutoLink: (url) => /^https?:\/\//i.test(url),
   }),
 ];
