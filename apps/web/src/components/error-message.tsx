@@ -130,9 +130,10 @@ export function ErrorLines({ error: shown, children }: { error: unknown; childre
 
 /**
  * A page's read that failed, in place of its content. Its heading is the page's when `level` is
- * 1, else it sits under the page's own. Where trying again can help, a failure of the network or
- * the server's own, `retry` puts a Try again button under it, as Slack offers Resend only when a
- * resend can work; it reads "Trying again" while the read is out.
+ * 1, else it sits under the page's own, and at 3 under a section's own heading, as a pane's. Where
+ * trying again can help, a failure of the network or the server's own, `retry` puts a Try again
+ * button under it, as Slack offers Resend only when a resend can work; it reads "Trying again"
+ * while the read is out.
  */
 export function LoadError({
   what,
@@ -143,11 +144,11 @@ export function LoadError({
 }: {
   what: string;
   error: unknown;
-  level?: 1 | 2;
+  level?: 1 | 2 | 3;
   className?: string;
   retry?: (() => unknown) | undefined;
 }) {
-  const Heading = level === 1 ? "h1" : "h2";
+  const Heading = `h${level}` as const;
   const [trying, setTrying] = useState(false);
   const again = async () => {
     setTrying(true);
