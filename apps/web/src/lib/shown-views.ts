@@ -14,16 +14,22 @@ import { mayRun, useSession } from "./session";
  * Whether a Project holds a case a gated built-in View lists, so the View shows only then, as
  * Linear shows no control with nothing behind it: Started by me, Following, No one can act, and
  * Delivery failed. One row read each, the count its first page answers; read again when the list opens,
- * and Delivery failed's when a notice fails (events.ts).
+ * Delivery failed's when a notice fails (events.ts), and Following's when a list's Follow or
+ * Unfollow is answered (case-acts.tsx).
  */
 export const viewShown = (projectId: string, view: string) => ({
   queryKey: keys.lists("view-shown", { project_id: projectId, view }),
   staleTime: tableFreshness["view-shown"].ms,
-  queryFn: () =>
-    apiFetch("list-cases", {
-      ...listInput(projectId, builtInViews.find((v) => v.id === view)?.search ?? {}),
-      limit: 1,
-    }),
+  // Cancelled when nothing shows it any more, as the list that showed it closes.
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    apiFetch(
+      "list-cases",
+      {
+        ...listInput(projectId, builtInViews.find((v) => v.id === view)?.search ?? {}),
+        limit: 1,
+      },
+      { signal },
+    ),
   select: (page: { total: number | null; items: unknown[] }) =>
     (page.total ?? page.items.length) > 0,
 });

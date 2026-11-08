@@ -2,6 +2,8 @@ import type { CaseListItem } from "@ofrecord/schemas";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FOLLOWING_VIEW } from "@/lib/case-list";
+import { viewShown } from "@/lib/shown-views";
 import { failure, json } from "@/testing/fixtures";
 import { renderHook } from "@/testing/render-hook";
 import { caseRow, storyCase } from "@/testing/stories";
@@ -148,5 +150,17 @@ describe("a list's Follow beside a case's own (runtime R1-10)", () => {
     release();
     await vi.waitFor(() => expect(sent.filter((p) => p === `${at}/follow`)).toHaveLength(2));
     expect(sent.lastIndexOf(`${at}/follow`)).toBeGreaterThan(sent.indexOf(`${at}/unfollow`));
+  });
+});
+
+describe("a list's Follow and Following (quality sweep K-9)", () => {
+  it("reads again whether the Project's Following shows, once the follows are answered", async () => {
+    const shown = viewShown(rows[0]?.project_id ?? "", FOLLOWING_VIEW);
+    queryClient.setQueryData(shown.queryKey, { total: 0, items: [] });
+    answer = () => json(200, { case_id: "x", following: true });
+    acts().follow(rows.slice(0, 2), true);
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryState(shown.queryKey)?.isInvalidated).toBe(true),
+    );
   });
 });

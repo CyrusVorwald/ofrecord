@@ -164,6 +164,8 @@ export function useCaseActs(projectSlug: string): {
   const [reminding, setReminding] = useState<RemindItem[] | null>(null);
   // The lists that show who follows and what is unread, read again once for the lot.
   const lists = [keys.lists("cases")];
+  // A follow also changes whether each Project's Following View shows (lib/shown-views.ts).
+  const followLists = [...lists, keys.lists("view-shown")];
 
   const follow = (rows: Row[], on: boolean) => {
     if (rows.length === 0) return;
@@ -172,7 +174,7 @@ export function useCaseActs(projectSlug: string): {
       : { done: "Unfollowed", failed: "unfollowed", op: "unfollow-case", undo: "follow-case" };
     const body = (r: Row) => ({ project_id: r.project_id, case_id: r.id });
     const send = (of: Row[], op: string, mark: boolean) =>
-      writeEach(queryClient, of, op as "follow-case" | "unfollow-case", body, lists, {
+      writeEach(queryClient, of, op as "follow-case" | "unfollow-case", body, followLists, {
         store: followEdit(mark),
         // Each case's in its Follow's own scope, so a case's own Follow lands in order with it.
         scopeOf: (r) => scopes.follow(r.id),
