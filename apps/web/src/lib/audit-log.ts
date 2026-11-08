@@ -1,4 +1,4 @@
-import type { AuditSubjectKind } from "@ofrecord/schemas/lists";
+import { type AuditSubjectKind, chatPlatformNames } from "@ofrecord/schemas/lists";
 /**
  * The audit log's search and filters (wave 7, SA-3), kept in the address so Back undoes them, as
  * the members table's are: words, who acted, what kind, a time window, and acts on one's own item,
@@ -115,8 +115,7 @@ export function channelText(channel: string): string {
     portal: "Portal",
     system: "OfRecord",
     assistant: "Assistant",
-    teams: "Teams",
-    slack: "Slack",
+    ...chatPlatformNames,
     check: "Check",
     fac: "FAC",
   };

@@ -1,5 +1,6 @@
-import { approvalCard, chatPlatformNames } from "@ofrecord/engine";
+import { approvalCard } from "@ofrecord/engine";
 import type { ChatPlatform } from "@ofrecord/ports";
+import { chatPlatformNames } from "@ofrecord/schemas/lists";
 import { invalid, notFound } from "../errors.ts";
 import type { CallerContext, RegistryDeps } from "../registry/definition.ts";
 import { withSession } from "../session/index.ts";

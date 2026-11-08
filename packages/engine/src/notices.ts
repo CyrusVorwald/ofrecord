@@ -1,4 +1,5 @@
 import type { InboxNoticeKind, RequirementKind } from "@ofrecord/schemas";
+import { type ChatPlatform, chatPlatformNames } from "@ofrecord/schemas/lists";
 import { NO_ONE_ABLE, SOMEONE, stepSubject } from "./evaluate/names.ts";
 import {
   capitalize,
@@ -432,12 +433,6 @@ export const participantPage = {
   },
 };
 
-/** A chat platform as a person reads its name. */
-export const chatPlatformNames: Record<"teams" | "slack", string> = {
-  teams: "Teams",
-  slack: "Slack",
-};
-
 /**
  * A pasted case link's preview in Teams or Slack (wave 7, CMP-7), which everyone in the
  * conversation reads: by default the case's process and number alone; where the case stands and
@@ -452,7 +447,7 @@ export const linkPreview = {
   /** "Purchase request, Case 12. In Review. Waiting on Rowan Reviewer for Legal review." */
   summary: (processName: string, n: number, lines: (string | null)[]): string =>
     [`${caseLine(processName, n)}.`, ...lines.filter((l): l is string => l !== null)].join(" "),
-  connect: (platform: "teams" | "slack"): string =>
+  connect: (platform: ChatPlatform): string =>
     `Connect your ${chatPlatformNames[platform]} account to OfRecord to see previews of case links.`,
   /** "As of 24 October 2026, 10:15:07 UTC.": when a detailed preview was read, since it is not redrawn. */
   asOf: (at: Date): string => `As of ${formatInstant(at)}.`,
@@ -501,9 +496,9 @@ export const approvalCard = {
   connect:
     "Approvals that need you come here once your OfRecord account is connected. Connect it once, and sign in to OfRecord to confirm.",
   connectLink: "The Connect button works once, for 10 minutes.",
-  notConnected: (platform: "teams" | "slack"): string =>
+  notConnected: (platform: ChatPlatform): string =>
     `This ${chatPlatformNames[platform]} account is not connected to the person this card was sent to.`,
-  connected: (platform: "teams" | "slack", name: string): string =>
+  connected: (platform: ChatPlatform, name: string): string =>
     `This ${chatPlatformNames[platform]} account is connected to OfRecord as ${name}.`,
   /**
    * A press another person's decision beat, said before what was recorded: "Your Approve was not
@@ -512,10 +507,10 @@ export const approvalCard = {
   notRecorded: (outcome: string, recorded: string): string =>
     `Your ${outcome} was not recorded. ${recorded}`,
   /** A copy whose account no longer acts for its person: disconnected, or removed with its workspace. */
-  disconnected: (platform: "teams" | "slack"): string =>
+  disconnected: (platform: ChatPlatform): string =>
     `This ${chatPlatformNames[platform]} account is no longer connected. Open it in OfRecord to decide.`,
   /** The title of the card that offers to connect an account. */
-  connectTitle: (platform: "teams" | "slack"): string =>
+  connectTitle: (platform: ChatPlatform): string =>
     `Connect your ${chatPlatformNames[platform]} account`,
   /**
    * The message with the code that proves a Teams account is the person's own, which the page that

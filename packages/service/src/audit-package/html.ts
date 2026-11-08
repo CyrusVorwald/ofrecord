@@ -29,6 +29,7 @@ import {
   type HistoryCommand,
 } from "@ofrecord/schemas";
 import { identificationDetail } from "@ofrecord/schemas/identification";
+import { chatPlatformNames } from "@ofrecord/schemas/lists";
 import { citationsIn, citationText, withoutCiteLinks } from "@ofrecord/schemas/page-text";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyValueText } from "../cases/history-names.ts";
@@ -97,8 +98,7 @@ const channelNames: Record<(typeof channels)[number], string> = {
   import: "Import",
   check: "Check",
   fac: "FAC",
-  teams: "Teams",
-  slack: "Slack",
+  ...chatPlatformNames,
 };
 const channel = (c: string): string => channelNames[c as keyof typeof channelNames] ?? c;
 

@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { approvalCard, chatPlatformNames } from "@ofrecord/engine";
+import { approvalCard } from "@ofrecord/engine";
 import type { ChatConversation, ChatUser, KmsPort } from "@ofrecord/ports";
 import {
   type ChatIdentityBasis,
@@ -9,6 +9,7 @@ import {
   chatPlatforms,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/chat";
+import { chatPlatformNames } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
