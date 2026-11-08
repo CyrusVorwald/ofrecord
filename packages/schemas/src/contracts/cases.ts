@@ -482,6 +482,10 @@ const caseQueryFilter = filterFor("cases").optional();
 /** What the case list shows: a View's filters, its filter tree, and the search, as `list-cases` takes them. */
 export const caseListFilter = z.strictObject({
   ...caseFilters,
+  /**
+   * The case query's tree, joined with AND to the flat filters (docs/api-surface.md, The case
+   * query), as JSON or its JSON text in a query string.
+   */
   filter: caseQueryFilter,
   q: searchQuery.optional(),
 });
@@ -493,20 +497,13 @@ export const listCases = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases",
-  input: z.strictObject({
+  // The case list's filter (`caseListFilter`), and what only a read of the list takes.
+  input: caseListFilter.extend({
     project_id: rowId,
-    ...caseFilters,
     /** The Cases running under one Process version; not a View's filter. */
     process_version_id: rowId.optional(),
-    /**
-     * The case query (docs/api-surface.md, The case query): a filter tree over the Cases' fields
-     * and Attributes, joined with AND to the flat filters, which name conditions of it. As JSON, or
-     * its JSON text in a query string.
-     */
-    filter: caseQueryFilter,
     /** The list as it stood at an instant: state, Stages, waits, and values then. */
     as_of: optionalInstant,
-    q: searchQuery.optional(),
     ...caseOrderAndGroups,
     sort: caseOrderAndGroups.sort.default("created"),
     direction: caseOrderAndGroups.direction.default("asc"),
@@ -678,14 +675,7 @@ export const countCaseValues = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/case-values",
-  input: z.strictObject({
-    project_id: rowId,
-    ...caseFilters,
-    filter: caseQueryFilter,
-    as_of: optionalInstant,
-    q: searchQuery.optional(),
-    ...valueCountInput,
-  }),
+  input: caseListFilter.extend({ project_id: rowId, as_of: optionalInstant, ...valueCountInput }),
   output: ValueCounts,
   permissions: ["project.read"],
   description:
