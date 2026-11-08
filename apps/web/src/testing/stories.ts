@@ -995,6 +995,39 @@ export function held(handler: Handler, count = Number.POSITIVE_INFINITY): Handle
   };
 }
 
+/** The refusal a story's Set default answers. */
+export const VIEW_CHANGED = "Sentinel the view changed since.";
+
+/**
+ * Set default's question for `what` ("display", "insight"), open: Set as default pressed, it says
+ * "Sending" while the write is out; `answer` lets the refusal come, said inside the question,
+ * which stays open. With `reopen`, Cancel closes it, `reopen` asks again, and the old refusal is
+ * gone (quality sweep f-18, web-9b C).
+ */
+export async function setDefaultRefused(
+  what: string,
+  user: { click: (element: Element) => Promise<void> },
+  answer: () => void,
+  reopen?: () => Promise<void>,
+) {
+  const asked = await screen.findByRole("alertdialog", {
+    name: `Set this ${what} as the default?`,
+  });
+  await waitFor(() => expect(asked).toBeVisible());
+  await user.click(within(asked).getByRole("button", { name: "Set as default" }));
+  await expect(await within(asked).findByRole("button", { name: "Sending" })).toBeVisible();
+  answer();
+  await expect(await within(asked).findByText(VIEW_CHANGED)).toBeVisible();
+  await expect(screen.getByRole("alertdialog")).toBeVisible();
+  if (!reopen) return;
+  await user.click(within(asked).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  await reopen();
+  const again = await screen.findByRole("alertdialog");
+  await waitFor(() => expect(again).toBeVisible());
+  await expect(within(again).queryByText(VIEW_CHANGED)).toBeNull();
+}
+
 export const PROCESS_ID = "0190a000-0000-7000-8000-0000000000bb";
 export const GRANT_ID = "0190a000-0000-7000-8000-0000000000b2";
 

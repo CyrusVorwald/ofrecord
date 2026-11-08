@@ -27,8 +27,13 @@ export interface DisplayProps {
   /** The reader's display differs from the View's. */
   differs: boolean;
   onReset: () => void;
-  /** Makes the reader's display the View's for everyone; absent where they may not. */
-  onSetDefault?: (() => void) | undefined;
+  /**
+   * Makes the reader's display the View's for everyone, `then` once the server agreed; absent where
+   * they may not.
+   */
+  onSetDefault?: ((then: () => void) => void) | undefined;
+  /** That write: out, its refusal, and forgetting the refusal as the question is asked again. */
+  setDefaultState?: SetDefaultState | undefined;
   /**
    * Whom a new default changes, as the confirmation says ("everyone who opens Open purchases in
    * Purchasing"), and whether the View is shared, which the audit log records a change of.
@@ -264,9 +269,19 @@ export function ColumnToggles({
   );
 }
 
+/** Set default's write: whether it is out, its refusal, and the reset that forgets it. */
+export interface SetDefaultState {
+  pending: boolean;
+  error: Error | null;
+  reset: () => void;
+}
+
 /** Reset, and Set default for everyone, while the reader's display differs from the View's. */
 export function DisplayFooter(
-  props: Pick<DisplayProps, "differs" | "onReset" | "onSetDefault" | "defaultFor"> & {
+  props: Pick<
+    DisplayProps,
+    "differs" | "onReset" | "onSetDefault" | "setDefaultState" | "defaultFor"
+  > & {
     /** What the confirmation says was chosen. */
     chose?: string;
   },
@@ -278,26 +293,45 @@ export function DisplayFooter(
         Reset
       </Button>
       {props.onSetDefault && (
-        <SetDefault onConfirm={props.onSetDefault} whom={props.defaultFor} chose={props.chose} />
+        <SetDefault
+          onConfirm={props.onSetDefault}
+          state={props.setDefaultState}
+          whom={props.defaultFor}
+          chose={props.chose}
+        />
       )}
     </div>
   );
 }
 
-/** Set default for everyone, which asks first, naming whom it changes. */
+/**
+ * Set default for everyone, which asks first, naming whom it changes, and waits for the server: the
+ * question says "Sending" while the write is out and a refusal inside it, and closes once the
+ * server agreed; asked again, the last refusal is gone (the Insights pane's, `list-insights.tsx`).
+ */
 function SetDefault({
   onConfirm,
+  state,
   whom,
   chose = "The order, grouping, columns, and ended cases you chose",
 }: {
-  onConfirm: () => void;
+  onConfirm: (then: () => void) => void;
+  state: SetDefaultState | undefined;
   whom: DisplayProps["defaultFor"];
   chose?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)} touch>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          state?.reset();
+          setOpen(true);
+        }}
+        touch
+      >
         {setDefaultLabel(whom?.shared)}
       </Button>
       <ConfirmDefault
@@ -306,11 +340,9 @@ function SetDefault({
         what="display"
         chose={chose}
         whom={whom}
-        // Closed at once: the list's own display stays the reader's until the server agrees.
-        onConfirm={() => {
-          setOpen(false);
-          onConfirm();
-        }}
+        pending={state?.pending ?? false}
+        error={state?.error}
+        onConfirm={() => onConfirm(() => setOpen(false))}
       />
     </>
   );
