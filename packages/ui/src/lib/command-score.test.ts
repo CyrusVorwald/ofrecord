@@ -122,12 +122,13 @@ describe("rankGroups", () => {
       "Matching cases",
       "Search",
     ]);
-    // Held as the reader moved the highlight, the order stays; what arrives after comes below it.
+    // Held as the reader moved the highlight, the order stays; what arrives after comes below it,
+    // below a trailing group too, so no row moves under the highlight.
     const held = ["Go to", "Search"];
     expect(rankGroups([filters, go, found, search], "courier", held).map((g) => g.value)).toEqual([
       "Go to",
-      "Matching cases",
       "Search",
+      "Matching cases",
     ]);
     expect(
       rankGroups([filters, go, found, search], "courier", [

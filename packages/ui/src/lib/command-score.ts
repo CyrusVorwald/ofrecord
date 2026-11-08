@@ -241,9 +241,9 @@ function rescued(item: Scored, query: string): boolean {
  * label's own score, and groups tied by their best item's, so of two holding a keyword typed whole,
  * the one whose label also matches leads ("invite": Invite people above Members). A group with
  * none is left out. An empty query keeps every item and the groups' order; a group found elsewhere
- * is kept even empty. With `hold`, the groups named there keep that order and any other arrives
- * after them, above a trailing one, so nothing moves under a reader who moved the highlight (Slack's
- * rule).
+ * is kept even empty. With `hold`, the groups named there keep that order, a trailing one
+ * included, and any other arrives after them all, so nothing moves under a reader who moved the
+ * highlight (Slack's rule).
  */
 export function rankGroups<Item extends Scored, Group extends RankedGroup<Item>>(
   groups: readonly Group[],
@@ -289,10 +289,6 @@ export function rankGroups<Item extends Scored, Group extends RankedGroup<Item>>
   ];
   if (!hold) return order;
   const at = (g: Group) => (g.value === undefined ? -1 : hold.indexOf(g.value));
-  const held = order.filter((g) => at(g) >= 0 && !g.trailing).sort((a, b) => at(a) - at(b));
-  return [
-    ...held,
-    ...order.filter((g) => at(g) < 0 && !g.trailing),
-    ...order.filter((g) => g.trailing),
-  ];
+  const held = order.filter((g) => at(g) >= 0).sort((a, b) => at(a) - at(b));
+  return [...held, ...order.filter((g) => at(g) < 0)];
 }

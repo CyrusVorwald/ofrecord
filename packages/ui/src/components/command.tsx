@@ -17,7 +17,7 @@ interface CommandEntry extends Scored {
 
 /**
  * A group of items under its heading; `unfiltered` ones were found elsewhere and stay as they are,
- * and a `trailing` one comes last (`rankGroups`).
+ * and a `trailing` one comes last, unless the reader holds the order (`rankGroups`).
  */
 interface CommandEntries<Item extends CommandEntry> {
   value: string;
