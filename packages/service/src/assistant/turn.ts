@@ -13,11 +13,12 @@ import {
 import { contracts } from "@ofrecord/schemas";
 import { operationWords } from "@ofrecord/schemas/operation-text";
 import { z } from "zod";
-import { ServiceError } from "../errors.ts";
+import { cleanError, isServiceError, ServiceError } from "../errors.ts";
 import { IN_FLIGHT_TAKEOVER_MS } from "../registry/idempotency.ts";
 import { plainAnswer } from "./answer-words.ts";
 import {
   call,
+  type KeepWrite,
   listCasesFor,
   openDocument,
   readCase,
@@ -211,7 +212,7 @@ async function readScope(run: TurnRun, scope: TurnScope): Promise<CompletionMess
  * else), with the error. The caller keeps a stopped turn, and a failed one that acted or drafted, so
  * a retry replays it rather than acting again (quality F-1).
  */
-interface Ended {
+export interface Ended {
   how: "stopped" | "failed";
   error: unknown;
 }
@@ -283,6 +284,8 @@ export interface TurnInput {
   text: string;
   /** A fixed task ("Draft my reason", a selection action), which reads alone and writes itself. */
   task?: Task | undefined;
+  /** Names each write on the turn's stored run in the write's own commit (quality F-1, F-7). */
+  keep?: KeepWrite;
 }
 
 /**
@@ -422,11 +425,19 @@ async function converse(
   }
 }
 
-/** What an ended turn says after what streamed: that it stopped or failed, and where its work is. */
-const endings: Record<Ended["how"], string> = {
-  stopped: "You stopped the assistant here. What it did is listed below.",
-  failed: "The assistant could not finish. What it did is listed below.",
-};
+/**
+ * What an ended turn says after what streamed: that it stopped, or could not finish and where its
+ * work is; one that failed having changed nothing says why in the product's words, and to ask again.
+ */
+export function endingOf(ended: Ended, changed: boolean): string {
+  if (ended.how === "stopped")
+    return "You stopped the assistant here. What it did is listed below.";
+  if (changed) return "The assistant could not finish. What it did is listed below.";
+  if (isPortError(ended.error, "refused"))
+    return "The assistant declined to answer this. Ask another way.";
+  if (isServiceError(ended.error) && ended.error.status < 500) return ended.error.message;
+  return "The assistant could not answer just now. Ask again.";
+}
 
 /** The turn's messages: the earlier turns as text, the person's words, then what was read for it. */
 async function opening(run: TurnRun, input: TurnInput): Promise<CompletionMessage[]> {
@@ -470,6 +481,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     streamed: "",
     documents: new Map(),
     opened: 0,
+    keep: input.keep,
   };
   run.ledger.leftOut = input.leftOut ?? 0;
   const usage = { inputUnits: 0, outputUnits: 0, cachedInputUnits: 0 };
@@ -478,6 +490,9 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     output = plainOutput(await converse(run, input, await opening(run, input), usage, ends));
     if (!("how" in output)) await input.task?.finish(run, output.text, output.citations);
   } catch (error) {
+    // Stored as a failed turn, so an error nobody foresaw is logged here, never lost (quality F-1).
+    if (!isServiceError(error) && !isPortError(error))
+      console.error("assistant: a turn failed", cleanError(error));
     output = { how: "failed", error };
   }
   const ended = "how" in output ? output : null;
@@ -489,7 +504,9 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   const counts = [...run.ledger.counts.entries()].map(([kind, n]) => ({ kind, count: n }));
   return {
     text: ended
-      ? [plainAnswer(run.streamed.trim(), []).text, endings[ended.how]].filter(Boolean).join("\n\n")
+      ? [plainAnswer(run.streamed.trim(), []).text, endingOf(ended, changedAnything(run.work))]
+          .filter(Boolean)
+          .join("\n\n")
       : (output as CompletionOutput).text,
     citations: kept,
     refusedCitations: refused,

@@ -7,7 +7,7 @@ const RUNNING_PER_PERSON = 3;
  * The turns each person has being worked in this process (quality api A-7). The count is kept by the
  * service, so every route that runs `ask-assistant` or `draft-case-brief` holds to it: the followed
  * stream and the plain call alike. It is per process, as `limiter.ts`'s limiters are (runtime R1-8);
- * once turns are stored as `running` (service F-1), it can read those instead.
+ * turns are now stored as `running` (service F-1), so it could read those instead.
  */
 const running = new Map<string, number>();
 

@@ -5,7 +5,13 @@ import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/contex
 import { sql } from "drizzle-orm";
 import { isServiceError } from "../errors.ts";
 import { meetingsWithAiOff } from "../meetings/operations.ts";
-import type { CallerContext, RegistryCall, ServiceDeps } from "../registry/definition.ts";
+import type {
+  CallerContext,
+  OperationContext,
+  RegistryCall,
+  ServiceDeps,
+  TurnMade,
+} from "../registry/definition.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
 import { leadHowTo, leadsFound } from "./model-text.ts";
@@ -43,6 +49,23 @@ export interface WorkEntry {
   ms: number;
 }
 
+/** A Draft a turn made, as its stored run lists it. */
+interface TurnDraft {
+  id: string;
+  operation: string;
+  confirmation: string;
+}
+
+/**
+ * Names a write on the turn's stored run, in the transaction that commits the write (quality F-1,
+ * F-7): its work entry, and its Draft when it made one.
+ */
+export type KeepWrite = (
+  ctx: OperationContext,
+  entry: WorkEntry,
+  draft?: TurnDraft,
+) => Promise<void>;
+
 /** One turn's running state: the person, what it read, its work log, and the Drafts it made. */
 export interface TurnRun {
   deps: ServiceDeps;
@@ -52,7 +75,9 @@ export interface TurnRun {
   sources: Map<string, Source>;
   ledger: Ledger;
   work: WorkEntry[];
-  drafts: { id: string; operation: string; confirmation: string }[];
+  drafts: TurnDraft[];
+  /** Names each write on the stored run in the write's own commit; absent, nothing is stored as it runs. */
+  keep?: KeepWrite | undefined;
   /** The meetings whose transcripts the turn read, for a task that reads more of them. */
   meetings: { id: string; title: string; projectId: string }[];
   /**
@@ -95,28 +120,51 @@ export async function call(
 ): Promise<Json | null> {
   const started = performance.now();
   const ms = () => Math.round(performance.now() - started);
+  /** The work entry of what the call made, and its Draft when it made one. */
+  const entryOf = (made: TurnMade): { entry: WorkEntry; draft?: TurnDraft } => {
+    if ("draft" in made) {
+      const draft = { id: made.draft.id, operation, confirmation: made.draft.confirmation };
+      const sentence = `Drafted for you: ${draft.confirmation}`;
+      return {
+        entry: { operation, sentence, outcome: "drafted", ids: [draft.id], ms: ms() },
+        draft,
+      };
+    }
+    const answer = (made.body ?? {}) as Json;
+    const outcome = operationReads(operation) ? "read" : "acted";
+    return {
+      entry: { operation, sentence: sentence(answer), outcome, ids: ids(answer), ms: ms() },
+    };
+  };
+  // A write is named on the stored run in its own commit, so no act outlives an unnamed turn.
+  const keep = run.keep;
+  const caller: TurnRun["caller"] =
+    keep && !operationReads(operation)
+      ? {
+          ...run.caller,
+          turn: {
+            ...run.caller.turn,
+            kept: (ctx, made) => {
+              const { entry, draft } = entryOf(made);
+              return keep(ctx, entry, draft);
+            },
+          },
+        }
+      : run.caller;
   try {
-    const { status, body } = await run.execute(operation, run.caller, input);
+    const { status, body } = await run.execute(operation, caller, input);
     const answer = (body ?? {}) as Json;
     const drafted = status === 202 ? ((answer.draft ?? null) as Json | null) : null;
-    if (drafted) {
-      const draft = {
-        id: String(drafted.id),
-        operation,
-        confirmation: String(drafted.confirmation),
-      };
-      run.drafts.push(draft);
-      logged(run, {
-        operation,
-        sentence: `Drafted for you: ${draft.confirmation}`,
-        outcome: "drafted",
-        ids: [draft.id],
-        ms: ms(),
-      });
-    } else {
-      const outcome = operationReads(operation) ? "read" : "acted";
-      logged(run, { operation, sentence: sentence(answer), outcome, ids: ids(answer), ms: ms() });
-    }
+    const { entry, draft } = entryOf(
+      drafted
+        ? {
+            operation,
+            draft: { id: String(drafted.id), confirmation: String(drafted.confirmation) },
+          }
+        : { operation, body: answer },
+    );
+    if (draft) run.drafts.push(draft);
+    logged(run, entry);
     return answer;
   } catch (error) {
     if (!isServiceError(error)) throw error;
