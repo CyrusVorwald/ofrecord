@@ -5,8 +5,11 @@ import {
   DISPLAY_KEY,
   DisplayFooter,
   DisplayPopover,
+  type DisplayProps,
   Row,
+  type SetDefaultState,
 } from "@/components/cases/display-menu";
+import type { DefaultFor } from "@/components/views/confirm-default";
 import { useActions } from "@/lib/actions";
 import { columnKey, orderName, ordersBy, type RecordDisplay } from "@/lib/record-display";
 import type { Attribute } from "@/lib/tables";
@@ -20,8 +23,9 @@ export interface RecordDisplayProps {
   naming: Attribute | undefined;
   differs: boolean;
   onReset: () => void;
-  onSetDefault?: (() => void) | undefined;
-  defaultFor?: { whom: string; shared: boolean } | undefined;
+  onSetDefault?: DisplayProps["onSetDefault"];
+  setDefaultState?: SetDefaultState | undefined;
+  defaultFor?: DefaultFor | undefined;
 }
 
 /** An order as the select names it: its sort, its Attribute, and its direction. */

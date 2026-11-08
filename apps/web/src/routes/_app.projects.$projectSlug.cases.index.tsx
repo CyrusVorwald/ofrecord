@@ -471,8 +471,9 @@ function useDisplay(
     defaultFor: setDefault.defaultFor,
     onSetDefault:
       setDefault.setDefault && row
-        ? () => setDefault.setDefault?.({ ...row.definition, ...display })
+        ? (then) => setDefault.setDefault?.({ ...row.definition, ...display }, then)
         : undefined,
+    setDefaultState: setDefault,
   };
   return { display, displayProps, fields };
 }

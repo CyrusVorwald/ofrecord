@@ -314,12 +314,16 @@ function useRecordDisplay(project: Project, object: DataObject, viewId: string |
     onReset: own.reset,
     onSetDefault:
       setDefault.setDefault && row
-        ? () =>
-            setDefault.setDefault?.({
-              ...(row.definition.filter ? { filter: row.definition.filter } : {}),
-              ...recordDefinition(own.display),
-            })
+        ? (then) =>
+            setDefault.setDefault?.(
+              {
+                ...(row.definition.filter ? { filter: row.definition.filter } : {}),
+                ...recordDefinition(own.display),
+              },
+              then,
+            )
         : undefined,
+    setDefaultState: setDefault,
     defaultFor: setDefault.defaultFor,
   };
   return { attributes, naming, own, menu };
