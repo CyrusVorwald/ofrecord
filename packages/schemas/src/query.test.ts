@@ -5,6 +5,7 @@ import {
   allOf,
   attributeKind,
   builtInField,
+  builtInFields,
   dayIn,
   dayStart,
   type QueryFilter as Filter,
@@ -544,6 +545,26 @@ describe("laws of the evaluation", () => {
             expect(m({ field: "attribute:tags", op: "any_of", value: list }, row)).toBe(true);
         },
       ),
+    );
+  });
+});
+
+// The fields an Insight may not slice or segment by, each for its reason (schemas K-3).
+describe("the fields no Insight slices by", () => {
+  it("are exactly these seven", () => {
+    const unsliced = Object.entries(builtInFields).flatMap(([subject, fields]) =>
+      fields.filter((f) => f.slice === false).map((f) => `${subject}.${f.key}`),
+    );
+    expect(unsliced.sort()).toEqual(
+      [
+        "cases.party",
+        "cases.record",
+        "cases.delivery_failed",
+        "cases.no_one_able",
+        "cases.following",
+        "requirements.case",
+        "decisions.case",
+      ].sort(),
     );
   });
 });
