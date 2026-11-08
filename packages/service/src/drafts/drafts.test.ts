@@ -397,15 +397,6 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     const edit = {
       draft_id: body.draft.id,
       input: comment(c.case.id, "Fine by me."),
-      provenance: [
-        {
-          field: "body",
-          spans: [
-            { start: 0, end: 4, by: "model" as const },
-            { start: 4, end: 11, by: "person" as const },
-          ],
-        },
-      ],
     };
     await expect(h.run("update-draft", "approver", edit, mcp)).rejects.toThrow(
       "Only you can do this, in OfRecord.",

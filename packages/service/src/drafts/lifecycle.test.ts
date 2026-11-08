@@ -128,17 +128,16 @@ describe.skipIf(!hasDatabase())("a Draft's life", () => {
       { case_id: c.case.id, body: "Looks right." },
       mcp,
     );
-    const edited = await h.run<Detail>(
-      "update-draft",
-      "approver",
-      {
-        draft_id: made.body.draft.id,
-        input: { case_id: c.case.id, body: "Looks right to me." },
-        // A page claiming every word is the person's is not believed.
-        provenance: [{ field: "body", spans: [{ start: 0, end: 18, by: "person" }] }],
-      },
-      web,
-    );
+    const edit = {
+      draft_id: made.body.draft.id,
+      input: { case_id: c.case.id, body: "Looks right to me." },
+    };
+    // Who wrote which part is the server's to work out, so a client's claim is refused, not taken.
+    const claimed = [{ field: "body", spans: [{ start: 0, end: 18, by: "person" }] }];
+    await expect(
+      h.run("update-draft", "approver", { ...edit, provenance: claimed }, web),
+    ).rejects.toMatchObject({ code: "invalid" });
+    const edited = await h.run<Detail>("update-draft", "approver", edit, web);
     expect(edited.provenance).toEqual([
       {
         field: "body",
