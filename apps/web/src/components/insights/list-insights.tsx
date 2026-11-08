@@ -195,7 +195,13 @@ function ListInsights({
   );
 }
 
-/** ⌘⇧F (Ctrl Shift F off a Mac), beside ⌘⇧I; Linear uses ⌃⇧F, a Control the key registry does not hold apart on a Mac. */
+/**
+ * ⌘⇧F (Ctrl Shift F off a Mac), beside ⌘⇧I; Linear uses ⌃⇧F, a Control the key registry does not
+ * hold apart on a Mac. Off a Mac a chord the browser owns moves from Ctrl to Alt (`commandOrAlt`,
+ * lib/actions.ts, interaction standard KB-3), and this one stays on Ctrl: Chrome's and Edge's lists
+ * of their shortcuts (read 7 November 2026) and Firefox's key definitions in its source (read 8
+ * November 2026; its help page could not be read) name no Ctrl Shift F.
+ */
 const FULLSCREEN_KEY = bind("f", { mod: true, shift: true });
 
 /** The address's word for an open pane showing the reader's own reading. */
