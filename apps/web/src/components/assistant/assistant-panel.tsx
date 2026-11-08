@@ -164,15 +164,23 @@ function Pane({
     setWidth(next);
     keptWidth(who).set(next);
   };
+  // A drag shows the width at each move and keeps it once, as it ends: storage is written once.
   const drag = (event: PointerEvent<HTMLDivElement>) => {
     const startX = event.clientX;
     const from = width;
+    let last = from;
     const edge = event.currentTarget;
     edge.setPointerCapture(event.pointerId);
-    const move = (e: globalThis.PointerEvent) => keep(from + startX - e.clientX);
+    const move = (e: globalThis.PointerEvent) => {
+      last = clamp(from + startX - e.clientX);
+      setWidth(last);
+    };
     // Capture is lost at the pointer's release and when the browser cancels the drag, as a touch
     // taken for a pan: either lets go (runtime R2-19).
-    const end = () => edge.removeEventListener("pointermove", move);
+    const end = () => {
+      edge.removeEventListener("pointermove", move);
+      if (last !== from) keptWidth(who).set(last);
+    };
     edge.addEventListener("pointermove", move);
     edge.addEventListener("lostpointercapture", end, { once: true });
   };

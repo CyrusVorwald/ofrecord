@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
-import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { forgetBrowser } from "@/lib/remembered";
 import { CASE_ID, mockApi, PROJECT_ID, phone, session, storyCase, wide } from "@/testing/stories";
@@ -52,6 +52,23 @@ export const Pane: Story = {
   },
 };
 
+/** The pane's edge, once the pane shows. */
+async function edgeOf(canvasElement: HTMLElement) {
+  const pane = within(
+    await within(canvasElement).findByRole("complementary", { name: "Ask about Case 35" }),
+  );
+  return pane.getByRole("separator", { name: "Resize the assistant" });
+}
+
+/** The pane's edge, ready for a synthetic drag, its width as it is read, and the width at first. */
+async function draggableEdge(canvasElement: HTMLElement) {
+  const edge = await edgeOf(canvasElement);
+  // A synthetic pointer is not an active one, which capture needs.
+  edge.setPointerCapture = () => {};
+  const width = () => Number(edge.getAttribute("aria-valuenow"));
+  return { edge, width, from: width() };
+}
+
 /**
  * A drag the browser cancels, as a touch it takes for a pan, lets go: the edge hears no more moves,
  * and the pane keeps the width it had (runtime R2-19). A touch drag is the page's, not a pan.
@@ -60,14 +77,7 @@ export const CancelledDrag: Story = {
   globals: wide,
   beforeEach: () => forgetBrowser(),
   play: async ({ canvasElement }) => {
-    const pane = within(
-      await within(canvasElement).findByRole("complementary", { name: "Ask about Case 35" }),
-    );
-    const edge = pane.getByRole("separator", { name: "Resize the assistant" });
-    // A synthetic pointer is not an active one, which capture needs.
-    edge.setPointerCapture = () => {};
-    const width = () => Number(edge.getAttribute("aria-valuenow"));
-    const from = width();
+    const { edge, width, from } = await draggableEdge(canvasElement);
     fireEvent.pointerDown(edge, { pointerId: 1, clientX: 600 });
     fireEvent.pointerMove(edge, { pointerId: 1, clientX: 560 });
     await waitFor(() => expect(width()).toBe(from + 40));
@@ -76,6 +86,32 @@ export const CancelledDrag: Story = {
     fireEvent.pointerMove(edge, { pointerId: 1, clientX: 460 });
     await expect(width()).toBe(from + 40);
     await expect(getComputedStyle(edge).touchAction).toBe("none");
+  },
+};
+
+/**
+ * A drag keeps the pane's width once, as it ends, not at every move: the width shown follows the
+ * pointer, and what is kept for the next visit is the last one.
+ */
+export const KeepsTheWidthOnceADragEnds: Story = {
+  globals: wide,
+  parameters: {
+    queries: [meta, [keys.conversations({ case_id: CASE_ID }), null], [keys.session(), session()]],
+  },
+  beforeEach: () => forgetBrowser(),
+  play: async ({ canvasElement }) => {
+    const { edge, width, from } = await draggableEdge(canvasElement);
+    const setItem = spyOn(Storage.prototype, "setItem");
+    const widthsKept = () =>
+      setItem.mock.calls.filter(([key]) => String(key).includes("assistant.width"));
+    fireEvent.pointerDown(edge, { pointerId: 1, clientX: 600 });
+    fireEvent.pointerMove(edge, { pointerId: 1, clientX: 590 });
+    fireEvent.pointerMove(edge, { pointerId: 1, clientX: 580 });
+    fireEvent.pointerMove(edge, { pointerId: 1, clientX: 570 });
+    await waitFor(() => expect(width()).toBe(from + 30));
+    await expect(widthsKept()).toEqual([]);
+    fireEvent(edge, new PointerEvent("lostpointercapture", { pointerId: 1 }));
+    await expect(widthsKept().map(([, value]) => value)).toEqual([String(from + 30)]);
   },
 };
 
