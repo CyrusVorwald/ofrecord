@@ -10,7 +10,9 @@ export interface DefaultFor {
  * The question "Set default for everyone" asks first, naming whom it changes, as Linear's "Save
  * current view display options as default" and "Save current insight…" do: the display panel's
  * and the Insights pane's, so both say it the same way. A `ConfirmDialog` whose act is not red:
- * nothing is lost, and anyone who changed theirs keeps their own.
+ * nothing is lost, and anyone who changed theirs keeps their own. It does not close itself on the
+ * act: its caller closes it, at once or once the server agreed, and while `pending` it says
+ * "Sending" and shows the server's refusal (`error`) inside it.
  */
 export function ConfirmDefault({
   open,
@@ -19,6 +21,8 @@ export function ConfirmDefault({
   chose,
   whom,
   onConfirm,
+  pending = false,
+  error,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -28,6 +32,10 @@ export function ConfirmDefault({
   chose: string;
   whom: DefaultFor | undefined;
   onConfirm: () => void;
+  /** The write is out. */
+  pending?: boolean;
+  /** The server's refusal of the write. */
+  error?: Error | null | undefined;
 }) {
   return (
     <ConfirmDialog
@@ -42,10 +50,9 @@ export function ConfirmDefault({
       }
       action="Set as default"
       destructive={false}
-      onConfirm={() => {
-        onOpenChange(false);
-        onConfirm();
-      }}
+      pending={pending}
+      error={error}
+      onConfirm={onConfirm}
       onCancel={() => onOpenChange(false)}
     />
   );

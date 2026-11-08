@@ -544,6 +544,8 @@ export const Display: Story = {
     await expect(args.display.onSetDefault).not.toHaveBeenCalled();
     await userEvent.click(confirm.getByRole("button", { name: "Set as default" }));
     await expect(args.display.onSetDefault).toHaveBeenCalled();
+    // The Display panel's question closes at once, as it always has.
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     await userEvent.click(panel.getByRole("button", { name: "Reset" }));
     await expect(args.display.onReset).toHaveBeenCalled();
   },
