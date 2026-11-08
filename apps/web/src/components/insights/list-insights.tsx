@@ -311,11 +311,15 @@ function useMenu({
       label: "Copy link",
       inGesture: true,
       disabledReason: waiting,
+      // The clipboard is written within the press, the link promised while its run is kept,
+      // which Safari asks of a copy (lib/copy-link.ts); a refused keep is said once, by `leaving`.
       run: leaving(async () => {
-        await keepThen("copied");
-        const url = new URL(window.location.href);
-        url.searchParams.set("insights", encodeReading(reading));
-        await copyLink(url.href, "this insight");
+        const href = keepThen("copied").then(() => {
+          const url = new URL(window.location.href);
+          url.searchParams.set("insights", encodeReading(reading));
+          return url.href;
+        });
+        await copyLink(href, "this insight");
       }),
     },
     {

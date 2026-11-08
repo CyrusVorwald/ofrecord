@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, type Mock, screen, waitFor, within } from "storybook/test";
+import { expect, fn, type Mock, screen, spyOn, waitFor, within } from "storybook/test";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import { listDefaults } from "@/lib/case-list";
 import type { Reading } from "@/lib/display";
@@ -708,18 +708,96 @@ export const KeepThisRunRefused: Story = {
   beforeEach: () =>
     mockApi([
       answered,
-      [
-        /^POST .*\/query-runs$/,
-        () => json(409, failure("conflict", "Sentinel the run could not be kept.")),
-      ],
+      [/^POST .*\/query-runs$/, () => json(409, failure("conflict", KEEP_REFUSED))],
     ]),
   render: () => beside(),
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole("button", { name: /^Review/ });
-    await userEvent.click(await menuItem(canvas, userEvent, "Keep this run"));
-    await expect(await screen.findByText("Sentinel the run could not be kept.")).toBeVisible();
-    await settled();
+    await keepRefusedBy(canvas, userEvent, "Keep this run");
     await expect(screen.queryByText("Kept this run.")).toBeNull();
+  },
+};
+
+const KEEP_REFUSED = "Sentinel the run could not be kept.";
+
+/** Presses `name` in the menu, its run refused: the server's sentence, said once. */
+async function keepRefusedBy(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (e: Element) => Promise<void> },
+  name: string,
+) {
+  await canvas.findByRole("button", { name: /^Review/ });
+  await userEvent.click(await menuItem(canvas, userEvent, name));
+  await expect(await screen.findByText(KEEP_REFUSED)).toBeVisible();
+  await settled();
+  await expect(screen.getAllByText(KEEP_REFUSED)).toHaveLength(1);
+}
+
+/** The run the server keeps of `insight`, as `keep-query-run` answers it. */
+const keptRun = (insight: Insight, id = "run-kept") => ({
+  id,
+  project_id: PROJECT_ID,
+  actor: { id: "a", name: "Avery Admin" },
+  channel: "web",
+  why: "copied",
+  spec: {},
+  spec_hash: "s",
+  filter_words: "every row",
+  as_of: insight.as_of,
+  basis: { permissions: ["project.read"], read: "all", actor_id: "a" },
+  permission: null,
+  row_ids: [],
+  result: insight,
+  result_hash: "r",
+  code_version: "development",
+  replays_run_id: null,
+  computed_at: insight.computed_at,
+});
+
+/**
+ * A run the server will not keep, asked for by Copy link, says the server's sentence once and
+ * nothing of the clipboard (quality web-9b, 3).
+ */
+export const CopyLinkRefusedKeep: Story = {
+  ...KeepThisRunRefused,
+  play: async ({ canvas, userEvent }) => {
+    await keepRefusedBy(canvas, userEvent, "Copy link");
+    await expect(screen.queryByText("The link could not be copied.")).toBeNull();
+  },
+};
+
+/** What Copy link wrote to the clipboard, once each item's text resolved. */
+const copied: string[] = [];
+
+/**
+ * Copy link writes the clipboard inside the press, the link promised while its run is kept, which
+ * Safari asks of a copy; the link holds the reading, and the copy is said once kept (quality
+ * web-9b, 3).
+ */
+export const CopyLinkInsideThePress: Story = {
+  globals: wide,
+  parameters: besideParameters,
+  decorators: [withToaster],
+  beforeEach: () => {
+    copied.length = 0;
+    mockApi([answered, [/^POST .*\/query-runs$/, held(() => json(201, keptRun(byStage)))]]);
+  },
+  render: () => beside(),
+  play: async ({ canvas, userEvent }) => {
+    const write = spyOn(navigator.clipboard, "write").mockImplementation(async ([item]) => {
+      const blob = await item?.getType("text/plain");
+      if (blob) copied.push(await blob.text());
+    });
+    const writeText = spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await canvas.findByRole("button", { name: /^Review/ });
+    await userEvent.click(await menuItem(canvas, userEvent, "Copy link"));
+    // Written while the run is still being kept.
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    await expect(copied).toEqual([]);
+    release();
+    await expect(await screen.findByText("Copied the link to this insight.")).toBeVisible();
+    await expect(copied).toHaveLength(1);
+    await expect(copied[0]).toContain("insights=");
+    await expect(writeText).not.toHaveBeenCalled();
   },
 };
 
