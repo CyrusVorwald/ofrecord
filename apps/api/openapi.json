@@ -24258,7 +24258,63 @@
           },
           "events": {
             "items": {
-              "type": "string"
+              "enum": [
+                "case.command_applied",
+                "case.requirement_changed",
+                "case.stage_changed",
+                "case.milestone_reached",
+                "case.milestone_lost",
+                "case.ended",
+                "case.reopened",
+                "case.updated",
+                "case.requirement_no_one_able",
+                "assignment.created",
+                "assignment.reassigned",
+                "assignment.closed",
+                "assignment.overdue",
+                "assignment.reminded",
+                "notice.bounced",
+                "notice.blocked",
+                "notice.complained",
+                "notice.unopened",
+                "document_version.ready",
+                "document_version.failed",
+                "document_version.stale",
+                "evidence.added",
+                "document.created",
+                "document.updated",
+                "document.archived",
+                "record.created",
+                "record.updated",
+                "record.archived",
+                "comment.created",
+                "comment.updated",
+                "comment.deleted",
+                "comment.resolved",
+                "comment.unresolved",
+                "view.created",
+                "view.updated",
+                "view.deleted",
+                "definition.changed",
+                "audit_package.generated",
+                "audit_package.failed",
+                "audit_package.renewed",
+                "check_run.completed",
+                "member.changed",
+                "role_grant.changed",
+                "role.changed",
+                "delegation.changed",
+                "project.changed",
+                "organization.changed",
+                "installation.changed",
+                "webhook.changed",
+                "notification.created",
+                "inbox_state.changed",
+                "page.changed",
+                "unknown"
+              ],
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           },
@@ -24283,7 +24339,15 @@
                 "type": "string"
               },
               "status": {
-                "type": "string"
+                "enum": [
+                  "pending",
+                  "delivered",
+                  "failed",
+                  "cancelled",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "status_code": {
                 "type": [
@@ -24517,7 +24581,63 @@
           },
           "events": {
             "items": {
-              "type": "string"
+              "enum": [
+                "case.command_applied",
+                "case.requirement_changed",
+                "case.stage_changed",
+                "case.milestone_reached",
+                "case.milestone_lost",
+                "case.ended",
+                "case.reopened",
+                "case.updated",
+                "case.requirement_no_one_able",
+                "assignment.created",
+                "assignment.reassigned",
+                "assignment.closed",
+                "assignment.overdue",
+                "assignment.reminded",
+                "notice.bounced",
+                "notice.blocked",
+                "notice.complained",
+                "notice.unopened",
+                "document_version.ready",
+                "document_version.failed",
+                "document_version.stale",
+                "evidence.added",
+                "document.created",
+                "document.updated",
+                "document.archived",
+                "record.created",
+                "record.updated",
+                "record.archived",
+                "comment.created",
+                "comment.updated",
+                "comment.deleted",
+                "comment.resolved",
+                "comment.unresolved",
+                "view.created",
+                "view.updated",
+                "view.deleted",
+                "definition.changed",
+                "audit_package.generated",
+                "audit_package.failed",
+                "audit_package.renewed",
+                "check_run.completed",
+                "member.changed",
+                "role_grant.changed",
+                "role.changed",
+                "delegation.changed",
+                "project.changed",
+                "organization.changed",
+                "installation.changed",
+                "webhook.changed",
+                "notification.created",
+                "inbox_state.changed",
+                "page.changed",
+                "unknown"
+              ],
+              "type": "string",
+              "x-ofrecord-open-enum": true
             },
             "type": "array"
           },
@@ -24542,7 +24662,15 @@
                 "type": "string"
               },
               "status": {
-                "type": "string"
+                "enum": [
+                  "pending",
+                  "delivered",
+                  "failed",
+                  "cancelled",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true
               },
               "status_code": {
                 "type": [

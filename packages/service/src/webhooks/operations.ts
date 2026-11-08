@@ -28,7 +28,7 @@ interface WebhookDbRow {
   installation_id: string | null;
   url: string;
   description: string | null;
-  events: string[];
+  events: WebhookRow["events"];
   api_version: string;
   status: "active" | "disabled";
   disabled_reason: "by_owner" | "failing" | "receiver_gone" | "owner_removed" | null;
@@ -71,7 +71,7 @@ const withState = (now: Date, where: SQL) =>
 interface StatedRow extends WebhookDbRow {
   secret_hint: string | null;
   previous_expires_at: Date | null;
-  last_status: string | null;
+  last_status: DeliveryRow["status"] | null;
   last_at: Date | null;
   last_status_code: number | null;
   failing_since: Date | null;
@@ -345,6 +345,13 @@ async function deliveryRows(tx: Tx, found: readonly DeliveryDbRow[]): Promise<De
   }));
 }
 
+/** One delivery in its wire shape, with its tries. */
+async function deliveryRow(tx: Tx, found: DeliveryDbRow): Promise<DeliveryRow> {
+  const [row] = await deliveryRows(tx, [found]);
+  if (!row) throw new Error("A delivery read as itself answered no row.");
+  return row;
+}
+
 const deliveryColumns = sql`id, webhook_id, event_id, event_type, status, body, next_attempt_at, created_at, delivered_at`;
 
 const listWebhookDeliveries = implement(contracts.listWebhookDeliveries, {
@@ -376,8 +383,7 @@ const redeliverWebhook = implement(contracts.redeliverWebhook, {
       manual_by: ctx.actor.id,
     });
     await recorded(ctx, "webhook.redelivered", row.id, { delivery_id: delivery.id });
-    const [answer] = await deliveryRows(ctx.tx, [delivery]);
-    return answer as DeliveryRow;
+    return deliveryRow(ctx.tx, delivery);
   },
 });
 
@@ -412,8 +418,7 @@ const pingWebhook = implement(contracts.pingWebhook, {
       ctx.tx,
       sql`SELECT ${deliveryColumns} FROM webhook_deliveries WHERE id = ${id}`,
     )) as DeliveryDbRow;
-    const [answer] = await deliveryRows(ctx.tx, [delivery]);
-    return answer as DeliveryRow;
+    return deliveryRow(ctx.tx, delivery);
   },
 });
 
