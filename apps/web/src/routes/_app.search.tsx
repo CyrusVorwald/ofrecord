@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { RecordResults } from "@/components/search/record-results";
@@ -8,7 +8,7 @@ import { tabLink } from "@/components/tab-link";
 import { caseQuery } from "@/lib/case-list";
 import { useStoredRows } from "@/lib/replica";
 import { searchText } from "@/lib/search-params";
-import { caseSearchOptions, recordSearch } from "@/lib/tables";
+import { caseSearchOptions, projectList, recordSearch } from "@/lib/tables";
 
 /** How many cases, and how many records, the page shows: the best of every Project's. */
 const SHOWN = 50;
@@ -36,7 +36,9 @@ function SearchPage() {
   const { q = "", type } = Route.useSearch();
   const tab: Tab = type ?? "cases";
   const navigate = Route.useNavigate();
-  const { projects } = Route.useRouteContext();
+  // The Projects as they are now, renamed or added since the last navigation, which the route's
+  // context took a copy of; read first by `_app`'s beforeLoad, so it never suspends.
+  const projects = useSuspenseQuery(projectList).data.items;
   const found = useQuery({ ...caseSearchOptions(caseQuery(q) || " ", SHOWN), enabled: q !== "" });
   const records = useQuery({ ...recordSearch({ q: q || " ", limit: SHOWN }), enabled: q !== "" });
   const rows = useStoredRows("case", found.data?.items ?? none).rows;

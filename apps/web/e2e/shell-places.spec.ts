@@ -152,6 +152,34 @@ test("the palette finds a case in another Project and searches every case", asyn
   }
 });
 
+test("a Project renamed while the search page is open shows its new name there", {
+  tag: "@once",
+}, async ({ page, signedIn }) => {
+  const admin = await signedIn("admin");
+  const run = marker();
+  const name = `Renaming ${run}`;
+  const { id, slug } = await projectWithTemplate(admin.ctx, name);
+  try {
+    const started = await startPurchase({
+      requester: admin.ctx,
+      marker: run,
+      projectSlug: slug,
+      vendor: `Quillon ${run}`,
+    });
+    await page.goto(`/search?q=${encodeURIComponent(`Quillon ${run}`)}`);
+    await expect(page.getByRole("list", { name })).toContainText(`Case ${started.caseNumber}`);
+    // Renamed elsewhere: project.changed reaches the tab, with no navigation here (G-5).
+    const renamed = `Renamed ${run}`;
+    await api(admin.ctx).patch(`/api/v1/projects/${id}`, { name: renamed });
+    await expect(page.getByRole("list", { name: renamed })).toContainText(
+      `Case ${started.caseNumber}`,
+    );
+    await expect(page).toHaveURL(/\/search\?q=Quillon/);
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
+});
+
 test("the palette reaches every settings section and Invite people", async ({ page, signedIn }) => {
   await signedIn("admin");
   await page.goto("/settings/members");
