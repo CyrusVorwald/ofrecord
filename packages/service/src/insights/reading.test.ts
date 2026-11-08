@@ -16,6 +16,7 @@ import {
   measures,
   OTHER_GROUP,
 } from "@ofrecord/schemas/insights";
+import { requirementKinds, requirementStatuses } from "@ofrecord/schemas/lists";
 import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -404,6 +405,20 @@ describe.skipIf(!hasDatabase())("readings", () => {
       expect(await count(asOf)).toBe(await fates(asOf));
       expect(await count(after)).toBe(await fates(after));
       expect(await count(after)).toBe((await count(asOf)) + 1);
+    });
+
+    // A field with a closed list draws its groups in that list's order, as a case's state does,
+    // not the largest first (schemas B-6 gave the status, kind, effect and authority their lists).
+    it("draws a requirement's kinds and statuses in their lists' order", async () => {
+      for (const [slice, list] of [
+        ["requirement_kind", requirementKinds],
+        ["status", requirementStatuses],
+      ] as const) {
+        const { insight } = await compute("admin", { measure: "requirements", slice });
+        const keys = insight.groups.map((g) => g.key).filter((k) => k !== "");
+        expect(keys.length).toBeGreaterThan(1);
+        expect(keys).toEqual([...list].filter((v) => keys.includes(v)));
+      }
     });
 
     it("hashes a reading's numbers with the digest of the rows it counted", async () => {

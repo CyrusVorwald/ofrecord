@@ -1,4 +1,4 @@
-import { requirementStatuses } from "@ofrecord/schemas/evaluation";
+import { requirementStatuses } from "@ofrecord/schemas/lists";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { requirementStatusLabels } from "@/lib/format";

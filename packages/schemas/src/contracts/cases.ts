@@ -8,7 +8,7 @@ import {
   QueryCoverage,
 } from "../case-query.ts";
 import { evidenceKinds } from "../commands.ts";
-import { Evaluation, requirementStatuses } from "../evaluation.ts";
+import { Evaluation } from "../evaluation.ts";
 import { HistoryEntryPublic } from "../history.ts";
 import { actorOrMe, optionalInstant, queryBoolean, rowId, searchQuery } from "../inputs.ts";
 import {
@@ -17,12 +17,14 @@ import {
   caseStates,
   checkRunResults,
   finalStates,
+  outcomeEffects,
   requirementKinds,
+  requirementStatuses,
   signInFactors,
   typeSources,
 } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
-import { checkSettings, outcomeEffects } from "../process-definition.ts";
+import { checkSettings } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { ReturnedAsks } from "../return-asks.ts";
 import { SLUG_LENGTH_MAX } from "../slug.ts";

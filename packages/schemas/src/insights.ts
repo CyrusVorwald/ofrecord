@@ -1,3 +1,4 @@
+import type { RequirementStatus } from "./lists.ts";
 import {
   evidenceStates,
   evidenceWords,
@@ -139,7 +140,11 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     clock: true,
     empty: "No step of these cases is open, so nothing has a time open.",
     slice: "requirement",
-    implied: { field: "status", op: "any_of", value: ["open", "blocked", "needs_reconfirmation"] },
+    implied: {
+      field: "status",
+      op: "any_of",
+      value: ["open", "blocked", "needs_reconfirmation"] satisfies RequirementStatus[],
+    },
   },
   // Linear's "Time in status" over the statuses chosen (`measureIssueStates`), as a duration per
   // case: from history, the hours each case spent in any stage chosen (wave 7, CMP-9).

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { contextShapes } from "./context.ts";
-import { attributeTypeNames, caseStates, channels, identificationMethods } from "./lists.ts";
+import {
+  attributeTypeNames,
+  authorities,
+  caseStates,
+  channels,
+  identificationMethods,
+  outcomeEffects,
+  requirementKinds,
+  requirementStatuses,
+} from "./lists.ts";
 import {
   allOf,
   attributeKind,
@@ -128,8 +137,8 @@ describe("the tables", () => {
       ],
       requirements: [
         "requirement:Step:choice",
-        "requirement_kind:Kind:choice",
-        "status:Status:choice",
+        "requirement_kind:Kind:choice{values}",
+        "status:Status:choice{values}",
         "process:Process:choice",
         "opened:Opened:instant",
         "due:Due:instant",
@@ -140,7 +149,7 @@ describe("the tables", () => {
       ],
       decisions: [
         "outcome:Outcome:choice",
-        "effect:Effect:choice",
+        "effect:Effect:choice{values}",
         "requirement:Step:choice",
         "process:Process:choice",
         "decided_by:Decided by:person",
@@ -148,7 +157,7 @@ describe("the tables", () => {
         "decided:Decided:instant[before,after,between]",
         "how_identified:How identified:choice{values}",
         "channel:Channel:choice{values}",
-        "authority:Authority:choice",
+        "authority:Authority:choice{values}",
         "evidence:Evidence:choice{values}",
         "policy_version:Policy version:choice*[any_of,none_of,includes_all]",
         "case:Case:case",
@@ -166,6 +175,10 @@ describe("the tables", () => {
       builtInField("decisions", "how_identified")?.values,
       builtInField("decisions", "channel")?.values,
       builtInField("decisions", "evidence")?.values,
+      builtInField("requirements", "requirement_kind")?.values,
+      builtInField("requirements", "status")?.values,
+      builtInField("decisions", "effect")?.values,
+      builtInField("decisions", "authority")?.values,
     ]).toEqual([
       caseStates,
       contextShapes,
@@ -173,6 +186,10 @@ describe("the tables", () => {
       identificationMethods,
       channels,
       evidenceStates,
+      requirementKinds,
+      requirementStatuses,
+      outcomeEffects,
+      authorities,
     ]);
     expect(builtInField("records", "process")).toBeUndefined();
     expect([attributeRef("attribute:x"), attributeRef("state")]).toEqual(["x", null]);

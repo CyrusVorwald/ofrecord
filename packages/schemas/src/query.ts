@@ -1,5 +1,14 @@
 import { contextShapes } from "./context.ts";
-import { type AttributeTypeName, caseStates, channels, identificationMethods } from "./lists.ts";
+import {
+  type AttributeTypeName,
+  authorities,
+  caseStates,
+  channels,
+  identificationMethods,
+  outcomeEffects,
+  requirementKinds,
+  requirementStatuses,
+} from "./lists.ts";
 import { isRowId, LOWER_UUID } from "./uuid.ts";
 import { localTime, wallTime } from "./wall-time.ts";
 
@@ -246,8 +255,8 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
   ],
   requirements: [
     field("requirement", "Step", "choice"),
-    field("requirement_kind", "Kind", "choice"),
-    field("status", "Status", "choice"),
+    field("requirement_kind", "Kind", "choice", { values: requirementKinds }),
+    field("status", "Status", "choice", { values: requirementStatuses }),
     field("process", "Process", "choice"),
     field("opened", "Opened", "instant"),
     field("due", "Due", "instant"),
@@ -258,7 +267,7 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
   ],
   decisions: [
     field("outcome", "Outcome", "choice"),
-    field("effect", "Effect", "choice"),
+    field("effect", "Effect", "choice", { values: outcomeEffects }),
     field("requirement", "Step", "choice"),
     field("process", "Process", "choice"),
     field("decided_by", "Decided by", "person"),
@@ -266,7 +275,7 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("decided", "Decided", "instant", { operators: ["before", "after", "between"] }),
     field("how_identified", "How identified", "choice", { values: identificationMethods }),
     field("channel", "Channel", "choice", { values: channels }),
-    field("authority", "Authority", "choice"),
+    field("authority", "Authority", "choice", { values: authorities }),
     field("evidence", "Evidence", "choice", { values: evidenceStates }),
     // The Policy versions in force when it was decided, which its Requirement cites (wave 7, AU-9).
     field("policy_version", "Policy version", "choice", {

@@ -15,9 +15,10 @@ import {
   finalStates,
   noticeChannels,
   openChannels,
+  outcomeEffects,
 } from "./lists.ts";
 import { attendeeKinds, consentEventKinds, meetingSources } from "./meetings.ts";
-import { outcomeEffects, StoredProcessDefinition } from "./process-definition.ts";
+import { StoredProcessDefinition } from "./process-definition.ts";
 import { legalHoldKinds, retentionClasses } from "./records.ts";
 import { ReturnedAsks, StoredReturnAsk } from "./return-asks.ts";
 import { VerificationReport } from "./verification.ts";

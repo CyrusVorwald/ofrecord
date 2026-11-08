@@ -2,7 +2,7 @@ import { z } from "zod";
 import { boundedDepth, boundedRecord } from "./bounded.ts";
 import { dayOf, key, named } from "./inputs.ts";
 import { CHOICES_MAX, DEFINITION_LIST_MAX, IDS_MAX, TABLE_ROWS_MAX } from "./limits.ts";
-import { requirementKinds } from "./lists.ts";
+import { outcomeEffects, requirementKinds } from "./lists.ts";
 import { ProcessMeetingSettings } from "./meetings.ts";
 import { RetentionRules } from "./records.ts";
 
@@ -17,14 +17,6 @@ export const enforcements = ["mandatory", "standard", "strict"] as const;
 export type Enforcement = (typeof enforcements)[number];
 /** A Requirement that names no enforcement is standard. */
 export const defaultEnforcement: Enforcement = "standard";
-export const outcomeEffects = [
-  "satisfies",
-  "returns",
-  "rejects",
-  "vetoes",
-  "satisfies_with_condition",
-] as const;
-export type OutcomeEffect = (typeof outcomeEffects)[number];
 const impactEffects = ["reconfirm", "keep"] as const;
 export const comparisons = ["<", "<=", ">", ">="] as const;
 /** How a final Milestone ends a Case; a rejection ends it without one. */
