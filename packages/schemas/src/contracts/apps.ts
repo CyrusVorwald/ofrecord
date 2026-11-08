@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { queryBoolean, rowId } from "../inputs.ts";
+import { named, queryBoolean, rowId } from "../inputs.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -73,11 +73,7 @@ const PublicKey = z.strictObject({
 export const AppManifest = z
   .strictObject({
     slug: appSlug,
-    name: z
-      .string({ error: "Enter the app's name." })
-      .trim()
-      .min(1, "Enter the app's name.")
-      .max(80, "An app's name is at most 80 characters."),
+    name: named("name", 80),
     description: z.string().trim().max(500).optional(),
     publisher: z.string().trim().max(120).optional(),
     api_version: z.string({ error: "Name the API version the app was built against." }),

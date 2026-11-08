@@ -136,7 +136,9 @@ export const FolderNameTooLongShowsTheContractsWords: Story = {
     await waitFor(() => expect(name).toHaveFocus());
     await userEvent.keyboard("x".repeat(61));
     await userEvent.click(dialog.getByRole("button", { name: "Rename" }));
-    await waitFor(() => expect(name).toHaveAccessibleDescription("Use 60 characters or fewer."));
+    await waitFor(() =>
+      expect(name).toHaveAccessibleDescription("A folder name is at most 60 characters."),
+    );
     await expect(renames).toEqual([]);
   },
 };

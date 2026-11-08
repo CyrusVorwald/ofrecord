@@ -501,10 +501,10 @@ export const ADescribedAppRefusedReturnsToItsFields: Story = {
     await expect(within(alert).getByRole("heading", { name: "There is a problem" })).toBeVisible();
     await waitFor(() => expect(alert.parentElement).toHaveFocus());
     const name = again.getByLabelText("Name");
-    await expect(name).toHaveAccessibleDescription("Enter the app's name.");
-    await expect(within(alert).getByRole("link", { name: "Enter the app's name." })).toBeVisible();
+    await expect(name).toHaveAccessibleDescription("Enter a name.");
+    await expect(within(alert).getByRole("link", { name: "Enter a name." })).toBeVisible();
     await expect(again.getByLabelText("Purpose 1")).toHaveValue("Find the requests it filed.");
-    await userEvent.click(within(alert).getByRole("link", { name: "Enter the app's name." }));
+    await userEvent.click(within(alert).getByRole("link", { name: "Enter a name." }));
     await expect(name).toHaveFocus();
     await expect(sent).toEqual([]);
   },
