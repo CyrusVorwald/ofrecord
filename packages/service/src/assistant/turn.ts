@@ -209,8 +209,8 @@ async function readScope(run: TurnRun, scope: TurnScope): Promise<CompletionMess
 
 /**
  * How a turn ended early: stopped on purpose, or failed after it started (its model, or anything
- * else), with the error. The caller keeps a stopped turn, and a failed one that acted or drafted, so
- * a retry replays it rather than acting again (quality F-1).
+ * else), with the error. The caller stores it however it ended, so a retry replays it rather than
+ * working it again (quality F-1).
  */
 export interface Ended {
   how: "stopped" | "failed";
@@ -496,6 +496,12 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     output = { how: "failed", error };
   }
   const ended = "how" in output ? output : null;
+  // The model away is answered as a stored failed turn, not an error response, so it is told here.
+  if (ended?.how === "failed" && isPortError(ended.error))
+    console.warn("assistant: the text completion failed", {
+      code: ended.error.code,
+      message: ended.error.message,
+    });
   const { kept, refused } = ended
     ? { kept: [], refused: 0 }
     : citationsOf(run, output as CompletionOutput);

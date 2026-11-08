@@ -11,7 +11,15 @@ import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type DraftRow, draftCaseStandings, statusOf, supersedeDrafts } from "../drafts/store.ts";
-import { caseNotFound, inFlight, invalid, notFound, refused, ServiceError } from "../errors.ts";
+import {
+  caseNotFound,
+  inFlight,
+  invalid,
+  notFound,
+  refused,
+  ServiceError,
+  whileBusy,
+} from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { MEETING_AI_OFF, meetingsWithAiOff } from "../meetings/operations.ts";
 import { runAs } from "../registry/context.ts";
@@ -33,9 +41,10 @@ import { failure, runTurn, type TurnOutcome } from "./turn.ts";
 
 /**
  * `draft-case-brief` and `get-case-brief` (ADR 0018, section 4; docs/api-surface.md, wave 6): the
- * assistant's turn is worked before the transaction opens, as the person on the assistant's channel,
- * and the transaction stores what it made in `case_briefs` with what it was made from, so a later
- * read says whether anything has changed since. The job a transcript sets off runs the same two
+ * brief is stored `drafting` in `case_briefs`, keyed by its run, before the assistant's turn is
+ * worked as the person on the assistant's channel, each Draft named on it as it is made; then it
+ * ends `ready` with what it was made from, so a later read says whether anything has changed since,
+ * or `failed`, its Drafts set aside (quality F-7). The job a transcript sets off runs the same two
  * steps as the person who uploaded or linked the meeting (`makeBrief`, `storeBrief`).
  */
 
@@ -179,6 +188,21 @@ export const endBrief = (deps: ServiceDeps, caller: CallerContext, id: string) =
   runAs(deps, caller, contracts.draftCaseBrief.name, (ctx) => failBrief(ctx, id));
 
 /**
+ * Ends `failed` the person's briefs of the same Case, Outline, and Meeting left drafting past their
+ * time, their process gone, with their Drafts set aside, before a new one drafts: a brief asked with
+ * no key is found by nothing else, and its turn would otherwise answer its open Drafts again.
+ */
+async function failDead(ctx: OperationContext, at: BriefAt) {
+  const dead = await rows<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM case_briefs
+         WHERE owner_actor_id = ${ctx.actor.id} AND status = 'drafting' AND ${sameBrief(at)}
+           AND created_at <= ${new Date(ctx.now.getTime() - IN_FLIGHT_TAKEOVER_MS)}`,
+  );
+  for (const { id } of dead) await failBrief(ctx, id);
+}
+
+/**
  * What a retry of the run does with the row an earlier try stored: refused for another scope,
  * true for a `ready` one, answered as it is; one still drafting is taken over, its Drafts set aside
  * and the row failed, or, for a person's retry while it is in its time, answered `in_flight`.
@@ -230,6 +254,7 @@ async function openBrief(
         )
       : null;
     if (found && (await retaken(ctx, found, at, run))) return { id: found.id, ready: true };
+    await failDead(ctx, at);
     const id = run.id ?? uuidv7();
     const [stored] = await rows<{ id: string }>(
       ctx.tx,
@@ -485,11 +510,21 @@ const draftCaseBrief = implement(contracts.draftCaseBrief, {
     // A brief is a turn of the person's too: one of their three places while it is written (A-7).
     const release = reserveTurn(caller.actor.id);
     try {
-      return await makeBrief(deps, caller, atOf(input), "person", {
+      const prepared = await makeBrief(deps, caller, atOf(input), "person", {
         key: caller.idempotencyKey ?? null,
         id: caller.stream?.turnId,
         takeOver: false,
       });
+      if (!prepared.made) return prepared;
+      // Stored in a transaction of its own, so a brief that cannot be stored ends failed, its
+      // Drafts set aside, as the job's does; the operation then reads it back.
+      await whileBusy(() =>
+        runAs(deps, caller, contracts.draftCaseBrief.name, (ctx) => storeBrief(ctx, prepared)),
+      ).catch(async (error: unknown) => {
+        await endBrief(deps, caller, prepared.briefId).catch(() => undefined);
+        throw error;
+      });
+      return { ...prepared, made: null };
     } finally {
       release();
     }
