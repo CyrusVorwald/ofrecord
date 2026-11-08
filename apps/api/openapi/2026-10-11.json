@@ -24628,7 +24628,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "An Attribute's config is one typed object (schemas D-2)",
+      "reason": "PR 1b of the schemas lane: a connection answers access, not scope (A-24), notification preferences as one modes record (D-3), a transcript read by pages (A-2), an Attribute's config as one typed object (D-2)",
       "date": "2026-11-08"
     }
   },
