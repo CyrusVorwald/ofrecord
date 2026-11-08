@@ -1,7 +1,8 @@
 /**
- * The closed lists a browser reads as plain data, with no zod: how `list-cases` sorts, orders,
- * and groups its rows, the states it filters them by, and what an attribute or a form field can be.
- * The contracts build their enums from these, so the two cannot differ.
+ * The closed lists a browser reads as plain data, with no zod: how `list-cases` sorts, groups and
+ * filters its rows, what an Attribute or a form field can be, and the channels, permissions,
+ * notice kinds, chat platforms and other words the app shows. The contracts build their enums from
+ * these, so the two cannot differ.
  */
 export const finalStates = ["approved", "closed", "rejected"] as const;
 export type FinalState = (typeof finalStates)[number];
@@ -226,13 +227,13 @@ export type IdentificationMethod = (typeof identificationMethods)[number];
  * (docs/security.md, Identification at decision).
  */
 export const signInFactors = ["multi", "single"] as const;
+export type SignInFactors = (typeof signInFactors)[number];
 
 /** Where an External Participant's access code stands on a case (wave 7). */
 export const accessCodeStates = ["unset", "set", "locked"] as const;
 
 /** Why mail to an address is failing, as the provider last reported (wave 5). */
 export const emailAddressStates = ["bounced", "blocked", "complained"] as const;
-export type SignInFactors = (typeof signInFactors)[number];
 
 /** The chat platforms an approval card is drawn on (ADR 0014). */
 export const chatPlatforms = ["teams", "slack"] as const;

@@ -253,12 +253,12 @@ export const EvidenceItem = EvidenceRow.extend({
 }).meta({ id: "EvidenceItem" });
 export type EvidenceItem = z.infer<typeof EvidenceItem>;
 
-/** One fact of a Case or a Record as a person reads it, rendered as the Audit package and the emailed page print it. */
 /** The Record a reference value names, for a link to its page (wave 7). */
 export const RecordLink = z
   .object({ record_id: z.string(), object_slug: z.string() })
   .meta({ id: "RecordLink" });
 
+/** One fact of a Case or a Record as a person reads it, rendered as the Audit package and the emailed page print it. */
 export const Fact = z
   .object({
     slug: z.string(),
