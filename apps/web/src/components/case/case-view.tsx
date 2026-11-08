@@ -24,16 +24,14 @@ import { textLink } from "@/components/tab-link";
 import { type Action, bind, inGroup, useActions } from "@/lib/actions";
 import { useAssistantAvailable } from "@/lib/assistant";
 import { type CaseSearch, isCaseTab, openAct, submitting } from "@/lib/case";
-import { focusComposer, useMayComment } from "@/lib/comments";
+import { focusComposer, useComments, useMayComment } from "@/lib/comments";
 import { contextList } from "@/lib/context";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
 import { pageList } from "@/lib/pages";
-import { useStoredRows } from "@/lib/replica";
 import { mayRun, useSession } from "@/lib/session";
-import { scopeOf } from "@/lib/store";
-import { type Comment, commentList, objectList, packageList, processList } from "@/lib/tables";
+import { objectList, packageList, processList } from "@/lib/tables";
 import { focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
 import { CaseBrief } from "./case-brief";
@@ -243,8 +241,6 @@ function caseActions(
 /** How many facts the case's heading shows; the rest are in the rail's details. */
 export const HEADING_FACTS = 4;
 /** A tab's panel takes focus from its tab, so it shows the ring every control does. */
-const noComments: Comment[] = [];
-
 const panel = "rounded-md focus-visible:ring-2 focus-visible:ring-ring";
 
 /** The case's actions in the command palette, and its lead key. */
@@ -266,11 +262,8 @@ function useCasePalette(
 
 /** How many comments the case has, as stored here, once read; undefined until then. */
 function useCommentCount(caseId: string): number | undefined {
-  const commentRows = useQuery(commentList({ case_id: caseId })).data?.items;
-  const stored = useStoredRows("comment", commentRows ?? noComments, {
-    scope: scopeOf("comment", { case_id: caseId }),
-  }).rows;
-  return commentRows && stored.filter((c) => c.deleted_at === null).length;
+  const { rows, query } = useComments({ case_id: caseId });
+  return query.data && rows.filter((c) => c.deleted_at === null).length;
 }
 
 /**

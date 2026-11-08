@@ -6,13 +6,11 @@ import {
   CollapsibleTrigger,
 } from "@ofrecord/ui/components/collapsible";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2Icon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useState } from "react";
+import { useComments } from "@/lib/comments";
 import { counted } from "@/lib/format";
-import { useStoredRows } from "@/lib/replica";
-import { scopeOf } from "@/lib/store";
-import { type Comment, commentList } from "@/lib/tables";
+import type { Comment } from "@/lib/tables";
 
 // A comment's markdown loads with the comments, so a case without any carries none of it.
 const LatestComments = lazy(() =>
@@ -21,8 +19,6 @@ const LatestComments = lazy(() =>
 
 /** How many of the case's newest comments show above the decision. */
 const LATEST = 2;
-
-const none: Comment[] = [];
 
 /** A comment in a thread whose first comment in `resolved` stands resolved. */
 const inResolved = (resolved: ReadonlySet<string>) => (c: Comment) =>
@@ -70,13 +66,9 @@ export function DecisionContext({
   history: (label: string) => ReactNode;
   headlineClassName?: string;
 }) {
-  const subject = { case_id: detail.case.id };
-  const listed = useQuery(commentList(subject));
   // The store's rows, so a comment changed, deleted, or resolved elsewhere shows here at once, as
   // in the feed (quality web.md, decision-context.tsx:42).
-  const rows = useStoredRows("comment", listed.data?.items ?? none, {
-    scope: scopeOf("comment", subject),
-  }).rows;
+  const { rows, query: listed } = useComments({ case_id: detail.case.id });
   const comments = listed.data ? latestOf(rows) : undefined;
   const { requirements } = detail.evaluation;
   // The headline says more than the requirement's own explanation only while the case waits on
