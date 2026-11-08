@@ -24333,6 +24333,8 @@
             "x-ofrecord-open-enum": true
           },
           "time_zone": {
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           },
           "working_days": {
@@ -24628,7 +24630,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "PR 1b of the schemas lane: a connection answers access, not scope (A-24), notification preferences as one modes record (D-3), a transcript read by pages (A-2), an Attribute's config as one typed object (D-2)",
+      "reason": "PR 2 of the schemas lane: a working calendar's time zone is the API's one timeZone, trimmed and at most its length (A-11)",
       "date": "2026-11-08"
     }
   },
@@ -52481,6 +52483,8 @@
                         "type": "string"
                       },
                       "time_zone": {
+                        "maxLength": 64,
+                        "minLength": 1,
                         "type": "string"
                       },
                       "working_days": {
@@ -58818,20 +58822,20 @@
           },
           {
             "in": "query",
-            "name": "as_of",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "maxLength": 100,
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
               "type": "string"
             }
           },
@@ -59196,15 +59200,6 @@
           },
           {
             "in": "query",
-            "name": "process_version_id",
-            "required": false,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "filter",
             "required": false,
             "schema": {
@@ -59265,20 +59260,29 @@
           },
           {
             "in": "query",
-            "name": "as_of",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "maxLength": 100,
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "process_version_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
               "type": "string"
             }
           },
