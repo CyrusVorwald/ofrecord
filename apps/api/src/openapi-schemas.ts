@@ -50,6 +50,8 @@ const defOf = (schema: unknown) => (schema as ZodLike)._zod.def;
  *   a request or a response alike;
  * - a union of unions is one list of its choices, a nested union's, a named one's, and a nullable
  *   union's alike (`anyOf: [...its choices, { type: "null" }]`);
+ * - a nullable reference is `anyOf: [<the reference>, { type: "null" }]` wherever the contract
+ *   says `.nullable()`, and a named shape takes null only if its own shape does;
  * - a copy of a named shape made by adding to it is written out whole (see `COPY`);
  * - a record over an enum's keys is an object with each key a field, each required as zod says
  *   (every key of a record, none of a partial record's), and a partial record is closed;
@@ -57,15 +59,6 @@ const defOf = (schema: unknown) => (schema as ZodLike)._zod.def;
  * - a template's text part is any characters, `.*`;
  * - a format zod checks by its own pattern (`uuid`, `date-time`, `email`) names the format alone;
  * - an integer zod bounds only by JavaScript's safe range carries no bound.
- * Four more say what the released snapshots say though it is wrong, until both dated snapshots are
- * rewritten with the correction (queued after wave 7; quality api A-3 review):
- * - a pattern's flags follow it (`^(https?:|mailto:)/i`, which no link matches);
- * - a literal of several values names its first alone (`percentiles`, which takes 25, 50, 75, 90
- *   and 95);
- * - a named shape first met as nullable takes null itself, so its other references admit a null
- *   the server never sends or takes (`nullableAsFirstMet`);
- * - a nullable reference to a named union is bare, though the union has no null choice, so the
- *   document forbids the null `set-view-preference`'s `filter` takes to reset to the View's filter.
  */
 function documented(io: "input" | "output") {
   return ({ zodSchema, jsonSchema: json }: OverrideContext) => {
@@ -381,7 +374,6 @@ export function schemaComponents(): Schemas {
       const whole = (node: Json): Json => copiesWritten(node, components);
       for (const id of Object.keys(components)) components[id] = whole(components[id]);
       for (const op of operations) for (const key of Object.keys(op)) op[key] = whole(op[key]);
-      nullableAsFirstMet(operations, components);
       return components;
     },
   };
@@ -402,62 +394,4 @@ function copiesWritten(node: Json, components: Record<string, Json>): Json {
   if (!ref?.startsWith(REF) || !isNode(body)) throw new Error(`A copy of ${ref} has no shape.`);
   const shape = copiesWritten(structuredClone(body), components) as Node;
   return { ...(nullableRef ? withNull(shape) : shape), ...adds };
-}
-
-/**
- * Where a named shape takes null, as the document has always said it (and `pnpm api:compat` reads
- * every released snapshot by): the shape a document first meets as nullable, reading each
- * operation's parameters, request body, and responses in turn and each shape it meets as it meets
- * it, takes null itself, and every reference to it is bare; a shape first met as not nullable is
- * referred to as `anyOf: [<the reference>, { type: "null" }]` where it is nullable. The order is
- * the generator's this document replaced (zod-to-openapi 9), whose snapshots are the contract. The
- * bare forms are two of the known-wrong spots `documented` lists, and go with them.
- */
-function nullableAsFirstMet(operations: readonly Node[], components: Record<string, Json>) {
-  const nullables = new Set<string>();
-  for (const [id, nullable] of firstMet(operations, components)) {
-    const shape = components[id] as Node;
-    if (nullable) nullables.add(`${REF}${id}`);
-    if (nullable && !Array.isArray(shape.anyOf)) components[id] = withNull(shape);
-  }
-  // As released, and wrong (the fifth spot in `documented`'s list): a nullable reference to a
-  // union is bare, though the union takes no null (`set-view-preference`'s `filter`).
-  for (const [id, shape] of Object.entries(components))
-    if (isNode(shape) && Array.isArray(shape.anyOf)) nullables.add(`${REF}${id}`);
-  const bare = (node: Json): Json => {
-    if (Array.isArray(node)) return node.map(bare);
-    if (!isNode(node)) return node;
-    const ref = nullRef(node);
-    if (ref !== undefined && nullables.has(ref) && Object.keys(node).length === 1)
-      return { $ref: ref };
-    return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, bare(v)]));
-  };
-  for (const id of Object.keys(components)) components[id] = bare(components[id]);
-  for (const op of operations) for (const key of Object.keys(op)) op[key] = bare(op[key]);
-}
-
-/** Each named shape, in the order the document meets it, and whether it is nullable there. */
-function firstMet(operations: readonly Node[], components: Record<string, Json>) {
-  const met = new Map<string, boolean>();
-  const meet = (ref: string, nullable: boolean) => {
-    const id = ref.slice(REF.length);
-    if (!ref.startsWith(REF) || met.has(id)) return;
-    met.set(id, nullable);
-    walk(components[id]);
-  };
-  function walk(node: Json) {
-    if (Array.isArray(node)) node.forEach(walk);
-    else if (!isNode(node)) return;
-    else if (nullRef(node) !== undefined) meet(nullRef(node) as string, true);
-    else if (typeof node.$ref === "string") meet(node.$ref, false);
-    else for (const value of Object.values(node)) walk(value);
-  }
-  for (const op of operations) {
-    const parameters = Array.isArray(op.parameters) ? op.parameters : [];
-    for (const at of ["query", "path", "header"])
-      walk(parameters.filter((p) => isNode(p) && p.in === at));
-    walk(op.requestBody);
-    walk(op.responses);
-  }
-  return met;
 }
