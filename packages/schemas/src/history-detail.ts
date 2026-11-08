@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Difference } from "./difference.ts";
-import { RuleRef } from "./drafts.ts";
+import { PermissionBasis } from "./drafts.ts";
 import { chatIdentityBases, chatPlatforms, finalStates, holidaySets } from "./lists.ts";
 import { ConditionSpec, StoredRequirement } from "./process-definition.ts";
 
@@ -165,7 +165,7 @@ export const HistoryDetail = z
      * On an act an outside client made by itself (ADR 0013, section 9; ADR 0017, section 7): the
      * rule that let it through, and every rule that matched.
      */
-    permission: z.object({ rule: RuleRef, matched: z.array(RuleRef) }).optional(),
+    permission: PermissionBasis.optional(),
     /**
      * On an entry a sent Draft wrote (ADR 0013, section 6): the Draft, the channel that drafted
      * it, whether the person changed it, and the hash of the drafter's input, never its text.
