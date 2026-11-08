@@ -211,6 +211,9 @@ export const askAssistant = contract({
     "Asks the assistant in a conversation about a case or a party's cases. It reads and acts as the caller through the same operations, so it sees only what the caller may see; what the rules hold for the caller becomes a Draft. The answer cites by id, ends with what it read, and is the caller's alone.",
 });
 
+/** Who set a brief off: the person who asked, or a meeting's transcript arriving. */
+const briefTrigger = z.enum(["person", "transcript"]);
+
 /**
  * A case brief (ADR 0018, section 4; ADR 0016, section 7): what the assistant drafted for one person
  * from the Case's context, as their Draft of a page, with the follow-ups it proposed as Drafts of
@@ -227,7 +230,7 @@ const CaseBrief = z
     /** The meeting whose transcript set it off, for a brief made after a meeting without asking. */
     source_meeting_id: z.string().nullable(),
     /** `person` when asked for; `transcript` when a meeting's transcript arrived. */
-    trigger: z.enum(["person", "transcript"]),
+    trigger: briefTrigger,
     made_at: z.string(),
     stale: z.boolean(),
     /** The page it drafted, as the person's Draft of `create-page`; null when it found nothing to cite. */
@@ -304,10 +307,22 @@ export const getCaseBrief = contract({
   output: z.object({
     brief: CaseBrief.nullable(),
     /**
-     * Whether the worker is drafting the caller's brief now, or will once it is free, as after a
-     * transcript arrived or a worker stopped mid-draft; never for an outline's draft.
+     * The caller's brief being drafted now, or null. `person`: asked for, in any tab, with the turn
+     * to follow and when it started; the turn may be gone (404), as after a restart or for a brief
+     * asked without its stream. `transcript`: the worker drafts it after a meeting's transcript
+     * arrived, or will once it is free; never for an outline's draft or a meeting's minutes.
      */
-    drafting: z.boolean(),
+    drafting: z
+      .discriminatedUnion("trigger", [
+        z.object({
+          trigger: z.literal(briefTrigger.enum.person),
+          /** The turn `GET /conversations/turns/{turn_id}/stream` follows, which may be gone. */
+          follow_id: z.string(),
+          started_at: z.string(),
+        }),
+        z.object({ trigger: z.literal(briefTrigger.enum.transcript) }),
+      ])
+      .nullable(),
   }),
   permissions: ["project.read"],
   description:
