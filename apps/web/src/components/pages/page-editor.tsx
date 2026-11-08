@@ -1,4 +1,5 @@
 import type { PageDoc, ReferenceAttrs } from "@ofrecord/schemas";
+import { isAllowedLink } from "@ofrecord/schemas/page-text";
 import { useRouter } from "@tanstack/react-router";
 import { type Editor, Extension, type Range } from "@tiptap/core";
 import Bold from "@tiptap/extension-bold";
@@ -73,8 +74,6 @@ function linkIn(editor: Editor, m: Parameters<MentionSource["linkMention"]>[0]):
     .run();
 }
 
-const isTyped = (url: string) => /^(https?|mailto):/i.test(url);
-
 /** What a page holds (packages/schemas/src/page.ts), each an editor extension. */
 const content = [
   Document,
@@ -85,7 +84,7 @@ const content = [
   Italic,
   Strike,
   Code,
-  Link.configure({ openOnClick: false, defaultProtocol: "https", isAllowedUri: isTyped }),
+  Link.configure({ openOnClick: false, defaultProtocol: "https", isAllowedUri: isAllowedLink }),
   BulletList,
   OrderedList,
   ListItem,
