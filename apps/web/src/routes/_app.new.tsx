@@ -7,7 +7,7 @@ import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { onlyProcess, startableAcross } from "@/lib/intake";
 import { mayStartCase, type Session } from "@/lib/session";
-import { organizationProcessList, type Project } from "@/lib/tables";
+import { organizationProcessList, type Project, projectList } from "@/lib/tables";
 
 /** The search New case filters by, kept in the address so Back returns to it. */
 const validateSearch = ({ q }: Record<string, unknown>): { q?: string } =>
@@ -52,7 +52,10 @@ export const Route = createFileRoute("/_app/new")({
 });
 
 function NewCasePage() {
-  const { session, projects } = Route.useRouteContext();
+  const { session } = Route.useRouteContext();
+  // Read as they are now, a Project renamed or added while the page is open included; `_app`
+  // read them first, so this never waits. The loader's redirect uses the copy taken at navigation.
+  const projects = useSuspenseQuery(projectList).data.items;
   const { q } = Route.useSearch();
   const navigate = Route.useNavigate();
   const processes = useSuspenseQuery(organizationProcessList).data.items;

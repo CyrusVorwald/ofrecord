@@ -153,6 +153,26 @@ test("New case across the projects lists what the reader may start, and opens a 
   }
 });
 
+test("a Project renamed while New case is open shows its new name there", {
+  tag: "@once",
+}, async ({ page, signedIn }) => {
+  const admin = await signedIn("admin");
+  const run = marker();
+  const name = `Catalog ${run}`;
+  const { id, slug } = await projectWithTemplate(admin.ctx, name);
+  try {
+    await page.goto("/new");
+    await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+    // Renamed elsewhere: project.changed reaches the tab, with no navigation here (quality web-9b, 4).
+    const renamed = `Renamed ${run}`;
+    await api(admin.ctx).patch(`/api/v1/projects/${id}`, { name: renamed });
+    await expect(page.getByRole("heading", { level: 2, name: renamed })).toBeVisible();
+    await expect(page).toHaveURL("/new");
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
+});
+
 test("the client hides the ways to start a case when whoami says the reader may not", async ({
   page,
   signedIn,
