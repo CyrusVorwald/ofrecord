@@ -151,6 +151,16 @@ describe.skipIf(!hasDatabase())("a Draft's life", () => {
     ]);
   });
 
+  it("answers a client's retry with the Draft its person's own decision superseded, and its fate", async () => {
+    const c = await h.purchaseToApproval();
+    const draft = await decideDraft(c.case.id, "Approve");
+    await h.decide("approver", c.case.id, "approval", "Approve");
+    // Set aside by the person's own act, the same call within a day is that Draft, not a new one.
+    const again = await decideDraft(c.case.id, "Approve");
+    expect(again.id).toBe(draft.id);
+    expect(again.status).toBe("superseded");
+  });
+
   it("is superseded by its person's own decision, never changes again, and cannot be sent (A9)", async () => {
     const c = await h.purchaseToApproval();
     const draft = await decideDraft(c.case.id, "Approve");

@@ -315,13 +315,15 @@ async function refusedDryRun(
  * Whether a Draft found by the same call's hash answers this call: an open one always (it is the
  * same proposal, stale or not), a resolved one only for the very call that made it, at the same
  * case version. The same act proposed again after the case moved, once the first was sent or
- * discarded, is a new proposal and makes a new Draft for the person to decide. A superseded one
- * was set aside for the person, never by them, as a brief's that did not finish (quality F-7), so
- * the call makes a new Draft rather than answering one the person no longer sees.
+ * discarded, is a new proposal and makes a new Draft for the person to decide. For a turn stored
+ * as it runs, a superseded one, set aside for the person and never by them, as a brief's that did
+ * not finish (quality F-7), is no answer: the turn makes a new Draft rather than naming one the
+ * person no longer sees. Any other caller's retry still answers it and its fate.
  */
-const isRetryOf = (found: DraftRow, input: Record<string, unknown>) =>
+const isRetryOf = (found: DraftRow, input: Record<string, unknown>, caller: CallerContext) =>
   found.status === "open" ||
-  (found.status !== "superseded" && found.input.expected_version === input.expected_version);
+  ((found.status !== "superseded" || !caller.turn?.kept) &&
+    found.input.expected_version === input.expected_version);
 
 /**
  * Holds a write as a Draft for its person (ADR 0013, section 4): the same call within a day answers
@@ -348,7 +350,7 @@ async function hold(
       hash,
       now,
     });
-    return found && isRetryOf(found, input)
+    return found && isRetryOf(found, input, caller)
       ? asDrafted(found, deps.publicUrl, await draftCaseStanding(tx, found))
       : null;
   });
