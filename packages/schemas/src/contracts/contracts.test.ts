@@ -15,6 +15,7 @@ import {
   createDocument,
   createDocumentType,
   importSourceItem,
+  listDocuments,
   updateDocument,
 } from "./documents.ts";
 import { createForm } from "./forms.ts";
@@ -193,6 +194,18 @@ describe("a document", () => {
         ["note", "A note is at most 1,000 characters."],
       ]);
     }
+  });
+
+  it("names its type by a slug (schemas A-25)", () => {
+    expect(
+      problems(createDocument.input.safeParse({ document_type_slug: "Not A Slug", name: "Q" })).map(
+        ([p]) => p,
+      ),
+    ).toEqual(["document_type_slug"]);
+    expect(
+      problems(listDocuments.input.safeParse({ document_type_slug: "Not A Slug" })).map(([p]) => p),
+    ).toEqual(["document_type_slug"]);
+    expect(listDocuments.input.safeParse({ document_type_slug: "quote" }).success).toBe(true);
   });
 
   it("type is named like anything else", () => {
