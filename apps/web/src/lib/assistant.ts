@@ -152,6 +152,8 @@ export function splitEvents(buffer: string): { events: StreamEvent[]; rest: stri
 
 /** What a followed turn shows while it is worked: the question, the text so far, the reads so far. */
 export interface Following {
+  /** The turn's id, once the server names it: the answer it stores, drawn here in its place. */
+  turnId?: string;
   asked: string;
   text: string;
   work: string[];
@@ -160,7 +162,7 @@ export interface Following {
 }
 
 /** How a read of a turn's stream ended. */
-type Ended =
+export type Ended =
   | { kind: "done"; data: unknown }
   | { kind: "error"; error: ApiError }
   | { kind: "stopped" }
@@ -268,9 +270,12 @@ export function useTurnStream(
   const [following, setFollowing] = useState<Following | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [lost, setLost] = useState<Lost | null>(null);
+  const [ended, setEnded] = useState<Ended | null>(null);
   const reading = useRef<AbortController | null>(null);
   const turn = useRef<{ id: string; lastId: number } | null>(null);
   const stopped = useRef(false);
+  /** Every turn this tab has followed, so none is followed again after it ended. */
+  const seen = useRef(new Set<string>());
 
   const heard = (event: StreamEvent) => {
     if (event.id !== undefined && turn.current) turn.current.lastId = event.id;
@@ -280,8 +285,10 @@ export function useTurnStream(
   const read = (response: Response, asked: string) =>
     readTurn(response, {
       turn: (id) => {
+        seen.current.add(id);
         turn.current = { id, lastId: 0 };
         kept.set({ turnId: id, asked });
+        setFollowing((now) => (now ? { ...now, turnId: id } : now));
       },
       heard,
     });
@@ -315,9 +322,12 @@ export function useTurnStream(
     const ended: Ended = stopped.current ? { kind: "stopped" } : read;
     turn.current = null;
     kept.remove();
-    setFollowing(null);
-    tell(ended, asked);
+    // The conversation is read again before the followed turn gives way to it, so the stored
+    // answer takes its place at once, never a stale copy of it still being worked.
     await settled();
+    setFollowing(null);
+    setEnded(ended);
+    tell(ended, asked);
     return ended.kind === "done" ? ended.data : null;
   };
 
@@ -329,6 +339,7 @@ export function useTurnStream(
     stopped.current = false;
     setError(null);
     setLost(null);
+    setEnded(null);
     setFollowing({ asked, text: "", work: [], reconnecting: false });
     return controller.signal;
   };
@@ -343,13 +354,23 @@ export function useTurnStream(
     return settle(first, asked, signal);
   };
 
+  /**
+   * Follows a turn already running on the server to its end, from its first event: one this tab
+   * was following when the pane closed, or one the conversation holds as still being worked.
+   */
+  const follow = (turnId: string, asked: string) => {
+    seen.current.add(turnId);
+    const signal = begin(asked);
+    turn.current = { id: turnId, lastId: 0 };
+    kept.set({ turnId, asked });
+    setFollowing((now) => (now ? { ...now, turnId } : now));
+    void settle({ kind: "dropped" }, asked, signal);
+  };
+
   // A turn this tab was following when the pane closed is come back to on reopening.
   const comeBackTo = useEffectEvent(() => {
     const was = kept.get();
-    if (!was) return;
-    const signal = begin(was.asked);
-    turn.current = { id: was.turnId, lastId: 0 };
-    void settle({ kind: "dropped" }, was.asked, signal);
+    if (was) follow(was.turnId, was.asked);
   });
   useEffect(() => {
     if (key) comeBackTo();
@@ -367,7 +388,13 @@ export function useTurnStream(
     reading.current?.abort();
     setFollowing(null);
   };
-  return { start, following, error, lost, stop };
+  /** Follows a turn the conversation holds as still being worked, unless this tab followed it. */
+  const followOnce = (turnId: string, asked: string) => {
+    if (!seen.current.has(turnId)) follow(turnId, asked);
+  };
+  /** Whether this tab followed the turn, which then ended here or was no longer followed. */
+  const followed = (turnId: string) => seen.current.has(turnId);
+  return { start, followOnce, followed, following, ended, error, lost, stop };
 }
 
 /**
@@ -399,7 +426,16 @@ export function useAskStream(scope: Scope) {
       text,
     )) as Asked | null;
   };
-  return { ask, following: turn.following, error: turn.error, lost: turn.lost, stop: turn.stop };
+  return {
+    ask,
+    followOnce: turn.followOnce,
+    followed: turn.followed,
+    following: turn.following,
+    ended: turn.ended,
+    error: turn.error,
+    lost: turn.lost,
+    stop: turn.stop,
+  };
 }
 
 /** The followed turn after one event: a new round starts its text again; a snapshot is the turn as it stands. */
@@ -410,6 +446,57 @@ function step(now: Following, event: StreamEvent): Following {
   if (event.name === "text") return { ...now, text: now.text + (data.delta ?? "") };
   if (event.name === "work") return { ...now, work: [...now.work, data.sentence ?? ""] };
   return now;
+}
+
+/**
+ * What the live region says once a followed turn ended (quality web f-3): that the assistant
+ * answered, stopped, could not finish, or could not answer, a refusal's own words being the
+ * alert's; nothing for a turn no longer followed, whose alert says so.
+ */
+export function endingSaid(ended: Ended | null): string {
+  if (!ended) return "";
+  if (ended.kind === "stopped") return "Stopped";
+  if (ended.kind === "error") return "The assistant could not answer";
+  if (ended.kind !== "done") return "";
+  const answer = (ended.data as Partial<Asked> | null)?.turns?.find((t) => t.role === "assistant");
+  if (answer?.status === "stopped") return "Stopped";
+  if (answer?.status === "failed") return "The assistant could not finish";
+  return "The assistant answered";
+}
+
+/**
+ * The answer the conversation holds as still being worked that this tab is not following, as one
+ * asked in another tab or whose stream this tab lost, with the question it answers (quality F-1).
+ */
+export function workedElsewhere(
+  turns: readonly Turn[] | undefined,
+  following: Following | null,
+): { turnId: string; asked: string } | null {
+  if (!turns || following) return null;
+  const at = turns.findLastIndex((t) => t.status === "running");
+  const asked = turns[at - 1];
+  return at >= 0
+    ? { turnId: turns[at]?.id as string, asked: asked?.role === "person" ? asked.text : "" }
+    : null;
+}
+
+/** When the server reads an answer still running as failed: its takeover, five minutes, and a second. */
+const CUT_OFF_MS = 5 * 60_000 + 1000;
+/** The least time between two reads of the conversation for an answer past its time. */
+const READ_AGAIN_FLOOR_MS = 10_000;
+
+/**
+ * When to read the conversation again for the answers it holds as still being worked: once the
+ * oldest is past its time, when the server reads it failed, and never within a while of the last
+ * read, so a browser whose clock runs behind the server's, or a read that failed, reads it again
+ * (quality F-1). Null while none is being worked.
+ */
+export function readAgainAt(turns: readonly Turn[] | undefined, readAt: number): number | null {
+  const cutOff = turns
+    ?.filter((t) => t.status === "running")
+    .map((t) => Date.parse(t.created_at) + CUT_OFF_MS)
+    .sort((a, b) => a - b)[0];
+  return cutOff === undefined ? null : Math.max(cutOff, readAt + READ_AGAIN_FLOOR_MS);
 }
 
 const forgotten =

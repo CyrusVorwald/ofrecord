@@ -5,6 +5,7 @@ import {
   type FormEvent,
   type SetStateAction,
   useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
@@ -13,14 +14,17 @@ import { ErrorMessage, LoadError } from "@/components/error-message";
 import { TextareaField } from "@/components/fields";
 import { useStickToBottom } from "@/hooks/use-stick-to-bottom";
 import {
+  endingSaid,
   type Following,
   type Lost,
   latestConversation,
+  readAgainAt,
   type Scope,
   startersFor,
   type Turn,
   useAskStream,
   useAssistantAvailable,
+  workedElsewhere,
 } from "@/lib/assistant";
 import { caseOptions } from "@/lib/case";
 import { useOnline } from "@/lib/online";
@@ -33,13 +37,16 @@ import { AssistantAnswer } from "./assistant-answer";
  * until the server has kept the turn, whose stored answer then takes its place with its citations,
  * coverage note, and Drafts. A dropped connection or a closed pane leaves the turn running, and the
  * page comes back to it; Stop ends it, and the server keeps what it had, saying it was stopped,
- * which the conversation then shows, with no word of a dropped connection. An empty conversation,
+ * which the conversation then shows, with no word of a dropped connection. An answer the server
+ * holds as still being worked that this tab does not follow, asked in another tab or lost with its
+ * stream, is followed the same way, from its first event (quality F-1). An empty conversation,
  * once read, offers two or three questions from the case as it stands, which fill the box and send
  * nothing (CMP-11); while it is still being read, nothing says it is empty. A conversation that
  * could not be read says so, with Try again, and Ask waits until it is read.
  */
 export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoFocus?: boolean }) {
   const available = useAssistantAvailable();
+  const stream = useAskStream(scope);
   const latest = useQuery({ ...latestConversation(scope), enabled: available === true });
   // The case page has read the case already; the pane reads that copy.
   const read = useQuery({
@@ -52,11 +59,16 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
   const [fresh, setFresh] = useState(false);
   const [text, setText] = useState("");
   const boxId = useId();
-  const stream = useAskStream(scope);
   // The answer's end is followed while the reader is at the end (f-2), and again from each ask.
   const scroller = useRef<HTMLElement>(null);
   const turns = useRef<HTMLOListElement>(null);
   const { follow } = useStickToBottom(scroller, turns);
+  useFollowElsewhere(
+    fresh ? undefined : latest.data?.turns,
+    stream,
+    latest.refetch,
+    Math.max(latest.dataUpdatedAt, latest.errorUpdatedAt),
+  );
   if (available === false)
     return (
       <p className="p-4 text-sm text-muted-foreground">
@@ -91,9 +103,9 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
         className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <ol ref={turns} className="flex flex-col gap-6 p-4">
-          {conversation?.turns.map((t) => (
+          {shownTurns(conversation?.turns, stream.following).map((t) => (
             <li key={t.id}>
-              <TurnView turn={t} scope={scope} />
+              <TurnView turn={t} scope={scope} followed={stream.followed(t.id)} />
             </li>
           ))}
           {stream.following && (
@@ -126,9 +138,9 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
           )}
         </ol>
       </section>
-      {/* Claude's live region: said once as the answer starts and once as it ends. */}
+      {/* Claude's live region: said once as the answer starts and once as it ends (f-3). */}
       <p role="status" className="sr-only">
-        {stream.following ? "The assistant is answering" : ""}
+        {stream.following ? "The assistant is answering" : endingSaid(stream.ended)}
       </p>
       <Ask
         id={boxId}
@@ -147,6 +159,38 @@ export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoF
   );
 }
 
+/**
+ * Follows to its end an answer the conversation holds as still being worked that this tab does not
+ * follow, asked in another tab or lost with this tab's stream, each answer once, never one this
+ * tab already followed (quality F-1). One the server no longer follows, as one asked without its
+ * stream or after a restart, is read again once its time is past, when the server says it failed.
+ */
+function useFollowElsewhere(
+  turns: readonly Turn[] | undefined,
+  stream: Pick<ReturnType<typeof useAskStream>, "followOnce" | "following">,
+  readAgain: () => unknown,
+  /** When the conversation was last read, or failed to be: the timer is set again after each. */
+  readAt: number,
+) {
+  const elsewhere = workedElsewhere(turns, stream.following);
+  const followElsewhere = useEffectEvent((turnId: string, asked: string) =>
+    stream.followOnce(turnId, asked),
+  );
+  const [turnId, asked] = [elsewhere?.turnId, elsewhere?.asked ?? ""];
+  useEffect(() => {
+    if (turnId) followElsewhere(turnId, asked);
+  }, [turnId, asked]);
+  const at = readAgainAt(turns, readAt);
+  const readAgainNow = useEffectEvent(() => readAgain());
+  // Set again after each read, at least a while apart, so a browser whose clock runs behind the
+  // server's, or a read that failed, still reads the answer's end.
+  useEffect(() => {
+    if (at === null) return;
+    const timer = setTimeout(readAgainNow, Math.max(0, at - Date.now()));
+    return () => clearTimeout(timer);
+  }, [at]);
+}
+
 /** What an empty conversation says it can do, worded for a case or a party's cases. */
 const EMPTY_HINT: Record<Scope["kind"], string> = {
   case: "Ask what this case still needs, what a document says, or what was decided before. Answers cite what they rest on.",
@@ -163,7 +207,32 @@ function YouAsked({ text }: { text: string }) {
   );
 }
 
-function TurnView({ turn, scope }: { turn: Turn; scope: Scope }) {
+/**
+ * The stored turns, less the question and answer this tab follows, which `Followed` draws in their
+ * place as they stream, so the turn is never drawn twice.
+ */
+function shownTurns(turns: readonly Turn[] | undefined, following: Following | null): Turn[] {
+  if (!turns) return [];
+  const at = following?.turnId ? turns.findIndex((t) => t.id === following.turnId) : -1;
+  if (at < 0) return [...turns];
+  return turns.filter((_, i) => i !== at && !(i === at - 1 && turns[i]?.role === "person"));
+}
+
+function TurnView({ turn, scope, followed }: { turn: Turn; scope: Scope; followed: boolean }) {
+  // An answer still being worked, followed in another tab or lost with this one's stream: once
+  // this tab could follow it no further, it says so, and shows the answer once it ends.
+  if (turn.status === "running")
+    return (
+      <Answering
+        work={turn.work_log.map((entry) => entry.sentence)}
+        text={turn.text}
+        note={
+          followed
+            ? "This answer is no longer being followed here. It shows here once it ends."
+            : "The answer is still being worked."
+        }
+      />
+    );
   if (turn.role === "assistant") return <AssistantAnswer turn={turn} scope={scope} />;
   return <YouAsked text={turn.text} />;
 }
@@ -173,28 +242,35 @@ function Followed({ following }: { following: Following }) {
   return (
     <div className="flex flex-col gap-6">
       <YouAsked text={following.asked} />
-      <article className="flex flex-col gap-2" aria-label="The assistant is answering" aria-busy>
-        <p className="text-xs font-medium text-muted-foreground">Assistant</p>
-        {following.work.length > 0 && (
-          <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-            {following.work.map((sentence, i) => (
-              <li
-                // biome-ignore lint/suspicious/noArrayIndexKey: the work so far only grows at its end, and two lines may read alike
-                key={`${i}-${sentence}`}
-              >
-                {sentence}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="text-sm text-pretty whitespace-pre-line">{following.text}</p>
-        {following.reconnecting && (
-          <p className="text-xs text-muted-foreground">
-            Reconnecting. The answer is still being worked.
-          </p>
-        )}
-      </article>
+      <Answering
+        work={following.work}
+        text={following.text}
+        note={following.reconnecting ? "Reconnecting. The answer is still being worked." : null}
+      />
     </div>
+  );
+}
+
+/** An answer being worked: the reads so far and the text so far, uncited, with a note under it. */
+function Answering({ work, text, note }: { work: string[]; text: string; note: string | null }) {
+  return (
+    <article className="flex flex-col gap-2" aria-label="The assistant is answering" aria-busy>
+      <p className="text-xs font-medium text-muted-foreground">Assistant</p>
+      {work.length > 0 && (
+        <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+          {work.map((sentence, i) => (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: the work so far only grows at its end, and two lines may read alike
+              key={`${i}-${sentence}`}
+            >
+              {sentence}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-sm text-pretty whitespace-pre-line">{text}</p>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+    </article>
   );
 }
 
