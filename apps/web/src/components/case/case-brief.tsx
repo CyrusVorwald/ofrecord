@@ -148,18 +148,17 @@ const statusWords: Record<string, string> = {
 };
 
 /**
- * The follow-ups it proposed, each a Draft of a real operation, sent or discarded in place, as a
- * Granola draft block is; its words open its Draft's page, where it is reviewed and edited first.
+ * The follow-ups it proposed, each a Draft of a real operation, as its confirmation with Review,
+ * which opens its Draft's page, where what it sends and to whom is shown, edited, and sent, and
+ * Discard (docs/client/case-page.md, The case brief). Nothing is sent from here.
  */
 function FollowUps({
   brief,
   busy,
-  onSend,
   onDiscard,
 }: {
   brief: Brief;
   busy: string | null;
-  onSend: (id: string) => void;
   onDiscard: (id: string) => void;
 }) {
   if (brief.follow_ups.length === 0) return null;
@@ -172,24 +171,12 @@ function FollowUps({
             key={f.id}
             className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-b py-1.5 text-sm last:border-b-0"
           >
-            <Link
-              to="/drafts/$draftId"
-              params={{ draftId: f.id }}
-              className="min-w-0 flex-1 text-pretty hover:underline"
-            >
-              {f.confirmation}
-            </Link>
+            <span className="min-w-0 flex-1 text-pretty">{f.confirmation}</span>
             {f.status === "open" ? (
-              <span className="flex gap-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  touch
-                  disabled={busy !== null}
-                  onClick={() => onSend(f.id)}
-                >
-                  {busy === `send:${f.id}` ? "Sending" : "Send"}
-                </Button>
+              <span className="flex items-center gap-3">
+                <Link to="/drafts/$draftId" params={{ draftId: f.id }} className={textLink}>
+                  Review
+                </Link>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -297,9 +284,9 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
       setBusy(null);
     }
   };
-  /** Sends a Draft as it stands, its input read from the server first. */
-  const sendDraft = (id: string, what: string) =>
-    act(what, async () => {
+  /** Saves the brief as a page: sends its Draft as it stands, its input read from the server first. */
+  const saveAsPage = (id: string) =>
+    act("save", async () => {
       const d = await apiFetch("get-draft", { draft_id: id });
       await send.mutateAsync({ draft_id: d.id, input: d.input, base_version: d.base_version });
     });
@@ -342,7 +329,6 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
           <FollowUps
             brief={current}
             busy={busy}
-            onSend={(id) => void sendDraft(id, `send:${id}`)}
             onDiscard={(id) => void act("discard", () => discard.mutateAsync({ draft_id: id }))}
           />
           <footer className="flex flex-col gap-2 border-t pt-3">
@@ -355,7 +341,7 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
               brief={current}
               projectSlug={projectSlug}
               busy={busy}
-              onSave={() => void sendDraft(current.draft?.id ?? "", "save")}
+              onSave={() => void saveAsPage(current.draft?.id ?? "")}
               onDiscard={() =>
                 void act("discard", () =>
                   discard.mutateAsync({ draft_id: current.draft?.id ?? "" }),

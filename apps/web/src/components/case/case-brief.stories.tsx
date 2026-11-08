@@ -195,10 +195,29 @@ export const Drafted: Story = {
     await expect(await canvas.findByText(/when a meeting's transcript arrived/)).toBeVisible();
     await expect(canvas.getByText("Nothing recorded.")).toBeVisible();
     await expect(canvas.getByText(/end of next quarter/)).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Send" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Review" })).toBeVisible();
     await expect(canvas.getByText("Sent")).toBeVisible();
     await expect(canvas.getByText(/read text written outside your organization/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Save as page" })).toBeVisible();
+  },
+};
+
+/**
+ * An open follow-up reads as its confirmation, then Review, a link to its Draft's page, where what
+ * it sends and to whom is shown before it is sent, then Discard; it is never sent from the brief
+ * (docs/client/case-page.md, The case brief; quality web-9, C-7).
+ */
+export const FollowUpReviewOpensItsDraft: Story = {
+  play: async ({ canvas }) => {
+    const section = within(await canvas.findByRole("region", { name: "Follow-ups" }));
+    const row = section
+      .getByText("Return Budget review with 1 ask: the second quote.")
+      .closest("li") as HTMLElement;
+    const review = within(row).getByRole("link", { name: "Review" });
+    await expect(review).toHaveAttribute("href", "/drafts/0190a000-0000-7000-8000-00000000b201");
+    await expect(within(row).getAllByRole("link")).toEqual([review]);
+    await expect(within(row).getByRole("button", { name: "Discard" })).toBeVisible();
+    await expect(section.queryByRole("button", { name: "Send" })).toBeNull();
   },
 };
 
