@@ -7,11 +7,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { PageSelectionActions } from "@/components/assistant/page-selection";
-import { ErrorLines } from "@/components/error-message";
+import { CommandButton } from "@/components/command-button";
+import { ErrorLines, ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useCaseDetail } from "@/lib/case";
@@ -19,6 +20,7 @@ import { useCommand } from "@/lib/command";
 import { keys } from "@/lib/keys";
 import { type PageDetail, pageKindLabels, pageOptions, textHashOf } from "@/lib/pages";
 import { mayRun, useSession } from "@/lib/session";
+import { useWrite } from "@/lib/writes";
 import { PageChanges } from "./page-changes";
 import { PageEditor, type PageEditorHandle } from "./page-editor";
 import { PageHistory } from "./page-history";
@@ -42,54 +44,41 @@ const writingWords: Record<Writing["state"], string | null> = {
   failed: null,
 };
 
-/** Freeze, as the server decides it: "Freezing" until it answers, its findings when it refuses. */
-type Freezing =
-  | { state: "idle" }
-  | { state: "freezing" }
-  | { state: "refused"; findings: Refusal[] };
-/** What the reader is told of a refused Freeze: the server's findings, or why it did not answer. */
-type Refusal = Pick<Finding, "message" | "referenceIds">;
-
 /**
- * Freeze (ADR 0016, section 5), never optimistic: unsaved text is saved first, then the head the
- * page shows is sent with its text's hash, and the page reads "Freezing" until the server answers.
- * A refusal marks each reference it names in the text and lists why.
+ * Freeze (ADR 0016, section 5), never optimistic: one press saves what waits, stops when that save
+ * does not land (the page already says why), and then sends the head that save answered with its
+ * text's hash, never the head read afterwards; the button reads "Sending" from the press through
+ * both. A refusal with findings marks each reference it names in the text.
  */
 function useFreeze(
   at: OnPage,
   editor: RefObject<PageEditorHandle | null>,
   writing: ReturnType<typeof usePageWriting>,
 ) {
-  const [freezing, setFreezing] = useState<Freezing>({ state: "idle" });
+  // Refused for anything but its findings, the page is read again, as it may have moved on.
+  const send = useWrite("freeze-page", { invalidates: [] });
   const queryClient = useQueryClient();
-  const refused = (error: unknown) => {
-    if (error instanceof ApiError && error.report) {
-      editor.current?.flag(error.report.findings.flatMap((f) => f.referenceIds ?? []));
-      return setFreezing({ state: "refused", findings: error.report.findings });
-    }
-    void queryClient.invalidateQueries({ queryKey: keys.page(at.case_id, at.page_id) });
-    const message = error instanceof Error ? error.message : "The page could not be frozen.";
-    setFreezing({ state: "refused", findings: [{ message }] });
-  };
-  const freeze = async () => {
-    if (writing.isDirty()) await writing.save();
-    const head = queryClient.getQueryData<PageDetail>(keys.page(at.case_id, at.page_id))?.head;
-    if (!head) return;
-    setFreezing({ state: "freezing" });
-    editor.current?.flag([]);
-    try {
-      const frozen = await apiFetch("freeze-page", {
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async () => {
+      const head = await writing.save();
+      if (!head) return null;
+      editor.current?.flag([]);
+      return send.mutateAsync({
         ...at,
         revision_id: head.id,
         text_hash: await textHashOf(head.content),
       });
-      writing.answered(frozen.page);
-      setFreezing({ state: "idle" });
-    } catch (error) {
-      refused(error);
-    }
-  };
-  return { freezing, freeze };
+    },
+    onSuccess: (frozen) => {
+      if (frozen) writing.answered(frozen.page);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.report)
+        editor.current?.flag(error.report.findings.flatMap((f) => f.referenceIds ?? []));
+      else void queryClient.invalidateQueries({ queryKey: keys.page(at.case_id, at.page_id) });
+    },
+  });
 }
 
 /**
@@ -109,7 +98,7 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
   const [edits, setEdits] = useState(0);
   const mayWrite = mayRun(session, "save-page-revision", at.project_id);
   const writing = usePageWriting(at, page, session.actor.id, editor);
-  const { freezing, freeze } = useFreeze(at, editor, writing);
+  const freeze = useFreeze(at, editor, writing);
   const queryClient = useQueryClient();
   const refresh = () =>
     void queryClient.invalidateQueries({ queryKey: keys.page(at.case_id, at.page_id) });
@@ -146,22 +135,30 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
                 History
               </Button>
               {mayWrite && !writing.heldByOther && !frozenHere(page) && (
-                <FreezeButton page={page} freezing={freezing} onFreeze={() => void freeze()} />
+                <CommandButton
+                  touch
+                  size="sm"
+                  variant="outline"
+                  write={freeze}
+                  showError={false}
+                  disabled={!page.head}
+                  onClick={() => freeze.mutate()}
+                >
+                  Freeze
+                </CommandButton>
               )}
               {mayWrite && <AddToRequirement at={at} page={page} />}
               {mayWrite && page.head && (
                 <PageSelectionActions
                   at={at}
                   selected={() => editor.current?.cursorBlock() ?? null}
-                  beforeAsk={async () => {
-                    if (writing.isDirty()) await writing.save();
-                  }}
+                  beforeAsk={async () => (await writing.save()) !== null}
                   onAnswered={refresh}
                 />
               )}
             </span>
           </div>
-          {freezing.state === "refused" && <FreezeFindings findings={freezing.findings} />}
+          {freeze.error && <FreezeRefusal error={freeze.error} />}
           {writing.writing.state === "replaced" && (
             <Replaced
               mine={writing.writing.mine}
@@ -246,30 +243,17 @@ function Standing({
   );
 }
 
-function FreezeButton({
-  page,
-  freezing,
-  onFreeze,
-}: {
-  page: PageDetail;
-  freezing: Freezing;
-  onFreeze: () => void;
-}) {
-  return (
-    <Button
-      touch
-      size="sm"
-      variant="outline"
-      disabled={freezing.state === "freezing" || !page.head}
-      onClick={onFreeze}
-    >
-      {freezing.state === "freezing" ? "Freezing…" : "Freeze"}
-    </Button>
+/** Why Freeze was refused: its findings, or the server's sentence with its reference. */
+function FreezeRefusal({ error }: { error: Error }) {
+  return error instanceof ApiError && error.report ? (
+    <FreezeFindings findings={error.report.findings} />
+  ) : (
+    <ErrorMessage error={error} />
   );
 }
 
 /** Why Freeze was refused, each finding at its reference, which the editor marks in the text. */
-function FreezeFindings({ findings }: { findings: Refusal[] }) {
+function FreezeFindings({ findings }: { findings: Pick<Finding, "message" | "referenceIds">[] }) {
   return (
     <div
       role="alert"

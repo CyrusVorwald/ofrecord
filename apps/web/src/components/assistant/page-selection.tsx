@@ -48,7 +48,8 @@ function resultOf(action: Action, turn: Turn | undefined): Result {
  * heading, or find what in the case supports it. Each asks `ask-assistant` with
  * `task: page_selection`; a change comes back as the reader's own suggestion Draft of the page,
  * listed with the page's suggestions for them to accept or discard, never saved for them. "Asking"
- * until the server answers; unsaved text is saved first, so the assistant reads what the reader sees.
+ * until the server answers; unsaved text is saved first, so the assistant reads what the reader sees,
+ * and nothing is asked when that save does not land (the page says why).
  */
 export function PageSelectionActions({
   at,
@@ -59,7 +60,8 @@ export function PageSelectionActions({
   at: { project_id: string; case_id: string; page_id: string };
   /** The block the cursor is in now, read when the menu opens. */
   selected: () => CursorBlock | null;
-  beforeAsk: () => Promise<void>;
+  /** Saves what waits; answers whether the page now holds the reader's text. */
+  beforeAsk: () => Promise<boolean>;
   onAnswered: () => void;
 }) {
   const available = useAssistantAvailable();
@@ -67,11 +69,16 @@ export function PageSelectionActions({
   const ask = useAsk(scope);
   const [block, setBlock] = useState<CursorBlock | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  // Saving what waits before the ask, which the trigger says as it says the ask.
+  const [preparing, setPreparing] = useState(false);
   if (!available) return null;
+  const busy = preparing || ask.isPending;
   const run = async (a: (typeof actions)[number]) => {
     if (!block) return;
     setResult(null);
-    await beforeAsk();
+    setPreparing(true);
+    const saved = await beforeAsk().finally(() => setPreparing(false));
+    if (!saved) return;
     ask.mutate(
       {
         text: a.asks,
@@ -92,13 +99,13 @@ export function PageSelectionActions({
     <>
       <DropdownMenu onOpenChange={(open) => open && setBlock(selected())}>
         <DropdownMenuTrigger
-          disabled={ask.isPending}
-          render={<Button touch size="sm" variant="ghost" aria-busy={ask.isPending || undefined} />}
+          disabled={busy}
+          render={<Button touch size="sm" variant="ghost" aria-busy={busy || undefined} />}
         >
           <SparklesIcon aria-hidden />
           {/* Its icon alone on a phone, so the row of actions keeps to one line as saving starts.
               Named by what it does to the page, apart from the header's Ask (CP-9). */}
-          <span className="max-md:sr-only">{ask.isPending ? "Suggesting" : "Suggest"}</span>
+          <span className="max-md:sr-only">{busy ? "Suggesting" : "Suggest"}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">
           {actions.map((a) => (
