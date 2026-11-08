@@ -436,7 +436,7 @@ const fiftyOneAndTwo = { 51: caseNumbered(51), 52: caseNumbered(52) };
 
 /**
  * While its decisions are out the panel says Sending, and Escape and a press outside leave it
- * open, as every layer waits for its answer (form-dialog.tsx); once they have answered, Done
+ * open, as every layer waits for its answer (form-dialog.tsx); once they have answered, Escape
  * closes it.
  */
 export const EscapeWhileSending: Story = {
@@ -461,9 +461,8 @@ export const EscapeWhileSending: Story = {
     await expect(args.onOpenChange).not.toHaveBeenCalled();
     answerFirst();
     await waitFor(() => expect(dialog.getAllByText("Done", { selector: "p" })).toHaveLength(2));
-    // Closed by Done, not Escape: once an Escape was refused while sending, FormDialog lets a later
-    // Escape through to nothing, a bug of its own reported apart (web-8 review).
-    await userEvent.click(dialog.getByRole("button", { name: "Done" }));
+    // Escape pressed as the answers are drawn closes it: the panel's refusal follows its sending.
+    await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false));
   },
 };
