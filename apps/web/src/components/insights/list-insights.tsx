@@ -10,7 +10,7 @@ import { useWide } from "@/hooks/use-wide";
 import { bind, commandOrAlt, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { type CasesSearch, isDrill, type ListDisplay, treeOf, type View } from "@/lib/case-list";
 import { copyLink } from "@/lib/copy-link";
-import { type Reading, setDefaultLabel, useOwnReading } from "@/lib/display";
+import { type Reading, setDefaultLabel, useOwnReading, useSetDefault } from "@/lib/display";
 import {
   type csvOf,
   decodeReading,
@@ -26,9 +26,8 @@ import {
 } from "@/lib/insights";
 import type { ListField } from "@/lib/query-fields";
 import { mayExport, useSession } from "@/lib/session";
-import { useProject } from "@/lib/tables";
+import type { Project } from "@/lib/tables";
 import { say } from "@/lib/toasts";
-import { useViewWrites } from "@/lib/views";
 import { useWrite } from "@/lib/writes";
 import { InsightsPane } from "./insights-pane";
 import type { QueryRun } from "./kept-run";
@@ -40,6 +39,8 @@ import type { QueryRun } from "./kept-run";
  * link, an export, Keep this run) is kept as a query run first (owner, 2026-10-15).
  */
 interface ListProps {
+  /** The Project whose case list it reads, as the route holds it. */
+  project: Project;
   view: View;
   search: CasesSearch;
   display: ListDisplay;
@@ -48,6 +49,7 @@ interface ListProps {
 }
 
 function ListInsights({
+  project,
   view,
   search,
   display,
@@ -56,7 +58,6 @@ function ListInsights({
   fullscreen,
   onFullscreen,
 }: ListProps & { fullscreen: boolean; onFullscreen: (full: boolean) => void }) {
-  const project = useProject();
   const navigate = useNavigate();
   const own = useOwnReading(project.id, view, firstReading);
   const linked = search.insights && search.insights !== OPEN ? search.insights : undefined;
@@ -89,6 +90,12 @@ function ListInsights({
     return runs.keep({ ...input(reading), as_of: at, why });
   };
   const [confirming, setConfirming] = useState(false);
+  // The reader's own reading goes back to the View's once the server agreed, and the question
+  // stays open until then, a refusal said inside it.
+  const setDefault = useSetDefault(project.id, project.name, view.row, () => {
+    own.reset();
+    setConfirming(false);
+  });
   const session = useSession();
   const menu = useMenu({
     exports: mayExport(session, project.id),
@@ -98,12 +105,16 @@ function ListInsights({
     onReading,
     keepThen,
     shownCsv: shown.data,
-    onSetDefault: () => setConfirming(true),
+    // The last refusal goes as the question is asked again.
+    onSetDefault: setDefault.setDefault
+      ? () => {
+          setDefault.reset();
+          setConfirming(true);
+        }
+      : undefined,
     fullscreen,
     onFullscreen,
   });
-  const writes = useViewWrites(project.id, session);
-  const row = view.row;
   useActions([
     {
       id: "insights-fullscreen",
@@ -132,24 +143,12 @@ function ListInsights({
         onOpenChange={setConfirming}
         what="insight"
         chose="The measure, slice, segment, and display you chose"
-        whom={
-          row && {
-            whom: row.is_shared
-              ? `everyone who opens ${row.name} in ${project.name}`
-              : `you alone, since ${row.name} is a private view`,
-            shared: row.is_shared,
-          }
+        whom={setDefault.defaultFor}
+        pending={setDefault.pending}
+        error={setDefault.error}
+        onConfirm={() =>
+          view.row && setDefault.setDefault?.({ ...view.row.definition, insight: reading })
         }
-        onConfirm={() => {
-          setConfirming(false);
-          if (row)
-            writes.update.mutate({
-              project_id: project.id,
-              view_id: row.id,
-              expected_updated_at: row.updated_at,
-              definition: { ...row.definition, insight: reading },
-            });
-        }}
       />
       <InsightsPane
         fullscreen={fullscreen}
@@ -261,7 +260,8 @@ function useMenu({
   onReading: (r: Reading) => void;
   keepThen: (why: "kept" | "copied" | "exported") => Promise<QueryRun | undefined>;
   shownCsv: Parameters<typeof csvOf>[0] | undefined;
-  onSetDefault: () => void;
+  /** Asks to make the reading the View's; absent where the reader may not change the View. */
+  onSetDefault: (() => void) | undefined;
   fullscreen: boolean;
   onFullscreen: (full: boolean) => void;
 }): MenuAction[] {
@@ -301,8 +301,8 @@ function useMenu({
     label: fullscreen ? "Exit fullscreen" : "Fullscreen",
     run: () => onFullscreen(!fullscreen),
   });
-  if (view.row?.may_change)
-    actions.push({ label: setDefaultLabel(view.row.is_shared), run: onSetDefault });
+  if (onSetDefault)
+    actions.push({ label: setDefaultLabel(view.row?.is_shared), run: onSetDefault });
   if (own.differs) actions.push({ label: "Reset to default", run: own.reset });
   return actions;
 }

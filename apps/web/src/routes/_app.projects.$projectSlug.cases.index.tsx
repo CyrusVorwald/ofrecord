@@ -237,7 +237,14 @@ function CasesPage() {
         go(open ? { ...rest, insights: "open" } : rest);
       }}
     >
-      <InsightsBeside view={view} search={search} display={display} fields={fields} go={go}>
+      <InsightsBeside
+        project={project}
+        view={view}
+        search={search}
+        display={display}
+        fields={fields}
+        go={go}
+      >
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
           <ViewsBar
             projectId={project.id}
