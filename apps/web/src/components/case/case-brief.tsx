@@ -1,15 +1,16 @@
 import type { ReferenceAttrs } from "@ofrecord/schemas";
 import { SOURCE_UNAVAILABLE } from "@ofrecord/schemas/page-text";
 import { Button } from "@ofrecord/ui/components/button";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { TextSearchIcon } from "lucide-react";
 import { useState } from "react";
 import { AnchoredLayer } from "@/components/anchored-form";
 import { CitationLink } from "@/components/citation-link";
+import { CommandButton, type SentWrite } from "@/components/command-button";
 import { ErrorMessage, Pending } from "@/components/error-message";
 import { textLink } from "@/components/tab-link";
-import { apiFetch } from "@/lib/api";
+import { draftOptions } from "@/lib/act-drafts";
 import { useAssistantAvailable } from "@/lib/assistant";
 import {
   type Brief,
@@ -21,10 +22,11 @@ import {
   writingText,
 } from "@/lib/brief";
 import { citationKinds, sourceUnavailable } from "@/lib/citations";
-import { keys } from "@/lib/keys";
+import { type Key, keys } from "@/lib/keys";
 import { offsetWords } from "@/lib/meetings";
 import { referenceTargetText } from "@/lib/pages";
-import { useWrite } from "@/lib/writes";
+import { say } from "@/lib/toasts";
+import { refusedSentence, useShown, useWrite } from "@/lib/writes";
 
 interface OnCase {
   project_id: string;
@@ -152,48 +154,51 @@ const statusWords: Record<string, string> = {
  * which opens its Draft's page, where what it sends and to whom is shown, edited, and sent, and
  * Discard (docs/client/case-page.md, The case brief). Nothing is sent from here.
  */
-function FollowUps({
-  brief,
-  busy,
-  onDiscard,
-}: {
-  brief: Brief;
-  busy: string | null;
-  onDiscard: (id: string) => void;
-}) {
+function FollowUps({ brief, invalidates }: { brief: Brief; invalidates: Key[] }) {
   if (brief.follow_ups.length === 0) return null;
   return (
     <section aria-label="Follow-ups" className="flex flex-col gap-1.5">
       <h3 className="text-sm font-medium">Follow-ups</h3>
       <ul className="flex flex-col">
         {brief.follow_ups.map((f) => (
-          <li
-            key={f.id}
-            className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-b py-1.5 text-sm last:border-b-0"
-          >
-            <span className="min-w-0 flex-1 text-pretty">{f.confirmation}</span>
-            {f.status === "open" ? (
-              <span className="flex items-center gap-3">
-                <Link to="/drafts/$draftId" params={{ draftId: f.id }} className={textLink}>
-                  Review
-                </Link>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  touch
-                  disabled={busy !== null}
-                  onClick={() => onDiscard(f.id)}
-                >
-                  Discard
-                </Button>
-              </span>
-            ) : (
-              <span className="text-xs text-muted-foreground">{statusWords[f.status]}</span>
-            )}
-          </li>
+          <FollowUpRow key={f.id} followUp={f} invalidates={invalidates} />
         ))}
       </ul>
     </section>
+  );
+}
+
+/** One follow-up, whose Discard is its own write, so a refusal shows under it alone. */
+function FollowUpRow({
+  followUp: f,
+  invalidates,
+}: {
+  followUp: Brief["follow_ups"][number];
+  invalidates: Key[];
+}) {
+  const discard = useWrite("discard-draft", { invalidates });
+  return (
+    <li className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-b py-1.5 text-sm last:border-b-0">
+      <span className="min-w-0 flex-1 text-pretty">{f.confirmation}</span>
+      {f.status === "open" ? (
+        <span className="flex items-baseline gap-3">
+          <Link to="/drafts/$draftId" params={{ draftId: f.id }} className={textLink}>
+            Review
+          </Link>
+          <CommandButton
+            write={discard}
+            size="sm"
+            variant="ghost"
+            touch
+            onClick={() => discard.mutate({ draft_id: f.id })}
+          >
+            Discard
+          </CommandButton>
+        </span>
+      ) : (
+        <span className="text-xs text-muted-foreground">{statusWords[f.status]}</span>
+      )}
+    </li>
   );
 }
 
@@ -214,21 +219,23 @@ export function Writing({ text, onStop }: { text: string; onStop: () => void }) 
   );
 }
 
-/** Saving the brief as a page sends its Draft; the page is the reader's from then. */
+/**
+ * Saving the brief as a page sends its Draft; the page is the reader's from then. Save as page and
+ * Discard each say "Sending" while out, and the latest refusal under the button pressed; each waits
+ * while the other is out.
+ */
 function PageActions({
   at,
   brief,
   projectSlug,
-  onSave,
-  onDiscard,
-  busy,
+  save,
+  discard,
 }: {
   at: OnCase;
   brief: Brief;
   projectSlug: string;
-  onSave: () => void;
-  onDiscard: () => void;
-  busy: string | null;
+  save: SentWrite & { mutate: () => void };
+  discard: SentWrite & { mutate: (input: { draft_id: string }) => void };
 }) {
   const draft = brief.draft;
   if (!draft) return null;
@@ -243,14 +250,35 @@ function PageActions({
       </Link>
     );
   if (draft.status !== "open") return null;
+  const sending = save.isPending || discard.isPending;
   return (
-    <div className="flex gap-1">
-      <Button size="sm" variant="outline" touch disabled={busy !== null} onClick={onSave}>
-        {busy === "save" ? "Saving" : "Save as page"}
-      </Button>
-      <Button size="sm" variant="ghost" touch disabled={busy !== null} onClick={onDiscard}>
+    <div className="flex items-start gap-1">
+      <CommandButton
+        write={save}
+        size="sm"
+        variant="outline"
+        touch
+        disabled={sending}
+        onClick={() => {
+          discard.reset?.();
+          save.mutate();
+        }}
+      >
+        Save as page
+      </CommandButton>
+      <CommandButton
+        write={discard}
+        size="sm"
+        variant="ghost"
+        touch
+        disabled={sending}
+        onClick={() => {
+          save.reset?.();
+          discard.mutate({ draft_id: draft.id });
+        }}
+      >
         Discard
-      </Button>
+      </CommandButton>
     </div>
   );
 }
@@ -267,29 +295,27 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
   const brief = read.data;
   const invalidates = [query.queryKey, keys.lists("drafts")];
   const stream = useBriefStream(at);
+  const queryClient = useQueryClient();
   const discard = useWrite("discard-draft", { invalidates });
   const send = useWrite("send-draft", {
     invalidates: [...invalidates, keys.pages(at.case_id), keys.everyCase()],
   });
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const act = async (what: string, fn: () => Promise<unknown>) => {
-    setBusy(what);
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "That did not work.");
-    } finally {
-      setBusy(null);
-    }
-  };
-  /** Saves the brief as a page: sends its Draft as it stands, its input read from the server first. */
-  const saveAsPage = (id: string) =>
-    act("save", async () => {
-      const d = await apiFetch("get-draft", { draft_id: id });
-      await send.mutateAsync({ draft_id: d.id, input: d.input, base_version: d.base_version });
-    });
+  const draftId = brief?.brief?.draft?.id;
+  // Save as page sends the Draft as it stands, read from the server first, so "Sending" and a
+  // failure of either cover both. A read that fails once the tab has gone is said in a toast, as
+  // `useWrite` says the send's.
+  const shown = useShown();
+  const save = useMutation({
+    mutationFn: async () => {
+      const d = await queryClient
+        .fetchQuery({ ...draftOptions(draftId ?? ""), staleTime: 0 })
+        .catch((error: unknown) => {
+          if (!shown.current) say(refusedSentence(error));
+          throw error;
+        });
+      return send.mutateAsync({ draft_id: d.id, input: d.input, base_version: d.base_version });
+    },
+  });
   if (available === false)
     return (
       <p className="text-sm text-muted-foreground">
@@ -300,7 +326,6 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
   if (brief === undefined) return <Pending error={read.error} what="brief" lines={2} />;
   const drafting = stream.following !== null;
   const current = brief.brief;
-  const failed = error ?? stream.error?.message ?? null;
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -311,26 +336,20 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
           size="sm"
           variant={current && !current.stale ? "ghost" : "outline"}
           touch
-          disabled={busy !== null || drafting}
+          // A new brief waits for the page's own Save as page and Discard; a follow-up's Discard
+          // does not touch the brief.
+          disabled={save.isPending || discard.isPending || drafting}
           onClick={() => void stream.draft()}
         >
           {drafting ? "Drafting" : current ? "Draft again" : "Draft the brief"}
         </Button>
       </div>
-      {failed && (
-        <p role="alert" className="text-sm text-destructive">
-          {failed}
-        </p>
-      )}
+      {stream.error && <ErrorMessage error={stream.error} />}
       {stream.following && <Writing text={stream.following.text} onStop={stream.stop} />}
       {current && !drafting && (
         <>
           <Sections at={at} brief={current} />
-          <FollowUps
-            brief={current}
-            busy={busy}
-            onDiscard={(id) => void act("discard", () => discard.mutateAsync({ draft_id: id }))}
-          />
+          <FollowUps brief={current} invalidates={invalidates} />
           <footer className="flex flex-col gap-2 border-t pt-3">
             <p className="text-xs text-muted-foreground">
               {current.coverage.sentence}
@@ -340,13 +359,8 @@ export function CaseBrief({ at, projectSlug }: { at: OnCase; projectSlug: string
               at={at}
               brief={current}
               projectSlug={projectSlug}
-              busy={busy}
-              onSave={() => void saveAsPage(current.draft?.id ?? "")}
-              onDiscard={() =>
-                void act("discard", () =>
-                  discard.mutateAsync({ draft_id: current.draft?.id ?? "" }),
-                )
-              }
+              save={save}
+              discard={discard}
             />
           </footer>
         </>
