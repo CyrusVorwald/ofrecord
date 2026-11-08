@@ -321,6 +321,16 @@ export const Phone: Story = {
   },
 };
 
+/** Opens the dialog and sends "Fleet": the dialog, once it says Sending. */
+async function sendingFleet(canvas: ReturnType<typeof within>) {
+  await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+  const dialog = await screen.findByRole("dialog", { name: "New project" });
+  await userEvent.type(screen.getByLabelText("Name"), "Fleet");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+  await within(dialog).findByRole("button", { name: "Sending" });
+  return dialog;
+}
+
 /**
  * Back while the act is out leaves the dialog open, and its history entry back in place, so the
  * next Back still finds it rather than leaving the page (review M4).
@@ -329,18 +339,64 @@ export const BackWhileSending: Story = {
   name: "Back while sending",
   args: { onSend: fn(() => new Promise(() => {})) },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
-    const dialog = await screen.findByRole("dialog", { name: "New project" });
-    await userEvent.type(screen.getByLabelText("Name"), "Fleet");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
-    await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "Sending" })).toBeTruthy(),
-    );
+    const dialog = await sendingFleet(canvas);
     const mark = window.history.state?.ofrecordLayer;
     await expect(mark).toBeTruthy();
     window.history.back();
     await waitFor(() => expect(window.history.state?.ofrecordLayer).toBe(mark));
     await expect(dialog).toBeVisible();
+  },
+};
+
+/** Lets the send `answerLater` holds answer, refused. */
+let refuse = () => {};
+/** A send held until `refuse`, then refused, as the server refusing it. */
+const answerLater = () =>
+  new Promise<void>((_, reject) => {
+    refuse = () => reject(new Error("Refused."));
+  });
+
+/**
+ * Sends, does `whileSending` while the send is out, then lets the send be refused: the dialog stays
+ * open on its form, and Escape pressed at once, as the form is drawn again, closes it.
+ */
+async function escapeOnceAnswered(
+  canvas: ReturnType<typeof within>,
+  whileSending: () => Promise<void> = async () => {},
+) {
+  const dialog = await sendingFleet(canvas);
+  await whileSending();
+  await expect(screen.getByRole("dialog", { name: "New project" })).toBe(dialog);
+  refuse();
+  await within(dialog).findByRole("button", { name: "Create project" });
+  await expect(dialog).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
+
+/**
+ * The dialog refuses to close only while its form is sending, as the form draws it: Escape pressed
+ * the moment the answer is drawn closes it, not a render later.
+ */
+export const EscapeAsTheAnswerIsDrawn: Story = {
+  args: { onSend: fn(answerLater) },
+  play: async ({ canvas }) => {
+    await escapeOnceAnswered(canvas);
+  },
+};
+
+/**
+ * Escape and a press outside are refused while the form is sending, and Escape closes the dialog
+ * as soon as the answer is drawn (bulk-decide.stories.tsx, Escape while sending).
+ */
+export const EscapeWhileSendingThenOnceAnswered: Story = {
+  args: { onSend: fn(answerLater) },
+  play: async ({ canvas }) => {
+    await escapeOnceAnswered(canvas, async () => {
+      await userEvent.keyboard("{Escape}");
+      // A press outside the dialog, on the page under it.
+      await userEvent.setup({ pointerEventsCheck: 0 }).click(document.body);
+    });
   },
 };
 

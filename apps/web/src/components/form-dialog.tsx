@@ -22,6 +22,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -128,9 +129,13 @@ export function FormDialog({
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
-  // While its form is sending it refuses to close, and Back finds it again (useLayerEntry).
-  const change = (next: boolean) => {
-    if (!next && busy) return false;
+  // While its form is sending it refuses to close, and Back finds it again (useLayerEntry). The
+  // refusal cancels Base UI's change, as its documentation asks, so none of its parts hears a close.
+  const change = (next: boolean, details?: { cancel: () => void }) => {
+    if (!next && busy) {
+      details?.cancel();
+      return false;
+    }
     onOpenChange(next);
     return true;
   };
@@ -315,7 +320,9 @@ export function DialogForm({
   children: ReactNode;
 }) {
   const setBusy = useContext(Busy);
-  useEffect(() => {
+  // Before the browser paints, so the dialog's refusal to close is never a render behind the form:
+  // set in a passive effect, an Escape pressed as the answer was drawn was still refused.
+  useLayoutEffect(() => {
     setBusy(pending);
     return () => setBusy(false);
   }, [pending, setBusy]);
