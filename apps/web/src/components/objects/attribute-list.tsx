@@ -39,7 +39,7 @@ import {
 } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useRoundKey, useUndoableWrite, useWrite } from "@/lib/writes";
-import { OptionsEditor, optionsOf } from "./options-editor";
+import { OptionsEditor } from "./options-editor";
 import { TypePicker } from "./type-picker";
 
 /** Whose attributes a list shows: an object's, or one process's own. */
@@ -144,9 +144,7 @@ function Summary({
   uses?: AttributeUses | undefined;
 }) {
   const Icon = typeIcons[a.type as AttributeTypeName];
-  const options = optionsOf(a.config)
-    .map((o) => o.label)
-    .join(", ");
+  const options = (a.config.options ?? []).map((o) => o.label).join(", ");
   return (
     <span className={rowGrid}>
       <span className={cn(cols[0], "flex min-w-0 items-baseline gap-2 max-md:basis-full")}>
@@ -595,7 +593,7 @@ function AttributeForm({
     ["type", fieldId(id, "type")],
     ["is_multi_value", fieldId(id, "is_multi_value")],
     ["config.options", `${optionsId}-add`],
-    ...optionsOf(form.state.values.config).map((o, i): [string, string] => [
+    ...(form.state.values.config.options ?? []).map((o, i): [string, string] => [
       `config.options.${i}.label`,
       `${optionsId}-${o.id}`,
     ]),
@@ -709,7 +707,7 @@ function TypeFields({
   objects: DataObject[];
 }) {
   const setConfig = (patch: Draft["config"]) => set({ config: { ...draft.config, ...patch } });
-  const options = optionsOf(draft.config);
+  const options = draft.config.options ?? [];
   const optionsId = fieldId(id, "options");
   const blank = options.findIndex((_, i) => problems[`config.options.${i}.label`]);
   const zone = useSession().organization.time_zone;
@@ -732,7 +730,7 @@ function TypeFields({
           id={optionsId}
           options={options}
           onChange={(next) => setConfig({ options: next })}
-          removable={(option) => !optionsOf(a?.config).some((o) => o.id === option)}
+          removable={(option) => !a?.config.options?.some((o) => o.id === option)}
           problem={problems["config.options"] ?? problems[`config.options.${blank}.label`]}
           invalid={blank}
         />
@@ -741,7 +739,7 @@ function TypeFields({
         <TextField
           id={fieldId(id, "currency")}
           label="Currency"
-          value={String(draft.config.currency ?? "")}
+          value={draft.config.currency ?? ""}
           onChange={(event) => setConfig({ currency: event.target.value || undefined })}
           problem={problems["config.currency"]}
           spellCheck={false}
@@ -755,7 +753,7 @@ function TypeFields({
           inputMode="numeric"
           min={1}
           max={10}
-          value={String(draft.config.max ?? "")}
+          value={draft.config.max?.toString() ?? ""}
           onChange={({ target: { value } }) =>
             setConfig({ max: value === "" ? undefined : Number(value) })
           }
@@ -766,7 +764,7 @@ function TypeFields({
         <Select
           id={fieldId(id, "object")}
           label="Record of"
-          value={String(draft.config.object_id ?? "")}
+          value={draft.config.object_id ?? ""}
           onChange={(object) => setConfig({ object_id: object || undefined })}
           problem={problems["config.object_id"]}
         >

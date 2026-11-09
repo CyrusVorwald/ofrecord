@@ -28,19 +28,11 @@ export interface ListField extends QueryField {
   recordObjectId?: string | undefined;
 }
 
-/** A choice's options, as its configuration names them. */
-const optionsOf = (a: Attribute) =>
-  Array.isArray(a.config.options)
-    ? (a.config.options as { id: string; label: string }[]).filter(
-        (o) => typeof o?.id === "string" && typeof o.label === "string",
-      )
-    : undefined;
-
 /** An Attribute as a field, or none for one no filter can test (an address) or one archived. */
 export function attributeField(a: Attribute): ListField | null {
   const kind = attributeKind(a.type, a.is_multi_value);
   if (!kind || a.archived_at) return null;
-  const options = optionsOf(a);
+  const { options } = a.config;
   return {
     key: `attribute:${a.id}`,
     name: a.name,

@@ -259,15 +259,13 @@ export const fieldOfForm = (field: FormField, attributes: readonly SavedTo[] = [
     ...field,
     // A paragraph is several lines; any other text field one (authoring A22).
     long: field.multiline === true,
-    objectId: (saved?.config as { object_id?: string } | undefined)?.object_id,
+    objectId: saved?.config.object_id,
   };
 };
 
 /** A record's attribute as its field; Choices take several values by their own control, and an address holds one. */
 export function fieldOfAttribute(a: Attribute): ValueField {
-  const config = a.config as Pick<ValueField, "options" | "currency" | "max"> & {
-    object_id?: string;
-  };
+  const { config } = a;
   return {
     slug: a.slug,
     label: a.name,

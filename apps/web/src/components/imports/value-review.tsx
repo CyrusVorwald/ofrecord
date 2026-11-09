@@ -118,8 +118,7 @@ function readsAs(v: Value, attribute: Attribute): { text: string; problem: boole
   if (v.override && "skip" in v.override) return { text: "Not imported", problem: false };
   if (v.override) {
     const chosen = (v.override as { value: { option_id?: string } }).value;
-    const options = (attribute.config as { options?: { id: string; label: string }[] }).options;
-    const label = options?.find((o) => o.id === chosen?.option_id)?.label;
+    const label = attribute.config.options?.find((o) => o.id === chosen?.option_id)?.label;
     return { text: `Imports as ${label ?? "your choice"}`, problem: false };
   }
   if (v.problem) return { text: v.problem, problem: true };
@@ -158,7 +157,7 @@ function ValueRow({
   const chosen = (form: HTMLFormElement) => ({
     value: formValues([field], new FormData(form))[field.slug] ?? null,
   });
-  const options = (attribute.config as { options?: { id: string; label: string }[] }).options ?? [];
+  const options = attribute.config.options ?? [];
   const lacksOption =
     mayAddOption && value.problem && ["select", "multi_select"].includes(attribute.type);
   const add = () =>
