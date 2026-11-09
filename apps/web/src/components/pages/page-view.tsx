@@ -1,5 +1,5 @@
-import type { Finding, PageDoc } from "@ofrecord/schemas";
-import { pageChanges } from "@ofrecord/schemas/page-text";
+import type { BlockNode, Finding, PageDoc } from "@ofrecord/schemas";
+import { pageChanges, renderPageText } from "@ofrecord/schemas/page-text";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
@@ -12,21 +12,28 @@ import { type RefObject, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { PageSelectionActions } from "@/components/assistant/page-selection";
 import { CommandButton } from "@/components/command-button";
-import { ErrorLines, ErrorMessage } from "@/components/error-message";
+import { ErrorLines, ErrorMessage, Pending } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { useDiscardDraft } from "@/lib/act-drafts";
 import { ApiError } from "@/lib/api";
 import { useCaseDetail } from "@/lib/case";
 import { useCommand } from "@/lib/command";
 import { keys } from "@/lib/keys";
-import { type PageDetail, pageKindLabels, pageOptions, textHashOf } from "@/lib/pages";
+import { bothChanged } from "@/lib/page-doc";
+import {
+  type PageDetail,
+  pageKindLabels,
+  pageOptions,
+  revisionOptions,
+  textHashOf,
+} from "@/lib/pages";
 import { mayRun, useSession } from "@/lib/session";
 import { useWrite } from "@/lib/writes";
 import { PageChanges } from "./page-changes";
 import { PageEditor, type PageEditorHandle } from "./page-editor";
 import { PageHistory } from "./page-history";
 import { UnlinkedMentions } from "./unlinked-mentions";
-import { usePageWriting, type Writing } from "./use-page-writing";
+import { type Clash, usePageWriting, type Writing } from "./use-page-writing";
 
 interface OnPage {
   project_id: string;
@@ -160,20 +167,14 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
             </span>
           </div>
           {freeze.error && <FreezeRefusal error={freeze.error} />}
-          {writing.writing.state === "replaced" && (
-            <Replaced
-              mine={writing.writing.mine}
-              head={page.head?.content ?? null}
-              onPutBack={writing.putBack}
-            />
-          )}
+          <TurnedBack at={at} page={page} writing={writing} />
           {page.head && (
             <PageEditor
               at={at}
               ref={editor}
               initial={writing.opening ?? page.head.content}
               label={page.title}
-              editable={mayWrite}
+              editable={mayWrite && !writing.puttingBack.isPending}
               onChange={(doc) => {
                 writing.changed(doc);
                 setEdits((n) => n + 1);
@@ -271,29 +272,153 @@ function FreezeFindings({ findings }: { findings: Pick<Finding, "message" | "ref
   );
 }
 
+/** A save turned back by a newer head, and a put-back refused where both changed one part. */
+function TurnedBack({
+  at,
+  page,
+  writing,
+}: {
+  at: OnPage;
+  page: PageDetail;
+  writing: ReturnType<typeof usePageWriting>;
+}) {
+  return (
+    <>
+      {writing.writing.state === "replaced" && (
+        <Replaced
+          mine={writing.writing.mine}
+          head={page.head?.content ?? null}
+          putting={writing.puttingBack}
+          onPutBack={writing.putBack}
+        />
+      )}
+      {writing.clash && page.head && (
+        <ClashNotice
+          at={at}
+          clash={writing.clash}
+          head={page.head.content}
+          putting={writing.puttingBack}
+          onRest={writing.putBackRest}
+          onMine={writing.takeMine}
+          onDone={writing.closeClash}
+        />
+      )}
+    </>
+  );
+}
+
 /** A save turned back by a newer head: the newer text shows, and the reader's change goes back on request. */
 function Replaced({
   mine,
   head,
+  putting,
   onPutBack,
 }: {
   mine: PageDoc;
   head: PageDoc | null;
-  onPutBack: (doc: PageDoc) => void;
+  putting: { isPending: boolean };
+  onPutBack: () => void;
 }) {
   return (
     <div role="status" className="flex flex-col gap-2 rounded-md border px-3 py-2 text-sm">
       <p>Someone saved this page while you wrote, so your change was not saved. This is theirs.</p>
       <PageChanges changes={pageChanges(head, mine)} />
-      <Button
+      <CommandButton
         touch
         size="sm"
         variant="outline"
         className="self-start"
-        onClick={() => onPutBack(mine)}
+        write={putting}
+        onClick={onPutBack}
       >
         Put my change back
-      </Button>
+      </CommandButton>
+    </div>
+  );
+}
+
+/** A block's text as the reader reads it, or that it was removed. */
+const blockText = (block: BlockNode | undefined) =>
+  block ? renderPageText({ type: "doc", content: [block] }) : "Removed";
+
+/**
+ * A put-back refused because both changed one part: the server's sentence, each such part as it is
+ * now and as the reader had it, read against the revision the change was written on. Put back the
+ * rest merges the others; Use mine takes the reader's version of one part, before or after.
+ */
+function ClashNotice({
+  at,
+  clash,
+  head,
+  putting,
+  onRest,
+  onMine,
+  onDone,
+}: {
+  at: OnPage;
+  clash: Clash;
+  head: PageDoc;
+  putting: { isPending: boolean };
+  onRest: (conflicts: string[]) => void;
+  onMine: (blockId: string) => void;
+  onDone: () => void;
+}) {
+  const base = useQuery(revisionOptions(at, at.page_id, clash.base));
+  const [taken, setTaken] = useState<string[]>([]);
+  const both = base.data ? bothChanged(base.data.content, head, clash.mine) : [];
+  return (
+    <div role="status" className="flex flex-col gap-2 rounded-md border px-3 py-2 text-sm">
+      {clash.rest ? (
+        <p>The rest of your change is back. Where you both changed a part, theirs shows.</p>
+      ) : (
+        <ErrorMessage error={clash.error} />
+      )}
+      {base.data ? (
+        <ul className="flex flex-col gap-2">
+          {both
+            .filter((b) => !taken.includes(b.id))
+            .map((b) => (
+              <li key={b.id} className="flex flex-col gap-1 border-t pt-2">
+                <p className="text-xs text-muted-foreground">Now</p>
+                <p className="wrap-anywhere whitespace-pre-wrap">{blockText(b.head)}</p>
+                <p className="text-xs text-muted-foreground">Yours</p>
+                <p className="wrap-anywhere whitespace-pre-wrap">{blockText(b.mine)}</p>
+                <Button
+                  touch
+                  size="sm"
+                  variant="outline"
+                  className="self-start"
+                  disabled={putting.isPending}
+                  onClick={() => {
+                    setTaken((was) => [...was, b.id]);
+                    onMine(b.id);
+                  }}
+                >
+                  Use mine
+                </Button>
+              </li>
+            ))}
+        </ul>
+      ) : (
+        <Pending error={base.error} what="parts you both changed" />
+      )}
+      {clash.rest ? (
+        <Button touch size="sm" variant="outline" className="self-start" onClick={onDone}>
+          Done
+        </Button>
+      ) : (
+        <CommandButton
+          touch
+          size="sm"
+          variant="outline"
+          className="self-start"
+          write={putting}
+          disabled={!base.data}
+          onClick={() => onRest(both.map((b) => b.id))}
+        >
+          Put back the rest
+        </CommandButton>
+      )}
     </div>
   );
 }

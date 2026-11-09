@@ -45,8 +45,8 @@ export interface SlotOptions<B, P, A> {
 export interface Slot<B, P, A> {
   readonly id: string;
   options: SlotOptions<B, P, A>;
-  /** The newest body, not yet sent. */
-  next: { body: B } | undefined;
+  /** The newest body, not yet sent, and what the caller pinned to it, if it did. */
+  next: { body: B; pinned?: P | undefined } | undefined;
   /** The pause after typing, before `next` goes. */
   timer: ReturnType<typeof setTimeout> | undefined;
   /** The body sent last and not answered: on its way, or failed and to be tried again. */
@@ -190,6 +190,9 @@ function send(slot: AnySlot, entry: Entry<unknown, unknown>) {
   );
 }
 
+/** What the newest body goes pinned to: what its caller gave, or what the slot takes now. */
+const pinnedOf = (slot: AnySlot) => slot.next?.pinned ?? slot.options.pin();
+
 /** Whether the body last sent goes again before anything newer: its answer may still come. */
 const resendable = (slot: AnySlot) => slot.out !== undefined && (slot.out.doubt || !slot.next);
 
@@ -203,17 +206,21 @@ function pump(slot: AnySlot) {
   slot.retry = undefined;
   if (resendable(slot) && slot.out) return send(slot, slot.out);
   if (!slot.next || slot.timer !== undefined) return;
-  const entry = { body: slot.next.body, key: uuidv7(), pinned: slot.options.pin() };
+  const entry = { body: slot.next.body, key: uuidv7(), pinned: pinnedOf(slot) };
   slot.next = undefined;
   slot.out = { ...entry, doubt: false };
   send(slot, entry);
 }
 
-/** The newest body at a place, sent after `delay` or at once. */
-export function change<B, P, A>(slot: Slot<B, P, A>, body: B, delay: number) {
+/**
+ * The newest body at a place, sent after `delay` or at once; `pinned`, when given, in place of
+ * what the slot's `pin` would take as it is sent (a page's text put back on the revision it was
+ * written on).
+ */
+export function change<B, P, A>(slot: Slot<B, P, A>, body: B, delay: number, pinned?: P) {
   clearTimeout(slot.timer);
   slot.timer = undefined;
-  slot.next = { body };
+  slot.next = { body, pinned };
   if (delay > 0)
     slot.timer = setTimeout(() => {
       slot.timer = undefined;
@@ -355,12 +362,12 @@ if (typeof window !== "undefined") {
         // back-forward cache, it is sent again only once the body in doubt is answered, on the
         // base that answer gives, never refused for the base it had as the page went.
         if (slot.next) {
-          void sendAway(slot, { body: slot.next.body, key: uuidv7(), pinned: slot.options.pin() });
+          void sendAway(slot, { body: slot.next.body, key: uuidv7(), pinned: pinnedOf(slot) });
           continue;
         }
       }
       if (slot.next) {
-        const entry = { body: slot.next.body, key: uuidv7(), pinned: slot.options.pin() };
+        const entry = { body: slot.next.body, key: uuidv7(), pinned: pinnedOf(slot) };
         slot.next = undefined;
         slot.out = { ...entry, doubt: true };
         void sendAway(slot, entry);

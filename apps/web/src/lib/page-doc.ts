@@ -10,6 +10,7 @@ import type {
   ReferenceAttrs,
   TableRowNode,
 } from "@ofrecord/schemas";
+import { sameValue } from "./same-value";
 
 /**
  * The editor's document as the page's strict content (packages/schemas/src/page.ts): TipTap writes
@@ -147,4 +148,53 @@ function blockOf(node: Json): BlockNode | undefined {
 export function toPageDoc(json: object): PageDoc {
   const content = (json as Json).content ?? [];
   return { type: "doc", content: content.flatMap((n) => blockOf(n) ?? []) };
+}
+
+/** A block both sides changed: the head's version and the reader's, either absent where removed. */
+export interface BothChanged {
+  id: string;
+  head: BlockNode | undefined;
+  mine: BlockNode | undefined;
+}
+
+const blocksById = (doc: PageDoc) => new Map(doc.content.map((b) => [b.attrs.id ?? "", b]));
+
+/**
+ * The top-level blocks both the head and the reader's change made from `base` changed or removed,
+ * each differently, by id in the base's order: what the server's block merge refuses as
+ * `page-merge-conflict` (the engine's `mergeBlocks`, which the web cannot import).
+ */
+export function bothChanged(base: PageDoc, head: PageDoc, mine: PageDoc): BothChanged[] {
+  const [b, h, m] = [blocksById(base), blocksById(head), blocksById(mine)];
+  const changed = (side: Map<string, BlockNode>, id: string) => !sameValue(b.get(id), side.get(id));
+  return [...b.keys()]
+    .filter((id) => changed(h, id) && changed(m, id) && !sameValue(h.get(id), m.get(id)))
+    .map((id) => ({ id, head: h.get(id), mine: m.get(id) }));
+}
+
+/**
+ * The reader's change with each block in `conflicts` as `head` has it now, so the server's merge
+ * takes the rest: a block the head removed leaves, and one the reader removed comes back after the
+ * nearest block before it in the head.
+ */
+export function withHeadBlocks(mine: PageDoc, head: PageDoc, conflicts: string[]): PageDoc {
+  const h = blocksById(head);
+  let content = mine.content.flatMap((block) => {
+    const id = block.attrs.id ?? "";
+    if (!conflicts.includes(id)) return [block];
+    const theirs = h.get(id);
+    return theirs ? [theirs] : [];
+  });
+  head.content.forEach((block, i) => {
+    const id = block.attrs.id ?? "";
+    if (!conflicts.includes(id) || content.some((c) => c.attrs.id === id)) return;
+    const before = head.content
+      .slice(0, i)
+      .map((x) => x.attrs.id)
+      .reverse()
+      .find((prior) => content.some((c) => c.attrs.id === prior));
+    const at = before === undefined ? 0 : content.findIndex((c) => c.attrs.id === before) + 1;
+    content = [...content.slice(0, at), block, ...content.slice(at)];
+  });
+  return { type: "doc", content };
 }

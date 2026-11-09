@@ -1,5 +1,5 @@
 import type { PageDoc } from "@ofrecord/schemas";
-import { onlineManager, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { keys } from "@/lib/keys";
@@ -7,6 +7,7 @@ import {
   busy,
   change,
   drop,
+  type Entry,
   flush,
   newest,
   release,
@@ -16,7 +17,7 @@ import {
   slotIfAny,
   slotOf,
 } from "@/lib/outbox";
-import { toPageDoc } from "@/lib/page-doc";
+import { toPageDoc, withHeadBlocks } from "@/lib/page-doc";
 import { type PageDetail, SAVE_AFTER_MS } from "@/lib/pages";
 import { sameValue } from "@/lib/same-value";
 import { say } from "@/lib/toasts";
@@ -34,8 +35,9 @@ type Head = NonNullable<PageDetail["head"]>;
 /**
  * Where the reader's edits stand: saved as the head, being saved, waiting for typing to stop or
  * for the connection, held as a suggestion because someone else writes, turned back by a newer
- * head (`replaced`, whose own change is kept to put back), or failed, said with `what` and the
- * server's sentence and reference, while a save goes on being tried.
+ * head (`replaced`, whose own change is kept to put back with the revision it was written on,
+ * `base`), or failed, said with `what` and the server's sentence and reference, while a save goes
+ * on being tried.
  */
 export type Writing =
   | { state: "saved" }
@@ -43,14 +45,31 @@ export type Writing =
   | { state: "saving" }
   | { state: "suggesting" }
   | { state: "suggested" }
-  | { state: "replaced"; mine: PageDoc }
+  | { state: "replaced"; mine: PageDoc; base: string }
   | { state: "failed"; what: string; error: unknown };
 
-/** What a page's text is pinned to as it is first sent: the head it was written on. */
+/**
+ * A put-back the server refused because both changed one block: the reader's change, the revision
+ * it was written on, and why; `rest` once the rest of it is back, the head's version of those
+ * blocks kept until the reader takes theirs with Use mine.
+ */
+export interface Clash {
+  mine: PageDoc;
+  base: string;
+  error: unknown;
+  rest: boolean;
+}
+
+/**
+ * What a page's text is pinned to as it is first sent: the head it was written on, and `merge`
+ * for a change put back on the earlier revision it was written on.
+ */
 interface Pinned {
   base: string;
+  merge?: true;
 }
 type PageSlot = Slot<PageDoc, Pinned, PageDetail>;
+type PageEntry = Entry<PageDoc, Pinned>;
 type PageSlotOptions = SlotOptions<PageDoc, Pinned, PageDetail>;
 
 /**
@@ -121,20 +140,70 @@ export function usePageWriting(
     if (newer.head) editor.current?.setDoc(newer.head.content);
   }, [at, editor, queryClient, pageKey, id]);
 
+  // A put-back on its way (the editor reads only meanwhile), and the clash one was refused for.
+  const putting = useRef<{ mine: PageDoc; rest: boolean } | null>(null);
+  const [puttingBack, setPuttingBack] = useState(false);
+  const [clash, setClash] = useState<Clash | null>(null);
+  const clashNow = useRef(clash);
+
+  /** The put-back that just landed or was refused, no longer on its way. */
+  const landed = useCallback(() => {
+    const put = putting.current;
+    putting.current = null;
+    setPuttingBack(false);
+    return put;
+  }, []);
+
+  /**
+   * A put-back merged onto the head: the editor takes the merged page, so the next keystroke edits
+   * it and cannot take the other writer's blocks back out. Once the rest of a clash is back, the
+   * blocks both changed stay listed for Use mine.
+   */
+  const mergedIn = useCallback(
+    (detail: PageDetail) => {
+      const put = landed();
+      if (detail.head) editor.current?.setDoc(detail.head.content);
+      if (!shown.current) return;
+      const was = clashNow.current;
+      setClash(put?.rest && was ? { ...was, rest: true } : null);
+      setWriting({ state: "saved" });
+    },
+    [editor, landed, shown],
+  );
+
+  /**
+   * The reader's change a refused save leaves to keep, the slot's newest dropped: for a put-back,
+   * the change the reader had, not the copy with the head's blocks in it.
+   */
+  const keptChange = useCallback(
+    (entry: PageEntry): PageDoc => {
+      const slot = slotIfAny<PageDoc, Pinned, PageDetail>(id);
+      const put = entry.pinned.merge ? landed() : null;
+      const mine = put?.mine ?? (slot && newest(slot)) ?? entry.body;
+      if (slot) drop(slot);
+      return mine;
+    },
+    [id, landed],
+  );
+
   /**
    * What a save the server did not take becomes: a newer head shown with the reader's newest
    * change kept to put back, a suggestion while someone else writes, or the failure said. Once the
    * page has closed, the server's sentence in a toast (client-architecture.md, Write paths).
    */
   const turnedBack = useCallback(
-    async (error: unknown, body: PageDoc) => {
-      const slot = slotIfAny<PageDoc, Pinned, PageDetail>(id);
-      const mine = (slot && newest(slot)) ?? body;
-      if (slot) drop(slot);
+    async (error: unknown, entry: PageEntry) => {
+      const mine = keptChange(entry);
+      const base = entry.pinned.base;
       if (!shown.current) return say(refusedSentence(error));
+      if (error instanceof ApiError && error.refusal?.code === "page-merge-conflict") {
+        await showNewer();
+        setClash({ mine, base, error, rest: false });
+        return setWriting({ state: "saved" });
+      }
       if (error instanceof ApiError && error.code === "conflict") {
         await showNewer();
-        return setWriting({ state: "replaced", mine });
+        return setWriting({ state: "replaced", mine, base });
       }
       if (error instanceof ApiError && error.refusal?.code === "page-writer-held") {
         void queryClient.invalidateQueries({ queryKey: pageKey });
@@ -143,21 +212,25 @@ export function usePageWriting(
       }
       setWriting({ state: "failed", what: NOT_SAVED, error });
     },
-    [queryClient, pageKey, id, shown, showNewer],
+    [queryClient, pageKey, shown, showNewer, keptChange],
   );
 
   // The slot's callbacks read this page's latest, and once it has closed, its last.
   const handlers = useRef<Omit<PageSlotOptions, "send" | "pin" | "ordered">>({});
   useLayoutEffect(() => {
     now.current = writing;
+    clashNow.current = clash;
     handlers.current = {
+      // While a turned-back change waits to be put back, its notice stays as the reader types.
       sent: () => {
-        if (shown.current) setWriting({ state: "saving" });
+        if (shown.current && now.current.state !== "replaced") setWriting({ state: "saving" });
       },
-      answered: (detail) => {
+      answered: (detail, entry) => {
         answered(detail);
+        if (entry.pinned.merge) return mergedIn(detail);
         const slot = slotIfAny<PageDoc, Pinned, PageDetail>(id);
-        if (shown.current) setWriting({ state: slot && busy(slot) ? "waiting" : "saved" });
+        if (shown.current && now.current.state !== "replaced")
+          setWriting({ state: slot && busy(slot) ? "waiting" : "saved" });
       },
       failing: (error) => {
         if (error === null || !shown.current) return;
@@ -169,7 +242,7 @@ export function usePageWriting(
             : { state: "waiting" },
         );
       },
-      refused: (error, entry) => void turnedBack(error, entry.body),
+      refused: (error, entry) => void turnedBack(error, entry),
     };
   });
   const [options] = useState<PageSlotOptions>(() => ({
@@ -178,7 +251,12 @@ export function usePageWriting(
     send: (entry, sending) =>
       apiFetch(
         "save-page-revision",
-        { ...at, base_revision_id: entry.pinned.base, content: entry.body },
+        {
+          ...at,
+          base_revision_id: entry.pinned.base,
+          content: entry.body,
+          ...(entry.pinned.merge && { merge: true as const }),
+        },
         { idempotencyKey: entry.key, ...sending },
       ),
     sent: (entry) => handlers.current.sent?.(entry),
@@ -259,7 +337,7 @@ export function usePageWriting(
           },
         });
       }
-      setWriting({ state: "waiting" });
+      if (now.current.state !== "replaced") setWriting({ state: "waiting" });
       change(slot, doc, SAVE_AFTER_MS);
     },
     [heldByOther, page.writer_actor_id, at, answered, slotNow, queryClient, pageKey, take, id],
@@ -289,11 +367,66 @@ export function usePageWriting(
     setWriting({ state: "saved" });
   }, [editor, page.head, id]);
 
-  /** Puts the change a newer head turned back into the editor, to save on top of it. */
-  const putBack = useCallback(
-    (mine: PageDoc) => {
-      editor.current?.setDoc(mine);
-      changed(mine);
+  /**
+   * Sends a turned-back change as a merge on the revision it was written on, once what the reader
+   * typed on the newer head is saved, so that text is in the head the merge lands on. The editor
+   * stays on the head and reads only until the answer, whose merged page it then takes.
+   */
+  const putBackWrite = useMutation({
+    networkMode: "always",
+    mutationFn: async (put: {
+      build: () => PageDoc;
+      mine: PageDoc;
+      base: string;
+      rest: boolean;
+    }) => {
+      const slot = slotNow();
+      if (busy(slot)) {
+        flush(slot);
+        if (!(await settled(slot))) return null;
+      }
+      putting.current = { mine: put.mine, rest: put.rest };
+      setPuttingBack(true);
+      change(slot, put.build(), 0, { base: put.base, merge: true });
+      return settled(slot);
+    },
+  });
+
+  /** Put my change back: the reader's change merged onto the newer head, block by block. */
+  const putBack = useCallback(() => {
+    const was = now.current;
+    if (was.state !== "replaced") return;
+    putBackWrite.mutate({ build: () => was.mine, mine: was.mine, base: was.base, rest: false });
+  }, [putBackWrite]);
+
+  /**
+   * Put back the rest: the reader's change again, each block in `conflicts` as the head has it
+   * when it is sent, which the merge takes as no clash, so the rest of the change lands.
+   */
+  const putBackRest = useCallback(
+    (conflicts: string[]) => {
+      const was = clashNow.current;
+      if (!was) return;
+      const build = () => {
+        const head = queryClient.getQueryData<PageDetail>(pageKey)?.head?.content;
+        return head ? withHeadBlocks(was.mine, head, conflicts) : was.mine;
+      };
+      putBackWrite.mutate({ build, mine: was.mine, base: was.base, rest: true });
+    },
+    [putBackWrite, queryClient, pageKey],
+  );
+
+  /** Use mine: one block both changed, the reader's version put in the editor and saved. */
+  const takeMine = useCallback(
+    (blockId: string) => {
+      const was = clashNow.current;
+      const doc = editor.current?.doc();
+      // While a put-back is out, the editor's page is the one before the merge: kept now, it would
+      // be saved over the merge once it lands.
+      if (!was || !doc || putting.current) return;
+      const next = withHeadBlocks(doc, was.mine, [blockId]);
+      editor.current?.setDoc(next);
+      changed(next);
     },
     [editor, changed],
   );
@@ -355,6 +488,13 @@ export function usePageWriting(
     suggest,
     discard,
     putBack,
+    putBackRest,
+    takeMine,
+    /** Put my change back's write, whose "Sending" the notice shows; the editor reads only meanwhile. */
+    puttingBack: { isPending: putBackWrite.isPending || puttingBack },
+    /** A put-back refused because both changed a block, until the reader is done with it. */
+    clash,
+    closeClash: () => setClash(null),
     restore,
     answered,
     /** Restore's write, whose "Sending" and refusal Restore shows. */

@@ -457,7 +457,7 @@ describe("writing a page (E-1, E-20)", () => {
     expect(result.current.writing.state).toBe("saved");
   });
 
-  it("a newer head turns the save back: the newer text shows and the reader's is kept", async () => {
+  it("a newer head turns the save back: the newer text shows and the reader's is kept with its base", async () => {
     server.plans.push("conflict-first");
     const { result } = open();
     type(result, "Mine");
@@ -466,6 +466,8 @@ describe("writing a page (E-1, E-20)", () => {
     const replaced = result.current.writing;
     expect(replaced.state).toBe("replaced");
     expect(replaced.state === "replaced" && textOf(replaced.mine)).toBe("Mine");
+    // The revision the turned-back save was written on, which Put my change back merges from.
+    expect(replaced.state === "replaced" && replaced.base).toBe("r1");
     expect(textOf(editor.current.text)).toBe("Theirs");
   });
 

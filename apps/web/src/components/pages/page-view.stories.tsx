@@ -266,6 +266,10 @@ const saveFailed = () =>
     error: { code: "internal", message: "Sentinel the server failed.", request_id: "req-save" },
   });
 
+/** The save a newer head turns back. */
+const turnedBack = () =>
+  json(409, failure("conflict", "Sentinel the page changed since you read it."));
+
 /** The reader types at the end of the page's text. */
 const typeInto = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"]) => {
   const editor = await canvas.findByRole("textbox", { name: "Risk determination" });
@@ -273,21 +277,32 @@ const typeInto = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canva
   return editor;
 };
 
+/** A Freeze story's API: its save answered by `save`, then `more`, and a freeze recorded, never answered. */
+const freezeAfter =
+  (save: Route[1], ...more: Route[]) =>
+  () => {
+    sentHere.length = 0;
+    mockApi([
+      [SAVE, recording("save", save)],
+      ...more,
+      [/POST \/api\/v1\/.*\/freeze$/, recording("freeze", never)],
+    ]);
+  };
+
+/** The reader types, then presses Freeze. */
+const typeAndFreeze = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"]) => {
+  await typeInto(canvas);
+  await userEvent.click(canvas.getByRole("button", { name: "Freeze" }));
+};
+
 /**
  * Freeze pressed while a save is out that then fails: it reads Sending from the press, nothing is
  * frozen, and the page says the save failed with its reference.
  */
 export const FreezeAfterFailedSave: Story = {
-  beforeEach: () => {
-    sentHere.length = 0;
-    mockApi([
-      [SAVE, recording("save", held(saveFailed))],
-      [/POST \/api\/v1\/.*\/freeze$/, recording("freeze", never)],
-    ]);
-  },
+  beforeEach: freezeAfter(held(saveFailed)),
   play: async ({ canvas }) => {
-    await typeInto(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: "Freeze" }));
+    await typeAndFreeze(canvas);
     await expect(await canvas.findByRole("button", { name: "Sending" })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -307,24 +322,170 @@ export const FreezeAfterFailedSave: Story = {
 
 /** Freeze pressed while someone else saved first: nothing is frozen, and the newer text shows. */
 export const FreezeAfterConflict: Story = {
+  beforeEach: freezeAfter(turnedBack, [
+    /GET \/api\/v1\/.*\/pages\/[^/?]+$/,
+    () => json(200, detail({ head_number: 3 })),
+  ]),
+  play: async ({ canvas }) => {
+    await typeAndFreeze(canvas);
+    await expect(await canvas.findByText(/Someone saved this page while you wrote/)).toBeVisible();
+    await expect(sentHere).not.toContain("freeze");
+  },
+};
+
+const NEWER = "0190a000-0000-7000-8000-00000000a007";
+const MERGED = "0190a000-0000-7000-8000-00000000a008";
+const LATEST = "0190a000-0000-7000-8000-00000000a009";
+
+/** The page with `content` as its head, revision `number`. */
+function headed(id: string, number: number, text: PageDoc): PageDetail {
+  const page = detail();
+  if (!page.head) throw new Error("The page has no head.");
+  return {
+    ...page,
+    head_revision_id: id,
+    head_number: number,
+    head: { ...page.head, id, number, content: text },
+  };
+}
+
+const [heading, paragraph] = content.content;
+const theirHeading = {
+  type: "heading",
+  attrs: { id: "h1", level: 2 },
+  content: [{ type: "text", text: "Budget for 2027" }],
+} as const;
+const theirParagraph = {
+  type: "paragraph",
+  attrs: { id: "p1" },
+  content: [{ type: "text", text: "Sentinel the vendor gave two quotes." }],
+} as const;
+const page = (...blocks: unknown[]) => ({ type: "doc", content: blocks }) as PageDoc;
+
+/** The saves a story's page sent, each its body. */
+const saves: Record<string, unknown>[] = [];
+const blocksOf = (body: Record<string, unknown> | undefined) =>
+  (body?.content as PageDoc | undefined)?.content ?? [];
+const textOf = (block: unknown) => JSON.stringify(block);
+
+/**
+ * Put my change back after someone saved first: it reads Sending and goes as a merge on the
+ * revision the reader wrote on; the merged page shows, so the next keystroke keeps the other
+ * writer's heading.
+ */
+export const PutBackMerges: Story = {
   beforeEach: () => {
-    sentHere.length = 0;
+    saves.length = 0;
+    const merging = held((_, body) =>
+      json(200, headed(MERGED, 4, page(theirHeading, blocksOf(body)[1]))),
+    );
     mockApi([
       [
         SAVE,
-        recording("save", () =>
-          json(409, failure("conflict", "Sentinel the page changed since you read it.")),
-        ),
+        (request, body) => {
+          saves.push(body);
+          if (saves.length === 1) return turnedBack();
+          if (body.merge === true) return merging(request, body);
+          return json(200, headed(LATEST, 5, body.content as PageDoc));
+        },
       ],
-      [/GET \/api\/v1\/.*\/pages\/[^/?]+$/, () => json(200, detail({ head_number: 3 }))],
-      [/POST \/api\/v1\/.*\/freeze$/, recording("freeze", never)],
+      [
+        /GET \/api\/v1\/.*\/pages\/[^/?]+$/,
+        () => json(200, headed(NEWER, 3, page(theirHeading, paragraph))),
+      ],
     ]);
   },
   play: async ({ canvas }) => {
     await typeInto(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: "Freeze" }));
-    await expect(await canvas.findByText(/Someone saved this page while you wrote/)).toBeVisible();
-    await expect(sentHere).not.toContain("freeze");
+    await userEvent.tab();
+    await userEvent.click(await canvas.findByRole("button", { name: "Put my change back" }));
+    await expect(await canvas.findByRole("button", { name: "Sending" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    const putBack = saves.at(-1);
+    await expect(putBack?.merge).toBe(true);
+    await expect(putBack?.base_revision_id).toBe(HEAD);
+    // The editor reads only while the put-back is out, so nothing typed meanwhile is lost under it.
+    const editor = canvas.getByRole("textbox", { name: "Risk determination" });
+    await expect(editor).toHaveAttribute("contenteditable", "false");
+    release();
+    await waitFor(() => expect(editor).toHaveTextContent("Budget for 2027"));
+    await waitFor(() => expect(editor).toHaveAttribute("contenteditable", "true"));
+    await expect(editor).toHaveTextContent("More words");
+    await userEvent.type(editor, "!");
+    await userEvent.tab();
+    await waitFor(() => expect(saves.at(-1)?.base_revision_id).toBe(MERGED));
+    const next = saves.at(-1);
+    await expect(next?.merge).toBeUndefined();
+    await expect(textOf(blocksOf(next)[0])).toContain("Budget for 2027");
+    await expect(textOf(blocksOf(next)[1])).toContain("More words");
+    await expect(textOf(blocksOf(next))).toContain("!");
+  },
+};
+
+/**
+ * A put-back where both changed one paragraph is refused: the revision written on is read, the
+ * paragraph shows as it is now and as the reader had it, Put back the rest sends the reader's new
+ * paragraph as a merge with that one as the head has it, and Use mine then takes the reader's.
+ */
+export const PutBackConflict: Story = {
+  beforeEach: () => {
+    saves.length = 0;
+    sentHere.length = 0;
+    const resting = held((_, body) => json(200, headed(MERGED, 4, body.content as PageDoc)));
+    mockApi([
+      [
+        SAVE,
+        (request, body) => {
+          saves.push(body);
+          if (saves.length === 1) return turnedBack();
+          if (saves.length === 2)
+            return json(
+              422,
+              failure("refused", "Sentinel both changed a part.", {
+                refusal: { code: "page-merge-conflict", message: "Sentinel both changed a part." },
+              }),
+            );
+          return resting(request, body);
+        },
+      ],
+      [
+        /GET \/api\/v1\/.*\/pages\/[^/?]+$/,
+        () => json(200, headed(NEWER, 3, page(heading, theirParagraph))),
+      ],
+      [/GET \/api\/v1\/.*\/revisions\/[^/?]+$/, recording("base", () => json(200, detail().head))],
+    ]);
+  },
+  play: async ({ canvas }) => {
+    const editor = await canvas.findByRole("textbox", { name: "Risk determination" });
+    await userEvent.type(editor, " More words{Enter}A new line");
+    await userEvent.tab();
+    await userEvent.click(await canvas.findByRole("button", { name: "Put my change back" }));
+    await expect(await canvas.findByText("Sentinel both changed a part.")).toBeVisible();
+    await waitFor(() => expect(sentHere).toContain("base"));
+    const mine = await canvas.findByRole("button", { name: "Use mine" });
+    const row = mine.closest("li");
+    await expect(row).toHaveTextContent("Sentinel the vendor gave two quotes.");
+    await expect(row).toHaveTextContent("More words");
+
+    await userEvent.click(canvas.getByRole("button", { name: "Put back the rest" }));
+    await waitFor(() => expect(saves).toHaveLength(3));
+    // While the rest is out, Use mine waits: taken now, it would queue the page as it was before
+    // the merge, and that would be saved over the merge once it lands.
+    await expect(canvas.getByRole("button", { name: "Sending" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Use mine" })).toBeDisabled();
+    release();
+    const rest = saves[2];
+    await expect(rest?.merge).toBe(true);
+    await expect(rest?.base_revision_id).toBe(HEAD);
+    await expect(textOf(blocksOf(rest)[1])).toBe(textOf(theirParagraph));
+    await expect(textOf(blocksOf(rest)[2])).toContain("A new line");
+    await waitFor(() => expect(editor).toHaveTextContent("A new line"));
+
+    await userEvent.click(await canvas.findByRole("button", { name: "Use mine" }));
+    await waitFor(() => expect(editor).toHaveTextContent("More words"));
+    await expect(editor).not.toHaveTextContent("two quotes");
   },
 };
 
