@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import type { PageListItem } from "@/lib/pages";
+import { type PageListItem, pageList } from "@/lib/pages";
 import { failure, json } from "@/testing/fixtures";
 import {
   CASE_ID,
@@ -38,7 +38,7 @@ const row = (n: number, fields: Partial<PageListItem> = {}): PageListItem => ({
   ...fields,
 });
 
-const listKey = keys.pageList(CASE_ID);
+const listKey = pageList({ project_id: PROJECT_ID, case_id: CASE_ID }).queryKey;
 const writer = session(people.ada, {
   organization: [],
   projects: { [PROJECT_ID]: ["project.read", "project.write"] },

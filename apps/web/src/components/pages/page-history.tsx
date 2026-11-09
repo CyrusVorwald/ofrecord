@@ -1,11 +1,12 @@
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton, type SentWrite } from "@/components/command-button";
 import { Section } from "@/components/section";
+import { ShowMore } from "@/components/show-more";
 import { byDay, formatDateTime, formatTime } from "@/lib/format";
-import { revisionList, revisionOptions } from "@/lib/pages";
+import { type PageRevisionRow, revisionList, revisionOptions } from "@/lib/pages";
 import { PageChanges } from "./page-changes";
 
 interface OnCase {
@@ -13,9 +14,7 @@ interface OnCase {
   case_id: string;
 }
 
-type Revision = NonNullable<ReturnType<typeof useRevisions>>[number];
-
-const useRevisions = (at: OnCase, pageId: string) => useQuery(revisionList(at, pageId)).data?.items;
+type Revision = PageRevisionRow;
 
 /** What a revision was beside its text: a restore, a suggestion sent, a Freeze. */
 function notes(r: Revision): string[] {
@@ -48,7 +47,8 @@ export function PageHistory({
   restoring: SentWrite;
   onRestore: (revisionId: string) => void;
 }) {
-  const revisions = useRevisions(at, pageId);
+  const read = useInfiniteQuery(revisionList(at, pageId));
+  const revisions = read.data?.pages.flatMap((p) => p.items);
   const [chosen, setChosen] = useState<string | null>(null);
   const shown = chosen ?? revisions?.[0]?.id ?? null;
   const detail = useQuery({ ...revisionOptions(at, pageId, shown ?? ""), enabled: shown !== null });
@@ -72,6 +72,7 @@ export function PageHistory({
             </ol>
           </section>
         ))}
+        <ShowMore pages={read} />
       </div>
       {detail.data && (
         <div className="flex flex-col gap-3 border-t pt-3">

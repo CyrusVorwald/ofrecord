@@ -2,7 +2,7 @@ import type { PageDoc, ReferenceAttrs } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import type { PageDetail } from "@/lib/pages";
+import { type PageDetail, revisionList } from "@/lib/pages";
 import { caseDetail, failure, json } from "@/testing/fixtures";
 import {
   assistantMeta,
@@ -15,6 +15,7 @@ import {
   never,
   openMenu,
   PROJECT_ID,
+  page,
   people,
   type Route,
   release,
@@ -360,7 +361,7 @@ const theirParagraph = {
   attrs: { id: "p1" },
   content: [{ type: "text", text: "Sentinel the vendor gave two quotes." }],
 } as const;
-const page = (...blocks: unknown[]) => ({ type: "doc", content: blocks }) as PageDoc;
+const docOf = (...blocks: unknown[]) => ({ type: "doc", content: blocks }) as PageDoc;
 
 /** The saves a story's page sent, each its body. */
 const saves: Record<string, unknown>[] = [];
@@ -377,7 +378,7 @@ export const PutBackMerges: Story = {
   beforeEach: () => {
     saves.length = 0;
     const merging = held((_, body) =>
-      json(200, headed(MERGED, 4, page(theirHeading, blocksOf(body)[1]))),
+      json(200, headed(MERGED, 4, docOf(theirHeading, blocksOf(body)[1]))),
     );
     mockApi([
       [
@@ -391,7 +392,7 @@ export const PutBackMerges: Story = {
       ],
       [
         /GET \/api\/v1\/.*\/pages\/[^/?]+$/,
-        () => json(200, headed(NEWER, 3, page(theirHeading, paragraph))),
+        () => json(200, headed(NEWER, 3, docOf(theirHeading, paragraph))),
       ],
     ]);
   },
@@ -452,7 +453,7 @@ export const PutBackConflict: Story = {
       ],
       [
         /GET \/api\/v1\/.*\/pages\/[^/?]+$/,
-        () => json(200, headed(NEWER, 3, page(heading, theirParagraph))),
+        () => json(200, headed(NEWER, 3, docOf(heading, theirParagraph))),
       ],
       [/GET \/api\/v1\/.*\/revisions\/[^/?]+$/, recording("base", () => json(200, detail().head))],
     ]);
@@ -637,8 +638,8 @@ export const RestoreRefused: Story = {
     queries: [
       ...queriesFor(detail()),
       [
-        keys.pageRevisions(CASE_ID, PAGE_ID),
-        { items: [revision(2), revision(1)], next_cursor: null },
+        revisionList(at, PAGE_ID).queryKey,
+        { pages: [page([revision(2), revision(1)])], pageParams: [undefined] },
       ],
       [keys.pageRevision(CASE_ID, PAGE_ID, revision(1).id), revision(1)],
       [keys.pageRevision(CASE_ID, PAGE_ID, revision(2).id), revision(2)],

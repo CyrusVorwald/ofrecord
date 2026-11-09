@@ -1,12 +1,13 @@
 import type { ReferenceTargetKind } from "@ofrecord/schemas";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { ActorName } from "@/components/actor-name";
 import { caseLabel } from "@/components/case-number";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Section } from "@/components/section";
+import { ShowMore } from "@/components/show-more";
 import { textLink } from "@/components/tab-link";
 import { formatDate, grouped } from "@/lib/format";
 import { type CitedBy as CitedByPage, citedByOptions } from "@/lib/pages";
@@ -92,14 +93,16 @@ function Citations({ items }: { items: Row[] }) {
  * thread's replies: nothing at all while nothing cites it.
  */
 export function CitedByCount({ id }: { id: string }) {
-  const read = useQuery(citedByOptions("decision", id)).data;
-  const total = read?.total ?? read?.items.length ?? 0;
-  if (!read || total === 0) return null;
+  const read = useInfiniteQuery(citedByOptions("decision", id));
+  const items = read.data?.pages.flatMap((p) => p.items);
+  const total = read.data?.pages[0]?.total ?? items?.length ?? 0;
+  if (!items || total === 0) return null;
   return (
     <Collapsible>
       <DisclosureTrigger>{`Cited by ${grouped(total)}`}</DisclosureTrigger>
-      <CollapsibleContent className="pt-2">
-        <Citations items={read.items} />
+      <CollapsibleContent className="flex flex-col gap-2 pt-2">
+        <Citations items={items} />
+        <ShowMore pages={read} />
       </CollapsibleContent>
     </Collapsible>
   );
@@ -122,8 +125,10 @@ export function CitedBy({
   title?: string;
   quietWhenNone?: boolean;
 }) {
-  const read = useQuery(citedByOptions(kind, id));
-  const total = read.data?.total ?? read.data?.items.length;
+  const read = useInfiniteQuery(citedByOptions(kind, id));
+  const items = read.data?.pages.flatMap((p) => p.items);
+  // The server's count, from the first page, of everything the reader may read.
+  const total = read.data?.pages[0]?.total ?? items?.length;
   if (quietWhenNone && !total) return null;
   return (
     <Section
@@ -134,10 +139,13 @@ export function CitedBy({
         )
       }
     >
-      {read.data && read.data.items.length === 0 ? (
+      {items?.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing cites this yet.</p>
       ) : (
-        <Citations items={read.data?.items ?? []} />
+        <div className="flex flex-col gap-2">
+          <Citations items={items ?? []} />
+          <ShowMore pages={read} />
+        </div>
       )}
     </Section>
   );

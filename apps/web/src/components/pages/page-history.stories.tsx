@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent } from "storybook/test";
+import { expect, userEvent, waitFor } from "storybook/test";
 import { keys } from "@/lib/keys";
-import type { PageRevision } from "@/lib/pages";
-import { CASE_ID, caseQueries, PROJECT_ID, page, people } from "@/testing/stories";
+import { type PageRevision, revisionList } from "@/lib/pages";
+import { json } from "@/testing/fixtures";
+import { CASE_ID, caseQueries, mockApi, PROJECT_ID, page, people } from "@/testing/stories";
 import { PageHistory } from "./page-history";
 
 const PAGE_ID = "0190a000-0000-7000-8000-00000000e001";
@@ -58,7 +59,7 @@ const meta = {
   parameters: {
     queries: [
       ...caseQueries(),
-      [keys.pageRevisions(CASE_ID, PAGE_ID), page(revisions)],
+      [revisionList(at, PAGE_ID).queryKey, { pages: [page(revisions)], pageParams: [undefined] }],
       ...revisions.map((r) => [keys.pageRevision(CASE_ID, PAGE_ID, r.id), r] as const),
     ],
   },
@@ -85,5 +86,32 @@ export const Earlier: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByRole("button", { name: /^Revision 1/ }));
     await expect(await canvas.findByRole("button", { name: "Restore revision 1" })).toBeVisible();
+  },
+};
+
+/** Past its first page, History reads the earlier revisions with Show more. */
+export const HistoryShowsMore: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      ...revisions.map((r) => [keys.pageRevision(CASE_ID, PAGE_ID, r.id), r] as const),
+    ],
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET \/api\/v1\/.*\/revisions\?/,
+        (request) =>
+          new URL(request.url).searchParams.get("cursor") === "next"
+            ? json(200, { items: [revisions[2]], next_cursor: null })
+            : json(200, { items: revisions.slice(0, 2), next_cursor: "next" }),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: /^Revision 3/ })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Revision 1/ })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
+    await expect(await canvas.findByRole("button", { name: /^Revision 1/ })).toBeVisible();
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "Show more" })).toBeNull());
   },
 };

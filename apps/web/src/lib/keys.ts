@@ -330,17 +330,13 @@ export const keys = {
   everyContext: () => key(["context"]),
   /** A case's pages, each page, and its revisions, under the case so its changes reach them. */
   pages: (caseId: string) => key(["case", caseId, "pages"]),
-  pageList: (caseId: string) => key(["case", caseId, "pages", "list"]),
   page: (caseId: string, pageId: string) => key(["case", caseId, "pages", pageId]),
-  pageRevisions: (caseId: string, pageId: string) =>
-    key(["case", caseId, "pages", pageId, "revisions"]),
   pageRevision: (caseId: string, pageId: string, revisionId: string) =>
     key(["case", caseId, "pages", pageId, "revision", revisionId]),
   /** What the writer may cite on a case, by the words typed, under the case. */
   referenceTargets: (caseId: string, params: Params) =>
     key(["case", caseId, "reference-targets", params]),
   /** Everything citing one target, apart from any case, since the citing text may be anywhere. */
-  citedBy: (kind: string, id: string) => key(["cited-by", kind, id]),
   everyCitedBy: () => key(["cited-by"]),
   /** The unlinked mentions in a case's rested text, by a hash of its blocks, asked afresh. */
   unlinkedMentions: (caseId: string, hash: string) => key(["unlinked-mentions", caseId, hash]),
@@ -435,21 +431,11 @@ export const readFreshness = {
   context: event("context.changed", "meeting.changed"),
   everyContext: prefix,
   pages: prefix,
-  pageList: event("page.changed", ...caseEvents),
   page: event("page.changed", ...caseEvents),
-  pageRevisions: event("page.changed", ...caseEvents),
   pageRevision: event("page.changed", ...caseEvents),
   referenceTargets: timer(
     30_000,
     "what may be cited moves with the case's pages, comments and transcripts, whose events reach only their own reads",
-  ),
-  citedBy: event(
-    "page.changed",
-    "comment.created",
-    "comment.updated",
-    "comment.deleted",
-    "comment.resolved",
-    "comment.unresolved",
   ),
   everyCitedBy: prefix,
   unlinkedMentions: asked,
