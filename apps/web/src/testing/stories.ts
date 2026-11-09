@@ -29,6 +29,7 @@ import type { Output } from "@/lib/api";
 import { utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
 import { keys } from "@/lib/keys";
+import { clearOutbox } from "@/lib/outbox";
 import { apple } from "@/lib/platform";
 import type { Session } from "@/lib/session";
 import {
@@ -831,6 +832,8 @@ const exchanges: { line: string; answered: Promise<void> }[] = [];
 const noop = () => {};
 
 export function mockApi(handlers: Route[]) {
+  // Each story starts with nothing typed on its way, as a page opened afresh does.
+  clearOutbox();
   unsentSaved.length = 0;
   unsentKept = [];
   seeds = [];
