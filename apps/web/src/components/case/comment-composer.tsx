@@ -5,7 +5,7 @@ import { lazy, type Ref, Suspense, useId, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { problemAt } from "@/components/fields";
-import { UnlinkedMentions } from "@/components/pages/unlinked-mentions";
+import { type MentionBlock, UnlinkedMentions } from "@/components/pages/unlinked-mentions";
 import { isTransient } from "@/lib/api";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
 import { useAnswer } from "@/lib/form-answer";
@@ -84,7 +84,7 @@ export function CommentComposer({
   const text = unsent.text;
   const typed = useRef(text);
   const [posted, setPosted] = useState("");
-  const [edits, setEdits] = useState(0);
+  const [blocks, setBlocks] = useState<MentionBlock[]>([]);
   // A send whose text came back into the empty field: why, until the field changes.
   const [returned, setReturned] = useState<unknown>(null);
   // With what a server's dry run found merged in, as `useWrite` shows its own error.
@@ -177,7 +177,7 @@ export function CommentComposer({
         announced={posted}
         onChange={(value) => {
           keep(value);
-          setEdits((n) => n + 1);
+          setBlocks(editor.current?.mentionBlocks() ?? []);
           if (returned) setReturned(null);
         }}
         onSend={send}
@@ -200,7 +200,7 @@ export function CommentComposer({
           focusField();
         }}
       />
-      {onCase && <UnlinkedMentions at={onCase} source={editor} edits={edits} enabled={edits > 0} />}
+      {onCase && <UnlinkedMentions at={onCase} source={editor} blocks={blocks} enabled />}
     </>
   );
 }

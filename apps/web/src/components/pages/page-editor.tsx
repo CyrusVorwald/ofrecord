@@ -120,6 +120,7 @@ export function PageEditor({
   editable,
   onChange,
   onBlur,
+  onDocSet,
   ref,
 }: {
   at: OnCase;
@@ -128,6 +129,8 @@ export function PageEditor({
   editable: boolean;
   onChange: (doc: PageDoc) => void;
   onBlur?: () => void;
+  /** Hears the text set without an edit: as the editor is made, and by `setDoc`, which emits no update. */
+  onDocSet?: () => void;
   ref?: Ref<PageEditorHandle>;
 }) {
   const [quoting, setQuoting] = useState<{ target: ReferenceTarget; range: Range } | null>(null);
@@ -184,9 +187,14 @@ export function PageEditor({
     onBlur: () => onBlur?.(),
   });
   // Read by the cite menu's callbacks, never while rendering (React's rule for refs).
+  const docSet = useRef(onDocSet);
   useLayoutEffect(() => {
     editorRef.current = editor;
+    docSet.current = onDocSet;
   });
+  useEffect(() => {
+    if (editor) docSet.current?.();
+  }, [editor]);
   // No update for the change of mode: the text is as it was, and an update would save it again.
   useEffect(() => {
     editor?.setEditable(editable, false);
@@ -195,7 +203,10 @@ export function PageEditor({
     ref,
     () => ({
       doc: () => (editor ? toPageDoc(editor.getJSON()) : null),
-      setDoc: (doc) => editor?.commands.setContent(doc, { emitUpdate: false }),
+      setDoc: (doc) => {
+        editor?.commands.setContent(doc, { emitUpdate: false });
+        docSet.current?.();
+      },
       flag: (ids) => editor?.view.dispatch(editor.state.tr.setMeta(flaggedKey, ids)),
       cursorBlock: () => (editor ? blockAtCursor(editor) : null),
       mentionBlocks: () =>
