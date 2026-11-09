@@ -20,7 +20,7 @@ import {
   removeCard,
 } from "@/components/card-stack";
 import { Check, Select, selectOptions, TextareaField, TextField } from "@/components/fields";
-import { OptionsEditor, optionsOf } from "@/components/objects/options-editor";
+import { OptionsEditor } from "@/components/objects/options-editor";
 import {
   type FieldKind,
   type Field as FormField,
@@ -51,7 +51,7 @@ export interface FormEditing extends CardStack {
 /** Whether `a` takes the field's values: one of its type, holding every option the field offers. */
 const fits = (a: Attribute, field: FormField) =>
   a.type === field.type &&
-  (field.options ?? []).every((o) => optionsOf(a.config).some((p) => p.id === o.id));
+  (field.options ?? []).every((o) => a.config.options?.some((p) => p.id === o.id));
 
 export function FieldSummary({ field, targets }: { field: FormField; targets: Attribute[] }) {
   const savesTo = targets.find((a) => a.slug === field.attribute)?.name ?? field.attribute;
@@ -82,11 +82,7 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
     change((s) => updateField(s, slug, patch, startingCurrency(zone)));
   // A Money field saving to a currency attribute takes its currency, the only one it holds (S4).
   const saveTo = (attribute: string) => {
-    const held = (
-      editing.targets.find((t) => t.slug === attribute)?.config as {
-        currency?: string;
-      } | null
-    )?.currency;
+    const held = editing.targets.find((t) => t.slug === attribute)?.config.currency;
     update({ attribute, ...(field.type === "currency" && held ? { currency: held } : {}) });
   };
   const remove = () =>

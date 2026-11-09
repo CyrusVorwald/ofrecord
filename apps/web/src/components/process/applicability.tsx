@@ -8,7 +8,7 @@ import { Fragment } from "react";
 import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
 import { Select, selectOptions, TextField } from "@/components/fields";
-import { type ChoiceOption, optionsOf } from "@/components/objects/options-editor";
+import type { ChoiceOption } from "@/components/objects/options-editor";
 import { comparisonLabels } from "@/lib/format";
 import {
   applicabilityOf,
@@ -16,7 +16,7 @@ import {
   type Condition,
   conditionsOf,
 } from "@/lib/process-draft";
-import { attributeList } from "@/lib/tables";
+import { type Attribute, attributeList } from "@/lib/tables";
 import type { Editing } from "./part-card";
 
 const numeric = new Set<string>(numericAttributeTypes);
@@ -33,11 +33,11 @@ const yesNo: ChoiceOption[] = [
   { id: "false", label: "No" },
 ];
 /** The values a test of `attribute` chooses among: yes or no, its options, or none to type. */
-const choicesOf = (attribute: { type: string; config: Record<string, unknown> } | undefined) =>
+const choicesOf = (attribute: Pick<Attribute, "type" | "config"> | undefined) =>
   attribute?.type === "checkbox"
     ? yesNo
     : attribute?.type === "select"
-      ? optionsOf(attribute.config)
+      ? (attribute.config.options ?? [])
       : undefined;
 
 /**
@@ -117,7 +117,7 @@ export function Applicability({
                       nextType === "checkbox"
                         ? true
                         : nextType === "select"
-                          ? (optionsOf(next?.config)[0]?.id ?? "")
+                          ? (next?.config.options?.[0]?.id ?? "")
                           : "",
                   });
                 }}
