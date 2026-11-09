@@ -1,11 +1,22 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
-import { keys } from "@/lib/keys";
-import { CASE_ID, caseQueries, grants, PROJECT_ID, people, projectsQuery } from "@/testing/stories";
+import { expect, waitFor } from "storybook/test";
+import { citedByOptions } from "@/lib/pages";
+import { json } from "@/testing/fixtures";
+import {
+  CASE_ID,
+  caseQueries,
+  grants,
+  mockApi,
+  PROJECT_ID,
+  people,
+  projectsQuery,
+} from "@/testing/stories";
 import { CitedBy, CitedByCount } from "./cited-by";
 
 const TARGET = "0190a000-0000-7000-8000-00000000d001";
-const citedKey = keys.citedBy("policy_version", TARGET);
+const citedKey = citedByOptions("policy_version", TARGET).queryKey;
+/** One page of Cited by as the cache holds it. */
+const cited = (first: object) => ({ pages: [first], pageParams: [undefined] });
 
 const citation = (n: number, kind: "page_revision" | "comment_version" | "case_history") => ({
   reference_id: `0190a000-0000-7000-8000-00000000d10${n}`,
@@ -34,7 +45,7 @@ const meta = {
     queries: [
       ...caseQueries(),
       projectsQuery(),
-      [citedKey, { items: [], next_cursor: null, total: 0 }],
+      [citedKey, cited({ items: [], next_cursor: null, total: 0 })],
     ],
   },
 } satisfies Meta<typeof CitedBy>;
@@ -56,7 +67,7 @@ export const Listed: Story = {
       projectsQuery(),
       [
         citedKey,
-        {
+        cited({
           items: [
             citation(1, "page_revision"),
             citation(2, "comment_version"),
@@ -64,7 +75,7 @@ export const Listed: Story = {
           ],
           next_cursor: null,
           total: 3,
-        },
+        }),
       ],
     ],
   },
@@ -82,7 +93,7 @@ export const ListedAcrossProjects: Story = {
     queries: [
       ...caseQueries(),
       projectsQuery(grants),
-      [citedKey, { items: [citation(1, "page_revision")], next_cursor: null, total: 1 }],
+      [citedKey, cited({ items: [citation(1, "page_revision")], next_cursor: null, total: 1 })],
     ],
   },
   play: async ({ canvas }) => {
@@ -102,13 +113,40 @@ export const OnADecision: Story = {
       ...caseQueries(),
       projectsQuery(),
       [
-        keys.citedBy("decision", DECISION),
-        { items: [citation(4, "page_revision")], next_cursor: null, total: 1 },
+        citedByOptions("decision", DECISION).queryKey,
+        cited({ items: [citation(4, "page_revision")], next_cursor: null, total: 1 }),
       ],
     ],
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Cited by 1" }));
     await expect(await canvas.findByText("Sentinel citing sentence 4.")).toBeVisible();
+  },
+};
+
+/** Past its first page, Cited by says its whole count and reads the rest with Show more. */
+export const CitedByShowsMore: Story = {
+  parameters: { queries: [...caseQueries(), projectsQuery()] },
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET \/api\/v1\/cited-by\?/,
+        (request) =>
+          new URL(request.url).searchParams.get("cursor") === "next"
+            ? json(200, { items: [citation(3, "case_history")], next_cursor: null, total: 3 })
+            : json(200, {
+                items: [citation(1, "page_revision"), citation(2, "comment_version")],
+                next_cursor: "next",
+                total: 3,
+              }),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText("Sentinel citing sentence 1.")).toBeVisible();
+    await expect(canvas.getByText("3")).toBeVisible();
+    await expect(canvas.queryByText("Sentinel citing sentence 3.")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
+    await expect(await canvas.findByText("Sentinel citing sentence 3.")).toBeVisible();
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "Show more" })).toBeNull());
   },
 };

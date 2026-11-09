@@ -2,6 +2,7 @@ import type { PageDoc, ReferenceTargetKind } from "@ofrecord/schemas";
 import { renderPageText } from "@ofrecord/schemas/page-text";
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
+import { defineCollection } from "./collections";
 import { keys, readFreshness } from "./keys";
 
 /**
@@ -13,6 +14,7 @@ import { keys, readFreshness } from "./keys";
 export type PageDetail = Output<"get-page">;
 export type PageListItem = Output<"list-pages">["items"][number];
 export type PageRevision = Output<"get-page-revision">;
+export type PageRevisionRow = Output<"list-page-revisions">["items"][number];
 export type CitedBy = Output<"list-cited-by">;
 export type ReferenceTarget = Output<"list-reference-targets">["items"][number];
 
@@ -39,11 +41,13 @@ export const outlinesOf = (projectId: string, processVersionId: string) =>
     staleTime: Number.POSITIVE_INFINITY,
   });
 
+const pages = defineCollection("pages", "list-pages");
+const pageRevisions = defineCollection("page-revisions", "list-page-revisions");
+const citedBy = defineCollection("cited-by", "list-cited-by");
+
+/** A case's pages, every one: the case's own list, and its tab's count. */
 export const pageList = (at: OnCase) =>
-  queryOptions({
-    queryKey: keys.pageList(at.case_id),
-    queryFn: ({ signal }) => apiFetch("list-pages", { ...at, limit: 200 }, { signal }),
-  });
+  pages.listOptions({ project_id: at.project_id, case_id: at.case_id, limit: 200 });
 
 export const pageOptions = (at: OnCase, pageId: string) =>
   queryOptions({
@@ -51,11 +55,13 @@ export const pageOptions = (at: OnCase, pageId: string) =>
     queryFn: ({ signal }) => apiFetch("get-page", { ...at, page_id: pageId }, { signal }),
   });
 
+/** A page's revisions, newest first, page by page with Show more. */
 export const revisionList = (at: OnCase, pageId: string) =>
-  queryOptions({
-    queryKey: keys.pageRevisions(at.case_id, pageId),
-    queryFn: ({ signal }) =>
-      apiFetch("list-page-revisions", { ...at, page_id: pageId, limit: 200 }, { signal }),
+  pageRevisions.infiniteListOptions({
+    project_id: at.project_id,
+    case_id: at.case_id,
+    page_id: pageId,
+    limit: 50,
   });
 
 export const revisionOptions = (at: OnCase, pageId: string, revisionId: string) =>
@@ -69,12 +75,9 @@ export const revisionOptions = (at: OnCase, pageId: string, revisionId: string) 
       ),
   });
 
+/** Everything citing one target, page by page with Show more; the first page says the total. */
 export const citedByOptions = (kind: ReferenceTargetKind, id: string) =>
-  queryOptions({
-    queryKey: keys.citedBy(kind, id),
-    queryFn: ({ signal }) =>
-      apiFetch("list-cited-by", { target_kind: kind, target_id: id, limit: 50 }, { signal }),
-  });
+  citedBy.infiniteListOptions({ target_kind: kind, target_id: id, limit: 50 });
 
 /** The case alone, as a read of the case's own sources takes it, whatever else `at` names. */
 const caseOf = (at: OnCase): OnCase => ({ project_id: at.project_id, case_id: at.case_id });
