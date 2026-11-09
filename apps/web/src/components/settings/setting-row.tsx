@@ -1,6 +1,7 @@
-import { type ReactNode, useRef } from "react";
+import type { ReactNode } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
+import { useKept } from "@/hooks/use-kept";
 import { useOfflineReason } from "./settings-layout";
 
 /** A choice that lets something do more than now, asked once first, naming what starts. */
@@ -45,8 +46,7 @@ export function SettingRow({
 }) {
   const offline = useOfflineReason();
   // The question keeps its words while it closes, after the choice that asked it has gone.
-  const asked = useRef(loosening);
-  if (loosening) asked.current = loosening;
+  const asked = useKept(loosening, !!loosening);
   return (
     <div className="flex flex-col gap-2 border-b py-3 last:border-b-0">
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-6">
@@ -72,9 +72,9 @@ export function SettingRow({
       {children}
       <ConfirmDialog
         open={loosening !== undefined}
-        title={asked.current?.question ?? ""}
-        text={asked.current?.text ?? ""}
-        action={asked.current?.action ?? "Allow"}
+        title={asked?.question ?? ""}
+        text={asked?.text ?? ""}
+        action={asked?.action ?? "Allow"}
         destructive={false}
         pending={loosening?.pending ?? false}
         describedBy={offline}

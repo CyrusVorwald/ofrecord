@@ -1,7 +1,7 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type ComponentProps, type ReactNode, useId, useRef, useSyncExternalStore } from "react";
+import { type ComponentProps, type ReactNode, useId, useState, useSyncExternalStore } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { useOnline } from "@/lib/online";
 import { usePendingIndicator } from "@/lib/pending";
@@ -89,8 +89,8 @@ export function CommandButton({
   const shown = pending ? "sending" : checking ? "checking" : "label";
   // A button that can check reserves "Checking…" from its first render that says so, and keeps
   // it, so a caller that passes `checking` only some of the time never moves the row.
-  const checks = useRef(false);
-  if (checking !== undefined) checks.current = true;
+  const [checks, setChecks] = useState(false);
+  if (checking !== undefined && !checks) setChecks(true);
   const describedBy =
     [props["aria-describedby"], refused ? errorId : undefined].filter(Boolean).join(" ") ||
     undefined;
@@ -107,7 +107,7 @@ export function CommandButton({
       focusableWhenDisabled
       aria-busy={pending || checking || undefined}
     >
-      <Labels shown={shown} spinner={spinner} checks={checks.current}>
+      <Labels shown={shown} spinner={spinner} checks={checks}>
         {children}
       </Labels>
     </Button>

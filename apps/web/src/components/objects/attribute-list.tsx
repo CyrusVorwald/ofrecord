@@ -5,7 +5,7 @@ import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { typeIcons } from "@/components/attribute-types";
 import {
   AddButton,
@@ -20,6 +20,7 @@ import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
+import { useKept } from "@/hooks/use-kept";
 import { inGroup, useActions } from "@/lib/actions";
 import { useFocusOn } from "@/lib/focus";
 import { underscoreSlug } from "@/lib/form-draft";
@@ -383,14 +384,13 @@ function AttributeDialog({
   // The attribute the form edits stays mounted while the dialog is closed, so Escape or a press
   // outside keeps what was typed and the closing dialog keeps its body (review S4); a save starts
   // the next round afresh, as Cancel resets the form.
-  const shown = useRef<string>(NEW);
+  const shown = useKept(openId ?? NEW, openId !== null);
   const [round, setRound] = useState(0);
   const focusOn = useFocusOn();
-  if (openId !== null) {
-    lastOpen.current = openId;
-    shown.current = openId;
-  }
-  const editing = shown.current === NEW ? undefined : active.find((a) => a.id === shown.current);
+  useLayoutEffect(() => {
+    if (openId !== null) lastOpen.current = openId;
+  });
+  const editing = shown === NEW ? undefined : active.find((a) => a.id === shown);
   return (
     <FormDialog
       open={openId !== null}
@@ -404,7 +404,7 @@ function AttributeDialog({
       }
     >
       <AttributeForm
-        key={`${shown.current} ${round}`}
+        key={`${shown} ${round}`}
         attribute={editing}
         owner={owner}
         objects={objects}

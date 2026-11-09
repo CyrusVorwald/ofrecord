@@ -9,6 +9,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -351,10 +352,14 @@ export function useRouteLayer<A extends Act>(
   // The requirement the form is on while it is open, to name again if its act must come back.
   const on = useSearch({ strict: false, select: (s: { requirement?: string }) => s.requirement });
   const requirement = useRef(on);
-  if (open) requirement.current = on;
+  useLayoutEffect(() => {
+    if (open) requirement.current = on;
+  });
   // A close this layer asked for (Escape, Cancel, its applied command), not the address's own Back.
   const closing = useRef(false);
-  if (open) closing.current = false;
+  useLayoutEffect(() => {
+    if (open) closing.current = false;
+  });
   const layer: LayerState = {
     open,
     onOpenChange: (shown) => {

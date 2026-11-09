@@ -57,7 +57,9 @@ function useFocusBack(
 ) {
   // Only a close moves focus: a dialog mounted closed (one kept on the page) takes nothing.
   const focus = useRef(finalFocus);
-  focus.current = finalFocus;
+  useLayoutEffect(() => {
+    focus.current = finalFocus;
+  });
   const was = useRef(open);
   useEffect(() => {
     const closed = was.current && !open;

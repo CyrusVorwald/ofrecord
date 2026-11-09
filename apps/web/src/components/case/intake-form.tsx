@@ -15,6 +15,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -430,7 +431,9 @@ function useAskAgainWhenStale(
 ) {
   const askedFor = useRef<unknown>(null);
   const read = useRef(valuesNow);
-  read.current = valuesNow;
+  useLayoutEffect(() => {
+    read.current = valuesNow;
+  });
   const stale = isStale(error) ? error : null;
   useEffect(() => {
     if (!stale || askedFor.current === stale) return;

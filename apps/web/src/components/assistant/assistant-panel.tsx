@@ -7,7 +7,6 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useRef,
   useState,
 } from "react";
 import { SidePanel } from "@/components/layers";
@@ -109,10 +108,13 @@ export function WithAssistant({
   const medium = !useIsMobile();
   // Opened by the reader, the field takes focus, ready to type (daily walkthrough D-18); a page
   // that comes back with it open leaves focus where the page puts it.
-  const before = useRef(open);
-  const opening = open && !before.current;
+  // Whether it was open as of the last render, which the render that opens it reads. Set in an
+  // effect, at a render's cost per open and close, since the field takes focus only from a render
+  // React has committed with `opening` true.
+  const [before, setBefore] = useState(open);
+  const opening = open && !before;
   useEffect(() => {
-    before.current = open;
+    setBefore(open);
   }, [open]);
   // One conversation per case or party: moving to another starts its own (sweep web f-1).
   const key = scope.kind === "case" ? scope.case_id : scope.record_id;
