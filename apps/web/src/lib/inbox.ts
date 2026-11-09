@@ -137,11 +137,16 @@ export function orderInbox(
 /**
  * Whether each row was unread when the list first showed it, held for as long as the list is the
  * same one, as Linear's inbox holds it: a row read since keeps its place, and keeps showing with
- * Show unread only on. `seen` is updated in place.
+ * Show unread only on. Pure: `flags` is `seen` itself while no row is new, and `added` the rows
+ * first seen now, for the caller to keep once the render commits.
  */
-export function snapshotRead(rows: InboxRow[], seen: Map<string, boolean>): Map<string, boolean> {
-  for (const row of rows) if (!seen.has(row.id)) seen.set(row.id, row.unread);
-  return seen;
+export function snapshotRead(
+  rows: InboxRow[],
+  seen: ReadonlyMap<string, boolean>,
+): { flags: ReadonlyMap<string, boolean>; added: [string, boolean][] } {
+  const added: [string, boolean][] = [];
+  for (const row of rows) if (!seen.has(row.id)) added.push([row.id, row.unread]);
+  return { flags: added.length ? new Map([...seen, ...added]) : seen, added };
 }
 
 /** The rows a list shows: with Show unread only, those first seen unread, read since or not. */

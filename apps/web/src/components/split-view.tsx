@@ -1,6 +1,6 @@
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Announcement } from "@/components/announcement";
 import { type Action, bind, ESCAPE_RANK } from "@/lib/actions";
 import { caseOptions } from "@/lib/case";
@@ -81,11 +81,11 @@ export function useChoice<T extends { id: string }>(
   isChosen: (row: T) => boolean,
 ) {
   const selected = active ? shown.find(isChosen) : undefined;
-  const seen = useRef<{ row: T; before: T[] } | undefined>(undefined);
-  useEffect(() => {
-    if (selected) seen.current = { row: selected, before: shown };
-  });
-  const last = selected ? { row: selected, before: shown } : seen.current;
+  // The row last chosen and the order shown with it, kept in state as it changes: set only when
+  // the row itself changes, so a new array of rows each render cannot loop.
+  const [seen, setSeen] = useState<{ row: T; before: T[] } | undefined>(undefined);
+  if (selected && seen?.row !== selected) setSeen({ row: selected, before: shown });
+  const last = selected ? { row: selected, before: shown } : seen;
   const kept = last && isChosen(last.row) ? last : undefined;
   return { selected, chosen: kept?.row, before: kept?.before ?? [] };
 }

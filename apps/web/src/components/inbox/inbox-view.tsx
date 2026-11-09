@@ -2,7 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
 import { FirstSteps, NotHere } from "@/components/empty-states";
 import { HiddenByFilters } from "@/components/hidden-by-filters";
@@ -65,9 +65,19 @@ const INBOX_KEYS = {
 function useStableInbox(rows: InboxRow[], search: InboxSearch) {
   const list = listKeyOf(search);
   const entry = useLocation({ select: (location) => location.state.__TSR_key });
-  const seen = useRef({ list, map: new Map<string, boolean>() });
-  if (seen.current.list !== list) seen.current = { list, map: new Map() };
-  const firstSeen = snapshotRead(rows, seen.current.map);
+  // The flags of the rows seen, kept in state for the list shown and begun again when it changes;
+  // the rows first seen in a render join it, as a new map, once that render commits.
+  const [seen, setSeen] = useState(() => ({
+    list,
+    map: new Map<string, boolean>() as ReadonlyMap<string, boolean>,
+  }));
+  if (seen.list !== list) setSeen({ list, map: new Map() });
+  const map = seen.list === list ? seen.map : new Map<string, boolean>();
+  const { flags: firstSeen, added } = snapshotRead(rows, map);
+  useLayoutEffect(() => {
+    if (added.length === 0) return;
+    setSeen((was) => (was.list === list ? { list, map: new Map([...was.map, ...added]) } : was));
+  });
   const ordered = useMemo(
     () =>
       orderInbox(
