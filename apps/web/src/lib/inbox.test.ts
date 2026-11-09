@@ -161,13 +161,14 @@ describe("the order shown", () => {
   });
 
   it("holds a row read since it was first seen in an unread-only list", () => {
-    const seen = snapshotRead([newer], new Map());
+    const seen = snapshotRead([newer], new Map()).flags;
     const read = { ...newer, unread: false };
     expect(stableRows([read], true, seen)).toEqual([read]);
     expect(stableRows([read], true, new Map())).toEqual([]);
     expect(stableRows([read], false, new Map())).toEqual([read]);
     // A row first seen stays as first seen.
-    expect(snapshotRead([read], seen).get("b")).toBe(true);
+    expect(snapshotRead([read], seen).flags.get("b")).toBe(true);
+    expect(snapshotRead([read], seen).added).toEqual([]);
   });
 });
 
