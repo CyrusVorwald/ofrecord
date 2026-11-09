@@ -19,14 +19,34 @@ import * as React from "react";
 /** The field input a phone's sheet holds, as its field drew it: its props, minus the field's own. */
 type FieldInput = Omit<ComboboxPrimitive.Input.Props, "id" | "className">;
 
-/** What the root tells its parts: whether its popup is a phone's sheet, and the field's input. */
+/**
+ * What the root tells its parts: whether its popup is a phone's sheet, and how a field in the form
+ * gives the sheet its input and chips, which it sets once it has drawn, never while rendering.
+ */
 const SheetContext = React.createContext<{
   phoneSheet: boolean;
   sheeted: boolean;
-  field: React.RefObject<FieldInput | null>;
+  setField: (field: FieldInput | null) => void;
   /** A chips field's chips, drawn again above the sheet's input so the chosen show there too. */
-  chips: React.RefObject<React.ReactNode>;
-}>({ phoneSheet: false, sheeted: false, field: { current: null }, chips: { current: undefined } });
+  setChips: (chips: React.ReactNode) => void;
+}>({ phoneSheet: false, sheeted: false, setField: () => {}, setChips: () => {} });
+
+/** What the field gave the sheet to draw: its input, and a chips field's chips. Read by the sheet alone. */
+const SheetField = React.createContext<{ field: FieldInput | null; chips: React.ReactNode }>({
+  field: null,
+  chips: undefined,
+});
+
+/** Whether two sets of props hold the same values, each compared by identity. */
+function sameProps(a: object | null, b: object | null) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const ka = Object.keys(a);
+  return (
+    ka.length === Object.keys(b).length &&
+    ka.every((k) => Object.is(a[k as keyof typeof a], b[k as keyof typeof b]))
+  );
+}
 
 /** Whether a part is drawn inside the popup, where an input is the sheet's own. */
 const InPopup = React.createContext(false);
@@ -52,8 +72,16 @@ function Combobox<Value, Multiple extends boolean | undefined = false, Item = Va
   onValueChange,
   ...props
 }: ComboboxPrimitive.Root.Props<Value, Multiple, Item> & { phoneSheet?: boolean }) {
-  const field = React.useRef<FieldInput | null>(null);
-  const chips = React.useRef<React.ReactNode>(undefined);
+  const [field, setFieldState] = React.useState<FieldInput | null>(null);
+  const [chips, setChips] = React.useState<React.ReactNode>(undefined);
+  // A field sets what it gives after each of its renders; the same props again set nothing, so the
+  // root is not drawn again for nothing. The last given is read in the setter alone.
+  const given = React.useRef<FieldInput | null>(null);
+  const setField = React.useCallback((next: FieldInput | null) => {
+    if (sameProps(given.current, next)) return;
+    given.current = next;
+    setFieldState(next);
+  }, []);
   const keyboard = React.useRef<HTMLInputElement | null>(null);
   // Open as the caller says, else as it last opened or closed, so Back can close it.
   const [shown, setShown] = React.useState(false);
@@ -76,30 +104,38 @@ function Combobox<Value, Multiple extends boolean | undefined = false, Item = Va
   // One of several is chosen in place, the sheet staying for the next.
   const holds = sheeted && !props.multiple;
   return (
-    <SheetContext.Provider value={{ phoneSheet, sheeted, field, chips }}>
-      {phoneSheet && (
-        <input
-          ref={keyboard}
-          aria-hidden
-          tabIndex={-1}
-          data-slot="combobox-keyboard"
-          // 16 px, so iOS does not zoom the page as it takes focus (no viewport zoom lock, PH-4).
-          className="pointer-events-none fixed top-0 left-0 size-px text-base opacity-0"
-        />
+    // The setters are stable, so a part that sets them is not drawn again by its own setting.
+    <SheetContext.Provider
+      value={React.useMemo(
+        () => ({ phoneSheet, sheeted, setField, setChips }),
+        [phoneSheet, sheeted, setField],
       )}
-      <ComboboxPrimitive.Root
-        open={isOpen}
-        onOpenChange={change}
-        {...(onValueChange
-          ? {
-              onValueChange: ((value, details) =>
-                holds
-                  ? sheet.hold(() => onValueChange(value, details))
-                  : onValueChange(value, details)) as typeof onValueChange,
-            }
-          : {})}
-        {...props}
-      />
+    >
+      <SheetField.Provider value={{ field, chips }}>
+        {phoneSheet && (
+          <input
+            ref={keyboard}
+            aria-hidden
+            tabIndex={-1}
+            data-slot="combobox-keyboard"
+            // 16 px, so iOS does not zoom the page as it takes focus (no viewport zoom lock, PH-4).
+            className="pointer-events-none fixed top-0 left-0 size-px text-base opacity-0"
+          />
+        )}
+        <ComboboxPrimitive.Root
+          open={isOpen}
+          onOpenChange={change}
+          {...(onValueChange
+            ? {
+                onValueChange: ((value, details) =>
+                  holds
+                    ? sheet.hold(() => onValueChange(value, details))
+                    : onValueChange(value, details)) as typeof onValueChange,
+              }
+            : {})}
+          {...props}
+        />
+      </SheetField.Provider>
     </SheetContext.Provider>
   );
 }
@@ -150,16 +186,15 @@ function ComboboxInput({
 }) {
   const sheet = React.useContext(SheetContext);
   const inPopup = React.useContext(InPopup);
-  if (sheet.sheeted && !inPopup) {
-    const { id, autoFocus, placeholder, ...rest } = props;
-    // The sheet draws the input at its top with what the field gave it (`ComboboxContent`).
-    sheet.field.current = {
-      ...rest,
-      placeholder,
-      disabled,
-      "aria-label": label ?? props["aria-label"],
-      children,
-    };
+  const gives = sheet.sheeted && !inPopup;
+  // The sheet draws the input at its top with what the field gave it (`ComboboxContent`).
+  React.useLayoutEffect(() => {
+    if (!gives) return;
+    const { id: _id, autoFocus: _autoFocus, ...rest } = props;
+    sheet.setField({ ...rest, disabled, "aria-label": label ?? props["aria-label"], children });
+  });
+  if (gives) {
+    const { id, autoFocus, placeholder } = props;
     return (
       <FieldTrigger
         id={id}
@@ -226,11 +261,9 @@ function FieldTrigger({
 
 /** The input a phone's sheet holds for a field drawn in the form: at the sheet's top. */
 function SheetInput() {
-  const sheet = React.useContext(SheetContext);
-  const chips = sheet.chips.current;
+  const { field, chips } = React.useContext(SheetField);
   // A field of chips: the chosen, each removable, then the search, as the field draws them.
   if (chips !== undefined) return <ComboboxChips className="m-2 shrink-0">{chips}</ComboboxChips>;
-  const field = sheet.field.current;
   return field && <ComboboxInput showTrigger={false} {...field} />;
 }
 
@@ -376,7 +409,9 @@ function ComboboxChips({
 }: React.ComponentPropsWithRef<typeof ComboboxPrimitive.Chips> & ComboboxPrimitive.Chips.Props) {
   const sheet = React.useContext(SheetContext);
   const inPopup = React.useContext(InPopup);
-  if (sheet.sheeted && !inPopup) sheet.chips.current = props.children as React.ReactNode;
+  React.useLayoutEffect(() => {
+    if (sheet.sheeted && !inPopup) sheet.setChips(props.children as React.ReactNode);
+  });
   return (
     <ComboboxPrimitive.Chips
       data-slot="combobox-chips"
@@ -437,6 +472,12 @@ function ComboboxChipsInput({
 }) {
   const sheet = React.useContext(SheetContext);
   const inPopup = React.useContext(InPopup);
+  // On a phone the sheet holds the input to find the next chip by, as the field gives it here.
+  React.useLayoutEffect(() => {
+    if (inPopup || !sheet.sheeted) return;
+    const { id: _id, autoFocus: _autoFocus, ...rest } = props;
+    sheet.setField({ ...rest, "aria-label": label ?? props["aria-label"] });
+  });
   if (inPopup) {
     // The sheet's own copy of the field: the search itself, without the field's id.
     const { id: _id, ...own } = props;
@@ -452,13 +493,7 @@ function ComboboxChipsInput({
   if (sheet.sheeted) {
     // On a phone the chips stay in the field and a press here opens the sheet, which holds the
     // input to find the next one by.
-    const { id, autoFocus, placeholder, disabled, ...rest } = props;
-    sheet.field.current = {
-      ...rest,
-      placeholder,
-      disabled,
-      "aria-label": label ?? props["aria-label"],
-    };
+    const { id, autoFocus, placeholder, disabled } = props;
     return (
       <ComboboxPrimitive.Trigger
         id={id}

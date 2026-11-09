@@ -28,7 +28,9 @@ import * as React from "react";
 export function useLayerEntry(on: boolean, close: () => unknown) {
   const id = React.useId();
   const closeRef = React.useRef(close);
-  closeRef.current = close;
+  React.useLayoutEffect(() => {
+    closeRef.current = close;
+  });
   // An item pressed, clicked again once the entry is popped, or a choice to make then.
   const held = React.useRef<HTMLElement | (() => void) | null>(null);
   const replaying = React.useRef(false);
@@ -103,9 +105,12 @@ export function useLayerEntry(on: boolean, close: () => unknown) {
  * opens (a phone's width), so turning the phone while it is open neither drops nor pushes one.
  */
 export function useAtOpen<T>(open: boolean, value: T): T {
-  const at = React.useRef(value);
-  const was = React.useRef(false);
-  if (open && !was.current) at.current = value;
-  was.current = open;
-  return open ? at.current : value;
+  // Kept in state, as React keeps what an earlier render saw: set as `open` turns true.
+  const [held, setHeld] = React.useState({ was: false, at: value });
+  if (open !== held.was) {
+    const next = { was: open, at: open ? value : held.at };
+    setHeld(next);
+    return open ? next.at : value;
+  }
+  return open ? held.at : value;
 }
