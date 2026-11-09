@@ -163,11 +163,32 @@ const KiB = 1024;
  * took a page under a case from 554.44 KiB on main 66f03be3d to 555.16 on main f3ca37f06, and the
  * median route 439.18 to 439.92, so main failed its own check. web-8b on top adds 0.17 KiB to a
  * page under a case, to 555.33 on 8fe711945, and the median to 440.03, so 556.
+ * 2026-11-10, quality web-11: on main 1443b9e1a a page under a case rose 556.00 KiB to 560.31 and
+ * the median route 440.73 to 442.71, so 561. On main 0c79df8f3 the same branch measured 559.86
+ * and 442.33 (main 556.04 and 440.75); the schemas lane's PR 312 adds nothing to main alone,
+ * but with web-11 the shared chunks both touch (`index`, `order`, `text-index`) compress about
+ * 0.45 larger. Every route pays about 2.0: `lib/outbox.ts`, its own chunk of about 1.2 loaded
+ * with the shell by the leave guard and the intake form's unsent words, less unsent.ts's removed
+ * code, and E-17's state in the shell's combobox, layer entry and hooks. Each part of the outbox
+ * is asked for by the plan's re-review: the entry in doubt sent again under its key, the growing
+ * waits, `settled` with its waiters, the leave guard's count, and the two-step send at unload. A
+ * page under a case pays about 2.3 more. Each module measured alone, which overstates since it
+ * pays its own dictionary, the parts sum to 2.8: the writing hook's sender, its put-back and its
+ * clash (about 1.0), the page view's suggestion row, clash notice and refusals (0.5), the merge
+ * helpers (0.3), History and Cited by read page by page, which bring the infinite query and Show
+ * more into the page's first load (0.8), and unlinked mentions as a query (0.2). The plan estimated
+ * 0.6 to 1.1 in all: it priced the outbox before the re-review added its in-doubt entry, backoff
+ * and waiters, and did not count the infinite query and Show more, new to this route. History
+ * loaded only when opened was measured on main 0c79df8f3 and saves nothing: the route's chunk
+ * falls 0.09 and Show more's 0.32 leaves, but Cited by keeps the infinite query, and the bundler
+ * splits the shared chunks History would import (command-button and a sheet's 3.95, pages and
+ * citations' 0.31) on every route, so a page under a case was 560.06 and the median 442.88,
+ * about 0.5 more on every route; History is drawn at once.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 556 * KiB,
+  route: 561 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
