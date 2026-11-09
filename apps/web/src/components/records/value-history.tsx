@@ -1,3 +1,4 @@
+import { channelWords } from "@ofrecord/schemas/channel-words";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   Collapsible,
@@ -21,15 +22,11 @@ import { useHeld } from "@/lib/pending";
 import { projectList, recordHistory } from "@/lib/tables";
 import { RecordLink } from "./record-table";
 
-/** How a value arrived, when not through the web app, as a history line ends. */
-const channels: Record<string, string> = {
-  api: "through the API",
-  email: "by email",
-  mcp: "through an agent",
-  import: "by import",
-  fac: "from the FAC",
+/** How a value came, after a space, as a history line ends; nothing through the web app. */
+const how = (channel: string) => {
+  const words = channelWords(channel);
+  return words && ` ${words}`;
 };
-const how = (channel: string) => (channel === "web" ? "" : (channels[channel] ?? channel));
 
 type HistoryRow = ReturnType<typeof useHistory>["rows"][number];
 
@@ -163,7 +160,7 @@ function ActLine({
               <ActorName id={act.actor} />
             </span>{" "}
             {made ? "created this record" : <>changed {listed(act.attributes)}</>}
-            {how(act.channel) && <> {how(act.channel)}</>}
+            {how(act.channel)}
           </span>
         </CollapsibleTrigger>
         <ImportLink value={act.values[0]} />
@@ -364,7 +361,7 @@ function AttributeValues({
                   )}
                   <span>
                     by <ActorName id={v.created_by_actor_id} />
-                    {how(v.channel) && ` ${how(v.channel)}`} <ImportLink value={v} />
+                    {how(v.channel)} <ImportLink value={v} />
                   </span>
                   {v.case_id && caseProject && (
                     <Link

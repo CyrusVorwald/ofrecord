@@ -1,3 +1,5 @@
+import type { Channel } from "@ofrecord/schemas";
+import { channelWords } from "@ofrecord/schemas/channel-words";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
@@ -63,6 +65,16 @@ const queries = [
   ],
 ];
 
+/** The page's queries with the record's history one page of `items`. */
+const onePage = (items: ReturnType<typeof valueRow>[]) => [
+  ...caseQueries(),
+  [projectList.queryKey, { items: [], next_cursor: null }],
+  [
+    recordHistory.infiniteListOptions({ record_id: id, limit: 50 }).queryKey,
+    { pages: [{ items, next_cursor: null }], pageParams: [undefined] },
+  ],
+];
+
 const meta = {
   title: "Records/Value history",
   component: ValueHistory,
@@ -111,34 +123,46 @@ export const Acts: Story = {
  */
 export const ByImport: Story = {
   parameters: {
-    queries: [
-      ...caseQueries(),
-      [projectList.queryKey, { items: [], next_cursor: null }],
-      [
-        recordHistory.infiniteListOptions({ record_id: id, limit: 50 }).queryKey,
-        {
-          pages: [
-            {
-              items: [
-                valueRow(6, {
-                  attribute: "amount",
-                  attribute_name: "Sentinel amount",
-                  active_from: "2026-09-05T09:00:00.000Z",
-                  channel: "import",
-                  import: { id: "0190a000-0000-7000-8000-00000000f101", file_name: "parties.csv" },
-                }),
-              ],
-              next_cursor: null,
-            },
-          ],
-          pageParams: [undefined],
-        },
-      ],
-    ],
+    queries: onePage([
+      valueRow(6, {
+        attribute: "amount",
+        attribute_name: "Sentinel amount",
+        active_from: "2026-09-05T09:00:00.000Z",
+        channel: "import",
+        import: { id: "0190a000-0000-7000-8000-00000000f101", file_name: "parties.csv" },
+      }),
+    ]),
   },
   play: async ({ canvas }) => {
     const act = within(canvas.getByRole("list", { name: "History" })).getByRole("listitem");
     await expect(act).toHaveTextContent(/changed Sentinel amount by import\s*parties\.csv/);
+  },
+};
+
+/** Every channel says how its change came in the words every history uses, never as its id. */
+const everyChannel: Channel[] = ["mcp:claude-code", "teams", "assistant", "system"];
+
+export const EveryChannel: Story = {
+  parameters: {
+    queries: onePage(
+      everyChannel.map((channel, i) =>
+        valueRow(10 + i, {
+          attribute: `field-${i}`,
+          attribute_name: `Sentinel field ${i}`,
+          active_from: `2026-09-1${i}T09:00:00.000Z`,
+          channel,
+        }),
+      ),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Show all history" }));
+    const acts = within(canvas.getByRole("list", { name: "History" }));
+    for (const [i, channel] of everyChannel.entries()) {
+      const name = `Rowan Reviewer changed Sentinel field ${i} ${channelWords(channel)}`.trim();
+      await expect(acts.getByRole("button", { name })).toBeVisible();
+    }
+    await expect(canvas.queryByText(/mcp:claude-code|\bteams\b|\bsystem\b/)).toBeNull();
   },
 };
 
