@@ -103,6 +103,15 @@ export const tableFreshness = {
     kind: "store",
     why: "a process's try-it list read under it is asked afresh as it shows (staleTime 0 there)",
   },
+  // Everything citing one target, apart from any case: a page's head and a comment move it.
+  "cited-by": event(
+    "page.changed",
+    "comment.created",
+    "comment.updated",
+    "comment.deleted",
+    "comment.resolved",
+    "comment.unresolved",
+  ),
   "comment-resolutions": { kind: "store", why: "keyed by the threads' standing the store holds" },
   "comment-versions": event("comment.created", "comment.updated", "comment.deleted"),
   comments: { kind: "store", why: "a list as of an instant never changes" },
@@ -138,6 +147,8 @@ export const tableFreshness = {
   "oauth-clients": timer(MINUTE, noSettingEvent),
   objects: event("definition.changed"),
   "organization-processes": event("definition.changed"),
+  "page-revisions": event("page.changed", ...caseEvents),
+  pages: event("page.changed", ...caseEvents),
   participants: timer(MINUTE, noSettingEvent),
   "permission-rules": timer(MINUTE, noSettingEvent),
   policies: event("definition.changed"),
@@ -331,6 +342,8 @@ export const keys = {
   /** Everything citing one target, apart from any case, since the citing text may be anywhere. */
   citedBy: (kind: string, id: string) => key(["cited-by", kind, id]),
   everyCitedBy: () => key(["cited-by"]),
+  /** The unlinked mentions in a case's rested text, by a hash of its blocks, asked afresh. */
+  unlinkedMentions: (caseId: string, hash: string) => key(["unlinked-mentions", caseId, hash]),
   /**
    * One meeting, under the meetings, so `meeting.changed` reaches it (wave 6, slice C); a case's
    * meetings are rows of its context; a meeting's transcript is under its segments, which
@@ -439,6 +452,7 @@ export const readFreshness = {
     "comment.unresolved",
   ),
   everyCitedBy: prefix,
+  unlinkedMentions: asked,
   meeting: event("meeting.changed"),
   transcript: event("transcript.changed"),
   personalNotes: {

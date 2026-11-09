@@ -224,9 +224,13 @@ const expected: Record<
     reaches: [keys.lists("drafts"), keys.draft(subject), keys.briefs(caseId)],
     misses: [keys.draft("another-draft"), keys.caseDetail(caseId)],
   },
-  // A page's change reaches its case's pages and every Cited by (ADR 0016).
+  // A page's change reaches its case's pages, their revisions, and every Cited by (ADR 0016).
   "page.changed": {
-    reaches: [keys.pages(caseId), keys.everyCitedBy()],
+    reaches: [
+      keys.pages(caseId),
+      keys.list("page-revisions", { case_id: caseId, page_id: "page-1" }, "pages"),
+      keys.everyCitedBy(),
+    ],
     misses: [keys.pages("case-2"), keys.caseDetail(caseId)],
   },
   "meeting.changed": {

@@ -150,9 +150,15 @@ const stale: Record<EventType, (event: Event) => Key[]> = {
     ...(event.case_id ? [keys.briefs(event.case_id)] : []),
   ],
   // A page saved, frozen, or its writer's place moved (ADR 0016): the case's pages and the page,
-  // and every Cited by, since its citations moved with its head.
+  // its revisions, and every Cited by, since its citations moved with its head.
   "page.changed": (event) =>
-    event.case_id ? [keys.pages(event.case_id), keys.everyCitedBy()] : [keys.everyCitedBy()],
+    event.case_id
+      ? [
+          keys.pages(event.case_id),
+          keys.underCase(event.case_id, "page-revisions"),
+          keys.everyCitedBy(),
+        ]
+      : [keys.everyCitedBy()],
   // A meeting's capture, attendees, or consent, and a batch of its transcript (wave 6; ADR 0018).
   // A meeting is a row of the Context tab of each case it is on, so every case's context is read
   // again, since the event names the meeting alone.
