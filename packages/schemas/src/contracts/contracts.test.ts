@@ -22,7 +22,7 @@ import {
 import { createForm } from "./forms.ts";
 import { contracts } from "./index.ts";
 import { QueryRun } from "./insights.ts";
-import { createMeeting } from "./meetings.ts";
+import { createMeeting, uploadTranscript } from "./meetings.ts";
 import { listOauthClients } from "./oauth.ts";
 import { createProject, grantRole, RoleRow, type whoami } from "./organization.ts";
 import { findUnlinkedMentions } from "./pages.ts";
@@ -597,5 +597,27 @@ describe("a working calendar's time zone", () => {
       expect(
         change.input.safeParse({ calendar: { time_zone } }).error?.issues.map((i) => i.message),
       ).toHaveLength(1);
+  });
+});
+
+// A transcript file is bounded by its size in bytes, as the person sees the file (quality web-12, E-15).
+describe("an uploaded transcript", () => {
+  const at = { project_id: id, meeting_id: id, format: "webvtt" as const };
+  const refusal = (body: string) =>
+    uploadTranscript.input.safeParse({ ...at, body }).error?.issues.map((i) => [i.path, i.message]);
+  const MiB = 1024 * 1024;
+  it("takes a file of 3 MB in UTF-8 and refuses one byte more, at body", () => {
+    expect(refusal("x".repeat(3 * MiB))).toBeUndefined();
+    expect(refusal("x".repeat(3 * MiB + 1))).toEqual([
+      [["body"], "A transcript file is at most 3 MB."],
+    ]);
+  });
+  it("refuses an empty file in its own sentence, at body", () => {
+    expect(refusal("")).toEqual([[["body"], "The transcript file is empty."]]);
+  });
+  it("counts a two-byte letter as two bytes, not one character", () => {
+    expect(refusal("é".repeat(1_600_000))).toEqual([
+      [["body"], "A transcript file is at most 3 MB."],
+    ]);
   });
 });

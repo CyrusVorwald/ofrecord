@@ -415,6 +415,9 @@ export const linkMeeting = contract({
     "Links a Microsoft Teams meeting to a case by its join link: the meeting's title, time, and who was invited come from Teams, the members among them its attendees, and its transcript is fetched from Teams once the meeting ends. Only a meeting in the organization's own Microsoft tenant may be linked, and only by its organizer or someone invited, checked against the Microsoft account they connected. A link already on the case answers that meeting.",
 });
 
+/** The largest transcript file `upload-transcript` takes, in bytes of UTF-8. */
+const TRANSCRIPT_BYTES_MAX = 3 * 1024 * 1024;
+
 export const uploadTranscript = contract({
   name: "upload-transcript",
   group: "meetings",
@@ -425,8 +428,19 @@ export const uploadTranscript = contract({
   input: z.strictObject({
     ...inMeeting,
     format: z.literal("webvtt"),
-    /** The transcript file's text, as WebVTT. */
-    body: z.string().min(1).max(3_000_000, "The transcript is larger than 3 MB."),
+    /**
+     * The transcript file's text, as WebVTT, at most 3 MB in UTF-8: the size the person sees for
+     * the file, as an import counts its file. Sent as JSON, any real WebVTT fits the API's 4 MB
+     * body, since only its line breaks are escaped; a file of mostly escaped characters may still
+     * meet that limit.
+     */
+    body: z
+      .string()
+      .min(1, "The transcript file is empty.")
+      .refine(
+        (body) => new TextEncoder().encode(body).length <= TRANSCRIPT_BYTES_MAX,
+        "A transcript file is at most 3 MB.",
+      ),
   }),
   output: Meeting,
   permissions: ["project.write"],
