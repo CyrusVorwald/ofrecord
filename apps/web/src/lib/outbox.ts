@@ -294,6 +294,19 @@ export function outboxWouldLose(): boolean {
   return false;
 }
 
+/**
+ * Forgets every slot and its timers, for a test or story that starts afresh in the same page,
+ * where the outbox, a module's, would otherwise carry an earlier one's text into it.
+ */
+export function clearOutbox() {
+  for (const slot of slots.values()) {
+    clearTimeout(slot.timer);
+    clearTimeout(slot.retry);
+  }
+  slots.clear();
+  notify();
+}
+
 /** The places the outbox holds: those shown now, and those whose words are still on their way. */
 export const outboxPlaces = (): number => slots.size;
 
