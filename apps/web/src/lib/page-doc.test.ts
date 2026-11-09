@@ -1,5 +1,6 @@
+import type { BlockNode, PageDoc } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { toPageDoc } from "./page-doc";
+import { bothChanged, toPageDoc, withHeadBlocks } from "./page-doc";
 
 describe("toPageDoc", () => {
   it("keeps what a page holds and drops the attributes TipTap adds", () => {
@@ -152,5 +153,43 @@ describe("toPageDoc", () => {
       attrs: {},
       content: [{ type: "listItem", attrs: {}, content: [{ type: "paragraph", attrs: {} }] }],
     });
+  });
+});
+
+const para = (id: string, text: string): BlockNode => ({
+  type: "paragraph",
+  attrs: { id },
+  content: [{ type: "text", text }],
+});
+const doc = (...content: BlockNode[]): PageDoc => ({ type: "doc", content });
+
+describe("bothChanged", () => {
+  it("lists the top-level blocks both sides changed", () => {
+    const base = doc(para("a", "One"), para("b", "Two"), para("c", "Three"), para("d", "Four"));
+    // The head changed a and b and removed d; mine changed b and c, removed a, and changed d.
+    const head = doc(para("a", "One, theirs"), para("b", "Two, theirs"), para("c", "Three"));
+    const mine = doc(para("b", "Two, mine"), para("c", "Three, mine"), para("d", "Four, mine"));
+    expect(bothChanged(base, head, mine)).toEqual([
+      { id: "a", head: para("a", "One, theirs"), mine: undefined },
+      { id: "b", head: para("b", "Two, theirs"), mine: para("b", "Two, mine") },
+      { id: "d", head: undefined, mine: para("d", "Four, mine") },
+    ]);
+  });
+
+  it("does not list a block both changed alike, or both removed", () => {
+    const base = doc(para("a", "One"), para("b", "Two"));
+    const head = doc(para("a", "One, alike"));
+    const mine = doc(para("a", "One, alike"));
+    expect(bothChanged(base, head, mine)).toEqual([]);
+  });
+});
+
+describe("withHeadBlocks", () => {
+  it("takes the head's version of each conflicting block, removed or brought back", () => {
+    const head = doc(para("a", "One, theirs"), para("b", "Two, theirs"), para("c", "Three"));
+    const mine = doc(para("b", "Two, mine"), para("c", "Three, mine"), para("d", "Four, mine"));
+    expect(withHeadBlocks(mine, head, ["a", "b", "d"])).toEqual(
+      doc(para("a", "One, theirs"), para("b", "Two, theirs"), para("c", "Three, mine")),
+    );
   });
 });

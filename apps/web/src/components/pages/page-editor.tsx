@@ -187,8 +187,9 @@ export function PageEditor({
   useLayoutEffect(() => {
     editorRef.current = editor;
   });
+  // No update for the change of mode: the text is as it was, and an update would save it again.
   useEffect(() => {
-    editor?.setEditable(editable);
+    editor?.setEditable(editable, false);
   }, [editor, editable]);
   useImperativeHandle(
     ref,
