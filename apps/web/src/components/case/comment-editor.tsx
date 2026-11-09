@@ -378,7 +378,9 @@ export function CommentEditor({
     onUpdate: ({ editor: e }) => onChange(e.isEmpty ? "" : toMarkdown(e.state.doc)),
     onFocus: () => onFocus?.(),
   });
-  commentCiting.editor.current = editor;
+  useLayoutEffect(() => {
+    commentCiting.editor.current = editor;
+  });
   // Words set before the editor exists (a read of unsent words that lands while it is being made)
   // are kept, and put in once it does, before focus goes to their end.
   const early = useRef<string | undefined>(undefined);

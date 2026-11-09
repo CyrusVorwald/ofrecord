@@ -3,7 +3,7 @@ import { Input } from "@ofrecord/ui/components/input";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, ChevronUpIcon, EraserIcon, SearchIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { Channel } from "@/lib/capture/frames";
 import { keys } from "@/lib/keys";
@@ -288,7 +288,9 @@ function RemoveWords({
   });
   // The line asked about stays named while the question closes.
   const asked = useRef(segmentId);
-  if (segmentId) asked.current = segmentId;
+  useLayoutEffect(() => {
+    if (segmentId) asked.current = segmentId;
+  });
   return (
     <ConfirmDialog
       open={segmentId !== null}

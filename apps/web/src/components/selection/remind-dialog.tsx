@@ -2,7 +2,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { DialogForm, FormDialog, LayerFooter } from "@/components/form-dialog";
 import { ApiError } from "@/lib/api";
 import { sendEach } from "@/lib/bulk";
@@ -148,7 +148,9 @@ function Panel({
   };
   const sending = statuses.some((s) => s.state === "sending");
   const done = sent !== null && !sending;
-  finished.current = done;
+  useLayoutEffect(() => {
+    finished.current = done;
+  });
   const reminded = statuses.filter((s) => s.state === "done").length;
   const list = (
     <>

@@ -1,6 +1,6 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { Link, Outlet, useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { PageLoading } from "@/components/page-loading";
@@ -46,7 +46,9 @@ export function useAskedToOpen(
   if (asked && may && !wasAsked) setWasAsked(true);
   // Opened once the replace has committed, whatever else the address does meanwhile (review N5).
   const opens = useRef(may);
-  opens.current = may;
+  useLayoutEffect(() => {
+    opens.current = may;
+  });
   useEffect(() => {
     if (!asked) return;
     void navigate({
@@ -71,7 +73,9 @@ export const SECTION_ACTION_KEY = bind("c");
 export function useSectionAction(section: SettingsSection, may: boolean, run: () => void) {
   const action = actionOf(section);
   const run_ = useRef(run);
-  run_.current = run;
+  useLayoutEffect(() => {
+    run_.current = run;
+  });
   useActions(
     action && may
       ? [

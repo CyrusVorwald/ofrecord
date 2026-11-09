@@ -2,8 +2,9 @@ import { Button } from "@ofrecord/ui/components/button";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { KeyTip } from "@/components/key-tip";
+import { useKept } from "@/hooks/use-kept";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
 import { grouped } from "@/lib/format";
@@ -41,9 +42,7 @@ export function RecordStepper({
   const fresh = place ? stepOf(ids, recordId, pages[0]?.total) : undefined;
   // The last step found, kept while the record is no longer in the list it came from, as a change
   // to the value the list filters or orders on takes it out (review S3): the reader keeps stepping.
-  const held = useRef<RecordStep | undefined>(undefined);
-  if (fresh) held.current = fresh;
-  const step = fresh ?? held.current;
+  const step = useKept(fresh, fresh !== undefined);
   // After a reload past the first page, the pages up to where the record stood are read again.
   const more = read.hasNextPage && !read.isFetchingNextPage;
   useEffect(() => {

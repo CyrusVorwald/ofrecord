@@ -1,7 +1,7 @@
 import type { CheckRunView, TypeSource } from "@ofrecord/schemas";
 import { guessedByRule } from "@ofrecord/schemas/file-type";
 import { INTAKE_FILES_MAX, INTAKE_FILES_TOTAL_BYTES } from "@ofrecord/schemas/lists";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, type Output } from "./api";
 import { counted } from "./format";
 import { uuidv7 } from "./ids";
@@ -179,7 +179,9 @@ export function useIntakeFiles({
   const [offers, setOffers] = useState<Offer[]>([]);
   const [runs, setRuns] = useState<CheckRunView[]>([]);
   const current = useRef(files);
-  current.current = files;
+  useLayoutEffect(() => {
+    current.current = files;
+  });
   const bytes = useRef(new Map<string, File>());
   const aborts = useRef(new Map<string, AbortController>());
   const { ask } = useLatestAsk("run-checks");

@@ -1,7 +1,7 @@
 import type { CaseDetail, RequirementEvaluation, TypeSource } from "@ofrecord/schemas";
 import { guessedByRule, typesForFiles } from "@ofrecord/schemas/file-type";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OfflineNote } from "@/components/command-button";
 import { Section } from "@/components/section";
 import { ApiError, apiFetch, type Output } from "@/lib/api";
@@ -87,7 +87,9 @@ export function useCaseFiles({
   const place = `${detail.case.id}:${requirement.id}`;
   const [files, setFiles] = useState<CaseFile[]>(() => waiting.get(place) ?? []);
   const current = useRef(files);
-  current.current = files;
+  useLayoutEffect(() => {
+    current.current = files;
+  });
   const bytes = useRef(new Map<string, File>());
   const aborts = useRef(new Map<string, AbortController>());
   const queue = useRef(Promise.resolve());

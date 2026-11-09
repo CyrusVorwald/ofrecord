@@ -2,7 +2,7 @@ import type { Finding, ProcessDefinition } from "@ofrecord/schemas";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, Fragment, type ReactNode, useRef, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -10,6 +10,7 @@ import { Select, selectOptions, useProblems } from "@/components/fields";
 import { RadioChoice } from "@/components/radio-choice";
 import { textLink } from "@/components/tab-link";
 import { ValueControl } from "@/components/value-control";
+import { useKept } from "@/hooks/use-kept";
 import { apiFetch, type Output } from "@/lib/api";
 import { counted } from "@/lib/format";
 import { fieldOfAttribute, formValues } from "@/lib/intake";
@@ -85,12 +86,12 @@ function TrySection({
       apiFetch("replay-process", { project_id: projectId, process_id: processId, definition }),
   });
   // The draft the answer is about, to say when the draft has changed since.
-  const triedOn = useRef<ProcessDefinition | null>(null);
+  const [triedOn, setTriedOn] = useState<ProcessDefinition | null>(null);
   const run = (input: { values: Record<string, unknown> } | { case_id: string }) => {
-    triedOn.current = definition;
+    setTriedOn(definition);
     tried.mutate(input);
   };
-  const stale = triedOn.current !== null && triedOn.current !== definition;
+  const stale = triedOn !== null && triedOn !== definition;
   const shown = source === "past" ? replayed : tried;
   return (
     <section aria-labelledby="try-heading" className="flex flex-col gap-3 border-t pt-4">
@@ -143,7 +144,7 @@ function TrySection({
           showError={false}
           className="self-start"
           onClick={() => {
-            triedOn.current = definition;
+            setTriedOn(definition);
             replayed.mutate();
           }}
         >
@@ -227,9 +228,7 @@ function SampleFacts({
   const attributes =
     useQuery(attributeList({ object_id: objectId, process_id: processId })).data?.items ?? [];
   // The last answer is kept while the next check is out, so no field moves between groups.
-  const known = useRef<readonly string[] | null>(null);
-  if (startsWith !== undefined) known.current = startsWith;
-  const holds = known.current;
+  const holds = useKept<readonly string[] | null>(startsWith ?? null, startsWith !== undefined);
   // Sample facts are optional: a fact left empty is one the case does not have.
   const fields = factsRead(definition).flatMap((slug) => {
     const a = attributes.find((x) => x.slug === slug && !x.archived_at);

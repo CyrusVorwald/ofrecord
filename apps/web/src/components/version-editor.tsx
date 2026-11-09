@@ -2,7 +2,14 @@ import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { CircleXIcon, TriangleAlertIcon } from "lucide-react";
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -176,18 +183,24 @@ export function useVersionDraft<K extends Kind>(
     value: stored?.value ?? structuredClone(read(current)),
     history: emptyHistory<Kinds[K]>(),
   }));
-  // The earlier version the draft was restored from, until it is saved or the draft is cleared.
-  const restored = useRef(stored?.restored_from_version_id);
+  // The earlier version the draft was restored from, until it is saved or the draft is cleared:
+  // drawn from state, and read by the handlers from the ref, set together.
+  const [restoredFrom, setRestoredFrom] = useState(stored?.restored_from_version_id);
+  const restored = useRef(restoredFrom);
   // Why the version is published (AU-13), kept with the draft, so a reload keeps what was typed.
   const [note, setNoteState] = useState(noteOf(stored));
   const noteRef = useRef(note);
   const [tooLong, setTooLong] = useState(false);
   // The version this draft was saved as elsewhere, once it moved onto it.
   const [savedAs, setSavedAs] = useState<number>();
+  // The newer version last moved onto.
+  const [movedTo, setMovedTo] = useState<string | null>(null);
   const focusFirst = useFocusFirst();
   // Read as they are now by a toast's Undo, pressed after this render.
   const latest = useRef({ ...state, base });
-  latest.current = { ...state, base };
+  useLayoutEffect(() => {
+    latest.current = { ...state, base };
+  });
   const watchers = useRef(new Set<() => void>());
   // Every open toast of this editor, closed once its Undo could no longer apply (B2).
   const closers = useRef(new Set<() => void>());
@@ -221,6 +234,7 @@ export function useVersionDraft<K extends Kind>(
     else {
       // A draft back to what it was edited from is no longer a restore.
       restored.current = undefined;
+      setRestoredFrom(undefined);
       kept.clear();
     }
   };
@@ -301,6 +315,7 @@ export function useVersionDraft<K extends Kind>(
   /** Takes a draft from another device: its value and base, the one replaced left to Undo. */
   const take = (draft: Draft<Kinds[K]>, said: string) => {
     restored.current = draft.restored_from_version_id;
+    setRestoredFrom(draft.restored_from_version_id);
     // The reason travels with the draft it was typed for (review S2).
     noteRef.current = noteOf(draft);
     setNoteState(noteRef.current);
@@ -314,23 +329,25 @@ export function useVersionDraft<K extends Kind>(
     changedHere.current = false;
     setArrived(null);
   };
-  arrive.current = (body) => {
-    const draft = draftIn(kind, body) ?? {
-      base_version_id: current,
-      value: structuredClone(read(current)),
+  useLayoutEffect(() => {
+    arrive.current = (body) => {
+      const draft = draftIn(kind, body) ?? {
+        base_version_id: current,
+        value: structuredClone(read(current)),
+      };
+      // A draft that differs only by its reason has arrived too (review S2).
+      const what = arrivalOf(
+        { value: draft.value, note: noteOf(draft) },
+        { value: latest.current.value, note: noteRef.current },
+        changedHere.current,
+        (a, b) => a.note === b.note && sameValue(a.value, b.value),
+      );
+      if (what === "adopt") {
+        take(draft, "Brought in your changes from another device");
+        say("Brought in your changes from another device.");
+      } else if (what === "ask") setArrived(draft);
     };
-    // A draft that differs only by its reason has arrived too (review S2).
-    const what = arrivalOf(
-      { value: draft.value, note: noteOf(draft) },
-      { value: latest.current.value, note: noteRef.current },
-      changedHere.current,
-      (a, b) => a.note === b.note && sameValue(a.value, b.value),
-    );
-    if (what === "adopt") {
-      take(draft, "Brought in your changes from another device");
-      say("Brought in your changes from another device.");
-    } else if (what === "ask") setArrived(draft);
-  };
+  });
   const newer =
     base !== current && !save.isPending && !save.isSuccess
       ? versions.find((v) => v.id === current)
@@ -339,9 +356,8 @@ export function useVersionDraft<K extends Kind>(
   // moves onto it and says so, never as a conflict with themselves (IN-3).
   const savedElsewhere = newer !== undefined && changed && sameValue(value, read(newer.id));
   if (newer && (!changed || savedElsewhere)) {
-    restored.current = undefined;
-    // The reason belonged to the version now published; the next one asks afresh (review S2).
-    noteRef.current = "";
+    setMovedTo(newer.id);
+    setRestoredFrom(undefined);
     setNoteState("");
     setBase(newer.id);
     // Ids go on from the last, and any open act's toast closes, so no Undo meets a later step (S4).
@@ -349,6 +365,13 @@ export function useVersionDraft<K extends Kind>(
     queueMicrotask(closeAll);
     if (savedElsewhere) setSavedAs(newer.version_number);
   }
+  // A move onto a newer version, set while rendering, forgets what the version before carried: what
+  // it was restored from, and its reason, since the next version asks afresh (review S2).
+  useLayoutEffect(() => {
+    if (movedTo === null) return;
+    restored.current = undefined;
+    noteRef.current = "";
+  }, [movedTo]);
   // Said once per version moved to, after the page has drawn it: StrictMode's repeated effect
   // cancels the first before it is said.
   useEffect(() => {
@@ -371,9 +394,9 @@ export function useVersionDraft<K extends Kind>(
     baseNumber: versions.find((v) => v.id === base)?.version_number,
     newer: newer?.version_number,
     /** The earlier version the draft was restored from, while it holds a change (AU-3). */
-    restored: changed ? versions.find((v) => v.id === restored.current) : undefined,
+    restored: changed ? versions.find((v) => v.id === restoredFrom) : undefined,
     /** What a save sends of the restore and of why it is published, spread into its input. */
-    restoring: saveExtras(changed ? restored.current : undefined, note),
+    restoring: saveExtras(changed ? restoredFrom : undefined, note),
     /** Why the version is published, as typed (AU-13). */
     note,
     /** Types why the version is published, kept with the draft. */
@@ -907,7 +930,9 @@ export function useEditEntry({
   const kept = useQuery({ ...keptDraftList(kind ?? "process", id), enabled: editable && !!kind });
   // The palette keeps its groups past a render; the open it runs is the latest.
   const opening = useRef(open);
-  opening.current = open;
+  useLayoutEffect(() => {
+    opening.current = open;
+  });
   useActions(
     editable
       ? inGroup(group, [

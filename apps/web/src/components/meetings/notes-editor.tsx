@@ -9,7 +9,7 @@ import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { notesOptions } from "@/lib/meetings";
@@ -98,7 +98,9 @@ function Loaded({ at, initial }: { at: OnMeeting; initial: Record<string, unknow
   });
   // The save as it is now, which the flush on leaving calls.
   const saveNow = useRef(save);
-  saveNow.current = save;
+  useLayoutEffect(() => {
+    saveNow.current = save;
+  });
   useEffect(
     () => () => {
       if (timer.current && editor) {

@@ -2,6 +2,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ReadDialog } from "@/components/layers";
+import { useKept } from "@/hooks/use-kept";
 import type { FinalFocus } from "@/lib/layer-focus";
 
 type Values = [label: string, value: string][];
@@ -27,8 +28,7 @@ export function SecretDialog({
   finalFocus?: FinalFocus | undefined;
 }) {
   // The values stay drawn while the dialog closes, after the caller has let them go.
-  const shown = useRef(values);
-  if (values) shown.current = values;
+  const shown = useKept(values, values !== null);
   const [copied, setCopied] = useState(false);
   const [asking, setAsking] = useState(false);
   const done = () => {
@@ -51,7 +51,7 @@ export function SecretDialog({
         title={title}
         finalFocus={finalFocus}
       >
-        <SecretValues values={shown.current ?? []} onCopied={() => setCopied(true)} onDone={done} />
+        <SecretValues values={shown ?? []} onCopied={() => setCopied(true)} onDone={done} />
       </ReadDialog>
       <ConfirmDialog
         open={asking}
