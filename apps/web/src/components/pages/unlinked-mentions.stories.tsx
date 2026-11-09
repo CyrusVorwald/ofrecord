@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { expect, userEvent, within } from "storybook/test";
-import { json } from "@/testing/fixtures";
+import { failure, json } from "@/testing/fixtures";
 import { CASE_ID, caseQueries, mockApi, PROJECT_ID } from "@/testing/stories";
 import { type MentionSource, UnlinkedMentions } from "./unlinked-mentions";
 
@@ -18,11 +18,12 @@ const source: MentionSource = {
 
 function Harness() {
   const ref = useRef<MentionSource>(source);
+  const [blocks] = useState(source.mentionBlocks);
   return (
     <UnlinkedMentions
       at={{ project_id: PROJECT_ID, case_id: CASE_ID }}
       source={ref}
-      edits={1}
+      blocks={blocks}
       enabled
     />
   );
@@ -104,5 +105,21 @@ export const Opened: Story = {
     await userEvent.click(party);
     await expect(linked).toEqual(["Ferncliff Housing"]);
     await expect(await canvas.findByRole("button", { name: "1 unlinked mention" })).toBeVisible();
+  },
+};
+
+/** The look fails: the server's sentence and its reference where the fold would stand. */
+export const ReadFailed: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/.*\/unlinked-mentions$/,
+        () => json(500, failure("internal", "Sentinel the names could not be looked for.")),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    const alert = await canvas.findByRole("alert", {}, { timeout: 3000 });
+    await expect(alert).toHaveTextContent("Sentinel the names could not be looked for.");
+    await expect(alert).toHaveTextContent("req-1");
   },
 };

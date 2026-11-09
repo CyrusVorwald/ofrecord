@@ -1,16 +1,27 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
-import { type RefObject, useEffect, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { type RefObject, useState } from "react";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
+import { Pending } from "@/components/error-message";
+import { useRested } from "@/hooks/use-rested";
 import { apiFetch, type Output } from "@/lib/api";
 import { citationKinds } from "@/lib/citations";
 import { counted } from "@/lib/format";
+import { keys } from "@/lib/keys";
 
 type Mention = Output<"find-unlinked-mentions">["items"][number];
 
+/** A block's text as the names are looked for in it, with the spans already linked. */
+export interface MentionBlock {
+  id: string;
+  text: string;
+  linked: { start: number; end: number }[];
+}
+
 /** What an editor gives for finding and linking names: its text by block, and linking in place. */
 export interface MentionSource {
-  mentionBlocks(): { id: string; text: string; linked: { start: number; end: number }[] }[];
+  mentionBlocks(): MentionBlock[];
   /** Links one mention where it stands, if its words are still there; answers whether it did. */
   linkMention(mention: Mention): boolean;
 }
@@ -19,47 +30,70 @@ export interface MentionSource {
 const LOOK_AFTER_MS = 1_000;
 
 /**
+ * A short key for the blocks, a 32-bit FNV-1a over their ids, texts and linked spans, so the query's
+ * key is a few characters and the cache never hashes a page's whole text.
+ */
+function hashOf(blocks: readonly MentionBlock[]): string {
+  let hash = 0x811c9dc5;
+  const text = JSON.stringify(blocks.map((b) => [b.id, b.text, b.linked]));
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16);
+}
+
+/**
  * Unlinked mentions (ADR 0016, section 2), as Obsidian lists them under the backlinks: the names in
  * the text that could be linked, matched whole and exactly but for case, folded under their count
- * and quiet until opened; each is linked only when the writer presses Link, never by itself.
+ * and quiet until opened; each is linked only when the writer presses Link, never by itself. The
+ * names are looked for once the text has rested, as a query on that text; a look that fails says
+ * why in the fold's place.
  */
 export function UnlinkedMentions({
   at,
   source,
-  edits,
+  blocks,
   enabled,
 }: {
   at: { project_id: string; case_id: string };
   source: RefObject<MentionSource | null>;
-  /** Changes on every edit, so the names are looked for again once typing rests. */
-  edits: number;
+  /** The editor's text by block, set on each edit, as the editor is made, and as its text is set. */
+  blocks: readonly MentionBlock[];
   enabled: boolean;
 }) {
-  const [items, setItems] = useState<Mention[]>([]);
-  useEffect(() => {
-    if (!enabled) return;
-    void edits;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      const blocks = source.current?.mentionBlocks() ?? [];
-      if (blocks.every((b) => b.text.trim() === "")) return setItems([]);
+  const rested = useRested(blocks, LOOK_AFTER_MS);
+  const asks = enabled && rested.some((b) => b.text.trim() !== "");
+  const read = useQuery({
+    queryKey: keys.unlinkedMentions(at.case_id, hashOf(rested)),
+    queryFn: ({ signal }) =>
       apiFetch(
         "find-unlinked-mentions",
-        { project_id: at.project_id, case_id: at.case_id, blocks },
-        { signal: controller.signal },
-      ).then(
-        (found) => setItems(found.items),
-        () => {},
-      );
-    }, LOOK_AFTER_MS);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [at.project_id, at.case_id, source, edits, enabled]);
-  if (!enabled || items.length === 0) return null;
+        { project_id: at.project_id, case_id: at.case_id, blocks: [...rested] },
+        { signal },
+      ),
+    enabled: asks,
+    staleTime: 0,
+    // The list stays as it was while the newer text is looked at.
+    placeholderData: keepPreviousData,
+  });
+  // Those linked here leave the list at once, until the next look answers.
+  const [gone, setGone] = useState<{ from: unknown; items: Mention[] }>({
+    from: undefined,
+    items: [],
+  });
+  if (!asks) return null;
+  if (read.error) return <Pending error={read.error} what="unlinked mentions" />;
+  const items = (read.data?.items ?? []).filter(
+    (m) => !(gone.from === read.data && gone.items.includes(m)),
+  );
+  if (items.length === 0) return null;
   const link = (m: Mention) => {
-    if (source.current?.linkMention(m)) setItems((now) => now.filter((x) => x !== m));
+    if (!source.current?.linkMention(m)) return;
+    setGone((was) => ({
+      from: read.data,
+      items: was.from === read.data ? [...was.items, m] : [m],
+    }));
   };
   return (
     <Collapsible>

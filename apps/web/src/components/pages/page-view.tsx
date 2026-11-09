@@ -32,7 +32,7 @@ import { useWrite } from "@/lib/writes";
 import { PageChanges } from "./page-changes";
 import { PageEditor, type PageEditorHandle } from "./page-editor";
 import { PageHistory } from "./page-history";
-import { UnlinkedMentions } from "./unlinked-mentions";
+import { type MentionBlock, UnlinkedMentions } from "./unlinked-mentions";
 import { type Clash, usePageWriting, type Writing } from "./use-page-writing";
 
 interface OnPage {
@@ -103,7 +103,8 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
   const session = useSession();
   const editor = useRef<PageEditorHandle>(null);
   const [history, setHistory] = useState(false);
-  const [edits, setEdits] = useState(0);
+  const [blocks, setBlocks] = useState<MentionBlock[]>([]);
+  const readBlocks = () => setBlocks(editor.current?.mentionBlocks() ?? []);
   const mayWrite = mayRun(session, "save-page-revision", at.project_id);
   const writing = usePageWriting(at, page, session.actor.id, editor);
   const freeze = useFreeze(at, editor, writing);
@@ -177,15 +178,16 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
               editable={mayWrite && !writing.puttingBack.isPending}
               onChange={(doc) => {
                 writing.changed(doc);
-                setEdits((n) => n + 1);
+                readBlocks();
               }}
+              onDocSet={readBlocks}
               onBlur={() => void writing.save()}
             />
           )}
           <UnlinkedMentions
             at={at}
             source={editor}
-            edits={edits + (page.head_number ?? 0)}
+            blocks={blocks}
             enabled={mayWrite && !writing.heldByOther}
           />
           {page.suggestions.length > 0 && <Suggestions at={at} page={page} onDone={refresh} />}
