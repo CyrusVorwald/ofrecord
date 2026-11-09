@@ -399,7 +399,8 @@ describe("historySentence channels and names", () => {
     expect(say({ channel: "email" })).toBe("Ana Ruiz started the case by email.");
     expect(say({ channel: "api" })).toBe("Ana Ruiz started the case through the API.");
     expect(say({ channel: "system", actor_id: "system" })).toBe("System started the case.");
-    expect(say({ channel: "mcp:claude" })).toBe("Ana Ruiz started the case through mcp:claude.");
+    expect(say({ channel: "mcp:claude" })).toBe("Ana Ruiz started the case through claude.");
+    expect(say({ channel: "import" })).toBe("Ana Ruiz started the case by import.");
     expect(say({ channel: "assistant" })).toBe("Ana Ruiz started the case through the assistant.");
     // An App acting as itself is the Actor named already: its channel is not said again.
     expect(say({ channel: "app:expense-sync" })).toBe("Ana Ruiz started the case.");
