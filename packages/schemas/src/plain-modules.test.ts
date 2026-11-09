@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
  * reader also takes markdown-it, which the web draws Comments with.
  */
 const plain: Record<string, readonly string[]> = {
+  "channel-words": [],
   "citation-landing": [],
   "comment-markdown": ["markdown-it"],
   "comment-text": [],
