@@ -7,6 +7,7 @@ import type {
   ProcessDefinition,
   Requirement,
 } from "@ofrecord/schemas";
+import { channelWords } from "@ofrecord/schemas/channel-words";
 import { byCodeUnit } from "@ofrecord/schemas/order";
 import { checkDecidedSentence } from "./check-sentences.ts";
 import { parseDay } from "./dates.ts";
@@ -130,27 +131,14 @@ export function historyNameFields(
 }
 
 /**
- * How an Actor acted, said only when it was not the web or the System: "by email", "through the
- * API", "from the FAC" for what the single audit watch did (2), "in Teams" or "in Slack" for a
- * button on an approval card (ADR 0014), "through the assistant" for what the in-app assistant did
- * as the person who asked (ADR 0013), or through a named client. An App acting as itself
- * (`app:<slug>`) is the Actor its sentence names already, so nothing follows: "Expense sync
- * started the case." (wave 7, CMP-4); the entry keeps its channel.
+ * How an Actor acted, after the act and before the reason, in the words every history uses
+ * (`channelWords`, packages/schemas/src/channel-words.ts): " by email", " in Teams", nothing for the
+ * web, the System, a Check, or an App acting as itself.
  */
-const channels: Record<string, string> = {
-  web: "",
-  system: "",
-  check: "",
-  email: " by email",
-  api: " through the API",
-  assistant: " through the assistant",
-  fac: " from the FAC",
-  teams: " in Teams",
-  slack: " in Slack",
+const through = (channel: string): string => {
+  const words = channelWords(channel);
+  return words ? ` ${words}` : "";
 };
-
-const through = (channel: string): string =>
-  channel.startsWith("app:") ? "" : (channels[channel] ?? ` through ${channel}`);
 
 const requirement = (names: HistoryNames, id: string | null): string =>
   id === null ? "a step" : nameOrId(names.requirements, id);

@@ -1,4 +1,5 @@
 import {
+  type Channel,
   channels,
   type FormSchema,
   historyCommands,
@@ -348,8 +349,10 @@ describe("how the engine writes", () => {
       })),
     ];
     const rendered: string[] = [];
+    // The prefixed channels too: an MCP client's slug in words and an App's nothing (web-12).
+    const every: Channel[] = [...channels, "mcp:claude-code", "app:expense-sync"];
     for (const command of historyCommands) {
-      for (const channel of channels) {
+      for (const channel of every) {
         for (const variant of [0, 1]) {
           const entry: HistorySentenceEntry = {
             command,
