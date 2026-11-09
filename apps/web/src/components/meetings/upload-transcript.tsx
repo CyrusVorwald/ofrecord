@@ -1,7 +1,8 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { UploadIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 import { ErrorMessage } from "@/components/error-message";
+import { problemAt } from "@/components/fields";
 import { keys } from "@/lib/keys";
 import { useWrite } from "@/lib/writes";
 
@@ -10,25 +11,22 @@ interface OnMeeting {
   meeting_id: string;
 }
 
-/** The largest transcript file the API takes, as `upload-transcript` says. */
-const MAX_CHARACTERS = 3_000_000;
-
 /**
  * A transcript file as the meeting's transcript (ADR 0018, section 2): a WebVTT file from Teams,
- * Zoom, Meet, or any tool, its speakers as the file names them, not confirmed. Once.
+ * Zoom, Meet, or any tool, its speakers as the file names them, not confirmed. Once. A file over
+ * the contract's size is refused by its check in the browser before it is sent, and what is wrong
+ * with the file shows as an alert under it, as an import's does.
  */
 export function UploadTranscript({ at }: { at: OnMeeting }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [tooLarge, setTooLarge] = useState(false);
   const upload = useWrite("upload-transcript", {
     invalidates: [keys.meeting(at.meeting_id), keys.transcript(at.meeting_id)],
   });
   const send = async (file: File) => {
-    const body = await file.text();
-    setTooLarge(body.length > MAX_CHARACTERS);
-    if (body.length <= MAX_CHARACTERS) upload.mutate({ ...at, format: "webvtt", body });
+    upload.mutate({ ...at, format: "webvtt", body: await file.text() });
   };
+  const problem = problemAt(upload.error, "body");
   return (
     <div className="flex flex-col gap-1">
       <input
@@ -59,8 +57,13 @@ export function UploadTranscript({ at }: { at: OnMeeting }) {
       <p className="text-xs text-muted-foreground">
         A WebVTT file (.vtt), from Teams, Zoom, Meet, or another tool.
       </p>
-      {tooLarge && <p className="text-sm text-destructive">The transcript is larger than 3 MB.</p>}
-      {upload.error && <ErrorMessage error={upload.error} />}
+      {problem ? (
+        <p role="alert" className="text-sm text-destructive">
+          {problem}
+        </p>
+      ) : (
+        upload.error && <ErrorMessage error={upload.error} />
+      )}
     </div>
   );
 }
