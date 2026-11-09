@@ -186,6 +186,61 @@ describe.skipIf(!hasDatabase())("pages", () => {
     expect(same.head_number).toBe(2);
   });
 
+  it("merges a change put back from an earlier revision onto the head block by block, keeping the other writer's blocks (E-7)", async () => {
+    const { page, onPage } = await newPage(
+      "requester",
+      doc(para("a", text("Mine to change.")), para("b", text("Theirs to change."))),
+    );
+    const base = page.head?.id ?? "";
+    // Another person saves on b once the requester's place as writer has lapsed.
+    await h.clock.advance(11 * 60_000);
+    await save(
+      "reviewer",
+      onPage,
+      base,
+      doc(para("a", text("Mine to change.")), para("b", text("Theirs, changed."))),
+    );
+    await h.clock.advance(11 * 60_000);
+    const merged = await h.run<PageDetail>("save-page-revision", "requester", {
+      ...onPage,
+      base_revision_id: base,
+      content: doc(para("a", text("Mine, changed.")), para("b", text("Theirs to change."))),
+      merge: true,
+    });
+    expect(merged.head?.content).toEqual(
+      doc(para("a", text("Mine, changed.")), para("b", text("Theirs, changed."))),
+    );
+    expect(merged.head?.base_revision_id).toBe(base);
+    // The reader is credited with the blocks the merge took from them, the other writer keeps theirs.
+    const who = (block: string) =>
+      merged.head?.spans
+        .filter((x) => x.block_id === block)
+        .map((x) => [x.start, x.end, x.actor_id]);
+    const [requester, reviewer] = [h.people.requester.id, h.people.reviewer.id];
+    expect(who("a")).toEqual([[0, 14, requester]]);
+    expect(who("b")).toEqual([
+      [0, 6, requester],
+      [6, 15, reviewer],
+      [15, 16, requester],
+    ]);
+  });
+
+  it("refuses a change put back where both changed one block, page-merge-conflict, saving nothing (E-7)", async () => {
+    const { page, onPage } = await newPage("requester", doc(para("a", text("One."))));
+    const base = page.head?.id ?? "";
+    const theirs = await save("requester", onPage, base, doc(para("a", text("One, theirs."))));
+    await expect(
+      h.run("save-page-revision", "requester", {
+        ...onPage,
+        base_revision_id: base,
+        content: doc(para("a", text("One, mine."))),
+        merge: true,
+      }),
+    ).rejects.toSatisfy(refusedWith("page-merge-conflict"));
+    const now = await h.run<PageDetail>("get-page", "requester", onPage);
+    expect(now.head?.id).toBe(theirs.head?.id);
+  });
+
   it("holds one writer's place, refuses everyone else while it holds, and lets it lapse after ten minutes", async () => {
     const { page, onPage } = await newPage("requester");
     const head = page.head?.id ?? "";

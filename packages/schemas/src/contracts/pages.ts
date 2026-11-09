@@ -120,17 +120,22 @@ export const savePageRevision = contract({
   path: `${PAGE}/revisions`,
   input: z.strictObject({
     ...onPage,
-    /** The revision the content was edited from, which must be the head. */
+    /** The revision the content was edited from, which must be the head unless `merge` is set. */
     base_revision_id: rowId,
     content: PageDocument,
     title: named("title").optional(),
+    /**
+     * The content was edited from `base_revision_id`, an earlier revision; the server merges it onto
+     * the head block by block, and refuses `page-merge-conflict` where both changed one block.
+     */
+    merge: z.literal(true).optional(),
   }),
   output: PageDetail,
   permissions: ["project.write"],
   confirmation: "Save the page.",
-  errors: ["project-archived", "page-writer-held"],
+  errors: ["project-archived", "page-writer-held", "page-merge-conflict"],
   description:
-    "Saves a page as a new revision from the head it was edited from; who wrote which part is worked out by the server from that base. The caller takes the writer's place when it is free or lapsed, and is refused while someone else holds it. A base that is not the head answers 409; read the page again. References are written with the revision.",
+    "Saves a page as a new revision from the head it was edited from; who wrote which part is worked out by the server from that base. The caller takes the writer's place when it is free or lapsed, and is refused while someone else holds it. A base that is not the head answers 409; read the page again. With `merge`, a change edited from an earlier revision is merged onto the head block by block instead, and refused `page-merge-conflict` where both changed one block. References are written with the revision.",
 });
 
 export const takePageWriter = contract({

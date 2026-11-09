@@ -181,27 +181,31 @@ const createPage = implement(contracts.createPage, {
 
 /**
  * The content a save keeps, and what the sent Draft's side of it reads: the caller's from the head,
- * or, for a sent suggestion made against an earlier revision, the suggestion merged onto the head
- * block by block.
+ * or, for a sent suggestion or a change put back (`merge`) made against an earlier revision, that
+ * change merged onto the head block by block.
  */
 async function contentOnHead(
   ctx: OperationContext,
-  input: { page_id: string; base_revision_id: string; content: PageDoc },
+  input: { page_id: string; base_revision_id: string; content: PageDoc; merge?: true | undefined },
   head: StoredRevision | null,
 ): Promise<{ content: PageDoc; sent: PageDoc }> {
   if (input.base_revision_id === head?.id || head === null) {
     const content = await contentToKeep(ctx.tx, input.content, head?.content ?? null);
     return { content, sent: content };
   }
-  if (!ctx.draft) throw new ServiceError("conflict", CHANGED);
+  if (!ctx.draft && !input.merge) throw new ServiceError("conflict", CHANGED);
   const base = await loadRevision(ctx.tx, input.page_id, input.base_revision_id);
   const theirs = await contentToKeep(ctx.tx, input.content, base.content);
   const merged = mergeBlocks(base.content, head.content, theirs);
-  if ("conflicts" in merged)
+  if ("conflicts" in merged) {
+    const parts = merged.conflicts.length === 1 ? "a part" : "parts";
     throw refused({
       code: "page-merge-conflict",
-      message: `The writer changed ${merged.conflicts.length === 1 ? "a part" : "parts"} of the page this suggestion changes too. Discard it, or suggest again on the page as it is now.`,
+      message: ctx.draft
+        ? `The writer changed ${parts} of the page this suggestion changes too. Discard it, or suggest again on the page as it is now.`
+        : `The other writer changed ${parts} of the page you changed too.`,
     });
+  }
   return { content: merged.doc, sent: theirs };
 }
 
