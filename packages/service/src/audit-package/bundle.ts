@@ -155,7 +155,6 @@ async function lockForRead(tx: Tx, input: BuildInput): Promise<void> {
 }
 
 type History = Omit<HistoryEntryPublic, "sentence" | "client_name">[];
-type DecisionAsOf = Awaited<ReturnType<typeof decisionsAsOf>>[number];
 type Details = { entry: History[number]; detail: HistoryDetail }[];
 
 /** The names the cover and every section print: the Organization, Project, Process, and Object. */
@@ -367,10 +366,10 @@ type Texter = Awaited<ReturnType<typeof valueTexter>>;
 
 /**
  * The Comments as the package prints them (docs/audit-package.md, section 10): an edited one with
- * `edited_at` and its earlier bodies, oldest first, and the rest without either, so a package with
- * no edits keeps its bytes. A Comment deleted by the instant shows no body, so none of them. A
- * thread's first comment carries each resolve and reopen of its thread by the instant, in order,
- * who and when (`resolutions`, wave 7, CMP-6); one never resolved carries none.
+ * `edited_at` and its earlier bodies, oldest first, and the rest with null and none. A Comment
+ * deleted by the instant shows no body, so none of them. A thread's first comment carries each
+ * resolve and reopen of its thread by the instant, in order, who and when (`resolutions`, wave 7,
+ * CMP-6); one never resolved carries none.
  */
 function withVersions(
   comments: Awaited<ReturnType<typeof commentsAsOf>>,
@@ -381,8 +380,8 @@ function withVersions(
     const acts = resolutions
       .filter((r) => r.comment_id === rest.id)
       .map((r) => ({ resolved: r.resolved, at: r.created_at, by_actor_id: r.created_by_actor_id }));
-    const c = acts.length ? { ...rest, resolutions: acts } : rest;
-    if (!edited_at || c.body === null) return c;
+    const c = { ...rest, resolutions: acts };
+    if (!edited_at || c.body === null) return { ...c, edited_at: null, versions: [] };
     const bodies = versions.filter((v) => v.comment_id === c.id);
     return {
       ...c,
@@ -406,9 +405,9 @@ function actorIdsNamed(parts: {
   comments: readonly {
     author_actor_id: string;
     deleted_by_actor_id?: string | null;
-    resolutions?: readonly { by_actor_id: string }[];
+    resolutions: readonly { by_actor_id: string }[];
     body?: string | null;
-    versions?: readonly { body: string }[];
+    versions: readonly { body: string }[];
   }[];
   requirements: readonly AuditRequirement[];
   processVersions: readonly { saved_by_actor_id: string }[];
@@ -616,7 +615,7 @@ function bundleMigrations(details: Details, history: History) {
       removed: m.removed,
       migrated: m.migrated,
       not_re_added: m.notReAdded,
-      sentences: [...m.difference.sentences, ...(m.difference.noOneAble ?? [])],
+      sentences: [...m.difference.sentences, ...m.difference.noOneAble],
     };
   });
 }
@@ -624,7 +623,7 @@ function bundleMigrations(details: Details, history: History) {
 /** Each reopening by the instant, with the end it undid (docs/audit-package.md, Summary). */
 function bundleReopenings(details: Details) {
   let ended: { at: string; state: FinalState } | undefined;
-  const out: NonNullable<AuditCase["reopenings"]> = [];
+  const out: AuditCase["reopenings"] = [];
   for (const { entry, detail } of details) {
     for (const c of detail.changes) {
       if (c.kind === "ended") ended = { at: entry.occurred_at, state: c.state };
@@ -694,16 +693,11 @@ function namedResponses(responseRows: ResponseRows, textOf: Texter) {
 /**
  * What the assisted submission slice adds (docs/audit-package.md, section 11, JSON): the Case's runs
  * by `as_of`, as stored, a result the sample still hid left out and a suggestion no Return kept left
- * out, each with the first entry that names it; the entries' and the Decisions' runs, all left out
- * when the Case has no runs, so its package keeps its bytes; a Return's asks whenever it carries
- * any; and where the asks of each Return in force stand. It reads rows only: no model, no ceiling.
+ * out, each with the first entry that names it; and where the asks of each Return in force stand.
+ * The entries and the Decisions carry their runs and asks as read. It reads rows only: no model, no
+ * ceiling.
  */
-async function bundleChecks<D extends Pick<DecisionAsOf, "check_run_ids" | "asks">>(
-  tx: Tx,
-  loaded: LoadedCase,
-  asOf: Date,
-  parts: { history: History; decisions: D[] },
-) {
+async function bundleChecks(tx: Tx, loaded: LoadedCase, asOf: Date, history: History) {
   const caseId = loaded.row.id;
   const runs = (
     await rows<Row>(
@@ -713,35 +707,17 @@ async function bundleChecks<D extends Pick<DecisionAsOf, "check_run_ids" | "asks
            ORDER BY r.created_at, r.id`,
     )
   ).map(viewOf);
-  const withRuns = runs.length > 0;
-  const returned = await returnedAsks(tx, loaded, asOf, undefined);
   return {
-    history: withRuns
-      ? parts.history
-      : parts.history.map(({ check_run_ids: _runs, check_overrides: _reasons, ...h }) => h),
-    decisions: parts.decisions.map(({ check_run_ids, asks, ...d }) => ({
-      ...d,
-      ...(withRuns ? { check_run_ids } : {}),
-      ...(asks.length ? { asks } : {}),
-    })),
     added: {
-      ...(withRuns
-        ? {
-            check_runs: runs.map(({ model, ...r }) => ({
-              ...r,
-              model_name: model?.name ?? null,
-              model_version: model?.version ?? null,
-              // The text extraction a run read is not in the package; its Version and hash are.
-              inputs: r.inputs.map(({ ref: { rendition_ids: _, ...ref }, ...i }) => ({
-                ...i,
-                ref,
-              })),
-              sequence:
-                parts.history.find((h) => h.check_run_ids?.includes(r.id))?.sequence ?? null,
-            })),
-          }
-        : {}),
-      ...(Object.keys(returned).length ? { returned_asks: returned } : {}),
+      check_runs: runs.map(({ model, ...r }) => ({
+        ...r,
+        model_name: model?.name ?? null,
+        model_version: model?.version ?? null,
+        // The text extraction a run read is not in the package; its Version and hash are.
+        inputs: r.inputs.map(({ ref: { rendition_ids: _, ...ref }, ...i }) => ({ ...i, ref })),
+        sequence: history.find((h) => h.check_run_ids.includes(r.id))?.sequence ?? null,
+      })),
+      returned_asks: await returnedAsks(tx, loaded, asOf, undefined),
     },
     actorIds: runs.flatMap((r) => [
       r.asked_by_actor_id,
@@ -868,14 +844,14 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
       ...d,
       ...(reauthenticated_at ? { reauthenticated_at } : {}),
       ...(signature_meaning ? { signature_meaning } : {}),
-      ...(setBy(d.id).length ? { condition_requirement_ids: setBy(d.id) } : {}),
+      condition_requirement_ids: setBy(d.id),
       deadline_met:
         d.due_at_snapshot == null
           ? null
           : new Date(d.occurred_at).getTime() <= new Date(d.due_at_snapshot).getTime(),
     }),
   );
-  const checks = await bundleChecks(tx, loaded, asOf, { history, decisions });
+  const checks = await bundleChecks(tx, loaded, asOf, history);
   const evidence = await bundleEvidence(tx, row.id, lastSequence, requirementNameAt);
   const responseRows = await bundleFormResponses(tx, row.intake_form_response_id, evidence);
   const { valueRows, attributesAsOf, attributeById } = await attributesAt(
@@ -967,8 +943,8 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     requirements_as_of: requirementsAsOf,
     milestones_as_of: evaluation.milestones,
     stages_as_of: evaluation.stages,
-    history: checks.history,
-    decisions: checks.decisions,
+    history,
+    decisions,
     evidence,
     form_responses: namedResponses(responseRows, textOf),
     attributes: attributesAsOf
@@ -988,11 +964,11 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     opens,
     notices,
     integrity: sequenceIntegrity(history.map((h) => h.sequence)),
-    ...(reopenings.length ? { reopenings } : {}),
+    reopenings,
     ...checks.added,
-    ...(meetings.length ? { meetings } : {}),
-    ...(retention.holds.length ? { legal_holds: retention.holds } : {}),
-    ...(retention.disposals.length ? { disposals: retention.disposals } : {}),
+    meetings,
+    legal_holds: retention.holds,
+    disposals: retention.disposals,
   };
 
   // Each connected client a channel came through, named once, as each Actor is.
@@ -1005,7 +981,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
       ...caseItem.form_responses,
       ...caseItem.attribute_history,
       ...caseItem.comments,
-      ...(caseItem.check_runs ?? []),
+      ...caseItem.check_runs,
     ].map((x) => x.channel),
   );
 

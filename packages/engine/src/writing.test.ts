@@ -272,9 +272,7 @@ describe("how the engine writes", () => {
     ] as const) {
       const r = run(states[0] as CaseState, input, actors.kim, at(9));
       sentences.push(
-        ...(r.ok
-          ? [...r.difference.sentences, ...(r.difference.noOneAble ?? [])]
-          : [r.refusal.message]),
+        ...(r.ok ? [...r.difference.sentences, ...r.difference.noOneAble] : [r.refusal.message]),
       );
     }
     // A requirement the case added from its version, withdrawn by a newer version that drops it.

@@ -110,7 +110,7 @@ describe("what a command's preview says", () => {
       sentences: ["This introduces Insurance Record Check.", "changes nothing else."],
       noOneAble: ["No one is currently able to act on Insurance Record Check."],
     });
-    expectWritten(unasked.noOneAble ?? [], ["Insurance Record Check"]);
+    expectWritten(unasked.noOneAble, ["Insurance Record Check"]);
     const asked = caseWith({ eligibility: { ...caseWith().eligibility, insurance: ["sam"] } });
     expect(adding(asked)).toEqual({
       sentences: [

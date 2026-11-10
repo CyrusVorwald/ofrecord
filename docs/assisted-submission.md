@@ -567,7 +567,7 @@ Section 11, "Automated checks", in [Audit package](audit-package.md), before Int
 - A Decision made by a Check prints in the Decisions section as any other, with Actor kind `check`, authority `check`, and its runs by Check name and time.
 - Accuracy figures cover other Cases and are not in a package. The figures an author saw when raising a setting are in the verification report of the Process version, which the package prints.
 
-Runs are ordered by creation time, then `id`, and cut at `as_of`. The result of a sampled run prints only once the person's Decision is recorded by `as_of`. The JSON gains `check_runs` per Case, `check_run_ids` and `check_overrides` on history entries, and `check_run_ids` and `asks` on Decisions; `check_runs.csv` joins the CSV files. A Case with no runs carries none of these: the fields are left out rather than empty, the CSV files gain no column, and `check_runs.csv` is absent, so its package keeps its bytes. The generator version still moves with the slice, since the slice adds fields ([Audit package](audit-package.md), Determinism).
+Runs are ordered by creation time, then `id`, and cut at `as_of`. The result of a sampled run prints only once the person's Decision is recorded by `as_of`. The JSON gains `check_runs` per Case, `check_run_ids` and `check_overrides` on history entries, and `check_run_ids` and `asks` on Decisions; `check_runs.csv` joins the CSV files. A Case with no runs carries each of these empty, and a package none of whose Cases has runs writes no such column and no `check_runs.csv`. The generator version still moves with the slice, since the slice adds fields ([Audit package](audit-package.md), Determinism).
 
 ## API surface
 

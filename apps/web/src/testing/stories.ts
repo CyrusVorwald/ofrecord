@@ -690,6 +690,8 @@ export function historyEntry(fields: Partial<HistoryEntryPublic> = {}): HistoryE
     occurred_at: "2026-09-26T14:05:00.000Z",
     identification: null,
     detail: { changes: [] },
+    check_run_ids: [],
+    check_overrides: [],
     sentence: "Sentinel Rowan Reviewer chose Approve on Budget review.",
     ...fields,
   };

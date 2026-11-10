@@ -74,7 +74,7 @@ export function OpenCases({
     setMoved((ids) => [...ids, row.id]);
     setAnnouncement(({ count }) => ({
       count: count + 1,
-      lines: [...result.difference.sentences, ...(result.difference.noOneAble ?? [])],
+      lines: [...result.difference.sentences, ...result.difference.noOneAble],
     }));
     // The moved row leaves the list, and its dialog with it.
     focusOn(returnTo.current);

@@ -6655,7 +6655,8 @@
           "reopened",
           "milestonesReached",
           "milestonesLost",
-          "sentences"
+          "sentences",
+          "noOneAble"
         ],
         "type": "object"
       },
@@ -9767,6 +9768,8 @@
           "occurred_at",
           "identification",
           "detail",
+          "check_run_ids",
+          "check_overrides",
           "sentence"
         ],
         "type": "object"
