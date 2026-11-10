@@ -187,8 +187,8 @@ decisions                     -- immutable except the supersession pointer
   sign_in_context_class       -- wave 5: its acr class; null when the provider sent none
   signed_in_at                -- wave 5: its auth_time; null when the provider sent none
   sign_in_factors             -- wave 5: multi | single, read from those (Security, Identification at decision); null when they say neither
-  reauthenticated_at          -- reserved for the high-assurance mode (designed, not built): when the person signed in again to decide; null
-  signature_meaning           -- reserved for the high-assurance mode: the meaning the signature carries, as printed; null
+  reauthenticated_at          -- reserved for the high-assurance mode (designed, not built): when the person signed in again to decide; null. Not in the API's Decision row until the mode writes it; the Audit package prints it when set
+  signature_meaning           -- reserved for the high-assurance mode: the meaning the signature carries, as printed; null. As reauthenticated_at
   occurred_at
 ```
 

@@ -155,6 +155,7 @@ async function lockForRead(tx: Tx, input: BuildInput): Promise<void> {
 }
 
 type History = Omit<HistoryEntryPublic, "sentence" | "client_name">[];
+type DecisionAsOf = Awaited<ReturnType<typeof decisionsAsOf>>[number];
 type Details = { entry: History[number]; detail: HistoryDetail }[];
 
 /** The names the cover and every section print: the Organization, Project, Process, and Object. */
@@ -697,11 +698,11 @@ function namedResponses(responseRows: ResponseRows, textOf: Texter) {
  * when the Case has no runs, so its package keeps its bytes; a Return's asks whenever it carries
  * any; and where the asks of each Return in force stand. It reads rows only: no model, no ceiling.
  */
-async function bundleChecks(
+async function bundleChecks<D extends Pick<DecisionAsOf, "check_run_ids" | "asks">>(
   tx: Tx,
   loaded: LoadedCase,
   asOf: Date,
-  parts: { history: History; decisions: Awaited<ReturnType<typeof decisionsAsOf>> },
+  parts: { history: History; decisions: D[] },
 ) {
   const caseId = loaded.row.id;
   const runs = (
@@ -862,14 +863,18 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
         ? [c.requirementId]
         : [],
     );
-  const decisions = (await decisionsAsOf(tx, row.id, lastSequence)).map((d) => ({
-    ...d,
-    ...(setBy(d.id).length ? { condition_requirement_ids: setBy(d.id) } : {}),
-    deadline_met:
-      d.due_at_snapshot == null
-        ? null
-        : new Date(d.occurred_at).getTime() <= new Date(d.due_at_snapshot).getTime(),
-  }));
+  const decisions = (await decisionsAsOf(tx, row.id, lastSequence)).map(
+    ({ reauthenticated_at, signature_meaning, ...d }) => ({
+      ...d,
+      ...(reauthenticated_at ? { reauthenticated_at } : {}),
+      ...(signature_meaning ? { signature_meaning } : {}),
+      ...(setBy(d.id).length ? { condition_requirement_ids: setBy(d.id) } : {}),
+      deadline_met:
+        d.due_at_snapshot == null
+          ? null
+          : new Date(d.occurred_at).getTime() <= new Date(d.due_at_snapshot).getTime(),
+    }),
+  );
   const checks = await bundleChecks(tx, loaded, asOf, { history, decisions });
   const evidence = await bundleEvidence(tx, row.id, lastSequence, requirementNameAt);
   const responseRows = await bundleFormResponses(tx, row.intake_form_response_id, evidence);

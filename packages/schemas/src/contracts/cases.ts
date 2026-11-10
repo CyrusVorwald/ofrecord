@@ -162,10 +162,6 @@ export const DecisionRow = z
     sign_in_context_class: z.string().nullable(),
     signed_in_at: answeredInstant.nullable(),
     sign_in_factors: z.enum(signInFactors).nullable(),
-    /** Reserved for the high-assurance mode (designed, not built): when the person signed in again to decide. Null today. */
-    reauthenticated_at: answeredInstant.nullable(),
-    /** Reserved for the high-assurance mode: the meaning the signature carries, as printed. Null today. */
-    signature_meaning: z.string().nullable(),
   })
   .meta({ id: "DecisionRow" });
 

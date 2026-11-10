@@ -674,3 +674,10 @@ describe("what ask-assistant is asked about (quality schemas A-3)", () => {
     expect(asks({ scope, task: { kind: "draft_reason", requirement_id: "approval" } })).toBe(false);
   });
 });
+
+describe("a Decision's reserved sign-in fields (quality schemas D-15)", () => {
+  it("leaves the high-assurance fields out of the API's Decision row until the mode writes them", () => {
+    expect(Object.keys(DecisionRow.shape)).not.toContain("reauthenticated_at");
+    expect(Object.keys(DecisionRow.shape)).not.toContain("signature_meaning");
+  });
+});

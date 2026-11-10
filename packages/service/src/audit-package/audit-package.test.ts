@@ -1079,6 +1079,36 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(reviewer?.roles_as_of).toContain("Finance");
     expect(reviewer?.roles_as_of).not.toContain("Approver");
   });
+
+  it("prints a Decision's reserved high-assurance fields only when they are set (quality schemas D-15)", async () => {
+    const started = await h.startPurchase({ amount: "100" });
+    const caseId = started.case.id;
+    await h.bindQuoteAndJustification(caseId);
+    await h.decide("requester", caseId, "documents", "Submit");
+    // Nothing writes them yet (docs/security.md, Identification at decision), so they are staged
+    // as the owner, past the guards that keep a recorded Decision as it was.
+    const signed = "2026-10-01T09:00:00.000Z";
+    await asOwner(
+      h,
+      ["decisions"],
+      sql.raw(`ALTER TABLE decisions DISABLE TRIGGER USER;
+        UPDATE decisions SET reauthenticated_at = '${signed}', signature_meaning = 'Approved as finance'
+         WHERE case_id = '${caseId}';
+        ALTER TABLE decisions ENABLE TRIGGER USER`),
+    );
+    await h.decide("reviewer", caseId, "budget", "Approve");
+    const bundle = await h.sql("admin", (tx) =>
+      buildBundle(tx, { caseId, projectId: s.projectId, asOf: h.clock.now() }),
+    );
+    const decisions = bundle.cases[0]?.decisions ?? [];
+    expect(decisions.find((d) => d.requirement_id === "documents")).toMatchObject({
+      reauthenticated_at: signed,
+      signature_meaning: "Approved as finance",
+    });
+    const unset = decisions.find((d) => d.requirement_id === "budget");
+    expect(unset).not.toHaveProperty("reauthenticated_at");
+    expect(unset).not.toHaveProperty("signature_meaning");
+  });
 });
 
 /**

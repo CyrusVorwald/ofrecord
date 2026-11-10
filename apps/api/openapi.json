@@ -6268,13 +6268,6 @@
               "null"
             ]
           },
-          "reauthenticated_at": {
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "reconfirms_decision_id": {
             "type": [
               "string",
@@ -6315,12 +6308,6 @@
             },
             "type": [
               "array",
-              "null"
-            ]
-          },
-          "signature_meaning": {
-            "type": [
-              "string",
               "null"
             ]
           },
@@ -6366,9 +6353,7 @@
           "sign_in_methods",
           "sign_in_context_class",
           "signed_in_at",
-          "sign_in_factors",
-          "reauthenticated_at",
-          "signature_meaning"
+          "sign_in_factors"
         ],
         "type": "object"
       },

@@ -91,7 +91,8 @@ type StoredDecision = Omit<z.input<typeof DecisionRow>, "policy_versions" | "sen
 /**
  * The Decisions recorded by the entry `lastSequence` or earlier, each with its sequence and, when a
  * command by then superseded it, the superseding entry's sequence; a later supersession is cleared.
- * Each carries its runs and asks (A), which the Audit package prints and `get-case` leaves out.
+ * Each carries its runs and asks (A), and the high-assurance mode's two reserved columns, which the
+ * Audit package prints and `get-case` leaves out (quality schemas D-15).
  */
 export async function decisionsAsOf(tx: Tx, caseId: string, lastSequence: number) {
   const found = await rows<
@@ -100,10 +101,13 @@ export async function decisionsAsOf(tx: Tx, caseId: string, lastSequence: number
       superseded_by_sequence: number | null;
       check_run_ids: string[];
       asks: StoredReturnAsk[];
+      reauthenticated_at: Date | null;
+      signature_meaning: string | null;
     }
   >(
     tx,
-    sql`SELECT ${decisionColumns}, d.check_run_ids, d.asks, h.sequence::int AS sequence,
+    sql`SELECT ${decisionColumns}, d.check_run_ids, d.asks, d.reauthenticated_at, d.signature_meaning,
+               h.sequence::int AS sequence,
                CASE WHEN s.sequence <= ${lastSequence} THEN s.sequence::int END AS superseded_by_sequence
           FROM decisions d
           JOIN case_requirements cr ON cr.id = d.case_requirement_id
