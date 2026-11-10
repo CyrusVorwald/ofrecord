@@ -74,7 +74,7 @@ export const legalHolds = pgTable(
       c.actor(t.protectionEndedByActorId, "protection_ended_by_actor_id"),
       c.oneOf(t.kind, legalHoldKinds),
       c.check("name_length", sql`length(${t.name}) between 1 and 200`),
-      c.check("reason_length", sql`length(${t.reason}) between 1 and 2000`),
+      c.check("reason_length", sql`length(${t.reason}) between 1 and 10000`),
       c.check(
         "search_terms_length",
         sql`${t.searchTerms} is null or length(${t.searchTerms}) between 1 and 500`,

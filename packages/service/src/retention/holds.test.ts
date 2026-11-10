@@ -1,6 +1,7 @@
 import { sessionSettings } from "@ofrecord/db/session";
 import { databaseUrl } from "@ofrecord/db/testing";
 import type { ContextCandidate } from "@ofrecord/ports";
+import { COMMENT_MAX } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -36,6 +37,7 @@ const DAY = 86_400_000;
 type Hold = {
   id: string;
   name: string;
+  reason: string;
   state: string;
   cases: { id: string; label: string; readable: boolean }[];
   custodians: { id: string; label: string }[];
@@ -129,6 +131,13 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
     await expect(h.run("list-legal-holds", "requester", {})).rejects.toSatisfy(isNotPermitted);
     const hold = await place({ case_ids: [own] });
     await expect(exportOf(hold.id, "requester")).rejects.toSatisfy(isNotPermitted);
+    await release(hold.id);
+  });
+
+  it("stores a reason as long as a comment's (quality A-9)", async () => {
+    const reason = "x".repeat(COMMENT_MAX);
+    const hold = await place({ case_ids: [await newCase()], reason });
+    expect(hold.reason).toBe(reason);
     await release(hold.id);
   });
 

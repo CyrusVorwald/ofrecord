@@ -99,7 +99,7 @@ export const drafts = pgTable(
       c.oneOf(t.status, draftStatuses),
       c.check("resolved", sql`(${t.status} = 'open') = (${t.resolvedAt} is null)`),
       c.check("reason", sql`${t.discardReason} is null or ${t.status} = 'discarded'`),
-      c.check("discard_reason_length", sql`length(${t.discardReason}) <= 2000`),
+      c.check("discard_reason_length", sql`length(${t.discardReason}) <= 10000`),
       c.check("sent", sql`(${t.status} = 'sent') = (${t.sentChannel} is not null)`),
       index("drafts_owner_status_idx").on(t.organizationId, t.ownerActorId, t.status),
       // One open Draft per person, client, operation, and input: two identical calls at once make

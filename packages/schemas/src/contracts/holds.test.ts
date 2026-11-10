@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { holdScopeProblems } from "../hold-scope.ts";
+import { written } from "../inputs.ts";
+import { COMMENT_MAX } from "../limits.ts";
 import { placeLegalHold } from "./holds.ts";
 
 const problems = (r: { error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>
@@ -28,5 +30,18 @@ describe("placing a legal hold", () => {
     expect(
       problems(placeLegalHold.input.safeParse({ ...base, reason: " ", case_ids: [id] })),
     ).toEqual([{ path: "reason", message: "Enter a reason." }]);
+  });
+
+  it("takes a reason as long as a comment's, as every reason is (quality A-9)", () => {
+    const at = (reason: string) =>
+      placeLegalHold.input.safeParse({ ...base, reason, case_ids: [id] });
+    expect(at("x".repeat(COMMENT_MAX)).success).toBe(true);
+    const long = "x".repeat(COMMENT_MAX + 1);
+    expect(problems(at(long))).toEqual(
+      problems(written(COMMENT_MAX, "reason").safeParse(long)).map((p) => ({
+        ...p,
+        path: "reason",
+      })),
+    );
   });
 });
