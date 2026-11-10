@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { answeredInstant, rowId } from "../inputs.ts";
 import { chatIdentityBases, chatPlatforms } from "../lists.ts";
+import { Deleted } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -91,7 +92,7 @@ export const disconnectChatIdentity = contract({
   method: "DELETE",
   path: "/chat-identities/{chat_identity_id}",
   input: z.strictObject({ chat_identity_id: rowId }),
-  output: z.object({ id: z.string(), disconnected: z.literal(true) }),
+  output: Deleted,
   permissions: [],
   archived: "allowed",
   description:
@@ -177,7 +178,7 @@ export const removeChatWorkspace = contract({
   method: "DELETE",
   path: "/chat-workspaces/{chat_workspace_id}",
   input: z.strictObject({ chat_workspace_id: rowId }),
-  output: z.object({ id: z.string(), removed: z.literal(true) }),
+  output: Deleted,
   permissions: ["org.manage"],
   archived: "allowed",
   confirmation:

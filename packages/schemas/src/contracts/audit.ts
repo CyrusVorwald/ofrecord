@@ -12,7 +12,7 @@ import {
   searchQuery,
 } from "../inputs.ts";
 import { chatPlatforms, sortDirections } from "../lists.ts";
-import { page, pageInput } from "../pagination.ts";
+import { Deleted, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { caseListFilter } from "./cases.ts";
 import { FileInfo } from "./documents.ts";
@@ -417,7 +417,7 @@ export const deleteAuditView = contract({
   method: "DELETE",
   path: "/audit-events/views/{view_id}",
   input: z.strictObject({ view_id: rowId }),
-  output: z.object({ id: z.string(), deleted: z.literal(true) }),
+  output: Deleted,
   permissions: ["org.audit.read"],
   archived: "allowed",
   confirmation: "Delete the view.",

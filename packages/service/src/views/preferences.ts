@@ -145,7 +145,7 @@ const resetViewPreference = implement(contracts.resetViewPreference, {
       sql`DELETE FROM view_preferences WHERE ${mine} AND filter IS NULL AND insight IS NULL`,
     );
     await tellReader(ctx, input.project_id, input.view_key);
-    return { view_key: input.view_key, reset: true as const };
+    return { id: input.view_key, deleted: true as const };
   },
 });
 

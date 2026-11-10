@@ -853,7 +853,7 @@ describeDb("approval cards in Teams", () => {
       await h.run("disconnect-chat-identity", "reviewer", { chat_identity_id: mine.id }),
     ).toEqual({
       id: mine.id,
-      disconnected: true,
+      deleted: true,
     });
     await fails(
       h.run("disconnect-chat-identity", "reviewer", { chat_identity_id: mine.id }),

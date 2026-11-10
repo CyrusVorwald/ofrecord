@@ -65,7 +65,7 @@ const unfavoriteView = implement(contracts.unfavoriteView, {
     await ctx.tx.execute(
       sql`DELETE FROM view_favorites WHERE actor_id = ${ctx.actor.id} AND view_id = ${input.view_id}`,
     );
-    return { view_id: input.view_id, favorited: false as const };
+    return { id: input.view_id, deleted: true as const };
   },
 });
 
@@ -128,7 +128,7 @@ const unsubscribeView = implement(contracts.unsubscribeView, {
     await ctx.tx.execute(
       sql`DELETE FROM view_subscriptions WHERE actor_id = ${ctx.actor.id} AND view_id = ${input.view_id}`,
     );
-    return { view_id: input.view_id, subscribed: false as const };
+    return { id: input.view_id, deleted: true as const };
   },
 });
 

@@ -86,7 +86,7 @@ describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
     expect(view.definition).toMatchObject({ sort: "updated", group: "none" });
     expect(
       await h.run("reset-view-preference", "requester", { project_id: projectId, view_key: key }),
-    ).toEqual({ view_key: key, reset: true });
+    ).toEqual({ id: key, deleted: true });
     expect((await preferences("requester")).items.map((p) => p.view_key)).toEqual([
       "builtin:active",
     ]);

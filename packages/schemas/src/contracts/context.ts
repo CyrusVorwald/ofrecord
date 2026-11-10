@@ -2,6 +2,7 @@ import { z } from "zod";
 import { contextKinds, contextLinkModes, contextOrigins, contextVisibilities } from "../context.ts";
 import { answeredInstant, rowId } from "../inputs.ts";
 import { referenceTargetKinds } from "../page-text.ts";
+import { Deleted } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -158,7 +159,7 @@ export const unlinkContext = contract({
   method: "DELETE",
   path: `${casePath}/{context_item_id}`,
   input: z.strictObject(onItem),
-  output: z.object({ context_item_id: z.string(), unlinked_at: answeredInstant }),
+  output: Deleted,
   permissions: ["project.write"],
   confirmation: "Remove this from the case.",
   errors: ["context-not-linked-here", "project-archived"],

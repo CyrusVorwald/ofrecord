@@ -457,7 +457,7 @@ const disconnectChatIdentity = implement(contracts.disconnectChatIdentity, {
       subjectId: ended.id,
       detail: { reason: "disconnected" },
     });
-    return { id: ended.id, disconnected: true as const };
+    return { id: ended.id, deleted: true as const };
   },
 });
 

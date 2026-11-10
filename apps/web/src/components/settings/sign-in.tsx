@@ -146,8 +146,10 @@ function JoinDomains({ join, roles }: { join: Join; roles: { id: string; name: s
   const remove = useWrite("remove-join-domain", { invalidates });
   const setRole = useWrite("update-join-role", { invalidates });
   const offline = useOfflineReason();
-  const pendingOn = (write: typeof verify, domain: string) =>
-    write.isPending && write.variables?.input.domain === domain;
+  const pendingOn = (
+    write: { isPending: boolean; variables?: { input: { domain: string } } | undefined },
+    domain: string,
+  ) => write.isPending && write.variables?.input.domain === domain;
   const error =
     verify.error ?? remove.error ?? (problemAt(setRole.error, "role_id") ? null : setRole.error);
   return (

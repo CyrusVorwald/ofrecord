@@ -231,7 +231,7 @@ const unlinkContext = implement(contracts.unlinkContext, {
       itemId: input.context_item_id,
       caseId: input.case_id,
     });
-    return { context_item_id: input.context_item_id, unlinked_at: ctx.now.toISOString() };
+    return { id: input.context_item_id, deleted: true as const };
   },
 });
 

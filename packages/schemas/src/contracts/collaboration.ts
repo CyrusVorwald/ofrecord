@@ -15,7 +15,7 @@ import {
 } from "../inputs.ts";
 import { COMMENT_MAX } from "../limits.ts";
 import { atOnceNoticeKinds, heldNoticeKinds, notificationModes, viewTabSources } from "../lists.ts";
-import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
+import { countedPage, Deleted, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { LOWER_UUID } from "../uuid.ts";
 import { builtinViewIds } from "../view-keys.ts";
@@ -565,7 +565,7 @@ export const deleteView = contract({
   method: "DELETE",
   path: "/projects/{project_id}/views/{view_id}",
   input: z.strictObject({ project_id: rowId, view_id: rowId }),
-  output: z.object({ id: z.string(), deleted: z.literal(true) }),
+  output: Deleted,
   permissions: ["project.read"],
   // A view is a preference and changes no record.
   archived: "allowed",
@@ -665,7 +665,7 @@ export const resetViewPreference = contract({
   method: "DELETE",
   path: "/projects/{project_id}/view-preferences",
   input: z.strictObject({ project_id: rowId, view_key: viewKey }),
-  output: z.object({ view_key: viewKey, reset: z.literal(true) }),
+  output: Deleted,
   permissions: ["project.read"],
   archived: "allowed",
   description:
@@ -763,7 +763,7 @@ export const unpinView = contract({
   method: "DELETE",
   path: "/projects/{project_id}/view-tabs/{view_tab_id}",
   input: z.strictObject({ project_id: rowId, view_tab_id: rowId }),
-  output: z.object({ id: z.string(), deleted: z.literal(true) }),
+  output: Deleted,
   permissions: ["project.read"],
   archived: "allowed",
   confirmation: "Remove the tab.",
@@ -863,7 +863,7 @@ export const unfavoriteView = contract({
   method: "DELETE",
   path: "/projects/{project_id}/view-favorites/{view_id}",
   input: z.strictObject({ project_id: rowId, view_id: rowId }),
-  output: z.object({ view_id: z.string(), favorited: z.literal(false) }),
+  output: Deleted,
   permissions: ["project.read"],
   archived: "allowed",
   description: "Removes a view from the caller's favorites; the view stays.",
@@ -923,7 +923,7 @@ export const unsubscribeView = contract({
   method: "DELETE",
   path: "/projects/{project_id}/view-subscriptions/{view_id}",
   input: z.strictObject({ project_id: rowId, view_id: rowId }),
-  output: z.object({ view_id: z.string(), subscribed: z.literal(false) }),
+  output: Deleted,
   permissions: ["project.read"],
   archived: "allowed",
   description: "Ends the caller's subscription to a view.",

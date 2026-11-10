@@ -257,8 +257,11 @@ describe.skipIf(!hasDatabase())("joining by email domain", () => {
       h.run("update-join-role", "admin", { role_id: await h.roleId("Project admin") }),
       "invalid",
     );
-    const removed = await h.run<Join>("remove-join-domain", "admin", { domain: "branch.example" });
-    expect(removed.domains.map((d) => d.domain)).toEqual(["example.com"]);
+    expect(await h.run("remove-join-domain", "admin", { domain: "branch.example" })).toEqual({
+      id: "branch.example",
+      deleted: true,
+    });
+    expect((await state()).domains.map((d) => d.domain)).toEqual(["example.com"]);
     expect(await join(claims("uma@branch.example"))).toEqual({ refused: "not-joinable" });
   });
 });
