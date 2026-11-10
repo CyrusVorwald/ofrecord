@@ -392,7 +392,7 @@ describe.skipIf(!hasDatabase())("starting a case with its files and submitting i
     });
     const taken = takenSentence("Amount", "Quote");
     expect(runs.items[0]?.reviewer_sentences).toEqual([taken]);
-    expect(runs.items[0]?.model_name).toBeNull();
+    expect(runs.items[0]?.model).toBeNull();
     // The reviewer reads the Checks run at the submit beside the quote, and the checklist says the
     // amount was taken, never "no concern" (review B2).
     type Read = {

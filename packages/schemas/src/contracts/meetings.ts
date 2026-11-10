@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
 import { calendarProviders } from "../context.ts";
+import { ModelStamp } from "../history.ts";
 import { answeredInstant, emailAddress, instant, named, rowId } from "../inputs.ts";
 import { VALUES_MAX } from "../limits.ts";
 import {
@@ -103,9 +104,8 @@ const TranscriptSegment = z
     speaker_label: z.string().nullable(),
     speaker_source: z.enum(speakerSources),
     speaker_actor_id: z.string().nullable(),
-    adapter: z.string(),
-    model_name: z.string(),
-    model_version: z.string(),
+    /** Which transcription adapter and model wrote it. */
+    model: ModelStamp,
     redacted: z.boolean(),
     /** A gap marker for an attendee left out of the transcript: its time, no text, no speaker. */
     excluded: z.boolean(),

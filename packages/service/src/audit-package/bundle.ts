@@ -726,8 +726,10 @@ async function bundleChecks(
     added: {
       ...(withRuns
         ? {
-            check_runs: runs.map((r) => ({
+            check_runs: runs.map(({ model, ...r }) => ({
               ...r,
+              model_name: model?.name ?? null,
+              model_version: model?.version ?? null,
               // The text extraction a run read is not in the package; its Version and hash are.
               inputs: r.inputs.map(({ ref: { rendition_ids: _, ...ref }, ...i }) => ({
                 ...i,

@@ -154,7 +154,7 @@ async function insertRuns(ctx: OperationContext, runs: NewRun[]): Promise<string
               (r) => sql`(
                 ${r.id}, ${ctx.session.organizationId}, ${r.project_id}, ${r.process_id}, ${r.process_version_id}, ${r.check_id}, ${jsonb(r.check_snapshot)}, ${r.attached_to}, ${r.moment},
                 ${r.case_id}, ${r.case_requirement_id}, ${r.decision_id}, ${r.ask_id}, ${jsonb(r.inputs)}, ${r.input_hash}, ${jsonb(r.questions)}, ${json(r.answers)}, ${r.result}, ${r.unavailable_reason}, ${r.confidence}, ${json(r.compared)}, ${r.steering_suspected},
-                ${r.setting_authored}, ${r.setting_in_force}, ${r.threshold}, ${r.sampled}, ${r.adapter}, ${r.model_name}, ${r.model_version}, ${r.input_units}, ${r.output_units}, ${r.latency_ms}, ${ctx.channel}, ${now}, ${ctx.actor.id})`,
+                ${r.setting_authored}, ${r.setting_in_force}, ${r.threshold}, ${r.sampled}, ${r.adapter}, ${r.model?.name ?? null}, ${r.model?.version ?? null}, ${r.input_units}, ${r.output_units}, ${r.latency_ms}, ${ctx.channel}, ${now}, ${ctx.actor.id})`,
             ),
             sql`, `,
           )}`,

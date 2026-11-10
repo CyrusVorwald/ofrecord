@@ -140,8 +140,10 @@ describe.skipIf(!hasDatabase())("the capture socket", () => {
       `/api/v1/projects/${s.projectId}/meetings/${s.meetingId}/segments`,
       { headers: await t.headersFor("requester") },
     );
-    const { items } = (await listed.json()) as { items: { text: string; adapter: string }[] };
-    expect(items.map((i) => [i.adapter, i.text.slice(0, 16)])).toEqual([
+    const { items } = (await listed.json()) as {
+      items: { text: string; model: { adapter: string } }[];
+    };
+    expect(items.map((i) => [i.model.adapter, i.text.slice(0, 16)])).toEqual([
       ["fixture", "Before we start:"],
     ]);
   });

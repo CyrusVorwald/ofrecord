@@ -274,8 +274,7 @@ export async function ask(
     threshold,
     sampled: inSample(planned, setting, asking),
     adapter: asking.description.adapter,
-    model_name: null,
-    model_version: null,
+    model: null,
     input_units: null,
     output_units: null,
     latency_ms: null,
@@ -297,8 +296,8 @@ export async function ask(
       ? [{ id: STEERING_PROBE_ID, question: STEERING_PROBE, type: "yes_no" as const }]
       : []),
   ];
-  const { model } = asking.description;
-  const asked = { ...run, inputs, questions, model_name: model.name, model_version: model.version };
+  const { adapter, model } = asking.description;
+  const asked = { ...run, inputs, questions, model: { adapter, ...model } };
   const started = performance.now();
   const timeoutMs = asking.timeoutMs;
   try {
@@ -312,8 +311,7 @@ export async function ask(
         answers: output.answers,
         unavailable_reason: null,
         ...mapped(planned, output.answers, threshold, asking),
-        model_name: output.model.name,
-        model_version: output.model.version,
+        model: { adapter, name: output.model.name, version: output.model.version },
         input_units: output.usage.inputUnits,
         output_units: output.usage.outputUnits,
         latency_ms: output.latencyMs,

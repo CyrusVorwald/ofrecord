@@ -29,7 +29,13 @@ const vendorOnQuote: Accuracy["checks"][number] = {
     { process_version_id: "v1", version_number: 1, figures: tally() },
     { process_version_id: "v2", version_number: 2, figures: scored },
   ],
-  by_model: [{ adapter: "fixture", model_name: "fixture", model_version: "1", figures: scored }],
+  by_model: [
+    {
+      adapter: "fixture",
+      model: { adapter: "fixture", name: "fixture", version: "1" },
+      figures: scored,
+    },
+  ],
 };
 /** One version and one model, as most checks run: no disclosure repeats the figures. */
 const once: Accuracy["checks"][number] = {

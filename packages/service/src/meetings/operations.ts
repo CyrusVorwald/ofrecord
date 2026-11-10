@@ -404,8 +404,16 @@ interface SegmentRow {
 const segmentColumns = sql`id, sequence, starts_ms, ends_ms, text, channel, speaker_label, speaker_source,
   speaker_actor_id, adapter, model_name, model_version, redacted_at, excluded_attendee_id`;
 
-const shownSegment = ({ redacted_at, excluded_attendee_id, ...s }: SegmentRow) => ({
+const shownSegment = ({
+  redacted_at,
+  excluded_attendee_id,
+  adapter,
+  model_name,
+  model_version,
+  ...s
+}: SegmentRow) => ({
   ...s,
+  model: { adapter, name: model_name, version: model_version },
   redacted: redacted_at !== null,
   excluded: excluded_attendee_id !== null,
 });

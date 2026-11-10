@@ -1100,25 +1100,13 @@
             "type": "string"
           },
           "model": {
-            "properties": {
-              "adapter": {
-                "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelStamp"
               },
-              "name": {
-                "type": "string"
-              },
-              "version": {
-                "type": "string"
+              {
+                "type": "null"
               }
-            },
-            "required": [
-              "adapter",
-              "name",
-              "version"
-            ],
-            "type": [
-              "object",
-              "null"
             ]
           },
           "outside_text": {
@@ -2339,23 +2327,7 @@
             ]
           },
           "model": {
-            "properties": {
-              "adapter": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "version": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "adapter",
-              "name",
-              "version"
-            ],
-            "type": "object"
+            "$ref": "#/components/schemas/ModelStamp"
           },
           "outline_id": {
             "type": [
@@ -4223,16 +4195,14 @@
               "null"
             ]
           },
-          "model_name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "model_version": {
-            "type": [
-              "string",
-              "null"
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelStamp"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "moment": {
@@ -4423,8 +4393,7 @@
           "threshold",
           "sampled",
           "adapter",
-          "model_name",
-          "model_version",
+          "model",
           "input_units",
           "output_units",
           "latency_ms",
@@ -13577,6 +13546,25 @@
           "reached",
           "blockedBy",
           "explanation"
+        ],
+        "type": "object"
+      },
+      "ModelStamp": {
+        "properties": {
+          "adapter": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "adapter",
+          "name",
+          "version"
         ],
         "type": "object"
       },
@@ -23382,9 +23370,6 @@
       },
       "TranscriptSegment": {
         "properties": {
-          "adapter": {
-            "type": "string"
-          },
           "channel": {
             "type": [
               "integer",
@@ -23400,11 +23385,8 @@
           "id": {
             "type": "string"
           },
-          "model_name": {
-            "type": "string"
-          },
-          "model_version": {
-            "type": "string"
+          "model": {
+            "$ref": "#/components/schemas/ModelStamp"
           },
           "redacted": {
             "type": "boolean"
@@ -23451,9 +23433,7 @@
           "speaker_label",
           "speaker_source",
           "speaker_actor_id",
-          "adapter",
-          "model_name",
-          "model_version",
+          "model",
           "redacted",
           "excluded"
         ],
@@ -82997,23 +82977,20 @@
                                     "figures": {
                                       "$ref": "#/components/schemas/CheckTally"
                                     },
-                                    "model_name": {
-                                      "type": [
-                                        "string",
-                                        "null"
-                                      ]
-                                    },
-                                    "model_version": {
-                                      "type": [
-                                        "string",
-                                        "null"
+                                    "model": {
+                                      "anyOf": [
+                                        {
+                                          "$ref": "#/components/schemas/ModelStamp"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
                                       ]
                                     }
                                   },
                                   "required": [
                                     "adapter",
-                                    "model_name",
-                                    "model_version",
+                                    "model",
                                     "figures"
                                   ],
                                   "type": "object"
