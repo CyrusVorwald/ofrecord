@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
-import { Channel } from "../history.ts";
+import { Channel, ModelStamp } from "../history.ts";
 import {
   answeredInstant,
   definitionRef,
@@ -107,9 +107,10 @@ export const CheckRunView = z
     setting_in_force: z.enum(checkSettings),
     threshold: z.number(),
     sampled: z.boolean(),
+    /** The model adapter that ran the check, whether or not it called its model. */
     adapter: z.string(),
-    model_name: z.string().nullable(),
-    model_version: z.string().nullable(),
+    /** Which model answered; null when none was called, as for a field left empty. */
+    model: ModelStamp.nullable(),
     input_units: z.int().nullable(),
     output_units: z.int().nullable(),
     latency_ms: z.int().nullable(),
@@ -429,8 +430,8 @@ const CheckAccuracy = z.object({
   by_model: z.array(
     z.object({
       adapter: z.string(),
-      model_name: z.string().nullable(),
-      model_version: z.string().nullable(),
+      /** Null for the runs that called no model. */
+      model: ModelStamp.nullable(),
       figures: CheckTally,
     }),
   ),

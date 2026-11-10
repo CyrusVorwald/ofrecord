@@ -195,7 +195,16 @@ export async function trackRecords(
   asOf: Date,
 ): Promise<Map<string, string>> {
   const key = (r: Row) =>
-    [r.process_id, r.check_id, trackOf(r.check_snapshot), modelKey(r)].join("\n");
+    [
+      r.process_id,
+      r.check_id,
+      trackOf(r.check_snapshot),
+      modelKey({
+        adapter: r.adapter,
+        model_name: r.model?.name ?? null,
+        model_version: r.model?.version ?? null,
+      }),
+    ].join("\n");
   const lines = new Map<string, string>();
   if (runs.length)
     await asSystem(ctx.tx, ctx.session, async (tx) => {
@@ -210,7 +219,7 @@ export async function trackRecords(
             check: r.check_snapshot,
             model: {
               adapter: r.adapter,
-              model: { name: r.model_name ?? "", version: r.model_version ?? "" },
+              model: { name: r.model?.name ?? "", version: r.model?.version ?? "" },
             },
           })),
           PROVEN_AT,
@@ -337,8 +346,10 @@ function checkFigures(runs: ScoredRun[], pairs: Pair[]) {
     })),
     by_model: models.map((m) => ({
       adapter: m.adapter,
-      model_name: m.model_name,
-      model_version: m.model_version,
+      model:
+        m.model_name === null || m.model_version === null
+          ? null
+          : { adapter: m.adapter, name: m.model_name, version: m.model_version },
       figures: of((r) => modelKey(r) === modelKey(m)),
     })),
   };

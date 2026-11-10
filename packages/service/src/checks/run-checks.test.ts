@@ -156,12 +156,17 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       requirement_id: null,
       requester_sentence: null,
       reviewer_sentences: reviewerSentences(engineRun({})),
-      model_name: "scripted",
-      model_version: String(version),
+      // Which model answered, in the stamp every model-written answer carries (quality schemas A-14).
+      model: { adapter: "scripted", name: "scripted", version: String(version) },
       adapter: "scripted",
       channel: "api",
       asked_by_actor_id: h.people.requester.id,
     });
+    const read = await h.run<CheckRunView>("get-check-run", "requester", {
+      project_id: projectId,
+      check_run_id: answered.items[0]?.id,
+    });
+    expect(read.model?.adapter).toBe("scripted");
   });
 
   it("stores a field left empty as could not run, with no call, and says nothing of it", async () => {
@@ -172,6 +177,11 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     ).toEqual([
       ["unavailable", "input_missing", null],
       ["unavailable", "input_missing", null],
+    ]);
+    // No model was called, so none is named; the adapter that would have asked still is.
+    expect(answered.items.map((r) => [r.adapter, r.model])).toEqual([
+      ["scripted", null],
+      ["scripted", null],
     ]);
     expect(answered.items[0]?.inputs[0]).toMatchObject({ sha256: null, length: null, sent: false });
     expect(m.calls).toHaveLength(0);

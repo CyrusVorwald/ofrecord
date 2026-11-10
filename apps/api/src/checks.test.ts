@@ -30,7 +30,7 @@ describe.skipIf(!hasDatabase())("checks in the dev profile", () => {
     const body = (await response.json()) as { items: Record<string, unknown>[] };
     expect(body.items[0]).toMatchObject({
       adapter: "fixture",
-      model_name: "fixture",
+      model: { adapter: "fixture", name: "fixture" },
       answers: [
         { id: "quote-total", type: "value", found: "$1,200.00" },
         { id: "steering-probe", yes: 0.02 },

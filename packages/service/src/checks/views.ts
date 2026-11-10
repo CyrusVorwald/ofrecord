@@ -36,7 +36,10 @@ export const askTextOf = sql`(SELECT a->>'text' FROM decisions d, jsonb_array_el
 export const runColumns = sql`r.id, r.project_id, r.process_id, r.process_version_id, r.check_id, r.check_snapshot, r.attached_to, r.moment,
   r.case_id, r.case_requirement_id, r.decision_id, r.ask_id, r.inputs, r.input_hash, r.questions, r.answers, r.result,
   r.unavailable_reason, r.confidence, r.compared, r.steering_suspected, r.setting_authored, r.setting_in_force, r.threshold,
-  r.sampled, r.adapter, r.model_name, r.model_version, r.input_units, r.output_units, r.latency_ms, r.channel,
+  r.sampled, r.adapter,
+  CASE WHEN r.model_name IS NULL OR r.model_version IS NULL THEN NULL
+       ELSE jsonb_build_object('adapter', r.adapter, 'name', r.model_name, 'version', r.model_version) END AS model,
+  r.input_units, r.output_units, r.latency_ms, r.channel,
   r.created_by_actor_id AS asked_by_actor_id, r.created_at, pv.version_number AS check_version, cr.requirement_id, ${askTextOf} AS ask_text,
   COALESCE(cr.name, cr.requirement_id) AS requirement_name,
   CASE WHEN ov.id IS NULL THEN NULL ELSE jsonb_build_object('history_id', ov.id, 'actor_id', ov.actor_id,
@@ -54,7 +57,7 @@ export const runsFrom = (
 
 /** A stored run as the engine's sentences read it; a hidden result is never read. */
 export const storedRun = (
-  row: Omit<Row, "result"> & { result: CheckRunResult | null },
+  row: Omit<Row, "result" | "model"> & { result: CheckRunResult | null },
 ): StoredRun => ({
   name: row.ask_text ?? row.check_snapshot.name,
   advice: row.check_snapshot.advice,

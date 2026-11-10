@@ -36,7 +36,7 @@ function CheckRow({ check }: { check: CheckFigures }) {
   const parts = [
     ...check.by_version.map((v) => ({ name: `Version ${v.version_number}`, figures: v.figures })),
     ...check.by_model.map((m) => ({
-      name: `${m.adapter}, ${[m.model_name, m.model_version].filter(Boolean).join(" ")}`,
+      name: `${m.adapter}, ${[m.model?.name, m.model?.version].filter(Boolean).join(" ")}`,
       figures: m.figures,
     })),
   ];

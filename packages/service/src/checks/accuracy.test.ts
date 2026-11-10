@@ -232,7 +232,10 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
     const version = ofCheck(first, "docs-signed")?.by_version;
     expect(version?.map((v) => [v.version_number, v.figures.hits])).toEqual([[2, 4]]);
     expect(ofCheck(first, "docs-signed")?.by_model).toEqual([
-      expect.objectContaining({ adapter: "scripted", model_name: "scripted", model_version: "1" }),
+      expect.objectContaining({
+        adapter: "scripted",
+        model: { adapter: "scripted", name: "scripted", version: "1" },
+      }),
     ]);
     expect(first.totals.hits).toBe(6);
   });
@@ -363,7 +366,7 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
     h.useModel(model);
     const now = { as_of: h.clock.now().toISOString() };
     const first = ofCheck(await accuracy("admin", now), "docs-signed")?.by_model.find(
-      (m) => m.model_name === "scripted",
+      (m) => m.model?.name === "scripted",
     )?.figures;
     // The scripted cases' four hits and one miss, and a fifth hit for the quote accepted above.
     expect(first).toMatchObject({ hits: 5, misses: 1, false_alarms: 0 });

@@ -79,8 +79,16 @@ export const AuditDecision = DecisionRow.omit({ sentence: true, policy_versions:
   })
   .strict();
 
-/** A run on the case (A), as `get-check-run` answers it, with the first entry by `as_of` that names it. */
-const AuditCheckRun = CheckRunView.extend({ sequence: z.int().nullable() });
+/**
+ * A run on the case (A), as `get-check-run` answers it, with the first entry by `as_of` that names
+ * it. The package keeps its own flat model columns, as its CSV does: the name and version of the
+ * model `adapter` called, each null when none was called.
+ */
+const AuditCheckRun = CheckRunView.omit({ model: true }).extend({
+  model_name: z.string().nullable(),
+  model_version: z.string().nullable(),
+  sequence: z.int().nullable(),
+});
 export type AuditDecision = z.infer<typeof AuditDecision>;
 
 const AuditDocument = z.strictObject({

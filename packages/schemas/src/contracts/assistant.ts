@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ModelStamp } from "../history.ts";
 import { answeredInstant, definitionRef, named, rowId } from "../inputs.ts";
 import { draftStatuses } from "../lists.ts";
 import { blockId, PageDocument, SegmentMoment } from "../page.ts";
@@ -114,7 +115,7 @@ const Turn = z
      */
     share: z.object({ allowed: z.boolean(), blocker: z.string().nullable() }).nullable(),
     /** Which adapter and model wrote it; null for the person's own turn. */
-    model: z.object({ adapter: z.string(), name: z.string(), version: z.string() }).nullable(),
+    model: ModelStamp.nullable(),
     /** How long the turn's work took, for "Worked for 8 seconds". */
     worked_ms: z.int().min(0),
     created_at: answeredInstant,
@@ -257,7 +258,8 @@ const CaseBrief = z
     outside_text: z.string().nullable(),
     /** Lines the model wrote that cited nothing it read, left out. */
     dropped_lines: z.int().min(0),
-    model: z.object({ adapter: z.string(), name: z.string(), version: z.string() }),
+    /** Which adapter and model wrote it. */
+    model: ModelStamp,
   })
   .meta({ id: "CaseBrief" });
 

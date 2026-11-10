@@ -95,7 +95,7 @@ const captureWords: Record<Meeting["capture_state"], string> = {
 
 /** Where a segment's speaker comes from, in words beside the name. */
 export function speakerWords(s: Segment): string | null {
-  if (s.model_name === "teams") return "from Microsoft Teams";
+  if (s.model.name === "teams") return "from Microsoft Teams";
   if (s.speaker_source === "confirmed") return null;
   return s.speaker_source === "platform" ? "not confirmed" : null;
 }

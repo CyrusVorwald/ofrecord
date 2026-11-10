@@ -42,6 +42,17 @@ export const Channel = z
 export type Channel = z.infer<typeof Channel>;
 
 /**
+ * Which model wrote something (quality schemas A-14): the adapter that called it, as its
+ * `describe()` names it, and the model's name and version, as OpenTelemetry's GenAI conventions name
+ * the model on every span. Every answer a model wrote carries it whole, or null where no model was
+ * called.
+ */
+export const ModelStamp = z
+  .object({ adapter: z.string(), name: z.string(), version: z.string() })
+  .meta({ id: "ModelStamp" });
+export type ModelStamp = z.infer<typeof ModelStamp>;
+
+/**
  * One item of `case_history.check_overrides` (A; docs/data-model.md): the run a submit went past,
  * its Check, and the reason kind and text a person gave.
  */

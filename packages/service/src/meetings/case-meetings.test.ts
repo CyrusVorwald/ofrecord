@@ -82,8 +82,7 @@ type Segment = {
   speaker_source: string;
   speaker_actor_id: string | null;
   starts_ms: number;
-  model_name: string;
-  adapter: string;
+  model: { adapter: string; name: string; version: string };
 };
 
 function platformFor(when: () => Date) {
@@ -279,7 +278,7 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     );
     const read = (await segments("requester", m)).items;
     expect(
-      read.map((s) => [s.speaker_label, s.speaker_source, s.speaker_actor_id, s.model_name]),
+      read.map((s) => [s.speaker_label, s.speaker_source, s.speaker_actor_id, s.model.name]),
     ).toEqual([
       ["Rowan Reviewer", "platform", h.people.reviewer.id, "teams"],
       ["Ana Ruiz", "platform", null, "teams"],
@@ -491,7 +490,9 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     const done = await upload("reviewer", VTT);
     expect(done).toMatchObject({ source: "upload", capture_state: "ended" });
     const read = (await segments("requester", m)).items;
-    expect(read.map((s) => [s.speaker_label, s.speaker_source, s.model_name, s.adapter])).toEqual([
+    expect(
+      read.map((s) => [s.speaker_label, s.speaker_source, s.model.name, s.model.adapter]),
+    ).toEqual([
       ["Rowan Reviewer", "platform", "upload", "platform"],
       ["Ana Ruiz", "platform", "upload", "platform"],
     ]);
