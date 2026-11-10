@@ -100,8 +100,10 @@ export const auditPackages = pgTable(
     projectId: uuid("project_id").notNull(),
     /** Null for a package of several Cases, which `audit_package_cases` names. */
     caseId: uuid("case_id"),
-    /** The terms of the `list-cases` filter the package was asked for by, as the package prints them. */
+    /** The flat terms of the `list-cases` filter the package was asked for by, as the package prints them. */
     caseFilter: jsonb("case_filter").$type<unknown[]>(),
+    /** The filter's tree, its Attributes by id, with its sentence (`AuditFilterTree` in schemas). */
+    caseFilterTree: jsonb("case_filter_tree").$type<Record<string, unknown>>(),
     asOf: timestamptz("as_of").notNull(),
     formats: text("formats").array().notNull(),
     /** Whether the bytes of the Document Versions cited as Evidence go in the package. */
@@ -150,6 +152,10 @@ export const auditPackages = pgTable(
       c.check(
         "case_filter",
         sql`${t.caseFilter} is null or jsonb_typeof(${t.caseFilter}) = 'array'`,
+      ),
+      c.check(
+        "case_filter_tree",
+        sql`${t.caseFilterTree} is null or (${t.caseFilter} is not null and jsonb_typeof(${t.caseFilterTree}) = 'object')`,
       ),
       c.check("failure_reason", sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),
       c.check("file", sql`(${t.status} = 'ready') = (${t.fileId} is not null)`),

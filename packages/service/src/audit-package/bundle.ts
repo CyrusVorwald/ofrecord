@@ -5,7 +5,6 @@ import {
   type AuditCase,
   type AuditDisposal,
   type AuditEvidence,
-  type AuditFilterTerm,
   type AuditLegalHold,
   type AuditRequirement,
   type FinalState,
@@ -45,6 +44,7 @@ import type { ServiceDefaults } from "../registry/definition.ts";
 import { serialize } from "../serialize.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
+import type { PackageFilter } from "./selection.ts";
 
 /**
  * The Audit package's bundle for one Case as of an instant (docs/audit-package.md): everything the
@@ -990,7 +990,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     as_of: asOf,
     organization,
     project,
-    filter: { case_ids: [row.id] },
+    filter: { case_ids: [row.id], list_cases: null, tree: null, chosen_at: null },
     cases: [caseItem],
     actors,
     clients: [...clients].map(([channel, name]) => ({ channel, name })).sort(byChannel),
@@ -1023,12 +1023,12 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
  */
 export function packageBundle(
   bundles: AuditBundle[],
-  terms: AuditFilterTerm[] | null,
+  chosen: PackageFilter | null,
   chosenAt?: Date,
 ): AuditBundle {
   const [first] = bundles;
   if (!first) throw new Error("A package names at least one case.");
-  if (bundles.length === 1 && !terms) return first;
+  if (bundles.length === 1 && !chosen) return first;
   const once = <T extends { id: string }>(pick: (b: AuditBundle) => T[]) => [
     ...new Map(bundles.flatMap(pick).map((item) => [item.id, item])).values(),
   ];
@@ -1039,8 +1039,9 @@ export function packageBundle(
     ...first,
     filter: {
       case_ids: bundles.flatMap((b) => b.filter.case_ids),
-      ...(terms ? { list_cases: terms } : {}),
-      ...(terms && chosenAt ? { chosen_at: chosenAt.toISOString() } : {}),
+      list_cases: chosen?.terms ?? null,
+      tree: chosen?.tree ?? null,
+      chosen_at: chosen && chosenAt ? chosenAt.toISOString() : null,
     },
     cases: bundles.flatMap((b) => b.cases),
     actors: once((b) => b.actors)

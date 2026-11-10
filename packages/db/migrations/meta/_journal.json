@@ -71,6 +71,13 @@
       "when": 1794111819184,
       "tag": "0009_assistant_runs_security",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794323897476,
+      "tag": "0010_audit_filter_tree_reason_caps",
+      "breakpoints": true
     }
   ]
 }

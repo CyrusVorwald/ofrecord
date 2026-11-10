@@ -295,10 +295,27 @@ const standingOf = (c: AuditCase): string =>
       );
 
 /**
- * The lines every cover ends with: how a filter chose the Cases, each term in the case list's words, else `unfiltered` if given; then `as_of` and the generation.
+ * How a filter chose the Cases, each in the case list's words, in `list-cases`' order: the flat
+ * terms, then the tree, then the search.
+ */
+function chosenLines({ list_cases, tree }: AuditBundle["filter"]): string[] {
+  const terms = list_cases ?? [];
+  return [
+    ...terms.filter((t) => t.field !== "q").map((t) => t.text),
+    ...(tree ? [tree.text] : []),
+    ...terms.filter((t) => t.field === "q").map((t) => t.text),
+  ];
+}
+
+/**
+ * The lines every cover ends with: how a filter chose the Cases, else `unfiltered` if given; then
+ * `as_of` and the generation.
  */
 function coverEnd(bundle: AuditBundle, meta: PackageMeta, unfiltered?: string): [string, string][] {
-  const chosen = bundle.filter.list_cases?.map((t) => e(t.text)).join("<br>") || unfiltered;
+  const chosen =
+    chosenLines(bundle.filter)
+      .map((t) => e(t))
+      .join("<br>") || unfiltered;
   const judged = bundle.filter.chosen_at;
   return [
     ...(chosen ? [["Chosen", chosen] as [string, string]] : []),

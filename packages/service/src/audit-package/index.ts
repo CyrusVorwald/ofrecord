@@ -1,7 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { asOfBeforeStart } from "@ofrecord/engine";
 import {
-  type AuditFilterTerm,
   type AuditPackageFormat,
   type AuditPackageRow,
   auditPackageFormats,
@@ -19,7 +18,7 @@ import { exactlyOne, one } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
 import { bulkColumn } from "./bulk.ts";
 import { generateAuditPackage } from "./job.ts";
-import { type PackageCase, packageCases } from "./selection.ts";
+import { type PackageCase, type PackageFilter, packageCases } from "./selection.ts";
 
 const columns = sql`id, project_id, case_id, as_of, formats, include_file_content, status, failure_reason, file_id, package_hash, manifest_hash, signing_key_id, timestamped_at, timestamp_authority, generator_version, generated_at, created_by_actor_id AS generated_by_actor_id, created_at, updated_at`;
 
@@ -50,7 +49,7 @@ async function requestPackage(
     "project_id" | "as_of" | "formats" | "include_file_content"
   >,
   cases: PackageCase[],
-  terms: AuditFilterTerm[] | null,
+  chosen: PackageFilter | null,
 ) {
   const at = input.as_of ?? ctx.now;
   if (at.getTime() > ctx.now.getTime()) throw invalid("Choose a time no later than now.");
@@ -62,9 +61,9 @@ async function requestPackage(
   const row = await exactlyOne<z.input<typeof AuditPackageRow>>(
     ctx.tx,
     // Made now: the instant a filter chose its Cases at, which the package prints.
-    sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, case_filter, as_of, formats, include_file_content, export_id, created_at, created_by_actor_id)
+    sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, case_filter, case_filter_tree, as_of, formats, include_file_content, export_id, created_at, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${several ? null : (cases[0]?.id ?? null)},
-                ${terms ? JSON.stringify(terms) : null}::jsonb, ${at}, ${textArray(normalizeFormats(input.formats))}, ${input.include_file_content ?? true}, NULL, ${ctx.now}, ${ctx.actor.id})
+                ${chosen ? JSON.stringify(chosen.terms) : null}::jsonb, ${chosen?.tree ? JSON.stringify(chosen.tree) : null}::jsonb, ${at}, ${textArray(normalizeFormats(input.formats))}, ${input.include_file_content ?? true}, NULL, ${ctx.now}, ${ctx.actor.id})
         RETURNING ${columns}`,
     "audit package",
   );
@@ -155,8 +154,8 @@ const generateCasesAuditPackage = implement(contracts.generateCasesAuditPackage,
     // alone. The package keeps its filter, so its build and read check it again (`isBulk`).
     if (input.filter !== undefined || (input.case_ids?.length ?? 0) > 1)
       ctx.permissions.require("project.export", input.project_id);
-    const { cases, terms } = await packageCases(ctx, input);
-    return requestPackage(ctx, input, cases, terms);
+    const { cases, chosen } = await packageCases(ctx, input);
+    return requestPackage(ctx, input, cases, chosen);
   },
 });
 

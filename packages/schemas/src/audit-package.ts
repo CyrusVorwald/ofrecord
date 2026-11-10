@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { actorKinds } from "./actors.ts";
+import { QueryFilter } from "./case-query.ts";
 import { AssignmentRow, DecisionRow, EvidenceRow } from "./contracts/cases.ts";
 import { CheckRunView } from "./contracts/checks.ts";
 import {
@@ -435,8 +436,9 @@ const AuditProcessVersion = z.strictObject({
 });
 
 /**
- * A term of the `list-cases` filter a package of several Cases was asked for by (2): the field as
- * `list-cases` takes it, its value resolved, and the value as the case list names it.
+ * A flat term of the `list-cases` filter a package of several Cases was asked for by (2), or its
+ * search: the field as `list-cases` takes it, its value resolved, and the value as the case list
+ * names it. The filter tree is the package's `filter.tree`.
  */
 export const AuditFilterTerm = z.strictObject({
   field: z.string(),
@@ -445,20 +447,33 @@ export const AuditFilterTerm = z.strictObject({
 });
 export type AuditFilterTerm = z.infer<typeof AuditFilterTerm>;
 
+/**
+ * The `list-cases` filter tree a package was asked for by (quality B-10): the tree as stored, its
+ * Attributes named by id, and the case list's sentence for it.
+ */
+export const AuditFilterTree = z.strictObject({ filter: QueryFilter, text: z.string() });
+export type AuditFilterTree = z.infer<typeof AuditFilterTree>;
+
 export const AuditBundle = z.strictObject({
   schema_version: z.literal(AUDIT_BUNDLE_SCHEMA_VERSION),
   as_of: answeredInstant,
   organization: IdName,
   project: IdName,
-  /** The Cases in the package's order, which is id order, and the filter that chose them, if one did. */
+  /**
+   * The Cases in the package's order, which is id order, and the filter that chose them, if one
+   * did: the rest is null for Cases named by id.
+   */
   filter: z.strictObject({
     case_ids: z.array(z.string()).min(1),
-    list_cases: z.array(AuditFilterTerm).optional(),
+    /** The filter's flat terms and its search, in `list-cases`' order; empty for a tree alone. */
+    list_cases: z.array(AuditFilterTerm).nullable(),
+    /** The filter's tree; null when it gave none. */
+    tree: AuditFilterTree.nullable(),
     /**
      * When the filter chose the Cases: the instant the package was asked for, at which its
      * conditions, relative dates among them, were judged (wave 6).
      */
-    chosen_at: answeredInstant.optional(),
+    chosen_at: answeredInstant.nullable(),
   }),
   cases: z.array(AuditCase),
   actors: z.array(AuditActor),
