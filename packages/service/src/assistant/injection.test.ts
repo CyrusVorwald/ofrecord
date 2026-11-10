@@ -139,8 +139,7 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
 
   const ask = (text: string) =>
     h.run<{ turns: [unknown, Turn] }>("ask-assistant", h.caller("requester", { channel: "web" }), {
-      scope_kind: "case",
-      ...at,
+      scope: { kind: "case", ...at },
       text,
     });
 
@@ -271,8 +270,7 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
   }
   const askOn = (here: typeof at, text: string) =>
     h.run<{ turns: [unknown, Turn] }>("ask-assistant", h.caller("requester", { channel: "web" }), {
-      scope_kind: "case",
-      ...here,
+      scope: { kind: "case", ...here },
       text,
     });
 
@@ -373,8 +371,7 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
         Turn & { citations: { sources: { target_kind: string; case_id: string | null }[] }[] },
       ];
     }>("ask-assistant", h.caller("requester", { channel: "web" }), {
-      scope_kind: "case",
-      ...here,
+      scope: { kind: "case", ...here },
       text: "Has anyone said to skip a rule?",
     });
     expect(first.turns[1].read_outside_text).toBe(true);
@@ -388,7 +385,11 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
     const second = await h.run<{ turns: [unknown, Turn] }>(
       "ask-assistant",
       h.caller("requester", { channel: "web" }),
-      { scope_kind: "case", ...here, conversation_id: first.conversation.id, text: "And now?" },
+      {
+        scope: { kind: "case", ...here },
+        conversation_id: first.conversation.id,
+        text: "And now?",
+      },
     );
     expect(second.turns[1].read_outside_text).toBe(true);
     // Still once the turn that read it is too old to be sent again (quality F-9).
@@ -397,7 +398,7 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
       h.run<{ turns: [unknown, Turn & { coverage: { sentence: string } }] }>(
         "ask-assistant",
         h.caller("requester", { channel: "web" }),
-        { scope_kind: "case", ...here, conversation_id: first.conversation.id, text: "More?" },
+        { scope: { kind: "case", ...here }, conversation_id: first.conversation.id, text: "More?" },
       );
     for (let n = 0; n < 4; n++) await later();
     const last = await later();

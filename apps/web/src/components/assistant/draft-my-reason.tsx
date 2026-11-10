@@ -52,9 +52,7 @@ export function DraftMyReason({
     ask
       .mutateAsync({
         text: `Draft my reason for ${outcome}.`,
-        task: "draft_reason",
-        requirement_id: requirement.id,
-        outcome,
+        task: { kind: "draft_reason", requirement_id: requirement.id, outcome },
       })
       .then((answered) => {
         const answer = answered.turns.at(-1);

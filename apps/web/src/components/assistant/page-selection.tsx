@@ -12,7 +12,7 @@ import type { CursorBlock } from "@/components/pages/page-editor";
 import { type Task, type Turn, useAsk, useAssistantAvailable } from "@/lib/assistant";
 import { AssistantAnswer } from "./assistant-answer";
 
-type Action = NonNullable<Task["action"]>;
+type Action = Extract<NonNullable<Task["task"]>, { kind: "page_selection" }>["action"];
 
 /** Each action as the menu names it, and the words the reader's turn asks with. */
 const actions: { action: Action; label: string; asks: string }[] = [
@@ -82,10 +82,7 @@ export function PageSelectionActions({
     ask.mutate(
       {
         text: a.asks,
-        task: "page_selection",
-        page_id: at.page_id,
-        block_id: block.id,
-        action: a.action,
+        task: { kind: "page_selection", page_id: at.page_id, block_id: block.id, action: a.action },
       },
       {
         onSuccess: (asked) => {

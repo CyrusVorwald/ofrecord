@@ -16,8 +16,6 @@ import { contract } from "../registry.ts";
  */
 
 /** What a conversation is about: one Case, or a Party's Cases across the Projects the person reads. */
-const assistantScopeKinds = ["case", "party"] as const;
-
 const Scope = z
   .discriminatedUnion("kind", [
     z.object({ kind: z.literal("case"), project_id: z.string(), case_id: z.string() }),
@@ -179,27 +177,39 @@ export const askAssistant = contract({
   input: z.strictObject({
     /** The conversation to continue; a new one is started from the scope when absent. */
     conversation_id: rowId.optional(),
-    scope_kind: z.enum(assistantScopeKinds).optional(),
-    project_id: rowId.optional(),
-    case_id: rowId.optional(),
-    record_id: rowId.optional(),
+    /** What a new conversation is about; a continued one keeps its own. */
+    scope: z
+      .discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("case"), project_id: rowId, case_id: rowId }),
+        z.strictObject({ kind: z.literal("party"), record_id: rowId }),
+      ])
+      .optional(),
     text: z.string().trim().min(1).max(4000),
-    /**
-     * `draft_reason`: draft the reason for the Outcome the person chose on a Requirement, as a
-     * Draft of `decide` for them to edit and send. `page_selection`: below.
-     */
-    task: z.enum(["draft_reason", "page_selection"]).optional(),
-    requirement_id: definitionRef.optional(),
-    /** The Outcome the person chose, by its name. */
-    outcome: named().optional(),
-    /**
-     * `page_selection`: a selection action on one block of a page (ADR 0016, section 3), whose
-     * result is a suggestion Draft of the page for the person: shorten the block, draft the
-     * section under a heading, or find the case's sources for it.
-     */
-    page_id: rowId.optional(),
-    block_id: blockId.optional(),
-    action: z.enum(["shorten", "draft_section", "find_citations"]).optional(),
+    /** A fixed task on the conversation's case, beside the words. */
+    task: z
+      .discriminatedUnion("kind", [
+        /**
+         * Draft the reason for the Outcome the person chose on a Requirement, named by its name,
+         * as a Draft of `decide` for them to edit and send.
+         */
+        z.strictObject({
+          kind: z.literal("draft_reason"),
+          requirement_id: definitionRef,
+          outcome: named(),
+        }),
+        /**
+         * A selection action on one block of a page (ADR 0016, section 3), whose result is a
+         * suggestion Draft of the page for the person: shorten the block, draft the section under
+         * a heading, or find the case's sources for it.
+         */
+        z.strictObject({
+          kind: z.literal("page_selection"),
+          page_id: rowId,
+          block_id: blockId,
+          action: z.enum(["shorten", "draft_section", "find_citations"]),
+        }),
+      ])
+      .optional(),
   }),
   output: z.object({ conversation: Conversation, turns: z.array(Turn) }),
   permissions: [],

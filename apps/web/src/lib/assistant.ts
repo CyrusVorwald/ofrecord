@@ -50,19 +50,12 @@ export const latestConversation = (scope: Scope) =>
     },
   });
 
-/** The fields `ask-assistant` takes beside the words: a fixed task and what it is about. */
-export type Task = Pick<
-  Input<"ask-assistant">,
-  "task" | "requirement_id" | "outcome" | "page_id" | "block_id" | "action"
->;
+/** The fixed task `ask-assistant` takes beside the words. */
+export type Task = Pick<Input<"ask-assistant">, "task">;
 
 /** Where a question is asked: the conversation named, else a new one about the case or the record. */
 const askWhere = (scope: Scope, conversationId: string | undefined) =>
-  conversationId !== undefined
-    ? { conversation_id: conversationId }
-    : scope.kind === "case"
-      ? { scope_kind: "case" as const, project_id: scope.project_id, case_id: scope.case_id }
-      : { scope_kind: "party" as const, record_id: scope.record_id };
+  conversationId !== undefined ? { conversation_id: conversationId } : { scope };
 
 /**
  * Asks the assistant in the scope's conversation, or a new one; once answered, the conversation

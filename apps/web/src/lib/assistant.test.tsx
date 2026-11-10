@@ -220,9 +220,12 @@ describe("where a question is asked", () => {
   it("names a conversation, else the case's or the record's scope", async () => {
     const byConversation = { conversation_id: conversation, text: "Why?" };
     expect(await bodiesOf(onCase, conversation)).toEqual([byConversation, byConversation]);
-    const byCase = { scope_kind: "case", project_id: project, case_id: kase, text: "Why?" };
+    const byCase = {
+      scope: { kind: "case", project_id: project, case_id: kase },
+      text: "Why?",
+    };
     expect(await bodiesOf(onCase, undefined)).toEqual([byCase, byCase]);
-    const byRecord = { scope_kind: "party", record_id: record, text: "Why?" };
+    const byRecord = { scope: { kind: "party", record_id: record }, text: "Why?" };
     expect(await bodiesOf(onRecord, undefined)).toEqual([byRecord, byRecord]);
   });
 });
