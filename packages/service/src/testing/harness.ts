@@ -291,6 +291,25 @@ export type StartedCase = z.infer<typeof CommandResult>;
 
 export const hasDatabase = () => databaseUrl() !== undefined;
 
+/**
+ * A list read one row a page, from its first page to its last, beside the same list read in one
+ * page of 200 (quality schemas A-16): a test asserts the two hold the same rows, in the same order,
+ * and that more than one page was read.
+ */
+export async function readOneByOne<T>(
+  h: Pick<Harness, "run" | "runAll">,
+  operation: string,
+  person: Person,
+  input: Record<string, unknown> = {},
+) {
+  const pages = await h.runAll<{ items: T[]; next_cursor: string | null }>(operation, person, {
+    ...input,
+    limit: 1,
+  });
+  const whole = await h.run<{ items: T[] }>(operation, person, { ...input, limit: 200 });
+  return { pages: pages.length, byOne: pages.flatMap((p) => p.items), whole: whole.items };
+}
+
 /** A request through an emailed link, as the API builds it. */
 export const linkCaller = (link: ResolvedLink, signedInAs?: string): CallerContext => ({
   session: link.session,

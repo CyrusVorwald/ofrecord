@@ -17959,10 +17959,17 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -25617,7 +25624,7 @@
               "list-comments": "The top-level comments on a case or a record, or those posted by a time, as they stood then.",
               "list-connections": "The MCP and OAuth clients the caller connected in this organization and has not disconnected, most recently used first, as GitHub lists a person's authorized OAuth apps.",
               "list-decisions": "The decisions on a project's cases that a filter keeps, newest first, each with its case, step, outcome, who decided and how, the evidence it named and opened, and the draft it came from, counted over what the caller can read, as of a time.",
-              "list-definition-summaries": "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the steps citing it and the decisions made under it.",
+              "list-definition-summaries": "For each process, then each form, then each policy a project lists, by id, when its current version was published and by whom, the open processes that use it, and for a policy the steps citing it and the decisions made under it.",
               "list-delegations": "Delegations: those the caller made or holds, and every one of a project where the caller manages assignments, in one project when named, in the order they were made.",
               "list-document-types": "The document types of the organization.",
               "list-document-versions": "Every version of a document.",
@@ -25634,7 +25641,7 @@
               "list-installations": "The apps installed in the organization, newest first; uninstalled ones too when `include_uninstalled` is true.",
               "list-meetings": "A case's meetings the caller reads, upcoming first by start and then the past, newest first: each its time, title, transcript source, where a platform's transcript stands, and whether the caller may read a transcript of it.",
               "list-members": "The members of the organization.",
-              "list-my-reminders": "The caller's reminders about cases still to come, soonest first, at most 200, on cases they still read.",
+              "list-my-reminders": "The caller's reminders about cases still to come, soonest first, on cases they still read.",
               "list-oauth-clients": "The MCP and OAuth clients the organization allowed, newest first, revoked ones included.",
               "list-objects": "The objects the caller can see: organization-level ones and those of a project.",
               "list-organization-processes": "The processes of every project of the organization the caller can read, archived projects and processes included, each with its project and its current version's one-line description.",
@@ -25645,14 +25652,14 @@
               "list-policies": "The policies the caller can see.",
               "list-process-versions": "Every version a process has had, newest first.",
               "list-processes": "The processes of a project, or only those a case can start under: those with a current version.",
-              "list-project-counts": "For each project the caller can see: how many open cases they can read, its processes not archived, and how many members hold a role in it.",
-              "list-project-meetings": "A project's meetings the caller reads, newest first, up to 200, those whose title holds every word given: what a records officer chooses from to hold one meeting alone.",
+              "list-project-counts": "For each project the caller can see, by id: how many open cases they can read, its processes not archived, and how many members hold a role in it.",
+              "list-project-meetings": "A project's meetings the caller reads, newest first, those whose title holds every word given: what a records officer chooses from to hold one meeting alone.",
               "list-projects": "The projects the caller can see; archived ones only with include_archived.",
               "list-record-cases": "The cases about a record or holding it in a current value, in every project the caller can read, grouped by project and newest first, each as the project's case list shows it.",
               "list-records": "The records of an object with their current values, or their values as of a time, as they were made or by an attribute's value, a record with none last; with a filter, those it keeps; with q, those whose display name contains it, the name itself first, then names that start with it.",
               "list-reference-targets": "What a writer on a case may cite, among what they may read: the Policy versions its process cites and the project's, the case's Evidence versions, Decisions, and steps, and the blocks of its frozen pages, matching the words given.",
               "list-requirements": "The case steps a filter keeps, the open overdue ones first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time.",
-              "list-returned": "The steps the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
+              "list-returned": "The steps the caller returned, in every project they can read, that still wait for what they sent back, oldest return first: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
               "list-role-grants": "The role grants in force, of one member or in one project (organization-wide grants included) when named.",
               "list-roles": "The roles of the organization and the permissions each grants.",
               "list-source-items": "The items a member may see in a document source.",
@@ -25770,7 +25777,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas, service, web: every DELETE that ends a resource for its readers answers one Deleted, { id, deleted: true }, the eleven of them with remove-join-domain, in place of eight shapes; unfavorite-view no longer answers favorited: false (PR #162); a DELETE that clears a setting answers the resource that stays (quality schemas D-4)",
+      "reason": "schemas, service, web: a list pages unless something holds its length, so installations, legal holds, webhooks, a case's context, meetings, a project's meetings past 200, OAuth clients, connections, what the caller returned, their reminders, project counts, definition summaries, attribute uses and chat workspaces answer next_cursor; a case's suggestions and mailbox come on the first page; the web reads every page; lists.test.ts names what holds each list left whole (quality schemas A-16)",
       "date": "2026-11-16"
     }
   },
@@ -26369,7 +26376,7 @@
     },
     "/api/v1/attribute-uses": {
       "get": {
-        "description": "What uses each attribute of an object or a process: the processes the caller sees whose current version names it, by the parts that do, the intake forms they see that set it, and how many uses in every project they cannot see, with the sentence archiving it would be refused with. Attributes nothing uses are left out.",
+        "description": "What uses each attribute of an object or a process: the processes the caller sees whose current version names it, by the parts that do, the intake forms they see that set it, and how many uses in every project they cannot see, with the sentence archiving it would be refused with. Attributes nothing uses are left out, so a page may hold fewer than its limit.",
         "operationId": "list-attribute-uses",
         "parameters": [
           {
@@ -26387,6 +26394,26 @@
             "required": false,
             "schema": {
               "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -26414,10 +26441,17 @@
                             "$ref": "#/components/schemas/AttributeUses"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -30320,6 +30354,26 @@
         "operationId": "list-chat-workspaces",
         "parameters": [
           {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -30344,13 +30398,20 @@
                           },
                           "type": "array"
                         },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "slack": {
                           "type": "boolean"
                         }
                       },
                       "required": [
-                        "slack",
-                        "items"
+                        "items",
+                        "next_cursor",
+                        "slack"
                       ],
                       "type": "object"
                     },
@@ -32616,6 +32677,26 @@
         "operationId": "list-connections",
         "parameters": [
           {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -32639,10 +32720,17 @@
                             "$ref": "#/components/schemas/Connection"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -45780,6 +45868,26 @@
             }
           },
           {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -45803,10 +45911,17 @@
                             "$ref": "#/components/schemas/Installation"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -46820,6 +46935,26 @@
         "operationId": "list-legal-holds",
         "parameters": [
           {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -46843,10 +46978,17 @@
                             "$ref": "#/components/schemas/LegalHold"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -50564,6 +50706,26 @@
         "operationId": "list-oauth-clients",
         "parameters": [
           {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -50587,10 +50749,17 @@
                             "$ref": "#/components/schemas/OAuthClient"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -57033,9 +57202,29 @@
     },
     "/api/v1/project-counts": {
       "get": {
-        "description": "For each project the caller can see: how many open cases they can read, its processes not archived, and how many members hold a role in it.",
+        "description": "For each project the caller can see, by id: how many open cases they can read, its processes not archived, and how many members hold a role in it.",
         "operationId": "list-project-counts",
         "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
@@ -64290,7 +64479,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/context": {
       "get": {
-        "description": "Everything connected to a case from the apps people use, as the caller may read it: mail and chat threads, its meetings, and documents from a document source, each with its app, a link back, its author, when it happened, whether it was written outside the organization, and how it was linked. Suggestions come apart.",
+        "description": "Everything connected to a case from the apps people use, as the caller may read it: mail and chat threads, its meetings, and documents from a document source, each with its app, a link back, its author, when it happened, whether it was written outside the organization, and how it was linked. What a person or a rule linked pages, newest first; suggestions come apart, every one on the first page.",
         "operationId": "list-case-context",
         "parameters": [
           {
@@ -64308,6 +64497,26 @@
             "required": true,
             "schema": {
               "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -64342,15 +64551,25 @@
                             "null"
                           ]
                         },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "suggestions": {
                           "items": {
                             "$ref": "#/components/schemas/ContextItem"
                           },
-                          "type": "array"
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
                         "items",
+                        "next_cursor",
                         "suggestions",
                         "mailbox"
                       ],
@@ -66854,6 +67073,26 @@
             }
           },
           {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -66877,10 +67116,17 @@
                             "$ref": "#/components/schemas/MeetingRow"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -75461,7 +75707,7 @@
     },
     "/api/v1/projects/{project_id}/definition-summaries": {
       "get": {
-        "description": "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the steps citing it and the decisions made under it.",
+        "description": "For each process, then each form, then each policy a project lists, by id, when its current version was published and by whom, the open processes that use it, and for a policy the steps citing it and the decisions made under it.",
         "operationId": "list-definition-summaries",
         "parameters": [
           {
@@ -75470,6 +75716,26 @@
             "required": true,
             "schema": {
               "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -75497,10 +75763,17 @@
                             "$ref": "#/components/schemas/DefinitionSummary"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -76837,7 +77110,7 @@
     },
     "/api/v1/projects/{project_id}/meetings": {
       "get": {
-        "description": "A project's meetings the caller reads, newest first, up to 200, those whose title holds every word given: what a records officer chooses from to hold one meeting alone.",
+        "description": "A project's meetings the caller reads, newest first, those whose title holds every word given: what a records officer chooses from to hold one meeting alone.",
         "operationId": "list-project-meetings",
         "parameters": [
           {
@@ -76855,6 +77128,26 @@
             "required": false,
             "schema": {
               "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -76882,10 +77175,17 @@
                             "$ref": "#/components/schemas/MeetingRow"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -94803,9 +95103,29 @@
     },
     "/api/v1/reminders": {
       "get": {
-        "description": "The caller's reminders about cases still to come, soonest first, at most 200, on cases they still read.",
+        "description": "The caller's reminders about cases still to come, soonest first, on cases they still read.",
         "operationId": "list-my-reminders",
         "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
@@ -94847,10 +95167,17 @@
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -94928,9 +95255,29 @@
     },
     "/api/v1/returned": {
       "get": {
-        "description": "The steps the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
+        "description": "The steps the caller returned, in every project they can read, that still wait for what they sent back, oldest return first: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
         "operationId": "list-returned",
         "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
@@ -94955,10 +95302,17 @@
                             "$ref": "#/components/schemas/ReturnedItem"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },
@@ -97855,6 +98209,26 @@
         "operationId": "list-webhooks",
         "parameters": [
           {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -97878,10 +98252,17 @@
                             "$ref": "#/components/schemas/Webhook"
                           },
                           "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
-                        "items"
+                        "items",
+                        "next_cursor"
                       ],
                       "type": "object"
                     },

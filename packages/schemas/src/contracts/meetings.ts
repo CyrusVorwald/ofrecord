@@ -361,8 +361,8 @@ export const listMeetings = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}/meetings",
-  input: z.strictObject(inCase),
-  output: z.object({ items: z.array(MeetingRow) }),
+  input: z.strictObject({ ...inCase, ...pageInput }),
+  output: page(MeetingRow),
   permissions: ["project.read"],
   description:
     "A case's meetings the caller reads, upcoming first by start and then the past, newest first: each its time, title, transcript source, where a platform's transcript stands, and whether the caller may read a transcript of it.",
@@ -379,11 +379,12 @@ export const listProjectMeetings = contract({
     project_id: rowId,
     /** Words every one of which the title holds, any case. */
     q: z.string().max(200).optional(),
+    ...pageInput,
   }),
-  output: z.object({ items: z.array(MeetingRow) }),
+  output: page(MeetingRow),
   permissions: ["project.read"],
   description:
-    "A project's meetings the caller reads, newest first, up to 200, those whose title holds every word given: what a records officer chooses from to hold one meeting alone.",
+    "A project's meetings the caller reads, newest first, those whose title holds every word given: what a records officer chooses from to hold one meeting alone.",
 });
 
 export const linkMeeting = contract({

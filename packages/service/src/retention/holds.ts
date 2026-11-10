@@ -12,6 +12,7 @@ import { audit } from "../audit/log.ts";
 import { signedFile } from "../documents/files.ts";
 import { reserveStored, storeReserved } from "../documents/stored.ts";
 import { databaseCode, invalid, notFound, refused } from "../errors.ts";
+import { idKey, pagedRowsBy } from "../pagination.ts";
 import { runAs } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -132,14 +133,21 @@ function shown(
   };
 }
 
-/** The holds the caller reads, newest first, or the one named. */
-async function holdsOf(ctx: OperationContext, id?: string): Promise<LegalHold[]> {
-  const found = await rows<HoldRow>(
+/** A page of the holds the caller reads, newest first, or the one named. */
+async function holdsOf(
+  ctx: OperationContext,
+  input: { limit: number; cursor?: string | undefined },
+  id?: string,
+): Promise<{ items: LegalHold[]; next_cursor: string | null }> {
+  // Newest first, by the id the server mints, which is creation order.
+  const { items: found, next_cursor } = await pagedRowsBy<HoldRow>(
     ctx.tx,
-    sql`SELECT ${holdColumns} FROM legal_holds ${id ? sql`WHERE id = ${id}` : sql``}
-         ORDER BY created_at DESC, id DESC`,
+    input,
+    { name: contracts.listLegalHolds.name, direction: "desc", keys: [idKey(sql`id`)] },
+    (p) =>
+      sql`SELECT ${holdColumns} FROM legal_holds WHERE ${id ? sql`id = ${id}` : sql`true`} AND ${p.after} ${p.tail}`,
   );
-  if (!found.length) return [];
+  if (!found.length) return { items: [], next_cursor };
   const exports = await rows<ExportRow>(
     ctx.tx,
     sql`SELECT id, legal_hold_id, counts, file_id, created_at, created_by_actor_id FROM hold_exports
@@ -148,11 +156,11 @@ async function holdsOf(ctx: OperationContext, id?: string): Promise<LegalHold[]>
   const labels = await labelsOf(ctx, found);
   // A hold is dated and judged by the database's clock, as the one hold check judges it (F11).
   const now = (await one<{ now: Date }>(ctx.tx, sql`SELECT now() AS now`))?.now ?? ctx.now;
-  return found.map((h) => shown(now, h, labels, exports));
+  return { items: found.map((h) => shown(now, h, labels, exports)), next_cursor };
 }
 
 async function holdOf(ctx: OperationContext, id: string): Promise<LegalHold> {
-  const [hold] = await holdsOf(ctx, id);
+  const [hold] = (await holdsOf(ctx, { limit: 1 }, id)).items;
   if (!hold) throw notFound("That hold was not found.");
   return hold;
 }
@@ -180,8 +188,8 @@ async function unreadable(
 
 const listLegalHolds = implement(contracts.listLegalHolds, {
   scope: "organization",
-  async handler(ctx) {
-    return { items: await holdsOf(ctx) };
+  async handler(ctx, input) {
+    return holdsOf(ctx, input);
   },
 });
 

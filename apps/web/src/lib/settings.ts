@@ -5,6 +5,7 @@
  */
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { apiFetch } from "./api";
+import { everyPage } from "./collections";
 import { keys, readFreshness, tableFreshness } from "./keys";
 import { mayRun, type Session } from "./session";
 import { installationList, projectList } from "./tables";
@@ -20,14 +21,14 @@ export const permissionRules = queryOptions({
 export const oauthClientList = queryOptions({
   queryKey: keys.lists("oauth-clients"),
   staleTime: tableFreshness["oauth-clients"].ms,
-  queryFn: ({ signal }) => apiFetch("list-oauth-clients", {}, { signal }),
+  queryFn: ({ signal }) => everyPage("list-oauth-clients", {}, signal),
 });
 
 /** The reader's own connections: each MCP or OAuth client they signed in to here. */
 export const connectionList = queryOptions({
   queryKey: keys.lists("connections"),
   staleTime: tableFreshness.connections.ms,
-  queryFn: ({ signal }) => apiFetch("list-connections", {}, { signal }),
+  queryFn: ({ signal }) => everyPage("list-connections", {}, signal),
 });
 
 /** The reader's connected accounts the assistant searches as context. */

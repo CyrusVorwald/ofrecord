@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Channel } from "../history.ts";
 import { answeredInstant, appSlug, named, queryBoolean, rowId } from "../inputs.ts";
+import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -185,8 +186,8 @@ export const listInstallations = contract({
   tier: 1,
   method: "GET",
   path: "/installations",
-  input: z.strictObject({ include_uninstalled: queryBoolean }),
-  output: z.object({ items: z.array(InstallationRow) }),
+  input: z.strictObject({ include_uninstalled: queryBoolean, ...pageInput }),
+  output: page(InstallationRow),
   permissions: [],
   description:
     "The apps installed in the organization, newest first; uninstalled ones too when `include_uninstalled` is true. Any member may read it.",

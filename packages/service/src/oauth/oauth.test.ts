@@ -2,7 +2,14 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rows } from "../session/index.ts";
-import { asOwner, atOnce, createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  asOwner,
+  atOnce,
+  createHarness,
+  type Harness,
+  hasDatabase,
+  readOneByOne,
+} from "../testing/harness.ts";
 import {
   describeClient,
   identifyClient,
@@ -571,8 +578,10 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     const again = await refresh(exchanged.tokens.refresh_token);
     if (!again.ok) throw new Error(again.description);
     expect(await h.service.oauth.resolve(again.tokens.access_token)).not.toBeNull();
-    const listed = (await h.run("list-oauth-clients", "admin", {})) as { items: { id: string }[] };
-    const id = listed.items[0]?.id as string;
+    const listed = (await h.run("list-oauth-clients", "admin", {})) as {
+      items: { id: string; client_id: string }[];
+    };
+    const id = listed.items.find((c) => c.client_id === clientId)?.id as string;
     // Two revokes at once, as a double click sends them: both answer the one revocation (review S1).
     const both = await atOnce(
       h,
@@ -597,5 +606,40 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     // Its connections ended keep no sealed token (review S2).
     expect((await graceOf(again.tokens.access_token))?.grace_answer).toBeNull();
     expect(await h.service.oauth.allowed(session(), clientId)).toBeNull();
+  });
+
+  it("pages the allowed clients and a person's connections, one row a page (quality schemas A-16)", async () => {
+    const ids: string[] = [];
+    for (const client_name of ["Second client", "Third client"]) {
+      const r = register({ client_name, redirect_uris: [redirect] });
+      if (!r.ok) throw new Error("registration refused");
+      await h.run("allow-oauth-client", "admin", { client_id: r.client.clientId });
+      ids.push(r.client.clientId);
+    }
+    for (const id of ids) {
+      // The requester's own, so no other test's count of the approver's connections moves.
+      const theirs = h.caller("requester").session;
+      const client = await h.service.oauth.allowed(theirs, id);
+      if (!client) throw new Error("not allowed");
+      const issued = await h.service.oauth.issueCode(theirs, {
+        client,
+        scope: "read",
+        resource,
+        redirectUri: redirect,
+        codeChallenge: challenge,
+      });
+      const answered = await exchange(issued, { clientId: id });
+      if (!answered.ok) throw new Error(answered.description);
+    }
+    const clients = await readOneByOne<{ id: string }>(h, "list-oauth-clients", "admin");
+    expect(clients.pages).toBeGreaterThan(1);
+    expect(clients.byOne).toEqual(clients.whole);
+    const connections = await readOneByOne<{ oauth_client_id: string }>(
+      h,
+      "list-connections",
+      "requester",
+    );
+    expect(connections.pages).toBeGreaterThan(1);
+    expect(connections.byOne).toEqual(connections.whole);
   });
 });

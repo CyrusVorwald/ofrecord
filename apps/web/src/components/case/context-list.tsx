@@ -136,9 +136,10 @@ export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number
         open={adding?.startsWith("meeting:") ? (adding.slice(8) as MeetingAct) : null}
         onClose={close}
       />
-      {listed.suggestions.length > 0 && (
+      {/* Every page is read, so the first page's suggestions are here. */}
+      {listed.suggestions?.length ? (
         <Suggestions at={at} items={listed.suggestions} mayLink={mayLink} />
-      )}
+      ) : null}
       {groups.length === 0 && (
         <p className="text-sm text-muted-foreground">
           Nothing is connected yet. Paste a link to a thread, a mail, or a document from a connected

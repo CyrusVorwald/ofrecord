@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useNow } from "@/hooks/use-now";
 import { bind } from "./actions";
-import { apiFetch } from "./api";
+import { everyPage } from "./collections";
 import { formatSnooze } from "./inbox";
 import { keys, tableFreshness } from "./keys";
 import { type Send, useUndoableWrite } from "./writes";
@@ -10,10 +10,10 @@ import { type Send, useUndoableWrite } from "./writes";
 // which lands in their Inbox at its time. A soft write of their own; Undo puts back the time it had,
 // or now when that has passed, so a reminder moved away from a time that came is never lost.
 
-/** The reader's reminders still to come (`list-my-reminders`), few, read once for every page. */
+/** The reader's reminders still to come (`list-my-reminders`), every page, read once for every screen. */
 const myRemindersQuery = queryOptions({
   queryKey: keys.lists("my-reminders"),
-  queryFn: ({ signal }) => apiFetch("list-my-reminders", {}, { signal }),
+  queryFn: ({ signal }) => everyPage("list-my-reminders", {}, signal),
   staleTime: tableFreshness["my-reminders"].ms,
 });
 

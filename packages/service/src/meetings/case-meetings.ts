@@ -9,6 +9,14 @@ import { liveConnections } from "../connections/grants.ts";
 import { CONTEXT_PURPOSE, checkAccountNeeded, connectable } from "../context/access.ts";
 import { invalid, refused, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
+import {
+  idKey,
+  instantKey,
+  type KeysetSort,
+  nullableNumberKey,
+  pagedRowsBy,
+  rankKey,
+} from "../pagination.ts";
 import { caseIn } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import {
@@ -54,24 +62,34 @@ interface Listed {
   created_by_actor_id: string;
 }
 
-/** Meetings as a list shows them, those `where` keeps of what the caller reads, in `order`. */
-async function meetingRows(ctx: Ctx, where: SQL, order: SQL) {
-  const items = await rows<Listed>(
+/** A page of meetings as a list shows them, those `where` keeps of what the caller reads, by `sort`. */
+async function meetingRows(
+  ctx: Ctx,
+  input: { limit: number; cursor?: string | undefined },
+  where: SQL,
+  sort: KeysetSort,
+) {
+  const found = await pagedRowsBy<Listed>(
     ctx.tx,
-    sql`SELECT m.id, m.title, m.starts_at, m.ends_at, m.source, m.platform_state, m.capture_state,
-               m.created_by_actor_id,
-               (SELECT count(*)::int FROM meeting_attendees a WHERE a.meeting_id = m.id) AS attendees,
-               EXISTS (SELECT 1 FROM transcript_segments s WHERE s.meeting_id = m.id) AS has_transcript
-          FROM meetings m
-         WHERE ${where} AND m.archived_at IS NULL
-         ORDER BY ${order}`,
+    input,
+    sort,
+    (p) =>
+      sql`SELECT m.id, m.title, m.starts_at, m.ends_at, m.source, m.platform_state, m.capture_state,
+                 m.created_by_actor_id,
+                 (SELECT count(*)::int FROM meeting_attendees a WHERE a.meeting_id = m.id) AS attendees,
+                 EXISTS (SELECT 1 FROM transcript_segments s WHERE s.meeting_id = m.id) AS has_transcript
+                 ${p.keys}
+            FROM meetings m
+           WHERE ${where} AND m.archived_at IS NULL AND ${p.after}
+           ${p.tail}`,
   );
   return {
-    items: items.map((m) => ({
+    items: found.items.map((m) => ({
       ...m,
       starts_at: m.starts_at.toISOString(),
       ends_at: m.ends_at ? m.ends_at.toISOString() : null,
     })),
+    next_cursor: found.next_cursor,
   };
 }
 
@@ -79,12 +97,23 @@ const listMeetings = implement(contracts.listMeetings, {
   scope: "project",
   async handler(ctx, input) {
     await caseIn(ctx.tx, input);
+    // Upcoming first, soonest first, then the past, newest first: the past's start counts down. Each
+    // page judges what is upcoming by its own now.
+    const upcoming = sql`m.starts_at >= ${ctx.now}`;
+    const epoch = sql`extract(epoch FROM m.starts_at)`;
     return meetingRows(
       ctx,
+      input,
       sql`EXISTS (SELECT 1 FROM meeting_cases mc WHERE mc.meeting_id = m.id AND mc.case_id = ${input.case_id})`,
-      sql`(m.starts_at >= ${ctx.now}) DESC,
-          CASE WHEN m.starts_at >= ${ctx.now} THEN m.starts_at END ASC,
-          m.starts_at DESC, m.id`,
+      {
+        name: contracts.listMeetings.name,
+        direction: "asc",
+        keys: [
+          rankKey(sql`(CASE WHEN ${upcoming} THEN 0 ELSE 1 END)`),
+          nullableNumberKey(sql`(CASE WHEN ${upcoming} THEN ${epoch} ELSE -${epoch} END)`, "asc"),
+          idKey(sql`m.id`),
+        ],
+      },
     );
   },
 });
@@ -103,12 +132,16 @@ const titleHolds = (q: string | undefined) => {
 const listProjectMeetings = implement(contracts.listProjectMeetings, {
   scope: "project",
   async handler(ctx, input) {
-    const found = await meetingRows(
+    return meetingRows(
       ctx,
+      input,
       sql`m.project_id = ${input.project_id} AND ${titleHolds(input.q)}`,
-      sql`m.starts_at DESC, m.id LIMIT 200`,
+      {
+        name: contracts.listProjectMeetings.name,
+        direction: "desc",
+        keys: [instantKey(sql`m.starts_at`), idKey(sql`m.id`)],
+      },
     );
-    return found;
   },
 });
 

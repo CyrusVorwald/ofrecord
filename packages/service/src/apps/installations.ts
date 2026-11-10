@@ -8,6 +8,7 @@ import { audit } from "../audit/log.ts";
 import { hashSecret, newSecret } from "../auth/secrets.ts";
 import { invalid, notFound, ServiceError } from "../errors.ts";
 import { deploymentMeta } from "../organization/meta.ts";
+import { idKey, pagedRowsBy } from "../pagination.ts";
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -133,12 +134,20 @@ type Read = InstallationDbRow & Partial<Counts>;
 async function readInstallations(
   ctx: Pick<OperationContext, "tx" | "session" | "permissions">,
   where: SQL,
-): Promise<Read[]> {
-  const query = (withCounts: boolean) =>
-    sql`SELECT ${columns}${withCounts ? sql`, ${counts}` : sql``} FROM installations i WHERE ${where}
-         ORDER BY i.created_at DESC, i.id DESC`;
-  if (!ctx.permissions.organization.has("org.manage")) return rows<Read>(ctx.tx, query(false));
-  return asSystem(ctx.tx, ctx.session, (sys) => rows<Read>(sys, query(true)));
+  input: { limit: number; cursor?: string | undefined } = { limit: 1 },
+) {
+  // Newest first, by the id the server mints, which is creation order.
+  const sort = {
+    name: contracts.listInstallations.name,
+    direction: "desc" as const,
+    keys: [idKey(sql`i.id`)],
+  };
+  const query = (withCounts: boolean) => (p: { after: SQL; tail: SQL }) =>
+    sql`SELECT ${columns}${withCounts ? sql`, ${counts}` : sql``} FROM installations i
+         WHERE ${where} AND ${p.after} ${p.tail}`;
+  if (!ctx.permissions.organization.has("org.manage"))
+    return pagedRowsBy<Read>(ctx.tx, input, sort, query(false));
+  return asSystem(ctx.tx, ctx.session, (sys) => pagedRowsBy<Read>(sys, input, sort, query(true)));
 }
 
 /** An Installation in its wire shape; what uninstalling would stop only for an administrator. */
@@ -192,7 +201,7 @@ function installationRow(row: Read): InstallationRow {
 
 /** One Installation in its wire shape, read again. */
 const reread = async (ctx: Pick<OperationContext, "tx" | "session" | "permissions">, id: string) =>
-  installationRow((await readInstallations(ctx, sql`i.id = ${id}`))[0] as Read);
+  installationRow((await readInstallations(ctx, sql`i.id = ${id}`)).items[0] as Read);
 
 /** The features a manifest may require: what this deployment makes available, each on or off. */
 const featuresOf = (ctx: OperationContext): Record<string, boolean> => {
@@ -328,14 +337,15 @@ const listInstallations = implement(contracts.listInstallations, {
   scope: "organization",
   async handler(ctx, input) {
     const live = input.include_uninstalled ? sql`true` : sql`i.uninstalled_at IS NULL`;
-    return { items: (await readInstallations(ctx, live)).map(installationRow) };
+    const found = await readInstallations(ctx, live, input);
+    return { items: found.items.map(installationRow), next_cursor: found.next_cursor };
   },
 });
 
 const getInstallation = implement(contracts.getInstallation, {
   scope: "organization",
   async handler(ctx, input) {
-    const [row] = await readInstallations(ctx, sql`i.id = ${input.installation_id}`);
+    const [row] = (await readInstallations(ctx, sql`i.id = ${input.installation_id}`)).items;
     if (!row) throw notFound("That app was not found.");
     return installationRow(row);
   },

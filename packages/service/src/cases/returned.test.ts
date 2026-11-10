@@ -9,6 +9,7 @@ import {
   hasDatabase,
   type Person,
   type PurchaseRequest,
+  readOneByOne,
 } from "../testing/harness.ts";
 
 const DAY = 86_400_000;
@@ -143,6 +144,21 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
       { mine: true, case_id: c.id },
     );
     expect(work.items.map((a) => a.requirement_id)).toEqual(["approval"]);
+  });
+
+  it("pages what the returner returned, one row a page, oldest return first (quality schemas A-16)", async () => {
+    const made: string[] = [];
+    for (const vendor of ["Paged one", "Paged two"]) {
+      const c = (await h.purchaseToApproval({ vendor })).case;
+      await h.decide("approver", c.id, "approval", "Return", { rationale: "The quote is old." });
+      made.push(c.id);
+      h.clock.advance(1_000);
+    }
+    await h.drain();
+    const read = await readOneByOne<ReturnedItem>(h, "list-returned", "approver");
+    expect(read.pages).toBeGreaterThan(1);
+    expect(read.byOne).toEqual(read.whole);
+    expect(read.whole.map((i) => i.case_id).filter((id) => made.includes(id))).toEqual(made);
   });
 
   it("lists a case whose only past-due work a Return paused as not overdue, as its flag reads it", async () => {

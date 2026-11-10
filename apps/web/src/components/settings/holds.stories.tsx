@@ -134,7 +134,7 @@ const api =
       ...recorded(writes, sent),
       [/GET \/api\/v1\/members/, () => json(200, page(members))],
       [/GET \/api\/v1\/legal-holds\/choices/, () => json(200, choices)],
-      [/GET \/api\/v1\/legal-holds/, () => json(200, { items: after })],
+      [/GET \/api\/v1\/legal-holds/, () => json(200, { items: after, next_cursor: null })],
       [/GET \/api\/v1\/projects/, () => json(200, page([purchasing()]))],
     ]);
   };

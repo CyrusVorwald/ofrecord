@@ -12,6 +12,7 @@ import {
   failure,
   type Harness,
   hasDatabase,
+  readOneByOne,
   type StartedCase,
   untilWaiting,
 } from "../testing/harness.ts";
@@ -496,6 +497,17 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
     expect(
       (await failure(h.run("create-webhook", unticked, { url: "http://127.0.0.1:9/x" }))).code,
     ).toBe("not_permitted");
+  });
+
+  it("pages the installations, one row a page, newest first (quality schemas A-16)", async () => {
+    const first = await install({ slug: "pager-one", name: "Pager one" }, []);
+    const second = await install({ slug: "pager-two", name: "Pager two" }, []);
+    const read = await readOneByOne<{ id: string }>(h, "list-installations", "admin", {
+      include_uninstalled: true,
+    });
+    expect(read.pages).toBeGreaterThan(1);
+    expect(read.byOne).toEqual(read.whole);
+    expect(read.whole.slice(0, 2).map((i) => i.id)).toEqual([second.id, first.id]);
   });
 
   it("submits only where the process names it, is refused a review, and adds evidence elsewhere", async () => {

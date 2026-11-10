@@ -19,7 +19,11 @@ const kettle: Workspaces["items"][number] = {
   needs_update: false,
 };
 let removed: string[] = [];
-const listing = (): Workspaces => ({ slack: true, items: removed.length ? [] : [kettle] });
+const listing = (): Workspaces => ({
+  slack: true,
+  items: removed.length ? [] : [kettle],
+  next_cursor: null,
+});
 
 const meta = {
   title: "Settings/Slack workspaces",
@@ -66,7 +70,12 @@ export const Added: Story = {
 /** Not yet in a workspace: Add to Slack, a link to Slack's own page and back. */
 export const NotAdded: Story = {
   beforeEach: () =>
-    mockApi([[/GET \/api\/v1\/chat-workspaces$/, () => json(200, { slack: true, items: [] })]]),
+    mockApi([
+      [
+        /GET \/api\/v1\/chat-workspaces$/,
+        () => json(200, { slack: true, items: [], next_cursor: null }),
+      ],
+    ]),
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText("OfRecord is not in a Slack workspace yet."),
@@ -88,7 +97,12 @@ export const ReturnedAdded: Story = {
 const returnedEmpty = (returned: SlackInstallReturn, said: string): Story => ({
   args: { returned },
   beforeEach: () =>
-    mockApi([[/GET \/api\/v1\/chat-workspaces$/, () => json(200, { slack: true, items: [] })]]),
+    mockApi([
+      [
+        /GET \/api\/v1\/chat-workspaces$/,
+        () => json(200, { slack: true, items: [], next_cursor: null }),
+      ],
+    ]),
   play: async ({ canvas }) => {
     await expect((await canvas.findByRole("status")).textContent).toBe(said);
   },
@@ -114,7 +128,10 @@ export const Refused: Story = {
         /DELETE \/api\/v1\/chat-workspaces\/[^/]+$/,
         () => json(404, failure("not_found", "That workspace was not found.")),
       ],
-      [/GET \/api\/v1\/chat-workspaces$/, () => json(200, { slack: true, items: [kettle] })],
+      [
+        /GET \/api\/v1\/chat-workspaces$/,
+        () => json(200, { slack: true, items: [kettle], next_cursor: null }),
+      ],
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Remove" }));
@@ -128,7 +145,12 @@ export const Refused: Story = {
 /** A deployment with no Slack, or a reader who may not add one, sees nothing. */
 export const NoSlack: Story = {
   beforeEach: () =>
-    mockApi([[/GET \/api\/v1\/chat-workspaces$/, () => json(200, { slack: false, items: [] })]]),
+    mockApi([
+      [
+        /GET \/api\/v1\/chat-workspaces$/,
+        () => json(200, { slack: false, items: [], next_cursor: null }),
+      ],
+    ]),
   play: async ({ canvasElement }) => {
     await untilAnswered(/GET \/api\/v1\/chat-workspaces$/);
     await expect(canvasElement.querySelector("section")).toBeNull();
@@ -148,7 +170,8 @@ export const NeedsUpdate: Story = {
     mockApi([
       [
         /GET \/api\/v1\/chat-workspaces$/,
-        () => json(200, { slack: true, items: [{ ...kettle, needs_update: true }] }),
+        () =>
+          json(200, { slack: true, items: [{ ...kettle, needs_update: true }], next_cursor: null }),
       ],
     ]);
   },

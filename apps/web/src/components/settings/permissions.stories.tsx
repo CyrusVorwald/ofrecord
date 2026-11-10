@@ -130,7 +130,7 @@ const api =
         /GET \/api\/v1\/permission-rules/,
         () => json(200, { ...read, rules: read.rules.filter((r) => !removed.includes(r.rule_id)) }),
       ],
-      [/GET \/api\/v1\/oauth-clients/, () => json(200, { items: [client] })],
+      [/GET \/api\/v1\/oauth-clients/, () => json(200, { items: [client], next_cursor: null })],
       [
         /GET \/api\/v1\/projects\/[^/]+\/processes/,
         () => json(200, { items: [], next_cursor: null }),

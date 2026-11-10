@@ -3,11 +3,11 @@ import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalidFields, notFound } from "../errors.ts";
-import { idPage } from "../pagination.ts";
+import { idKey, idPage, pagedRowsBy } from "../pagination.ts";
 import { participantOperations } from "../participants.ts";
 import { isPermission } from "../permissions.ts";
 import { implement } from "../registry/definition.ts";
-import { one, rows } from "../session/index.ts";
+import { one } from "../session/index.ts";
 import { textArray, uuidArray, visibleProject } from "../sql.ts";
 import {
   adminOperations,
@@ -204,24 +204,29 @@ const listProjects = implement(contracts.listProjects, {
  */
 const listProjectCounts = implement(contracts.listProjectCounts, {
   scope: "organization",
-  async handler(ctx) {
-    const items = await rows<{
+  handler: (ctx, input) =>
+    pagedRowsBy<{
       project_id: string;
       open_cases: number;
       processes: number;
       people: number;
     }>(
       ctx.tx,
-      sql`SELECT p.id AS project_id,
-            (SELECT count(*)::int FROM cases c WHERE c.project_id = p.id AND c.final_state IS NULL) AS open_cases,
-            (SELECT count(*)::int FROM processes r WHERE r.project_id = p.id AND r.archived_at IS NULL) AS processes,
-            (SELECT count(DISTINCT g.member_id)::int FROM role_grants g JOIN members m ON m.id = g.member_id
-              WHERE g.project_id = p.id AND g.revoked_at IS NULL AND m.status <> 'removed') AS people
-          FROM projects p WHERE ${visibleProject}
-          ORDER BY p.id`,
-    );
-    return { items };
-  },
+      input,
+      {
+        name: contracts.listProjectCounts.name,
+        direction: "asc",
+        keys: [{ ...idKey(sql`p.id`), cursor: { field: "project_id" } }],
+      },
+      (p) =>
+        sql`SELECT p.id AS project_id,
+              (SELECT count(*)::int FROM cases c WHERE c.project_id = p.id AND c.final_state IS NULL) AS open_cases,
+              (SELECT count(*)::int FROM processes r WHERE r.project_id = p.id AND r.archived_at IS NULL) AS processes,
+              (SELECT count(DISTINCT g.member_id)::int FROM role_grants g JOIN members m ON m.id = g.member_id
+                WHERE g.project_id = p.id AND g.revoked_at IS NULL AND m.status <> 'removed') AS people
+            FROM projects p WHERE ${visibleProject} AND ${p.after}
+            ${p.tail}`,
+    ),
 });
 
 const getProject = implement(contracts.getProject, {

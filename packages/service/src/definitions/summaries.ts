@@ -2,9 +2,10 @@ import { normalize } from "@ofrecord/engine";
 import { type ProcessDefinition, StoredProcessDefinition } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { type SQL, sql } from "drizzle-orm";
+import { idKey, pagedRowsBy, rankKey } from "../pagination.ts";
 import { asSystem } from "../permissions.ts";
 import { implement } from "../registry/definition.ts";
-import { rows, type Tx } from "../session/index.ts";
+import { rows } from "../session/index.ts";
 
 type Kind = "process" | "form" | "policy";
 
@@ -12,20 +13,22 @@ interface Header {
   kind: Kind;
   id: string;
   slug: string;
-  project_id: string | null;
   changed_at: string | null;
   changed_by_actor_id: string | null;
+  /** An Organization's form or policy whose slug the Project's own takes, which serves no process here. */
+  shadowed: boolean;
 }
 
-/** A kind's rows the Project lists, its own and the Organization's, with its current version's when and who. */
-const headers = (tx: Tx, kind: Kind, table: SQL, versions: SQL, projectId: string) =>
-  rows<Header>(
-    tx,
-    sql`SELECT ${kind}::text AS kind, d.id, d.slug, d.project_id, v.created_at AS changed_at, v.created_by_actor_id AS changed_by_actor_id
-          FROM ${table} d LEFT JOIN ${versions} v ON v.id = d.current_version_id
-         WHERE ${kind === "process" ? sql`d.project_id = ${projectId}` : sql`(d.project_id = ${projectId} OR d.project_id IS NULL)`}
-         ORDER BY d.id`,
-  );
+/**
+ * A kind's rows the Project lists, its own and the Organization's, with its current version's when
+ * and who, ranked by `rank` so the kinds list in turn.
+ */
+const headers = (kind: Kind, rank: number, table: SQL, versions: SQL, projectId: string) =>
+  sql`SELECT ${rank}::int AS kind_rank, ${kind}::text AS kind, d.id, d.slug, v.created_at AS changed_at,
+             v.created_by_actor_id AS changed_by_actor_id,
+             (d.project_id IS NULL AND EXISTS (SELECT 1 FROM ${table} o WHERE o.project_id = ${projectId} AND o.slug = d.slug)) AS shadowed
+        FROM ${table} d LEFT JOIN ${versions} v ON v.id = d.current_version_id
+       WHERE ${kind === "process" ? sql`d.project_id = ${projectId}` : sql`(d.project_id = ${projectId} OR d.project_id IS NULL)`}`;
 
 /** The forms a definition names by slug: its intake, the forms it checks, and those its requirements ask for. */
 const formsOf = (d: ProcessDefinition) =>
@@ -64,16 +67,22 @@ const listDefinitionSummaries = implement(contracts.listDefinitionSummaries, {
     );
     return asSystem(ctx.tx, ctx.session, async (tx) => {
       const projectId = input.project_id;
-      // One query at a time: a transaction holds one connection.
-      const processes = await headers(
+      // A page of the processes, then the forms, then the policies, each kind by id.
+      const found = await pagedRowsBy<Header>(
         tx,
-        "process",
-        sql`processes`,
-        sql`process_versions`,
-        projectId,
+        input,
+        {
+          name: contracts.listDefinitionSummaries.name,
+          direction: "asc",
+          keys: [rankKey(sql`h.kind_rank`), idKey(sql`h.id`)],
+        },
+        (p) =>
+          sql`SELECT h.kind, h.id, h.slug, h.changed_at, h.changed_by_actor_id, h.shadowed${p.keys} FROM (
+                ${headers("process", 0, sql`processes`, sql`process_versions`, projectId)}
+                UNION ALL ${headers("form", 1, sql`forms`, sql`form_versions`, projectId)}
+                UNION ALL ${headers("policy", 2, sql`policies`, sql`policy_versions`, projectId)}) h
+               WHERE ${p.after} ${p.tail}`,
       );
-      const forms = await headers(tx, "form", sql`forms`, sql`form_versions`, projectId);
-      const policies = await headers(tx, "policy", sql`policies`, sql`policy_versions`, projectId);
       const open = (
         await rows<{ id: string; name: string; definition: unknown }>(
           tx,
@@ -95,11 +104,8 @@ const listDefinitionSummaries = implement(contracts.listDefinitionSummaries, {
           )
         ).map((r) => [r.policy_id, r.n]),
       );
-      // An Organization's form or policy whose slug the Project's own takes serves no process here.
-      const shadowed = (h: Header, all: Header[]) =>
-        h.project_id === null && all.some((o) => o.project_id !== null && o.slug === h.slug);
-      const summary = (h: Header, all: Header[]) => {
-        const live = !shadowed(h, all);
+      const summary = (h: Header) => {
+        const live = !h.shadowed;
         const users =
           !live || h.kind === "process"
             ? []
@@ -120,13 +126,7 @@ const listDefinitionSummaries = implement(contracts.listDefinitionSummaries, {
           your_draft: drafted.has(h.id),
         };
       };
-      return {
-        items: [
-          ...processes.map((h) => summary(h, processes)),
-          ...forms.map((h) => summary(h, forms)),
-          ...policies.map((h) => summary(h, policies)),
-        ],
-      };
+      return { items: found.items.map(summary), next_cursor: found.next_cursor };
     });
   },
 });

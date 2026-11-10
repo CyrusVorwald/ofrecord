@@ -492,6 +492,7 @@ export const UsedBy: Story = {
               archive_refusal: inUse,
             },
           ],
+          next_cursor: null,
         }),
     ],
   ]),

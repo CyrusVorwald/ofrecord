@@ -131,8 +131,8 @@ export const listWebhooks = contract({
   tier: 1,
   method: "GET",
   path: "/webhooks",
-  input: z.strictObject({}),
-  output: z.object({ items: z.array(WebhookRow) }),
+  input: z.strictObject(pageInput),
+  output: page(WebhookRow),
   permissions: [],
   description:
     "The caller's own webhooks, newest first; an administrator reads every webhook in the organization.",

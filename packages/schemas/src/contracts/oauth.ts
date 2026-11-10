@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpChannel } from "../history.ts";
 import { answeredInstant, rowId } from "../inputs.ts";
+import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -40,8 +41,8 @@ export const listOauthClients = contract({
   tier: 1,
   method: "GET",
   path: "/oauth-clients",
-  input: z.strictObject({}),
-  output: z.object({ items: z.array(OAuthClientRow) }),
+  input: z.strictObject(pageInput),
+  output: page(OAuthClientRow),
   permissions: [],
   description:
     "The MCP and OAuth clients the organization allowed, newest first, revoked ones included. A client not on the list cannot sign anyone in.",
@@ -114,8 +115,8 @@ export const listConnections = contract({
   tier: 1,
   method: "GET",
   path: "/connections",
-  input: z.strictObject({}),
-  output: z.object({ items: z.array(ConnectionRow) }),
+  input: z.strictObject(pageInput),
+  output: page(ConnectionRow),
   permissions: [],
   description:
     "The MCP and OAuth clients the caller connected in this organization and has not disconnected, most recently used first, as GitHub lists a person's authorized OAuth apps.",
