@@ -38,7 +38,10 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     });
 
   it("streams each read, the rounds, and the text, then the stored turn with its citations", async () => {
-    const response = await ask("approver", { scope_kind: "case", ...at, text: "What is missing?" });
+    const response = await ask("approver", {
+      scope: { kind: "case", ...at },
+      text: "What is missing?",
+    });
     expect(response.headers.get("content-type")).toMatch(/^text\/event-stream/);
     const got = events(await response.text());
     const names = got.map((e) => e.name);
@@ -75,7 +78,7 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
   it("answers an error event in the API's shape where the assistant is off, and 401 signed out", async () => {
     await t.harness.run("update-organization-settings", "admin", { assistant_enabled: false });
     const got = events(
-      await (await ask("approver", { scope_kind: "case", ...at, text: "Hi" })).text(),
+      await (await ask("approver", { scope: { kind: "case", ...at }, text: "Hi" })).text(),
     ).slice(1);
     expect(got).toEqual([
       {
@@ -141,7 +144,10 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     ((await read(`/conversations/${conversationId}`)) as { turns: unknown[] }).turns.length;
 
   it("finishes a turn whose connection dropped, and a client coming back hears what it missed, then the answer, kept once", async () => {
-    const first = await ask("approver", { scope_kind: "case", ...at, text: "Dropped question?" });
+    const first = await ask("approver", {
+      scope: { kind: "case", ...at },
+      text: "Dropped question?",
+    });
     const { got, lastId } = await readThenDrop(first, (e) => e.some((x) => x.name === "work"));
     const turnId = turnIdOf(got[0]);
     const back = events(await (await reattach(turnId, lastId)).text());
@@ -160,7 +166,7 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     const listed = async () =>
       ((await read(`/conversations?case_id=${at.case_id}`)) as { items: unknown[] }).items.length;
     const before = await listed();
-    const first = await ask("approver", { scope_kind: "case", ...at, text: "Stop me." });
+    const first = await ask("approver", { scope: { kind: "case", ...at }, text: "Stop me." });
     const { got } = await readThenDrop(first, (e) => e.length >= 1);
     const turnId = turnIdOf(got[0]);
     const stopped = await t.app.request(`/api/v1/conversations/turns/${turnId}/stop`, {
@@ -182,7 +188,7 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
   });
 
   it("serves one turn to two tabs at once, each hearing it whole and the answer stored once", async () => {
-    const first = await ask("approver", { scope_kind: "case", ...at, text: "Two tabs?" });
+    const first = await ask("approver", { scope: { kind: "case", ...at }, text: "Two tabs?" });
     const reader = (first.body as ReadableStream<Uint8Array>)
       .pipeThrough(new TextDecoderStream())
       .getReader();
@@ -211,7 +217,7 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
   });
 
   it("lets no one else follow or stop a turn, in the Organization or outside it, and the turn still ends (A-8)", async () => {
-    const first = await ask("approver", { scope_kind: "case", ...at, text: "Mine alone?" });
+    const first = await ask("approver", { scope: { kind: "case", ...at }, text: "Mine alone?" });
     const { got } = await readThenDrop(first, (e) => e.length >= 1);
     const turnId = turnIdOf(got[0]);
     const other = await createHarness({ publicUrl: t.profile.publicUrl });
@@ -247,7 +253,7 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
   it("ends a fourth turn while three are worked with a 409 error event, as any refusal of the operation (A-7)", async () => {
     const places = [1, 2, 3].map(() => reserveTurn(t.harness.people.approver.id));
     try {
-      const response = await ask("approver", { scope_kind: "case", ...at, text: "A fourth?" });
+      const response = await ask("approver", { scope: { kind: "case", ...at }, text: "A fourth?" });
       const got = events(await response.text());
       expect(got.map((e) => e.name)).toEqual(["turn", "error"]);
       expect(got[1]?.data).toMatchObject({
@@ -271,7 +277,7 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     });
 
   it("stores the turn the stream names, and a retry with its key answers that turn without working it again (F-1)", async () => {
-    const body = { scope_kind: "case", ...at, text: "Keyed question?" };
+    const body = { scope: { kind: "case", ...at }, text: "Keyed question?" };
     const key = crypto.randomUUID();
     const first = events(await (await askKeyed(key, body)).text());
     const done = first.at(-1)?.data as {
@@ -290,7 +296,7 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
   });
 
   it("answers a retry with its key in_flight while the turn it stored still runs (F-1)", async () => {
-    const body = { scope_kind: "case", ...at, text: "Still running?" };
+    const body = { scope: { kind: "case", ...at }, text: "Still running?" };
     const ended = events(await (await askKeyed(crypto.randomUUID(), body)).text());
     const conversationId = (ended.at(-1)?.data as { conversation: { id: string } } | undefined)
       ?.conversation.id;
@@ -351,9 +357,7 @@ describe.skipIf(!hasDatabase())("the assistant's turn when the process stops", (
         method: "POST",
         headers: await t.headersFor("approver"),
         body: JSON.stringify({
-          scope_kind: "case",
-          project_id: c.project_id,
-          case_id: c.id,
+          scope: { kind: "case", project_id: c.project_id, case_id: c.id },
           text: "Still there?",
         }),
       });

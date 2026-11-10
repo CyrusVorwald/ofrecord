@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { inFlight, invalid, notFound, ServiceError, whileBusy } from "../errors.ts";
 import { citationStandings, targetKey } from "../pages/targets.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
+import { caseIn } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import {
   type CallerContext,
@@ -225,13 +226,10 @@ const getConversation = implement(contracts.getConversation, {
   },
 });
 
-/** The scope a new conversation names, from the input; refused when it names none or both. */
+/** The scope a new conversation names, from the input; refused when it names none. */
 function scopeOfInput(input: AskInput): TurnScopeJson {
-  if (input.scope_kind === "case" && input.project_id && input.case_id)
-    return { kind: "case", project_id: input.project_id, case_id: input.case_id };
-  if (input.scope_kind === "party" && input.record_id)
-    return { kind: "party", record_id: input.record_id };
-  throw invalid("Name a case, with its project, or a party.");
+  if (!input.scope) throw invalid("Name a case, with its project, or a party.");
+  return input.scope;
 }
 
 const turnScope = (s: TurnScopeJson): TurnScope =>
@@ -268,8 +266,14 @@ function recentHistory(turns: { role: TurnRow["role"]; text: string }[]) {
  * having read outside text.
  */
 async function priorOf(deps: ServiceDeps, caller: CallerContext, input: AskInput) {
-  if (!input.conversation_id)
-    return { scope: scopeOfInput(input), history: [], leftOut: 0, readOutsideText: false };
+  if (!input.conversation_id) {
+    const scope = scopeOfInput(input);
+    // The Case is found as the person before the turn's work, so the model is asked nothing
+    // about a Case they cannot see (quality E-7).
+    if (scope.kind === "case")
+      await withSession(deps.db, caller.session, (tx) => caseIn(tx, scope));
+    return { scope, history: [], leftOut: 0, readOutsideText: false };
+  }
   return withSession(deps.db, caller.session, async (tx) => {
     const found = await readConversation(tx, input.conversation_id as string);
     const all = await readTurns(tx, found.id);
@@ -292,19 +296,15 @@ interface Prepared {
   answerId: string;
 }
 
-/** The task the input asks for, refused when its scope or fields are not given. */
+/** The task the input asks for, refused when the conversation is not about a case. */
 function taskOf(scope: TurnScopeJson, input: AskInput) {
-  if (!input.task) return undefined;
+  const { task } = input;
+  if (!task) return undefined;
   if (scope.kind !== "case") throw invalid("This works on a case.");
   const at = { projectId: scope.project_id, caseId: scope.case_id };
-  if (input.task === "draft_reason") {
-    if (!(input.requirement_id && input.outcome))
-      throw invalid("Choose an outcome on a step of this case first.");
-    return draftReason(at, input.requirement_id, input.outcome);
-  }
-  if (!(input.page_id && input.block_id && input.action))
-    throw invalid("Choose a part of a page and what to do with it.");
-  return pageSelection(at, input.page_id, input.block_id, input.action);
+  return task.kind === "draft_reason"
+    ? draftReason(at, task.requirement_id, task.outcome)
+    : pageSelection(at, task.page_id, task.block_id, task.action);
 }
 
 /** The answer stored under the request's key, with what it was asked with, or none. */

@@ -33651,61 +33651,123 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
-                  "action": {
-                    "enum": [
-                      "shorten",
-                      "draft_section",
-                      "find_citations"
-                    ],
-                    "type": "string"
-                  },
-                  "block_id": {
-                    "pattern": "^[A-Za-z0-9_-]{1,64}$",
-                    "type": "string"
-                  },
-                  "case_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
                   "conversation_id": {
                     "format": "uuid",
                     "type": "string"
                   },
-                  "outcome": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "page_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "project_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "record_id": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "requirement_id": {
-                    "maxLength": 100,
-                    "pattern": "^[a-z][a-z0-9_-]*$",
-                    "type": "string"
-                  },
-                  "scope_kind": {
-                    "enum": [
-                      "case",
-                      "party"
-                    ],
-                    "type": "string"
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "case_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "case"
+                            ],
+                            "type": "string"
+                          },
+                          "project_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "project_id",
+                          "case_id"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "party"
+                            ],
+                            "type": "string"
+                          },
+                          "record_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "record_id"
+                        ],
+                        "type": "object"
+                      }
+                    ]
                   },
                   "task": {
-                    "enum": [
-                      "draft_reason",
-                      "page_selection"
-                    ],
-                    "type": "string"
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "draft_reason"
+                            ],
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "requirement_id": {
+                            "maxLength": 100,
+                            "pattern": "^[a-z][a-z0-9_-]*$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "requirement_id",
+                          "outcome"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "enum": [
+                              "shorten",
+                              "draft_section",
+                              "find_citations"
+                            ],
+                            "type": "string"
+                          },
+                          "block_id": {
+                            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "page_selection"
+                            ],
+                            "type": "string"
+                          },
+                          "page_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "page_id",
+                          "block_id",
+                          "action"
+                        ],
+                        "type": "object"
+                      }
+                    ]
                   },
                   "text": {
                     "maxLength": 4000,

@@ -5,6 +5,7 @@ import { documentName, named } from "../inputs.ts";
 import { channelKinds, type PermissionName } from "../lists.ts";
 import { pathFields } from "../registry.ts";
 import { AppManifest } from "./apps.ts";
+import { askAssistant } from "./assistant.ts";
 import { countCaseValues, DecisionRow, listCases } from "./cases.ts";
 import { getCheckAccuracy, listCheckRuns } from "./checks.ts";
 import { createComment, createView, listComments, updateView } from "./collaboration.ts";
@@ -647,5 +648,29 @@ describe("an uploaded transcript", () => {
     expect(refusal("é".repeat(1_600_000))).toEqual([
       [["body"], "A transcript file is at most 3 MB."],
     ]);
+  });
+});
+
+describe("what ask-assistant is asked about (quality schemas A-3)", () => {
+  const at = {
+    project_id: "0190a6f0-0000-7000-8000-000000000001",
+    case_id: "0190a6f0-0000-7000-8000-000000000002",
+  };
+  const asks = (input: object) => askAssistant.input.safeParse({ text: "Hi", ...input }).success;
+
+  it("takes a party scope with its record, and refuses one without", () => {
+    expect(asks({ scope: { kind: "party", record_id: at.case_id } })).toBe(true);
+    expect(asks({ scope: { kind: "party" } })).toBe(false);
+  });
+
+  it("takes a task with its fields, and refuses one without", () => {
+    const scope = { kind: "case", ...at };
+    expect(
+      asks({
+        scope,
+        task: { kind: "page_selection", page_id: at.case_id, block_id: "p1", action: "shorten" },
+      }),
+    ).toBe(true);
+    expect(asks({ scope, task: { kind: "draft_reason", requirement_id: "approval" } })).toBe(false);
   });
 });

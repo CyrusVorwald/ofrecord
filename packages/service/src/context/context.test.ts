@@ -447,7 +447,7 @@ describe.skipIf(!hasDatabase())("context items", () => {
     const answer = await h.run<{ turns: [unknown, { read_outside_text: boolean }] }>(
       "ask-assistant",
       h.caller("requester", { channel: "web" }),
-      { scope_kind: "case", ...at(), text: "What was said in Teams?" },
+      { scope: { kind: "case", ...at() }, text: "What was said in Teams?" },
     );
     const sources = port.inputs.flatMap(sourcesIn);
     const outside = sources.find((s) => s.title.startsWith("Microsoft Teams: Thread n5,"));

@@ -81,10 +81,17 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
 
   const web = (person: Person, extra: Partial<CallerContext> = {}) =>
     h.caller(person, { channel: "web", ...extra });
-  const ask = (person: Person, input: Record<string, unknown>) =>
+  /** Asks about `at`, or about the case `project_id` and `case_id` name. */
+  const ask = (
+    person: Person,
+    { project_id, case_id, ...input }: Record<string, unknown> & Partial<typeof at>,
+  ) =>
     h.run<Asked>("ask-assistant", web(person), {
-      scope_kind: "case",
-      ...at,
+      scope: {
+        kind: "case",
+        project_id: project_id ?? at.project_id,
+        case_id: case_id ?? at.case_id,
+      },
       text: "What does this case still need?",
       ...input,
     });
@@ -102,8 +109,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     script(citeEachSource);
     const fromClient = await failure(
       h.run("ask-assistant", h.caller("approver", { channel: "mcp:claude" }), {
-        scope_kind: "case",
-        ...at,
+        scope: { kind: "case", ...at },
         text: "Hello",
       }),
     );
@@ -202,8 +208,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       signal: new AbortController().signal,
     };
     const { turns } = await h.run<Asked>("ask-assistant", web("approver", { stream: following }), {
-      scope_kind: "case",
-      ...at,
+      scope: { kind: "case", ...at },
       text: "What does this case still need?",
     });
     expect(events[0]).toEqual({ type: "work", sentence: expect.stringMatching(/^Read Case \d+$/) });
@@ -252,8 +257,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       signal: stop.signal,
     };
     const { turns } = await h.run<Asked>("ask-assistant", web("approver", { stream: following }), {
-      scope_kind: "case",
-      ...on,
+      scope: { kind: "case", ...on },
       text: "Stop me.",
     });
     expect(turns[0].text).toBe("Stop me.");
@@ -278,8 +282,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     const key = uuidv7();
     const asking = () =>
       h.run<Asked>("ask-assistant", web("approver", { idempotencyKey: key }), {
-        scope_kind: "case",
-        ...on,
+        scope: { kind: "case", ...on },
         text: "Comment on it.",
       });
     const first = await asking();
@@ -306,8 +309,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       }),
     );
     const { turns } = await h.run<Asked>("ask-assistant", web("approver"), {
-      scope_kind: "case",
-      ...on,
+      scope: { kind: "case", ...on },
       text: "Comment on it.",
     });
     expect(turns[1].text).toBe("The assistant could not finish. What it did is listed below.");
@@ -322,8 +324,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     const key = uuidv7();
     const asking = () =>
       h.run<Asked>("ask-assistant", web("approver", { idempotencyKey: key }), {
-        scope_kind: "case",
-        ...on,
+        scope: { kind: "case", ...on },
         text: "Is anything missing?",
       });
     const first = await asking();
@@ -392,7 +393,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     const { turns } = await h.run<Asked>(
       "ask-assistant",
       web("approver", { idempotencyKey: key }),
-      { scope_kind: "case", ...on, text: "Store me first." },
+      { scope: { kind: "case", ...on }, text: "Store me first." },
     );
     expect(during.map((t) => [t.role, t.status, t.request_key])).toEqual([
       ["person", "completed", null],
@@ -425,8 +426,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     const key = uuidv7();
     const asking = () =>
       h.run<Asked>("ask-assistant", web("approver", { idempotencyKey: key }), {
-        scope_kind: "case",
-        ...on,
+        scope: { kind: "case", ...on },
         text: "Comment on it.",
       });
     let retry: Asked | undefined;
@@ -452,8 +452,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(port.inputs.length).toBe(2);
     await expect(
       h.run("ask-assistant", web("approver", { idempotencyKey: key }), {
-        scope_kind: "case",
-        ...on,
+        scope: { kind: "case", ...on },
         text: "Another question.",
       }),
     ).rejects.toMatchObject({ code: "idempotency_mismatch" });
@@ -464,8 +463,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     const key = uuidv7();
     const asking = () =>
       h.run<Asked>("ask-assistant", web("approver", { idempotencyKey: key }), {
-        scope_kind: "case",
-        ...on,
+        scope: { kind: "case", ...on },
         text: "What is missing?",
       });
     let retried: unknown;
@@ -782,8 +780,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       return citeEachSource(input);
     });
     await h.run<Asked>("ask-assistant", web("requester"), {
-      scope_kind: "party",
-      record_id: record?.record_id,
+      scope: { kind: "party", record_id: record?.record_id },
       text: "What has this party asked for?",
     });
     expect(summary).toBe(`1 case for ${record?.title}.`);
@@ -934,9 +931,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       };
     });
     const { turns } = await ask("approver", {
-      task: "draft_reason",
-      requirement_id: "approval",
-      outcome: "Approve",
+      task: { kind: "draft_reason", requirement_id: "approval", outcome: "Approve" },
       text: "Keep it short.",
     });
     const answer = turns[1];
@@ -964,9 +959,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     script(() => ({ text: reason, cite: [] }));
     const { turns } = await ask("approver", {
       ...on,
-      task: "draft_reason",
-      requirement_id: "approval",
-      outcome: "Approve",
+      task: { kind: "draft_reason", requirement_id: "approval", outcome: "Approve" },
       text: "Keep it short.",
     });
     const id = turns[1].drafts[0]?.id as string;
@@ -1000,9 +993,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     script(() => ({ text: "The quote supports it.", cite: [] }));
     const { turns } = await ask("approver", {
       ...on,
-      task: "draft_reason",
-      requirement_id: "approval",
-      outcome: "Approve",
+      task: { kind: "draft_reason", requirement_id: "approval", outcome: "Approve" },
       text: "Keep it short.",
     });
     const id = turns[1].drafts[0]?.id as string;
@@ -1150,10 +1141,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       return { text: "The quote and the vendor are fine." };
     });
     const { turns } = await ask("approver", {
-      task: "page_selection",
-      page_id: page.id,
-      block_id: "p1",
-      action: "shorten",
+      task: { kind: "page_selection", page_id: page.id, block_id: "p1", action: "shorten" },
       text: "Shorten this part of the page.",
     });
     // The passage is asked about in the request; the page is not a source until frozen.
@@ -1239,10 +1227,10 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     }
   });
 
-  it("refuses a reason without an outcome on a requirement", async () => {
+  it("refuses a task in a conversation about a party", async () => {
     script(citeEachSource);
-    expect((await failure(ask("approver", { task: "draft_reason" }))).message).toBe(
-      "Choose an outcome on a step of this case first.",
-    );
+    const task = { kind: "draft_reason", requirement_id: "approval", outcome: "Approve" };
+    const scope = { kind: "party", record_id: crypto.randomUUID() };
+    expect((await failure(ask("approver", { scope, task }))).message).toBe("This works on a case.");
   });
 });
