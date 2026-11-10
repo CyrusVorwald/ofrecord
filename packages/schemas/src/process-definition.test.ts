@@ -4,6 +4,7 @@ import {
   NewProcessDefinition,
   ProcessDefinition,
   Requirement,
+  StoredProcessDefinition,
   StoredRequirement,
 } from "./process-definition.ts";
 
@@ -528,6 +529,46 @@ describe("a definition's ids", () => {
     expect(issues({ ...example, requirements: [example.requirements[0], tooLong] })).toEqual([
       ["requirements.1.dependsOn.0", "An id is at most 100 characters."],
     ]);
+  });
+
+  // The last references that took any text (quality schemas, owner's PR 5 addition).
+  const everyReference = (name: string) => ({
+    ...example,
+    keyFacts: [name],
+    impact: { perRequirement: { [name]: { onFactChange: "keep" } } },
+    requirements: example.requirements.map((r, i) =>
+      i
+        ? r
+        : {
+            ...r,
+            appliesWhen: { table: name, is: ["high"] },
+            outcomes: [
+              {
+                name: "Approve",
+                effect: "satisfies_with_condition",
+                condition: {
+                  text: "Send the form.",
+                  owner: { role: "Requester" },
+                  verifier: { role: "Legal" },
+                  blocks: { milestone: name },
+                },
+              },
+            ],
+          },
+    ),
+  });
+
+  it("refuse a key fact, rule table, milestone or requirement key that is not an identifier", () => {
+    expect(issues(everyReference("Has space")).map(([path]) => path)).toEqual([
+      "requirements.0.appliesWhen.table",
+      "requirements.0.outcomes.0.condition.blocks.milestone",
+      "impact.perRequirement.Has space",
+      "keyFacts.0",
+    ]);
+  });
+
+  it("read those references in a stored definition as they were saved", () => {
+    expect(StoredProcessDefinition.safeParse(everyReference("Has space")).error).toBeUndefined();
   });
 
   it("read a stored Requirement's id at any length, as a raised acknowledgement's can be", () => {

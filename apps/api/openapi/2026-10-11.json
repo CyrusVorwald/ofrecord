@@ -9876,6 +9876,11 @@
               "type": "object"
             },
             "maxProperties": 300,
+            "propertyNames": {
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9_-]*$",
+              "type": "string"
+            },
             "type": "object"
           }
         },
@@ -25742,7 +25747,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas, service, web, docs: a Decision row leaves out reauthenticated_at and signature_meaning, the high-assurance mode's columns nothing writes yet, and gains them when the mode does; the Audit package still prints them when set (quality schemas D-15)",
+      "reason": "schemas, docs: a Condition's milestone, a table test's table and each impact.perRequirement key take an id, and a key fact a slug, as every other reference does; a version stored before reads as it was saved (quality schemas, owner's PR 5 addition)",
       "date": "2026-11-16"
     }
   },
@@ -79967,7 +79972,8 @@
                       },
                       "keyFacts": {
                         "items": {
-                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[a-z][a-z0-9_-]*$",
                           "type": "string"
                         },
                         "maxItems": 4,
@@ -80941,7 +80947,8 @@
                       },
                       "keyFacts": {
                         "items": {
-                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[a-z][a-z0-9_-]*$",
                           "type": "string"
                         },
                         "maxItems": 4,
@@ -84762,7 +84769,8 @@
                       },
                       "keyFacts": {
                         "items": {
-                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[a-z][a-z0-9_-]*$",
                           "type": "string"
                         },
                         "maxItems": 4,
@@ -86037,7 +86045,8 @@
                       },
                       "keyFacts": {
                         "items": {
-                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[a-z][a-z0-9_-]*$",
                           "type": "string"
                         },
                         "maxItems": 4,

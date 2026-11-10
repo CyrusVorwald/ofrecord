@@ -23,7 +23,7 @@ type ProcessDefinition = {
   reminders?: { firstAfterDays: number; everyDays: number;       // working days; absent = the Organization's default
                 warnBeforeDays: number; max?: number };          // 0 = no warning; max 0 to 20, default 5, 0 = none
   outlines?: Outline[];                                          // wave 6: page skeletons (ADR 0016, section 7)
-  keyFacts?: string[];                                           // wave 7: at most 4 Attribute slugs, each once, a notice, a chat card, and the top of an emailed page show of a Case, in order; absent = the first four facts
+  keyFacts?: string[];                                           // wave 7: at most 4 Attribute slugs, each a slug, each once, a notice, a chat card, and the top of an emailed page show of a Case, in order; absent = the first four facts
   meetings?: MeetingSettings;                                    // wave 6: capture and AI (ADR 0018)
   retention?: RetentionRule[];                                   // wave 6: absent = every class's default (ADR 0018, section 8)
 };
@@ -149,7 +149,7 @@ type ConditionSpec = {                     // 2: created by a `satisfies_with_co
   owner: AssignmentPolicy;                 // must provide the evidence
   requires?: { evidence?: { min: number } };
   verifier: AssignmentPolicy;              // confirms it is met
-  blocks: { milestone: string } | { closure: true };
+  blocks: { milestone: string } | { closure: true };   // the Milestone by its id
   deadlineDays?: number;                   // the owner's deadline, in days from the Decision that set it
   escalation?: { afterHours: number; to: AssignmentPolicy };   // the owner's escalation, as a Requirement's
 };
@@ -180,7 +180,7 @@ type Applicability =
   | { all: (Test | Applicability)[] }      // an Applicability among them is 2
   | { any: Applicability[] }               // 2
   | { not: Applicability }                 // 2
-  | { table: string; is: UnaryTests };     // 2
+  | { table: string; is: UnaryTests };     // 2: the RuleTable by its id
 
 type Test = { attribute: string; is: UnaryTests };
 type UnaryTests = "-" | UnaryTest[] | { not: UnaryTest[] };   // "-" any value; a list: at least one
@@ -207,6 +207,8 @@ type RuleTable = {                         // 2
 Defaults are applied when a definition is verified or evaluated; the saved definition is exactly what the author wrote.
 
 **Requirements.** An obligation, not a task; who is asked is the assignment policy. A Requirement is practicable: a person who understands it can look at the Case and say whether it is satisfied. Where it cites Policies, it is the author's interpretation of them; the engine enforces the Requirement, never the Policy. `requires.forms` (Phase 2) names Forms whose response must be added toward the Requirement, as `requires.documents` names document types: until a current response of each is added, it says "The Vendor questionnaire form response is missing."
+
+A reference to a part, a Condition's `blocks.milestone`, a table test's `table` and each `impact.perRequirement` key, is an id as the part's own is, and a `keyFacts` entry a slug, so a save refuses any other text where it is written; a version saved before they were typed reads as it was stored (quality schemas, PR 5).
 
 **Applicability** is evaluated from current facts. A Requirement that stops applying is withdrawn; one that applies again returns to open, and its unsuperseded Decisions count subject to the impact policy. Tests compare a fact with a literal of the same type; text and yes/no support equality only; a fact that is not set satisfies only `null`. A `{ date }` literal (Phase 2) compares with a date fact by day, and with a timestamp fact by its day in UTC. Ordered comparisons apply to numbers and, from Phase 2, dates; ranges (Phase 2) to both. A range holds between its bounds, each included unless `open` names it; one that starts after it ends is refused. `all` holds when every part holds, and from Phase 2 a part may itself be composed; `any` (Phase 2) holds when one of its parts holds, `not` when its part does not, and `{ table, is }` when the table's result passes the tests. A test of a table that gives no result has no answer, and so has `not` of it, an `any` that no other part makes hold, and an `all` that no other part makes fail; a Requirement whose applicability has no answer does not apply.
 
