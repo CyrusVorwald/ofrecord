@@ -69021,7 +69021,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Saves a page as a new revision from the head it was edited from; who wrote which part is worked out by the server from that base. The caller takes the writer's place when it is free or lapsed, and is refused while someone else holds it. A base that is not the head answers 409; read the page again. References are written with the revision.",
+        "description": "Saves a page as a new revision from the head it was edited from; who wrote which part is worked out by the server from that base. The caller takes the writer's place when it is free or lapsed, and is refused while someone else holds it. A base that is not the head answers 409; read the page again. With `merge`, a change edited from an earlier revision is merged onto the head block by block instead, and refused `page-merge-conflict` where both changed one block. References are written with the revision.",
         "operationId": "save-page-revision",
         "parameters": [
           {
@@ -69082,6 +69082,12 @@
                   },
                   "content": {
                     "$ref": "#/components/schemas/PageDocument"
+                  },
+                  "merge": {
+                    "enum": [
+                      true
+                    ],
+                    "type": "boolean"
                   },
                   "title": {
                     "maxLength": 200,
@@ -69251,7 +69257,8 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "project-archived",
-          "page-writer-held"
+          "page-writer-held",
+          "page-merge-conflict"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
