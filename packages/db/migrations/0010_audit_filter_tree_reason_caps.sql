@@ -1,0 +1,2 @@
+ALTER TABLE "audit_packages" ADD COLUMN "case_filter_tree" jsonb;--> statement-breakpoint
+ALTER TABLE "audit_packages" ADD CONSTRAINT "audit_packages_case_filter_tree_check" CHECK ("audit_packages"."case_filter_tree" is null or ("audit_packages"."case_filter" is not null and jsonb_typeof("audit_packages"."case_filter_tree") = 'object'));

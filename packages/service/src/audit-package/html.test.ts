@@ -174,7 +174,7 @@ const syntheticBundle = (): AuditBundle =>
     as_of: "2026-05-09T12:00:00.000Z",
     organization: { id: ORG, name: "Town of Example" },
     project: { id: PROJECT, name: "Purchasing" },
-    filter: { case_ids: [CASE] },
+    filter: { case_ids: [CASE], list_cases: null, tree: null, chosen_at: null },
     cases: [
       {
         id: CASE,

@@ -98,7 +98,7 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
     const ids = mine.map((c) => c.id);
     expect(bundle.cases.map((c) => c.id)).toEqual(ids);
-    expect(bundle.filter).toEqual({ case_ids: ids });
+    expect(bundle.filter).toEqual({ case_ids: ids, list_cases: null, tree: null, chosen_at: null });
     const placed = await h.sql("admin", (tx) =>
       rows<{ case_id: string; position: number }>(
         tx,
@@ -180,7 +180,36 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
       month: "short",
       timeZone: "UTC",
     }).format(new Date(`${day}T00:00:00Z`));
-    expect(bundle.filter.list_cases?.[0]?.text).toBe(`Started after 30 days ago · ${words}`);
+    expect(bundle.filter.list_cases).toEqual([]);
+    expect(bundle.filter.tree?.text).toBe(`Started after 30 days ago · ${words}`);
+  });
+
+  it("records the tree that chose the cases as a tree, its attributes by id, with its sentence (quality B-10)", async () => {
+    const tree = {
+      and: [
+        { field: "attribute:amount", op: "more_than", value: 100 },
+        { field: "started", op: "after", value: "-P30D" },
+      ],
+    };
+    const asked = await ask({ filter: { final_state: "active", filter: tree } }, "admin");
+    await h.drain();
+    const files = await packageFiles(h, (await get(asked.id, "admin")).file_id);
+    const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
+    const [amount] = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM attributes WHERE slug = 'amount' AND project_id = ${projectId}`,
+      ),
+    );
+    expect(bundle.filter.list_cases).toEqual([
+      { field: "final_state", value: "active", text: "State is Active" },
+    ]);
+    expect(bundle.filter.tree?.filter).toEqual({
+      and: [{ ...tree.and[0], field: `attribute:${amount?.id}` }, tree.and[1]],
+    });
+    expect(bundle.filter.tree?.text).toMatch(/^Amount more than 100 and Started after 30 days ago/);
+    expect(unresolvedIds(bundle)).toEqual([]);
+    expect(h.ports.staticPdf.lastHtml).toContain(`State is Active<br>${bundle.filter.tree?.text}`);
   });
 
   it("gives one case asked for by id on either path the same package", async () => {

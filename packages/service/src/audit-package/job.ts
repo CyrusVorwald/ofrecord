@@ -3,6 +3,7 @@ import { isPortError, type PdfRendererPort } from "@ofrecord/ports";
 import type {
   AuditBundle,
   AuditFilterTerm,
+  AuditFilterTree,
   AuditManifest,
   AuditPackageFormat,
 } from "@ofrecord/schemas";
@@ -252,6 +253,8 @@ interface PackageRow {
   /** Null for a package of several Cases. */
   case_id: string | null;
   case_filter: AuditFilterTerm[] | null;
+  /** The filter's tree with its sentence, when it gave one (quality B-10). */
+  case_filter_tree: AuditFilterTree | null;
   /** When the package was asked for: the instant its filter chose its Cases at. */
   created_at: Date;
   as_of: Date;
@@ -266,7 +269,7 @@ interface PackageRow {
 const loadForUpdate = (ctx: OperationContext, id: string) =>
   one<PackageRow>(
     ctx.tx,
-    sql`SELECT id, project_id, case_id, case_filter, created_at, as_of, formats, include_file_content, status, created_by_actor_id AS generated_by_actor_id, export_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
+    sql`SELECT id, project_id, case_id, case_filter, case_filter_tree, created_at, as_of, formats, include_file_content, status, created_by_actor_id AS generated_by_actor_id, export_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
   );
 
 /**
@@ -397,9 +400,16 @@ async function generateAuditPackageJob(
       ),
     );
   }
-  const plan = planPackageFiles(packageBundle(bundles, row.case_filter, row.created_at), {
-    include: row.include_file_content,
-  });
+  const plan = planPackageFiles(
+    packageBundle(
+      bundles,
+      row.case_filter ? { terms: row.case_filter, tree: row.case_filter_tree } : null,
+      row.created_at,
+    ),
+    {
+      include: row.include_file_content,
+    },
+  );
   const bundle = plan.bundle;
   const keys = await worker.transaction((ctx) =>
     storageKeys(
