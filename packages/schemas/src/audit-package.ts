@@ -70,12 +70,12 @@ export const AuditDecision = DecisionRow.omit({ sentence: true, policy_versions:
     superseded_by_sequence: z.int().nullable(),
     /** Whether it came by its deadline; null when there was none. */
     deadline_met: z.boolean().nullable(),
-    /** The runs behind a Decision made by a Check (A); absent when the case has no runs. */
-    check_run_ids: z.array(z.string()).optional(),
-    /** A Return's asks (A); absent when it carries none. */
-    asks: z.array(StoredReturnAsk).optional(),
-    /** The Requirements of the Condition it created (2), the owner's first; absent when none. */
-    condition_requirement_ids: z.array(z.string()).optional(),
+    /** The runs behind a Decision made by a Check (A); empty when none. */
+    check_run_ids: z.array(z.string()),
+    /** A Return's asks (A); empty when it carries none. */
+    asks: z.array(StoredReturnAsk),
+    /** The Requirements of the Condition it created (2), the owner's first; empty when none. */
+    condition_requirement_ids: z.array(z.string()),
     /**
      * Reserved for the high-assurance mode (designed, not built; docs/security.md): when the person
      * signed in again to decide, and the meaning the signature carries. Absent unless set.
@@ -192,17 +192,17 @@ const AuditComment = z.strictObject({
   deleted_at: answeredInstant.nullable(),
   deleted_by_actor_id: z.string().nullable(),
   created_at: answeredInstant,
-  /** When its body last changed by `as_of`; absent when it never had, so such a package keeps its bytes. */
-  edited_at: answeredInstant.optional(),
-  /** Its earlier bodies, oldest first, beside `edited_at`. */
-  versions: z.array(z.strictObject({ body: z.string(), created_at: answeredInstant })).optional(),
+  /** When its body last changed by `as_of`; null when it never had. */
+  edited_at: answeredInstant.nullable(),
+  /** Its earlier bodies, oldest first, beside `edited_at`; empty when it was never edited. */
+  versions: z.array(z.strictObject({ body: z.string(), created_at: answeredInstant })),
   /**
    * Each resolve and reopen of its thread by `as_of`, in order, who and when, on a thread's first
-   * comment (wave 7, CMP-6); absent when there was none, so such a package keeps its bytes.
+   * comment (wave 7, CMP-6); empty when there was none.
    */
-  resolutions: z
-    .array(z.strictObject({ resolved: z.boolean(), at: answeredInstant, by_actor_id: z.string() }))
-    .optional(),
+  resolutions: z.array(
+    z.strictObject({ resolved: z.boolean(), at: answeredInstant, by_actor_id: z.string() }),
+  ),
 });
 
 const AuditMigration = z.strictObject({
@@ -373,18 +373,18 @@ export const AuditCase = z.strictObject({
   /** Each Assignment's notices sent by `as_of`, by `sent_at`, then Assignment and channel. */
   notices: z.array(AuditNotice),
   integrity: AuditIntegrity,
-  /** Each reopening by `as_of` (2), oldest first; absent when it has none, so such a package keeps its bytes. */
-  reopenings: z.array(AuditReopening).optional(),
-  /** Its runs by `as_of` (A), oldest first; absent when it has none. */
-  check_runs: z.array(AuditCheckRun).optional(),
-  /** Where the asks of each Return still in force stand, by reopened Requirement (A); absent when none carries asks. */
-  returned_asks: z.record(z.string(), ReturnedAsks).optional(),
-  /** Its Meetings by `as_of` (wave 6), by start; absent when it has none, so such a package keeps its bytes. */
-  meetings: z.array(AuditMeeting).optional(),
-  /** The holds that may reach its material by `as_of` (wave 6), oldest first; absent when none. */
-  legal_holds: z.array(AuditLegalHold).optional(),
-  /** Its Meetings' transcripts removed by `as_of` (wave 6), oldest first; absent when none. */
-  disposals: z.array(AuditDisposal).optional(),
+  /** Each reopening by `as_of` (2), oldest first; empty when it has none. */
+  reopenings: z.array(AuditReopening),
+  /** Its runs by `as_of` (A), oldest first; empty when it has none. */
+  check_runs: z.array(AuditCheckRun),
+  /** Where the asks of each Return still in force stand, by reopened Requirement (A); empty when none carries asks. */
+  returned_asks: z.record(z.string(), ReturnedAsks),
+  /** Its Meetings by `as_of` (wave 6), by start; empty when it has none. */
+  meetings: z.array(AuditMeeting),
+  /** The holds that may reach its material by `as_of` (wave 6), oldest first; empty when none. */
+  legal_holds: z.array(AuditLegalHold),
+  /** Its Meetings' transcripts removed by `as_of` (wave 6), oldest first; empty when none. */
+  disposals: z.array(AuditDisposal),
 });
 export type AuditCase = z.infer<typeof AuditCase>;
 

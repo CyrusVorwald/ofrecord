@@ -592,6 +592,7 @@ const unchanged = {
   milestonesReached: [],
   milestonesLost: [],
   sentences: [],
+  noOneAble: [],
 };
 
 /**

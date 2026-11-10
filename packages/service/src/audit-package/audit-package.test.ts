@@ -151,7 +151,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(ready).toMatchObject({
       status: "ready",
       failure_reason: null,
-      generator_version: "ofrecord-audit-package/12",
+      generator_version: "ofrecord-audit-package/13",
       file: {
         content_type: "application/zip",
         original_name: `case-${s.caseNumber}-audit-${s.at.approved.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`,
@@ -618,9 +618,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       }),
       c.attribute_history,
     );
-    // A deleted Comment has no body here, as in the public read; an unedited one leaves out
-    // `edited_at`, so a package with no edits keeps its bytes.
-    drift(CommentRow.omit({ edited_at: true }), c.comments);
+    // A deleted Comment has no body here, as in the public read.
+    drift(CommentRow, c.comments);
     drift(FormResponseRow, c.form_responses);
     // Which earlier version one was restored from, and why it was published (wave 7, AU-3 and
     // AU-13), is how it was authored, as its changes are, not what the case was decided under.
@@ -660,6 +659,30 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       c.evidence.flatMap((x) => (x.document ? [x.document.file] : [])),
     );
     expect(c.comments.filter((x) => x.body === null)).toHaveLength(1);
+  });
+
+  it("carries every list of a case that has none of them, empty, never left out (quality B-11)", async () => {
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "Nothing else" })).case.id;
+    await h.run("create-comment", "requester", { case_id: caseId, body: "Never edited." });
+    h.clock.advance(60_000);
+    const bundle = await h.sql("admin", (tx) =>
+      buildBundle(tx, { caseId, projectId: s.projectId, asOf: h.clock.now() }),
+    );
+    const c = bundle.cases[0];
+    if (!c) throw new Error("no case");
+    expect(c).toMatchObject({
+      reopenings: [],
+      check_runs: [],
+      returned_asks: {},
+      meetings: [],
+      legal_holds: [],
+      disposals: [],
+    });
+    for (const entry of c.history)
+      expect(entry).toMatchObject({ check_run_ids: [], check_overrides: [] });
+    expect(c.history.length).toBeGreaterThan(0);
+    expect(c.comments).toHaveLength(1);
+    expect(c.comments[0]).toMatchObject({ edited_at: null, versions: [], resolutions: [] });
   });
   it("prints a list-valued form answer as its labels joined by commas", async () => {
     const started = await h.startPurchase({ amount: "900", vendor: "Contoso" });

@@ -119,13 +119,9 @@ export const HistoryEntryPublic = z
       .object({ method: identificationMethodEnum, provider: z.string().nullable() })
       .nullable(),
     detail: HistoryDetail,
-    /**
-     * The runs the entry's submit rested on, and the reasons given to submit past them (A);
-     * `get-case-history` always sends both, and an Audit package whose case has no runs leaves
-     * them out, so it keeps its bytes.
-     */
-    check_run_ids: z.array(z.string()).optional(),
-    check_overrides: z.array(StoredCheckOverride).optional(),
+    /** The runs the entry's submit rested on, and the reasons given to submit past them (A); empty when none. */
+    check_run_ids: z.array(z.string()),
+    check_overrides: z.array(StoredCheckOverride),
     /**
      * What happened, as a person reads it: "Rowan Reviewer chose Approve on Legal review." The
      * instant is `occurred_at`. A read made for a caller calls them "you"; the event payload and a

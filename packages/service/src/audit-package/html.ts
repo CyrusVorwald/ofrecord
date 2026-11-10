@@ -378,7 +378,7 @@ function summarySection({ bundle, c, actorName, asOf }: CaseView): string {
     .filter(([command]) => commands.has(command as HistoryCommand))
     .map(([, word]) => word);
   // Each end a reopening undid, then the reopening, before the end in force (2).
-  const reopened = (c.reopenings ?? []).flatMap((r): [string, string][] => [
+  const reopened = c.reopenings.flatMap((r): [string, string][] => [
     ["Ended", e(`${when(r.ended_at)}, ${r.final_state}`)],
     ["Reopened", e(`${when(r.occurred_at)} by ${actorName(r.actor_id)}: ${r.reason}`)],
   ]);
@@ -509,7 +509,7 @@ function reasonReferences(rationale: string | null): [string, string][] {
 
 /** The Condition a Decision created (2), by its text, the name of its owner's Requirement, which comes first. */
 const conditionsCreated = ({ c, index }: CaseView, d: AuditDecision): string => {
-  const provide = d.condition_requirement_ids?.[0];
+  const provide = d.condition_requirement_ids[0];
   return provide ? e(index.requirementName(c, provide) ?? "") : "None";
 };
 
@@ -519,16 +519,16 @@ const askLine = (a: { text: string; origin: string }) =>
 
 /** A run as the package names it: its Check and when it ran. */
 const runName = ({ c }: CaseView, id: string) => {
-  const run = c.check_runs?.find((r) => r.id === id);
+  const run = c.check_runs.find((r) => r.id === id);
   return run ? `${run.check_name} at ${when(run.created_at)}` : "A check run not in this package";
 };
 
 /** A Decision's check runs and asks (A), each line only when it has some. */
 function decisionChecks(view: CaseView, d: AuditDecision): [string, string][] {
   const rows: [string, string][] = [];
-  if (d.check_run_ids?.length)
+  if (d.check_run_ids.length)
     rows.push(["Check runs", d.check_run_ids.map((id) => e(runName(view, id))).join("<br>")]);
-  if (d.asks?.length) rows.push(["Asked for", d.asks.map(askLine).join("<br>")]);
+  if (d.asks.length) rows.push(["Asked for", d.asks.map(askLine).join("<br>")]);
   return rows;
 }
 
@@ -583,9 +583,9 @@ function evidenceSection(view: CaseView): string {
   return `<section>
 ${numbered}Evidence</h2>
 ${c.evidence.length ? c.evidence.map((x) => evidenceBlock(view, x)).join("\n") : `<p>${e(`No evidence by ${asOf}.`)}</p>`}
-${c.meetings ? meetingsBlock(view, c.meetings) : ""}
-${c.legal_holds ? holdsBlock(view, c.legal_holds) : ""}
-${c.disposals ? disposalsBlock(c.disposals) : ""}
+${c.meetings.length ? meetingsBlock(view, c.meetings) : ""}
+${c.legal_holds.length ? holdsBlock(view, c.legal_holds) : ""}
+${c.disposals.length ? disposalsBlock(c.disposals) : ""}
 </section>`;
 }
 
@@ -869,7 +869,7 @@ const deletedText = (x: PrintedComment, reply: string, actorName: (id: string) =
 /** An edited comment's note and its earlier bodies; the oldest is the row's own time, unsaid. */
 const editedHtml = (x: PrintedComment, html: (body: string) => string) => {
   if (!x.edited_at) return "";
-  const earlier = (x.versions ?? []).map(
+  const earlier = x.versions.map(
     (v, i) =>
       `<blockquote>${i ? `<p>${e(`Earlier, at ${when(v.created_at)}:`)}</p>` : ""}${html(v.body)}</blockquote>`,
   );
@@ -885,7 +885,7 @@ function commentRow(x: PrintedComment, actorName: (id: string) => string): strin
       ? deletedText(x, reply, actorName)
       : `${reply ? `<p class="muted">${reply.trim()}</p>` : ""}${html(x.body)}${editedHtml(x, html)}`;
   // Each resolve and reopen of its thread by the instant, in order, under its first comment (CMP-6).
-  const resolved = (x.resolutions ?? [])
+  const resolved = x.resolutions
     .map(
       (r) =>
         `<p class="muted">${e(`${actorName(r.by_actor_id)} ${r.resolved ? "resolved" : "reopened"} the thread at ${when(r.at)}.`)}</p>`,
@@ -1098,7 +1098,7 @@ function timestampSentence(t: { authority: string; at: string } | null): string 
 const pct = (n: number | null) => (n === null ? "None" : `${Math.round(n * 100)}%`);
 const yesNo = (b: boolean) => (b ? "Yes" : "No");
 
-type Run = NonNullable<AuditCase["check_runs"]>[number];
+type Run = AuditCase["check_runs"][number];
 
 /** What a run read: each input's label, a document's name, Version, and SHA-256, a field's Form. */
 function readLine({ c }: CaseView, input: Run["inputs"][number]): string {
@@ -1183,15 +1183,15 @@ function runBlock(view: CaseView, run: Run): string {
 function submitLines(view: CaseView): string[] {
   const { c, sentences, actorName } = view;
   return c.history
-    .filter((h) => h.check_run_ids?.length)
+    .filter((h) => h.check_run_ids.length)
     .map((h) => {
-      const reasons = (h.check_overrides ?? []).flatMap((o) => {
-        const run = c.check_runs?.find((r) => r.id === o.check_run_id);
+      const reasons = h.check_overrides.flatMap((o) => {
+        const run = c.check_runs.find((r) => r.id === o.check_run_id);
         const person = actorName(h.actor_id);
         const override = { person, reasonKind: o.reason_kind, reason: o.reason };
         return run ? overrideSentence({ ...storedRun(run), override }) : [];
       });
-      return `<p>${e(sentences.get(h.id)?.sentence ?? "")}</p><ul>${(h.check_run_ids ?? [])
+      return `<p>${e(sentences.get(h.id)?.sentence ?? "")}</p><ul>${h.check_run_ids
         .map((id) => `<li>${e(runName(view, id))}</li>`)
         .join("")}</ul>${reasons.map((r) => `<p>${e(r)}</p>`).join("")}`;
     });
@@ -1199,12 +1199,12 @@ function submitLines(view: CaseView): string[] {
 
 /** Each Return's asks with their origin, and how the resubmission stands against a Return still in force. */
 function returnLines({ c }: CaseView): string[] {
-  const standing = Object.values(c.returned_asks ?? {});
+  const standing = Object.values(c.returned_asks);
   return c.decisions
-    .filter((d) => d.asks?.length)
+    .filter((d) => d.asks.length)
     .map((d) => {
       const stood = standing.find((s) => s.decision_id === d.id);
-      const asks = (d.asks ?? []).map((a) => `<li>${askLine(a)}</li>`);
+      const asks = d.asks.map((a) => `<li>${askLine(a)}</li>`);
       const now = stood
         ? [stood.lead, ...stood.asks.map((a) => a.sentence), ...(stood.tally ? [stood.tally] : [])]
         : [];
@@ -1220,7 +1220,7 @@ function checksSection(view: CaseView): string {
   return `<section>
 ${numbered}Automated checks</h2>
 <p class="notice">Results are printed as stored. Nothing was run again to build this package.</p>
-${(c.check_runs ?? []).map((r) => runBlock(view, r)).join("\n")}
+${c.check_runs.map((r) => runBlock(view, r)).join("\n")}
 <h3>Submissions</h3>
 ${submits.length ? submits.join("\n") : `<p>${e(`No submission rested on a check by ${asOf}.`)}</p>`}
 <h3>Returns</h3>
@@ -1243,7 +1243,7 @@ const caseSections = [
   policiesSection,
   requirementsSection,
   collaborationSection,
-  (view: CaseView) => (view.c.check_runs ? checksSection(view) : ""),
+  (view: CaseView) => (view.c.check_runs.length ? checksSection(view) : ""),
   certificateSection,
   integritySection,
 ];

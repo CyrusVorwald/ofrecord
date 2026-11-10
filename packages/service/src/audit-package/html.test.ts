@@ -92,6 +92,8 @@ const entry = (
   occurred_at: `2026-05-0${sequence}T14:05:00.000Z`,
   identification: null,
   detail: { changes: [] },
+  check_run_ids: [],
+  check_overrides: [],
   ...extra,
 });
 
@@ -126,6 +128,7 @@ const difference = {
   milestonesReached: [],
   milestonesLost: [],
   sentences: ["Inventory check is now required."],
+  noOneAble: [],
 };
 
 /** Sam Lee's Budget decision, signed in on the web, with `extra` laid over it. */
@@ -159,6 +162,9 @@ const decisionOf = <T extends object>(extra: T) => ({
   sequence: 2,
   superseded_by_sequence: null,
   deadline_met: null,
+  check_run_ids: [],
+  asks: [],
+  condition_requirement_ids: [],
   ...extra,
 });
 
@@ -237,6 +243,9 @@ const syntheticBundle = (): AuditBundle =>
             deleted_at: null,
             deleted_by_actor_id: null,
             created_at: "2026-05-02T10:00:00.000Z",
+            edited_at: null,
+            versions: [],
+            resolutions: [],
           },
           {
             id: REPLY,
@@ -250,6 +259,9 @@ const syntheticBundle = (): AuditBundle =>
             deleted_at: "2026-05-03T09:30:00.000Z",
             deleted_by_actor_id: SAM,
             created_at: "2026-05-03T09:00:00.000Z",
+            edited_at: null,
+            versions: [],
+            resolutions: [],
           },
         ],
         shares: [],
@@ -271,6 +283,12 @@ const syntheticBundle = (): AuditBundle =>
         opens: [],
         notices: [],
         integrity: sequenceIntegrity([1, 2, 4]),
+        reopenings: [],
+        check_runs: [],
+        returned_asks: {},
+        meetings: [],
+        legal_holds: [],
+        disposals: [],
       },
     ],
     actors: [

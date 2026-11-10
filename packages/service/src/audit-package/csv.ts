@@ -31,7 +31,7 @@ const own =
 
 /** Every body of an edited Comment, oldest first, its current one last; none of an unedited one. */
 const everyVersion = (x: AuditCase["comments"][number]) =>
-  x.versions && x.edited_at && x.body !== null
+  x.edited_at && x.body !== null
     ? [...x.versions, { body: x.body, created_at: x.edited_at }].map((v) => ({
         comment_id: x.id,
         ...v,
@@ -40,33 +40,35 @@ const everyVersion = (x: AuditCase["comments"][number]) =>
 
 /** Each resolve and reopen of a thread, in order, on its first comment; none of a reply. */
 const everyResolution = (x: AuditCase["comments"][number]) =>
-  (x.resolutions ?? []).map((r) => ({ comment_id: x.id, ...r }));
+  x.resolutions.map((r) => ({ comment_id: x.id, ...r }));
 
-type Run = NonNullable<AuditCase["check_runs"]>[number];
+type Run = AuditCase["check_runs"][number];
 
 /** A run as `check_runs.csv` and the reasons column name it. */
-const runOf = (c: AuditCase, id: string) => c.check_runs?.find((r) => r.id === id);
+const runOf = (c: AuditCase, id: string) => c.check_runs.find((r) => r.id === id);
 
 /**
  * The columns the assisted submission slice adds to `history.csv` and `decisions.csv`
  * (docs/audit-package.md, CSV): the runs and the reasons past them when some Case has runs, and a
- * Return's asks when some Decision carries any, so a package without either keeps its bytes; and
- * likewise the Requirements of the Conditions a Decision created (2).
+ * Return's asks when some Decision carries any, so a package without either has no empty columns;
+ * and likewise the Requirements of the Conditions a Decision created (2).
  */
 function checkColumns(cases: readonly AuditCase[], index: BundleIndex) {
-  const withRuns = cases.some((c) => c.check_runs);
-  const withAsks = cases.some((c) => c.decisions.some((d) => d.asks));
-  const withConditions = cases.some((c) => c.decisions.some((d) => d.condition_requirement_ids));
+  const withRuns = cases.some((c) => c.check_runs.length);
+  const withAsks = cases.some((c) => c.decisions.some((d) => d.asks.length));
+  const withConditions = cases.some((c) =>
+    c.decisions.some((d) => d.condition_requirement_ids.length),
+  );
   type Entry = OnCase<AuditCase["history"][number]>;
   type Decision = OnCase<AuditCase["decisions"][number]>;
-  const runIds = <T extends { check_run_ids?: string[] | undefined }>() =>
-    col<OnCase<T>>("check_run_ids", ({ item }) => item.check_run_ids ?? []);
+  const runIds = <T extends { check_run_ids: string[] }>() =>
+    col<OnCase<T>>("check_run_ids", ({ item }) => item.check_run_ids);
   return {
     history: withRuns
       ? [
           runIds<AuditCase["history"][number]>(),
           col<Entry>("check_override_reasons", ({ c, item: h }) =>
-            (h.check_overrides ?? []).map(
+            h.check_overrides.map(
               (o) =>
                 `${runOf(c, o.check_run_id)?.check_name ?? o.check_id}: ${checkOverrideReasonLabels[o.reason_kind]}.${o.reason ? ` ${o.reason}` : ""}`,
             ),
@@ -77,8 +79,8 @@ function checkColumns(cases: readonly AuditCase[], index: BundleIndex) {
       ...(withRuns ? [runIds<AuditCase["decisions"][number]>()] : []),
       ...(withAsks
         ? [
-            col<Decision>("asks", ({ item: d }) => (d.asks ?? []).map((a) => a.text)),
-            col<Decision>("ask_origins", ({ item: d }) => (d.asks ?? []).map((a) => a.origin)),
+            col<Decision>("asks", ({ item: d }) => d.asks.map((a) => a.text)),
+            col<Decision>("ask_origins", ({ item: d }) => d.asks.map((a) => a.origin)),
           ]
         : []),
       // The Requirements of the Conditions each Decision created (2), when some Decision did.
@@ -86,10 +88,10 @@ function checkColumns(cases: readonly AuditCase[], index: BundleIndex) {
         ? [
             col<Decision>(
               "condition_requirement_ids",
-              ({ item: d }) => d.condition_requirement_ids ?? [],
+              ({ item: d }) => d.condition_requirement_ids,
             ),
             col<Decision>("condition_requirement_names", ({ c, item: d }) =>
-              (d.condition_requirement_ids ?? []).map((id) => index.requirementName(c, id) ?? id),
+              d.condition_requirement_ids.map((id) => index.requirementName(c, id) ?? id),
             ),
           ]
         : []),
@@ -99,10 +101,10 @@ function checkColumns(cases: readonly AuditCase[], index: BundleIndex) {
 
 /** `check_runs.csv`, one row per run in the package's order, when some Case has runs (A). */
 function checkRunsFile(cases: readonly AuditCase[], index: BundleIndex): Record<string, string> {
-  if (!cases.some((c) => c.check_runs)) return {};
+  if (!cases.some((c) => c.check_runs.length)) return {};
   type Row = OnCase<Run>;
   const askOf = ({ c, item: r }: Row) =>
-    c.decisions.find((d) => d.id === r.decision_id)?.asks?.find((a) => a.id === r.ask_id);
+    c.decisions.find((d) => d.id === r.decision_id)?.asks.find((a) => a.id === r.ask_id);
   return {
     check_runs: csvFile<Row>(
       [
@@ -132,7 +134,7 @@ function checkRunsFile(cases: readonly AuditCase[], index: BundleIndex): Record<
         col("override_reason_kind", ({ item: r }) => r.override?.reason_kind ?? null),
         col("override_reason", ({ item: r }) => r.override?.reason ?? null),
       ],
-      cases.flatMap((c) => (c.check_runs ?? []).map((item) => ({ c, item }))),
+      cases.flatMap((c) => c.check_runs.map((item) => ({ c, item }))),
     ),
   };
 }
@@ -364,8 +366,8 @@ export function bundleCsvFiles(
       ],
       onCases((c) => c.comments),
     ),
-    // Written only when a comment was edited, so a package with no edits keeps its bytes.
-    ...(cases.some((c) => c.comments.some((x) => x.versions))
+    // Written only when a comment was edited.
+    ...(cases.some((c) => c.comments.some((x) => x.edited_at))
       ? {
           comment_versions: csvFile<CommentVersion>(
             [caseNumber(), ...own<CommentVersion["item"]>()("comment_id created_at body")],
@@ -373,8 +375,8 @@ export function bundleCsvFiles(
           ),
         }
       : {}),
-    // Written only when a thread was resolved, so a package with none keeps its bytes (CMP-6).
-    ...(cases.some((c) => c.comments.some((x) => x.resolutions))
+    // Written only when a thread was resolved (CMP-6).
+    ...(cases.some((c) => c.comments.some((x) => x.resolutions.length))
       ? {
           comment_resolutions: csvFile<CommentResolution>(
             [

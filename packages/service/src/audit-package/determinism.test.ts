@@ -401,7 +401,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(opened(now)).toHaveLength(1);
   });
 
-  it("gives a case with runs their keys, columns, and files, and a case without runs none of them", async () => {
+  it("gives a case with runs their columns and files, and a case without runs empty lists and none of them", async () => {
     // The scenario's quote is checked by a job once added.
     await h.drain();
     const at = h.clock.now();
@@ -411,9 +411,11 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
 
     const caseId = (await h.startPurchase({ amount: "10", vendor: "No checks" })).case.id;
     h.clock.advance(MINUTE);
-    const none = await assemble(await bundleAt(caseId, h.clock.now()), h.clock.now());
-    for (const key of ["check_runs", "check_run_ids", "check_overrides", "asks", "returned_asks"])
-      expect(none.packageJson).not.toContain(`"${key}"`);
+    const unchecked = await bundleAt(caseId, h.clock.now());
+    const none = await assemble(unchecked, h.clock.now());
+    expect(unchecked.cases[0]).toMatchObject({ check_runs: [], returned_asks: {} });
+    for (const entry of unchecked.cases[0]?.history ?? [])
+      expect(entry).toMatchObject({ check_run_ids: [], check_overrides: [] });
     expect(Object.keys(none.csv)).not.toContain("csv/check_runs.csv");
     expect(none.html).not.toContain("Automated checks");
   });
@@ -459,7 +461,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(summary(first.html)).toContain(": Resumed.");
     // As of before the reopening the case was never reopened: none of it, and the same bytes.
     const again = await assemble(await bundleAt(caseId, closed), closed);
-    expect(never.packageJson).not.toContain('"reopenings"');
+    expect(AuditBundleSchema.parse(JSON.parse(never.packageJson)).cases[0]?.reopenings).toEqual([]);
     expect(terms(never.html).slice(0, 3)).toEqual(["Started", "Ended", "Decisions"]);
     expect(again.packageJson).toBe(never.packageJson);
     expect(again.csv).toEqual(never.csv);
@@ -482,7 +484,12 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(again.packageJson).toBe(unedited.packageJson);
     expect(again.csv).toEqual(unedited.csv);
     expect(again.html).toBe(unedited.html);
-    expect(unedited.packageJson).not.toContain('"edited_at"');
+    expect(
+      AuditBundleSchema.parse(JSON.parse(unedited.packageJson)).cases[0]?.comments[0],
+    ).toMatchObject({
+      edited_at: null,
+      versions: [],
+    });
     expect(Object.keys(unedited.csv).filter((f) => f.includes("comment_versions"))).toEqual([]);
     const now = h.clock.now();
     const bundle = await bundleAt(caseId, now);
