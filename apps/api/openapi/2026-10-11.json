@@ -6268,13 +6268,6 @@
               "null"
             ]
           },
-          "reauthenticated_at": {
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "reconfirms_decision_id": {
             "type": [
               "string",
@@ -6315,12 +6308,6 @@
             },
             "type": [
               "array",
-              "null"
-            ]
-          },
-          "signature_meaning": {
-            "type": [
-              "string",
               "null"
             ]
           },
@@ -6366,9 +6353,7 @@
           "sign_in_methods",
           "sign_in_context_class",
           "signed_in_at",
-          "sign_in_factors",
-          "reauthenticated_at",
-          "signature_meaning"
+          "sign_in_factors"
         ],
         "type": "object"
       },
@@ -25757,7 +25742,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "schemas, service, web: ask-assistant takes a new conversation's subject as one scope and a fixed task as one task, each a union on kind, so a party scope without its record or a task without its fields is refused as input; the case is still found as the person before the model is asked (quality schemas A-3)",
+      "reason": "schemas, service, web, docs: a Decision row leaves out reauthenticated_at and signature_meaning, the high-assurance mode's columns nothing writes yet, and gains them when the mode does; the Audit package still prints them when set (quality schemas D-15)",
       "date": "2026-11-16"
     }
   },

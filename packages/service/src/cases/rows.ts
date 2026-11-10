@@ -44,7 +44,7 @@ export const assignmentOpenAt = (instant: SQL | Date) =>
  */
 export const assignmentColumns = sql`a.id, a.case_id, a.case_requirement_id, cr.requirement_id, a.assignee_actor_id, a.assignee_role, cr.due_at, a.status, a.completed_by_history_id, a.created_at, ${assignmentUpdatedAt(sql`a.status = 'open'`)}, a.reminders_sent, a.reminders_max`;
 
-export const decisionColumns = sql`d.id, d.case_id, d.case_requirement_id, cr.requirement_id, d.history_id, d.requirement_name_snapshot, d.outcome, d.effect, d.actor_id, d.actor_display_name_snapshot, d.authority, d.on_behalf_of_actor_id, d.channel, d.rationale, d.evidence_ids, d.policy_version_ids, d.due_at_snapshot, d.superseded_by_history_id, d.reconfirms_decision_id, d.occurred_at, d.identification_method, d.identity_provider, d.sign_in_methods, d.sign_in_context_class, d.signed_in_at, d.sign_in_factors, d.reauthenticated_at, d.signature_meaning`;
+export const decisionColumns = sql`d.id, d.case_id, d.case_requirement_id, cr.requirement_id, d.history_id, d.requirement_name_snapshot, d.outcome, d.effect, d.actor_id, d.actor_display_name_snapshot, d.authority, d.on_behalf_of_actor_id, d.channel, d.rationale, d.evidence_ids, d.policy_version_ids, d.due_at_snapshot, d.superseded_by_history_id, d.reconfirms_decision_id, d.occurred_at, d.identification_method, d.identity_provider, d.sign_in_methods, d.sign_in_context_class, d.signed_in_at, d.sign_in_factors`;
 
 /** Evidence `e` is current: no later Evidence item supersedes it. */
 export const currentEvidence = sql`NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id)`;

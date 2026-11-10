@@ -76,6 +76,12 @@ export const AuditDecision = DecisionRow.omit({ sentence: true, policy_versions:
     asks: z.array(StoredReturnAsk).optional(),
     /** The Requirements of the Condition it created (2), the owner's first; absent when none. */
     condition_requirement_ids: z.array(z.string()).optional(),
+    /**
+     * Reserved for the high-assurance mode (designed, not built; docs/security.md): when the person
+     * signed in again to decide, and the meaning the signature carries. Absent unless set.
+     */
+    reauthenticated_at: answeredInstant.optional(),
+    signature_meaning: z.string().optional(),
   })
   .strict();
 

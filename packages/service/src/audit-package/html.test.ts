@@ -156,8 +156,6 @@ const decisionOf = <T extends object>(extra: T) => ({
   sign_in_context_class: null,
   signed_in_at: null,
   sign_in_factors: null,
-  reauthenticated_at: null,
-  signature_meaning: null,
   sequence: 2,
   superseded_by_sequence: null,
   deadline_met: null,
