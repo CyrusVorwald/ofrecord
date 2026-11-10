@@ -13,7 +13,7 @@ import {
   RowReason,
   RowTitle,
 } from "@/components/list-rows";
-import { apiFetch } from "@/lib/api";
+import { everyPage } from "@/lib/collections";
 import { keys } from "@/lib/keys";
 import { type ProjectKey, projectKeys } from "@/lib/project-key";
 import { projectList } from "@/lib/tables";
@@ -24,7 +24,7 @@ import { projectList } from "@/lib/tables";
  */
 export const returnedList = queryOptions({
   queryKey: keys.lists("assignments", { returned: true }),
-  queryFn: ({ signal }) => apiFetch("list-returned", {}, { signal }),
+  queryFn: ({ signal }) => everyPage("list-returned", {}, signal),
 });
 
 const groupNames: Record<ReturnedItem["waiting_on"], string> = {

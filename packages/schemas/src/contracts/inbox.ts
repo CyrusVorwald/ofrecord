@@ -2,7 +2,7 @@ import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { answeredInstant, instant, queryBoolean, rowId } from "../inputs.ts";
 import { caseStates, inboxNoticeKinds } from "../lists.ts";
-import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
+import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { LOWER_UUID } from "../uuid.ts";
 import { AssignmentListItem } from "./assignments.ts";
@@ -438,15 +438,13 @@ export const listMyReminders = contract({
   tier: 1,
   method: "GET",
   path: "/reminders",
-  input: z.strictObject({}),
-  output: z.object({
-    items: z.array(
-      z.object({ case_id: z.string(), project_id: z.string(), remind_at: answeredInstant }),
-    ),
-  }),
+  input: z.strictObject(pageInput),
+  output: page(
+    z.object({ case_id: z.string(), project_id: z.string(), remind_at: answeredInstant }),
+  ),
   permissions: [],
   description:
-    "The caller's reminders about cases still to come, soonest first, at most 200, on cases they still read.",
+    "The caller's reminders about cases still to come, soonest first, on cases they still read.",
 });
 
 export const inboxContracts = [

@@ -89,7 +89,7 @@ const api =
       ],
       [
         /GET \/api\/v1\/connections/,
-        () => json(200, { items: [connection(2, { access: "read" })] }),
+        () => json(200, { items: [connection(2, { access: "read" })], next_cursor: null }),
       ],
       [
         /POST \/api\/v1\/permission-modes/,
@@ -122,6 +122,7 @@ const api =
             items: allowed.map((c) =>
               revoked.includes(c.id) ? { ...c, revoked_at: "2026-10-14T10:00:00.000Z" } : c,
             ),
+            next_cursor: null,
           }),
       ],
     ]);
@@ -196,7 +197,9 @@ export const Disconnect: Story = {
  */
 export const DisconnectLast: Story = {
   parameters: { queries: queries([connection(1)]) },
-  beforeEach: api([[/GET \/api\/v1\/connections/, () => json(200, { items: [] })]]),
+  beforeEach: api([
+    [/GET \/api\/v1\/connections/, () => json(200, { items: [], next_cursor: null })],
+  ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Actions for Claude Code" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Disconnect" }));

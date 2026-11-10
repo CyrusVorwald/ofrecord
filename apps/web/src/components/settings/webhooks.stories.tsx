@@ -102,7 +102,7 @@ const api =
         /GET \/api\/v1\/webhooks\/[^/]+\/deliveries/,
         () => json(200, { items: deliveries, next_cursor: null }),
       ],
-      [/GET \/api\/v1\/webhooks/, () => json(200, { items: listed })],
+      [/GET \/api\/v1\/webhooks/, () => json(200, { items: listed, next_cursor: null })],
     ]);
   };
 

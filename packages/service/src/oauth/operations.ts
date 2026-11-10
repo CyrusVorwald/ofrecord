@@ -2,9 +2,10 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { oauthClients, oauthGrants } from "@ofrecord/db/schema";
 import { newestApiVersion } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/oauth";
-import { and, desc, eq, gt, isNotNull, isNull, max, min, ne, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { databaseCode, databaseConstraint, notFound, ServiceError } from "../errors.ts";
+import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import type { Tx } from "../session/index.ts";
@@ -71,12 +72,18 @@ export function channelSlug(name: string, taken: ReadonlySet<string>): string {
 
 const listOauthClients = implement(contracts.listOauthClients, {
   scope: "organization",
-  async handler(ctx) {
-    const found = await ctx.tx
-      .select(columns)
-      .from(oauthClients)
-      .orderBy(desc(oauthClients.createdAt), desc(oauthClients.id));
-    return { items: found.map(asRow) };
+  async handler(ctx, input) {
+    // Newest first, by the id the server mints, which is creation order.
+    const found = await pagedRowsBy<ClientRow>(
+      ctx.tx,
+      input,
+      { name: contracts.listOauthClients.name, direction: "desc", keys: [idKey(sql`id`)] },
+      (p) =>
+        sql`SELECT id, client_id, kind, name, slug, redirect_uris, access, api_version, created_by_actor_id,
+                   created_at, revoked_at
+              FROM oauth_clients WHERE ${p.after} ${p.tail}`,
+    );
+    return { items: found.items.map(asRow), next_cursor: found.next_cursor };
   },
 });
 
@@ -205,12 +212,6 @@ const revokeOauthClient = implement(contracts.revokeOauthClient, {
 });
 
 /**
- * An aggregate over a group, which always holds a row, so it is never null; Drizzle types every
- * aggregate as nullable, since over no rows it would be.
- */
-const ofGroup = <T>(aggregate: SQL<T>) => aggregate as SQL<NonNullable<T>>;
-
-/**
  * A person's own connections (the "Connected clients" page, as GitHub lists a person's authorized
  * OAuth apps): each client they signed in to and have not disconnected, one row per client however
  * many sign-ins it took, most recently used first. A grant renews its tokens at least hourly while
@@ -218,34 +219,37 @@ const ofGroup = <T>(aggregate: SQL<T>) => aggregate as SQL<NonNullable<T>>;
  */
 const listConnections = implement(contracts.listConnections, {
   scope: "handler",
-  async handler(ctx) {
-    const g = oauthGrants;
-    const c = oauthClients;
-    const lastUsed = ofGroup(max(g.updatedAt));
-    const found = await ctx.tx
-      .select({
-        oauth_client_id: c.id,
-        name: c.name,
-        slug: c.slug,
-        scope: ofGroup(max(g.scope)),
-        connected_at: ofGroup(min(g.createdAt)),
-        last_used_at: lastUsed,
-      })
-      .from(g)
-      .innerJoin(c, eq(c.id, g.oauthClientId))
-      .where(
-        and(
-          eq(g.actorId, ctx.actor.id),
-          isNull(g.revokedAt),
-          isNull(c.revokedAt),
-          isNotNull(g.codeUsedAt),
-          gt(g.refreshExpiresAt, ctx.now),
-        ),
-      )
-      .groupBy(c.id, c.name, c.slug)
-      .orderBy(desc(lastUsed), c.id);
+  async handler(ctx, input) {
+    const found = await pagedRowsBy<{
+      oauth_client_id: string;
+      name: string;
+      slug: string;
+      scope: string;
+      connected_at: Date;
+      last_used_at: Date;
+    }>(
+      ctx.tx,
+      input,
+      {
+        name: contracts.listConnections.name,
+        direction: "desc",
+        keys: [
+          instantKey(sql`x.last_used_at`),
+          { ...idKey(sql`x.oauth_client_id`), cursor: { field: "oauth_client_id" } },
+        ],
+      },
+      (p) =>
+        sql`SELECT x.*${p.keys} FROM (
+              SELECT c.id AS oauth_client_id, c.name, c.slug, max(g.scope) AS scope,
+                     min(g.created_at) AS connected_at, max(g.updated_at) AS last_used_at
+                FROM oauth_grants g JOIN oauth_clients c ON c.id = g.oauth_client_id
+               WHERE g.actor_id = ${ctx.actor.id} AND g.revoked_at IS NULL AND c.revoked_at IS NULL
+                 AND g.code_used_at IS NOT NULL AND g.refresh_expires_at > ${ctx.now}
+               GROUP BY c.id, c.name, c.slug) x
+             WHERE ${p.after} ${p.tail}`,
+    );
     return {
-      items: found.map((r) => ({
+      items: found.items.map((r) => ({
         oauth_client_id: r.oauth_client_id,
         name: r.name,
         channel: `mcp:${r.slug}` as const,
@@ -254,6 +258,7 @@ const listConnections = implement(contracts.listConnections, {
         connected_at: r.connected_at.toISOString(),
         last_used_at: r.last_used_at.toISOString(),
       })),
+      next_cursor: found.next_cursor,
     };
   },
 });

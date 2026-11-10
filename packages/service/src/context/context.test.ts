@@ -124,6 +124,25 @@ describe.skipIf(!hasDatabase())("context items", () => {
     ]);
   });
 
+  it("pages what is linked, one row a page, with the suggestions on the first page alone (quality schemas A-16)", async () => {
+    const own = (await h.submittedPurchase()).id;
+    for (const id of ["p1", "p2", "p3"]) teams.items.set(id, thread(id));
+    await link("requester", "https://teams.example/p1", {}, own);
+    await link("requester", "https://teams.example/p2", {}, own);
+    await suggest(["p3"], "suggestion", own);
+    const pages = await h.runAll<Listed & { next_cursor: string | null }>(
+      "list-case-context",
+      "requester",
+      { ...at(own), limit: 1 },
+    );
+    expect(pages.map((p) => p.items.length)).toEqual([1, 1]);
+    expect(
+      pages.map((p) => (p.suggestions === null ? null : p.suggestions.map((s) => s.title))),
+    ).toEqual([["Thread p3"], null]);
+    const whole = await list("requester", own);
+    expect(pages.flatMap((p) => p.items)).toEqual(whole.items);
+  });
+
   it("tells the readers of a case, and no one else, when its context changes", async () => {
     const as = (person: "requester" | "reviewer") => ({
       organizationId: h.organization.organizationId,

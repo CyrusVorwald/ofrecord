@@ -24,7 +24,8 @@ const meta = {
       [webhookList.queryKey, { items: [failing], next_cursor: null }],
     ],
   },
-  beforeEach: () => mockApi([[/GET \/api\/v1\/webhooks/, () => json(200, { items: [] })]]),
+  beforeEach: () =>
+    mockApi([[/GET \/api\/v1\/webhooks/, () => json(200, { items: [], next_cursor: null })]]),
   decorators: [withShell],
 } satisfies Meta<typeof SettingsNav>;
 export default meta;

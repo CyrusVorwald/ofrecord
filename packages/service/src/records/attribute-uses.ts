@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { notFound } from "../errors.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
+import { idKey, pagedRowsBy } from "../pagination.ts";
 import { asSystem } from "../permissions.ts";
 import { resolveReferences, skippedSteps } from "../processes/references.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -245,11 +246,19 @@ export const listAttributeUses = implement(contracts.listAttributeUses, {
         input.object_id ? "That object was not found." : "That process was not found.",
       );
     ctx.permissions.requireOn(owner.project_id, "definitions");
-    const attributes = await rows<{ id: string; name: string; slug: string }>(
+    // A page of the live Attributes by creation; those in use are listed, so a page may be short.
+    const { items: attributes, next_cursor } = await pagedRowsBy<{
+      id: string;
+      name: string;
+      slug: string;
+    }>(
       ctx.tx,
-      sql`SELECT id, name, slug FROM attributes
-           WHERE ${input.object_id ? sql`object_id = ${input.object_id}` : sql`process_id = ${input.process_id ?? null}`}
-             AND archived_at IS NULL ORDER BY created_at, id`,
+      input,
+      { name: contracts.listAttributeUses.name, direction: "asc", keys: [idKey(sql`id`)] },
+      (p) =>
+        sql`SELECT id, name, slug FROM attributes
+             WHERE ${input.object_id ? sql`object_id = ${input.object_id}` : sql`process_id = ${input.process_id ?? null}`}
+               AND archived_at IS NULL AND ${p.after} ${p.tail}`,
     );
     const shared = input.object_id !== undefined && owner.project_id === null;
     const readers = await readersOf(
@@ -268,6 +277,6 @@ export const listAttributeUses = implement(contracts.listAttributeUses, {
           archive_refusal: refusalOf(a.name, uses).message,
         });
     }
-    return { items };
+    return { items, next_cursor };
   },
 });

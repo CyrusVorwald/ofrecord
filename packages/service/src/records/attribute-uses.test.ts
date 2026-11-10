@@ -9,6 +9,7 @@ import {
   type Harness,
   hasDatabase,
   type PurchaseRequest,
+  readOneByOne,
 } from "../testing/harness.ts";
 
 type Uses = {
@@ -43,6 +44,14 @@ describe.skipIf(!hasDatabase())("what uses an attribute", () => {
 
   const usesOf = (input: Record<string, string>, who: "admin" | "requester" = "admin") =>
     h.run<Uses>("list-attribute-uses", who, input);
+
+  it("pages the uses, one attribute a page, by creation (quality schemas A-16)", async () => {
+    const read = await readOneByOne<{ attribute_id: string }>(h, "list-attribute-uses", "admin", {
+      object_id: purchase.objectId,
+    });
+    expect(read.pages).toBeGreaterThan(1);
+    expect(read.byOne).toEqual(read.whole);
+  });
 
   it("names each process by its parts, and each intake form that sets it, with archive's refusal", async () => {
     const { items } = await usesOf({ object_id: purchase.objectId });

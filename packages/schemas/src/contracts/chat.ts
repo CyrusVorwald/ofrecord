@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { answeredInstant, rowId } from "../inputs.ts";
 import { chatIdentityBases, chatPlatforms } from "../lists.ts";
-import { Deleted } from "../pagination.ts";
+import { Deleted, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -130,11 +130,10 @@ export const listChatWorkspaces = contract({
   tier: 1,
   method: "GET",
   path: "/chat-workspaces",
-  input: z.strictObject({}),
-  output: z.object({
+  input: z.strictObject(pageInput),
+  output: page(ChatWorkspaceRow).extend({
     /** Whether this deployment draws approval cards in Slack, so a workspace can be added. */
     slack: z.boolean(),
-    items: z.array(ChatWorkspaceRow),
   }),
   permissions: ["org.manage"],
   description:

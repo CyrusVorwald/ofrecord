@@ -9,6 +9,7 @@ import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/contex
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { sql } from "drizzle-orm";
 import { notFound, refused } from "../errors.ts";
+import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { caseIn } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, ServiceDeps } from "../registry/definition.ts";
@@ -18,6 +19,7 @@ import { accessFor, accountNeeded, type PreparedAccess } from "./access.ts";
 import { type FetchedAttachment, fetchAttachments, keepAttachments } from "./attachments.ts";
 import { caseMailboxOf } from "./mailbox.ts";
 import {
+  type ContextRow,
   confirmTie,
   contextItemOf,
   contextOfCases,
@@ -57,11 +59,29 @@ const listCaseContext = implement(contracts.listCaseContext, {
   scope: "project",
   async handler(ctx, input) {
     await caseIn(ctx.tx, input);
-    const all = await contextOfCases(ctx, [input.case_id]);
+    // What is linked pages, newest first; the suggestions and the mailbox come on the first page.
+    const linked = await pagedRowsBy<ContextRow>(
+      ctx.tx,
+      input,
+      {
+        name: contracts.listCaseContext.name,
+        direction: "desc",
+        keys: [instantKey(sql`x.occurred_at`), idKey(sql`x.id`)],
+      },
+      (p) =>
+        sql`SELECT x.*${p.keys} FROM case_context x
+             WHERE x.case_id = ${input.case_id} AND x.unlinked_at IS NULL
+               AND NOT (x.linked_by = 'suggestion' AND x.confirmed_at IS NULL) AND ${p.after}
+             ${p.tail}`,
+    );
+    const first = input.cursor === undefined;
     return {
-      items: all.filter((r) => !isSuggestion(r)).map(contextItemOf),
-      suggestions: all.filter(isSuggestion).map(contextItemOf),
-      mailbox: await mailboxOfCase(ctx, input.case_id),
+      items: linked.items.map(contextItemOf),
+      next_cursor: linked.next_cursor,
+      suggestions: first
+        ? (await contextOfCases(ctx, [input.case_id])).filter(isSuggestion).map(contextItemOf)
+        : null,
+      mailbox: first ? await mailboxOfCase(ctx, input.case_id) : null,
     };
   },
 });

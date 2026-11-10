@@ -859,24 +859,20 @@ export const listProjectCounts = contract({
   tier: 1,
   method: "GET",
   path: "/project-counts",
-  input: z.strictObject({}),
-  output: z
-    .object({
-      items: z.array(
-        z.object({
-          project_id: z.string(),
-          /** Open cases the caller can read. */
-          open_cases: z.int(),
-          processes: z.int(),
-          /** Members holding a role in the project itself, not across the organization. */
-          people: z.int(),
-        }),
-      ),
-    })
-    .meta({ id: "ProjectCounts" }),
+  input: z.strictObject(pageInput),
+  output: page(
+    z.object({
+      project_id: z.string(),
+      /** Open cases the caller can read. */
+      open_cases: z.int(),
+      processes: z.int(),
+      /** Members holding a role in the project itself, not across the organization. */
+      people: z.int(),
+    }),
+  ).meta({ id: "ProjectCounts" }),
   permissions: [],
   description:
-    "For each project the caller can see: how many open cases they can read, its processes not archived, and how many members hold a role in it.",
+    "For each project the caller can see, by id: how many open cases they can read, its processes not archived, and how many members hold a role in it.",
 });
 
 /**

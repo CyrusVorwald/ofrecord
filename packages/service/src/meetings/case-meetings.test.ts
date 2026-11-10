@@ -14,6 +14,7 @@ import {
   hasDatabase,
   isNotFound,
   type Person,
+  readOneByOne,
   refusedWith,
 } from "../testing/harness.ts";
 
@@ -587,6 +588,21 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
   });
 
   it("lists the case's meetings, upcoming first, and whether the reader may read a transcript", async () => {
+    // One to come and one past, so the list holds both, read one row a page (quality schemas A-16).
+    for (const [title, days] of [
+      ["Kickoff to come", 2],
+      ["Walkthrough held", -2],
+    ] as const)
+      await h.run("create-meeting", "requester", {
+        ...inCase,
+        title,
+        starts_at: new Date(h.clock.now().getTime() + days * 86_400_000).toISOString(),
+        attendees: [],
+        send_invitation: false,
+      });
+    const read = await readOneByOne<{ id: string }>(h, "list-meetings", "requester", inCase);
+    expect(read.pages).toBeGreaterThan(2);
+    expect(read.byOne).toEqual(read.whole);
     const list = await h.run<{
       items: (Meeting & { starts_at: string; has_transcript: boolean })[];
     }>("list-meetings", "requester", { ...inCase });
@@ -611,6 +627,12 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
       project_id: inCase.project_id,
     });
     expect(all.items.map((m) => m.title)).toContain("Risk review with Ferncliff");
+    // Newest first, one row a page, past 200 too (quality schemas A-16).
+    const read = await readOneByOne<{ id: string }>(h, "list-project-meetings", "requester", {
+      project_id: inCase.project_id,
+    });
+    expect(read.pages).toBeGreaterThan(1);
+    expect(read.byOne).toEqual(read.whole);
     const found = await h.run<{ items: { title: string }[] }>(
       "list-project-meetings",
       "requester",

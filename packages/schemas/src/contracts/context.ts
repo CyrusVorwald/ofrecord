@@ -2,7 +2,7 @@ import { z } from "zod";
 import { contextKinds, contextLinkModes, contextOrigins, contextVisibilities } from "../context.ts";
 import { answeredInstant, rowId } from "../inputs.ts";
 import { referenceTargetKinds } from "../page-text.ts";
-import { Deleted } from "../pagination.ts";
+import { Deleted, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -73,18 +73,22 @@ export const listCaseContext = contract({
   tier: 1,
   method: "GET",
   path: casePath,
-  input: z.strictObject(inCase),
-  output: z.object({
-    /** Linked by a person or a rule, newest first. */
-    items: z.array(ContextItem),
-    /** Suggested and not yet linked or dismissed, newest first. */
-    suggestions: z.array(ContextItem),
-    /** The address mail forwarded or copied to lands on this case at; null with no Case mailbox. */
+  input: z.strictObject({ ...inCase, ...pageInput }),
+  output: page(ContextItem).extend({
+    /**
+     * Suggested and not yet linked or dismissed, newest first, every one, on the page read without a
+     * cursor; null on a page read by one.
+     */
+    suggestions: z.array(ContextItem).nullable(),
+    /**
+     * The address mail forwarded or copied to lands on this case at, on the page read without a
+     * cursor; null with no Case mailbox, and on a page read by a cursor.
+     */
     mailbox: z.string().nullable(),
   }),
   permissions: ["project.read"],
   description:
-    "Everything connected to a case from the apps people use, as the caller may read it: mail and chat threads, its meetings, and documents from a document source, each with its app, a link back, its author, when it happened, whether it was written outside the organization, and how it was linked. Suggestions come apart.",
+    "Everything connected to a case from the apps people use, as the caller may read it: mail and chat threads, its meetings, and documents from a document source, each with its app, a link back, its author, when it happened, whether it was written outside the organization, and how it was linked. What a person or a rule linked pages, newest first; suggestions come apart, every one on the first page.",
 });
 
 export const getContextItem = contract({

@@ -1,13 +1,10 @@
 import { asks, requirementSpecOf } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/assignments";
 import { sql } from "drizzle-orm";
+import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
-import { rows } from "../session/index.ts";
 import { actorFor } from "./actor.ts";
 import { loadCases } from "./load-state.ts";
-
-/** At most this many returns are listed; a person rarely has more waiting at once. */
-const MAX_RETURNED = 100;
 
 /**
  * What the caller returned that still waits for what they sent back (owner decision 2026-10-21;
@@ -18,19 +15,35 @@ const MAX_RETURNED = 100;
  */
 export const listReturned = implement(contracts.listReturned, {
   scope: "handler",
-  async handler(ctx) {
+  async handler(ctx, input) {
     const me = ctx.actor.id;
-    const found = await rows<{ case_id: string; requirement_id: string; paused_at: Date }>(
+    // A page of the paused steps; one no longer waiting is left out, so a page may be short.
+    const { items: found, next_cursor } = await pagedRowsBy<{
+      row_id: string;
+      case_id: string;
+      requirement_id: string;
+      paused_at: Date;
+    }>(
       ctx.tx,
-      sql`SELECT cr.case_id, cr.requirement_id, cr.paused_at
-            FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
-           WHERE cr.paused_at IS NOT NULL AND c.final_state IS NULL
-             AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}
-             AND (SELECT d.actor_id = ${me} OR d.on_behalf_of_actor_id = ${me} FROM decisions d
-                   WHERE d.case_requirement_id = cr.id AND d.effect = 'returns'
-                   ORDER BY d.occurred_at DESC, d.id DESC LIMIT 1)
-           ORDER BY cr.paused_at, cr.id
-           LIMIT ${MAX_RETURNED}`,
+      input,
+      {
+        name: contracts.listReturned.name,
+        direction: "asc",
+        keys: [
+          instantKey(sql`cr.paused_at`),
+          { ...idKey(sql`cr.id`), cursor: { field: "row_id" } },
+        ],
+      },
+      (p) =>
+        sql`SELECT cr.id AS row_id, cr.case_id, cr.requirement_id, cr.paused_at${p.keys}
+              FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
+             WHERE cr.paused_at IS NOT NULL AND c.final_state IS NULL
+               AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}
+               AND (SELECT d.actor_id = ${me} OR d.on_behalf_of_actor_id = ${me} FROM decisions d
+                     WHERE d.case_requirement_id = cr.id AND d.effect = 'returns'
+                     ORDER BY d.occurred_at DESC, d.id DESC LIMIT 1)
+               AND ${p.after}
+             ${p.tail}`,
     );
     const loaded = await loadCases(
       ctx,
@@ -69,6 +82,6 @@ export const listReturned = implement(contracts.listReturned, {
         },
       ];
     });
-    return { items };
+    return { items, next_cursor };
   },
 });

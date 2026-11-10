@@ -39,8 +39,8 @@ const manifest = (extra: { operation: string; purpose: string }[] = []) => ({
  */
 export async function seedApps(demo: Demo): Promise<number> {
   const admin = asAdmin(demo);
-  // The installations come whole, in one answer with no page size.
-  const installed = (await run(demo, "admin", "list-installations", {})) as {
+  // The demo installs a few apps, so the first page of 200 holds them all.
+  const installed = (await run(demo, "admin", "list-installations", { limit: 200 })) as {
     items: { slug: string }[];
   };
   if (installed.items.some((i) => i.slug === SLUG)) return 0;

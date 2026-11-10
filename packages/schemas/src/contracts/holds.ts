@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { holdScopeProblems } from "../hold-scope.ts";
 import { answeredDay, answeredInstant, isoDate, named, rowId, written } from "../inputs.ts";
+import { page, pageInput } from "../pagination.ts";
 import { heldMaterialKinds, legalHoldKinds } from "../records.ts";
 import { contract } from "../registry.ts";
 
@@ -73,8 +74,8 @@ export const listLegalHolds = contract({
   tier: 1,
   method: "GET",
   path: "/legal-holds",
-  input: z.strictObject({}),
-  output: z.object({ items: z.array(LegalHold) }),
+  input: z.strictObject(pageInput),
+  output: page(LegalHold),
   permissions: ["org.records.manage"],
   description:
     "The organization's legal holds, newest first: what each covers, who placed and released it, and its exports.",

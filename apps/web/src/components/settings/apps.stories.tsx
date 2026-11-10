@@ -133,7 +133,7 @@ const api =
     sent = [];
     mockApi([
       ...recorded(writes, sent),
-      [/GET \/api\/v1\/installations/, () => json(200, { items: after })],
+      [/GET \/api\/v1\/installations/, () => json(200, { items: after, next_cursor: null })],
       [/GET \/api\/v1\/projects/, () => json(200, { items: [purchasing()], next_cursor: null })],
     ]);
   };

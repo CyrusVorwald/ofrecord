@@ -5,10 +5,11 @@ import { z } from "zod";
 import { invalidFields } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { createNotice, mayRead, noticeKey } from "../notifications/index.ts";
+import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { caseIn } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { one, rows } from "../session/index.ts";
+import { one } from "../session/index.ts";
 
 /**
  * "Remind me" about a case (wave 7, IW-7), as Linear's issue reminder: one per case and person,
@@ -119,17 +120,29 @@ export const cancelReminder = implement(contracts.cancelReminder, {
 
 export const listMyReminders = implement(contracts.listMyReminders, {
   scope: "handler",
-  async handler(ctx) {
-    const found = await rows<{ case_id: string; project_id: string; remind_at: Date }>(
+  async handler(ctx, input) {
+    // One reminder per case for each person, so the case names the row.
+    const found = await pagedRowsBy<{ case_id: string; project_id: string; remind_at: Date }>(
       ctx.tx,
-      sql`SELECT r.case_id, r.project_id, r.remind_at FROM case_reminders r
-           WHERE r.actor_id = ${ctx.actor.id} AND r.remind_at > ${ctx.now}
-             AND ${ctx.permissions.projectFilter("project.read", sql`r.project_id`)}
-           ORDER BY r.remind_at, r.case_id
-           LIMIT 200`,
+      input,
+      {
+        name: contracts.listMyReminders.name,
+        direction: "asc",
+        keys: [
+          instantKey(sql`r.remind_at`),
+          { ...idKey(sql`r.case_id`), cursor: { field: "case_id" } },
+        ],
+      },
+      (p) =>
+        sql`SELECT r.case_id, r.project_id, r.remind_at${p.keys} FROM case_reminders r
+             WHERE r.actor_id = ${ctx.actor.id} AND r.remind_at > ${ctx.now}
+               AND ${ctx.permissions.projectFilter("project.read", sql`r.project_id`)}
+               AND ${p.after}
+             ${p.tail}`,
     );
     return {
-      items: found.map((r) => ({
+      next_cursor: found.next_cursor,
+      items: found.items.map((r) => ({
         case_id: r.case_id,
         project_id: r.project_id,
         remind_at: new Date(r.remind_at).toISOString(),

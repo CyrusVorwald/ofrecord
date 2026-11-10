@@ -300,7 +300,8 @@ async function readContext(
   const listed = await call(
     run,
     "list-case-context",
-    { project_id: ref.projectId, case_id: ref.caseId },
+    // The newest page, which holds the newest few a turn reads.
+    { project_id: ref.projectId, case_id: ref.caseId, limit: 200 },
     (b) => readSentence({ kind: "connected", caseNumber: ref.number, n: list(b.items).length }),
   );
   const items = list(listed?.items).filter((i) => i.origin === "context_item");

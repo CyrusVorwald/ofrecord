@@ -2,7 +2,13 @@ import type { InboxRow } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
-import { createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  createHarness,
+  failure,
+  type Harness,
+  hasDatabase,
+  readOneByOne,
+} from "../testing/harness.ts";
 
 const HOUR = 3_600_000;
 
@@ -46,6 +52,19 @@ describe.skipIf(!hasDatabase())("remind me", () => {
         sql`SELECT kind, drop_reason, sent_at FROM notifications WHERE case_id = ${caseId} AND kind = 'self_reminder'`,
       ),
     );
+
+  it("pages the caller's reminders, one row a page, soonest first (quality schemas A-16)", async () => {
+    const other = (await h.submittedPurchase({ vendor: "Reminded too" })).id;
+    const at = { project_id: h.organization.projectId };
+    await h.run("remind-me", "admin", { ...at, case_id: other, at: later(5) });
+    await h.run("remind-me", "admin", { ...at, case_id: caseId, at: later(4) });
+    const read = await readOneByOne<{ case_id: string }>(h, "list-my-reminders", "admin");
+    expect(read.pages).toBeGreaterThan(1);
+    expect(read.byOne).toEqual(read.whole);
+    expect(read.whole.map((r) => r.case_id)).toEqual([caseId, other]);
+    for (const id of [caseId, other])
+      await h.run("cancel-reminder", "admin", { ...at, case_id: id });
+  });
 
   it("sets, moves, and cancels the caller's reminder, saying the time it had", async () => {
     const first = later(2);

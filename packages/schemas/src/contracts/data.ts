@@ -373,15 +373,15 @@ export const listAttributeUses = contract({
   method: "GET",
   path: "/attribute-uses",
   input: oneFieldSet(
-    z.strictObject({ object_id: rowId.optional(), process_id: rowId.optional() }),
+    z.strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...pageInput }),
     { message: "Name an object or a process." },
     ["object_id"],
     ["process_id"],
   ),
-  output: z.object({ items: z.array(AttributeUses) }),
+  output: page(AttributeUses),
   permissions: ["project.definitions.manage"],
   description:
-    "What uses each attribute of an object or a process: the processes the caller sees whose current version names it, by the parts that do, the intake forms they see that set it, and how many uses in every project they cannot see, with the sentence archiving it would be refused with. Attributes nothing uses are left out.",
+    "What uses each attribute of an object or a process: the processes the caller sees whose current version names it, by the parts that do, the intake forms they see that set it, and how many uses in every project they cannot see, with the sentence archiving it would be refused with. Attributes nothing uses are left out, so a page may hold fewer than its limit.",
 });
 
 /**

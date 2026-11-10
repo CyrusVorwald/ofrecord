@@ -3,7 +3,13 @@ import { purchaseRequest } from "@ofrecord/engine/fixtures/purchase-request";
 import type { FormSchema } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
-import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotPermitted,
+  readOneByOne,
+} from "../testing/harness.ts";
 
 /** Starting a process, the authoring index, and what each version records (wave 7, p2-authoring). */
 describe.skipIf(!hasDatabase())("authoring: start, index, and versions", () => {
@@ -365,6 +371,19 @@ describe.skipIf(!hasDatabase())("authoring: start, index, and versions", () => {
       const summary = items.find((s) => s.id === delegation?.id);
       expect(summary?.citing_requirements).toBeGreaterThan(0);
       expect(summary?.decisions).toBeGreaterThan(0);
+      // Processes, then forms, then policies, one row a page (quality schemas A-16).
+      const read = await readOneByOne<Summary>(h, "list-definition-summaries", "admin", {
+        project_id: project,
+      });
+      expect(read.pages).toBeGreaterThan(2);
+      expect(read.byOne).toEqual(read.whole);
+      const kinds = read.whole.map((s) => s.kind);
+      expect(kinds).toEqual(
+        [...kinds].sort(
+          (a, b) =>
+            ["process", "form", "policy"].indexOf(a) - ["process", "form", "policy"].indexOf(b),
+        ),
+      );
       await expect(
         h.run("list-definition-summaries", "requester", { project_id: project }),
       ).rejects.toSatisfy(isNotPermitted);

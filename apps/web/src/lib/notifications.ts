@@ -7,6 +7,7 @@ import {
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { apiFetch } from "./api";
+import { everyPage } from "./collections";
 import { clockWords } from "./format";
 import { keys, readFreshness } from "./keys";
 import { administersOrganization, type Session } from "./session";
@@ -44,7 +45,7 @@ export const chatIdentitiesOptions = queryOptions({
 export const chatWorkspacesOptions = queryOptions({
   queryKey: keys.chatWorkspaces(),
   staleTime: readFreshness.chatWorkspaces.ms,
-  queryFn: ({ signal }) => apiFetch("list-chat-workspaces", {}, { signal }),
+  queryFn: ({ signal }) => everyPage("list-chat-workspaces", {}, signal),
 });
 
 /** Each kind the reader may change, by what it tells them of. */

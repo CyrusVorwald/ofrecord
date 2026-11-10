@@ -47,7 +47,7 @@ const ownerOf = (organizationId: string, webhookId: string) => ({ organizationId
  * signs, when it stops; and the newest delivery's standing. One query for the whole list, so no
  * list runs a query per row, nor two at once on one connection (exploratory X-S4; pg 9 refuses it).
  */
-const withState = (now: Date, where: SQL) =>
+const withState = (now: Date, where: SQL, tail: SQL = sql`ORDER BY w.id DESC`) =>
   sql`SELECT w.id, w.owner_actor_id, w.installation_id, w.url, w.description, w.events, w.api_version, w.status,
              w.disabled_reason, w.disabled_at, w.deleted_at, w.created_at,
              s.hint AS secret_hint, s.previous_expires_at, l.status AS last_status, l.at AS last_at, l.status_code AS last_status_code,
@@ -66,7 +66,7 @@ const withState = (now: Date, where: SQL) =>
                                 WHERE delivery_id = d.id ORDER BY number DESC LIMIT 1) a ON true
            WHERE d.webhook_id = w.id ORDER BY d.id DESC LIMIT 1) l ON true
        WHERE ${where}
-       ORDER BY w.created_at DESC, w.id DESC`;
+       ${tail}`;
 
 interface StatedRow extends WebhookDbRow {
   secret_hint: string | null;
@@ -153,9 +153,16 @@ const reread = async (ctx: OperationContext, id: string) =>
 
 const listWebhooks = implement(contracts.listWebhooks, {
   scope: "handler",
-  async handler(ctx) {
+  async handler(ctx, input) {
     const mine = administers(ctx) ? sql`` : sql`AND w.owner_actor_id = ${ctx.actor.id}`;
-    return { items: await statedRows(ctx, sql`w.deleted_at IS NULL ${mine}`) };
+    // Newest first, by the id the server mints, which is creation order.
+    const found = await pagedRowsBy<StatedRow>(
+      ctx.tx,
+      input,
+      { name: contracts.listWebhooks.name, direction: "desc", keys: [idKey(sql`w.id`)] },
+      (p) => withState(ctx.now, sql`w.deleted_at IS NULL ${mine} AND ${p.after}`, p.tail),
+    );
+    return { items: found.items.map(webhookRow), next_cursor: found.next_cursor };
   },
 });
 

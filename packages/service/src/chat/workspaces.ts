@@ -9,6 +9,7 @@ import { audit } from "../audit/log.ts";
 import { databaseCode, databaseConstraint, invalid, notFound, ServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { actorNames } from "../members.ts";
+import { idKey, pagedRowsBy } from "../pagination.ts";
 import {
   type CallerContext,
   implement,
@@ -205,12 +206,20 @@ async function asRows(tx: Tx, found: WorkspaceRow[]): Promise<contracts.ChatWork
 
 const listChatWorkspaces = implement(contracts.listChatWorkspaces, {
   scope: "organization",
-  async handler(ctx) {
-    const found = await rows<WorkspaceRow>(
+  async handler(ctx, input) {
+    // By the id the server mints, which is creation order.
+    const found = await pagedRowsBy<WorkspaceRow>(
       ctx.tx,
-      sql`SELECT ${workspaceColumns} FROM chat_workspaces WHERE revoked_at IS NULL ORDER BY created_at, id`,
+      input,
+      { name: contracts.listChatWorkspaces.name, direction: "asc", keys: [idKey(sql`id`)] },
+      (p) =>
+        sql`SELECT ${workspaceColumns} FROM chat_workspaces WHERE revoked_at IS NULL AND ${p.after} ${p.tail}`,
     );
-    return { slack: ctx.ports.chat?.slack !== undefined, items: await asRows(ctx.tx, found) };
+    return {
+      slack: ctx.ports.chat?.slack !== undefined,
+      items: await asRows(ctx.tx, found.items),
+      next_cursor: found.next_cursor,
+    };
   },
 });
 

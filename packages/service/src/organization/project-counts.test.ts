@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, readOneByOne } from "../testing/harness.ts";
 
 /**
  * The projects list's counts (wave 7, SA-12; review S10): each project the reader can see, with
@@ -42,5 +42,12 @@ describe.skipIf(!hasDatabase())("project counts", () => {
     });
     expect((await countsOf("requester"))?.open_cases).toBe(1);
     expect((await countsOf(sam))?.open_cases).toBe(1);
+  });
+
+  it("pages the projects' counts, one row a page, by project (quality schemas A-16)", async () => {
+    await h.run("create-project", "admin", { name: "Counted second" });
+    const read = await readOneByOne<{ project_id: string }>(h, "list-project-counts", "admin");
+    expect(read.pages).toBeGreaterThan(1);
+    expect(read.byOne).toEqual(read.whole);
   });
 });

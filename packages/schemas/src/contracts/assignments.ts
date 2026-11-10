@@ -133,11 +133,11 @@ export const listReturned = contract({
   tier: 1,
   method: "GET",
   path: "/returned",
-  input: z.strictObject({}),
-  output: z.object({ items: z.array(ReturnedItem) }),
+  input: z.strictObject(pageInput),
+  output: page(ReturnedItem),
   permissions: [],
   description:
-    "The steps the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
+    "The steps the caller returned, in every project they can read, that still wait for what they sent back, oldest return first: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
 });
 
 /**

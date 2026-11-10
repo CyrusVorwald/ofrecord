@@ -684,11 +684,11 @@ export const listDefinitionSummaries = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/definition-summaries",
-  input: z.strictObject({ project_id: rowId }),
-  output: z.object({ items: z.array(DefinitionSummary) }),
+  input: z.strictObject({ project_id: rowId, ...pageInput }),
+  output: page(DefinitionSummary),
   permissions: ["project.definitions.manage"],
   description:
-    "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the steps citing it and the decisions made under it.",
+    "For each process, then each form, then each policy a project lists, by id, when its current version was published and by whom, the open processes that use it, and for a policy the steps citing it and the decisions made under it.",
 });
 
 export const processContracts = [

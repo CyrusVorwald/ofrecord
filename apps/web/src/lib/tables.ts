@@ -128,7 +128,7 @@ export type Attribute = Output<"list-attribute-definitions">["items"][number];
  * (wave 7, OR-10), read again on a change to an attribute, a process's version, or a form's.
  */
 export const attributeUseList = (owner: { object_id: string } | { process_id: string }) =>
-  readUnder("attribute-uses", "list-attribute-uses", owner);
+  readEveryPage("attribute-uses", "list-attribute-uses", owner);
 export type AttributeUses = Output<"list-attribute-uses">["items"][number];
 export type DataObject = Output<"list-objects">["items"][number];
 export const records = defineCollection("records", "list-records");
@@ -144,6 +144,16 @@ export const recordName = (record: RecordRow, unnamed: string) => ({
   name: record.title ?? unnamed,
   rest: record.facts.filter((f) => f.slug !== record.title_slug),
 });
+/**
+ * Every page of `list`, read in turn into one, keyed under `table` by its input, so what invalidates
+ * the table reaches it.
+ */
+const readEveryPage = <N extends OperationName>(table: Table, list: N, params: Input<N>) =>
+  queryOptions({
+    queryKey: keys.list(table, params as Record<string, unknown>, "all"),
+    queryFn: ({ signal }) => everyPage(list, params, signal),
+    ...staleTimeOf(tableFreshness[table]),
+  });
 /** One read of `operation`, keyed under `table` by its input, so what invalidates the table reaches it. */
 const readUnder = <N extends OperationName>(
   table: Table,
@@ -285,7 +295,7 @@ export const joinDomains = queryOptions({
  * How busy each project is, as the projects list says it (wave 7, SA-10), read again by the timer
  * its table names.
  */
-export const projectCounts = readUnder("project-counts", "list-project-counts", {});
+export const projectCounts = readEveryPage("project-counts", "list-project-counts", {});
 /** Everyone outside the organization invited for a party, for whoever manages members (wave 7, SET-X4). */
 export const participantList = readUnder("participants", "list-participants", {
   status: "any",
@@ -294,7 +304,7 @@ export const participantList = readUnder("participants", "list-participants", {
 export type Participant = Output<"list-participants">["items"][number];
 
 /** The Organization's legal holds, for records officers (wave 6, slice F). */
-export const legalHoldList = readUnder("legal-holds", "list-legal-holds", {});
+export const legalHoldList = readEveryPage("legal-holds", "list-legal-holds", {});
 /**
  * What a legal hold can name, in one read: each Project's newest cases and meetings the reader
  * reads (`list-hold-choices`). No event names it, so the Place hold dialog reads it again as it opens.
@@ -314,7 +324,7 @@ export const templateList = (projectId?: string) =>
  * reaches it.
  */
 export const definitionSummaries = (projectId: string) =>
-  readUnder("processes", "list-definition-summaries", { project_id: projectId });
+  readEveryPage("processes", "list-definition-summaries", { project_id: projectId });
 export type DefinitionSummary = Output<"list-definition-summaries">["items"][number];
 
 /**
@@ -382,14 +392,13 @@ export function useActorNamesLater(enabled = true): (id: string) => string | nul
 /** The installed apps, uninstalled ones too, read whole for the settings (ADR 0014). */
 export const installationList = queryOptions({
   queryKey: keys.list("installations", { include_uninstalled: true }, "all"),
-  queryFn: ({ signal }) =>
-    apiFetch("list-installations", { include_uninstalled: true }, { signal }),
+  queryFn: ({ signal }) => everyPage("list-installations", { include_uninstalled: true }, signal),
 });
 export type Installation = Output<"list-installations">["items"][number];
 /** The reader's webhooks, every one for an administrator, read whole for the settings (ADR 0014). */
 export const webhookList = queryOptions({
   queryKey: keys.list("webhooks", {}, "all"),
-  queryFn: ({ signal }) => apiFetch("list-webhooks", {}, { signal }),
+  queryFn: ({ signal }) => everyPage("list-webhooks", {}, signal),
 });
 export type Webhook = Output<"list-webhooks">["items"][number];
 /** A webhook's newest deliveries, each with every try at it, as its log shows them. */

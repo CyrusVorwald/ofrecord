@@ -6,7 +6,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
 import { concernAtApproval, purchaseWithChecks } from "../testing/checks.ts";
-import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  createHarness,
+  fails,
+  type Harness,
+  hasDatabase,
+  readOneByOne,
+} from "../testing/harness.ts";
 import { recordingChat } from "../testing/recording-chat.ts";
 import { accessFor } from "./workspaces.ts";
 
@@ -98,7 +104,11 @@ describeDb("approval cards in Slack", () => {
   });
 
   it("adds the workspace for an administrator from the state OfRecord sealed for them, and keeps its token sealed", async () => {
-    expect(await h.run("list-chat-workspaces", "admin", {})).toEqual({ slack: true, items: [] });
+    expect(await h.run("list-chat-workspaces", "admin", {})).toEqual({
+      slack: true,
+      items: [],
+      next_cursor: null,
+    });
     await fails(h.run("list-chat-workspaces", "approver", {}), "not_permitted");
     // Nobody can connect a Slack account before a workspace is added.
     expect((await h.run<{ slack: boolean }>("list-chat-identities", "approver", {})).slack).toBe(
@@ -530,9 +540,13 @@ describeDb("a Slack workspace's sealed token", () => {
   const tokenOf = (tenantId: string) =>
     h.sql("system", (tx) => accessFor(tx, h.deps.ports.kms, "slack", tenantId));
 
-  it("a workspace's token opens only for its own Organization and tenant", async () => {
+  it("a workspace's token opens only for its own Organization and tenant, and the two page one a page", async () => {
     const kettle = await add("c");
     const other = await add("other");
+    // By creation, one row a page (quality schemas A-16).
+    const read = await readOneByOne<{ id: string }>(h, "list-chat-workspaces", "admin");
+    expect(read.pages).toBe(2);
+    expect(read.byOne.map((w) => w.id)).toEqual([kettle.id, other.id]);
     expect((await tokenOf(TEAM))?.access?.token).toBe(BOT_TOKEN);
     expect((await tokenOf("T0OTHER001"))?.access?.token).toBe("xoxb-other");
     // Each row's sealed token copied onto the other's row does not open there.

@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
-import { apiFetch, type Output } from "./api";
+import type { Output } from "./api";
+import { everyPage } from "./collections";
 import { keys } from "./keys";
 
 /**
@@ -16,5 +17,5 @@ interface OnCase {
 export const contextList = (at: OnCase) =>
   queryOptions({
     queryKey: keys.context(at.case_id),
-    queryFn: ({ signal }) => apiFetch("list-case-context", at, { signal }),
+    queryFn: ({ signal }) => everyPage("list-case-context", at, signal),
   });

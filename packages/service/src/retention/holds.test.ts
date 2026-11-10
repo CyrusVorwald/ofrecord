@@ -17,6 +17,7 @@ import {
   hasDatabase,
   isNotPermitted,
   type Person,
+  readOneByOne,
   refusedWith,
 } from "../testing/harness.ts";
 import { disposeMaterial } from "./disposal.ts";
@@ -446,11 +447,19 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
     await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });
   });
 
-  it("lists holds without sending a query on its transaction's client while another runs (F2)", async () => {
+  it("lists holds without sending a query on its transaction's client while another runs (F2), one row a page", async () => {
     const m = await meeting("Queue check");
     const hold = await place({ meeting_ids: [m.id] });
+    const second = await place({ meeting_ids: [m.id] });
     const listed = await h.run<{ items: Hold[] }>("list-legal-holds", "admin", {});
     expect(listed.items.some((x) => x.id === hold.id)).toBe(true);
+    // Newest first, one row a page (quality schemas A-16).
+    const read = await readOneByOne<Hold>(h, "list-legal-holds", "admin");
+    expect(read.pages).toBeGreaterThan(1);
+    expect(read.byOne).toEqual(read.whole);
+    expect(read.whole.slice(0, 2).map((x) => x.id)).toEqual([second.id, hold.id]);
+    await release(second.id);
+    await h.run("end-hold-protection", "admin", { legal_hold_id: second.id });
     // The setup file fails any test that sent one (packages/db/src/testing/one-query.ts).
     await release(hold.id);
     await h.run("end-hold-protection", "admin", { legal_hold_id: hold.id });

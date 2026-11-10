@@ -22,6 +22,7 @@ import {
   failure,
   type Harness,
   hasDatabase,
+  readOneByOne,
   untilWaiting,
 } from "../testing/harness.ts";
 import { dispatch } from "./dispatch.ts";
@@ -320,7 +321,7 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     await h.run("delete-webhook", "admin", { webhook_id: made.id });
   });
 
-  it("lists several webhooks and the installations, each list read with one query at a time", async () => {
+  it("lists several webhooks and the installations, each list read with one query at a time, and pages the webhooks", async () => {
     // Exploratory X-S4: pg 9 refuses a query on a client already running one. The suite's overlap
     // guard (db testing/one-query.ts) fails this test if either list sends two at once.
     const made: string[] = [];
@@ -330,6 +331,11 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
       );
     const listed = await h.run<{ items: { id: string }[] }>("list-webhooks", "admin", {});
     expect(listed.items.map((w) => w.id)).toEqual(expect.arrayContaining(made));
+    // One row a page, newest first (quality schemas A-16).
+    const read = await readOneByOne<{ id: string }>(h, "list-webhooks", "admin");
+    expect(read.pages).toBeGreaterThan(1);
+    expect(read.byOne).toEqual(read.whole);
+    expect(read.whole.slice(0, 3).map((w) => w.id)).toEqual([...made].reverse());
     await h.run("list-installations", "admin", {});
     for (const id of made) await h.run("delete-webhook", "admin", { webhook_id: id });
   });

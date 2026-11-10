@@ -262,7 +262,7 @@ function takesItsNumber(name: string): boolean {
     return (
       text.includes(`tableFreshness["${table}"]`) ||
       text.includes(`tableFreshness.${table}`) ||
-      new RegExp(`(?:readUnder|defineCollection)\\(\\s*"${table}"`).test(text)
+      new RegExp(`(?:readUnder|readEveryPage|defineCollection)\\(\\s*"${table}"`).test(text)
     );
   return new RegExp(`readFreshness\\.${name.slice("keys.".length)}\\b`).test(text);
 }
