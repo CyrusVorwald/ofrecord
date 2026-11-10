@@ -223,6 +223,22 @@ function definitionSchemas(limits: DefinitionLimits, prefix: "" | "Stored") {
   /** A part's own id, and a reference to one (schemas A-5, N-1). */
   const ownId = definitionIdUpTo(limits.id);
   const reference = (empty?: string) => definitionIdUpTo(limits.reference, empty);
+  /**
+   * A reference that took any text until it was typed (quality schemas, owner's PR 5 addition):
+   * `typed` as a request gives it, any text as it was stored, so a version saved before still reads.
+   */
+  const typedSince = (
+    typed: z.ZodType<string, string>,
+    stored: z.ZodType<string, string>,
+  ): z.ZodType<string, string> => (prefix === "Stored" ? stored : typed);
+  /**
+   * A reference a person chooses inside a union: an empty one is told `empty` without aborting, so
+   * the union still answers with its one option's issue.
+   */
+  const chosen = (empty: string) => {
+    const any = z.string().min(1, empty);
+    return typedSince(any.pipe(reference()), any);
+  };
 
   const UnaryTest = z.union([
     Literal,
@@ -274,7 +290,10 @@ function definitionSchemas(limits: DefinitionLimits, prefix: "" | "Stored") {
             return Applicability;
           },
         }),
-        z.strictObject({ table: z.string().min(1, "Choose a table."), is: UnaryTests }),
+        z.strictObject({
+          table: chosen("Choose a table."),
+          is: UnaryTests,
+        }),
       ]),
     ),
     { id: "Applicability" },
@@ -367,7 +386,9 @@ function definitionSchemas(limits: DefinitionLimits, prefix: "" | "Stored") {
         .optional(),
       verifier: AssignmentPolicy,
       blocks: z.union([
-        z.strictObject({ milestone: z.string().min(1, "Choose a milestone.") }),
+        z.strictObject({
+          milestone: chosen("Choose a milestone."),
+        }),
         z.strictObject({ closure: z.literal(true) }),
       ]),
       /** The owner's deadline, in days from the Decision that set it. */
@@ -514,7 +535,7 @@ function definitionSchemas(limits: DefinitionLimits, prefix: "" | "Stored") {
     z.strictObject({
       ...ImpactTriggers,
       perRequirement: boundedRecord(
-        z.string(),
+        typedSince(reference(), z.string()),
         z.strictObject(ImpactTriggers),
         limits.list,
       ).optional(),
@@ -575,7 +596,7 @@ function definitionSchemas(limits: DefinitionLimits, prefix: "" | "Stored") {
        * by slug, in order (wave 7); absent, the first four facts. The rest stay on the record.
        */
       keyFacts: z
-        .array(z.string().min(1))
+        .array(typedSince(slug, z.string().min(1)))
         .max(4, "Choose at most 4 key facts.")
         .refine((slugs) => new Set(slugs).size === slugs.length, "Choose each key fact once.")
         .optional(),

@@ -9876,6 +9876,11 @@
               "type": "object"
             },
             "maxProperties": 300,
+            "propertyNames": {
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9_-]*$",
+              "type": "string"
+            },
             "type": "object"
           }
         },
@@ -79963,7 +79968,8 @@
                       },
                       "keyFacts": {
                         "items": {
-                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[a-z][a-z0-9_-]*$",
                           "type": "string"
                         },
                         "maxItems": 4,
@@ -80937,7 +80943,8 @@
                       },
                       "keyFacts": {
                         "items": {
-                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[a-z][a-z0-9_-]*$",
                           "type": "string"
                         },
                         "maxItems": 4,
@@ -84758,7 +84765,8 @@
                       },
                       "keyFacts": {
                         "items": {
-                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[a-z][a-z0-9_-]*$",
                           "type": "string"
                         },
                         "maxItems": 4,
@@ -86033,7 +86041,8 @@
                       },
                       "keyFacts": {
                         "items": {
-                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[a-z][a-z0-9_-]*$",
                           "type": "string"
                         },
                         "maxItems": 4,
