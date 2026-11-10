@@ -14,7 +14,7 @@ import {
   readOneByOne,
 } from "../testing/harness.ts";
 import { recordingChat } from "../testing/recording-chat.ts";
-import { accessFor } from "./workspaces.ts";
+import { accessFor, sealState } from "./workspaces.ts";
 
 /**
  * Approving from Slack through the same chat core as Teams (ADR 0014, section 4): an administrator
@@ -190,6 +190,34 @@ describeDb("approval cards in Slack", () => {
     } finally {
       await elsewhere.close();
     }
+  });
+
+  // A state sealed for another platform's callback opens nothing here (quality schemas, review 5).
+  it("refuses a state sealed for Teams at Slack's install and sign-in", async () => {
+    const teams = async (kind: "install" | "sign-in", person: "admin" | "approver") =>
+      (
+        await sealState(h.deps.ports.kms, {
+          kind,
+          platform: "teams",
+          organization_id: h.organization.organizationId,
+          actor_id: h.people[person].id,
+          now: h.clock.now(),
+        })
+      ).state;
+    await fails(
+      h.run("add-chat-workspace", "admin", {
+        platform: "slack",
+        code: "c",
+        state: await teams("install", "admin"),
+      }),
+      "invalid",
+    );
+    await expect(
+      h.service.chat.slackSignedIn(h.caller("approver"), {
+        code: `${TEAM}:${approverUser.userId}`,
+        state: await teams("sign-in", "approver"),
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
   });
 
   it("connects a person's own account by Sign in with Slack, with the state's nonce, only in a workspace the organization added", async () => {
