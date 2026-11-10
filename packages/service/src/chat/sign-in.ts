@@ -74,6 +74,8 @@ export async function slackSignedIn(
   const state = await unsealState(deps.ports.kms, input.state, now);
   if (
     state?.kind !== "sign-in" ||
+    // A state sealed for another platform's callback is not this one's.
+    state.platform !== "slack" ||
     state.actor_id !== caller.actor.id ||
     state.organization_id !== caller.session.organizationId
   )

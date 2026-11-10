@@ -1,7 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { jobFailure } from "@ofrecord/engine";
 import type { ChatAccess, ChatWorkspaceGrant, KmsPort } from "@ofrecord/ports";
-import type { ChatPlatform } from "@ofrecord/schemas";
+import { type ChatPlatform, chatPlatforms } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -55,7 +55,7 @@ const STATE_PURPOSE = { purpose: "chat-oauth-state" };
  */
 const OAuthState = z.object({
   kind: z.enum(["install", "sign-in"]),
-  platform: z.enum(["slack"]),
+  platform: z.enum(chatPlatforms),
   organization_id: z.string(),
   actor_id: z.string(),
   nonce: z.string(),
@@ -242,6 +242,8 @@ async function grantOf(
   const state = await unsealState(deps.ports.kms, input.state, deps.clock.now());
   if (
     state?.kind !== "install" ||
+    // A state sealed for another platform's callback is not this one's.
+    state.platform !== "slack" ||
     state.actor_id !== caller.actor.id ||
     state.organization_id !== caller.session.organizationId
   )
