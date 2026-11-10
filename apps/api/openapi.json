@@ -38256,7 +38256,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "reason": {
-                    "maxLength": 2000,
+                    "maxLength": 10000,
                     "minLength": 1,
                     "type": "string"
                   }
@@ -47186,7 +47186,7 @@
                     "type": "string"
                   },
                   "reason": {
-                    "maxLength": 2000,
+                    "maxLength": 10000,
                     "minLength": 1,
                     "type": "string"
                   },

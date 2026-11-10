@@ -2,8 +2,8 @@ import { z } from "zod";
 import { boundedRecord } from "../bounded.ts";
 import { PermissionDecision } from "../drafts.ts";
 import { Channel } from "../history.ts";
-import { answeredInstant, rowId } from "../inputs.ts";
-import { VALUES_MAX } from "../limits.ts";
+import { answeredInstant, rowId, written } from "../inputs.ts";
+import { COMMENT_MAX, VALUES_MAX } from "../limits.ts";
 import { draftReasons, draftStatuses } from "../lists.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { draftSpanAuthors } from "../provenance.ts";
@@ -217,7 +217,7 @@ export const discardDraft = contract({
   path: "/drafts/{draft_id}/discard",
   input: z.strictObject({
     draft_id: rowId,
-    reason: z.string().trim().min(1).max(2000).optional(),
+    reason: written(COMMENT_MAX, "reason").min(1, "Enter a reason.").optional(),
   }),
   output: DraftSummary,
   permissions: [],

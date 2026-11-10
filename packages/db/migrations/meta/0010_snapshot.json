@@ -1,5 +1,5 @@
 {
-  "id": "a8d35a57-2989-455a-a44e-4885bb8be006",
+  "id": "e77db5b0-2270-4f1b-b26b-8b6fc4cfd43a",
   "prevId": "5767a89f-ee3a-46cb-a837-f924bc665bd1",
   "version": "7",
   "dialect": "postgresql",
@@ -15178,7 +15178,7 @@
         },
         "drafts_discard_reason_length_check": {
           "name": "drafts_discard_reason_length_check",
-          "value": "length(\"drafts\".\"discard_reason\") <= 2000"
+          "value": "length(\"drafts\".\"discard_reason\") <= 10000"
         },
         "drafts_sent_check": {
           "name": "drafts_sent_check",
@@ -21121,7 +21121,7 @@
         },
         "legal_holds_reason_length_check": {
           "name": "legal_holds_reason_length_check",
-          "value": "length(\"legal_holds\".\"reason\") between 1 and 2000"
+          "value": "length(\"legal_holds\".\"reason\") between 1 and 10000"
         },
         "legal_holds_search_terms_length_check": {
           "name": "legal_holds_search_terms_length_check",

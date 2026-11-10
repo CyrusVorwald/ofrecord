@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { holdScopeProblems } from "../hold-scope.ts";
 import { answeredDay, answeredInstant, isoDate, named, rowId, written } from "../inputs.ts";
+import { COMMENT_MAX } from "../limits.ts";
 import { page, pageInput } from "../pagination.ts";
 import { heldMaterialKinds, legalHoldKinds } from "../records.ts";
 import { contract } from "../registry.ts";
@@ -127,7 +128,7 @@ export const placeLegalHold = contract({
     .strictObject({
       name: named("name", 200),
       kind: z.enum(legalHoldKinds),
-      reason: written(2000, "reason").min(1, "Enter a reason."),
+      reason: written(COMMENT_MAX, "reason").min(1, "Enter a reason."),
       case_ids: ids("cases"),
       meeting_ids: ids("meetings"),
       custodian_actor_ids: ids("people"),
