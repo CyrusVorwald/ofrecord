@@ -253,20 +253,21 @@ const deleteWebhook = implement(contracts.deleteWebhook, {
       sql`SELECT ${columns} FROM webhooks WHERE id = ${input.webhook_id}`,
     );
     if (!row || !mayChange(ctx, row)) throw notFound("That webhook was not found.");
-    if (row.deleted_at) return reread(ctx, row.id);
+    const done = { id: row.id, deleted: true as const };
+    if (row.deleted_at) return done;
     // Only a live webhook is deleted, so of two deletes at once the second finds it done.
     const deleted = await ctx.tx.execute(
       sql`UPDATE webhooks SET deleted_at = ${ctx.now}, deleted_by_actor_id = ${ctx.actor.id}
            WHERE id = ${row.id} AND deleted_at IS NULL`,
     );
-    if (deleted.rowCount === 0) return reread(ctx, row.id);
+    if (deleted.rowCount === 0) return done;
     await ctx.tx.execute(
       sql`UPDATE webhook_deliveries SET status = 'cancelled', next_attempt_at = NULL
            WHERE webhook_id = ${row.id} AND status = 'pending'`,
     );
     await recorded(ctx, "webhook.deleted", row.id, { url: row.url });
     changed(ctx, row.id);
-    return reread(ctx, row.id);
+    return done;
   },
 });
 

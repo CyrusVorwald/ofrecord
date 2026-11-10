@@ -41,7 +41,7 @@ const meta = {
         (request) => {
           const id = new URL(request.url).pathname.split("/").at(-1) ?? "";
           disconnected.push(id);
-          return json(200, { id, disconnected: true });
+          return json(200, { id, deleted: true });
         },
       ],
       [

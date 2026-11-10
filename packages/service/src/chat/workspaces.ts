@@ -359,7 +359,7 @@ const removeChatWorkspace = implement(contracts.removeChatWorkspace, {
       subjectId: ended.id,
       detail: { platform: ended.platform, disconnected: disconnected.length },
     });
-    return { id: ended.id, removed: true as const };
+    return { id: ended.id, deleted: true as const };
   },
 });
 

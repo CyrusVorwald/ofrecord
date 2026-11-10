@@ -6608,6 +6608,24 @@
         ],
         "type": "object"
       },
+      "Deleted": {
+        "properties": {
+          "deleted": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "deleted"
+        ],
+        "type": "object"
+      },
       "Difference": {
         "properties": {
           "ended": {
@@ -25752,8 +25770,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "get-case-history's entries and the case.command_applied payload name the connected client an entry came through, client_name (quality web-17)",
-      "date": "2026-11-12"
+      "reason": "schemas, service, web: every DELETE that ends a resource for its readers answers one Deleted, { id, deleted: true }, the eleven of them with remove-join-domain, in place of eight shapes; unfavorite-view no longer answers favorited: false (PR #162); a DELETE that clears a setting answers the resource that stays (quality schemas D-4)",
+      "date": "2026-11-16"
     }
   },
   "openapi": "3.1.0",
@@ -28625,22 +28643,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "properties": {
-                        "deleted": {
-                          "enum": [
-                            true
-                          ],
-                          "type": "boolean"
-                        },
-                        "id": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "deleted"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {
@@ -30165,22 +30168,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "properties": {
-                        "disconnected": {
-                          "enum": [
-                            true
-                          ],
-                          "type": "boolean"
-                        },
-                        "id": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "disconnected"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {
@@ -30702,22 +30690,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "removed": {
-                          "enum": [
-                            true
-                          ],
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "removed"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {
@@ -52617,7 +52590,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/JoinDomains"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {
@@ -65179,20 +65152,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "properties": {
-                        "context_item_id": {
-                          "type": "string"
-                        },
-                        "unlinked_at": {
-                          "format": "date-time",
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "context_item_id",
-                        "unlinked_at"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {
@@ -88682,22 +88642,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "properties": {
-                        "favorited": {
-                          "enum": [
-                            false
-                          ],
-                          "type": "boolean"
-                        },
-                        "view_id": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "view_id",
-                        "favorited"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {
@@ -89130,31 +89075,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "properties": {
-                        "reset": {
-                          "enum": [
-                            true
-                          ],
-                          "type": "boolean"
-                        },
-                        "view_key": {
-                          "anyOf": [
-                            {
-                              "pattern": "^(view:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)|builtin:(active|mine|started|following|overdue|no-one|delivery-failed|all))$",
-                              "type": "string"
-                            },
-                            {
-                              "pattern": "^records:(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                              "type": "string"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "view_key",
-                        "reset"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {
@@ -90069,22 +89990,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "properties": {
-                        "subscribed": {
-                          "enum": [
-                            false
-                          ],
-                          "type": "boolean"
-                        },
-                        "view_id": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "view_id",
-                        "subscribed"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {
@@ -90687,22 +90593,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "properties": {
-                        "deleted": {
-                          "enum": [
-                            true
-                          ],
-                          "type": "boolean"
-                        },
-                        "id": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "deleted"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {
@@ -91554,22 +91445,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "properties": {
-                        "deleted": {
-                          "enum": [
-                            true
-                          ],
-                          "type": "boolean"
-                        },
-                        "id": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "deleted"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {
@@ -98384,7 +98260,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/Webhook"
+                      "$ref": "#/components/schemas/Deleted"
                     },
                     {
                       "properties": {

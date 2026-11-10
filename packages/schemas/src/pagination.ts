@@ -35,3 +35,13 @@ export const page = <T extends z.ZodType>(item: T) =>
  */
 export const countedPage = <T extends z.ZodType>(item: T) =>
   page(item).extend({ total: z.int().nullable() });
+
+/**
+ * What a DELETE answers (docs/api-surface.md, REST conventions): the resource it ended for its
+ * readers, who no longer list or read it, whether or not the server keeps the row for the record.
+ * `id` is the ended resource's id, or the key the path named it by: a View's for a favorite or a
+ * subscription, a view key for a preference, a domain for a join domain.
+ */
+export const Deleted = z
+  .object({ id: z.string(), deleted: z.literal(true) })
+  .meta({ id: "Deleted" });

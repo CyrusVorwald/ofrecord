@@ -244,7 +244,7 @@ const removeJoinDomain = implement(contracts.removeJoinDomain, {
     const before = await joinAudited(ctx.tx);
     await ctx.tx.execute(sql`DELETE FROM join_domains WHERE domain = ${input.domain}`);
     await recordJoin(ctx, before);
-    return joinState(ctx);
+    return { id: input.domain, deleted: true as const };
   },
 });
 

@@ -199,6 +199,25 @@ describe("registry binding", async () => {
     expect(whoami.responses["403"]).toBeUndefined();
   });
 
+  it("answers every DELETE that ends its resource with Deleted, and one that clears a setting with the resource that stays (quality schemas D-4)", () => {
+    // These two clear a setting on a resource the caller still reads: their own account's
+    // connection to a provider, and the Organization's settings.
+    const clearsASetting = ["disconnect-context-account", "disconnect-microsoft-tenant"];
+    const deletes = documented.filter((d) => d.method === "delete");
+    expect(deletes.length).toBeGreaterThan(clearsASetting.length);
+    for (const d of deletes) {
+      const success = d.op.responses["200"]?.content?.["application/json"]?.schema as
+        | { allOf?: { $ref?: string }[] }
+        | undefined;
+      const answered = success?.allOf?.[0]?.$ref;
+      if (clearsASetting.includes(d.id ?? "")) {
+        expect(answered, d.id).not.toBe("#/components/schemas/Deleted");
+      } else {
+        expect(answered, d.id).toBe("#/components/schemas/Deleted");
+      }
+    }
+  });
+
   it("gives a command that names the Case's version a 409 with the Case as it now stands", () => {
     expect(bodyOf("decide", "409")).toBe("#/components/schemas/ConflictError");
     expect(document.components.schemas.ConflictError?.properties?.current?.$ref).toBe(

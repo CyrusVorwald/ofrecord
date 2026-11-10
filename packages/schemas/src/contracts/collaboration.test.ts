@@ -20,9 +20,8 @@ describe("a list's view key", () => {
 // A view key a read answers is the key a request takes (schemas D-5).
 describe("a view key an answer carries", () => {
   it("is typed by the view key's pattern", () => {
-    for (const shape of [ViewPreferenceRow.shape, resetViewPreference.output.shape]) {
-      expect(shape.view_key.safeParse("nope").success).toBe(false);
-      expect(shape.view_key.safeParse(`view:${id}`).success).toBe(true);
-    }
+    const shape = ViewPreferenceRow.shape;
+    expect(shape.view_key.safeParse("nope").success).toBe(false);
+    expect(shape.view_key.safeParse(`view:${id}`).success).toBe(true);
   });
 });

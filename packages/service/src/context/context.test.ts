@@ -239,11 +239,8 @@ describe.skipIf(!hasDatabase())("context items", () => {
 
   it("unlinks an item, keeping the tie's record, and a person may link it again", async () => {
     const g = await link("requester", "https://teams.example/g");
-    const out = await h.run<{ unlinked_at: string }>("unlink-context", "requester", {
-      ...at(),
-      context_item_id: g.id,
-    });
-    expect(out.unlinked_at).toBeTruthy();
+    const out = await h.run("unlink-context", "requester", { ...at(), context_item_id: g.id });
+    expect(out).toEqual({ id: g.id, deleted: true });
     expect((await list("requester")).items.some((i) => i.id === g.id)).toBe(false);
     expect((await link("requester", "https://teams.example/g")).id).toBe(g.id);
   });

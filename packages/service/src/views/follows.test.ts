@@ -89,10 +89,10 @@ describe.skipIf(!hasDatabase())("favorite and subscribed views", () => {
     await expect(
       h.run("favorite-view", "requester", { project_id: projectId, view_id: theirs.id }),
     ).rejects.toSatisfy(isNotFound);
-    // The answer names the state the view is now in, as unsubscribe's `subscribed: false` does.
+    // A DELETE answers Deleted, named by the View's id.
     expect(
       await h.run("unfavorite-view", "requester", { project_id: projectId, view_id: large.id }),
-    ).toEqual({ view_id: large.id, favorited: false });
+    ).toEqual({ id: large.id, deleted: true });
     expect(
       (await h.run<{ items: unknown[] }>("list-favorite-views", "requester", {})).items,
     ).toEqual([]);

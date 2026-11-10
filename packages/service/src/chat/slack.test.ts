@@ -489,7 +489,7 @@ describeDb("approval cards in Slack", () => {
     );
     expect(
       await h.run("remove-chat-workspace", "admin", { chat_workspace_id: workspace.id }),
-    ).toEqual({ id: workspace.id, removed: true });
+    ).toEqual({ id: workspace.id, deleted: true });
     const identities = await h.run<{ items: unknown[]; slack: boolean }>(
       "list-chat-identities",
       "approver",

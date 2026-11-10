@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { eventTypes, privateEventTypes } from "../events.ts";
 import { answeredInstant, rowId } from "../inputs.ts";
-import { page, pageInput } from "../pagination.ts";
+import { Deleted, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -208,7 +208,7 @@ export const deleteWebhook = contract({
   method: "DELETE",
   path: "/webhooks/{webhook_id}",
   input: z.strictObject(webhookId),
-  output: WebhookRow,
+  output: Deleted,
   permissions: [],
   archived: "allowed",
   confirmation: "Delete this webhook. Nothing more is sent to its address.",

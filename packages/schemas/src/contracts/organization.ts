@@ -30,7 +30,7 @@ import {
   meetingAiSettings,
   meetingCaptureSettings,
 } from "../meetings.ts";
-import { page, pageInput } from "../pagination.ts";
+import { Deleted, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { ParticipantListRow, ParticipantRow } from "./data.ts";
 
@@ -985,7 +985,7 @@ export const removeJoinDomain = contract({
   method: "DELETE",
   path: "/organization/join-domains/{domain}",
   input: z.strictObject({ domain: joinDomain }),
-  output: JoinDomains,
+  output: Deleted,
   permissions: ["org.manage", "org.members.manage"],
   archived: "allowed",
   confirmation: "Stop letting people at this domain join. Those who joined stay members.",
