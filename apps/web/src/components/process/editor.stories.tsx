@@ -25,8 +25,8 @@ import {
   recorded,
   sentinelOutcomes,
   sentinelSentences,
+  sentOnce,
   session,
-  settled,
   unfolded,
   untilAnswered,
   purchaseV2 as v2,
@@ -57,6 +57,11 @@ type Story = StoryObj<typeof meta>;
 
 const save = (canvas: ReturnType<typeof within>, n = 3) =>
   canvas.getByRole("button", { name: `Publish version ${n}` });
+/** Presses Publish once the draft may be published. */
+const publish = async (canvas: ReturnType<typeof within>) => {
+  await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
+  await userEvent.click(save(canvas));
+};
 const report = (canvas: ReturnType<typeof within>) =>
   within(canvas.getByRole("region", { name: "Verification report" }));
 
@@ -140,6 +145,18 @@ const checkingReminders = api([
   ],
 ]);
 
+/** Opens the Process settings card, with `remindersChecked` emptied, and sets its own reminders. */
+const setOwnReminders = async (canvas: ReturnType<typeof within>) => {
+  remindersChecked.length = 0;
+  await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
+  const reminders = canvas.getByRole("combobox", { name: "Reminders" });
+  await userEvent.selectOptions(reminders, "own");
+  return reminders;
+};
+/** Waits for the check to be sent `reminders` as the draft's. */
+const remindersCheckedAs = (reminders: ProcessDefinition["reminders"]) =>
+  waitFor(() => expect(remindersChecked.at(-1)?.reminders).toEqual(reminders));
+
 /**
  * Reminders: the organization's default unless the process sets its own three numbers and cap,
  * which start at the deployment's and are sent as typed, or none.
@@ -157,14 +174,12 @@ export const Reminders: Story = {
     await expect(first).toHaveValue(1);
     await userEvent.clear(first);
     await userEvent.type(first, "3");
-    await waitFor(() =>
-      expect(remindersChecked.at(-1)?.reminders).toEqual({
-        firstAfterDays: 3,
-        everyDays: 2,
-        warnBeforeDays: 1,
-        max: 5,
-      }),
-    );
+    await remindersCheckedAs({
+      firstAfterDays: 3,
+      everyDays: 2,
+      warnBeforeDays: 1,
+      max: 5,
+    });
     await userEvent.selectOptions(reminders, "none");
     await waitFor(() => expect(remindersChecked.at(-1)?.reminders?.max).toBe(0));
     // Back to the default, the draft is the version again, so nothing is left to check or save.
@@ -182,22 +197,17 @@ export const Reminders: Story = {
 export const EmptiedCapKeepsReminders: Story = {
   beforeEach: checkingReminders,
   play: async ({ canvas }) => {
-    remindersChecked.length = 0;
-    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
-    const reminders = canvas.getByRole("combobox", { name: "Reminders" });
-    await userEvent.selectOptions(reminders, "own");
+    const reminders = await setOwnReminders(canvas);
     const most = canvas.getByRole("spinbutton", { name: "At most" });
     await userEvent.clear(most);
     await expect(most).toHaveValue(null);
     await expect(most).toHaveAccessibleDescription("Leave empty for 5.");
     await expect(reminders).toHaveValue("own");
-    await waitFor(() =>
-      expect(remindersChecked.at(-1)?.reminders).toEqual({
-        firstAfterDays: 1,
-        everyDays: 2,
-        warnBeforeDays: 1,
-      }),
-    );
+    await remindersCheckedAs({
+      firstAfterDays: 1,
+      everyDays: 2,
+      warnBeforeDays: 1,
+    });
   },
 };
 
@@ -209,8 +219,7 @@ export const RemindersFollowUndo: Story = {
   beforeEach: checkingReminders,
   decorators: [inPalette],
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Reminders" }), "own");
+    await setOwnReminders(canvas);
     await expect(canvas.getByRole("spinbutton", { name: "At most" })).toBeVisible();
     await openPalette(userEvent);
     await userEvent.click(screen.getByRole("option", { name: /^Undo/ }));
@@ -229,10 +238,7 @@ export const RemindersFollowUndo: Story = {
 export const CapTypedAsZero: Story = {
   beforeEach: checkingReminders,
   play: async ({ canvas, userEvent }) => {
-    remindersChecked.length = 0;
-    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
-    const reminders = canvas.getByRole("combobox", { name: "Reminders" });
-    await userEvent.selectOptions(reminders, "own");
+    const reminders = await setOwnReminders(canvas);
     const most = canvas.getByRole("spinbutton", { name: "At most" });
     await userEvent.clear(most);
     await userEvent.type(most, "0");
@@ -252,23 +258,19 @@ const organizationReminders = { first_after_days: 3, every_days: 4, warn_before_
 export const OwnStartsFromTheOrganization: Story = {
   parameters: { queries: queries({ reminders: organizationReminders }) },
   beforeEach: checkingReminders,
-  play: async ({ canvas, userEvent }) => {
-    remindersChecked.length = 0;
-    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Reminders" }), "own");
+  play: async ({ canvas }) => {
+    await setOwnReminders(canvas);
     const value = (name: string) => canvas.getByRole("spinbutton", { name });
     await expect(value("First after business days")).toHaveValue(3);
     await expect(value("Then every business days")).toHaveValue(4);
     await expect(value("Warn business days before")).toHaveValue(1);
     await expect(value("At most")).toHaveValue(7);
-    await waitFor(() =>
-      expect(remindersChecked.at(-1)?.reminders).toEqual({
-        firstAfterDays: 3,
-        everyDays: 4,
-        warnBeforeDays: 1,
-        max: 7,
-      }),
-    );
+    await remindersCheckedAs({
+      firstAfterDays: 3,
+      everyDays: 4,
+      warnBeforeDays: 1,
+      max: 7,
+    });
   },
 };
 
@@ -279,20 +281,15 @@ export const OwnStartsFromTheOrganization: Story = {
 export const EmptiedThenNone: Story = {
   beforeEach: checkingReminders,
   play: async ({ canvas, userEvent }) => {
-    remindersChecked.length = 0;
-    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
-    const reminders = canvas.getByRole("combobox", { name: "Reminders" });
-    await userEvent.selectOptions(reminders, "own");
+    const reminders = await setOwnReminders(canvas);
     await userEvent.clear(canvas.getByRole("spinbutton", { name: "First after business days" }));
     await userEvent.selectOptions(reminders, "none");
-    await waitFor(() =>
-      expect(remindersChecked.at(-1)?.reminders).toEqual({
-        firstAfterDays: 1,
-        everyDays: 2,
-        warnBeforeDays: 1,
-        max: 0,
-      }),
-    );
+    await remindersCheckedAs({
+      firstAfterDays: 1,
+      everyDays: 2,
+      warnBeforeDays: 1,
+      max: 0,
+    });
   },
 };
 
@@ -606,13 +603,9 @@ export const SavePending: Story = {
     return api(recorded([[saving, never]], saves), { draft: changed })();
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
-    await userEvent.click(save(canvas));
+    await publish(canvas);
     const sending = await canvas.findByRole("button", { name: "Sending" });
-    await expect(sending).toHaveAttribute("aria-busy", "true");
-    await userEvent.click(sending);
-    await settled();
-    await expect(saves).toHaveLength(1);
+    await sentOnce(sending, () => saves.length, userEvent);
   },
 };
 
@@ -860,8 +853,7 @@ export const MovedDuringOwnSave: Story = {
     )();
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
-    await userEvent.click(save(canvas));
+    await publish(canvas);
     await untilAnswered(/GET .*\/processes(\/[^/]+\/versions|\?)/, 2);
     await expect(reads).toBe(2);
     await expect(canvas.getByRole("button", { name: "Sending" })).toBeVisible();

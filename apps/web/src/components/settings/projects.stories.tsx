@@ -14,7 +14,7 @@ import {
   page,
   projectAdministrator,
   type Route,
-  settled,
+  sentOnce,
   withShell,
 } from "@/testing/stories";
 import { ProjectsPage } from "./projects";
@@ -148,13 +148,8 @@ export const Creating: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     const form = await create({ canvas, userEvent });
-    const sending = form.getByRole("button", { name: "Sending" });
-    await expect(sending).toHaveAttribute("aria-busy", "true");
     await waitFor(() => expect(sent).toEqual({ name: "Field Office 2", slug: "field-office-2" }));
-    await userEvent.click(sending);
-    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
-    await settled();
-    await expect(creations).toBe(1);
+    await sentOnce(form.getByRole("button", { name: "Sending" }), () => creations, userEvent, true);
   },
 };
 

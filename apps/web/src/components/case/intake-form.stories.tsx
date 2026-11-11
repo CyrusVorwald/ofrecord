@@ -25,6 +25,7 @@ import {
   recordId,
   recordRow,
   release,
+  sentOnce,
   settled,
   storyCase,
   unsentSaved,
@@ -519,11 +520,7 @@ export const Sending: Story = {
     await userEvent.click(canvas.getByRole("button", start));
     const button = await canvas.findByRole("button", { name: "Sending" });
     await expect(button).toHaveAttribute("aria-disabled", "true");
-    await expect(button).toHaveAttribute("aria-busy", "true");
-    await userEvent.click(button);
-    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
-    await settled();
-    await expect(startsSent).toBe(1);
+    await sentOnce(button, () => startsSent, userEvent, true);
   },
 };
 

@@ -24,8 +24,8 @@ import {
   purchasing,
   type Route,
   recordRow,
+  sentOnce,
   session,
-  settled,
   withShell,
 } from "@/testing/stories";
 import { EditForm } from "./form-editor";
@@ -494,11 +494,7 @@ export const Saving: Story = {
   play: async ({ canvas }) => {
     saves = 0;
     await userEvent.click(save(canvas));
-    const sending = canvas.getByRole("button", { name: "Sending" });
-    await expect(sending).toHaveAttribute("aria-busy", "true");
-    await userEvent.click(sending);
-    await settled();
-    await expect(saves).toBe(1);
+    await sentOnce(canvas.getByRole("button", { name: "Sending" }), () => saves, userEvent);
     await expect(canvas.getByRole("button", { name: "Discard changes" })).toBeDisabled();
     await waitFor(() => expect(sent).toBeDefined());
     const schema = sent?.schema as FormSchema | undefined;
