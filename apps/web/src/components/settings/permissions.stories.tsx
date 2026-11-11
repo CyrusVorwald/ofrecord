@@ -154,6 +154,19 @@ const queries = ({
   [keys.session(), reader],
 ];
 
+type Play = NonNullable<StoryObj<typeof PermissionsPage>["play"]>;
+type Context = Parameters<Play>[0];
+
+/** Opens Sentinel rule 1's edit and saves it as it is; answers its form. */
+const saveRuleOne = async (canvas: Context["canvas"], userEvent: Context["userEvent"]) => {
+  await userEvent.click(canvas.getByRole("button", { name: /Edit Sentinel rule 1/ }));
+  const form = within(
+    await within(document.body).findByRole("form", { name: "Edit Sentinel rule 1" }),
+  );
+  await userEvent.click(form.getByRole("button", { name: "Save rule" }));
+  return form;
+};
+
 const meta = {
   title: "Settings/Permissions",
   component: PermissionsPage,
@@ -427,11 +440,7 @@ export const ExampleRefused: Story = {
     ],
   ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /Edit Sentinel rule 1/ }));
-    const form = within(
-      await within(document.body).findByRole("form", { name: "Edit Sentinel rule 1" }),
-    );
-    await userEvent.click(form.getByRole("button", { name: "Save rule" }));
+    const form = await saveRuleOne(canvas, userEvent);
     const should = form.getByRole("combobox", { name: "Should" });
     await waitFor(() =>
       expect(should).toHaveAccessibleDescription(/Sentinel example 1 gets drafted/),
@@ -478,6 +487,119 @@ export const EditRule: Story = {
         canvas.getByRole("button", { name: /Edit Sentinel comments are drafted/ }),
       ).toHaveFocus(),
     );
+  },
+};
+
+/** The rule's version the list reads, which a story moves on as another administrator saves. */
+let readVersion = 2;
+
+/**
+ * An edit names the version its dialog opened on: the list read again meanwhile does not move it,
+ * Escape keeps it with the typing, and a save lets it go, so the next edit names the version read
+ * since (R1-6).
+ */
+export const EditSendsItsVersion: Story = {
+  beforeEach: () => {
+    readVersion = 2;
+    return api([
+      [
+        /GET \/api\/v1\/permission-rules$/,
+        () =>
+          json(200, {
+            ...rules,
+            rules: rules.rules.map((r, i) =>
+              i === 0 && readVersion > 2
+                ? { ...r, version: readVersion, name: `Sentinel rule 1, version ${readVersion}` }
+                : { ...r, version: readVersion },
+            ),
+          }),
+      ],
+    ])();
+  },
+  play: async ({ canvas, userEvent }) => {
+    const edit = () => canvas.getByRole("button", { name: /Edit Sentinel rule 1/ });
+    const dialog = (name: string) =>
+      within(document.body).findByRole("form", { name: `Edit ${name}` });
+    const closed = () =>
+      waitFor(() => expect(within(document.body).queryByRole("form")).toBeNull());
+    // Another administrator saves `version`, and the list reads it as a mode is changed.
+    const savedElsewhere = async (version: number) => {
+      readVersion = version;
+      const before = sent.length;
+      await userEvent.selectOptions(
+        canvas.getByRole("combobox", { name: "Loosest mode for MCP clients" }),
+        "read_only",
+      );
+      await waitFor(() => expect(sent).toHaveLength(before + 1));
+      await waitFor(() => expect(edit()).toHaveAccessibleName(/version /));
+    };
+    await userEvent.click(edit());
+    await dialog("Sentinel rule 1");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(edit()).toHaveFocus());
+    await savedElsewhere(3);
+    // Kept through Escape: the dialog still shows version 2, and saving it names version 2.
+    await userEvent.click(edit());
+    const kept = within(await dialog("Sentinel rule 1"));
+    await expect(kept.getByRole("textbox", { name: "Name" })).toHaveValue("Sentinel rule 1");
+    await userEvent.click(kept.getByRole("button", { name: "Save rule" }));
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual(
+        expect.objectContaining({
+          rule_id: rule(1).rule_id,
+          base_version: 2,
+          name: "Sentinel rule 1",
+        }),
+      ),
+    );
+    await closed();
+    // Let go once saved: the next edit opens on version 3, the one the list now reads.
+    await waitFor(() => expect(edit()).toHaveFocus());
+    await userEvent.click(edit());
+    await dialog("Sentinel rule 1, version 3");
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    await savedElsewhere(4);
+    // Let go once cancelled: the edit kept on version 3 is discarded, and the next opens on 4.
+    await userEvent.click(edit());
+    const cancelled = within(await dialog("Sentinel rule 1, version 3"));
+    await userEvent.click(cancelled.getByRole("button", { name: "Cancel" }));
+    await closed();
+    await userEvent.click(edit());
+    const fresh = within(await dialog("Sentinel rule 1, version 4"));
+    await userEvent.click(fresh.getByRole("button", { name: "Save rule" }));
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual(
+        expect.objectContaining({ rule_id: rule(1).rule_id, base_version: 4 }),
+      ),
+    );
+  },
+};
+
+/** A save over a version saved since is refused with why, in the dialog, which stays open (R1-6). */
+export const EditRefusedAsChanged: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/permission-rules$/,
+      (_r, body) => {
+        sent.push(body);
+        return json(
+          422,
+          failure(
+            "permission-rule-changed",
+            "Version 3 of Sentinel rule 1 was saved after the version you edited. Your changes were not saved.",
+          ),
+        );
+      },
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    const form = await saveRuleOne(canvas, userEvent);
+    await waitFor(() => expect(sent).toEqual([expect.objectContaining({ base_version: 2 })]));
+    await expect(
+      await form.findByText(/Version 3 of Sentinel rule 1 was saved after the version you edited/),
+    ).toBeVisible();
+    await expect(form.getByRole("button", { name: "Save rule" })).toBeVisible();
   },
 };
 

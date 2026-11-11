@@ -216,6 +216,7 @@ describe("ruleInput", () => {
     expect(draft.place).toBe("person");
     expect(ruleInput({ ...draft, effect: "draft" }, saved)).toEqual({
       rule_id: "r1",
+      base_version: 1,
       layer: "person",
       effect: "draft",
       name: "No client follows cases",
@@ -228,5 +229,7 @@ describe("ruleInput", () => {
         { process: "purchase-request", operation: "follow-case", channel: "mcp", expect: "deny" },
       ],
     });
+    // Based on the version of the rule it is given (R1-6).
+    expect(ruleInput(draft, { ...saved, version: 3 }).base_version).toBe(3);
   });
 });
