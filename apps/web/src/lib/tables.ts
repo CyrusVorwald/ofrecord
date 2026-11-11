@@ -98,13 +98,16 @@ export const formVersionList = (formId: string) =>
 export type FormVersion = Output<"list-form-versions">["items"][number];
 /** One form as `get-form` reads it, with the open processes that use it (AU-10). */
 export const formDetail = (formId: string) => readUnder("forms", "get-form", { form_id: formId });
-/** A form's fields, as its current version holds them; none for a form no read has. */
+/**
+ * A form's fields, as its current version holds them, read with the form alone rather than every
+ * version of it; none for a form no read has.
+ */
 export function useFormFields(projectId: string, slug: string) {
   const form = bySlugProjectFirst(useSuspenseQuery(formList(projectId)).data.items, slug);
-  const [versions] = useSuspenseQueries({
-    queries: [form].flatMap((f) => (f ? [formVersionList(f.id)] : [])),
+  const [detail] = useSuspenseQueries({
+    queries: [form].flatMap((f) => (f ? [formDetail(f.id)] : [])),
   });
-  return versions?.data.items.find((v) => v.id === form?.current_version_id)?.schema.fields ?? [];
+  return detail?.data.current_version?.schema.fields ?? [];
 }
 export const documentTypeList = defineCollection(
   "document-types",
