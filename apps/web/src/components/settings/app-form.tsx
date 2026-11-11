@@ -1,6 +1,8 @@
 import type { AppManifest } from "@ofrecord/schemas";
+import { newestApiVersion } from "@ofrecord/schemas/api-versions";
 import { operationTitle } from "@ofrecord/schemas/operation-text";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
+import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
 import { useForm, useStore } from "@tanstack/react-form";
 import { PlusIcon, XIcon } from "lucide-react";
@@ -16,9 +18,6 @@ import {
 import { ApiError } from "@/lib/api";
 import { useAnswer } from "@/lib/form-answer";
 
-/** The API version a manifest made here names: the one this deployment serves. */
-const API_VERSION = "2026-10-11";
-
 /**
  * Every operation, for a Scope's choice, by its plain title with its name after it (SA-11); the
  * server refuses one no app may hold.
@@ -27,15 +26,11 @@ const operationChoices = (Object.keys(operations) as OperationName[])
   .sort()
   .map((op) => [op, `${operationTitle(op)} (${op})`] as const);
 
-/** A name as an app's slug: lowercase letters, digits, and dashes, at most 40. */
-export const slugOf = (name: string): string =>
-  name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/, "");
+/**
+ * A name as an app's slug, by the shared rule: a letter first, accents dropped, at most 40, as the
+ * manifest's slug takes it (`appSlug`); none for no name, so the form asks for the name instead.
+ */
+const appSlugOf = (name: string): string => (name.trim() ? slugOf(name, "app", 40) : "");
 
 interface Row {
   key: number;
@@ -132,11 +127,11 @@ export function manifestOf(fields: {
   }
   const filled = (rows: Row[]) => rows.filter((r) => r.first.trim());
   return {
-    slug: fields.slug.trim() || slugOf(fields.name),
+    slug: fields.slug.trim() || appSlugOf(fields.name),
     name: fields.name.trim(),
     ...(fields.description.trim() ? { description: fields.description.trim() } : {}),
     ...(fields.publisher.trim() ? { publisher: fields.publisher.trim() } : {}),
-    api_version: API_VERSION,
+    api_version: newestApiVersion,
     scopes: filled(fields.scopes).map((r) => ({ operation: r.first, purpose: r.purpose.trim() })),
     ...(filled(fields.hosts).length
       ? {
@@ -284,7 +279,7 @@ export function DescribeApp({
       handOn(
         manifestOf({
           ...value,
-          slug: value.slug ?? slugOf(value.name),
+          slug: value.slug ?? appSlugOf(value.name),
           publicKey: value.public_key,
         }),
         (sentence) => setChecked(notJson(sentence)),
@@ -331,8 +326,8 @@ export function DescribeApp({
               id={`${id}-slug`}
               label="Slug"
               problem={problemOf(`${id}-slug`)}
-              description={`Its channel is app:${field.state.value ?? (slugOf(name) || "…")}.`}
-              value={field.state.value ?? slugOf(name)}
+              description={`Its channel is app:${field.state.value ?? (appSlugOf(name) || "…")}.`}
+              value={field.state.value ?? appSlugOf(name)}
               onChange={(event) => field.handleChange(event.target.value)}
             />
           )}
