@@ -100,6 +100,7 @@ export function SubjectListPage<P extends SubjectPage>({
   search,
   fields,
   onFilter,
+  onReach,
   row,
 }: {
   project: Project;
@@ -110,6 +111,8 @@ export function SubjectListPage<P extends SubjectPage>({
   fields: ListField[];
   /** A new filter, or none to clear it. */
   onFilter: (filter: QueryFilter | undefined) => void;
+  /** The Filter control reached for, before its menu opens, which reads what the menu offers. */
+  onReach?: () => void;
   row: (item: P["items"][number]) => SubjectRow;
 }) {
   const navigate = useNavigate();
@@ -140,6 +143,7 @@ export function SubjectListPage<P extends SubjectPage>({
           groups={fieldGroups(fields)}
           noun={noun}
           onAdd={(condition: QueryCondition) => onFilter(joined(search.filter, condition))}
+          onReach={onReach}
         />
         <ConditionChips
           tree={search.filter}
