@@ -39,6 +39,11 @@ describe("the tool list, generated from the registry", () => {
     }
   });
 
+  it("requires base_version with rule_id in save-permission-rule's input, as its contract refuses one without it", () => {
+    const save = ops.find((op) => op.name === "save-permission-rule") as OperationDefinition;
+    expect(toolOf(save).inputSchema.dependentRequired).toEqual({ rule_id: ["base_version"] });
+  });
+
   it("names every tool so a client's rules can name it exactly: lowercase words and hyphens, at most 64 characters", () => {
     for (const op of ops) expect(op.name).toMatch(/^[a-z][a-z0-9-]{0,63}$/);
   });

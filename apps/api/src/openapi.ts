@@ -169,6 +169,10 @@ function requestOf(op: OperationDefinition) {
   const params = Object.fromEntries(Object.entries(shape).filter(([k]) => inPath.has(k)));
   const rest = Object.fromEntries(Object.entries(shape).filter(([k]) => !inPath.has(k)));
   const isRead = op.method === "GET";
+  if ((isRead || !Object.keys(rest).length) && Object.keys(ownMeta(op)).length)
+    throw new Error(
+      `${op.name} has no body to carry the input's own metadata, so the OpenAPI document would drop a rule MCP publishes.`,
+    );
   const query = isRead
     ? Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, forQuery(v)]))
     : op.kind === "command"
@@ -210,11 +214,31 @@ function exactlyOneOf(sets: readonly (readonly string[])[]) {
   });
 }
 
-/** A body's schema, saying which fields it names exactly one of; the input's own stays plain for MCP. */
+/** The input's own registry metadata, without the `id` a shared shape is named by. */
+function ownMeta(op: OperationDefinition): Record<string, unknown> {
+  const { id: _, ...own } = z.globalRegistry.get(op.input) ?? {};
+  return own;
+}
+
+/**
+ * A body's schema, with the input's own metadata (save-permission-rule's `dependentRequired`, which
+ * MCP's tool schema carries too) and which fields it names exactly one of; the input's own stays
+ * plain of `oneOf` for MCP.
+ */
 function bodyOf(op: OperationDefinition, fields: Record<string, z.ZodType>) {
   const sets = fieldSets.get(op.input)?.sets;
+  const own = ownMeta(op);
+  const named = Object.entries(
+    (own.dependentRequired ?? {}) as Record<string, readonly string[]>,
+  ).flatMap(([field, needs]) => [field, ...needs]);
+  const missing = named.filter((f) => !(f in fields));
+  if (missing.length)
+    throw new Error(
+      `${op.name}'s dependentRequired names ${missing.join(", ")}, which the body does not carry, so the OpenAPI document would publish a rule it cannot keep.`,
+    );
+  const meta = { ...own, ...(sets ? { oneOf: exactlyOneOf(sets) } : {}) };
   const body = z.strictObject(fields);
-  return sets ? body.meta({ oneOf: exactlyOneOf(sets) }) : body;
+  return Object.keys(meta).length ? body.meta(meta) : body;
 }
 
 const responseOf = ({ description, body }: ErrorResponse) => ({
