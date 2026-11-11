@@ -9,6 +9,7 @@ import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { apiFetch } from "@/lib/api";
+import { focusShown } from "@/lib/focus";
 import { formatAgo, formatDate, formatInstant } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { lastSeenText, memberStatusNames, standingOf } from "@/lib/members";
@@ -104,8 +105,9 @@ function MemberSettings({ member }: { member: MemberRow }) {
         onRemoved={() => {
           setRemoving(false);
           // Back on Members, focus on the group the member went to, as a removal there does.
+          // One frame after the navigation, as Members draws the group; never the page's body.
           void navigate({ to: "/settings/members" }).then(() =>
-            requestAnimationFrame(() => document.getElementById(REMOVED_HEADING)?.focus()),
+            requestAnimationFrame(() => focusShown(document.getElementById(REMOVED_HEADING))),
           );
         }}
       />

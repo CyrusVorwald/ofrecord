@@ -17,6 +17,7 @@ import { SearchField } from "@/components/search-field";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
 import { apiFetch, type Output } from "@/lib/api";
+import { useFocusOn } from "@/lib/focus";
 import { counted, formatMonth } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import type { FinalFocus } from "@/lib/layer-focus";
@@ -58,6 +59,8 @@ type Grant = Output<"list-role-grants">["items"][number];
 type Role = Output<"list-roles">["items"][number];
 
 const rowId = (memberId: string) => `member-${memberId}`;
+/** A member's line in their row, which the keys move through and focus returns to. */
+const lineOf = (memberId: string) => `member-${memberId}-line`;
 const FILTER_ID = "members-filter";
 /** The table's columns from 768 px: who, their roles, joined, last seen, and the row's menu. */
 const columns = "md:flex md:flex-nowrap md:gap-3";
@@ -130,17 +133,14 @@ export function MembersPage() {
     false,
     { primary: true, ...(focusing ? { at: focusing } : {}) },
   );
+  // Focus by id once the page draws it: a member's line after a change, or the Removed group's
+  // heading after a removal, where the member went.
+  const focusWhenShown = useFocusOn();
   const focusOn = (id: string) => {
     setFocusing(id);
-    requestAnimationFrame(() =>
-      (document.getElementById(rowId(id))?.firstElementChild as HTMLElement | null)?.focus(),
-    );
+    focusWhenShown(lineOf(id));
   };
-  // A removed member is in the Removed group, whose heading takes focus once it is drawn.
-  const focusRemoved = () =>
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => document.getElementById(REMOVED_HEADING)?.focus()),
-    );
+  const focusRemoved = () => focusWhenShown(REMOVED_HEADING);
   const statusFilter: ListFilter<"status">[] = [
     {
       key: "status",
@@ -616,6 +616,7 @@ function MemberRow({
       render={<li id={rowId(member.id)} className="group/row flex flex-col" />}
     >
       <ListRow
+        id={lineOf(member.id)}
         layout="plain"
         {...item}
         aria-label={[member.display_name, member.email, standing].filter(Boolean).join(", ")}
