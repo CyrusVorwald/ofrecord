@@ -89,6 +89,8 @@ const everyType: FormSchema = {
 
 const started = storyCase();
 let sent: Record<string, unknown> | undefined;
+/** How many starts a story sent, dry runs apart. */
+let startsSent = 0;
 /**
  * The start answered by `answer`, and its dry run, which the browser sends beside a start it
  * refuses (and on intent), by `dry`: by default it finds nothing more.
@@ -105,6 +107,7 @@ const startAnswers =
         /POST .*\/projects\/[^/]+\/cases$/,
         (_request, body) => {
           sent = body;
+          startsSent++;
           return answer();
         },
       ],
@@ -504,15 +507,23 @@ export const ReadAgain: Story = {
   },
 };
 
-/** "Sending" at once, busy, and not sent twice. */
+/**
+ * "Sending" at once, busy, and not sent twice: pressing it again or Cmd or Ctrl with Enter sends
+ * nothing more (quality web-14, D-22).
+ */
 export const Sending: Story = {
   args: { schema: unrequired },
   beforeEach: startAnswers(never),
   play: async ({ canvas, userEvent }) => {
+    startsSent = 0;
     await userEvent.click(canvas.getByRole("button", start));
     const button = await canvas.findByRole("button", { name: "Sending" });
     await expect(button).toHaveAttribute("aria-disabled", "true");
     await expect(button).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(button);
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await settled();
+    await expect(startsSent).toBe(1);
   },
 };
 

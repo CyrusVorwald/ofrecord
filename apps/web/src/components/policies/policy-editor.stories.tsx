@@ -12,6 +12,7 @@ import {
   policyVersion,
   purchasing,
   type Route,
+  settled,
   withShell,
 } from "@/testing/stories";
 import { EditPolicy } from "./policy-editor";
@@ -19,13 +20,17 @@ import { EditPolicy } from "./policy-editor";
 const saving = new RegExp(`POST /api/v1/policies/${POLICY_ID}/versions$`);
 let sent: Record<string, unknown> | undefined;
 /** Answers the editor's save for one story with `answer`, keeping what it sent. */
+/** How many saves a story sent. */
+let saves = 0;
 const api = (answer: Route[1]) => () => {
   sent = undefined;
+  saves = 0;
   return mockApi([
     [
       saving,
       (request, body) => {
         sent = body;
+        saves++;
         return answer(request, body);
       },
     ],
@@ -267,15 +272,16 @@ export const FieldProblems: Story = {
   },
 };
 
-/** The save on its way: the button says so and cannot be pressed again. */
+/** The save on its way: the button says so, and pressing it again sends nothing more (D-22). */
 export const Pending: Story = {
   play: async ({ canvas }) => {
     await edit(canvas);
     await userEvent.click(save(canvas));
-    await expect(canvas.getByRole("button", { name: "Sending" })).toHaveAttribute(
-      "aria-busy",
-      "true",
-    );
+    const sending = canvas.getByRole("button", { name: "Sending" });
+    await expect(sending).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(sending);
+    await settled();
+    await expect(saves).toBe(1);
   },
 };
 

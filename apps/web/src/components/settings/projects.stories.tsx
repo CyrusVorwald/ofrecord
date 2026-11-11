@@ -14,6 +14,7 @@ import {
   page,
   projectAdministrator,
   type Route,
+  settled,
   withShell,
 } from "@/testing/stories";
 import { ProjectsPage } from "./projects";
@@ -46,10 +47,13 @@ const queries = (listed: typeof projects, reader = administrator()) => [
 ];
 
 let sent: Record<string, unknown> | undefined;
+/** How many creations a story sent. */
+let creations = 0;
 const creating = (answer: Route[1]): Route => [
   /POST \/api\/v1\/projects$/,
   (request, body) => {
     sent = body;
+    creations++;
     return answer(request, body);
   },
 ];
@@ -131,14 +135,26 @@ export const ProjectAdministrator: Story = {
   },
 };
 
-/** A creation on its way: the button says so and cannot be pressed again. */
+/**
+ * A creation on its way: the button says so, and pressing it again or Cmd or Ctrl with Enter sends
+ * nothing more (quality web-14, D-22). This form has a third guard besides the button's and the
+ * dialog's: with both removed it still sent once, most likely because TanStack Form starts no
+ * second submit while its awaited `onSubmit` is out.
+ */
 export const Creating: Story = {
-  beforeEach: () => mockApi([creating(never)]),
+  beforeEach: () => {
+    creations = 0;
+    return mockApi([creating(never)]);
+  },
   play: async ({ canvas, userEvent }) => {
     const form = await create({ canvas, userEvent });
     const sending = form.getByRole("button", { name: "Sending" });
     await expect(sending).toHaveAttribute("aria-busy", "true");
     await waitFor(() => expect(sent).toEqual({ name: "Field Office 2", slug: "field-office-2" }));
+    await userEvent.click(sending);
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await settled();
+    await expect(creations).toBe(1);
   },
 };
 

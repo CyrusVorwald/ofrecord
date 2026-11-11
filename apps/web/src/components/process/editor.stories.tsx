@@ -22,9 +22,11 @@ import {
   purchaseDefinition,
   purchaseSentences,
   editorQueries as queries,
+  recorded,
   sentinelOutcomes,
   sentinelSentences,
   session,
+  settled,
   unfolded,
   untilAnswered,
   purchaseV2 as v2,
@@ -594,16 +596,23 @@ export const CardsAndWhy: Story = {
   },
 };
 
-/** A save on its way: Sending, busy, and not sent twice. */
+/** The saves a story sent, by body. */
+const saves: Record<string, unknown>[] = [];
+
+/** A save on its way: Sending, busy, and not sent twice when pressed again (quality web-14, D-22). */
 export const SavePending: Story = {
-  beforeEach: api([[saving, never]], { draft: changed }),
+  beforeEach: () => {
+    saves.length = 0;
+    return api(recorded([[saving, never]], saves), { draft: changed })();
+  },
   play: async ({ canvas }) => {
     await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
     await userEvent.click(save(canvas));
-    await expect(await canvas.findByRole("button", { name: "Sending" })).toHaveAttribute(
-      "aria-busy",
-      "true",
-    );
+    const sending = await canvas.findByRole("button", { name: "Sending" });
+    await expect(sending).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(sending);
+    await settled();
+    await expect(saves).toHaveLength(1);
   },
 };
 

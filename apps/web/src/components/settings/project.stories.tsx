@@ -18,6 +18,7 @@ import { rowStandardStories } from "@/testing/rows";
 import { settled } from "@/testing/stability";
 import {
   administrator,
+  settled as answered,
   definitionManager,
   directoryQuery,
   GRANT_ID,
@@ -34,6 +35,7 @@ import {
   projectAdministrator,
   purchasing,
   type Route,
+  recorded,
   template,
   withShell,
   withToaster,
@@ -557,17 +559,28 @@ export const SlugTaken: Story = {
   },
 };
 
-/** Creating on its way: the button says so and cannot be pressed again. */
+/** The writes a story sent, by body. */
+const writes: Record<string, unknown>[] = [];
+
+/**
+ * Creating on its way: the button says so, and pressing it again or Cmd or Ctrl with Enter sends
+ * nothing more (quality web-14, D-22).
+ */
 export const CreatingProcess: Story = {
-  beforeEach: api([[creating, never]]),
+  beforeEach: () => {
+    writes.length = 0;
+    return api(recorded([[creating, never]], writes))();
+  },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New process" }));
     await userEvent.keyboard("Travel request");
     await userEvent.click(within(document.body).getByRole("button", { name: "Create process" }));
-    await expect(within(document.body).getByRole("button", { name: "Sending" })).toHaveAttribute(
-      "aria-busy",
-      "true",
-    );
+    const sending = within(document.body).getByRole("button", { name: "Sending" });
+    await expect(sending).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(sending);
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await answered();
+    await expect(writes).toHaveLength(1);
   },
 };
 
@@ -786,14 +799,20 @@ export const Templates: Story = {
   },
 };
 
-/** Enabling on its way: the button says so and cannot be pressed again. */
+/** Enabling on its way: the button says so, and pressing it again sends nothing more (D-22). */
 export const Enabling: Story = {
-  beforeEach: api([[enabling, never]]),
+  beforeEach: () => {
+    writes.length = 0;
+    return api(recorded([[enabling, never]], writes))();
+  },
   play: async ({ canvas, userEvent }) => {
     const purchase = (await templates(canvas, userEvent))("Purchase request");
     await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
     const sending = purchase.getByRole("button", { name: "Sending" });
     await expect(sending).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(sending);
+    await answered();
+    await expect(writes).toHaveLength(1);
   },
 };
 
