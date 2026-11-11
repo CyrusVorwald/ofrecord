@@ -150,12 +150,13 @@ describe.skipIf(!hasDatabase())("insights", () => {
     const returns = await read("admin", at({ measure: "returns" }));
     expect(returns.segment).toEqual({ key: "returned", name: "Returned" });
     expect(returns.total).toBe(m.cases_judged);
-    expect(returns.groups[0]?.segments).toEqual([
+    // Each segment with its drill too, which the readings' own test holds.
+    expect(returns.groups[0]?.segments).toMatchObject([
       { key: "returned", name: "Returned", count: m.cases_returned },
     ]);
     const evidence = await read("admin", at({ measure: "evidence_opened" }));
     expect(evidence.segment).toEqual({ key: "evidence", name: "Evidence" });
-    expect(evidence.groups[0]?.segments).toEqual([
+    expect(evidence.groups[0]?.segments).toMatchObject([
       { key: "opened", name: "Opened before deciding", count: m.opened_evidence },
       { key: "named_not_opened", name: "Named, not opened", count: 1 },
     ]);
