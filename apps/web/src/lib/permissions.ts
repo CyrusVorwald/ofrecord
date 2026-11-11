@@ -3,6 +3,7 @@ import {
   type ChannelMode,
   channelKinds,
   channelModes,
+  slugWords,
 } from "@ofrecord/schemas/lists";
 import { operationTitle } from "@ofrecord/schemas/operation-text";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
@@ -35,7 +36,7 @@ export interface ProjectName {
 }
 
 /** Each kind of channel as a choice names it. */
-const channelWords: Record<ChannelKind, string> = {
+const kindWords: Record<ChannelKind, string> = {
   assistant: "The assistant",
   mcp: "MCP clients",
   api: "API clients",
@@ -43,7 +44,7 @@ const channelWords: Record<ChannelKind, string> = {
 };
 
 /** A kind of channel as a choice or a row names it: "MCP clients". */
-export const channelKindWords = (kind: ChannelKind): string => channelWords[kind];
+export const channelKindWords = (kind: ChannelKind): string => kindWords[kind];
 
 /** Whether a kind is the Apps', which act as themselves: no person mode, and never draft every write. */
 const isApps = (kind: ChannelKind) => kind === "app";
@@ -95,7 +96,7 @@ export const offeredSentence = (offered: readonly ChannelMode[]): string =>
  */
 export const ruleOperationWords = (name: string): string => {
   if (name === "*") return "every operation";
-  if (name.startsWith("group:")) return `the ${name.slice(6).replaceAll("-", " ")} operations`;
+  if (name.startsWith("group:")) return `the ${slugWords(name.slice(6))} operations`;
   return operationTitle(name);
 };
 
@@ -105,9 +106,6 @@ export const writeOperations = (): Choice[] =>
     .filter((name) => operations[name].method !== "GET")
     .map((name) => ({ value: name, label: ruleOperationWords(name) }))
     .sort((a, b) => byName(a.label, b.label));
-
-/** A slug as words, for a client or an App no list names: `claude-code` is "claude code". */
-const slugWords = (slug: string) => slug.replaceAll("-", " ");
 
 /** Each kind as one channel of it names it, in a choice or a rule's sentence. */
 const anyWords: { [K in ChannelKind]: string } & { app?: string } = {
