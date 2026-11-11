@@ -10,20 +10,36 @@ import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import type { Output } from "@/lib/api";
+import { useFocusOn } from "@/lib/focus";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import { nextRow } from "@/lib/next-row";
 import { clientKindWords, personKinds } from "@/lib/permissions";
 import { administersOrganization, useSession } from "@/lib/session";
 import { connectionList, oauthClientList, permissionRules } from "@/lib/settings";
 import { useRoundKey, useWrite } from "@/lib/writes";
 import { ChosenMode } from "./permissions";
-import { SettingsLayout, useOfflineReason } from "./settings-layout";
+import { SETTINGS_HEADING, SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Connection = Output<"list-connections">["items"][number];
 type AllowedClient = Output<"list-oauth-clients">["items"][number];
 
 /** A row's id, by its client's, which its menu's control and its dialogs return focus by. */
 const rowOf = (id: string) => `client-${id}`;
+/** Allow a client's button, which a revoke of the last live client hands focus to. */
+const ALLOW_CLIENT = "connections-allow";
+
+/**
+ * Where focus goes once the row `id` leaves `ids`, the list's rows: the next row's menu, else the
+ * one before's, else `none` (docs/client-architecture.md, Layers).
+ */
+const focusAfter = (ids: string[], id: string, none: string) => {
+  const next = nextRow(
+    ids.map((each) => ({ id: each })),
+    new Set([id]),
+  );
+  return next ? `${rowOf(next.id)}-menu` : none;
+};
 
 /**
  * Connected clients (ADR 0013, section 9, Clients): the clients the reader connected in this
@@ -35,6 +51,9 @@ const rowOf = (id: string) => `client-${id}`;
 export function ConnectionsPage() {
   const connections = useSuspenseQuery(connectionList).data.items;
   const admin = administersOrganization(useSession());
+  // A row unmounts with its dialog once disconnected, so the list, which stays, places focus.
+  const focusOn = useFocusOn();
+  const ids = connections.map((c) => c.oauth_client_id);
   return (
     <SettingsLayout section="Connected clients">
       {connections.length === 0 ? (
@@ -44,7 +63,12 @@ export function ConnectionsPage() {
       ) : (
         <ListGroup name="Connected clients" layout="plain">
           {connections.map((c) => (
-            <ConnectionRow key={c.oauth_client_id} connection={c} />
+            <ConnectionRow
+              key={c.oauth_client_id}
+              connection={c}
+              // The last one gone, the page's heading: never the mode select below, which saves on change.
+              onGone={() => focusOn(focusAfter(ids, c.oauth_client_id, SETTINGS_HEADING))}
+            />
           ))}
         </ListGroup>
       )}
@@ -55,7 +79,7 @@ export function ConnectionsPage() {
 }
 
 /** One connection: what it may do, when connected and last used, and Disconnect at the row's end. */
-function ConnectionRow({ connection }: { connection: Connection }) {
+function ConnectionRow({ connection, onGone }: { connection: Connection; onGone: () => void }) {
   const offline = useOfflineReason();
   const [confirming, setConfirming] = useState(false);
   const disconnect = useWrite("disconnect-connection", {
@@ -96,13 +120,16 @@ function ConnectionRow({ connection }: { connection: Connection }) {
         pending={disconnect.isPending}
         error={disconnect.error}
         describedBy={offline}
-        // Disconnected, the row is gone and focus goes to the page's content.
+        // Cancelled, back to the row's menu; disconnected, `onGone` places focus.
         finalFocus={() => document.getElementById(`${rowOf(connection.oauth_client_id)}-menu`)}
         onConfirm={() =>
-          disconnect.mutate(
-            { oauth_client_id: connection.oauth_client_id },
-            { onSuccess: () => setConfirming(false) },
-          )
+          disconnect
+            .mutateAsync({ oauth_client_id: connection.oauth_client_id })
+            .then(() => {
+              setConfirming(false);
+              onGone();
+            })
+            .catch(() => {})
         }
         onCancel={() => {
           disconnect.reset();
@@ -142,6 +169,9 @@ function AsMe() {
 function AllowedClients() {
   const clients = useSuspenseQuery(oauthClientList).data.items;
   const [adding, setAdding] = useState(false);
+  // The live clients and the one revoked, as its dialog closes over the list read again.
+  const liveWith = (id: string) =>
+    clients.filter((c) => !c.revoked_at || c.id === id).map((c) => c.id);
   return (
     <Section
       title="Allowed clients"
@@ -152,7 +182,7 @@ function AllowedClients() {
           title="Allow a client"
           size="sm"
           trigger={
-            <Button variant="outline" size="sm" touch>
+            <Button id={ALLOW_CLIENT} variant="outline" size="sm" touch>
               <PlusIcon aria-hidden />
               Allow a client
             </Button>
@@ -172,7 +202,11 @@ function AllowedClients() {
       {clients.length > 0 && (
         <ListGroup name="Allowed clients" layout="plain">
           {clients.map((c) => (
-            <AllowedRow key={c.id} client={c} />
+            <AllowedRow
+              key={c.id}
+              client={c}
+              focusAfter={focusAfter(liveWith(c.id), c.id, ALLOW_CLIENT)}
+            />
           ))}
         </ListGroup>
       )}
@@ -181,7 +215,7 @@ function AllowedClients() {
 }
 
 /** One allowed client, and Revoke at its end until it is revoked. */
-function AllowedRow({ client }: { client: AllowedClient }) {
+function AllowedRow({ client, focusAfter }: { client: AllowedClient; focusAfter: string }) {
   const offline = useOfflineReason();
   const [confirming, setConfirming] = useState(false);
   const revoke = useWrite("revoke-oauth-client", {
@@ -221,8 +255,11 @@ function AllowedRow({ client }: { client: AllowedClient }) {
         pending={revoke.isPending}
         error={revoke.error}
         describedBy={offline}
-        // Revoked, the row keeps no menu, and focus goes to the page's content.
-        finalFocus={() => document.getElementById(`${rowOf(client.id)}-menu`)}
+        // Revoked, the row stays without its menu: focus goes on to the next live client's menu,
+        // else Allow a client.
+        finalFocus={() =>
+          document.getElementById(`${rowOf(client.id)}-menu`) ?? document.getElementById(focusAfter)
+        }
         onConfirm={() =>
           revoke.mutate({ oauth_client_id: client.id }, { onSuccess: () => setConfirming(false) })
         }
