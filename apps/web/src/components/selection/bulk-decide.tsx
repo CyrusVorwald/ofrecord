@@ -102,10 +102,20 @@ export function BulkDecide({
       setRound((r) => r + 1);
     }
   }, [open]);
+  // The rows that still need a look once the decisions answered, said once as it closes, by Done,
+  // Escape, a press outside, or Back alike.
+  const left = useRef<string[] | null>(null);
+  const change = (next: boolean) => {
+    if (!next && left.current) {
+      onClosed(left.current);
+      left.current = null;
+    }
+    onOpenChange(next);
+  };
   return (
     <FormDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={change}
       size="lg"
       title={`Decide on ${counted(shown.length, "case")}`}
       description="Each case gets its own decision under your name, sent once its confirmation is shown."
@@ -114,12 +124,13 @@ export function BulkDecide({
         key={`${round} ${shown.map((row) => row.id).join(" ")}`}
         rows={shown}
         open={open}
-        onSent={() => {
+        onSent={(needing) => {
           sent.current = true;
+          left.current = needing;
         }}
-        onClose={(left) => {
-          onOpenChange(false);
-          onClosed(left);
+        onClose={(needing) => {
+          if (needing) left.current = needing;
+          change(false);
           setRound((r) => r + 1);
         }}
       />
@@ -195,7 +206,7 @@ function useConfirmations(
 }
 
 /** The decisions sent, each where it stands, and what the panel says once all have answered. */
-function useSending() {
+function useSending(rows: BulkRow[], onSent: (left: string[]) => void) {
   const queryClient = useQueryClient();
   const [statuses, setStatuses] = useState<ReadonlyMap<string, DecideStatus>>(new Map());
   const [summary, setSummary] = useState<string | undefined>(undefined);
@@ -209,6 +220,9 @@ function useSending() {
       setStatuses((was) => new Map(was).set(row, status)),
     );
     setSummary(decidedSentence(outcome, [...unsent.values(), ...final.values()]));
+    // The rows that still need a look: refused, left out, or never sent.
+    const ended = new Map([...unsent, ...final]);
+    onSent(rows.filter((row) => ended.get(row.id)?.state !== "done").map((row) => row.id));
   };
   return {
     statuses,
@@ -227,9 +241,10 @@ function Panel({
 }: {
   rows: BulkRow[];
   open: boolean;
-  /** Its decisions have all answered: a reopening starts afresh. */
-  onSent: () => void;
-  onClose: (left: string[]) => void;
+  /** Its decisions have all answered, with the rows that still need a look: a reopening starts afresh. */
+  onSent: (left: string[]) => void;
+  /** Closes it: Done with the rows `onSent` named, Cancel with every row still selected. */
+  onClose: (left?: string[]) => void;
 }) {
   const id = useId();
   const online = useOnline();
@@ -246,10 +261,7 @@ function Panel({
   // A case a Check found a concern on is decided with the others only once the reader includes it.
   const [taken, setTaken] = useState<ReadonlySet<string>>(new Set());
   const included = [...clean, ...flagged.flatMap((f) => (taken.has(f.row.id) ? [f.row] : []))];
-  const sending = useSending();
-  useEffect(() => {
-    if (sending.sent) onSent();
-  }, [sending.sent, onSent]);
+  const sending = useSending(rows, onSent);
   const form = useDecideForm((value) => confirm(value.outcome || outcomes[0]?.name, value.reason));
   const chosen = useStore(form.store, (state) => state.values.outcome);
   const reason = useStore(form.store, (state) => state.values.reason);
@@ -276,8 +288,6 @@ function Panel({
     );
     return sending.send(decided, items, unsent);
   }
-  const needingALook = () =>
-    rows.filter((row) => sending.statuses.get(row.id)?.state !== "done").map((row) => row.id);
   const why = whyWaiting({
     reading,
     outcome,
@@ -376,7 +386,7 @@ function Panel({
             // The result's one act, which says it, replaces the act and takes focus (KB-4).
             autoFocus
             aria-describedby={`${id}-result`}
-            onClick={() => onClose(needingALook())}
+            onClick={() => onClose()}
           >
             Done
           </Button>

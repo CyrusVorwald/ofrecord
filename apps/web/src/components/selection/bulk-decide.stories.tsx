@@ -496,3 +496,17 @@ export const AfterDecidingFocusIsOnDone: Story = {
     await expect(done).toHaveAccessibleDescription("Chose Approve on 2. 1 needs a look.");
   },
 };
+
+/**
+ * Escape on the results closes as Done does, leaving selected the rows that still need a look
+ * (quality web-10, f-35).
+ */
+export const EscapeOnResultsNarrowsTheSelection: Story = {
+  beforeEach: mixedApi,
+  play: async ({ args, userEvent }) => {
+    await decideAll(userEvent);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(args.onClosed).toHaveBeenCalledWith(["row-32"]));
+    await expect(args.onClosed).toHaveBeenCalledTimes(1);
+  },
+};
