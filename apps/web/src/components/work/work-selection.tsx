@@ -9,14 +9,15 @@ import {
   answered,
   availability,
   bulkSentence,
-  type Sent,
+  type Each,
   type Sorted,
+  sayUndone,
   sendEach,
   settleEach,
   sortRows,
 } from "@/lib/bulk";
 import type { BulkRow } from "@/lib/bulk-decide";
-import { commandInput } from "@/lib/command";
+import { type Answered, commandInput } from "@/lib/command";
 import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
@@ -25,7 +26,7 @@ import type { WorkRow } from "@/lib/work";
 
 type Row = WorkRow;
 const numberOf = (row: Row) => row.case_number;
-type Send = (rows: Row[]) => Promise<Sent<Row>[]>;
+type Send = (rows: Row[]) => Promise<Each<Row, Answered>[]>;
 
 /** Takes or releases each row, a command each (2), sent as a single one is. */
 const claimEach =
@@ -67,14 +68,12 @@ type Verb = (typeof verbs)[keyof typeof verbs];
 function useBulkRun() {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const settle = (sent: Sent<Row>[]) => settleEach(queryClient, sent);
+  const settle = (sent: Each<Row, Answered>[]) => settleEach(queryClient, sent);
+  // Undone only when every row went back, as a Follow's Undo is (K-2).
   const reverse = async (changed: Row[], undo: Send) => {
     const sent = await undo(changed);
     await settle(sent);
-    const { ok, skipped } = answered(sent, numberOf);
-    if (skipped.length) say(bulkSentence({ done: "", failed: "undone" }, 0, skipped));
-    // Undone, said once any row was.
-    return ok.length > 0;
+    return sayUndone(answered(sent, numberOf), changed.length);
   };
   const run = async (sorted: Sorted<Row>, verb: Verb, send: Send, undo: Send) => {
     setBusy(true);

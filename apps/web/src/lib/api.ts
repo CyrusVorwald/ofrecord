@@ -20,6 +20,8 @@ import { doubtConnection } from "./online";
 type Contract<N extends OperationName> = Extract<(typeof contracts)[number], { name: N }>;
 export type Input<N extends OperationName> = InputOf<Contract<N>>;
 export type Output<N extends OperationName> = OutputOf<Contract<N>>;
+/** The operations whose contract is a soft write (`kind: "write"`), neither a read nor a command. */
+export type WriteName = Extract<(typeof contracts)[number], { kind: "write" }>["name"];
 
 /**
  * A read's input as its query string: a list as the key repeated, an object (the case query's

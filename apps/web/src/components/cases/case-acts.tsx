@@ -3,7 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { RemindDialog, type RemindItem } from "@/components/selection/remind-dialog";
-import { bulkSentence, type Sorted, sortRows, type Wrote, writeEach } from "@/lib/bulk";
+import {
+  answered,
+  bulkSentence,
+  type Each,
+  type Sorted,
+  sayUndone,
+  sortRows,
+  writeEach,
+} from "@/lib/bulk";
 import { counted } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, type Session } from "@/lib/session";
@@ -18,22 +26,6 @@ import { type StoreEdits, scopes } from "@/lib/writes";
 
 type Row = CaseListItem;
 const numberOf = (row: Row) => row.number;
-
-/** The rows a bulk soft write changed, and those the server refused, each with its sentence. */
-const settled = <O,>(sent: Wrote<Row, O>[]): Sorted<Row> => ({
-  ok: sent.flatMap((s) => (s.ok ? [s.row] : [])),
-  skipped: sent.flatMap((s) =>
-    s.ok
-      ? []
-      : [
-          {
-            id: s.row.id,
-            caseNumber: s.row.number,
-            reason: `Case ${s.row.number}: ${s.error instanceof Error ? s.error.message : "It could not be changed."}`,
-          },
-        ],
-  ),
-});
 
 /** Which rows an act applies to, each one that does not with why, in the client's own words. */
 const sorted = (rows: Row[], reasonOf: (row: Row) => string | undefined): Sorted<Row> =>
@@ -101,27 +93,20 @@ function sayBulk<O>({
   rows: Row[];
   title: (counted: string) => string;
   failed: string;
-  sending: Promise<Wrote<Row, O>[]>;
-  undo: (ok: Row[], sent: Wrote<Row, O>[]) => Promise<Wrote<Row, unknown>[]>;
+  sending: Promise<Each<Row, O>[]>;
+  undo: (ok: Row[], sent: Each<Row, O>[]) => Promise<Each<Row, unknown>[]>;
 }) {
   let undoing = false;
   const runUndo = async () => {
     undoing = true;
     const sent = await sending;
-    const { ok } = settled(sent);
+    const { ok } = answered(sent, numberOf);
     if (ok.length === 0) return false;
-    const back = settled(await undo(ok, sent));
-    if (back.skipped.length === 0) return true;
-    say(
-      back.ok.length
-        ? `Undone for ${countWords(back.ok.length, ok.length)}. ${refusals(back.skipped, "undone")}`
-        : refusals(back.skipped, "undone"),
-    );
-    return false;
+    return sayUndone(answered(await undo(ok, sent), numberOf), ok.length);
   };
   const pressed = say(title(countWords(rows.length)), { undo: runUndo });
   void sending.then((sent) => {
-    const { ok, skipped } = settled(sent);
+    const { ok, skipped } = answered(sent, numberOf);
     if (skipped.length === 0) return;
     unsay(pressed);
     if (ok.length === 0 || undoing) say(refusals(skipped, failed));
@@ -170,11 +155,21 @@ export function useCaseActs(projectSlug: string): {
   const follow = (rows: Row[], on: boolean) => {
     if (rows.length === 0) return;
     const verb = on
-      ? { done: "Followed", failed: "followed", op: "follow-case", undo: "unfollow-case" }
-      : { done: "Unfollowed", failed: "unfollowed", op: "unfollow-case", undo: "follow-case" };
+      ? ({
+          done: "Followed",
+          failed: "followed",
+          op: "follow-case",
+          undo: "unfollow-case",
+        } as const)
+      : ({
+          done: "Unfollowed",
+          failed: "unfollowed",
+          op: "unfollow-case",
+          undo: "follow-case",
+        } as const);
     const body = (r: Row) => ({ project_id: r.project_id, case_id: r.id });
-    const send = (of: Row[], op: string, mark: boolean) =>
-      writeEach(queryClient, of, op as "follow-case" | "unfollow-case", body, followLists, {
+    const send = (of: Row[], op: "follow-case" | "unfollow-case", mark: boolean) =>
+      writeEach(queryClient, of, op, body, followLists, {
         store: followEdit(mark),
         // Each case's in its Follow's own scope, so a case's own Follow lands in order with it.
         scopeOf: (r) => scopes.follow(r.id),

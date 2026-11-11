@@ -1,7 +1,6 @@
-import type { OperationName } from "@ofrecord/schemas/operations";
 import type { QueryClient } from "@tanstack/react-query";
 import { counted, grouped } from "@/lib/format";
-import { ApiError, type Input, type Output } from "./api";
+import { ApiError, type Input, type Output, type WriteName } from "./api";
 import {
   type Answered,
   type Body,
@@ -14,6 +13,7 @@ import {
 import { copiedWords, copyText } from "./copy-link";
 import { uuidv7 } from "./ids";
 import type { Key } from "./keys";
+import { say } from "./toasts";
 import { applyEdit, type StoreEdit, sendWrite } from "./writes";
 
 // Acting on many rows at once (docs/client/lists.md, Selection and bulk actions): one
@@ -85,8 +85,14 @@ export function bulkSentence(
   return [done, failed].filter(Boolean).join(" ");
 }
 
-/** What a bulk action sent for one row: the command's answer, or why it was refused. */
-export type Sent<T> = { row: T; ok: true; sent: Answered } | { row: T; ok: false; error: unknown };
+/** What a bulk action sent for one row: the server's answer, or why it was refused. */
+export type Each<T, O> = { row: T; ok: true; output: O } | { row: T; ok: false; error: unknown };
+
+/** What one row's settled send was, as a bulk action keeps it. */
+const eachOf = <T, O>(row: T, result: PromiseSettledResult<O>): Each<T, O> =>
+  result.status === "fulfilled"
+    ? { row, ok: true, output: result.value }
+    : { row, ok: false, error: result.reason };
 
 /**
  * Sends one command for every row, `limit` at a time, each with its own idempotency key, each by
@@ -98,7 +104,7 @@ export async function sendEach<T, N extends "claim-assignment" | "decide" | "rem
   command: N,
   inputOf: (row: T) => Input<N>,
   limit = SOFT_LIMIT,
-): Promise<Sent<T>[]> {
+): Promise<Each<T, Answered>[]> {
   const settled = await eachLimited(rows, limit, (row) => {
     const input = inputOf(row);
     return sendCommand(
@@ -107,16 +113,8 @@ export async function sendEach<T, N extends "claim-assignment" | "decide" | "rem
       (input as { case_id?: string }).case_id,
     );
   });
-  return settled.map((result, index) => {
-    const row = rows[index] as T;
-    return result.status === "fulfilled"
-      ? { row, ok: true, sent: result.value }
-      : { row, ok: false, error: result.reason };
-  });
+  return settled.map((result, index) => eachOf(rows[index] as T, result));
 }
-
-/** What a bulk soft write sent for one row: the server's answer, or why it was refused. */
-export type Wrote<T, O> = { row: T; ok: true; output: O } | { row: T; ok: false; error: unknown };
 
 /**
  * Sends one soft write for every row, a few at a time, each with its own idempotency key, each by
@@ -126,14 +124,14 @@ export type Wrote<T, O> = { row: T; ok: true; output: O } | { row: T; ok: false;
  * are read again, so nothing flickers back while its own change is on its way. With `scopeOf`, each
  * row's write waits in that row's scope (`scopes` in writes.ts), behind the single writes to it.
  */
-export async function writeEach<T, N extends OperationName>(
+export async function writeEach<T, N extends WriteName>(
   queryClient: QueryClient,
   rows: readonly T[],
   operation: N,
   inputOf: (row: T) => Input<N>,
   invalidates: readonly Key[] = [],
   options: { store?: StoreEdit<Input<N>>; scopeOf?: (row: T) => string } = {},
-): Promise<Wrote<T, Output<N>>[]> {
+): Promise<Each<T, Output<N>>[]> {
   const { store, scopeOf } = options;
   const painted = store ? rows.map((row) => applyEdit(queryClient, store, inputOf(row))) : [];
   const settled = await eachLimited(rows, SOFT_LIMIT, async (row, index) => {
@@ -151,19 +149,14 @@ export async function writeEach<T, N extends OperationName>(
   settled.forEach((result, index) => {
     if (result.status === "fulfilled") painted[index]?.settle?.resolve();
   });
-  return settled.map((result, index) => {
-    const row = rows[index] as T;
-    return result.status === "fulfilled"
-      ? { row, ok: true, output: result.value }
-      : { row, ok: false, error: result.reason };
-  });
+  return settled.map((result, index) => eachOf(rows[index] as T, result));
 }
 
 /** Once every row has answered, what their commands read again, once for the lot (`readAfter`). */
-export const settleEach = (queryClient: QueryClient, sent: readonly Sent<unknown>[]) =>
+export const settleEach = (queryClient: QueryClient, sent: readonly Each<unknown, Answered>[]) =>
   readAfter(
     queryClient,
-    sent.flatMap((s) => (s.ok ? [s.sent] : [])),
+    sent.flatMap((s) => (s.ok ? [s.output] : [])),
   );
 
 /**
@@ -307,7 +300,7 @@ export const ofTotal = (applies: number, total: number, noun: readonly [string, 
  * the server's sentence by its case's number.
  */
 export function answered<T extends { id: string }>(
-  sent: readonly Sent<T>[],
+  sent: readonly Each<T, unknown>[],
   numberOf: (row: T) => number,
 ): Sorted<T> {
   return {
@@ -324,6 +317,19 @@ export function answered<T extends { id: string }>(
           ],
     ),
   };
+}
+
+/**
+ * Says an Undo of a bulk act once its rows answered (K-2, one rule for every bulk act): with every
+ * row put back it says nothing and answers true, so the toast says "Undone: ..."; with some refused,
+ * "Undone for 2 of 3 cases." and why, and with all, only why, each answering false, so a partial
+ * undo is never called undone. `of` is how many it tried to put back.
+ */
+export function sayUndone(back: Sorted<unknown>, of: number): boolean {
+  if (back.skipped.length === 0) return true;
+  const why = bulkSentence({ done: "", failed: "undone" }, 0, back.skipped);
+  say(back.ok.length ? `Undone for ${back.ok.length} of ${cases(of)}. ${why}` : why);
+  return false;
 }
 
 /** Copies the addresses of the rows selected, one a line, on this origin. */

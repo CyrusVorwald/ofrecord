@@ -84,7 +84,9 @@ describe("the case list's memory as the filter shown changes", () => {
     const sent = () =>
       (fetch.mock.calls as unknown as [string, RequestInit][])
         .filter(([url, init]) => url.includes("view-preferences") && init?.body !== undefined)
-        .map(([, init]) => (JSON.parse(String(init.body)) as { filter: QueryFilter | null }).filter);
+        .map(
+          ([, init]) => (JSON.parse(String(init.body)) as { filter: QueryFilter | null }).filter,
+        );
     await vi.waitFor(() => expect(sent().length).toBeGreaterThan(0));
     unmount();
     queryClient.clear();
