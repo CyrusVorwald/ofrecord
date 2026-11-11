@@ -1,6 +1,6 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import type { QueryFilter } from "@ofrecord/schemas/query";
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { apiFetch, type Input, type Output } from "./api";
 import {
@@ -17,7 +17,7 @@ import { forgetOnSignOut } from "./remembered";
 import { sameValue } from "./same-value";
 import { useSession } from "./session";
 import { useViewWrites } from "./views";
-import { scopes, usePendingValue, useWrite } from "./writes";
+import { pendingValues, scopes, usePendingValue, useWrite } from "./writes";
 
 // A reader's own display of a list (docs/client/lists.md, Display): their order, groupings,
 // columns, and finished Cases, kept on the server for them alone, over the View's default for
@@ -104,21 +104,18 @@ const keptSubscribe = (listener: () => void) => {
 };
 
 /**
- * The reader's row of a list, by its key, as the cache holds it, with the writes still being sent
- * in its scope laid over it in the order they were made (`usePendingValue`, web A-3), then a filter
- * remembered offline in this tab: a read answered meanwhile, as the first of two quick changes
- * settles, never shows an earlier change over a later one (sweep web A-2; RL-8a, review N2). A
- * reset names none of a row's parts and puts its display back.
+ * The reader's row of a list, by its key, as the cache holds it (`held`), with the writes still
+ * being sent in its scope laid over it in the order they were made (`pendingValues`, web A-3), then
+ * a filter remembered offline in this tab: a read answered meanwhile, as the first of two quick
+ * changes settles, never shows an earlier change over a later one (sweep web A-2; RL-8a, review
+ * N2). A reset names none of a row's parts and puts its display back.
  */
-function usePreference(projectId: string, key: string) {
-  const held = useQuery(viewPreferences(projectId)).data?.items.find((p) => p.view_key === key);
-  const sending = usePendingValue<Change>(scopes.viewPreference(projectId, key));
-  const at = `${projectId}:${key}`;
-  const offline = useSyncExternalStore(
-    keptSubscribe,
-    () => keptOffline.get(at),
-    () => undefined,
-  );
+function preferenceOf(
+  key: string,
+  held: Preference | undefined,
+  sending: Change[],
+  offline: QueryFilter | null | undefined,
+) {
   const row = sending.reduce<Preference | undefined>(
     (was, input) =>
       changed(
@@ -129,6 +126,35 @@ function usePreference(projectId: string, key: string) {
     held,
   );
   return offline === undefined ? row : changed(key, row, { filter: offline });
+}
+
+/** The reader's row of a list, by its key, as it changes (`preferenceOf`). */
+function usePreference(projectId: string, key: string) {
+  const held = useQuery(viewPreferences(projectId)).data?.items.find((p) => p.view_key === key);
+  const sending = usePendingValue<Change>(scopes.viewPreference(projectId, key));
+  const at = `${projectId}:${key}`;
+  const offline = useSyncExternalStore(
+    keptSubscribe,
+    () => keptOffline.get(at),
+    () => undefined,
+  );
+  return preferenceOf(key, held, sending, offline);
+}
+
+/**
+ * The filter the reader last used on a list, read once from what `queryClient` holds, as
+ * `useRememberedFilter` reads it: the case list's loader brings it back before the list is read.
+ */
+export function rememberedFilter(
+  queryClient: QueryClient,
+  projectId: string,
+  key: string,
+): QueryFilter | null {
+  const held = queryClient
+    .getQueryData(viewPreferences(projectId).queryKey)
+    ?.items.find((p) => p.view_key === key);
+  const sending = pendingValues<Change>(queryClient, scopes.viewPreference(projectId, key));
+  return preferenceOf(key, held, sending, keptOffline.get(`${projectId}:${key}`))?.filter ?? null;
 }
 
 /**

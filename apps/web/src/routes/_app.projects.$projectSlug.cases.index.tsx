@@ -38,7 +38,7 @@ import {
   withoutFilters,
 } from "@/lib/case-list";
 import { shownDisplay, useListDisplay, useSetDefault, viewPreferences } from "@/lib/display";
-import { useFilterMemory } from "@/lib/filter-memory";
+import { restoreOnArrival, useFilterMemory } from "@/lib/filter-memory";
 import { counted, formatInstant, grouped, noun } from "@/lib/format";
 import { hiddenCount, useListCount } from "@/lib/hidden";
 import { startableProcesses } from "@/lib/intake";
@@ -74,6 +74,16 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
         replace: true,
       });
     const view = viewFrom(deps, views.items);
+    // The View's remembered filter comes back before the list is read (A-6).
+    const restored =
+      cause === "preload" ? null : restoreOnArrival(queryClient, project.id, deps, view, cause);
+    if (restored)
+      throw redirect({
+        to: "/projects/$projectSlug/cases",
+        params: { projectSlug: params.projectSlug },
+        search: restored,
+        replace: true,
+      });
     const list = cases.infiniteListOptions(
       listInput(project.id, deps, shownDisplay(deps, view, preferences)),
     );
@@ -107,7 +117,7 @@ function CasesPage() {
     useViewRows(useSuspenseQuery(viewList(project.id)).data.items, project.id),
   );
   const { display, displayProps, fields } = useDisplay(project.id, view, search, go);
-  useFilterMemory(project.id, view, search, go);
+  useFilterMemory(project.id, view, search);
   const phone = useIsMobile();
   // The views bar's acts and its View's menu: the bar's, the phone's list menu's (S9), the palette's.
   const viewsBar = useViewsBar({
