@@ -13,7 +13,8 @@ import {
   StackedCard,
 } from "@/components/card-stack";
 import { type ChipOption, ChipPicker } from "@/components/chip-picker";
-import { Check, Select, selectOptions, TextareaField, TextField } from "@/components/fields";
+import { Check, Select, selectOptions, TextareaField } from "@/components/fields";
+import { NumberField } from "@/components/number-field";
 import { checksAt } from "@/lib/check-draft";
 import { kindLabels, kinds } from "@/lib/format";
 import { citeOptions } from "@/lib/policies";
@@ -507,9 +508,6 @@ const dueKindOf = (r: Requirement): string => {
   return r.deadlineHours !== undefined ? "hours" : "";
 };
 
-/** A number field's value as the definition holds it: none when empty. */
-const numberOf = (value: string) => (value === "" ? undefined : Number(value));
-
 type Escalation = NonNullable<Requirement["escalation"]>;
 
 type FromFact = NonNullable<Requirement["deadlineFrom"]>;
@@ -542,14 +540,14 @@ function FactDay({
   onChange: (from: FromFact) => void;
 }) {
   const count = (part: "months" | "days", partLabel: string) => (
-    <TextField
+    <NumberField
       id={fieldId(id, `${field}-${part}`)}
       label={partLabel}
-      type="number"
       min={0}
+      step={1}
       inputMode="numeric"
-      value={from[part] ?? ""}
-      onChange={(event) => onChange({ ...from, [part]: numberOf(event.target.value) })}
+      value={from[part]}
+      onValue={(n) => onChange({ ...from, [part]: n })}
     />
   );
   return (
@@ -636,26 +634,26 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
         )}
       </Select>
       {due === "business" && (
-        <TextField
+        <NumberField
           id={fieldId(id, "deadlineBusinessDays")}
           label="Due within business days"
-          type="number"
           min={1}
+          step={1}
           inputMode="numeric"
-          value={r.deadlineBusinessDays ?? ""}
-          onChange={(event) => update({ deadlineBusinessDays: numberOf(event.target.value) })}
+          value={r.deadlineBusinessDays}
+          onValue={(deadlineBusinessDays) => update({ deadlineBusinessDays })}
           problem={problems.deadlineBusinessDays}
         />
       )}
       {due === "hours" && (
-        <TextField
+        <NumberField
           id={fieldId(id, "deadlineHours")}
           label="Due within hours"
-          type="number"
           min={1}
+          step={1}
           inputMode="numeric"
-          value={r.deadlineHours ?? ""}
-          onChange={(event) => update({ deadlineHours: numberOf(event.target.value) })}
+          value={r.deadlineHours}
+          onValue={(deadlineHours) => update({ deadlineHours })}
           problem={problems.deadlineHours}
         />
       )}
@@ -702,17 +700,15 @@ function Escalation({ id, requirement: r, editing, problems, update }: FieldsPro
         }
       />
       {escalation && (
-        <TextField
+        <NumberField
           id={fieldId(id, "escalation-hours")}
           label="Hours after it is overdue"
-          type="number"
           min={1}
+          step={1}
           inputMode="numeric"
-          value={escalation.afterHours ?? ""}
-          onChange={(event) =>
-            update({
-              escalation: { ...escalation, afterHours: numberOf(event.target.value) } as Escalation,
-            })
+          value={escalation.afterHours}
+          onValue={(afterHours) =>
+            update({ escalation: { ...escalation, afterHours } as Escalation })
           }
         />
       )}

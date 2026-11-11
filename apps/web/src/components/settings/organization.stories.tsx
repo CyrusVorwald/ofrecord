@@ -1,3 +1,4 @@
+import { updateOrganizationSettings } from "@ofrecord/schemas/contracts/organization";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
@@ -14,6 +15,7 @@ import {
   offline,
   projectAdministrator,
   session,
+  settled,
   withShell,
   withToaster,
 } from "@/testing/stories";
@@ -607,6 +609,34 @@ export const RemindersChange: Story = {
     await expect(
       await canvas.findByText(/at most 3 to each assignment\. A process may set its own\.$/),
     ).toBeVisible();
+  },
+};
+
+/**
+ * Emptying a number to retype it leaves it empty, never 0; Save then is refused under the field in
+ * the contract's own words, and nothing is sent. Nothing is sent because the browser's contract
+ * check refuses it, and update-organization-settings is not a command, so the check asks the server
+ * no dry run either (lib/api.ts, `asks`) (quality web-14, D-11).
+ */
+export const RemindersEmptied: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const refused = updateOrganizationSettings.input.safeParse({
+      reminders: { first_after_days: 1, every_days: 2, warn_before_days: 1 },
+    });
+    const sentence = refused.error?.issues.find(
+      (i) => i.path.join(".") === "reminders.max",
+    )?.message;
+    if (!sentence) throw new Error("The contract takes reminders with no cap.");
+    const section = within(canvas.getByRole("region", { name: "Reminders" }));
+    await userEvent.click(section.getByRole("button", { name: "Change the reminders" }));
+    const form = within(await body.findByRole("form", { name: "Reminders" }));
+    const max = form.getByRole("spinbutton", { name: "At most" });
+    await userEvent.clear(max);
+    await expect(max).toHaveValue(null);
+    await userEvent.click(form.getByRole("button", { name: "Save reminders" }));
+    await waitFor(() => expect(max).toHaveAccessibleDescription(sentence));
+    await settled();
+    await expect(sent).toBeUndefined();
   },
 };
 
