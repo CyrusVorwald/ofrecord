@@ -399,6 +399,13 @@ describe("historySentence channels and names", () => {
     expect(say({ channel: "email" })).toBe("Ana Ruiz started the case by email.");
     expect(say({ channel: "api" })).toBe("Ana Ruiz started the case through the API.");
     expect(say({ channel: "system", actor_id: "system" })).toBe("System started the case.");
+    // A connected client by the name the server gives it, its slug in words when none is given.
+    expect(
+      historySentence(sentenceEntry({ channel: "mcp:claude" }), {
+        ...historyNames,
+        clients: { "mcp:claude": "Claude" },
+      }),
+    ).toBe("Ana Ruiz started the case through Claude.");
     expect(say({ channel: "mcp:claude" })).toBe("Ana Ruiz started the case through claude.");
     expect(say({ channel: "import" })).toBe("Ana Ruiz started the case by import.");
     expect(say({ channel: "assistant" })).toBe("Ana Ruiz started the case through the assistant.");

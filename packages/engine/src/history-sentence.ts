@@ -73,6 +73,8 @@ export interface HistoryNames {
   timeZone?: string;
   /** The reader's time format, which a moved deadline's time is written in; 24-hour when absent. */
   timeFormat?: "24h" | "12h";
+  /** A connected client's name, by its channel ("mcp:claude-code"); a client absent is its slug in words. */
+  clients?: Record<string, string>;
 }
 
 /**
@@ -133,11 +135,12 @@ export function historyNameFields(
 
 /**
  * How an Actor acted, after the act and before the reason, in the words every history uses
- * (`channelWords`, packages/schemas/src/channel-words.ts): " by email", " in Teams", nothing for the
- * web, the System, a Check, or an App acting as itself.
+ * (`channelWords`, packages/schemas/src/channel-words.ts): " by email", " in Teams", a connected
+ * client by its name in `clients`, nothing for the web, the System, a Check, or an App acting as
+ * itself.
  */
-const through = (channel: Channel): string => {
-  const words = channelWords(channel);
+const through = (channel: Channel, clients: HistoryNames["clients"]): string => {
+  const words = channelWords(channel, clients?.[channel] ?? null);
   return words ? ` ${words}` : "";
 };
 
@@ -253,7 +256,7 @@ function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: stri
   }
   const act = acts[entry.command](entry, names, reader);
   const who = capitalize(actorName(names.actors, entry.actor_id, reader));
-  return `${who} ${act}${forWhom(entry, names, reader)}${through(entry.channel)}${withReason(entry)}`;
+  return `${who} ${act}${forWhom(entry, names, reader)}${through(entry.channel, names.clients)}${withReason(entry)}`;
 }
 
 const ended: Record<FinalState, string> = {

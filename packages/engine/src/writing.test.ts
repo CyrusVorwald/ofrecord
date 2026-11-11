@@ -319,6 +319,8 @@ describe("how the engine writes", () => {
   it("writes every history sentence by the rules", () => {
     const names: HistoryNames = {
       actors: { ana: name.actor, kim: "Kim Chen", system: "System" },
+      // A connected client as its Organization named it, beside one only its slug names (web-12b).
+      clients: { "mcp:named-client": "Claude Code" },
       requirements: { legal: name.requirement, budget: name.other, security: "Security Form" },
       milestones: { submitted: "Submitted", approved: name.milestone },
       attributes: { amount: name.attribute },
@@ -349,8 +351,14 @@ describe("how the engine writes", () => {
       })),
     ];
     const rendered: string[] = [];
-    // The prefixed channels too: an MCP client's slug in words and an App's nothing (web-12).
-    const every: Channel[] = [...channels, "mcp:claude-code", "app:expense-sync"];
+    // The prefixed channels too: an MCP client's name, or its slug in words, and an App's nothing
+    // (web-12, web-12b).
+    const every: Channel[] = [
+      ...channels,
+      "mcp:named-client",
+      "mcp:claude-code",
+      "app:expense-sync",
+    ];
     for (const command of historyCommands) {
       for (const channel of every) {
         for (const variant of [0, 1]) {

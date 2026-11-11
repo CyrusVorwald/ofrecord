@@ -17,6 +17,7 @@ import {
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { actorNames } from "../members.ts";
+import { clientNames } from "../oauth/client-names.ts";
 import { valueTexter } from "../records/values.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -228,6 +229,10 @@ async function sentenceNames(
       )
     )[0]?.zone ??
     undefined;
+  const clients = await clientNames(
+    tx,
+    entries.map((e) => e.channel),
+  );
   const versions = await rows<{ id: string; name: string; version_number: number }>(
     tx,
     sql`SELECT pv.id, p.name, pv.version_number FROM process_versions pv JOIN processes p ON p.id = pv.process_id
@@ -250,6 +255,7 @@ async function sentenceNames(
       versions.map((v) => [v.id, historyLabels.version(v.name, v.version_number)]),
     ),
     ...(zone ? { timeZone: zone } : {}),
+    clients: Object.fromEntries(clients),
   };
 }
 

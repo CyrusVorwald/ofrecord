@@ -191,6 +191,8 @@ type Entry = AuditCase["history"][number];
  * entry, named by the specs added by it or before; called once per entry, in history order.
  */
 function sentenceNames(bundle: AuditBundle, c: AuditCase, index: BundleIndex) {
+  // The package's bundle carries no client names, so a client is its slug in words (web-12b, owner
+  // question 4).
   const base: Omit<HistoryNames, "requirements" | "milestones"> = {
     actors: Object.fromEntries(bundle.actors.map((a) => [a.id, a.display_name])),
     attributes: Object.fromEntries(c.attributes.map((a) => [a.slug, a.name])),
