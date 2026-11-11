@@ -2955,6 +2955,13 @@
               "null"
             ]
           },
+          "last_comment_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "number": {
             "type": "integer"
           },
@@ -3017,7 +3024,8 @@
           "title",
           "process_name",
           "summary",
-          "unread_comments"
+          "unread_comments",
+          "last_comment_at"
         ],
         "type": "object"
       },
