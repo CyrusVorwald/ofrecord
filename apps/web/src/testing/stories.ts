@@ -27,6 +27,7 @@ import { CommandPalette } from "@/components/shell/command-palette";
 import { AppToaster } from "@/components/toaster";
 import type { DraftDetail } from "@/lib/act-drafts";
 import type { Output } from "@/lib/api";
+import type { RemindersSetting } from "@/lib/calendar";
 import { utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
 import { keys } from "@/lib/keys";
@@ -46,6 +47,7 @@ import {
   formList,
   formVersionList,
   objectList,
+  organizationSettingsOptions,
   type PolicyRow,
   type PolicyVersion,
   type ProcessListItem,
@@ -1562,11 +1564,26 @@ export const purchaseV2 = processVersion(2, {
  * The reads the process editor makes: the reader, by default one who manages definitions; what it
  * offers to refer to; the process, on the first of `versions`; and its versions.
  */
-export const editorQueries = (options: { versions?: ProcessVersion[]; reader?: Session } = {}) => {
+export const editorQueries = (
+  options: {
+    versions?: ProcessVersion[];
+    reader?: Session;
+    /** The Organization's own default reminders; none, so the deployment's apply. */
+    reminders?: RemindersSetting;
+  } = {},
+) => {
   const versions = options.versions ?? [purchaseV2];
   const latest = versions[0];
   return [
     directoryQuery,
+    // The settings the editor reads: only the reminders, its one use of them.
+    [
+      organizationSettingsOptions.queryKey,
+      {
+        reminders: options.reminders ?? null,
+        reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
+      },
+    ],
     [keys.session(), options.reader ?? definitionManager()],
     ...definitionQueries,
     [

@@ -1,14 +1,22 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Select } from "@/components/fields";
 import { NumberField } from "@/components/number-field";
+import type { RemindersSetting } from "@/lib/calendar";
 import { setReminders } from "@/lib/process-draft";
+import { organizationSettingsOptions } from "@/lib/tables";
 
 type Reminders = NonNullable<ProcessDefinition["reminders"]>;
 
-/** Where a Process's own reminders start: the deployment's, the template's starting values. */
-const STARTING: Reminders = { firstAfterDays: 1, everyDays: 2, warnBeforeDays: 1, max: 5 };
+/** The Organization's reminders under the definition's names. */
+const fromSetting = (r: RemindersSetting): Reminders => ({
+  firstAfterDays: r.first_after_days,
+  everyDays: r.every_days,
+  warnBeforeDays: r.warn_before_days,
+  max: r.max,
+});
 
 /**
  * A Process's reminders (docs/client/process-editor.md, The process editor): the Organization's
@@ -25,6 +33,11 @@ export function RemindersField({
   problems: Partial<Record<string, string>>;
 }) {
   const own = definition.reminders;
+  // Any member may read the settings, and the edit route's loader has, so this never suspends.
+  const settings = useSuspenseQuery(organizationSettingsOptions).data;
+  // Own reminders start from the Organization's default: its own, else the deployment's.
+  const start = fromSetting(settings.reminders ?? settings.reminders_default);
+  const deployment = settings.reminders_default.max;
   // The reminders typed into the fields here last, so a cap typed as 0 keeps them open under "Set
   // for this process" while the person types, though 0 sends none. Anything else the draft holds,
   // after Undo or a move onto another version, says the choice.
@@ -34,8 +47,10 @@ export function RemindersField({
   const choose = (value: string) => {
     setTyped(undefined);
     if (value === "default") set(undefined);
-    else if (value === "none") set({ ...(own ?? STARTING), max: 0 });
-    else set({ ...STARTING, ...own, max: own?.max || STARTING.max });
+    // An emptied field is left out of `own`, so the start fills it rather than carrying the gap.
+    else if (value === "none") set({ ...start, ...own, max: 0 });
+    // A default of none still starts reminders that send: the deployment's cap.
+    else set({ ...start, ...own, max: own?.max || start.max || deployment });
   };
   /**
    * One of the numbers; emptied, it is left out, so an emptied cap is the deployment's and an
@@ -72,7 +87,7 @@ export function RemindersField({
           {count("firstAfterDays", "First after business days", 1)}
           {count("everyDays", "Then every business days", 1)}
           {count("warnBeforeDays", "Warn business days before", 0)}
-          {count("max", "At most", 1, `Leave empty for ${STARTING.max}.`)}
+          {count("max", "At most", 1, `Leave empty for ${deployment}.`)}
         </div>
       )}
     </div>
