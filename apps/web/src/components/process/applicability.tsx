@@ -5,7 +5,7 @@ import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
-import { AddButton } from "@/components/card-stack";
+import { AddButton } from "@/components/add-button";
 import { FieldProblem } from "@/components/field-problem";
 import { Select, selectOptions, TextField } from "@/components/fields";
 import type { ChoiceOption } from "@/components/objects/options-editor";

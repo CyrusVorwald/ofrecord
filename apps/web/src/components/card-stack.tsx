@@ -2,7 +2,6 @@ import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { CatchBoundary } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
@@ -442,14 +441,3 @@ export function removeCard<D>(
   });
   editing.focusOn(to);
 }
-
-/** An outline button that adds a card to the draft. */
-export const AddButton = ({
-  children,
-  ...props
-}: { children: ReactNode } & ComponentProps<typeof Button>) => (
-  <Button variant="outline" size="sm" touch className="self-start" {...props}>
-    <PlusIcon aria-hidden />
-    {children}
-  </Button>
-);

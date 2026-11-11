@@ -9,7 +9,8 @@ import {
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { EllipsisIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useState } from "react";
-import { AddButton, fieldId } from "@/components/card-stack";
+import { AddButton } from "@/components/add-button";
+import { fieldId } from "@/components/card-stack";
 import { ChipPicker } from "@/components/chip-picker";
 import { Select, selectOptions, TextField } from "@/components/fields";
 import { NumberField } from "@/components/number-field";

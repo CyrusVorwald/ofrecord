@@ -2,7 +2,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
 import { XIcon } from "lucide-react";
-import { AddButton } from "@/components/card-stack";
+import { AddButton } from "@/components/add-button";
 import { FieldProblem } from "@/components/field-problem";
 import { useFocusOn } from "@/lib/focus";
 import { uniqueId } from "@/lib/process-draft";
