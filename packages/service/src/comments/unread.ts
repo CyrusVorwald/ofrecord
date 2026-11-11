@@ -30,6 +30,15 @@ export const unreadCount = (actorId: string, caseId: SQL): SQL =>
   sql`CASE WHEN ${caseId} IN ${followedCases(actorId)} THEN (SELECT count(*)::int FROM ${unreadOn(actorId, caseId)}) ELSE 0 END`;
 
 /**
+ * The comments on a case the Actor has not read, as one row to join laterally, read in one scan as
+ * `list-unread-cases` reads them: how many (`unread`), 0 unless they follow it, and the newest
+ * one's instant (`last_comment_at`), which Mark as read reads through, null when none is.
+ */
+export const unreadOf = (actorId: string, caseId: SQL): SQL =>
+  sql`(SELECT count(*)::int AS unread, max(u.created_at) AS last_comment_at
+         FROM ${unreadOn(actorId, caseId)} AND ${caseId} IN ${followedCases(actorId)})`;
+
+/**
  * The caller's marker moves to the newest comment they were shown, never back and never past now,
  * so every instant comes from the server's clock and nothing posted after they looked is read. A
  * client names an instant to the millisecond, as a JavaScript Date holds it, so the marker covers

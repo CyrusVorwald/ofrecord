@@ -13,7 +13,11 @@ const summary = (open_requirements = [waiting]) => ({
 });
 
 describe("what a list's acts apply to (CL-3)", () => {
-  const followed = caseRow(1, { unread_comments: 2, summary: { ...summary(), following: true } });
+  const followed = caseRow(1, {
+    unread_comments: 2,
+    last_comment_at: "2026-09-26T08:00:00.000Z",
+    summary: { ...summary(), following: true },
+  });
   const unfollowed = caseRow(2, { summary: summary([stuck]) });
 
   it("follows what the reader does not, unfollows what they do, and reads what is unread", () => {

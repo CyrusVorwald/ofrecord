@@ -1107,6 +1107,7 @@ export function caseRow(n: number, fields: Partial<CaseListItem> = {}): CaseList
       may_remind: false,
     },
     unread_comments: 0,
+    last_comment_at: null,
     started_by_actor_id: fields.created_by_actor_id ?? people.riley.id,
     ...fields,
   };

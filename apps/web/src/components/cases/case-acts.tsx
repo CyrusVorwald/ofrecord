@@ -34,9 +34,13 @@ export const toFollow = (rows: Row[]) =>
   sorted(rows, (r) => (r.summary.following ? `You already follow Case ${r.number}.` : undefined));
 export const toUnfollow = (rows: Row[]) =>
   sorted(rows, (r) => (r.summary.following ? undefined : `You do not follow Case ${r.number}.`));
+/** A row with comments the reader has not read, which names the newest of them. */
+type Unread = Row & { last_comment_at: string };
+export const hasUnread = (r: Row): r is Unread => r.last_comment_at !== null;
+
 export const toRead = (rows: Row[]) =>
   sorted(rows, (r) =>
-    r.unread_comments > 0 ? undefined : `Case ${r.number} has no comments you have not read.`,
+    hasUnread(r) ? undefined : `Case ${r.number} has no comments you have not read.`,
   );
 
 /** The open requirements a reminder on a case may be about: each someone else can act on. */
@@ -127,11 +131,12 @@ const followEdit = (on: boolean) => ({
 });
 
 /** A case's row with its comments read, or back to what it had, in the store, as sent. */
-const unreadEdit = (count: (caseId: string) => number) => ({
+const unreadEdit = (was: (caseId: string) => Pick<Row, "unread_comments" | "last_comment_at">) => ({
   model: "case" as const,
   edit: (edits: StoreEdits<"case">, input: { case_id: string }) =>
-    edits.update(input.case_id, (row) => ({ ...row, unread_comments: count(input.case_id) })),
+    edits.update(input.case_id, (row) => ({ ...row, ...was(input.case_id) })),
 });
+const allRead = { unread_comments: 0, last_comment_at: null };
 
 /**
  * The acts, and the dialog Remind opens, which the page draws once. `projectSlug` is where a case
@@ -185,10 +190,16 @@ export function useCaseActs(projectSlug: string): {
     });
   };
 
-  const markRead = (rows: Row[]) => {
+  const markRead = (shown: Row[]) => {
+    // Through the newest comment each row showed, so one posted since stays unread.
+    const rows = shown.filter(hasUnread);
     if (rows.length === 0) return;
-    const now = new Date().toISOString();
-    const unread = new Map(rows.map((r) => [r.id, r.unread_comments]));
+    const unread = new Map(
+      rows.map((r) => [
+        r.id,
+        { unread_comments: r.unread_comments, last_comment_at: r.last_comment_at },
+      ]),
+    );
     sayBulk({
       rows,
       title: (counted) => `Marked ${counted} as read.`,
@@ -197,9 +208,13 @@ export function useCaseActs(projectSlug: string): {
         queryClient,
         rows,
         "mark-case-read",
-        (r) => ({ project_id: r.project_id, case_id: r.id, read_through: now }),
+        (r) => ({
+          project_id: r.project_id,
+          case_id: r.id,
+          read_through: r.last_comment_at,
+        }),
         lists,
-        { store: unreadEdit(() => 0) },
+        { store: unreadEdit(() => allRead) },
       ),
       // The comments' marker and the case's inbox group, each back where it stood.
       undo: (read, sent) => {
@@ -215,7 +230,7 @@ export function useCaseActs(projectSlug: string): {
             inbox_read_through: was.get(r.id)?.was_inbox_read_through ?? null,
           }),
           [...lists, keys.lists("inbox"), keys.inboxCount()],
-          { store: unreadEdit((id) => unread.get(id) ?? 0) },
+          { store: unreadEdit((id) => unread.get(id) ?? allRead) },
         );
       },
     });

@@ -304,7 +304,10 @@ export function createStore() {
      */
     markRead(caseId: string) {
       const was = held.get("case")?.get(caseId) as Held<"case"> | undefined;
-      if (was?.data) write("case", [{ ...was, data: { ...was.data, unread_comments: 0 } }]);
+      if (was?.data)
+        write("case", [
+          { ...was, data: { ...was.data, unread_comments: 0, last_comment_at: null } },
+        ]);
       const mine = [...(held.get("assignment")?.values() ?? [])].flatMap((a) => {
         const data = a.data as DataOf<"assignment"> | null;
         return data?.case_id === caseId && data.unread_comments > 0

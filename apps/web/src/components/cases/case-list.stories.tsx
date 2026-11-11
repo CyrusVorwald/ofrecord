@@ -272,6 +272,7 @@ export const UnreadComments: Story = {
   name: "Unread comments",
   args: oneRow({
     unread_comments: 2,
+    last_comment_at: "2026-09-26T08:00:00.000Z",
     summary: summary([{ ...approval, waiting_on_you: true }]),
   }),
   play: async ({ canvas }) => {

@@ -164,3 +164,26 @@ describe("a list's Follow and Following (quality sweep K-9)", () => {
     );
   });
 });
+
+describe("a list's Mark as read (quality sweep K-4)", () => {
+  it("marks read through the newest comment the row was shown", async () => {
+    const shown = "2026-09-26T08:00:00.000Z";
+    const row = { ...caseRow(31, {}), unread_comments: 2, last_comment_at: shown };
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (new URL(url, "http://localhost").pathname.endsWith("/read"))
+          sent.push(JSON.parse(String(init?.body)));
+        return json(200, {
+          read_through: shown,
+          was_read_through: null,
+          was_inbox_read_through: null,
+        });
+      }),
+    );
+    acts().markRead([row]);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ read_through: shown });
+  });
+});
