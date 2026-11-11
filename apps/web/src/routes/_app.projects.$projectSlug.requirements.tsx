@@ -3,7 +3,6 @@ import { requirementSearch } from "@/components/case/requirement-detail";
 import { rowClasses, SubjectListPage, useSubjectList } from "@/components/insights/subject-list";
 import { RequirementRow } from "@/components/insights/subject-rows";
 import { ProjectListLoading } from "@/components/shell/page-header";
-import type { Output } from "@/lib/api";
 import { useSubjectFields } from "@/lib/query-fields";
 import { loadSubjectList, readSubjectSearch } from "@/lib/subject-search";
 import { useProject } from "@/lib/tables";
@@ -23,8 +22,6 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/requirements")
   component: RequirementsPage,
 });
 
-type Item = Output<"list-requirements">["items"][number];
-
 function RequirementsPage() {
   const project = useProject();
   const search = Route.useSearch();
@@ -33,7 +30,7 @@ function RequirementsPage() {
   const query = useSubjectList("list-requirements", project.id, search);
   const fields = useSubjectFields(project.id, "requirements", true);
   return (
-    <SubjectListPage<Item>
+    <SubjectListPage
       project={project}
       title="Steps"
       noun={["step", "steps"]}

@@ -1,7 +1,12 @@
 import type { QueryCondition, QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  keepPreviousData,
+  type UseInfiniteQueryResult,
+  useInfiniteQuery,
+} from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { NotHere } from "@/components/empty-states";
@@ -31,8 +36,8 @@ import type { Project } from "@/lib/tables";
 // its filter said in the server's words, its count, its pages, its coverage line, and its keys.
 
 /** The pages of a list, the last kept on screen while a changed one is read. */
-export const useSubjectList = (
-  operation: SubjectOperation,
+export const useSubjectList = <O extends SubjectOperation>(
+  operation: O,
   projectId: string,
   search: SubjectSearch,
 ) =>
@@ -58,7 +63,7 @@ const readOut = (query: { isLoading: boolean; isPlaceholderData: boolean }) =>
  * through from the moment they show, Enter opens, and a right press or Shift with F10 gives a menu
  * (Open, Copy link), as the case list's rows (principle 6).
  */
-export function SubjectListPage<I extends { id: string }>({
+export function SubjectListPage<P extends SubjectPage>({
   project,
   title,
   noun,
@@ -71,16 +76,17 @@ export function SubjectListPage<I extends { id: string }>({
   project: Project;
   title: string;
   noun: [string, string];
-  query: ReturnType<typeof useSubjectList>;
+  query: UseInfiniteQueryResult<InfiniteData<P>>;
   search: SubjectSearch;
   fields: ListField[];
   /** A new filter, or none to clear it. */
   onFilter: (filter: QueryFilter | undefined) => void;
-  row: (item: I) => SubjectRow;
+  row: (item: P["items"][number]) => SubjectRow;
 }) {
   const navigate = useNavigate();
   const first = query.data?.pages[0];
-  const items = (query.data?.pages.flatMap((p: SubjectPage) => p.items as unknown[]) ?? []) as I[];
+  const items: P["items"][number][] = [];
+  for (const page of query.data?.pages ?? []) items.push(...page.items);
   const filtered = search.filter !== undefined;
   const busy = readOut(query);
   const { itemProps, focusFirstLoaded } = useListNavigation(

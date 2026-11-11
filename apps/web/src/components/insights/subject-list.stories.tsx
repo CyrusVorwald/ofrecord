@@ -70,7 +70,7 @@ const fields: ListField[] = [
 function Page({ search, onFilter }: { search: SubjectSearch; onFilter: () => void }) {
   const query = useSubjectList("list-requirements", PROJECT_ID, search);
   return (
-    <SubjectListPage<Item>
+    <SubjectListPage
       project={purchasing()}
       title="Steps"
       noun={["step", "steps"]}

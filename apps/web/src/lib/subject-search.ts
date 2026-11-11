@@ -21,8 +21,22 @@ export const readSubjectSearch = (search: Record<string, unknown>): SubjectSearc
 /** The lists of a subject: decisions, and requirements, which the list calls steps. */
 export type SubjectOperation = "list-decisions" | "list-requirements";
 
-/** One page of a subject's list. */
-export type SubjectPage = Output<"list-decisions"> | Output<"list-requirements">;
+/** One page of each subject's list, by its operation. */
+interface SubjectPages {
+  "list-decisions": Output<"list-decisions">;
+  "list-requirements": Output<"list-requirements">;
+}
+export type SubjectPage<O extends SubjectOperation = SubjectOperation> = SubjectPages[O];
+
+type PageInput = ReturnType<typeof subjectInput> & { cursor?: string };
+
+/** Each list's read, so a list's page is typed by its operation without a cast. */
+const readPage: {
+  [K in SubjectOperation]: (input: PageInput, signal: AbortSignal) => Promise<SubjectPage<K>>;
+} = {
+  "list-decisions": (input, signal) => apiFetch("list-decisions", input, { signal }),
+  "list-requirements": (input, signal) => apiFetch("list-requirements", input, { signal }),
+};
 
 const PAGE = 50;
 
@@ -35,18 +49,18 @@ export const subjectInput = (projectId: string, search: SubjectSearch) => ({
 });
 
 /** The pages of a list, as its route's loader reads the first and its page reads the rest. */
-export function subjectListOptions(
-  operation: SubjectOperation,
+export function subjectListOptions<O extends SubjectOperation>(
+  operation: O,
   projectId: string,
   search: SubjectSearch,
 ) {
   const input = subjectInput(projectId, search);
   return infiniteQueryOptions({
     queryKey: keys.subjectList(projectId, operation, input),
-    queryFn: ({ pageParam, signal }): Promise<SubjectPage> =>
-      apiFetch(operation, { ...input, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
+    queryFn: ({ pageParam, signal }) =>
+      readPage[operation]({ ...input, ...(pageParam ? { cursor: pageParam } : {}) }, signal),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last: SubjectPage) => last.next_cursor ?? undefined,
+    getNextPageParam: (last: SubjectPage<O>) => last.next_cursor ?? undefined,
     // A read the loader left failed shows its error, and only Try again or a change of filter
     // reads it again.
     retryOnMount: false,

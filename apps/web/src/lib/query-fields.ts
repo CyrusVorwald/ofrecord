@@ -19,6 +19,13 @@ import { type Attribute, attributeList, processList } from "./tables";
 // built-in fields and the Attributes of its Records, each with what it holds, so the Filter menu,
 // a chip, and a refusal word one field the same way the server does (`@ofrecord/schemas/query`).
 
+/** A built-in field the code names by a constant key; a key the subject does not have is a mistake. */
+export function fieldOf(subject: QuerySubject, key: string): QueryField {
+  const field = builtInField(subject, key);
+  if (!field) throw new Error(`The ${subject} have no field ${key}.`);
+  return field;
+}
+
 /** A field the list offers, with its options where it holds a closed set, by id and label. */
 export interface ListField extends QueryField {
   options?: { id: string; label: string }[];
@@ -153,7 +160,7 @@ export function useSubjectFields(
   for (const d of definitions)
     for (const r of d.requirements) if (!requirements.has(r.id)) requirements.set(r.id, r.name);
   const field = (key: string, options?: { id: string; label: string }[]): ListField => ({
-    ...(builtInField(subject, key) as QueryField),
+    ...fieldOf(subject, key),
     ...(options ? { options } : {}),
   });
   const shared = {

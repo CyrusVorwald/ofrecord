@@ -7,8 +7,7 @@ import { describe, expect, it } from "vitest";
  * Every paged list is read through the collection facade (`lib/collections.ts`), which reads each
  * page in turn or page by page with Show more, so no read stops at the first page without a word
  * (quality web-11, B-4). The guard reads each `apiFetch(` whose first argument is a literal name;
- * a site that passes the operation as a variable (`lib/hidden.ts`, `lib/subject-search.ts`) is
- * not seen.
+ * a site that passes the operation as a variable (`lib/hidden.ts`) is not seen.
  */
 
 /** The operations whose answer is one page of a list: their output names `next_cursor`. */
@@ -21,7 +20,7 @@ const paged = new Set<string>(
     .map((c) => c.name),
 );
 
-/** Sites that read one page on purpose, by file and operation, each with why. */
+/** Sites that read one page on purpose, or page by page outside the facade, each with why. */
 const exceptions: Record<string, string> = {
   "components/cases/filter-bar.tsx list-cases": "limit 1, for the total",
   "lib/work-count.ts list-assignments": "limit 1, for the total",
@@ -31,6 +30,8 @@ const exceptions: Record<string, string> = {
     'the latest ten, with "All N decisions"',
   "components/settings/member-page.tsx list-audit-events": "the member's latest 20",
   "components/process/try-it.tsx list-cases": "the process's latest cases",
+  "lib/subject-search.ts list-decisions": "page by page with Show more, typed by its operation",
+  "lib/subject-search.ts list-requirements": "page by page with Show more, typed by its operation",
   "lib/act-drafts.ts list-drafts":
     "the first page only, a finding for the lane that owns My work and the palette",
 };

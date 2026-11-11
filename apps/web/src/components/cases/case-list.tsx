@@ -107,8 +107,13 @@ interface RowActs {
  * menu is.
  */
 function moreActions(row: CaseListItem, { acts, session }: RowActs): Action[] {
-  const menu = (id: string, label: string, run: () => unknown, kind: Action["kind"] = "soft") =>
-    ({ id, label, scope: "row", kind, run }) satisfies Action;
+  const menu = (
+    id: string,
+    label: string,
+    run: () => unknown,
+    kind: Action["kind"] = "soft",
+    opens?: true,
+  ) => ({ id, label, scope: "row", kind, run, opens }) satisfies Action;
   const reassignable = mayRun(session, "reassign", row.project_id)
     ? row.summary.open_requirements.filter((r) => !r.waiting_on_you)
     : [];
@@ -121,11 +126,15 @@ function moreActions(row: CaseListItem, { acts, session }: RowActs): Action[] {
     ...reassignable.map((r) =>
       menu(`reassign:${r.id}`, `Reassign ${r.name}…`, () => acts.reassign(row, r.id), "focus"),
     ),
-    ...remind.map((r) => ({
-      ...menu(`remind:${r.id}`, `Remind about ${r.name}…`, () => acts.remind([remindItem(row, r)])),
-      kind: "focus" as const,
-      opens: true,
-    })),
+    ...remind.map((r) =>
+      menu(
+        `remind:${r.id}`,
+        `Remind about ${r.name}…`,
+        () => acts.remind([remindItem(row, r)]),
+        "focus",
+        true,
+      ),
+    ),
   ];
 }
 

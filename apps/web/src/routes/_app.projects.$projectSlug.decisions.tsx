@@ -3,7 +3,6 @@ import { requirementSearch } from "@/components/case/requirement-detail";
 import { rowClasses, SubjectListPage, useSubjectList } from "@/components/insights/subject-list";
 import { DecisionLine } from "@/components/insights/subject-rows";
 import { ProjectListLoading } from "@/components/shell/page-header";
-import type { Output } from "@/lib/api";
 import { useSubjectFields } from "@/lib/query-fields";
 import { loadSubjectList, readSubjectSearch } from "@/lib/subject-search";
 import { useProject } from "@/lib/tables";
@@ -25,8 +24,6 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/decisions")({
   component: DecisionsPage,
 });
 
-type Item = Output<"list-decisions">["items"][number];
-
 function DecisionsPage() {
   const project = useProject();
   const search = Route.useSearch();
@@ -35,7 +32,7 @@ function DecisionsPage() {
   const query = useSubjectList("list-decisions", project.id, search);
   const fields = useSubjectFields(project.id, "decisions", true);
   return (
-    <SubjectListPage<Item>
+    <SubjectListPage
       project={project}
       title="Decisions"
       noun={["decision", "decisions"]}
