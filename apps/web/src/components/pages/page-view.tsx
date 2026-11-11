@@ -8,7 +8,8 @@ import {
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type RefObject, useRef, useState } from "react";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { type RefObject, useCallback, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { PageSelectionActions } from "@/components/assistant/page-selection";
 import { CommandButton } from "@/components/command-button";
@@ -99,6 +100,24 @@ export function PageView({ at }: { at: OnPage }) {
   return page ? <Loaded at={at} page={page} /> : null;
 }
 
+/**
+ * Opens the page again from its route, for a toast that outlives the view (web-11b's late save):
+ * it holds the router's `navigate` and the ids, not the component. None where no route names the
+ * project, so the toast keeps its words alone.
+ */
+function useOpenPage(at: OnPage): (() => void) | undefined {
+  const { projectSlug } = useParams({ strict: false });
+  const navigate = useNavigate();
+  const open = useCallback(() => {
+    if (!projectSlug) return;
+    void navigate({
+      to: "/projects/$projectSlug/cases/$caseId/pages/$pageId",
+      params: { projectSlug, caseId: at.case_id, pageId: at.page_id },
+    });
+  }, [navigate, projectSlug, at.case_id, at.page_id]);
+  return projectSlug ? open : undefined;
+}
+
 function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
   const session = useSession();
   const editor = useRef<PageEditorHandle>(null);
@@ -106,7 +125,8 @@ function Loaded({ at, page }: { at: OnPage; page: PageDetail }) {
   const [blocks, setBlocks] = useState<MentionBlock[]>([]);
   const readBlocks = () => setBlocks(editor.current?.mentionBlocks() ?? []);
   const mayWrite = mayRun(session, "save-page-revision", at.project_id);
-  const writing = usePageWriting(at, page, session.actor.id, editor);
+  const open = useOpenPage(at);
+  const writing = usePageWriting(at, page, session.actor.id, editor, open);
   const freeze = useFreeze(at, editor, writing);
   const queryClient = useQueryClient();
   const refresh = () =>
