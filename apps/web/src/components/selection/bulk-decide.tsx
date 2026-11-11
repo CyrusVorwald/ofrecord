@@ -290,8 +290,13 @@ function Panel({
   });
   const count = counted(shown.length, "case");
   const footer = footerOf(sending, why);
+  // Said as it changes while the form is out ("Sending"); once sent, Done takes focus and says it.
   const line = (
-    <p role="status" className="text-sm text-pretty text-muted-foreground sm:mr-auto">
+    <p
+      id={`${id}-result`}
+      role={sending.sent ? undefined : "status"}
+      className="text-sm text-pretty text-muted-foreground sm:mr-auto"
+    >
       {footer.line}
     </p>
   );
@@ -366,7 +371,13 @@ function Panel({
         {body}
         <LayerFooter className="sm:items-center">
           {line}
-          <Button touch onClick={() => onClose(needingALook())}>
+          <Button
+            touch
+            // The result's one act, which says it, replaces the act and takes focus (KB-4).
+            autoFocus
+            aria-describedby={`${id}-result`}
+            onClick={() => onClose(needingALook())}
+          >
             Done
           </Button>
         </LayerFooter>

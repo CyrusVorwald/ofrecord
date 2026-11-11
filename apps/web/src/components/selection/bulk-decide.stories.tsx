@@ -142,6 +142,21 @@ type Story = StoryObj<typeof meta>;
 
 const panel = () => within(screen.getByRole("dialog"));
 
+/** Presses Approve on the three once each confirmation is asked for, slow under load: the panel. */
+async function approveAll(userEvent: { click: (element: Element) => Promise<void> }) {
+  const dialog = panel();
+  const approve = await dialog.findByRole(
+    "button",
+    { name: "Approve 3 cases" },
+    { timeout: 10_000 },
+  );
+  await waitFor(() => expect(approve).not.toHaveAttribute("aria-disabled", "true"), {
+    timeout: 10_000,
+  });
+  await userEvent.click(approve);
+  return dialog;
+}
+
 /**
  * Every case shows its title, its amount, and the server's confirmation of its own decision, with
  * what it changes and any warning; Approve waits until all three are shown.
@@ -302,17 +317,7 @@ export const BulkDecideMixedResults: Story = {
       : json(200, commandResult(three[n as 31 | 33])),
   ),
   play: async ({ args, userEvent }) => {
-    const dialog = panel();
-    // Every confirmation is asked for first: slow under a loaded run.
-    const approve = await dialog.findByRole(
-      "button",
-      { name: "Approve 3 cases" },
-      { timeout: 10_000 },
-    );
-    await waitFor(() => expect(approve).not.toHaveAttribute("aria-disabled", "true"), {
-      timeout: 10_000,
-    });
-    await userEvent.click(approve);
+    const dialog = await approveAll(userEvent);
     // The refused case is read again, so its line may draw anew once more: each read is waited on.
     await waitFor(() =>
       expect(dialog.getByText("Sentinel the case changed since you last saw it.")).toBeVisible(),
@@ -464,5 +469,30 @@ export const EscapeWhileSending: Story = {
     // Escape pressed as the answers are drawn closes it: the panel's refusal follows its sending.
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false));
+  },
+};
+
+/** The mixed results' panel, sent: two decided, Case 32's refused on a conflict. */
+const mixedApi = panelApi(three, (n) =>
+  n === 32
+    ? json(409, failure("conflict", "Sentinel the case changed since you last saw it."))
+    : json(200, commandResult(three[n as 31 | 33])),
+);
+/** Sends Approve on the three and waits for the results: its Done. */
+async function decideAll(userEvent: { click: (element: Element) => Promise<void> }) {
+  const dialog = await approveAll(userEvent);
+  return dialog.findByRole("button", { name: "Done" }, { timeout: 10_000 });
+}
+
+/**
+ * Once sent, focus is on Done, the panel's one act, which says the result as its description
+ * (KB-4; quality web-10, K-6).
+ */
+export const AfterDecidingFocusIsOnDone: Story = {
+  beforeEach: mixedApi,
+  play: async ({ userEvent }) => {
+    const done = await decideAll(userEvent);
+    await waitFor(() => expect(done).toHaveFocus());
+    await expect(done).toHaveAccessibleDescription("Chose Approve on 2. 1 needs a look.");
   },
 };

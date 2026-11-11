@@ -154,3 +154,18 @@ export const SendsThreeAtATimeAndAsksNoMoreDryRuns: Story = {
 };
 /** What the story's mock API heard: dry runs per case, and the most sends at once. */
 const sends = { asked: new Map<number, number>(), flight: { now: 0, most: 0 } };
+
+/**
+ * Once sent, focus is on Done, which replaces Remind and says the result as its description
+ * (KB-4; quality web-10, K-6).
+ */
+export const AfterSendingFocusIsOnDone: Story = {
+  play: async ({ userEvent }) => {
+    await settled(await screen.findByText("Sentinel reminding Sam Lee on Case 33."));
+    await waitFor(() => expect(dialog().getByText(/reminded less than a day ago/)).toBeVisible());
+    await userEvent.click(dialog().getByRole("button", { name: "Remind" }));
+    const done = await dialog().findByRole("button", { name: "Done" });
+    await waitFor(() => expect(done).toHaveFocus());
+    await expect(done).toHaveAccessibleDescription("Reminded about 2 of 3 steps.");
+  },
+};
