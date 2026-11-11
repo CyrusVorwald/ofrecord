@@ -1,3 +1,5 @@
+import type { Channel } from "@ofrecord/schemas";
+import { channelName } from "@ofrecord/schemas/channel-words";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
@@ -65,6 +67,8 @@ const events = [
     text: "Sentinel background work ran out of attempts.",
   }),
 ];
+/** What the log's read answers: `events`, unless a story serves its own rows. */
+let served: Event[] = events;
 const auditor = () => {
   const s = administrator();
   return {
@@ -104,6 +108,7 @@ const meta = {
   },
   beforeEach: () => {
     asked.length = 0;
+    served = events;
     exported = [];
     savedViews = [];
     mockApi([
@@ -123,7 +128,7 @@ const meta = {
           const own = query.get("own") === "true";
           return json(
             200,
-            page(own ? events.filter((e) => e.affected_actor_id === e.actor_id) : events),
+            page(own ? served.filter((e) => e.affected_actor_id === e.actor_id) : served),
           );
         },
       ],
@@ -191,6 +196,29 @@ export const OnWhatOnAPhone: Story = {
       (row as HTMLElement).getBoundingClientRect().bottom - 1,
     );
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  },
+};
+
+/**
+ * How each act came, by the channel's name in the shared table: an import as Import, a connected
+ * client by its slug in words, an App as App (the Who column names which), never an id.
+ */
+const cameBy: Channel[] = ["web", "import", "mcp:claude-code", "app:expense-sync", "api"];
+
+export const HowItCame: Story = {
+  name: "How it came",
+  beforeEach: () => {
+    served = cameBy.map((channel, i) =>
+      event(i + 1, { channel, affected_actor_id: null, text: `Sentinel act ${i + 1}.` }),
+    );
+  },
+  play: async ({ canvas }) => {
+    const list = within(await canvas.findByRole("list", { name: "Audit events" }));
+    for (const [i, channel] of cameBy.entries()) {
+      const row = list.getByText(`Sentinel act ${i + 1}.`).closest("[aria-expanded]");
+      await expect(within(row as HTMLElement).getByText(channelName(channel))).toBeVisible();
+    }
+    await expect(list.queryByText(/MCP client|Portal|mcp:|app:/)).toBeNull();
   },
 };
 

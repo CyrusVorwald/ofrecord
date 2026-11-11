@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   type AuditSubject,
   auditFilter,
-  channelText,
   narrowed,
   onWhat,
   validateAuditSearch,
@@ -36,12 +35,10 @@ describe("the audit log's search (SA-3)", () => {
     });
   });
 
-  it("names who acted and how", () => {
+  it("names who acted", () => {
     expect(whoActed(null, () => null)).toBe("OfRecord");
     expect(whoActed("a", () => null)).toBe("Someone");
     expect(whoActed("a", () => "Avery Admin")).toBe("Avery Admin");
-    expect(channelText("mcp:claude-code")).toBe("MCP client claude-code");
-    expect(channelText("web")).toBe("Web");
   });
 
   it("names what an event is about, and links where it is shown (SA-3)", () => {

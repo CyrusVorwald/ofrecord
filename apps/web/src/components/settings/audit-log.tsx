@@ -1,3 +1,4 @@
+import { channelName } from "@ofrecord/schemas/channel-words";
 import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
 import {
@@ -25,7 +26,6 @@ import {
   auditFilter,
   auditKindNames,
   auditWindows,
-  channelText,
   narrowed,
   onWhat,
   whoActed,
@@ -279,7 +279,7 @@ function EventRow({
               </Badge>
             )}
           </span>
-          <span className={`${rowStandard.meta} ${col.how}`}>{channelText(event.channel)}</span>
+          <span className={`${rowStandard.meta} ${col.how}`}>{channelName(event.channel)}</span>
         </CollapsibleTrigger>
         {/* Beside the row's button, never in it, so the link is its own press (SA-3). */}
         <span className={`${rowStandard.meta} ${col.on}`}>

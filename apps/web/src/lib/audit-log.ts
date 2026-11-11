@@ -1,4 +1,4 @@
-import { type AuditSubjectKind, chatPlatformNames } from "@ofrecord/schemas/lists";
+import type { AuditSubjectKind } from "@ofrecord/schemas/lists";
 /**
  * The audit log's search and filters (wave 7, SA-3), kept in the address so Back undoes them, as
  * the members table's are: words, who acted, what kind, a time window, and acts on one's own item,
@@ -103,24 +103,6 @@ export function auditFilter(s: AuditSearch, now = new Date()) {
 }
 
 export { whoActed } from "./tables";
-
-/** How an act reached OfRecord, in words: the channel as the glossary says it. */
-export function channelText(channel: string): string {
-  if (channel.startsWith("mcp:")) return `MCP client ${channel.slice(4)}`;
-  if (channel.startsWith("app:")) return `App ${channel.slice(4)}`;
-  const named: Record<string, string> = {
-    web: "Web",
-    email: "Email",
-    api: "API",
-    portal: "Portal",
-    system: "OfRecord",
-    assistant: "Assistant",
-    ...chatPlatformNames,
-    check: "Check",
-    fac: "FAC",
-  };
-  return named[channel] ?? channel;
-}
 
 /** What an audit row reads of its event to say what it is about. */
 export interface AuditSubject {
