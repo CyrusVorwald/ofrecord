@@ -3044,6 +3044,9 @@
           "following": {
             "type": "boolean"
           },
+          "may_remind": {
+            "type": "boolean"
+          },
           "open_requirements": {
             "items": {
               "properties": {
@@ -3133,7 +3136,8 @@
           "active_stages",
           "open_requirements",
           "overdue",
-          "following"
+          "following",
+          "may_remind"
         ],
         "type": "object"
       },
@@ -25725,7 +25729,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "get-record-history's rows name the connected client a value came through, client_name (quality web-12b)",
+      "reason": "list rows say whether the caller may remind",
       "date": "2026-11-11"
     }
   },
