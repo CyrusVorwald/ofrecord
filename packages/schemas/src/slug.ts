@@ -1,4 +1,4 @@
-/** The longest slug, and the length `slugOf` cuts to. */
+/** The longest slug, and the length `slugOf` cuts to unless asked for less. */
 export const SLUG_LENGTH_MAX = 100;
 
 /**
@@ -10,11 +10,11 @@ export const DEFINITION_ID_MAX = 64;
 
 /**
  * A name as a slug: lowercase words joined by dashes, accents dropped, opening with a letter, else
- * with `prefix`. The service derives a project's slug with it, the web app shows a project's or a
- * process's as its name is typed and mints a requirement's id; it imports nothing, so the browser
- * ships no zod with it.
+ * with `prefix`, cut to `max` with no dash left at the cut. The service derives a project's slug
+ * with it, the web app shows a project's, a process's or an App's as its name is typed and mints a
+ * requirement's id; it imports nothing, so the browser ships no zod with it.
  */
-export const slugOf = (name: string, prefix: string) => {
+export const slugOf = (name: string, prefix: string, max = SLUG_LENGTH_MAX) => {
   const words = name
     .toLowerCase()
     .normalize("NFKD")
@@ -22,5 +22,5 @@ export const slugOf = (name: string, prefix: string) => {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+/, "");
   const slug = /^[a-z]/.test(words) ? words : `${prefix}-${words}`;
-  return slug.slice(0, SLUG_LENGTH_MAX).replace(/-+$/, "");
+  return slug.slice(0, max).replace(/-+$/, "");
 };
