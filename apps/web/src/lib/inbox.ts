@@ -320,14 +320,3 @@ export function formatSnooze(until: Date, now: Date = new Date(), zone = pinnedZ
 /** How many groups `rows` would add to the unread count were each read (`-`) or unread (`+`). */
 export const unreadIn = (rows: InboxRow[]) =>
   rows.filter((row) => row.unread && row.snoozed_until === null && !isReminders(row)).length;
-
-/**
- * The row to go to once the row `id` leaves: the next in the order shown, else the one before it;
- * none when no other is left.
- */
-export function nextRow<T extends { id: string }>(shown: T[], ids: ReadonlySet<string>) {
-  const at = shown.findIndex((row) => ids.has(row.id));
-  if (at === -1) return undefined;
-  const left = (row: T) => !ids.has(row.id);
-  return shown.slice(at + 1).find(left) ?? shown.slice(0, at).findLast(left);
-}
