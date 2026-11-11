@@ -456,6 +456,17 @@
     {
       "includes": [
         "apps/web/src/**",
+        "packages/ui/src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/*.stories.tsx",
+        "!**/testing/**"
+      ],
+      "plugins": ["./tools/biome/ref-in-render.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
         "!**/*.test.ts",
         "!**/*.test.tsx",
         "!apps/web/src/lib/toasts.ts",
