@@ -17,6 +17,7 @@ import {
   OTHER_GROUP,
 } from "@ofrecord/schemas/insights";
 import { requirementKinds, requirementStatuses } from "@ofrecord/schemas/lists";
+import { allOf } from "@ofrecord/schemas/query";
 import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -37,6 +38,30 @@ type Prepared = Awaited<ReturnType<typeof readingRows>>["p"];
 type Fold = Awaited<ReturnType<typeof readingRows>>["fold"];
 
 type Insight = z.output<typeof getInsight.output>;
+
+/** Each mark of an answer, a group and each of its segments, with its drill, count and name. */
+const marksOf = (insight: Insight) =>
+  insight.groups.flatMap((g) => [
+    {
+      mark: { group: g.key } as { group: string; segment?: string },
+      drill: g.drill,
+      count: g.count,
+      name: g.name,
+    },
+    ...g.segments.map((s) => ({
+      mark: { group: g.key, segment: s.key },
+      drill: s.drill,
+      count: s.count,
+      name: `${g.name}, ${s.name}`,
+    })),
+  ]);
+
+/** How many of an answer's rows are behind a mark, as the pane's `pointsOf` picks them. */
+const pointsUnder = (insight: Insight, mark: { group: string; segment?: string }) =>
+  insight.points.filter(
+    (pt) =>
+      pt.groups.includes(mark.group) && (mark.segment === undefined || pt.segment === mark.segment),
+  ).length;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -421,15 +446,20 @@ describe.skipIf(!hasDatabase())("readings", () => {
       }
     });
 
-    it("hashes a reading's numbers with the digest of the rows it counted", async () => {
+    it("hashes a reading's numbers with the digest of the rows it counted, never its drills", async () => {
       for (const input of [
-        { measure: "cases", slice: "state" },
+        { measure: "cases", slice: "state", segment: "started_by" },
         { measure: "opened_and_closed" },
       ]) {
         const answer = await compute("admin", input);
         const { insight } = answer;
+        // A drill is no number: it says which rows a mark is, so a replay compares without it.
+        const undrilled = <T extends { drill?: unknown }>({ drill: _d, ...rest }: T) => rest;
         const numbers = {
-          groups: insight.groups,
+          groups: insight.groups.map((g) => ({
+            ...undrilled(g),
+            segments: g.segments.map(undrilled),
+          })),
           segments: insight.segments,
           lines: insight.lines,
           series: insight.series,
@@ -551,6 +581,67 @@ describe.skipIf(!hasDatabase())("readings", () => {
         drill: { field: "draft_outcome", op: "none_of", value: ["discarded"] },
       }),
     ).rejects.toMatchObject({ message: "Drill into Draft outcome with is any of." });
+  });
+
+  it("answers each group and each group's segment with the drill that keeps exactly its rows", async () => {
+    const readings: [Record<string, unknown>, "choice" | "instant"][] = [
+      [{ measure: "cases", slice: "stage", segment: "state" }, "choice"],
+      [{ measure: "cases", slice: "started", bucket: "week" }, "instant"],
+      // Delta has no category, so one group is the empty value.
+      [{ measure: "cases", slice: `attribute:${category}` }, "choice"],
+      // A measure of steps, its rows the steps list's own, listed where the web lists a cut answer's
+      // mark (R2-20 re-check, R2).
+      [{ measure: "requirements", slice: "requirement", segment: "timeliness" }, "choice"],
+    ];
+    const lists = { cases: "list-cases", requirements: "list-requirements" } as const;
+    const listed = async (subject: keyof typeof lists, drill: unknown) =>
+      (
+        await h.run<{ items: unknown[] }>(lists[subject], "admin", {
+          project_id: projectId,
+          limit: 200,
+          filter: drill,
+        })
+      ).items.length;
+    const marks = new Set<string>();
+    for (const [input, kind] of readings) {
+      const insight = await read("admin", input);
+      expect(insight.groups.length, String(input.measure)).toBeGreaterThan(0);
+      if (insight.bucket) marks.add("bucket");
+      if (insight.groups.some((g) => g.key === "")) marks.add("empty");
+      if (insight.groups.some((g) => g.segments.length)) marks.add("segment");
+      const reading = {
+        ...insight,
+        slice: insight.slice && { key: insight.slice.key, kind },
+        timeZone: "UTC",
+      };
+      // The seed's readings are whole, so the answer's own rows hold each mark's, which the pane lists.
+      expect(insight.points_truncated).toBe(false);
+      for (const { mark, drill, count, name } of marksOf(insight)) {
+        expect(drill, name).toEqual(markDrill(reading, mark));
+        expect(await listed(insight.subject as keyof typeof lists, drill), name).toBe(count);
+        expect(pointsUnder(insight, mark), name).toBe(count);
+      }
+    }
+    expect([...marks].sort()).toEqual(["bucket", "empty", "segment"]);
+  });
+
+  it("adds the measure's own conditions to each drill, which the reading drilled by it counts as the mark", async () => {
+    const insight = await read("admin", { measure: "time_open", slice: "requirement" });
+    const reading = {
+      ...insight,
+      slice: insight.slice && { key: insight.slice.key, kind: "choice" as const },
+      timeZone: "UTC",
+    };
+    expect(insight.groups.length).toBeGreaterThan(0);
+    for (const g of insight.groups) {
+      expect(g.drill, g.name).toEqual(
+        allOf(measures.time_open.implied, markDrill(reading, { group: g.key })),
+      );
+      // Time open is read from the history, which no list of steps states (a blocked step stays
+      // out), so its drill is checked against the reading itself, its own conditions applied twice.
+      const drilled = await read("admin", { measure: "time_open", slice: "none", drill: g.drill });
+      expect(drilled.total, g.name).toBe(g.count);
+    }
   });
 
   it("names an Attribute's empty group with the name as its author wrote it (I-7)", async () => {

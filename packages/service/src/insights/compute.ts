@@ -3,6 +3,7 @@ import {
   bySize,
   canonical,
   count,
+  type DrillReading,
   emptyGroupName,
   type Fold,
   foldItems,
@@ -10,6 +11,7 @@ import {
   type InsightGroup,
   keyCounts,
   kindsOf,
+  markDrill,
   overall,
   ranked,
   runsOf,
@@ -618,6 +620,8 @@ async function assemble(ctx: OperationContext, a: Assembly): Promise<Computed> {
     readsOwnOnly(ctx, query.project_id),
   );
   const numbers = await named(ctx, a);
+  // The numbers alone are hashed, before each mark's drill is added: a drill is no number.
+  const resultHash = sha256Hex(canonical({ ...numbers, rows: counted.digest }));
   const spec = specOf(query, p, a.ps);
   return {
     insight: {
@@ -629,18 +633,45 @@ async function assemble(ctx: OperationContext, a: Assembly): Promise<Computed> {
       bucket: p.bucket,
       percentiles: p.m.chart === "dots" ? a.ps : [],
       ...numbers,
+      groups: withDrills(p, numbers),
       points: counted.points,
       points_truncated: counted.truncated,
       coverage,
       note: emptyNote(p, counted.total),
       as_of: a.at.toISOString(),
       computed_at: ctx.now.toISOString(),
-      result_hash: sha256Hex(canonical({ ...numbers, rows: counted.digest })),
+      result_hash: resultHash,
     },
     rowIds: counted.rowIds,
     spec,
     specHash: sha256Hex(canonical(spec)),
   };
+}
+
+/**
+ * Each group and each group's segment with its drill (ruling 8), the engine's `markDrill` from the
+ * reading's slice, segment, bucket, zone and the keys it shows, joined with the measure's own
+ * conditions (`implied`), so a client drills into any mark,
+ * a date bucket, the empty value, "Other" or a measure's own segment, by the server's filter.
+ */
+function withDrills(p: Prepared, numbers: Awaited<ReturnType<typeof named>>) {
+  const reading: DrillReading = {
+    slice: p.slice && { key: p.slice.key, kind: p.slice.field.kind },
+    segment: segmentNamed(p) || null,
+    bucket: p.m.chart === "burn_up" ? null : p.bucket,
+    timeZone: p.list.env.timeZone,
+    groups: numbers.groups,
+    segments: numbers.segments,
+  };
+  // The measure's own conditions too (time open's open steps, an agent's decisions), so its
+  // subject's list with the drill keeps the mark's rows; none of a measure of cases has any.
+  const drillOf = (mark: { group: string; segment?: string }) =>
+    allOf(p.m.implied, markDrill(reading, mark));
+  return numbers.groups.map((g) => ({
+    ...g,
+    drill: drillOf({ group: g.key }),
+    segments: g.segments.map((s) => ({ ...s, drill: drillOf({ group: g.key, segment: s.key }) })),
+  }));
 }
 
 /** A point of the engine's: its row, its groups once folded, its segment, and its hours. */

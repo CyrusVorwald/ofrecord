@@ -94,7 +94,12 @@ const PercentileValue = z.object({ p: z.int(), value: z.number().nullable() });
 
 const InsightGroup = Named.extend({
   count: z.int(),
-  segments: z.array(Named.extend({ count: z.int() })),
+  /**
+   * A mark's drill (Linear's `computeFilters`), the engine's `markDrill`: the filter over the
+   * measure's subject that, joined with AND to the reading's own, keeps exactly this mark's rows.
+   */
+  drill: QueryFilter,
+  segments: z.array(Named.extend({ count: z.int(), drill: QueryFilter })),
   /** For a duration: each percentile's hours. */
   percentiles: z.array(PercentileValue),
   /** How many rows lie at or under each percentile, and over the highest. */
