@@ -9,6 +9,7 @@ import {
   ComboboxList,
 } from "@ofrecord/ui/components/combobox";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
@@ -127,7 +128,10 @@ function SettingRow({
     <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
       <span className="min-w-0 flex-1 basis-60">
         <span className="block text-sm font-medium">{title}</span>
-        <span className="block text-sm text-pretty text-muted-foreground">{sentence}</span>
+        {/* A status, so "Saving…" and the stored choice after it are heard at the select (D-2). */}
+        <span role="status" className="block text-sm text-pretty text-muted-foreground">
+          {sentence}
+        </span>
       </span>
       {children}
     </li>
@@ -203,12 +207,17 @@ function OfferedModes({ kind, modes }: { kind: ChannelKind; modes: Mode[] }) {
   const offered = offeredOf(modes, kind);
   const loosest = loosestOffered(kind, offered);
   const write = useWrite("set-permission-mode", { invalidates });
+  // While saved, the mode picked, from the write's own input (D-2).
+  const saving = write.isPending ? write.variables?.input.modes : undefined;
   return (
-    <SettingRow title={channelKindWords(kind)} sentence={offeredSentence(offered)}>
+    <SettingRow
+      title={channelKindWords(kind)}
+      sentence={saving ? SAVING : offeredSentence(offered)}
+    >
       <ModeSelect
         id={id}
         label={`Loosest mode for ${kindInLabel(kind)}`}
-        value={loosest ?? ""}
+        value={(saving ? loosestOffered(kind, saving) : loosest) ?? ""}
         options={[...modesFor(kind)].reverse().map((m) => [m, modeWords[m]] as const)}
         unset={loosest ? undefined : offered.map((m) => modeWords[m]).join(" and ")}
         pending={write.isPending}
@@ -252,20 +261,24 @@ export function ChosenMode({
       (place.layer === "person" || m.project_id === place.projectId),
   )?.modes[0];
   const write = useWrite("set-permission-mode", { invalidates });
+  // While saved, the mode picked, from the write's own input (D-2).
+  const saving = write.isPending ? write.variables?.input.modes : undefined;
   const above = place.layer === "person" ? "the project or organization" : "the organization";
   return (
     <SettingRow
       title={channelKindWords(kind)}
       sentence={
-        chosen
-          ? `${modeWords[chosen]}. ${place.layer === "person" ? "A stricter mode set above you still applies." : ""}`.trim()
-          : `As ${above} sets.`
+        saving
+          ? SAVING
+          : chosen
+            ? `${modeWords[chosen]}. ${place.layer === "person" ? "A stricter mode set above you still applies." : ""}`.trim()
+            : `As ${above} sets.`
       }
     >
       <ModeSelect
         id={id}
         label={`Mode for ${kindInLabel(kind)}`}
-        value={chosen ?? ""}
+        value={(saving ? saving[0] : chosen) ?? ""}
         options={[["", `As ${above} sets`], ...offered.map((m) => [m, modeWords[m]] as const)]}
         pending={write.isPending}
         describedBy={offline}
@@ -283,7 +296,14 @@ export function ChosenMode({
   );
 }
 
-/** A mode's select at a row's end, disabled while its write is sent, its refusal under it. */
+/** What a mode's row says while its select's choice is saved (FB-2: "Saving…" at once). */
+const SAVING = "Saving…";
+
+/**
+ * A mode's select at a row's end, its refusal under it. While its write is sent it shows the mode
+ * picked, the control's own pending state FB-2 allows, and takes no other pick; a refusal ends the
+ * write, so the stored mode shows again (owner, 1 November).
+ */
 function ModeSelect({
   id,
   label,
@@ -307,15 +327,28 @@ function ModeSelect({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="flex w-full flex-col gap-1 md:w-64">
+    <div className={cn("flex w-full flex-col gap-1 md:w-64", pending && "opacity-50")}>
       <Select
         id={id}
         label={label}
         hideLabel
         value={value}
-        disabled={pending || describedBy !== undefined}
+        // Taking no pick while saved, but kept focusable: a select disabled under focus drops it to
+        // the page's body (KB-4), as the working days' boxes keep it.
+        aria-disabled={pending || undefined}
+        aria-busy={pending || undefined}
+        disabled={describedBy !== undefined}
         aria-describedby={describedBy}
-        onChange={onChange}
+        // While saved its list does not open, by pointer or key, so no pick snaps back unsaid.
+        onMouseDown={(event) => {
+          if (pending) event.preventDefault();
+        }}
+        onKeyDown={(event) => {
+          if (pending && event.key !== "Tab") event.preventDefault();
+        }}
+        onChange={(picked) => {
+          if (!pending) onChange(picked);
+        }}
       >
         {unset !== undefined && (
           <option value="" disabled>
