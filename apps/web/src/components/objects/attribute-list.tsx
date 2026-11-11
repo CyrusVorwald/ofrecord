@@ -6,15 +6,9 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { AddButton } from "@/components/add-button";
 import { typeIcons } from "@/components/attribute-types";
-import {
-  AddButton,
-  ClosedCard,
-  cardId,
-  fieldId,
-  nameFieldId,
-  useCardStack,
-} from "@/components/card-stack";
+import { ClosedCard, cardId, fieldId, nameFieldId, useCardStack } from "@/components/card-stack";
 import { CommandButton } from "@/components/command-button";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";

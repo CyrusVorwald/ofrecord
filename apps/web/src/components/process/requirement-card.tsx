@@ -3,8 +3,8 @@ import { isJudgement } from "@ofrecord/schemas/lists";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type ComponentProps, useState } from "react";
+import { AddButton } from "@/components/add-button";
 import {
-  AddButton,
   ClosedCard,
   fieldId,
   movesOf,

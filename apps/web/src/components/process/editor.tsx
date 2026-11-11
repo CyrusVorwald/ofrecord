@@ -2,8 +2,8 @@ import type { Finding, ProcessDefinition } from "@ofrecord/schemas";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { AddButton } from "@/components/add-button";
 import {
-  AddButton,
   CardPanelSlot,
   cardFocus,
   cardId,

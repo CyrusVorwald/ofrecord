@@ -22,7 +22,7 @@ import { Tip } from "@ofrecord/ui/components/tip";
 import { useQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { AddButton } from "@/components/card-stack";
+import { AddButton } from "@/components/add-button";
 import { FieldProblem } from "@/components/field-problem";
 import { selectOptions } from "@/components/fields";
 import { RecordChoice } from "@/components/record-choice";

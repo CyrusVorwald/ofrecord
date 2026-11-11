@@ -5,8 +5,8 @@ import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
+import { AddButton } from "@/components/add-button";
 import {
-  AddButton,
   type CardStack,
   ClosedCard,
   fieldId,

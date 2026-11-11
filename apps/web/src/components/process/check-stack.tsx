@@ -1,6 +1,7 @@
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { AddButton, cardFocus, fieldId, useCardStack } from "@/components/card-stack";
+import { AddButton } from "@/components/add-button";
+import { cardFocus, fieldId, useCardStack } from "@/components/card-stack";
 import { addCheck, checksAt, mintCheckId, type Place } from "@/lib/check-draft";
 import type { Problem, Target } from "@/lib/process-check";
 import { documentTypeList, type FormRow } from "@/lib/tables";
