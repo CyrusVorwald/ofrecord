@@ -200,6 +200,44 @@ describe("an action's key", () => {
     expect(allRead.aria).toBe("Alt+U");
   });
 
+  it("answers Alt with a named key by the key, and Alt with a letter by its place", () => {
+    const up = bind("ArrowUp", { alt: true });
+    const held = { key: "ArrowUp", shift: false, mod: false, alt: true, code: "ArrowUp" };
+    expect(answers(up, { ...held, noControl: false })).toBe(true);
+    expect(answers(up, { ...held, key: "ArrowDown", code: "ArrowDown", noControl: false })).toBe(
+      false,
+    );
+    expect(answers(bind("ArrowUp"), { ...held, noControl: false })).toBe(false);
+    expect(up.aria).toBe("Alt+ArrowUp");
+  });
+
+  it("hears Alt with an arrow pressed in a dialog, which the page's own reader leaves alone", () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const handle = document.createElement("button");
+    dialog.append(handle);
+    document.body.append(dialog);
+    const press = {
+      key: "ArrowUp",
+      code: "ArrowUp",
+      defaultPrevented: false,
+      altKey: true,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      isComposing: false,
+      target: handle,
+    };
+    expect(pressed(bind("ArrowUp", { alt: true }), press)).toBe(true);
+    expect(pressed(bind("ArrowUp"), press)).toBe(false);
+    // Alt held with Cmd or Ctrl is the system's, as the page's reader holds it.
+    expect(
+      pressed(bind("ArrowUp", { alt: true }), { ...press, metaKey: true, ctrlKey: true }),
+    ).toBe(false);
+    expect(chordOf({ ...press, target: document.body })).toBeUndefined();
+    dialog.remove();
+  });
+
   it("binds Cmd on an Apple platform and Alt elsewhere, where Ctrl's chord is the browser's", () => {
     const insights = commandOrAlt("i", { shift: true }, false);
     const placed = { key: "Î", shift: true, mod: false, alt: true, code: "KeyI", noControl: true };

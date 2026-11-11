@@ -296,12 +296,17 @@ const elementOf = (target: EventTarget | null) =>
 
 /**
  * A press something else already took, or composing text; or held with Alt and Ctrl or Cmd
- * together, which the system and the browser keep (Alt with a letter alone is the page's: ⌥U).
+ * together, which the system and the browser keep.
+ */
+const taken = (event: PressedKey) =>
+  event.defaultPrevented || event.isComposing || (event.altKey && (event.ctrlKey || event.metaKey));
+
+/**
+ * The same for the page's own keys, which take Alt with a letter alone (⌥U) and leave Alt with any
+ * other key to the browser; an element that hears its own keys may bind Alt with an arrow.
  */
 const heldOrTaken = (event: PressedKey) =>
-  event.defaultPrevented ||
-  event.isComposing ||
-  (event.altKey && (event.ctrlKey || event.metaKey || !/^Key[A-Z]$/.test(event.code ?? "")));
+  taken(event) || (event.altKey && !/^Key[A-Z]$/.test(event.code ?? ""));
 
 /**
  * No control: the page's body, its content, or a heading that takes focus to be read from (a
@@ -345,10 +350,11 @@ export function chordOf(event: PressedKey, onApple = apple): Chord | undefined {
 
 /**
  * Whether a key pressed where its own element hears it, in a dialog the registry leaves alone, is
- * `key`, held as the registry reads it: New case's Expand while typing too.
+ * `key`, held as the registry reads it: New case's Expand while typing too, and Alt with an arrow
+ * on an Advanced filter row's handle.
  */
 export function pressed(key: ActionKey, event: PressedKey, onApple = apple) {
-  if (heldOrTaken(event)) return false;
+  if (taken(event)) return false;
   return answers(
     { ...key, local: false },
     {
@@ -363,11 +369,19 @@ export function pressed(key: ActionKey, event: PressedKey, onApple = apple) {
 const sameKeys = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((key, index) => key === b[index]);
 
+/**
+ * Whether an Alt key is the one pressed: a letter by its place, since macOS types another
+ * character under Alt (⌥U is ¨); a named key, an arrow, by the key.
+ */
+const altAnswers = (key: ActionKey, chord: Chord) =>
+  (key.key.length > 1 ? chord.key === key.key : chord.code === `Key${key.key.toUpperCase()}`) &&
+  !!key.shift === chord.shift;
+
 /** Whether `key` is the one pressed, after the keys `typed` before it. */
 export function answers(key: ActionKey, chord: Chord, typed: readonly string[] = []) {
   if (key.local || chord.meta || !!key.alt !== !!chord.alt || !!key.ctrl !== !!chord.ctrl)
     return false;
-  if (key.alt) return chord.code === `Key${key.key.toUpperCase()}` && !!key.shift === chord.shift;
+  if (key.alt) return altAnswers(key, chord);
   // With Ctrl, Cmd or Control a letter is the same key whatever case Shift types it in (Shift,
   // Cmd, Z).
   const sameKey =
