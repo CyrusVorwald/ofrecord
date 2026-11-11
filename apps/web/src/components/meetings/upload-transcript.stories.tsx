@@ -46,3 +46,15 @@ export const TooLarge: Story = {
     await expect(sent).toEqual([]);
   },
 };
+
+/** The button says what it takes, the file's kind and its size, before anything is chosen. */
+export const SaysItsLimit: Story = {
+  name: "Says its limit",
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: "Upload transcript" }),
+    ).toHaveAccessibleDescription(
+      "A WebVTT file (.vtt) from Teams, Zoom, Meet, or another tool, up to 3 MB.",
+    );
+  },
+};
