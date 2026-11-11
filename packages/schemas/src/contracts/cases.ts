@@ -440,6 +440,11 @@ const CaseListSummary = z
     overdue: z.boolean(),
     /** Whether the caller follows the case now (ADR 0012); false as of an earlier instant. */
     following: z.boolean(),
+    /**
+     * Whether the caller may remind the people the case waits on: they started it, or they manage
+     * assignments in its project (the engine's rule); false as of an earlier instant.
+     */
+    may_remind: z.boolean(),
   })
   .meta({ id: "CaseListSummary" });
 

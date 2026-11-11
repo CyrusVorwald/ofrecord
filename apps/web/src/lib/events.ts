@@ -108,9 +108,15 @@ const stale: Record<EventType, (event: Event) => Key[]> = {
   "check_run.completed": (event) => [...ofCase(event), keys.lists("processes", ofProject(event))],
   "member.changed": keys.administration,
   "role_grant.changed": keys.administration,
-  // A Role's permissions changed: its holders' session, the Roles, and what a grant explains. The
-  // event does not say who holds it, so every reader's session reads again.
-  "role.changed": () => [keys.lists("roles"), keys.session(), keys.everyExplain()],
+  // A Role's permissions changed: its holders' session, the Roles, what a grant explains, and the
+  // case lists, whose rows say who may remind. The event does not say who holds it, so every
+  // reader's session reads again.
+  "role.changed": () => [
+    keys.lists("roles"),
+    keys.session(),
+    keys.everyExplain(),
+    keys.lists("cases"),
+  ],
   // Who may decide for whom: the delegations, the delegate's work, and every case's actions (2).
   "delegation.changed": () => [
     keys.lists("delegations"),

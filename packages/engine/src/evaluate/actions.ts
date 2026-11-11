@@ -469,6 +469,15 @@ function claimActions(
 }
 
 /**
+ * Whether `actor` may remind on a case at all: they started it (`submitterId`), or they manage
+ * assignments where it is. The case list says it on each row (`summary.may_remind`).
+ */
+export const mayRemind = (
+  submitterId: string | null | undefined,
+  actor: Pick<Actor, "id" | "permissions">,
+): boolean => submitterId === actor.id || actor.permissions.includes(permissions.manageAssignments);
+
+/**
  * Why `actor` may not remind the people a Requirement waits on (wave 7, CL-3): it is not pending,
  * the actor neither started the case nor manages assignments, or it waits on no one. What the
  * command alone knows, whom the reminder reaches and when the last one went, is the command's.
@@ -479,7 +488,7 @@ export function remindRefusal(
   state: CaseState,
 ): Refusal | null {
   if (!isPending(a.status)) return refusals.notOpen(a.spec.name, "reminded", a.status);
-  if (state.submitterId !== actor.id && !actor.permissions.includes(permissions.manageAssignments))
+  if (!mayRemind(state.submitterId, actor))
     return refusals.remindNotAllowed(actorName(state.names.actors, actor.id), a.spec.name);
   if (noOneCanAct({ status: a.status, waitingOn: waitingOn(a) }))
     return refusals.remindNoOne(a.spec.name);

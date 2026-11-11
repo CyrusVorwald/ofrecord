@@ -88,6 +88,8 @@ describe.skipIf(!hasDatabase())("cases", () => {
       active_stages: [{ id: "review", name: "Review" }],
       // The reviewer takes no part in the case yet, so does not follow it.
       following: false,
+      // Nor did they start it, and they do not manage assignments, so they may not remind.
+      may_remind: false,
       open_requirements: [
         {
           id: "documents",

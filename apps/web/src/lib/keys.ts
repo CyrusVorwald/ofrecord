@@ -101,7 +101,7 @@ export const tableFreshness = {
   "case-search": timer(MINUTE, "a search by words, which no case's event names"),
   cases: {
     kind: "store",
-    why: "a process's try-it list read under it is asked afresh as it shows (staleTime 0 there)",
+    why: "a process's try-it list read under it is asked afresh as it shows (staleTime 0 there); a grant's or a Role's change reads every list again, since a row says who may remind",
   },
   // Everything citing one target, apart from any case: a page's head and a comment move it.
   "cited-by": event(
@@ -263,7 +263,8 @@ export const keys = {
   inboxCount: () => key(["inbox-count"]),
   /**
    * What an administration change makes stale: the members and their grants, the session's
-   * permissions, the projects, which a grant gives or takes, and what a grant explains.
+   * permissions, the projects, which a grant gives or takes, what a grant explains, and the case
+   * lists, whose rows say whether the reader may remind (`summary.may_remind`).
    */
   administration: (): Key[] => [
     keys.lists("members"),
@@ -271,6 +272,7 @@ export const keys = {
     keys.session(),
     keys.lists("projects"),
     keys.everyExplain(),
+    keys.lists("cases"),
     // A member's page reads what was done to them, which an administration change adds to.
     key(["member-history"]),
   ],

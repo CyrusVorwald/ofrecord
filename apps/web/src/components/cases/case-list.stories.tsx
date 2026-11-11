@@ -30,6 +30,7 @@ const summary = (open_requirements = [budget], overdue = false) => ({
   open_requirements,
   overdue,
   following: false,
+  may_remind: false,
 });
 
 const meta = {
