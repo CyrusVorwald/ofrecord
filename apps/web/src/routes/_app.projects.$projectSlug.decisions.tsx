@@ -1,9 +1,6 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { requirementSearch } from "@/components/case/requirement-detail";
-import { rowClasses, SubjectListPage, useSubjectList } from "@/components/insights/subject-list";
-import { DecisionLine } from "@/components/insights/subject-rows";
+import { createFileRoute } from "@tanstack/react-router";
+import { DecisionsList } from "@/components/insights/decisions-list";
 import { ProjectListLoading } from "@/components/shell/page-header";
-import { useSubjectFields } from "@/lib/query-fields";
 import { loadSubjectList, readSubjectSearch } from "@/lib/subject-search";
 import { useProject } from "@/lib/tables";
 
@@ -25,37 +22,13 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/decisions")({
 });
 
 function DecisionsPage() {
-  const project = useProject();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const router = useRouter();
-  const query = useSubjectList("list-decisions", project.id, search);
-  const fields = useSubjectFields(project.id, "decisions", true);
   return (
-    <SubjectListPage
-      project={project}
-      title="Decisions"
-      noun={["decision", "decisions"]}
-      query={query}
+    <DecisionsList
+      project={useProject()}
       search={search}
-      fields={fields}
       onFilter={(filter) => void navigate({ search: { ...search, filter } })}
-      row={(d) => {
-        const to = {
-          to: "/projects/$projectSlug/cases/$caseId",
-          params: { projectSlug: project.slug, caseId: d.case_id },
-          search: requirementSearch(d.requirement_id)({}),
-        } as const;
-        return {
-          label: `${d.outcome} on ${d.requirement_name}, Case ${d.case_number}`,
-          href: router.buildLocation(to).href,
-          link: (props) => (
-            <Link {...to} {...props} className={rowClasses}>
-              <DecisionLine decision={d} />
-            </Link>
-          ),
-        };
-      }}
     />
   );
 }

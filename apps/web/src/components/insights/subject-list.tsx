@@ -7,8 +7,9 @@ import {
   type UseInfiniteQueryResult,
   useInfiniteQuery,
 } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { requirementSearch } from "@/components/case/requirement-detail";
 import { NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
 import { rowLink } from "@/components/list-rows";
@@ -51,6 +52,34 @@ export interface SubjectRow {
   label: string;
   href: string;
   link: (props: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>) => ReactNode;
+}
+
+/**
+ * A row that opens its case on its requirement, as each list's rows do: `row(item, label, content)`
+ * gives its link, drawn as `content`, the menu's name, and its address.
+ */
+export function useCaseRows(project: Project) {
+  const router = useRouter();
+  return (
+    item: { case_id: string; requirement_id: string },
+    label: string,
+    content: ReactNode,
+  ): SubjectRow => {
+    const to = {
+      to: "/projects/$projectSlug/cases/$caseId",
+      params: { projectSlug: project.slug, caseId: item.case_id },
+      search: requirementSearch(item.requirement_id)({}),
+    } as const;
+    return {
+      label,
+      href: router.buildLocation(to).href,
+      link: (props) => (
+        <Link {...to} {...props} className={rowClasses}>
+          {content}
+        </Link>
+      ),
+    };
+  };
 }
 
 /** Whether its read is out: the first, or one again while the last answer stays shown. */
