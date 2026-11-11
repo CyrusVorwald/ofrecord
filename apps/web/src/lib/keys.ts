@@ -306,6 +306,9 @@ export const keys = {
   /** The decisions or requirements a filter keeps (wave 6), under the same, for the same reason. */
   subjectList: (projectId: string, operation: string, input: Params) =>
     key(["processes", { project_id: projectId }, operation, input]),
+  /** A mark's first rows from its subject's list, for an answer cut short (R2-20), at its instant. */
+  drillRows: (projectId: string, operation: string, input: Params) =>
+    key(["processes", { project_id: projectId }, "drill-rows", operation, input]),
   /** The reader's own display of a Project's lists, which only they read (wave 6). */
   viewPreferences: (projectId: string) => key(["view-preferences", projectId]),
   /** The Views pinned as tabs on a Process's or a Record's page (wave 6). */
@@ -417,6 +420,10 @@ export const readFreshness = {
   everyWaitingOnRoles: prefix,
   insight: event(...caseEvents, "definition.changed"),
   subjectList: event(...caseEvents, "definition.changed"),
+  drillRows: {
+    kind: "static",
+    why: "pinned to the answer's instant; a changed case reads a new answer, whose instant keys a new read",
+  },
   viewPreferences: event("view_preference.changed"),
   viewTabs: timer(MINUTE, "no event tells of a View pinned or unpinned elsewhere"),
   notificationPreferences: timer(MINUTE, noOwnEvent),

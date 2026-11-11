@@ -32,6 +32,12 @@ const exceptions: Record<string, string> = {
   "components/process/try-it.tsx list-cases": "the process's latest cases",
   "lib/subject-search.ts list-decisions": "page by page with Show more, typed by its operation",
   "lib/subject-search.ts list-requirements": "page by page with Show more, typed by its operation",
+  "components/insights/drill-rows.ts list-cases":
+    "a drilled mark's first 50, the rest in the list it opens",
+  "components/insights/drill-rows.ts list-decisions":
+    "a drilled mark's first 50, the rest in the list it opens",
+  "components/insights/drill-rows.ts list-requirements":
+    "a drilled mark's first 50, the rest in the list it opens",
   "lib/act-drafts.ts list-drafts":
     "the first page only, a finding for the lane that owns My work and the palette",
 };

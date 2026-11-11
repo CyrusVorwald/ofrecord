@@ -1,5 +1,5 @@
 import { CHOOSE_A_STAGE, measures } from "@ofrecord/schemas/insights";
-import { allOf, type QueryCondition } from "@ofrecord/schemas/query";
+import { allOf, type QueryCondition, type QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
@@ -9,7 +9,14 @@ import { SidePanel } from "@/components/layers";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import { useWide } from "@/hooks/use-wide";
 import { bind, ESCAPE_RANK, EXPAND_KEY, useActions } from "@/lib/actions";
-import { type CasesSearch, isDrill, type ListDisplay, treeOf, type View } from "@/lib/case-list";
+import {
+  type CasesSearch,
+  isDrill,
+  type ListDisplay,
+  treeOf,
+  type View,
+  withTree,
+} from "@/lib/case-list";
 import { copyLink } from "@/lib/copy-link";
 import { type Reading, setDefaultLabel, useOwnReading, useSetDefault } from "@/lib/display";
 import {
@@ -21,7 +28,6 @@ import {
   insightInput,
   percentilesOf,
   saveInsightCsv,
-  searchCondition,
   useInsight,
   withListCases,
 } from "@/lib/insights";
@@ -31,6 +37,7 @@ import { mayExport, useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { refusedSentence, useShown, useWrite } from "@/lib/writes";
+import { casesTree, drillRows } from "./drill-rows";
 import { InsightsPane } from "./insights-pane";
 import type { QueryRun } from "./kept-run";
 
@@ -85,6 +92,11 @@ function ListInsights({
   const onDrill = (drill: QueryCondition | null) => {
     const { drill: _was, insights: open, ...rest } = search;
     go({ ...rest, ...(wide ? { insights: open } : {}), ...(drill ? { drill } : {}) });
+  };
+  /** A mark's drill joined to the list's filter, closing the pane on a phone as a bar does. */
+  const onFilter = (drill: QueryFilter) => {
+    const { drill: _was, insights: open, ...rest } = search;
+    go(withTree({ ...rest, ...(wide ? { insights: open } : {}) }, allOf(treeOf(rest), drill)));
   };
   const onReading = (next: Reading) => {
     own.change(next);
@@ -182,12 +194,16 @@ function ListInsights({
         }
         drill={search.drill}
         onDrill={onDrill}
+        rowsOf={drillRows(project.id, search, display)}
         onOpenList={(subject, drill) => {
           if (subject === "cases") {
             // From fullscreen, the list beside it narrowed as a bar does, never its View (S4).
             onFullscreen(false);
-            // A bar's one value narrows the list; a segment's part opens no drill (R2-3).
+            // A bar's one value narrows the list as its drill chip (R2-3); a date bucket of a time
+            // other than Started joins the list's filter as chips that name its range, as Linear's
+            // drill filters its list (R2-20). No other case mark offers it (`opensTheList`).
             if (isDrill(drill)) onDrill(drill);
+            else onFilter(drill);
             return;
           }
           void navigate({
@@ -197,7 +213,8 @@ function ListInsights({
                 : "/projects/$projectSlug/requirements",
             params: { projectSlug: project.slug },
             search: {
-              filter: withListCases(allOf(treeOf(search), searchCondition(search.q)), drill),
+              // The cases the reading counts, the display's finished window too (review S2).
+              filter: withListCases(casesTree(search, display), drill),
             },
           });
         }}

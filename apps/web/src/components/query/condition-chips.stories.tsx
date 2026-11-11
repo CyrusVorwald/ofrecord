@@ -105,3 +105,27 @@ export const SaysMe: Story = {
     await expect(canvas.getByRole("button", { name: "Reviewer is me" })).toBeVisible();
   },
 };
+
+/** A "not" of one condition is named by that condition turned over, not "None of 1 condition". */
+export const NamesANotOfOneCondition: Story = {
+  name: "Names a not of one condition",
+  args: {
+    tree: {
+      and: [
+        { not: { field: reviewer.key, op: "any_of", value: [people.sam.id] } },
+        { not: { field: "updated", op: "before", value: "2026-10-05T00:00:00.000Z" } },
+      ],
+    },
+    fieldOf: (key: string) =>
+      [
+        supplier,
+        reviewer,
+        { key: "updated", name: "Last change", kind: "instant" as const, many: false },
+      ].find((f) => f.key === key),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Reviewer is not Sam Lee")).toBeVisible();
+    await expect(canvas.getByText("Last change on or after 5 Oct")).toBeVisible();
+    await expect(canvas.queryByText(/None of/)).toBeNull();
+  },
+};

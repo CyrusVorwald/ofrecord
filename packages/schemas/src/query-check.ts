@@ -1,5 +1,6 @@
 import {
   actorOfValue,
+  dayIn,
   type FieldKind,
   isAnd,
   isNot,
@@ -20,7 +21,7 @@ import {
   valuelessOperators,
 } from "./query.ts";
 import { isRowId } from "./uuid.ts";
-import { isDayText, isInstantText } from "./wall-time.ts";
+import { isDayText, isInstantText, wallTime } from "./wall-time.ts";
 
 /**
  * Whether a case query can run, and the sentence that says why not (docs/api-surface.md, The case
@@ -257,6 +258,19 @@ function lastWords(pair: readonly unknown[], when: QueryWhen | undefined): strin
   return `${span} · ${dayWords(days[0] as string)} to ${dayWords(days[1] as string)}`;
 }
 
+/**
+ * An instant as a chip names it: its day in the Organization's zone ("12 Oct"), with its time where
+ * it is not that day's midnight ("11 Oct, 20:00"). A drilled date bucket's range is two local
+ * midnights (R2-20). Without a zone, UTC's.
+ */
+function instantWords(value: string, when: QueryWhen | undefined) {
+  const at = new Date(value);
+  const timeZone = when?.timeZone ?? "UTC";
+  const time = new Date(wallTime(at, timeZone)).toISOString().slice(11, 16);
+  const day = dayWords(dayIn(at, timeZone));
+  return time === "00:00" ? day : `${day}, ${time}`;
+}
+
 const grouped = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 20 });
 
 /** One value as a chip shows it, a name given by `label` where the caller knows one. */
@@ -269,15 +283,18 @@ function valueWords(
   if (typeof v === "boolean") return v ? "yes" : "no";
   if (typeof v === "number") return grouped(v);
   if (isRelative(v)) return relativeWithDay(v, when);
-  if (field.kind === "person" && v === "me") return "me";
-  // A Role's pool is named by the Role, as a case's row says it: "Finance role" (RL-4).
-  const role = field.kind === "person" && field.roles ? roleOfValue(v) : null;
+  if (field.kind === "instant" && isInstantText(v)) return instantWords(v, when);
+  if (field.kind === "person") return personWords(field, v, label);
+  return field.kind === "choice" || field.kind === "reference" ? label(v) : v;
+}
+
+/** A person's value: "me", a Role's pool by the Role ("Finance role", RL-4), or the person's name. */
+function personWords(field: QueryField, v: string, label: (v: string) => string) {
+  if (v === "me") return "me";
+  const role = field.roles ? roleOfValue(v) : null;
   if (role !== null) return `${role} role`;
-  const actor = field.kind === "person" && field.roles ? actorOfValue(v) : null;
-  if (actor !== null) return label(actor);
-  return field.kind === "choice" || field.kind === "person" || field.kind === "reference"
-    ? label(v)
-    : v;
+  const actor = field.roles ? actorOfValue(v) : null;
+  return label(actor ?? v);
 }
 
 /** A choice of one value, as Linear says it: "State is Active", "State is not Closed". */

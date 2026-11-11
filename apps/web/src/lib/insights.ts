@@ -315,27 +315,14 @@ export const pointsOf = (insight: Insight, mark: Mark): Point[] =>
   );
 
 /**
- * The condition that drills into a mark, when its slice and segment are fields: each is `is any
- * of` its key, as the server reads the group, so the list it gives is exactly the mark's rows. A
- * date bucket, an empty value, or a measure's own segment has none, and is listed from its points.
+ * A mark's drill, the server's (ruling 8): the filter over the measure's subject that, joined with
+ * the list's, keeps exactly the mark's rows, for a date bucket, the empty value and "Other" too;
+ * null for a mark the answer does not hold.
  */
-export function drillOf(insight: Insight, mark: Mark): QueryFilter | null {
-  const parts: QueryFilter[] = [];
-  const field = (name: Choice | null, value: string) =>
-    name && value !== "" ? { field: name.key, op: "any_of" as const, value: [value] } : null;
-  if (insight.slice) {
-    if (insight.bucket) return null;
-    const c = field(insight.slice, mark.group);
-    if (!c) return null;
-    parts.push(c);
-  }
-  if (mark.segment !== undefined) {
-    if (!insight.segment || measures[insight.measure].fixed) return null;
-    const c = field(insight.segment, mark.segment);
-    if (!c) return null;
-    parts.push(c);
-  }
-  return parts.length === 1 ? (parts[0] as QueryFilter) : { and: parts };
+export function markDrillOf(insight: Insight, mark: Mark): QueryFilter | null {
+  const group = insight.groups.find((g) => g.key === mark.group);
+  if (!group || mark.segment === undefined) return group?.drill ?? null;
+  return group.segments.find((s) => s.key === mark.segment)?.drill ?? null;
 }
 
 /** The answer as a spreadsheet file's text (RFC 4180, CRLF, a byte-order mark), with its coverage line last, as Linear exports a table. */
