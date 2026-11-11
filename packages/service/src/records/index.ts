@@ -32,6 +32,7 @@ import {
   reprojectOpenCases,
 } from "../jobs/kinds/rebuild-projections.ts";
 import { actorNames } from "../members.ts";
+import { clientNames } from "../oauth/client-names.ts";
 import { idKey, idPage, instantKey, pagedRowsBy, type SortKey } from "../pagination.ts";
 import { peopleOf } from "../participants.ts";
 import { asSystem } from "../permissions.ts";
@@ -87,9 +88,27 @@ const valueHistoryWhere = (input: ValueHistoryInput) => {
     AND (${input.asOf}::timestamptz IS NULL OR v.active_from <= ${input.asOf}::timestamptz)`;
 };
 
-/** The whole value history, ordered by when each value became active, then by id. */
+/**
+ * The whole value history, ordered by when each value became active, then by id: the columns
+ * `valueHistoryColumns` selects, so a field the read adds, such as `client_name`, is not typed here.
+ */
 export function recordValueHistory(tx: Tx, input: ValueHistoryInput) {
-  return rows<z.input<typeof ValueRow> & { history_sequence: number | null }>(
+  return rows<
+    Pick<
+      z.input<typeof ValueRow>,
+      | "id"
+      | "attribute_id"
+      | "attribute"
+      | "value"
+      | "ordinal"
+      | "active_from"
+      | "active_until"
+      | "channel"
+      | "history_id"
+      | "created_by_actor_id"
+      | "case_id"
+    > & { history_sequence: number | null }
+  >(
     tx,
     sql`SELECT ${valueHistoryColumns(input.asOf)}, h.sequence::int AS history_sequence
           FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
@@ -1165,7 +1184,7 @@ const getRecordHistory = implement(contracts.getRecordHistory, {
     const at = input.as_of ?? null;
     // Newest first, as field history answers what changed lately.
     const found = await pagedRowsBy<
-      Omit<z.input<typeof ValueRow>, "text" | "import"> & {
+      Omit<z.input<typeof ValueRow>, "text" | "import" | "client_name"> & {
         type: string;
         config: Record<string, unknown>;
         import_id: string | null;
@@ -1195,10 +1214,15 @@ const getRecordHistory = implement(contracts.getRecordHistory, {
       ctx,
       found.items.map((v) => referencedId(v.type, v.value)),
     );
+    const clients = await clientNames(
+      ctx.tx,
+      found.items.map((v) => v.channel),
+    );
     return {
       ...found,
       items: found.items.map(({ type, config, import_id, import_file_name, ...v }) => ({
         ...v,
+        client_name: clients.get(v.channel) ?? null,
         import: import_id ? { id: import_id, file_name: import_file_name as string } : null,
         text: textOf({ type, config }, v.value),
         reference: linkOf(links, referencedId(type, v.value)),

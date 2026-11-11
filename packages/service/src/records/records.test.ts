@@ -4,6 +4,7 @@ import { attributeProblem, type CheckedAttribute } from "@ofrecord/schemas/value
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
+import { register } from "../oauth/clients.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
 import {
@@ -232,6 +233,70 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect(now.items.find((r) => r.id === record.id)?.values.amount).toEqual({
       amount: "250.00",
       currency: "USD",
+    });
+  });
+
+  describe("a value set through a connected client", () => {
+    // A loopback port does not tell clients apart (RFC 8252), so each test client has its own path.
+    const allowed = async (name: string, path: number) => {
+      const r = register({
+        client_name: name,
+        redirect_uris: [`http://127.0.0.1:43999/cb${path}`],
+      });
+      if (!r.ok) throw new Error("registration refused");
+      return h.run<{ id: string; channel: `mcp:${string}` }>("allow-oauth-client", "admin", {
+        client_id: r.client.clientId,
+      });
+    };
+    type Named = { channel: string; client_name: string | null; attribute: string };
+    const history = async (recordId: string) =>
+      (await h.run<{ items: Named[] }>("get-record-history", "reviewer", { record_id: recordId }))
+        .items;
+
+    it("get-record-history names the client a value came through", async () => {
+      const client = await allowed("Claude Code", 45101);
+      const record = await h.run<{ id: string }>(
+        "create-record",
+        "requester",
+        {
+          object_id: objectId,
+          values: { amount: { amount: "10.00", currency: "USD" } },
+        },
+        { channel: "web" },
+      );
+      h.clock.advance(60_000);
+      await h.runFull(
+        "update-record",
+        "requester",
+        { record_id: record.id, values: { amount: { amount: "20.00", currency: "USD" } } },
+        { channel: client.channel },
+      );
+      h.clock.advance(60_000);
+      await h.runFull(
+        "update-record",
+        "requester",
+        { record_id: record.id, values: { amount: { amount: "30.00", currency: "USD" } } },
+        { channel: "mcp:gone" },
+      );
+      const amounts = (await history(record.id)).filter((v) => v.attribute === "amount");
+      expect(amounts.map((v) => [v.channel, v.client_name])).toEqual([
+        ["mcp:gone", null],
+        [client.channel, "Claude Code"],
+        ["web", null],
+      ]);
+    });
+
+    it("a client revoked after the write is still named", async () => {
+      const client = await allowed("Claude Code", 45102);
+      const record = await h.run<{ id: string }>(
+        "create-record",
+        "requester",
+        { object_id: objectId, values: { amount: { amount: "10.00", currency: "USD" } } },
+        { channel: client.channel },
+      );
+      await h.run("revoke-oauth-client", "admin", { oauth_client_id: client.id });
+      const amounts = (await history(record.id)).filter((v) => v.attribute === "amount");
+      expect(amounts.map((v) => v.client_name)).toEqual(["Claude Code"]);
     });
   });
 
