@@ -146,6 +146,17 @@ describe("OpenAPI snapshot", () => {
     );
   });
 
+  // A contract's rule between two fields is in the schema a client reads, not only in its refusal
+  // (quality web-13c): an edit to a permission rule names the version it was made from.
+  it("requires base_version with rule_id in save-permission-rule's request body", () => {
+    const paths = (contractsDocument() as { paths: unknown }).paths as Record<
+      string,
+      Record<string, { requestBody: { content: Record<string, { schema: Json }> } }>
+    >;
+    const body = paths["/api/v1/permission-rules"]?.post?.requestBody.content["application/json"];
+    expect(body?.schema.dependentRequired).toEqual({ rule_id: ["base_version"] });
+  });
+
   it("resolves every reference it makes", () => {
     const doc = contractsDocument();
     const refs = new Set<string>();

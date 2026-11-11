@@ -159,7 +159,10 @@ export const savePermissionRule = contract({
       // Judged beside the other fields' problems, so all come back at once.
       when: ({ issues }) =>
         !issues.some((i) => ["rule_id", "base_version"].includes(String(i.path?.[0]))),
-    }),
+    })
+    // The same rule in the schema a client reads (JSON Schema `dependentRequired`), which a
+    // refinement alone leaves out of the generated document and the MCP tool's input.
+    .meta({ dependentRequired: { rule_id: ["base_version"] } }),
   output: PermissionRule,
   permissions: [],
   confirmation: "Save the rule {name}.",
