@@ -3,6 +3,7 @@ import {
   type QueryCondition,
   type QueryFilter,
   type QueryOperator,
+  valuelessOperators,
 } from "@ofrecord/schemas/query";
 import { filterRefusal } from "@ofrecord/schemas/query-check";
 import { Button } from "@ofrecord/ui/components/button";
@@ -322,7 +323,7 @@ function ConditionRow({
           onChange={(op) => set({ field: condition.field, op })}
         />
       )}
-      {field && !["is_empty", "is_not_empty"].includes(condition.op) && (
+      {field && !valuelessOperators.includes(condition.op) && (
         <div className="min-w-0 flex-1 basis-48">
           <ValueInput
             id={id}
