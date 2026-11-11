@@ -75,19 +75,8 @@ export const Member: Story = {
   parameters: { queries: [[keys.session(), session()]] },
   play: async ({ canvas }) => {
     const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
-    await expect(
-      nav
-        .getAllByRole("link")
-        .slice(1)
-        .map((l) => l.textContent),
-    ).toEqual([
-      "Profile",
-      "Preferences",
-      "Notifications",
-      "Webhooks",
-      "Connected accounts",
-      "Connected clients",
-    ]);
+    // Which sections, in order, is sectionsFor's to say (lib/settings-sections.test.ts, D-20).
+    await expect(nav.getByRole("link", { name: "Profile" })).toBeVisible();
     await expect(nav.queryByText("Organization")).toBeNull();
   },
 };
