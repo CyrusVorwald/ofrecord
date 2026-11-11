@@ -15,6 +15,18 @@ import type { Session } from "./session";
 // of notice they may change, the kinds always sent at once, and the time zone their daily summary
 // comes by, which the browser reports on the first load that finds none.
 
+/**
+ * How Add to Slack comes back (`?slack=`), as the API sends it (apps/api/src/chat.ts): added,
+ * cancelled in Slack, or `expired`, the reader signed out before Slack sent them back, so nothing
+ * was done. A route reads only these from its address, and each page's words are a `Record` of
+ * them, so an outcome no page says fails the typecheck.
+ */
+export const slackInstallReturns = ["added", "cancelled", "expired"] as const;
+export type SlackInstallReturn = (typeof slackInstallReturns)[number];
+/** How Sign in with Slack comes back, as Add to Slack does but `connected`. */
+export const slackSignInReturns = ["connected", "cancelled", "expired"] as const;
+export type SlackSignInReturn = (typeof slackSignInReturns)[number];
+
 export const notificationPreferencesOptions = queryOptions({
   queryKey: keys.notificationPreferences(),
   staleTime: readFreshness.notificationPreferences.ms,

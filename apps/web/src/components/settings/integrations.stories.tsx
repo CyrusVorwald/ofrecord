@@ -99,6 +99,16 @@ export const BackFromSlack: Story = {
   },
 };
 
+/** Back from Slack after the session ended, the directory says nothing changed. */
+export const BackFromSlackExpired: Story = {
+  args: { slack: "expired" },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("status").textContent).toBe(
+      "You were signed out before Slack sent you back. Nothing changed.",
+    );
+  },
+};
+
 /** Nothing connected: each row says so and offers to connect or add. */
 export const NothingYet: Story = {
   parameters: { queries: queries(false) },

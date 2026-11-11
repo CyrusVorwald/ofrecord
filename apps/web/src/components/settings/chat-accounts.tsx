@@ -8,7 +8,7 @@ import type { Output } from "@/lib/api";
 import { metaOptions } from "@/lib/assistant";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { chatIdentitiesOptions } from "@/lib/notifications";
+import { chatIdentitiesOptions, type SlackSignInReturn } from "@/lib/notifications";
 import { useWrite } from "@/lib/writes";
 import { useOfflineReason } from "./settings-layout";
 
@@ -38,9 +38,10 @@ const CARDS = "you can approve. Return, reject, and anything that needs a reason
  * or the organization does not use the platform. A disconnect shows once the server answers.
  */
 /** What Sign in with Slack's return said, by the address it came back to (SA-12). */
-const returnWords: Record<string, string> = {
+const returnWords: Record<SlackSignInReturn, string> = {
   connected: "Your Slack account is connected.",
   cancelled: "Connecting Slack was cancelled. Nothing changed.",
+  expired: "You were signed out before Slack sent you back. Nothing changed.",
 };
 
 export function ChatAccountsSection({
@@ -48,17 +49,18 @@ export function ChatAccountsSection({
   returned,
 }: {
   platform: Platform;
-  returned?: string | undefined;
+  returned?: SlackSignInReturn | undefined;
 }) {
   const chat = useSuspenseQuery(chatIdentitiesOptions).data;
   const items = chat.items.filter((i) => i.platform === platform);
   const tab = platform === "teams" && chat.teams_tab;
   if (!(chat[platform] || tab || items.length)) return null;
+  const said = returned && returnWords[returned];
   return (
     <Section id={platform} title={chatPlatformLongNames[platform]}>
-      {returned && returnWords[returned] && (
+      {said && (
         <p role="status" className="text-sm">
-          {returnWords[returned]}
+          {said}
         </p>
       )}
       {tab ? (

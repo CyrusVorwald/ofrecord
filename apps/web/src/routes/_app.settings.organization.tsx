@@ -2,8 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { RouteLoadError } from "@/components/error-message";
 import { OrganizationPage } from "@/components/settings/organization";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
-import { chatWorkspacesOptions } from "@/lib/notifications";
-import { optionalString } from "@/lib/search-params";
+import {
+  chatWorkspacesOptions,
+  type SlackInstallReturn,
+  slackInstallReturns,
+} from "@/lib/notifications";
+import { optionalOneOf, optionalString } from "@/lib/search-params";
 import { administers, mayRun } from "@/lib/session";
 import { documentTypeList, organizationSettingsOptions } from "@/lib/tables";
 
@@ -14,8 +18,10 @@ import { documentTypeList, organizationSettingsOptions } from "@/lib/tables";
  * says so (D-4).
  */
 export const Route = createFileRoute("/_app/settings/organization")({
-  validateSearch: (search: Record<string, unknown>): { slack?: string; tenant?: string } => ({
-    ...optionalString(search, "slack"),
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { slack?: SlackInstallReturn; tenant?: string } => ({
+    ...optionalOneOf(search, "slack", slackInstallReturns),
     ...optionalString(search, "tenant"),
   }),
   loader: async ({ context: { queryClient, session } }) => {
