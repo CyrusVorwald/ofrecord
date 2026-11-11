@@ -20,6 +20,12 @@ import {
 
 const OFFLINE = "settings-offline";
 
+/**
+ * A settings page's name, which takes focus when a removal leaves its list with no row and no add
+ * control, rather than a control that saves on change.
+ */
+export const SETTINGS_HEADING = "settings-heading";
+
 /** What a settings write's control is described by while offline: the layout's one line saying why. */
 export const useOfflineReason = () => (useOnline() ? undefined : OFFLINE);
 
@@ -180,7 +186,13 @@ export function SettingsLayout({
           {page === undefined && (
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <h1 className="text-2xl font-semibold tracking-tight">{section}</h1>
+                <h1
+                  id={SETTINGS_HEADING}
+                  tabIndex={-1}
+                  className="text-2xl font-semibold tracking-tight outline-none"
+                >
+                  {section}
+                </h1>
                 <p className="text-sm text-pretty text-muted-foreground">
                   {SETTINGS_SECTIONS[section].description}
                 </p>

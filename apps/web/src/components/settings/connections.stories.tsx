@@ -70,12 +70,14 @@ const queries = (items: Connection[], reader = member) => [
 ];
 let disconnected: string[] = [];
 let sent: Record<string, unknown>[] = [];
+let revoked: string[] = [];
 
 const api =
   (writes: Route[] = []) =>
   () => {
     disconnected = [];
     sent = [];
+    revoked = [];
     mockApi([
       ...writes,
       [
@@ -99,7 +101,9 @@ const api =
       [
         /POST \/api\/v1\/oauth-clients\/[^/]+\/revoke/,
         (request) => {
-          sent.push({ revoked: new URL(request.url).pathname.split("/")[4] });
+          const id = new URL(request.url).pathname.split("/")[4] ?? "";
+          sent.push({ revoked: id });
+          revoked.push(id);
           return json(200, client(1, { revoked_at: "2026-10-14T10:00:00.000Z" }));
         },
       ],
@@ -111,7 +115,15 @@ const api =
         },
       ],
       [/GET \/api\/v1\/permission-rules/, () => json(200, rules)],
-      [/GET \/api\/v1\/oauth-clients/, () => json(200, { items: allowed })],
+      [
+        /GET \/api\/v1\/oauth-clients/,
+        () =>
+          json(200, {
+            items: allowed.map((c) =>
+              revoked.includes(c.id) ? { ...c, revoked_at: "2026-10-14T10:00:00.000Z" } : c,
+            ),
+          }),
+      ],
     ]);
   };
 
@@ -151,7 +163,10 @@ export const List: Story = {
 
 const body = within(document.body);
 
-/** Disconnect asks first in a dialog, then ends the client's tokens and leaves the list. */
+/**
+ * Disconnect asks first in a dialog, then ends the client's tokens and leaves the list, focus going
+ * on to the next client's menu (D-1).
+ */
 export const Disconnect: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Actions for Claude Code" }));
@@ -168,6 +183,27 @@ export const Disconnect: Story = {
       expect(
         within(canvas.getByRole("list", { name: "Connected clients" })).queryByText("Claude Code"),
       ).toBeNull(),
+    );
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Actions for Codex" })).toHaveFocus(),
+    );
+  },
+};
+
+/**
+ * The last client disconnected, focus goes to the page's name: never into the modes below, whose
+ * select saves as an arrow key changes it (D-1).
+ */
+export const DisconnectLast: Story = {
+  parameters: { queries: queries([connection(1)]) },
+  beforeEach: api([[/GET \/api\/v1\/connections/, () => json(200, { items: [] })]]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Claude Code" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Disconnect" }));
+    const asked = await body.findByRole("alertdialog", { name: "Disconnect Claude Code?" });
+    await userEvent.click(within(asked).getByRole("button", { name: "Disconnect" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("heading", { level: 1, name: "Connected clients" })).toHaveFocus(),
     );
   },
 };
@@ -209,7 +245,8 @@ export const AsMe: Story = {
 
 /**
  * An administrator's allowed clients: each with what it may do, its kind in words, and when it was
- * allowed or revoked; Revoke, asked first in a dialog, on a live one only.
+ * allowed or revoked; Revoke, asked first in a dialog, on a live one only. Revoking the last live
+ * one leaves focus on Allow a client (D-1).
  */
 export const AllowedClients: Story = {
   parameters: { queries: queries([connection(1)], administrator()) },
@@ -228,6 +265,12 @@ export const AllowedClients: Story = {
     );
     await userEvent.click(within(asked).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(sent).toEqual([{ revoked: client(1).id }]));
+    await waitFor(() =>
+      expect(list.queryByRole("button", { name: "Actions for Claude Code" })).toBeNull(),
+    );
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Allow a client" })).toHaveFocus(),
+    );
   },
 };
 
