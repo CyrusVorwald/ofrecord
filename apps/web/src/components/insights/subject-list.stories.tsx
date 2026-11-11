@@ -1,17 +1,27 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Link } from "@tanstack/react-router";
 import { expect, fn, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
-import type { ListField } from "@/lib/query-fields";
 import { type SubjectSearch, subjectInput } from "@/lib/subject-search";
 import { json } from "@/testing/fixtures";
 import { expectRows } from "@/testing/rows";
-import { held, mockApi, PROJECT_ID, phone, purchasing, wide, withShell } from "@/testing/stories";
-import { rowClasses, SubjectListPage, useSubjectList } from "./subject-list";
-import { RequirementRow } from "./subject-rows";
+import {
+  held,
+  mockApi,
+  PROJECT_ID,
+  page as pageOf,
+  people,
+  phone,
+  processListItem,
+  purchasing,
+  wide,
+  withShell,
+} from "@/testing/stories";
+import { DecisionsList } from "./decisions-list";
+import { RequirementsList } from "./requirements-list";
 
 type Item = Output<"list-requirements">["items"][number];
+type Decision = Output<"list-decisions">["items"][number];
 
 const item = (n: number, fields: Partial<Item> = {}): Item => ({
   id: `0190a000-0000-7000-8000-0000000d0${String(n).padStart(3, "0")}`,
@@ -56,41 +66,6 @@ const items = [
   }),
 ];
 
-const fields: ListField[] = [
-  {
-    key: "timeliness",
-    name: "Timeliness",
-    kind: "choice",
-    many: false,
-    options: [{ id: "overdue", label: "Overdue" }],
-  },
-];
-
-/** The Requirements list as its route lays it out, its rows the list's own. */
-function Page({ search, onFilter }: { search: SubjectSearch; onFilter: () => void }) {
-  const query = useSubjectList("list-requirements", PROJECT_ID, search);
-  return (
-    <SubjectListPage
-      project={purchasing()}
-      title="Steps"
-      noun={["step", "steps"]}
-      query={query}
-      search={search}
-      fields={fields}
-      onFilter={onFilter}
-      row={(r) => ({
-        label: `${r.requirement_name} on Case ${r.case_number}`,
-        href: `/cases/${r.case_id}`,
-        link: (props) => (
-          <Link to="/" {...props} className={rowClasses}>
-            <RequirementRow requirement={r} />
-          </Link>
-        ),
-      })}
-    />
-  );
-}
-
 const page = (search: SubjectSearch) => ({
   pages: [
     {
@@ -109,13 +84,18 @@ const queryOf = (search: SubjectSearch) => [
   page(search),
 ];
 
+/** The Project's processes, each read for its requirements' names when the Filter needs them. */
+const processesApi = () =>
+  mockApi([[/GET .*\/processes(\?|\/)/, () => json(200, pageOf([processListItem()]))]]);
+
 const meta = {
   title: "Insights/Subject list",
-  component: Page,
-  args: { search: {}, onFilter: fn() },
+  component: RequirementsList,
+  args: { project: purchasing(), search: {}, onFilter: fn() },
   parameters: { layout: "fullscreen", queries: [queryOf({})] },
+  beforeEach: processesApi,
   decorators: [withShell],
-} satisfies Meta<typeof Page>;
+} satisfies Meta<typeof RequirementsList>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -138,6 +118,11 @@ export const Requirements: Story = {
       /no one is currently able to act on this, No one holds the Sentinel officer role/,
     );
     const first = rows[0] as HTMLElement;
+    // Each row opens its case on the requirement, at the route's own address.
+    await expect(first).toHaveAttribute(
+      "href",
+      `/projects/purchasing/cases/${items[0]?.case_id}?requirement=budget`,
+    );
     await expect(within(first).getByText("Overdue")).toBeVisible();
     await expect(first).toHaveTextContent(/Sentinel budget review.*Open · Sentinel Finance role/);
     await expect(rows[2]).toHaveTextContent(/Satisfied · Decided on time · closed/);
@@ -201,5 +186,66 @@ export const LoadingNamesTheList: Story = {
       await canvas.findByRole("progressbar", { name: "Loading the steps" }),
     ).toBeInTheDocument();
     await expect(canvas.queryByRole("progressbar", { name: "Loading the page" })).toBeNull();
+  },
+};
+
+const decision = (n: number, fields: Partial<Decision> = {}): Decision => ({
+  id: `0190a000-0000-7000-8000-0000000e0${String(n).padStart(3, "0")}`,
+  case_id: `0190a000-0000-7000-8000-0000000c0${String(n).padStart(3, "0")}`,
+  case_number: n,
+  case_title: `Sentinel case ${n}`,
+  requirement_id: "budget",
+  requirement_name: "Sentinel budget review",
+  outcome: "Approve",
+  effect: "satisfies",
+  decided_by: { id: people.sam.id, name: people.sam.name },
+  on_behalf_of: null,
+  decided_at: "2026-10-02T09:00:00.000Z",
+  channel: "web",
+  how_identified: "signed_in",
+  evidence_named: 2,
+  evidence_opened: 1,
+  draft: null,
+  ...fields,
+});
+
+/**
+ * The Decisions list as its route draws it: each decision with how it was made, a draft edited
+ * before it was sent, an agent's, and its case at the end; each opens its case on the requirement.
+ */
+export const Decisions: StoryObj<typeof DecisionsList> = {
+  render: (args) => <DecisionsList {...args} />,
+  globals: wide,
+  parameters: {
+    queries: [
+      [
+        keys.subjectList(PROJECT_ID, "list-decisions", subjectInput(PROJECT_ID, {})),
+        {
+          pages: [
+            {
+              items: [
+                decision(21, { draft: "sent_edited" }),
+                decision(22, { how_identified: "agent", outcome: "Return" }),
+              ],
+              next_cursor: null,
+              total: 2,
+              filter_words: null,
+              coverage: { note: "Sentinel counted over 2 decisions you can read now." },
+            },
+          ],
+          pageParams: [undefined],
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const rows = canvas.getAllByRole("link", { name: /Sentinel case/ });
+    await expect(rows).toHaveLength(2);
+    await expect(rows[0]).toHaveTextContent(/Approve by Sam Lee.*draft edited/);
+    await expect(rows[1]).toHaveTextContent(/Return by Sam Lee.*by an agent/);
+    await expect(rows[1]).toHaveAttribute(
+      "href",
+      "/projects/purchasing/cases/0190a000-0000-7000-8000-0000000c0022?requirement=budget",
+    );
   },
 };
