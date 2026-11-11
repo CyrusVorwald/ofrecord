@@ -730,3 +730,6 @@ export const authorities = [
   "delegation",
 ] as const;
 export type Authority = (typeof authorities)[number];
+
+/** A slug as words, where no list names what it stands for: `claude-code` is "claude code". */
+export const slugWords = (slug: string): string => slug.replaceAll("-", " ");

@@ -1,5 +1,6 @@
 import type {
   CaseCalendar,
+  Channel,
   FinalState,
   HistoryChange,
   HistoryCommand,
@@ -135,7 +136,7 @@ export function historyNameFields(
  * (`channelWords`, packages/schemas/src/channel-words.ts): " by email", " in Teams", nothing for the
  * web, the System, a Check, or an App acting as itself.
  */
-const through = (channel: string): string => {
+const through = (channel: Channel): string => {
   const words = channelWords(channel);
   return words ? ` ${words}` : "";
 };
