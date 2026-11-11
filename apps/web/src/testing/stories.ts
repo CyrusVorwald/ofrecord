@@ -1802,6 +1802,7 @@ export const valueRow = (n: number, fields: Partial<ValueRow> = {}): ValueRow =>
   active_from: `2026-09-0${n}T09:00:00.000Z`,
   active_until: null,
   channel: "web",
+  client_name: null,
   history_id: null,
   created_by_actor_id: people.rowan.id,
   case_id: null,

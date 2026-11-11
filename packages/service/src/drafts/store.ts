@@ -15,6 +15,7 @@ import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { notFound, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
+import { clientNames } from "../oauth/client-names.ts";
 import { asActor } from "../permissions.ts";
 import type { CallerContext, OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -203,22 +204,12 @@ const draftUrlOf = (publicUrl: string, id: string) => `${new URL(publicUrl).orig
 
 /**
  * Who drafted each channel, as a label reads it: the client's name as the Organization's list has
- * it, every client read in one statement.
+ * it (`clientNames`), every client read in one statement.
  */
 async function draftersOf(tx: Tx, channels: readonly string[]): Promise<Map<string, string>> {
-  const clients = [...new Set(channels.filter((c) => c !== "assistant"))];
-  const slugOf = (channel: string) => channel.replace(/^(mcp|api):/, "");
-  const found =
-    clients.length === 0
-      ? []
-      : await rows<{ slug: string; name: string }>(
-          tx,
-          sql`SELECT DISTINCT ON (slug) slug, name FROM oauth_clients
-               WHERE slug = ANY(${textArray(clients.map(slugOf))}) ORDER BY slug, created_at DESC`,
-        );
-  const names = new Map(found.map((f) => [f.slug, f.name]));
+  const names = await clientNames(tx, channels);
   return new Map(
-    channels.map((c) => [c, c === "assistant" ? "the assistant" : (names.get(slugOf(c)) ?? c)]),
+    channels.map((c) => [c, c === "assistant" ? "the assistant" : (names.get(c) ?? c)]),
   );
 }
 

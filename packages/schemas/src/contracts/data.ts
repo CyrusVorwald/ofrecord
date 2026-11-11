@@ -147,6 +147,11 @@ export const ValueRow = z
     active_from: answeredInstant,
     active_until: answeredInstant.nullable(),
     channel: Channel,
+    /**
+     * The connected client's name for a value set through one (`mcp:<client>` or `api:<client>`), as the
+     * Organization's list names it now, revoked or not; null for any other channel.
+     */
+    client_name: z.string().nullable(),
     history_id: z.string().nullable(),
     created_by_actor_id: z.string(),
     /** Set when a Case on the Record held the value rather than the Record itself. */
