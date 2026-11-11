@@ -22,7 +22,13 @@ export {
 } from "./definition-changes.ts";
 export { definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
-export { checkOutcome, commandAuthority, isPerson, permissions } from "./evaluate/actions.ts";
+export {
+  checkOutcome,
+  commandAuthority,
+  isPerson,
+  mayRemind,
+  permissions,
+} from "./evaluate/actions.ts";
 export { decisionEvidenceIds, evidenceStanding, fileTarget } from "./evaluate/case-evidence.ts";
 /** A list row's words for an ask held for its access code, as the case page says them (wave 7). */
 export { codeHoldWords } from "./evaluate/code-holds.ts";

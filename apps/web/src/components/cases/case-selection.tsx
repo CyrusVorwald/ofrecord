@@ -9,7 +9,6 @@ import { availability, type Leaves, ofTotal, type Sorted, sortRows } from "@/lib
 import type { BulkRow } from "@/lib/bulk-decide";
 import { counted } from "@/lib/format";
 import { useOnline } from "@/lib/online";
-import { useSession } from "@/lib/session";
 import { say } from "@/lib/toasts";
 import {
   remindable,
@@ -76,16 +75,18 @@ export function CaseSelection({
   selection,
   hrefOf,
   acts,
+  asOf = false,
   onExport,
 }: {
   rows: CaseListItem[];
   selection: RowSelection;
   hrefOf: (row: CaseListItem) => string;
   acts: ReturnType<typeof useCaseActs>;
+  /** Whether the list is read as of an earlier time, when no one may remind. */
+  asOf?: boolean;
   /** Exports the cases picked as CSV, where the list offers its export (second review N9). */
   onExport?: ((caseIds: readonly string[]) => Promise<unknown>) | undefined;
 }) {
-  const session = useSession();
   const online = useOnline();
   const [busy, setBusy] = useState(false);
   const picked = rows.filter((row) => selection.ids.has(row.id));
@@ -116,7 +117,7 @@ export function CaseSelection({
   const follow = toFollow(picked);
   const unfollow = toUnfollow(picked);
   const read = toRead(picked);
-  const remind = toRemind(picked, session);
+  const remind = toRemind(picked, asOf);
   // In the bar, where attention is after picking, as Linear's bar offers its plural acts.
   const shown: BarAction[] = onExport
     ? [

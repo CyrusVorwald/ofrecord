@@ -18,7 +18,7 @@ import type { Action } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import type { ListDisplay } from "@/lib/case-list";
 import { mayRun, type Session, useSession } from "@/lib/session";
-import { mayRemind, remindable, remindItem, useCaseActs } from "./case-acts";
+import { remindable, remindItem, useCaseActs } from "./case-acts";
 import { CaseRow } from "./case-row";
 import { CaseSelection } from "./case-selection";
 
@@ -117,7 +117,7 @@ function moreActions(row: CaseListItem, { acts, session }: RowActs): Action[] {
   const reassignable = mayRun(session, "reassign", row.project_id)
     ? row.summary.open_requirements.filter((r) => !r.waiting_on_you)
     : [];
-  const remind = mayRemind(session, row) ? remindable(row) : [];
+  const remind = row.summary.may_remind ? remindable(row) : [];
   return [
     row.summary.following
       ? menu("unfollow", "Unfollow", () => acts.follow([row], false))
@@ -205,6 +205,7 @@ export function CaseList({
   more,
   onPicked,
   onExport,
+  asOf = false,
 }: {
   rows: CaseListItem[];
   list: string;
@@ -219,6 +220,8 @@ export function CaseList({
   onPicked?: (caseIds: readonly string[]) => void;
   /** Exports the cases picked, from the selection bar (second review N9). */
   onExport?: ((caseIds: readonly string[]) => Promise<unknown>) | undefined;
+  /** Whether the list is read as of an earlier time (`as_of`), when no one may remind. */
+  asOf?: boolean;
 }) {
   const group = display.group;
   const keyOf = groupOf(group, places.groupKeys);
@@ -349,6 +352,7 @@ export function CaseList({
         selection={picked}
         hrefOf={hrefOf}
         acts={acts}
+        asOf={asOf}
         onExport={onExport}
       />
       {acts.dialog}

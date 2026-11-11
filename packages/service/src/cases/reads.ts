@@ -7,6 +7,7 @@ import {
   evidenceStanding,
   explanationWithDue,
   type HistoryNameFields,
+  mayRemind,
   participantLabel,
   permissions,
   refusals,
@@ -335,8 +336,16 @@ function listedRequirement(
   };
 }
 
-/** A page of case-list rows as the list answers them, each summary named for the caller. */
-export async function caseListItems(ctx: OperationContext, found: ListedRow[], at = ctx.now) {
+/**
+ * A page of case-list rows as the list answers them, each summary named for the caller. As of an
+ * earlier instant no one may remind, as no one follows.
+ */
+export async function caseListItems(
+  ctx: OperationContext,
+  found: ListedRow[],
+  env: ListEnv = nowEnv(ctx),
+) {
+  const { at } = env;
   const definitions = await definitionsOf(
     ctx.tx,
     found.map((c) => c.process_version_id),
@@ -400,7 +409,15 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[], a
       return {
         ...row,
         process_name,
-        summary: { active_stages, open_requirements: requirements, overdue, following },
+        summary: {
+          active_stages,
+          open_requirements: requirements,
+          overdue,
+          following,
+          // The Actor as the remind command builds it, so the list and the command agree.
+          may_remind:
+            !env.asOf && mayRemind(row.started_by_actor_id, actorFor(ctx, row.project_id)),
+        },
       };
     },
   );
@@ -600,7 +617,7 @@ export async function readCaseList(
   const items = await caseListItems(
     ctx,
     found.items.map(({ group_key: _g, sub_group_key: _s, ...row }) => row),
-    env.at,
+    env,
   );
   const keysBy = (key: "group_key" | "sub_group_key") =>
     Object.fromEntries(found.items.map((row) => [row.id, row[key] ?? ""]));

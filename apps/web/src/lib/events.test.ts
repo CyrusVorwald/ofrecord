@@ -193,8 +193,9 @@ const expected: Record<
     misses: [theCase, keys.lists("members")],
   },
   // A Role's permissions changed: its holders' session, the Roles, and what a grant explains.
+  // And the case lists, whose rows say whether the reader may remind (engine:K-1).
   "role.changed": {
-    reaches: [keys.lists("roles"), keys.session(), keys.everyExplain()],
+    reaches: [keys.lists("roles"), keys.session(), keys.everyExplain(), caseListPages],
     misses: [keys.lists("members"), keys.lists("permission-rules")],
   },
   "installation.changed": { reaches: [keys.lists("installations")], misses: [keys.session()] },
@@ -627,6 +628,22 @@ describe("subscribeToEvents", () => {
       await vi.advanceTimersByTimeAsync(FLUSH_MS);
       expect(queryClient.getQueryState(readers)?.isInvalidated).toBe(true);
       expect(queryClient.getQueryState(caseHistory)?.isInvalidated).toBe(false);
+      close();
+    },
+  );
+
+  it.each(["member.changed", "role_grant.changed"] as const)(
+    "%s, a grant given or taken, reads the case lists again, whose rows say who may remind",
+    async (type) => {
+      vi.useFakeTimers();
+      vi.stubGlobal("EventSource", FakeSource);
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(caseListPages, { pages: [], pageParams: [] });
+      const close = subscribeToEvents(queryClient, () => {});
+      const first = FakeSource.opened[0] as FakeSource;
+      first.send(message(type, false), "50");
+      await vi.advanceTimersByTimeAsync(FLUSH_MS);
+      expect(queryClient.getQueryState(caseListPages)?.isInvalidated).toBe(true);
       close();
     },
   );

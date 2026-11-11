@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { caseRow, manager, openRequirement, people, session } from "@/testing/stories";
+import { caseRow, openRequirement } from "@/testing/stories";
 import { remindable, remindItem, toFollow, toRead, toRemind, toUnfollow } from "./case-acts";
 
 const waiting = openRequirement({ id: "budget", name: "Budget review" });
@@ -9,6 +9,7 @@ const summary = (open_requirements = [waiting]) => ({
   open_requirements,
   overdue: false,
   following: false,
+  may_remind: false,
 });
 
 describe("what a list's acts apply to (CL-3)", () => {
@@ -31,20 +32,22 @@ describe("what a list's acts apply to (CL-3)", () => {
     expect(
       remindable(caseRow(3, { summary: summary([waiting, stuck, legal]) })).map((r) => r.id),
     ).toEqual(["budget", "legal"]);
-    // Whoever started it, as the server says: a case another filed for Sam is Sam's.
-    const forDana = caseRow(4, {
-      created_by_actor_id: people.riley.id,
-      started_by_actor_id: people.sam.id,
-      summary: summary(),
+    // Whoever may remind, as the server says on each row (engine:K-1).
+    const mine = (row: typeof followed) => ({
+      ...row,
+      summary: { ...row.summary, may_remind: true },
     });
-    expect(toRemind([forDana], session(people.sam)).ok).toEqual([forDana]);
-    expect(toRemind([followed, unfollowed], manager())).toMatchObject({
-      ok: [followed],
+    expect(toRemind([mine(followed), mine(unfollowed)])).toMatchObject({
+      ok: [mine(followed)],
       skipped: [{ reason: "Case 2 waits on no one you can remind." }],
     });
-    // Someone who neither started it nor manages assignments is told why.
-    expect(toRemind([followed], session()).skipped[0]?.reason).toBe(
+    // Someone the server says may not remind is told why.
+    expect(toRemind([followed]).skipped[0]?.reason).toBe(
       "You did not start Case 1, so you cannot remind its people.",
+    );
+    // As of an earlier time the server says no one may remind, the starter too: the list says why.
+    expect(toRemind([followed], true).skipped[0]?.reason).toBe(
+      "Case 1 is shown as it was at an earlier time. Read the list as of now to remind its people.",
     );
     expect(remindItem(followed, waiting)).toMatchObject({
       caseId: followed.id,

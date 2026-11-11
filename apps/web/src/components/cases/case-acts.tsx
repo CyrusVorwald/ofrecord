@@ -14,7 +14,6 @@ import {
 } from "@/lib/bulk";
 import { counted } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { mayRun, type Session } from "@/lib/session";
 import { say, unsay } from "@/lib/toasts";
 import { type StoreEdits, scopes } from "@/lib/writes";
 
@@ -44,17 +43,20 @@ export const toRead = (rows: Row[]) =>
 export const remindable = (row: Row) =>
   row.summary.open_requirements.filter((r) => !r.no_one_able && !r.waiting_on_you);
 
-/** Whether the reader may remind on a case: they started it, or manage assignments where it is. */
-export const mayRemind = (session: Session, row: Row) =>
-  row.started_by_actor_id === session.actor.id || mayRun(session, "reassign", row.project_id);
-
-export const toRemind = (rows: Row[], session: Session) =>
+/**
+ * The cases a reminder may go on: those the server says the reader may remind on, waiting on
+ * someone. A list read `asOf` an earlier time says no one may remind, so it says that, not who
+ * started the case.
+ */
+export const toRemind = (rows: Row[], asOf = false) =>
   sorted(rows, (r) =>
-    !mayRemind(session, r)
-      ? `You did not start Case ${r.number}, so you cannot remind its people.`
-      : remindable(r).length
-        ? undefined
-        : `Case ${r.number} waits on no one you can remind.`,
+    asOf
+      ? `Case ${r.number} is shown as it was at an earlier time. Read the list as of now to remind its people.`
+      : !r.summary.may_remind
+        ? `You did not start Case ${r.number}, so you cannot remind its people.`
+        : remindable(r).length
+          ? undefined
+          : `Case ${r.number} waits on no one you can remind.`,
   );
 
 /** A reminder about one requirement of a case. */

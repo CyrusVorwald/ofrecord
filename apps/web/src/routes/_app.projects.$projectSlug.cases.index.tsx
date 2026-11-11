@@ -317,6 +317,7 @@ function CasesPage() {
                 more={isPlaceholderData ? undefined : query}
                 onPicked={setPicked}
                 onExport={exportCases}
+                asOf={search.as_of !== undefined}
               />
               <HiddenByFilters
                 count={hidesRows}

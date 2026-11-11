@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
 import { type Asking, remindTargets } from "./remind.ts";
 
 const named = (assignmentId: string, actor: string): Asking => ({
@@ -120,5 +121,45 @@ describe("remindTargets", () => {
       onlyYou: false,
       unreached: [],
     });
+  });
+});
+
+/**
+ * Who may remind, as the case list says it on each row (engine:K-1): the engine's rule, so the
+ * list offers Remind where the command would take it, and nowhere as of an earlier instant.
+ */
+describe.skipIf(!hasDatabase())("may_remind on the case list", () => {
+  let h: Harness;
+  let caseId = "";
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+    caseId = (await h.submittedPurchase()).id;
+  });
+  afterAll(async () => {
+    await h?.close();
+  });
+
+  const mayRemind = async (person: Person, asOf?: Date) =>
+    (
+      await h.run<{ items: { id: string; summary: { may_remind: boolean } }[] }>(
+        "list-cases",
+        person,
+        {
+          project_id: h.organization.projectId,
+          limit: 200,
+          ...(asOf ? { as_of: asOf.toISOString() } : {}),
+        },
+      )
+    ).items.find((c) => c.id === caseId)?.summary.may_remind;
+
+  it("a manager of assignments who did not start the case may remind; a contributor who did not start it may not", async () => {
+    expect(await mayRemind("requester")).toBe(true);
+    expect(await mayRemind("admin")).toBe(true);
+    expect(await mayRemind("reviewer")).toBe(false);
+  });
+
+  it("says no one may remind as of an earlier instant", async () => {
+    expect(await mayRemind("admin", h.clock.now())).toBe(false);
   });
 });

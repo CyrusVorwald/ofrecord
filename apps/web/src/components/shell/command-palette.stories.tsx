@@ -115,6 +115,7 @@ const meta = {
             open_requirements: [openRequirement({ id: "budget", name: "Budget", overdue: true })],
             overdue: true,
             following: false,
+            may_remind: false,
           },
         }),
         caseRow(4, { title: "Laptops for sales", final_state: "approved" }),
