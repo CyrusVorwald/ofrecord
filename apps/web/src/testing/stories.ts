@@ -1600,8 +1600,11 @@ export const editorQueries = (
     ],
     [versionList(PROJECT_ID, PROCESS_ID).queryKey, page(versions)],
     [attributeList({ object_id: OBJECT_ID, process_id: PROCESS_ID }).queryKey, page(attributes)],
-    // The intake form's versions, which the loader reads for a check's fields: none yet.
-    [formVersionList(row(3, "Sentinel purchase form", "purchase-request").id).queryKey, page([])],
+    // The intake form, which the loader reads for a check's fields: no version yet.
+    [
+      formDetail(FORM_ID).queryKey,
+      { form: formRow({ current_version_id: null }), current_version: null, used_by: [] },
+    ],
     ...draftQueries("process", PROCESS_ID),
   ];
 };

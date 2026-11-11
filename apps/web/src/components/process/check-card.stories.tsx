@@ -3,7 +3,7 @@ import type { StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { setSingleKeys } from "@/lib/actions";
 import { inputKey } from "@/lib/check-draft";
-import { formList, formVersionList } from "@/lib/tables";
+import { formDetail, formList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   editorApi as api,
@@ -117,7 +117,10 @@ const meta = {
     queries: [
       ...editorQueries(),
       [formList(PROJECT_ID).queryKey, page([formRow()])],
-      [formVersionList(FORM_ID).queryKey, page([formVersion(2)])],
+      [
+        formDetail(FORM_ID).queryKey,
+        { form: formRow(), current_version: formVersion(2), used_by: [] },
+      ],
     ],
   },
 };
@@ -261,6 +264,28 @@ export const OpenValue: Story = {
       "Sentinel amount (field)",
     ])
       await expect(fields.getByRole("button", { name: `Remove ${chip}` })).toBeVisible();
+  },
+};
+
+/**
+ * A check's fields are the form's current version's, read with the form alone: every version of
+ * it is never read, so a failing read of them changes nothing (quality web-14, D-13).
+ */
+export const ReadsTheCurrentVersionOnly: Story = {
+  beforeEach: api(
+    [[/GET .*\/forms\/[^/]+\/versions/, () => json(500, failure("internal", "Sentinel."))]],
+    { draft: checked },
+  ),
+  play: async ({ canvas }) => {
+    const requirement = await budget(canvas);
+    await userEvent.click(requirement.getByRole("button", { name: /^Sentinel quoted amount/ }));
+    const fields = opened(canvas, "Sentinel quoted amount");
+    const compared = fields.getByRole("combobox", { name: "Compared with" });
+    await expect(
+      within(within(compared).getByRole("group", { name: "Fields" })).getByRole("option", {
+        name: "Sentinel amount",
+      }),
+    ).toBeInTheDocument();
   },
 };
 

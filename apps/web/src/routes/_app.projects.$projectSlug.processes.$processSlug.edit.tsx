@@ -5,20 +5,21 @@ import { useDropRestore } from "@/components/version-editor";
 import { loadProcessPage } from "@/lib/processes";
 import {
   attributeList,
+  bySlugProjectFirst,
   documentTypeList,
+  formDetail,
   formList,
-  formVersionList,
   organizationSettingsOptions,
   policyList,
   roleList,
   useProject,
 } from "@/lib/tables";
-import { loadKeptDraft, restoreSearch } from "@/lib/version-drafts";
+import { draftIn, loadKeptDraft, restoreSearch, VERSION_PLACE } from "@/lib/version-drafts";
 
 /** A process's editor: its draft, checked as it changes, and saved as its next version. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$processSlug/edit")({
   loader: async ({ context: { queryClient, project, session }, params }) => {
-    const [{ process }, , , , forms] = await Promise.all([
+    const [{ process, versions }, , , , forms] = await Promise.all([
       loadProcessPage(queryClient, project.id, params.processSlug),
       queryClient.ensureQueryData(roleList),
       queryClient.ensureQueryData(policyList(project.id)),
@@ -31,10 +32,21 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$pro
       queryClient.ensureQueryData(
         attributeList({ object_id: process.object_id, process_id: process.id }),
       ),
-      // A check reads the fields of the form it is on, or of the intake form, whichever it is.
-      ...forms.items.map((f) => queryClient.ensureQueryData(formVersionList(f.id))),
-      // The reader's own draft, which the editor opens with (AU-11).
-      loadKeptDraft(queryClient, session, "process", process),
+      // The reader's own draft, which the editor opens with (AU-11), then the forms it names.
+      (async () => {
+        const kept = await loadKeptDraft(queryClient, session, "process", process);
+        const opened =
+          draftIn("process", kept?.items.find((u) => u.place === VERSION_PLACE)?.body ?? "")
+            ?.value ?? versions.find((v) => v.id === process.current_version_id)?.definition;
+        // A check reads the fields of the form it is on, or of the intake form, whichever it is.
+        const slugs = new Set([opened?.intake ?? "", ...(opened?.forms ?? []).map((f) => f.form)]);
+        await Promise.all(
+          [...slugs].flatMap((slug) => {
+            const form = bySlugProjectFirst(forms.items, slug);
+            return form ? [queryClient.ensureQueryData(formDetail(form.id))] : [];
+          }),
+        );
+      })(),
     ]);
   },
   validateSearch: restoreSearch,
