@@ -1,16 +1,14 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useState } from "react";
-import { Select, TextField } from "@/components/fields";
+import { Select } from "@/components/fields";
+import { NumberField } from "@/components/number-field";
 import { setReminders } from "@/lib/process-draft";
 
 type Reminders = NonNullable<ProcessDefinition["reminders"]>;
 
 /** Where a Process's own reminders start: the deployment's, the template's starting values. */
 const STARTING: Reminders = { firstAfterDays: 1, everyDays: 2, warnBeforeDays: 1, max: 5 };
-
-/** A number field's value as the definition holds it, 0 when emptied for the check to mark. */
-const numberOf = (value: string) => (value === "" ? 0 : Number(value));
 
 /**
  * A Process's reminders (docs/client/process-editor.md, The process editor): the Organization's
@@ -35,16 +33,25 @@ export function RemindersField({
     else if (value === "none") set({ ...(own ?? STARTING), max: 0 });
     else set({ ...STARTING, ...own, max: own?.max || STARTING.max });
   };
-  const count = (field: keyof Reminders, label: string, min: number) => (
-    <TextField
+  /**
+   * One of the numbers; emptied, it is left out, so an emptied cap is the deployment's and an
+   * emptied count is marked by the check, which requires it.
+   */
+  const count = (field: keyof Reminders, label: string, min: number, description?: string) => (
+    <NumberField
       id={`process-reminders-${field}`}
       label={label}
-      type="number"
       min={min}
+      step={1}
       inputMode="numeric"
-      value={own?.[field] ?? ""}
-      onChange={(event) => own && set({ ...own, [field]: numberOf(event.target.value) })}
+      value={own?.[field]}
+      onValue={(n) => {
+        if (!own) return;
+        const { [field]: _, ...rest } = own;
+        set((n === undefined ? rest : { ...rest, [field]: n }) as Reminders);
+      }}
       problem={problems[`reminders.${field}`]}
+      description={description}
     />
   );
   return (
@@ -59,7 +66,7 @@ export function RemindersField({
           {count("firstAfterDays", "First after business days", 1)}
           {count("everyDays", "Then every business days", 1)}
           {count("warnBeforeDays", "Warn business days before", 0)}
-          {count("max", "At most", 1)}
+          {count("max", "At most", 1, `Leave empty for ${STARTING.max}.`)}
         </div>
       )}
     </div>

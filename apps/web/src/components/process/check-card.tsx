@@ -26,6 +26,7 @@ import {
   TextareaField,
   TextField,
 } from "@/components/fields";
+import { NumberField } from "@/components/number-field";
 import {
   inputKey,
   inputOf,
@@ -409,34 +410,6 @@ function ValueFields({
         min={0}
       />
     </>
-  );
-}
-
-/** A number input, empty for none; a share from 0 to 1 by twentieths with `fraction`. */
-function NumberField({
-  value,
-  onValue,
-  fraction,
-  ...field
-}: {
-  id: string;
-  label: string;
-  value: number | undefined;
-  onValue: (value: number | undefined) => void;
-  problem: string | undefined;
-  fraction?: boolean;
-  min?: number;
-}) {
-  return (
-    <TextField
-      type="number"
-      {...(fraction ? { min: 0, max: 1, step: 0.05 } : { step: "any" })}
-      {...field}
-      value={value ?? ""}
-      onChange={(event) =>
-        onValue(event.target.value === "" ? undefined : Number(event.target.value))
-      }
-    />
   );
 }
 

@@ -8,6 +8,7 @@ import { fieldId } from "@/components/card-stack";
 import { type ChipOption, ChipPicker } from "@/components/chip-picker";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Check, Select, selectOptions, TextField } from "@/components/fields";
+import { NumberField } from "@/components/number-field";
 import { counted } from "@/lib/format";
 import {
   type ImpactEffects,
@@ -352,7 +353,6 @@ export function EvidenceSetting({ id, requirement: r, problems, update }: Settin
   const documents = r.requires?.documents ?? [];
   const types = useQuery(documentTypeList).data?.items ?? [];
   const typeName = (slug: string) => types.find((t) => t.slug === slug)?.name ?? slug;
-  const number = (value: string) => (value === "" ? undefined : Number(value));
   const setDocument = (i: number, patch: { min?: number | undefined; role?: string | undefined }) =>
     update({
       requires: {
@@ -374,30 +374,29 @@ export function EvidenceSetting({ id, requirement: r, problems, update }: Settin
       title="Evidence before deciding"
       summary={evidenceSummary(r, typeName)}
     >
-      <TextField
+      <NumberField
         id={fieldId(id, "evidence")}
         label="Items of evidence, at least"
-        type="number"
         min={1}
+        step={1}
         inputMode="numeric"
-        value={r.requires?.evidence?.min ?? ""}
-        onChange={(event) => {
-          const min = number(event.target.value);
-          update({ requires: { ...r.requires, evidence: min ? { min } : undefined } });
-        }}
+        value={r.requires?.evidence?.min}
+        onValue={(min) =>
+          update({ requires: { ...r.requires, evidence: min ? { min } : undefined } })
+        }
         problem={problems["requires.evidence"]}
         description="Of any kind, typed items included. Empty for none."
       />
       {documents.map((d, i) => (
         <div key={d.type} className="grid gap-3 md:col-span-2 md:grid-cols-2">
-          <TextField
+          <NumberField
             id={fieldId(id, `documents.${i}.min`)}
             label={`${typeName(d.type)}, at least`}
-            type="number"
             min={1}
+            step={1}
             inputMode="numeric"
-            value={d.min ?? ""}
-            onChange={(event) => setDocument(i, { min: number(event.target.value) })}
+            value={d.min}
+            onValue={(min) => setDocument(i, { min })}
             problem={problems[`requires.documents.${i}.min`]}
           />
           <TextField

@@ -12,6 +12,7 @@ import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { AddButton, fieldId } from "@/components/card-stack";
 import { ChipPicker } from "@/components/chip-picker";
 import { Select, selectOptions, TextField } from "@/components/fields";
+import { NumberField } from "@/components/number-field";
 import { uuidv7 } from "@/lib/ids";
 import { movedAt, updateRequirement } from "@/lib/process-draft";
 import type { Editing } from "./part-card";
@@ -379,16 +380,15 @@ function ConditionFields({
         onChange={(event) => onChange({ ...c, text: event.target.value })}
         problem={problems[`${at}.text`]}
       />
-      <TextField
+      <NumberField
         id={fieldId(id, "deadlineDays")}
         label="Due within days"
-        type="number"
         min={1}
+        step={1}
         inputMode="numeric"
-        value={c.deadlineDays ?? ""}
-        onChange={(event) => {
+        value={c.deadlineDays}
+        onValue={(n) => {
           const { deadlineDays: _, ...rest } = c;
-          const n = event.target.value === "" ? undefined : Number(event.target.value);
           onChange(n === undefined ? rest : { ...rest, deadlineDays: n });
         }}
         problem={problems[`${at}.deadlineDays`]}

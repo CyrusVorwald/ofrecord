@@ -1,8 +1,9 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { useForm } from "@tanstack/react-form";
 import { useState } from "react";
-import { TextField, useProblems } from "@/components/fields";
+import { useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
+import { NumberField } from "@/components/number-field";
 import { Section } from "@/components/section";
 import type { Output } from "@/lib/api";
 import { type RemindersSetting, remindersSentence } from "@/lib/calendar";
@@ -10,6 +11,8 @@ import { keys } from "@/lib/keys";
 import { useRoundKey, useWrite } from "@/lib/writes";
 
 type Settings = Output<"get-organization-settings">;
+/** The form's numbers, each empty while emptied, never 0. */
+type Values = Record<keyof RemindersSetting, number | undefined>;
 const fields: [keyof RemindersSetting, string][] = [
   ["first_after_days", "First after business days"],
   ["every_days", "Then every business days"],
@@ -76,9 +79,13 @@ function RemindersForm({
 }) {
   const round = useRoundKey();
   const form = useForm({
-    defaultValues: initial,
+    defaultValues: initial as Values,
+    // Sent as they are: the browser's contract check refuses an emptied number before it is sent,
+    // in the server's words at its field (lib/api.ts), so the cast to the write's input is safe.
     onSubmit: ({ value }) =>
-      round.send((key) => save.mutateAsync({ reminders: value }, key)).then(onDone),
+      round
+        .send((key) => save.mutateAsync({ reminders: value as RemindersSetting }, key))
+        .then(onDone),
   });
   const { problems, unshown } = useProblems(
     save.error,
@@ -109,14 +116,14 @@ function RemindersForm({
         {fields.map(([name, label]) => (
           <form.Field key={name} name={name}>
             {(field) => (
-              <TextField
+              <NumberField
                 id={`reminders-${name}`}
                 label={label}
-                type="number"
                 min={name === "first_after_days" || name === "every_days" ? 1 : 0}
+                step={1}
                 inputMode="numeric"
                 value={field.state.value}
-                onChange={(event) => field.handleChange(Number(event.target.value))}
+                onValue={field.handleChange}
                 problem={problems[`reminders.${name}`]}
               />
             )}

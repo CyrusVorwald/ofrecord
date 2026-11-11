@@ -125,20 +125,23 @@ export const ChangedAndClean: Story = {
 /** The definitions each check of the reminders story was sent, in order. */
 const remindersChecked: ProcessDefinition[] = [];
 
+/** Each definition sent to the check is kept in `remindersChecked`. */
+const checkingReminders = api([
+  [
+    checking,
+    (_request, body) => {
+      remindersChecked.push(body.definition as ProcessDefinition);
+      return json(200, answer());
+    },
+  ],
+]);
+
 /**
  * Reminders: the organization's default unless the process sets its own three numbers and cap,
  * which start at the deployment's and are sent as typed, or none.
  */
 export const Reminders: Story = {
-  beforeEach: api([
-    [
-      checking,
-      (_request, body) => {
-        remindersChecked.push(body.definition as ProcessDefinition);
-        return json(200, answer());
-      },
-    ],
-  ]),
+  beforeEach: checkingReminders,
   play: async ({ canvas }) => {
     remindersChecked.length = 0;
     // Reminders sit in the Process settings card after the milestones (AU-7).
@@ -164,6 +167,33 @@ export const Reminders: Story = {
     await userEvent.selectOptions(reminders, "default");
     await expect(canvas.queryByRole("spinbutton", { name: "At most" })).toBeNull();
     await waitFor(() => expect(save(canvas)).toHaveAttribute("aria-disabled", "true"));
+  },
+};
+
+/**
+ * Emptying "At most" to retype it leaves it empty, never 0: the draft's own reminders keep sending,
+ * with no cap of their own, which is the deployment's 5, as the field says under it (quality
+ * web-14, D-11).
+ */
+export const EmptiedCapKeepsReminders: Story = {
+  beforeEach: checkingReminders,
+  play: async ({ canvas }) => {
+    remindersChecked.length = 0;
+    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
+    const reminders = canvas.getByRole("combobox", { name: "Reminders" });
+    await userEvent.selectOptions(reminders, "own");
+    const most = canvas.getByRole("spinbutton", { name: "At most" });
+    await userEvent.clear(most);
+    await expect(most).toHaveValue(null);
+    await expect(most).toHaveAccessibleDescription("Leave empty for 5.");
+    await expect(reminders).toHaveValue("own");
+    await waitFor(() =>
+      expect(remindersChecked.at(-1)?.reminders).toEqual({
+        firstAfterDays: 1,
+        everyDays: 2,
+        warnBeforeDays: 1,
+      }),
+    );
   },
 };
 
