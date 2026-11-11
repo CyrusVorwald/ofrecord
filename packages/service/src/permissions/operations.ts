@@ -166,9 +166,14 @@ const effectWords = { act: "act", draft: "a draft", deny: "a refusal" } as const
  * The rule a save changes, none for a new one, read under the rule's lock, so two saves of it take
  * turns (runtime R1-6). Not found, an App's grant, a removed rule, or one saved since `base`, the
  * version its editor opened, is refused: a save never brings back a removed rule or replaces
- * another's unseen.
+ * another's unseen. The contract requires `base` with the rule, and `execute` has parsed the input
+ * by it before the handler runs (registry/execute.ts), so a rule here always comes with its base.
  */
-async function savedBefore(ctx: OperationContext, ruleId: string | undefined, base?: number) {
+async function savedBefore(
+  ctx: OperationContext,
+  ruleId: string | undefined,
+  base: number | undefined,
+) {
   if (!ruleId) return null;
   await lockTx(ctx.tx, "permission_rule", ruleId);
   const previous = await newestOf(ctx.tx, ruleId);
@@ -180,7 +185,7 @@ async function savedBefore(ctx: OperationContext, ruleId: string | undefined, ba
       message: `${message} Your changes were not saved.`,
     });
   if (previous.removed) throw changed(`${previous.name} was removed.`);
-  if (base !== undefined && base !== previous.version)
+  if (base !== previous.version)
     throw changed(
       `Version ${previous.version} of ${previous.name} was saved after the version you edited.`,
     );

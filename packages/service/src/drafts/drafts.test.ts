@@ -523,6 +523,7 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
     expect(saved.version).toBe(1);
     const again = await h.run<{ version: number }>("save-permission-rule", "admin", {
       rule_id: saved.rule_id,
+      base_version: 1,
       layer: "organization",
       effect: "act",
       name: "Views may go, renamed",
@@ -599,9 +600,10 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
   it("refuses a save of a removed rule, which stays removed (runtime R1-6)", async () => {
     const first = await viewsRule("Views go, until removed");
     await h.run("remove-permission-rule", "admin", { rule_id: first.rule_id });
-    const after = await viewsRule("Views go, saved after", { rule_id: first.rule_id }).catch(
-      (error: unknown) => error,
-    );
+    const after = await viewsRule("Views go, saved after", {
+      rule_id: first.rule_id,
+      base_version: 1,
+    }).catch((error: unknown) => error);
     expect(refusalCode(after)).toBe("permission-rule-changed");
     expect(await newestRule(first.rule_id)).toBeUndefined();
   });
@@ -634,34 +636,16 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
     ).toEqual(["permission-rule-changed"]);
   });
 
-  it("saves two saves of one rule at once, one after the other, when neither names a base (runtime R1-6)", async () => {
-    const first = await viewsRule("Views go, twice with no base");
-    const release = Promise.withResolvers<void>();
-    const held = Promise.withResolvers<void>();
-    // The rule's lock, held so both saves start before either reads the rule.
-    const holding = h.sql("admin", async (tx) => {
-      await tx.execute(
-        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`permission_rule:${first.rule_id}`}, 0))`,
-      );
-      held.resolve();
-      await release.promise;
+  it("refuses an edit that names no version, which the contract asks for, and saves nothing (runtime R1-6)", async () => {
+    const first = await viewsRule("Views go, edited with no base");
+    // Two saves with one base still take turns under the rule's lock, as the test above holds them.
+    await expect(
+      viewsRule("Views go, said with no base", { rule_id: first.rule_id }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    expect(await newestRule(first.rule_id)).toMatchObject({
+      name: "Views go, edited with no base",
+      version: 1,
     });
-    await held.promise;
-    const saves = Promise.allSettled(
-      ["one", "the other"].map((who) =>
-        viewsRule(`Views go, said with no base by ${who}`, { rule_id: first.rule_id }),
-      ),
-    );
-    await untilWaiting(h, sql`wait_event_type = 'Lock'`, 2, saves);
-    release.resolve();
-    await holding;
-    const settled = await saves;
-    // Without the lock the two collide on the version's key and one answers 409 conflict.
-    expect(settled.map((s) => s.status)).toEqual(["fulfilled", "fulfilled"]);
-    expect(
-      settled.flatMap((s) => (s.status === "fulfilled" ? [s.value.version] : [])).sort(),
-    ).toEqual([2, 3]);
-    expect(await newestRule(first.rule_id)).toMatchObject({ version: 3 });
   });
 
   it("refuses an outside client's call a rule denies, records it, and explains it by the same code", async () => {
@@ -740,6 +724,7 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
       await expect(
         h.run("save-permission-rule", person, {
           rule_id: mine.rule_id,
+          base_version: 1,
           layer: "person",
           effect: "act",
           name: "Theirs now",
@@ -758,6 +743,7 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
     await expect(
       h.run("save-permission-rule", "approver", {
         rule_id: organizational.rule_id,
+        base_version: 1,
         layer: "person",
         effect: "deny",
         name: "Mine now",

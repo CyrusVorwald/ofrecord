@@ -132,28 +132,41 @@ export const savePermissionRule = contract({
   method: "POST",
   path: "/permission-rules",
   status: 201,
-  input: z.strictObject({
-    /** The rule a new version replaces; absent for a new rule. */
-    rule_id: rowId.optional(),
-    /** The rule's version when its editor opened; a save over a newer one is refused. */
-    base_version: z.int().min(1).optional(),
-    ...layerInput,
-    effect: z.enum(permissionEffects),
-    name: named(),
-    operations: z.array(operationName).min(1).max(100),
-    channels: z.array(channel).max(20).optional(),
-    processes: z.array(processSlug).max(50).optional(),
-    fields: z.array(fieldName).max(50).optional(),
-    judge_required: z.boolean().optional(),
-    examples: z.array(RuleExample).min(1).max(20),
-  }),
+  input: z
+    .strictObject({
+      /** The rule a new version replaces; absent for a new rule. */
+      rule_id: rowId.optional(),
+      /**
+       * The rule's version when its editor opened, required with `rule_id`; a save over a newer one
+       * is refused (runtime R1-6).
+       */
+      base_version: z.int().min(1).optional(),
+      ...layerInput,
+      effect: z.enum(permissionEffects),
+      name: named(),
+      operations: z.array(operationName).min(1).max(100),
+      channels: z.array(channel).max(20).optional(),
+      processes: z.array(processSlug).max(50).optional(),
+      fields: z.array(fieldName).max(50).optional(),
+      judge_required: z.boolean().optional(),
+      examples: z.array(RuleExample).min(1).max(20),
+    })
+    // An edit names the version it was made from, as GitHub's contents API takes a file's `sha`
+    // to update it: a rule changes who may act, so no edit saves over one it never saw (R1-6).
+    .refine((v) => v.rule_id === undefined || v.base_version !== undefined, {
+      path: ["base_version"],
+      error: "Say which version you edited.",
+      // Judged beside the other fields' problems, so all come back at once.
+      when: ({ issues }) =>
+        !issues.some((i) => ["rule_id", "base_version"].includes(String(i.path?.[0]))),
+    }),
   output: PermissionRule,
   permissions: [],
   confirmation: "Save the rule {name}.",
   archived: "allowed",
   errors: ["permission-rule-changed"],
   description:
-    "Saves a permission rule as a new version: the organization's under org.manage, a project's under project.manage there, or the caller's own. A lower layer may only tighten, so a rule that would loosen what the layer above set is refused, naming it. Each example must get the effect it expects from the whole set with this rule in it, or the rule is refused. A removed rule is not saved again, and with `base_version`, a save is refused when another version was saved since.",
+    "Saves a permission rule as a new version: the organization's under org.manage, a project's under project.manage there, or the caller's own. A lower layer may only tighten, so a rule that would loosen what the layer above set is refused, naming it. Each example must get the effect it expects from the whole set with this rule in it, or the rule is refused. A removed rule is not saved again. An edit, with `rule_id`, names `base_version`, the version it was made from, and is refused when another version was saved since. A rule changes who may act, so its edit must name its base, where a policy, form or process version's `base_version_id` stays optional.",
 });
 
 export const removePermissionRule = contract({

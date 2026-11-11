@@ -350,6 +350,34 @@ describe("a permission rule's process", () => {
   });
 });
 
+// A rule's edit names the version it was made from, so a save over a newer one is refused (R1-6).
+describe("an edit of a permission rule", () => {
+  const rule = {
+    layer: "organization",
+    effect: "deny",
+    name: "No client follows cases",
+    operations: ["follow-case"],
+    examples: [{ operation: "follow-case", channel: "mcp", expect: "deny" }],
+  };
+  it("names its version", () => {
+    expect(problems(savePermissionRule.input.safeParse({ ...rule, rule_id: id }))).toEqual([
+      ["base_version", "Say which version you edited."],
+    ]);
+    expect(
+      problems(savePermissionRule.input.safeParse({ ...rule, rule_id: id, base_version: 2 })),
+    ).toEqual([]);
+    // A new rule has no version to name.
+    expect(problems(savePermissionRule.input.safeParse(rule))).toEqual([]);
+  });
+  it("is refused with every other problem at once", () => {
+    expect(
+      problems(savePermissionRule.input.safeParse({ ...rule, rule_id: id, name: "" })).map(
+        ([path]) => path,
+      ),
+    ).toEqual(["name", "base_version"]);
+  });
+});
+
 // A contract names a definition id as the definition does (schemas A-5, N-1), at a reference's length.
 describe("a definition id a contract names", () => {
   const project_id = id;
