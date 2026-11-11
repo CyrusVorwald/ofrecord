@@ -139,18 +139,28 @@ export const ByImport: Story = {
   },
 };
 
-/** Every channel says how its change came in the words every history uses, never as its id. */
-const everyChannel: Channel[] = ["mcp:claude-code", "teams", "assistant", "system"];
+/**
+ * Every channel says how its change came in the words every history uses, never as its id: a
+ * connected client by the name the server sends, its slug in words when the server has none.
+ */
+const everyChannel: { channel: Channel; client_name: string | null }[] = [
+  { channel: "mcp:claude-code", client_name: "Claude Code" },
+  { channel: "mcp:old-tool", client_name: null },
+  { channel: "teams", client_name: null },
+  { channel: "assistant", client_name: null },
+  { channel: "system", client_name: null },
+];
 
 export const EveryChannel: Story = {
   parameters: {
     queries: onePage(
-      everyChannel.map((channel, i) =>
+      everyChannel.map(({ channel, client_name }, i) =>
         valueRow(10 + i, {
           attribute: `field-${i}`,
           attribute_name: `Sentinel field ${i}`,
           active_from: `2026-09-1${i}T09:00:00.000Z`,
           channel,
+          client_name,
         }),
       ),
     ),
@@ -158,11 +168,12 @@ export const EveryChannel: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Show all history" }));
     const acts = within(canvas.getByRole("list", { name: "History" }));
-    for (const [i, channel] of everyChannel.entries()) {
-      const name = `Rowan Reviewer changed Sentinel field ${i} ${channelWords(channel)}`.trim();
+    for (const [i, { channel, client_name }] of everyChannel.entries()) {
+      const words = channelWords(channel, client_name);
+      const name = `Rowan Reviewer changed Sentinel field ${i} ${words}`.trim();
       await expect(acts.getByRole("button", { name })).toBeVisible();
     }
-    await expect(canvas.queryByText(/mcp:claude-code|\bteams\b|\bsystem\b/)).toBeNull();
+    await expect(canvas.queryByText(/mcp:|claude code|\bteams\b|\bsystem\b/)).toBeNull();
   },
 };
 
