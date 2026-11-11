@@ -1,7 +1,7 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { keepPreviousData, useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { CaseList, type ListPlaces } from "@/components/cases/case-list";
 import { CaseListMenu, usePermittedCaseExport } from "@/components/cases/case-list-menu";
@@ -133,7 +133,6 @@ function CasesPage() {
   const [words, setWords] = useState<string[]>([]);
   const exportCases = usePermittedCaseExport(project.id, input, view.name);
   const { mayStart, mayEnable } = useStartHere();
-  const navigateTo = useNavigate();
   useActions(
     mayStart
       ? [
@@ -143,7 +142,7 @@ function CasesPage() {
             key: NEW_CASE_KEY,
             scope: "page",
             kind: "navigate",
-            run: () => navigateTo(newCaseOver(project.slug)),
+            run: () => navigate(newCaseOver(project.slug)),
           },
         ]
       : [],

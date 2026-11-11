@@ -6,7 +6,6 @@ import {
   conditionsOf,
   isCondition,
   type QueryCondition,
-  type QueryField,
   roleOfValue,
   roleValue,
 } from "@ofrecord/schemas/query";
@@ -49,7 +48,7 @@ import { grouped, noun } from "@/lib/format";
 import { drillWords } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { byName } from "@/lib/order";
-import { type ListField, useProcessDefinitions } from "@/lib/query-fields";
+import { fieldOf, type ListField, useProcessDefinitions } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
 import { useRecordSearch } from "@/lib/record-search";
 import { useSession } from "@/lib/session";
@@ -568,7 +567,7 @@ function useAdvancedFields(
   return useMemo(() => {
     const used = usedKey.split(",");
     const named = (key: string, extra: Partial<ListField> = {}): ListField => ({
-      ...(builtInField("cases", key) as QueryField),
+      ...fieldOf("cases", key),
       ...extra,
     });
     const base = [
