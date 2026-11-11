@@ -4,6 +4,7 @@ import {
   addPart,
   addRequirement,
   applicabilityOf,
+  conditionsHolding,
   conditionsOf,
   decisionsOf,
   impactTriggers,
@@ -423,6 +424,32 @@ describe("the process draft", () => {
     expect(removed.requirements[3]).not.toHaveProperty("dependsOn");
     expect(removed.stages?.[1]).not.toHaveProperty("entersWhen");
     expect(removed.stages?.[0]?.completesAt).toBe("");
+  });
+
+  it("removing a milestone moves an Outcome condition that blocks it to closing the case", () => {
+    const held = updateRequirement(purchase, "approval", {
+      outcomes: [
+        {
+          name: "Approve with a condition",
+          effect: "satisfies_with_condition",
+          condition: {
+            text: "Sentinel hint",
+            owner: { role: "Approver" },
+            verifier: { role: "Approver" },
+            blocks: { milestone: "reviewed" },
+          },
+        },
+      ],
+    });
+    expect(conditionsHolding(held, "reviewed")).toBe(1);
+    const removed = removeMilestone(held, "reviewed");
+    expect(removed.requirements[3]?.outcomes?.[0]?.condition?.blocks).toEqual({ closure: true });
+    expect(conditionsHolding(removed, "reviewed")).toBe(0);
+    // A rename still follows the condition.
+    const renamed = renewId(held, "milestones", "reviewed", "milestone");
+    expect(renamed.requirements[3]?.outcomes?.[0]?.condition?.blocks).toEqual({
+      milestone: "milestone",
+    });
   });
 
   it("removes a stage alone, and the stages with the last", () => {

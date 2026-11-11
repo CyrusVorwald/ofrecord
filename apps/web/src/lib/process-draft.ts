@@ -117,18 +117,12 @@ export function renewId(def: Definition, section: PartKind, from: string, to: st
     object[key] === undefined ? object : { ...object, [key]: f(object[key] as NonNullable<T[K]>) };
   const own = <T extends { id: string }>(list: T[] | undefined) =>
     list?.map((p) => (p.id === from ? { ...p, id: to } : p));
+  if (section === "milestones")
+    return withMilestoneRefs({ ...def, milestones: own(def.milestones) ?? [] }, swap);
   const requirement = (r: Requirement): Requirement => {
     const out = at(at(r, "dependsOn", each), "distinctFrom", each);
     return at(out, "outcomes", (outcomes) =>
-      outcomes.map((o) =>
-        section === "requirements"
-          ? at(o, "returns", each)
-          : at(o, "condition", (c) =>
-              "milestone" in c.blocks
-                ? { ...c, blocks: { milestone: swap(c.blocks.milestone) } }
-                : c,
-            ),
-      ),
+      outcomes.map((o) => (section === "requirements" ? at(o, "returns", each) : o)),
     );
   };
   const out: Definition = {
@@ -137,17 +131,13 @@ export function renewId(def: Definition, section: PartKind, from: string, to: st
       ? (own(def.requirements) ?? [])
       : def.requirements
     ).map(requirement),
-    milestones: (section === "milestones" ? (own(def.milestones) ?? []) : def.milestones).map(
-      (m) => (section === "requirements" ? { ...m, requires: each(m.requires) } : m),
+    milestones: def.milestones.map((m) =>
+      section === "requirements" ? { ...m, requires: each(m.requires) } : m,
     ),
   };
   if (def.stages)
     out.stages = (section === "stages" ? (own(def.stages) ?? []) : def.stages).map((s) =>
-      section === "requirements"
-        ? { ...s, requirements: each(s.requirements) }
-        : section === "milestones"
-          ? at({ ...s, completesAt: swap(s.completesAt) }, "entersWhen", swap)
-          : s,
+      section === "requirements" ? { ...s, requirements: each(s.requirements) } : s,
     );
   const perRequirement = def.impact?.perRequirement;
   if (
@@ -534,32 +524,65 @@ export function removeStage(def: Definition, id: string): Definition {
 }
 
 /**
- * Removes a milestone and what waits for it or is entered at it; a stage that completes at it is
- * left to choose another, so the check marks its field.
+ * `def` with each place that names a milestone mapped by `to`: each requirement's `dependsOn`, each
+ * outcome condition's `blocks`, and each stage's start and end. `null` takes the milestone away: a
+ * wait or a start is dropped, a condition holds the case's closing instead, and a stage's end is
+ * left empty for the check to mark "Choose a milestone.".
  */
-export function removeMilestone(def: Definition, id: string): Definition {
-  const out: Definition = {
-    ...def,
-    requirements: def.requirements.map((r) =>
-      r.dependsOn?.includes(id)
-        ? patched(r, { dependsOn: r.dependsOn.filter((x) => x !== id) })
-        : r,
-    ),
-    milestones: def.milestones.filter((m) => m.id !== id),
+function withMilestoneRefs(def: Definition, to: (id: string) => string | null): Definition {
+  const requirement = (r: Requirement): Requirement => {
+    const patch: Partial<Requirement> = {};
+    if (r.dependsOn) patch.dependsOn = r.dependsOn.flatMap((x) => to(x) ?? []);
+    if (r.outcomes)
+      patch.outcomes = r.outcomes.map((o) => {
+        const blocks = o.condition?.blocks;
+        if (!o.condition || !blocks || !("milestone" in blocks)) return o;
+        const milestone = to(blocks.milestone);
+        return {
+          ...o,
+          condition: {
+            ...o.condition,
+            blocks: milestone === null ? { closure: true as const } : { milestone },
+          },
+        };
+      });
+    return Object.keys(patch).length ? patched(r, patch) : r;
   };
+  const out: Definition = { ...def, requirements: def.requirements.map(requirement) };
   if (def.stages)
     out.stages = def.stages.map((s) =>
       patched(
         s,
         {
-          ...(s.entersWhen === id ? { entersWhen: undefined } : {}),
-          ...(s.completesAt === id ? { completesAt: "" } : {}),
+          entersWhen: s.entersWhen === undefined ? undefined : (to(s.entersWhen) ?? undefined),
+          completesAt: to(s.completesAt) ?? "",
         },
         partKeys.stages,
       ),
     );
   return out;
 }
+
+/**
+ * Removes a milestone and what waits for it or is entered at it; an outcome condition that held it
+ * holds the case's closing instead, and a stage that completes at it is left to choose another, so
+ * the check marks its field.
+ */
+export function removeMilestone(def: Definition, id: string): Definition {
+  return withMilestoneRefs(
+    { ...def, milestones: def.milestones.filter((m) => m.id !== id) },
+    (x) => (x === id ? null : x),
+  );
+}
+
+/** How many outcome conditions hold the milestone `id`, which removing it moves to the closing. */
+export const conditionsHolding = (def: Definition, id: string): number =>
+  def.requirements
+    .flatMap((r) => r.outcomes ?? [])
+    .filter((o) => {
+      const blocks = o.condition?.blocks;
+      return blocks !== undefined && "milestone" in blocks && blocks.milestone === id;
+    }).length;
 
 /** `list` with the part `id` swapped with the one before (-1) or after (1) it; `list` with none. */
 export function swapped<T extends { id: string }>(list: T[], id: string, delta: -1 | 1): T[] {

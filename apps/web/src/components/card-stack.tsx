@@ -388,17 +388,19 @@ export const partActions = (
 /**
  * Removes the card `id`, named `name`, from the draft with `edit`, focus moving as
  * `focusAfterRemoving` moves it, said with Undo, which brings the card back with focus on it.
+ * `also` names what else the removal changed, in the same past-tense clause, so the sentence
+ * reads true after "Undone:" and "Redone:" too.
  */
 export function removeCard<D>(
   editing: Pick<CardStack, "focusOn"> & { change: Change<D> },
-  card: { id: string; name: string; order: string[]; fallback: string },
+  card: { id: string; name: string; order: string[]; fallback: string; also?: string | undefined },
   edit: (draft: D) => D,
 ) {
   const at = card.order.indexOf(card.id);
   const next = card.order[at + 1] ?? card.order[at - 1];
   const to = next ? cardId(next) : card.fallback;
   editing.change(edit, {
-    said: `Removed ${card.name}`,
+    said: `Removed ${card.name}${card.also ? ` and ${card.also}` : ""}`,
     undoFocus: cardFocus(card.id),
     redoFocus: to,
   });

@@ -1,6 +1,6 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, type within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { json } from "@/testing/fixtures";
 import {
   editorApi as api,
@@ -10,6 +10,8 @@ import {
   sentinelOutcomes,
   sentinelSentences,
   unfolded,
+  withShell,
+  withToaster,
 } from "@/testing/stories";
 
 /** The purchase request with the budget review waiting for the submitted milestone. */
@@ -120,5 +122,61 @@ export const FindingOpens: Story = {
     await waitFor(() => expect(fields.getByRole("textbox", { name: "Name" })).toHaveFocus());
     // In the report and in the card; the status says it after how many block.
     await expect(canvas.getAllByText(unreachable.message)).toHaveLength(2);
+  },
+};
+
+/** The purchase request with the budget review's Approve setting a condition that holds Submitted. */
+const holding: ProcessDefinition = {
+  ...purchaseDefinition,
+  requirements: purchaseDefinition.requirements.map((r) =>
+    r.id === "budget"
+      ? {
+          ...r,
+          outcomes: [
+            {
+              name: "Approve",
+              effect: "satisfies_with_condition",
+              condition: {
+                text: "Sentinel hint",
+                owner: { role: "Finance" },
+                verifier: { role: "Finance" },
+                blocks: { milestone: "submitted" },
+              },
+            },
+            { name: "Reject", effect: "rejects" },
+          ],
+        }
+      : r,
+  ),
+};
+
+/**
+ * Removing a milestone an outcome condition holds moves the condition to Closing the case, said
+ * in one clause with the removal, which reads true after "Undone:" as well; Undo brings the
+ * milestone back into the condition (quality web-14, B-5).
+ */
+export const RemoveHeldMilestone: Story = {
+  beforeEach: api([], { draft: holding }),
+  decorators: [withShell, withToaster],
+  play: async ({ canvas }) => {
+    const notices = within(document.body);
+    const said = "Removed Sentinel submitted and moved 1 condition to Closing the case";
+    await waitFor(() => expect(card(canvas, "submitted")).toBeVisible());
+    await userEvent.click(card(canvas, "submitted"));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+    const removed = await notices.findByRole("dialog", { name: said });
+    await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
+    await expect(await notices.findByRole("dialog", { name: `Undone: ${said}` })).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Sentinel budget review: sentinel review." }),
+    );
+    const budget = await unfolded(canvas, "Sentinel budget review");
+    await userEvent.click(budget.getByRole("button", { name: /Outcomes/ }));
+    const condition = within(
+      await canvas.findByRole("group", { name: "The condition of Approve" }),
+    );
+    await expect(
+      condition.getByRole("combobox", { name: "Until it is met, it holds" }),
+    ).toHaveValue("submitted");
   },
 };
