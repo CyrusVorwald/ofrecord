@@ -8,6 +8,7 @@ import {
   documentTypeList,
   formList,
   formVersionList,
+  organizationSettingsOptions,
   policyList,
   roleList,
   useProject,
@@ -23,6 +24,8 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$pro
       queryClient.ensureQueryData(policyList(project.id)),
       queryClient.ensureQueryData(documentTypeList),
       queryClient.ensureQueryData(formList(project.id)),
+      // The Organization's default reminders, where a process's own start.
+      queryClient.ensureQueryData(organizationSettingsOptions),
     ]);
     await Promise.all([
       queryClient.ensureQueryData(

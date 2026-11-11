@@ -240,6 +240,60 @@ export const CapTypedAsZero: Story = {
   },
 };
 
+/** The Organization's own default reminders, which a process's own start from. */
+const organizationReminders = { first_after_days: 3, every_days: 4, warn_before_days: 1, max: 7 };
+
+/**
+ * "Set for this process" starts from the numbers the Organization already uses, so a small change
+ * is one edit (quality web-14, engine C-11).
+ */
+export const OwnStartsFromTheOrganization: Story = {
+  parameters: { queries: queries({ reminders: organizationReminders }) },
+  beforeEach: checkingReminders,
+  play: async ({ canvas, userEvent }) => {
+    remindersChecked.length = 0;
+    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Reminders" }), "own");
+    const value = (name: string) => canvas.getByRole("spinbutton", { name });
+    await expect(value("First after business days")).toHaveValue(3);
+    await expect(value("Then every business days")).toHaveValue(4);
+    await expect(value("Warn business days before")).toHaveValue(1);
+    await expect(value("At most")).toHaveValue(7);
+    await waitFor(() =>
+      expect(remindersChecked.at(-1)?.reminders).toEqual({
+        firstAfterDays: 3,
+        everyDays: 4,
+        warnBeforeDays: 1,
+        max: 7,
+      }),
+    );
+  },
+};
+
+/**
+ * A number emptied under "Set for this process" is not carried to None: None takes the start's
+ * number in its place, so the check marks nothing that is no longer drawn (quality web-14, C-11).
+ */
+export const EmptiedThenNone: Story = {
+  beforeEach: checkingReminders,
+  play: async ({ canvas, userEvent }) => {
+    remindersChecked.length = 0;
+    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
+    const reminders = canvas.getByRole("combobox", { name: "Reminders" });
+    await userEvent.selectOptions(reminders, "own");
+    await userEvent.clear(canvas.getByRole("spinbutton", { name: "First after business days" }));
+    await userEvent.selectOptions(reminders, "none");
+    await waitFor(() =>
+      expect(remindersChecked.at(-1)?.reminders).toEqual({
+        firstAfterDays: 1,
+        everyDays: 2,
+        warnBeforeDays: 1,
+        max: 0,
+      }),
+    );
+  },
+};
+
 const bypass = {
   code: "mandatory-bypass",
   level: "blocking",
