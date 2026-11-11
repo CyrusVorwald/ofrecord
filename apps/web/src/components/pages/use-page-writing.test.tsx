@@ -6,14 +6,16 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { slotIfAny } from "@/lib/outbox";
 import { type PageDetail, SAVE_AFTER_MS } from "@/lib/pages";
+import { say } from "@/lib/toasts";
 import { renderHook } from "@/testing/render-hook";
 import type { PageEditorHandle } from "./page-editor";
-import { usePageWriting } from "./use-page-writing";
+import { clearKeptAfterClose, usePageWriting } from "./use-page-writing";
 
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   apiFetch: vi.fn(),
 }));
+vi.mock("@/lib/toasts", () => ({ say: vi.fn() }));
 
 const doc = (text: string): PageDoc => ({
   type: "doc",
@@ -32,8 +34,21 @@ const at = {
   page_id: "0190a000-0000-7000-8000-0000000000f1",
 };
 
-/** What a save does on the fake server: lands; lands with its answer lost; never arrives; fails. */
-type Plan = "ok" | "lost" | "network" | "500" | "hold" | "conflict-first" | "held-writer";
+/**
+ * What a save does on the fake server: lands; lands with its answer lost; never arrives; fails;
+ * waits to be let go; meets someone else's save first; meets someone else in the writer's place;
+ * or, put back, meets a block both changed, at once or once let go.
+ */
+type Plan =
+  | "ok"
+  | "lost"
+  | "network"
+  | "500"
+  | "hold"
+  | "conflict-first"
+  | "held-writer"
+  | "merge-conflict"
+  | "merge-conflict-held";
 
 const networkError = () =>
   new ApiError(0, { error: { code: "network", message: "Not reached.", request_id: null } });
@@ -52,6 +67,7 @@ let server: {
     base: string;
     key: string | undefined;
     keepalive: boolean;
+    merge: boolean;
   }[];
   restores: { revision: string; base: string }[];
   conflicts: number;
@@ -105,11 +121,26 @@ const conflict = () =>
     error: { code: "conflict", message: "The page changed.", request_id: "req-c" },
   });
 
-/** A new head on `base` with `content`, or the conflict a stale base meets. */
-function commit(base: string, content: PageDoc, key: string | undefined): PageDetail {
+/** A put-back refused because both changed one block. */
+const mergeConflict = () =>
+  new ApiError(422, {
+    error: { code: "refused", message: "Both changed a block.", request_id: "req-m" },
+    refusal: { code: "page-merge-conflict", message: "Both changed a block." },
+  } as never);
+
+/**
+ * A new head on `base` with `content`, or the conflict a stale base meets; a merge lands on the
+ * head whatever its base.
+ */
+function commit(
+  base: string,
+  content: PageDoc,
+  key: string | undefined,
+  merge = false,
+): PageDetail {
   const replayed = key ? server.replies.get(key) : undefined;
   if (replayed) return replayed;
-  if (base !== server.head) {
+  if (base !== server.head && !merge) {
     server.conflicts += 1;
     throw conflict();
   }
@@ -157,11 +188,12 @@ function fakeServer(
     base,
     key,
     keepalive: options?.keepalive === true,
+    merge: input.merge === true,
   });
   if (options?.keepalive) return Promise.resolve(detailOf());
   if (!onlineManager.isOnline()) return Promise.reject(networkError());
   const plan = server.plans.shift() ?? "ok";
-  const land = () => commit(base, content, key);
+  const land = () => commit(base, content, key, input.merge === true);
   switch (plan) {
     case "network":
       return Promise.reject(networkError());
@@ -188,6 +220,10 @@ function fakeServer(
     case "conflict-first":
       otherSaves("Theirs");
       break;
+    case "merge-conflict":
+      return Promise.reject(mergeConflict());
+    case "merge-conflict-held":
+      return new Promise((_resolve, reject) => server.holds.push(() => reject(mergeConflict())));
     case "hold":
       return new Promise((resolve, reject) =>
         server.holds.push(() => {
@@ -276,6 +312,7 @@ beforeEach(() => {
   editor.current.text = doc("One");
   vi.mocked(apiFetch).mockReset();
   vi.mocked(apiFetch).mockImplementation(fakeServer as never);
+  vi.mocked(say).mockReset();
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(keys.page(at.case_id, at.page_id), detailOf());
 });
@@ -285,6 +322,7 @@ afterEach(async () => {
   // Lets every page's slot answer and leave, so no test's text waits into the next.
   for (const hold of server.holds.splice(0)) hold();
   await vi.advanceTimersByTimeAsync(120_000);
+  clearKeptAfterClose();
   vi.useRealTimers();
 });
 
@@ -532,5 +570,126 @@ describe("writing a page (E-1, E-20)", () => {
       ["Two and three", "r1"],
     ]);
     expect(away[0]?.key).toBe(sent()[0]?.key);
+  });
+});
+
+describe("a save turned back after the page closed (quality web-11b, Q3)", () => {
+  /** The reader types, closes the page inside the pause, and the save that closing sends is turned back. */
+  const closedOnConflict = async () => {
+    server.plans.push("conflict-first");
+    const first = open();
+    type(first.result, "Mine");
+    first.unmount();
+    await settle();
+  };
+
+  it("a page opened again while its late save is still out shows the notice when that save is turned back", async () => {
+    server.plans.push("hold");
+    const first = open();
+    type(first.result, "Mine");
+    first.unmount();
+    await settle();
+    const again = open();
+    expect(again.result.current.writing.state).toBe("waiting");
+    otherSaves("Theirs");
+    await act(async () => server.holds.shift()?.());
+    await settle();
+    const replaced = again.result.current.writing;
+    expect(replaced.state).toBe("replaced");
+    expect(replaced.state === "replaced" && textOf(replaced.mine)).toBe("Mine");
+    expect(replaced.state === "replaced" && replaced.base).toBe("r1");
+    expect(textOf(editor.current.text)).toBe("Theirs");
+  });
+
+  it("a late save refused for any other reason keeps nothing", async () => {
+    server.plans.push("held-writer");
+    const first = open();
+    type(first.result, "Mine");
+    first.unmount();
+    await settle();
+    expect(vi.mocked(say).mock.calls).toEqual([["Someone else is writing."]]);
+    const again = open();
+    expect(again.result.current.writing.state).toBe("saved");
+  });
+
+  it("a save turned back after the page closed is kept: the page opened again in this tab shows the notice with the reader's change", async () => {
+    await closedOnConflict();
+    const again = open();
+    const replaced = again.result.current.writing;
+    expect(replaced.state).toBe("replaced");
+    expect(replaced.state === "replaced" && textOf(replaced.mine)).toBe("Mine");
+    expect(replaced.state === "replaced" && replaced.base).toBe("r1");
+    expect(again.result.current.opening).toBeNull();
+    await settle();
+    const cached = client.getQueryData<PageDetail>(keys.page(at.case_id, at.page_id));
+    expect(cached?.head?.id).toBe("r2");
+    expect(textOf(cached?.head?.content)).toBe("Theirs");
+  });
+
+  it("Put my change back on the page opened again sends the kept change with merge on the revision it was written on", async () => {
+    await closedOnConflict();
+    const again = open();
+    await settle();
+    act(() => again.result.current.putBack());
+    await settle();
+    expect(sent().at(-1)).toMatchObject({ content: "Mine", base: "r1", merge: true });
+    expect(textOf(server.revisions.get(server.head))).toBe("Mine");
+    expect(again.result.current.writing.state).toBe("saved");
+  });
+
+  it("the toast after close names the page and says to open it", async () => {
+    await closedOnConflict();
+    expect(vi.mocked(say).mock.calls).toEqual([
+      ["Someone saved Risk determination before your change. Open it to put your change back."],
+    ]);
+  });
+
+  it("a page gone by the time its newer head is read keeps nothing to open", async () => {
+    vi.mocked(apiFetch).mockImplementation(((name: string, input: never, options: never) =>
+      name === "get-page"
+        ? Promise.reject(
+            new ApiError(404, {
+              error: { code: "not_found", message: "No such page.", request_id: "req-g" },
+            } as never),
+          )
+        : fakeServer(name, input, options)) as never);
+    await closedOnConflict();
+    expect(vi.mocked(say)).toHaveBeenCalledTimes(1);
+    const again = open();
+    expect(again.result.current.writing.state).toBe("saved");
+  });
+
+  it("the kept change is taken once: a third opening is plain", async () => {
+    await closedOnConflict();
+    const again = open();
+    expect(again.result.current.writing.state).toBe("replaced");
+    again.unmount();
+    await settle();
+    const third = open();
+    expect(third.result.current.writing.state).toBe("saved");
+  });
+
+  it("a put-back refused for a clash after the page closed is kept as the reader's own change, not the copy with the head's blocks", async () => {
+    server.plans.push("conflict-first", "merge-conflict");
+    const first = open();
+    type(first.result, "Mine");
+    await pause();
+    await settle();
+    act(() => first.result.current.putBack());
+    await settle();
+    expect(first.result.current.clash).not.toBeNull();
+    // Put back the rest, the clashing block as the head has it, refused once the page has closed.
+    server.plans.push("merge-conflict-held");
+    act(() => first.result.current.putBackRest(["b1"]));
+    await settle();
+    expect(sent().at(-1)).toMatchObject({ content: "Theirs", merge: true });
+    first.unmount();
+    await act(async () => server.holds.shift()?.());
+    await settle();
+    const again = open();
+    const replaced = again.result.current.writing;
+    expect(replaced.state).toBe("replaced");
+    expect(replaced.state === "replaced" && textOf(replaced.mine)).toBe("Mine");
+    expect(replaced.state === "replaced" && replaced.base).toBe("r1");
   });
 });

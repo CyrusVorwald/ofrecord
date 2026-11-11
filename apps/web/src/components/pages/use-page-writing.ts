@@ -77,9 +77,28 @@ type PageSlotOptions = SlotOptions<PageDoc, Pinned, PageDetail>;
  * lands after the page closed still moves it, and the page opened again goes on from it.
  */
 const bases = new Map<string, string | null>();
+
+/**
+ * Each page's change a save turned back after the page closed, because someone saved first, with
+ * the revision it was written on: kept beside its base, so the page opened again in this tab shows
+ * the newer text with the notice and Put my change back (IN-2). A reload or a closed tab loses it
+ * with no question, since the leave guard counts only the outbox's slots.
+ */
+const keptAfterClose = new Map<string, { mine: PageDoc; base: string }>();
+
+/** Forgets every kept change, so no test opens on another's. */
+export function clearKeptAfterClose() {
+  keptAfterClose.clear();
+}
+
 const slotIdOf = (pageId: string) => `page:${pageId}`;
 
 const NOT_SAVED = "The page could not be saved.";
+
+/** A save refused because someone saved first: a newer head, or a put-back's block both changed. */
+const savedFirst = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.code === "conflict" || error.refusal?.code === "page-merge-conflict");
 
 /**
  * Saving a page as it is typed (ADR 0016, section 4; docs/client/pages.md, Pages and
@@ -88,7 +107,8 @@ const NOT_SAVED = "The page could not be saved.";
  * again under its key before anything newer. Offline the text waits, and the page opened again in
  * the tab opens with it (`opening`). While someone else holds the writer's place the edits wait as
  * a suggestion the reader sends; a save the server turns back for a newer head shows the newer
- * text and keeps the reader's own change to put back.
+ * text and keeps the reader's own change to put back, and once the page has closed keeps it for
+ * the page opened again.
  */
 export function usePageWriting(
   at: OnPage,
@@ -106,9 +126,12 @@ export function usePageWriting(
     const was = slotIfAny<PageDoc, Pinned, PageDetail>(id);
     return was && busy(was) ? (newest(was) ?? null) : null;
   });
-  const [writing, setWriting] = useState<Writing>(
-    opening ? { state: "waiting" } : { state: "saved" },
-  );
+  // A change turned back after the page closed opens as the notice, unless newer text waits.
+  const [writing, setWriting] = useState<Writing>(() => {
+    if (opening) return { state: "waiting" };
+    const kept = keptAfterClose.get(id);
+    return kept ? { state: "replaced", ...kept } : { state: "saved" };
+  });
   const now = useRef(writing);
   const firstHead = useRef(page.head?.id ?? null);
   const heldByOther = page.writer_actor_id !== null && page.writer_actor_id !== me;
@@ -128,17 +151,24 @@ export function usePageWriting(
     [queryClient, pageKey, id],
   );
 
+  /** The newer head a conflict names, read into the cache. */
+  const readNewer = useCallback(
+    () =>
+      queryClient.fetchQuery({
+        queryKey: pageKey,
+        queryFn: () => apiFetch("get-page", at),
+        // Read now: the cache's copy is the head the save was turned back from.
+        staleTime: 0,
+      }),
+    [at, queryClient, pageKey],
+  );
+
   /** The newer head a conflict names, read and put in the editor as the base. */
   const showNewer = useCallback(async () => {
-    const newer = await queryClient.fetchQuery({
-      queryKey: pageKey,
-      queryFn: () => apiFetch("get-page", at),
-      // Read now: the cache's copy is the head the save was turned back from.
-      staleTime: 0,
-    });
+    const newer = await readNewer();
     bases.set(id, newer.head?.id ?? null);
     if (newer.head) editor.current?.setDoc(newer.head.content);
-  }, [at, editor, queryClient, pageKey, id]);
+  }, [editor, readNewer, id]);
 
   // A put-back on its way (the editor reads only meanwhile), and the clash one was refused for.
   const putting = useRef<{ mine: PageDoc; rest: boolean } | null>(null);
@@ -189,13 +219,26 @@ export function usePageWriting(
   /**
    * What a save the server did not take becomes: a newer head shown with the reader's newest
    * change kept to put back, a suggestion while someone else writes, or the failure said. Once the
-   * page has closed, the server's sentence in a toast (client-architecture.md, Write paths).
+   * page has closed, a change turned back because someone saved first is kept for the page opened
+   * again, the newer head read for it now, and said in a toast that names the page; any other
+   * refusal is the server's sentence in a toast (client-architecture.md, Toasts and undo).
    */
+  const title = page.title;
   const turnedBack = useCallback(
     async (error: unknown, entry: PageEntry) => {
       const mine = keptChange(entry);
       const base = entry.pinned.base;
-      if (!shown.current) return say(refusedSentence(error));
+      if (!shown.current) {
+        if (!savedFirst(error)) return say(refusedSentence(error));
+        keptAfterClose.set(id, { mine, base });
+        // The page opened again reads it anyway, so a failed read says nothing; a page gone or no
+        // longer readable keeps nothing to open.
+        readNewer().catch((failed) => {
+          if (failed instanceof ApiError && (failed.status === 403 || failed.status === 404))
+            keptAfterClose.delete(id);
+        });
+        return say(`Someone saved ${title} before your change. Open it to put your change back.`);
+      }
       if (error instanceof ApiError && error.refusal?.code === "page-merge-conflict") {
         await showNewer();
         setClash({ mine, base, error, rest: false });
@@ -212,7 +255,7 @@ export function usePageWriting(
       }
       setWriting({ state: "failed", what: NOT_SAVED, error });
     },
-    [queryClient, pageKey, shown, showNewer, keptChange],
+    [queryClient, pageKey, shown, showNewer, readNewer, keptChange, id, title],
   );
 
   // The slot's callbacks read this page's latest, and once it has closed, its last.
@@ -273,6 +316,8 @@ export function usePageWriting(
   useEffect(() => {
     const slot = slotNow();
     if (!busy(slot)) bases.set(id, firstHead.current);
+    // A kept change shows once, as this page opened with it.
+    keptAfterClose.delete(id);
     slot.users += 1;
     return () => {
       slot.users -= 1;
