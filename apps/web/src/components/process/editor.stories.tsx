@@ -3,6 +3,7 @@ import type { StoryObj } from "@storybook/react-vite";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
+import { organizationSettingsOptions } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   editorApi as api,
@@ -27,6 +28,7 @@ import {
   sentinelSentences,
   sentOnce,
   session,
+  settled,
   unfolded,
   untilAnswered,
   purchaseV2 as v2,
@@ -290,6 +292,27 @@ export const EmptiedThenNone: Story = {
       warnBeforeDays: 1,
       max: 0,
     });
+  },
+};
+
+/**
+ * Process settings opened while the Organization's settings are still being read waits inside its
+ * card: the editor and its side panel stay (quality web-14 review, M1).
+ */
+export const SettingsReadPending: Story = {
+  parameters: {
+    queries: queries().filter(
+      ([key]) => JSON.stringify(key) !== JSON.stringify(organizationSettingsOptions.queryKey),
+    ),
+  },
+  beforeEach: api([[/GET .*\/organization\/settings$/, never]]),
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
+    await settled();
+    await expect(
+      canvas.getByRole("button", { name: /^Process settings: Reminders: / }),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: /^Publish/ })).toBeVisible();
   },
 };
 

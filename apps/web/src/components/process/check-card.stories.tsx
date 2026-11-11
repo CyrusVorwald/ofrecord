@@ -12,6 +12,7 @@ import {
   FORM_ID,
   formRow,
   formVersion,
+  never,
   opened,
   openIntake,
   PROJECT_ID,
@@ -19,6 +20,7 @@ import {
   purchaseDefinition,
   sentinelOutcomes,
   sentinelSentences,
+  settled,
   unfolded,
 } from "@/testing/stories";
 
@@ -286,6 +288,88 @@ export const ReadsTheCurrentVersionOnly: Story = {
         name: "Sentinel amount",
       }),
     ).toBeInTheDocument();
+  },
+};
+
+/** The meta's reads less the intake form's own, so a story's `get-form` answers it. */
+const formUnread = () =>
+  meta.parameters.queries.filter(
+    ([key]) => JSON.stringify(key) !== JSON.stringify(formDetail(FORM_ID).queryKey),
+  );
+const formRead = /GET .*\/forms\/[^/?]+$/;
+/** Whether the form's read fails, retries included, until Try again is pressed. */
+let formFails = true;
+
+/** A step's Check opened, its form's read on its way: the editor and the panel stay. */
+async function openWhileReading(canvas: Canvas) {
+  const requirement = await budget(canvas);
+  await userEvent.click(requirement.getByRole("button", { name: /^Sentinel quoted amount/ }));
+  await settled();
+  await expect(canvas.getByRole("group", { name: "Sentinel budget review" })).toBeVisible();
+  await expect(canvas.getByRole("button", { name: /^Publish/ })).toBeVisible();
+}
+
+/**
+ * A step's Check opened while its form's fields are still being read waits inside its own card:
+ * the editor and its side panel stay, rather than the page hiding and showing again until React
+ * gives up (quality web-14 review, M1).
+ */
+export const FormReadPending: Story = {
+  parameters: { queries: formUnread() },
+  beforeEach: api([[formRead, never]], { draft: checked }),
+  play: async ({ canvas }) => openWhileReading(canvas),
+};
+
+/**
+ * The same read refused: the Check's card says so, with Try again, and the editor stays; Try again
+ * reads the form again, and the card shows its fields (M1).
+ */
+export const FormReadFails: Story = {
+  parameters: { queries: formUnread() },
+  beforeEach: () => {
+    formFails = true;
+    return api(
+      [
+        [
+          formRead,
+          () =>
+            formFails
+              ? json(500, failure("internal", "Sentinel read failed."))
+              : json(200, { form: formRow(), current_version: formVersion(2), used_by: [] }),
+        ],
+      ],
+      { draft: checked },
+    )();
+  },
+  play: async ({ canvas }) => {
+    await openWhileReading(canvas);
+    const panel = within(canvas.getByRole("group", { name: "Sentinel budget review" }));
+    await expect(await panel.findByRole("alert")).toHaveTextContent("Sentinel read failed.");
+    formFails = false;
+    await userEvent.click(panel.getByRole("button", { name: "Try again" }));
+    const compared = await panel.findByRole("combobox", { name: "Compared with" });
+    await expect(
+      within(within(compared).getByRole("group", { name: "Fields" })).getByRole("option", {
+        name: "Sentinel amount",
+      }),
+    ).toBeInTheDocument();
+    await expect(panel.queryByRole("alert")).toBeNull();
+  },
+};
+
+/**
+ * A form's own Check opened while its form's read fails says so in its card in the side panel,
+ * under its name, not in the stack under its row (quality web-14 re-check).
+ */
+export const FormCheckReadFails: Story = {
+  parameters: { queries: formUnread() },
+  beforeEach: api([[formRead, () => json(500, failure("internal", "Sentinel read failed."))]], {
+    draft: checked,
+  }),
+  play: async ({ canvas }) => {
+    const card = await openReasonNamed(canvas);
+    await expect(await card.findByRole("alert")).toHaveTextContent("Sentinel read failed.");
+    await expect(card.getByRole("textbox", { name: "Name" })).toBeVisible();
   },
 };
 

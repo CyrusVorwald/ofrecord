@@ -1,16 +1,20 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
+import { useQueryErrorResetBoundary } from "@tanstack/react-query";
+import { CatchBoundary } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
   type KeyboardEvent,
   type ReactNode,
+  Suspense,
   useCallback,
   useContext,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { ErrorMessage } from "@/components/error-message";
 import { TextField } from "@/components/fields";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { type Action, bind, useActions } from "@/lib/actions";
@@ -68,12 +72,43 @@ export function StackedCard({
 }) {
   const panelled = usePanelled();
   if (!isOpen) return closed;
-  if (!panelled) return inPlace ?? children;
+  if (!panelled) return <CardBoundary>{inPlace ?? children}</CardBoundary>;
   return (
     <>
       {closed}
-      {children}
+      <CardBoundary>{children}</CardBoundary>
     </>
+  );
+}
+
+/**
+ * An open card's own boundary: a read under it waits or fails inside the card, never at the
+ * route's, which would hide the editor and with it the side panel the card is drawn in, so the
+ * card would stop reading, the editor show again, and the read start over until React gave up
+ * (quality web-14 review, M1). A failure says so in the card, with Try again.
+ */
+function CardBoundary({ children }: { children: ReactNode }) {
+  const { reset: readAgain } = useQueryErrorResetBoundary();
+  return (
+    <CatchBoundary
+      getResetKey={() => "card"}
+      errorComponent={({ error, reset }) => (
+        <ErrorMessage error={error}>
+          <Button
+            variant="link"
+            className="h-auto p-0"
+            onClick={() => {
+              readAgain();
+              reset();
+            }}
+          >
+            Try again
+          </Button>
+        </ErrorMessage>
+      )}
+    >
+      <Suspense fallback={null}>{children}</Suspense>
+    </CatchBoundary>
   );
 }
 
@@ -297,7 +332,8 @@ export function OpenCard({
             {name}
           </p>
         )}
-        {children}
+        {/* Its fields' reads wait or fail here, in the card where it is drawn (M1). */}
+        <CardBoundary>{children}</CardBoundary>
       </fieldset>
       {/* Under the fields, so the sentence growing as they change moves none of them (ST-1). */}
       {sentence && <p className="font-medium">{sentence}</p>}
