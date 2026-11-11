@@ -576,6 +576,8 @@ export const ChangeRole: Story = {
       role_id: id(203),
     });
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
+    // Changed, focus is on the chip the change made (D-1).
+    await waitFor(() => expect(chipOf(id(2), "Requester in Purchasing")).toHaveFocus());
     await userEvent.click(body.getByRole("button", { name: "Undo" }));
     await waitFor(() =>
       expect(changed[1]).toEqual({
@@ -730,13 +732,26 @@ export const RemoveRoleWithUndo: Story = {
         /POST \/api\/v1\/role-grants$/,
         (_request, body) => {
           regranted = body as Record<string, unknown>;
-          return json(200, { ...grant(5, id(2), id(202), PROJECT_ID), added: true });
+          return json(200, { ...grant(9, id(2), id(202), PROJECT_ID), added: true });
         },
+      ],
+      // Read again after Undo, the grant made again is there.
+      [
+        /GET \/api\/v1\/role-grants/,
+        () =>
+          json(
+            200,
+            page([
+              ...grants.filter((g) => g.id !== id(402)),
+              ...(regranted ? [grant(9, id(2), id(202), PROJECT_ID)] : []),
+            ]),
+          ),
       ],
     ],
     { grants: grants.filter((g) => g.id !== id(402)) },
   ),
   play: async ({ userEvent }) => {
+    regranted = undefined;
     const menu = await openChip(userEvent, id(2), "Approver in Purchasing");
     await userEvent.click(menu.getByRole("menuitem", { name: "Remove role" }));
     await expect(body.queryByRole("alertdialog")).toBeNull();
@@ -752,6 +767,8 @@ export const RemoveRoleWithUndo: Story = {
         reason: "Undo of the revoke a moment before.",
       }),
     );
+    // Put back, focus is on the chip again (D-1).
+    await waitFor(() => expect(chipOf(id(2), "Approver in Purchasing")).toHaveFocus());
   },
 };
 

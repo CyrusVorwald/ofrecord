@@ -200,6 +200,28 @@ test("removing someone takes 3 presses and says first what it changes", async ({
   });
 });
 
+/** Runs `task` on the page of a member invited for the test, opened from their row. */
+async function onPatsPage(page: Page, admin: SignedIn, task: () => Promise<void>) {
+  await withPat(page, admin, async (pat, row) => {
+    await row.getByRole("link", { name: pat.name }).click();
+    await expect(page.getByRole("heading", { level: 1, name: pat.name })).toBeVisible();
+    await task();
+  });
+}
+
+test("removing someone from their own page lands on Members with focus on the Removed group", async ({
+  page,
+  signedIn,
+}) => {
+  await onPatsPage(page, await signedIn("admin"), async () => {
+    await page.getByRole("button", { name: "Cancel invitation" }).click();
+    const asked = page.getByRole("alertdialog");
+    await asked.getByRole("button", { name: "Cancel invitation" }).click();
+    await expect(page).toHaveURL(/\/settings\/members$/);
+    await expect(page.getByRole("heading", { name: /^Removed \d+$/ })).toBeFocused();
+  });
+});
+
 test("removing an active member names the open cases waiting on them before it acts", async ({
   page,
   signedIn,
@@ -224,10 +246,7 @@ test("a member's page opens from their row and changes a role there", async ({
   page,
   signedIn,
 }) => {
-  const admin = await signedIn("admin");
-  await withPat(page, admin, async (pat, row) => {
-    await row.getByRole("link", { name: pat.name }).click();
-    await expect(page.getByRole("heading", { level: 1, name: pat.name })).toBeVisible();
+  await onPatsPage(page, await signedIn("admin"), async () => {
     await page.getByRole("button", { name: "Requester in Purchasing. Change role" }).click();
     await page.getByRole("menuitemradio", { name: /^Approver/ }).click();
     await expect(

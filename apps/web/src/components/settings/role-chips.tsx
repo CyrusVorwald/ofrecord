@@ -9,6 +9,7 @@ import { OFFLINE_REASON } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import type { Output } from "@/lib/api";
+import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { type Session, useSession } from "@/lib/session";
 import type { Member, Project } from "@/lib/tables";
@@ -65,12 +66,6 @@ const administersWith = (role: Role | undefined, projectId: string | null) =>
     (p) => p === "org.members.manage" || (projectId !== null && p === "project.manage"),
   );
 
-/** Puts focus on the element with `id` once it is drawn, the chip a change made or the row. */
-const focusSoon = (id: string, fallback?: () => HTMLElement | null) =>
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => (document.getElementById(id) ?? fallback?.())?.focus()),
-  );
-
 /** Up and Down move through a picker's choices, Home and End to its ends. */
 function moveThrough(event: KeyboardEvent<HTMLElement>) {
   const items = [
@@ -119,6 +114,8 @@ export function RoleChips({
   focusRow: () => HTMLElement | null;
 }) {
   const session = useSession();
+  // Here, not in a chip, so an Undo run after its chip is gone still lands on the chip it made.
+  const focusOn = useFocusOn();
   const shown = grants.flatMap((grant) => {
     const role = roles.find((r) => r.id === grant.role_id);
     const project = projects.find((p) => p.id === grant.project_id);
@@ -147,6 +144,7 @@ export function RoleChips({
               roles={roles}
               held={heldIn(grants, grant.project_id)}
               focusRow={focusRow}
+              focusOn={focusOn}
             />
           )}
         </li>
@@ -160,6 +158,7 @@ export function RoleChips({
             roles={roles}
             places={places}
             anywhere={administersPlace(session, null)}
+            focusOn={focusOn}
           />
         </li>
       )}
@@ -185,6 +184,7 @@ function RoleChip({
   roles,
   held,
   focusRow,
+  focusOn,
 }: {
   member: Member;
   you: boolean;
@@ -195,6 +195,8 @@ function RoleChip({
   /** The roles the member holds in this place, this one among them. */
   held: string[];
   focusRow: () => HTMLElement | null;
+  /** Focuses a chip by its id once the list draws it. */
+  focusOn: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   /** Closes the sheet as a write answers, then says what the toast says. */
@@ -233,7 +235,7 @@ function RoleChip({
                 project_id: grant.project_id,
                 reason: UNDO_CHANGE,
               });
-          focusSoon(chipId(back.id), focusRow);
+          focusOn(chipId(back.id));
         },
       }),
   });
@@ -259,7 +261,7 @@ function RoleChip({
             project_id: grant.project_id,
             reason: UNDO_REVOKE,
           });
-          focusSoon(chipId(back.id), focusRow);
+          focusOn(chipId(back.id));
         },
       }),
   });
@@ -290,7 +292,7 @@ function RoleChip({
     change.mutateAsync({ role_grant_id: grant.id, role_id: roleId }).then(
       (made) => {
         setOpen(false);
-        focusSoon(chipId(made.id), focusRow);
+        focusOn(chipId(made.id));
       },
       () => {},
     );
@@ -306,7 +308,8 @@ function RoleChip({
     revoke.mutateAsync({ role_grant_id: grant.id }).then(
       () => {
         setOpen(false);
-        focusSoon("", focusRow);
+        // Answered, the list is drawn again without the chip: focus goes to the row.
+        focusShown(focusRow());
       },
       () => {},
     );
@@ -489,12 +492,14 @@ function AddRole({
   roles,
   places,
   anywhere,
+  focusOn,
 }: {
   member: Member;
   grants: Grant[];
   roles: Role[];
   places: Project[];
   anywhere: boolean;
+  focusOn: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   // With one place and no other, there is nothing to choose (review N4).
@@ -535,7 +540,7 @@ function AddRole({
     grant.mutateAsync({ member_id: member.id, role_id: roleId, project_id: place }).then(
       (made) => {
         close(false);
-        focusSoon(chipId(made.id));
+        focusOn(chipId(made.id));
       },
       () => {},
     );
