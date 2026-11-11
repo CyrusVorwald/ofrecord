@@ -210,8 +210,11 @@ test("Decide on 3 shows each confirmation, approves each case, and all three lea
   await expect(approve).toBeEnabled({ timeout: SERVER_MS });
   await approve.click();
   // Three decisions at once on a loaded server take seconds, as in the refused case below.
-  await expect(panel.getByRole("status")).toHaveText("Chose Approve on 3.", { timeout: SERVER_MS });
-  await panel.getByRole("button", { name: "Done" }).click();
+  // The result describes Done, where focus lands once sent (K-6).
+  const done = panel.getByRole("button", { name: "Done" });
+  await expect(done).toHaveAccessibleDescription("Chose Approve on 3.", { timeout: SERVER_MS });
+  await expect(done).toBeFocused();
+  await done.click();
   for (const row of rows) await expect(row).toHaveCount(0);
   await expect(page.getByText("Nothing is waiting on you")).toBeVisible();
 
@@ -261,7 +264,7 @@ test("a case changed underneath is refused with what changed, and stays selected
   // With the delta blocked, each decision settles only once its own change is given up on, two
   // seconds after its answer (ECHO_MS, src/lib/sync.ts); a loaded server takes seconds to answer
   // three decisions at once, so the default five seconds is not enough.
-  await expect(panel.getByRole("status").filter({ hasText: /needs a look/ })).toHaveText(
+  await expect(panel.getByRole("button", { name: "Done" })).toHaveAccessibleDescription(
     "Chose Approve on 2. 1 needs a look.",
     { timeout: SERVER_MS },
   );

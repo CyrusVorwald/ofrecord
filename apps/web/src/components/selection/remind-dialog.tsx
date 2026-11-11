@@ -118,6 +118,7 @@ function Panel({
     })),
   });
   const why = useId();
+  const result = useId();
   // Opened again after its results were shown (closed by Escape), it starts from the form.
   const finished = useRef(false);
   useEffect(() => {
@@ -175,7 +176,7 @@ function Panel({
         ))}
       </ul>
       {done && (
-        <p role="status" className="text-sm">
+        <p id={result} className="text-sm">
           Reminded about {grouped(reminded)} of {counted(items.length, "step")}.
         </p>
       )}
@@ -188,6 +189,9 @@ function Panel({
         <LayerFooter>
           <Button
             touch
+            // The result's one act, which says it, replaces Remind and takes focus (KB-4).
+            autoFocus
+            aria-describedby={result}
             onClick={() => {
               onClose();
               setSent(null);
