@@ -13,6 +13,7 @@ import {
   PROJECT_ID,
   pack,
   session,
+  settled,
   storyCase,
 } from "@/testing/stories";
 import { AuditPackages } from "./audit-packages";
@@ -75,10 +76,16 @@ export const NoneYet: Story = {
 };
 
 let release = () => {};
-/** Pressed: the button is busy and cannot be pressed again while the request is out, then the queued row shows. */
+/** How many generations a story asked for. */
+let generations = 0;
+/**
+ * Pressed: the button is busy, and pressing it again while the request is out asks for nothing
+ * more, then the queued row shows (quality web-14, D-22).
+ */
 export const Generating: Story = {
   beforeEach: () => {
     let asked = false;
+    generations = 0;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
@@ -87,6 +94,7 @@ export const Generating: Story = {
         /POST .*\/cases\/.*\/audit-packages$/,
         async (request) => {
           asked = true;
+          generations++;
           await gate;
           return request.headers.get("idempotency-key")
             ? json(202, queued(9))
@@ -101,6 +109,9 @@ export const Generating: Story = {
     const button = await canvas.findByRole("button", { name: "Sending" });
     await expect(button).toHaveAttribute("aria-busy", "true");
     await expect(button).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(button);
+    await settled();
+    await expect(generations).toBe(1);
     release();
     await expect(await canvas.findByText("Generating")).toBeVisible();
     await expect(canvas.getByRole("status")).toHaveTextContent("Generating the audit package.");

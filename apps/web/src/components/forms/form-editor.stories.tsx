@@ -25,6 +25,7 @@ import {
   type Route,
   recordRow,
   session,
+  settled,
   withShell,
 } from "@/testing/stories";
 import { EditForm } from "./form-editor";
@@ -464,9 +465,12 @@ export const FormChanged: Story = {
   },
 };
 
+/** How many saves a story sent. */
+let saves = 0;
+
 /**
- * Saving: the button says so and cannot be pressed again, nor Discard pressed; new fields are named
- * from their labels.
+ * Saving: the button says so, pressing it again sends nothing more, and Discard cannot be pressed;
+ * new fields are named from their labels (quality web-14, D-22).
  */
 export const Saving: Story = {
   beforeEach: api(
@@ -475,6 +479,7 @@ export const Saving: Story = {
         saving,
         (_request, body) => {
           sent = body;
+          saves++;
           return never();
         },
       ],
@@ -487,11 +492,13 @@ export const Saving: Story = {
     },
   ),
   play: async ({ canvas }) => {
+    saves = 0;
     await userEvent.click(save(canvas));
-    await expect(canvas.getByRole("button", { name: "Sending" })).toHaveAttribute(
-      "aria-busy",
-      "true",
-    );
+    const sending = canvas.getByRole("button", { name: "Sending" });
+    await expect(sending).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(sending);
+    await settled();
+    await expect(saves).toBe(1);
     await expect(canvas.getByRole("button", { name: "Discard changes" })).toBeDisabled();
     await waitFor(() => expect(sent).toBeDefined());
     const schema = sent?.schema as FormSchema | undefined;
