@@ -102,29 +102,6 @@ export interface CasesSearch extends FlatKeys, LinkedDisplay {
   drill?: QueryCondition | undefined;
 }
 
-/** The flat filters a control sets. */
-export const filterKeys = [
-  "process_id",
-  "final_state",
-  "assignee_actor_id",
-  "waiting_on_role",
-  "no_one_able",
-  "started_by",
-  "following",
-  "overdue",
-  "delivery_failed",
-  "party_record_id",
-] as const;
-/** The flat filters only a saved View carries. */
-export const savedOnlyKeys = [
-  "stage_id",
-  "requirement_id",
-  "milestone_id",
-  "started_from",
-  "started_until",
-] as const;
-const flatKeys = [...filterKeys, ...savedOnlyKeys] as const;
-
 /** How long a search waits after the last key before it is read. */
 export const SEARCH_MS = 250;
 
@@ -149,6 +126,45 @@ const oneOf = <T>(value: unknown, allowed: readonly T[]) =>
 const id = (value: unknown) => (typeof value === "string" && isRowId(value) ? value : undefined);
 const attribute = (value: unknown) =>
   typeof value === "string" && isAttributeKey(value) ? value : undefined;
+
+type FlatKey = keyof FlatKeys;
+const meOr = (value: unknown) => (value === "me" ? "me" : id(value));
+const yes = (value: unknown) => (value === true ? true : undefined);
+const yesOrNo = (value: unknown) => (typeof value === "boolean" ? value : undefined);
+
+/**
+ * Each flat filter: how an address's value is read, dropped where it cannot be, and whether only a
+ * saved View carries it. The filter bar's controls set the rest, in this order.
+ */
+const flatFilters = {
+  process_id: { read: id },
+  final_state: { read: (v: unknown) => oneOf(v, caseStates) },
+  assignee_actor_id: { read: meOr },
+  waiting_on_role: { read: (v: unknown) => text(v, 200) },
+  no_one_able: { read: yes },
+  started_by: { read: meOr },
+  following: { read: yesOrNo },
+  overdue: { read: yesOrNo },
+  delivery_failed: { read: yes },
+  party_record_id: { read: id },
+  stage_id: { read: text, savedOnly: true },
+  requirement_id: { read: text, savedOnly: true },
+  milestone_id: { read: text, savedOnly: true },
+  started_from: { read: readInstant, savedOnly: true },
+  started_until: { read: readInstant, savedOnly: true },
+} satisfies { [K in FlatKey]-?: { read: (value: unknown) => FlatKeys[K]; savedOnly?: true } };
+
+type SavedOnlyKey = {
+  [K in FlatKey]: (typeof flatFilters)[K] extends { savedOnly: true } ? K : never;
+}[FlatKey];
+/** A flat filter a control sets. */
+export type FilterKey = Exclude<FlatKey, SavedOnlyKey>;
+
+const flatKeys = Object.keys(flatFilters) as FlatKey[];
+/** The flat filters a control sets. */
+export const filterKeys = flatKeys.filter((k): k is FilterKey => !("savedOnly" in flatFilters[k]));
+/** The flat filters only a saved View carries. */
+export const savedOnlyKeys = flatKeys.filter((k) => "savedOnly" in flatFilters[k]);
 
 /**
  * Whether a value has the case query's shape, as far as a browser can judge without the Project's
@@ -192,22 +208,8 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
   const limit = search.limit;
   return {
     view: text(search.view),
-    process_id: id(search.process_id),
-    final_state: oneOf(search.final_state, caseStates),
-    assignee_actor_id: search.assignee_actor_id === "me" ? "me" : id(search.assignee_actor_id),
-    waiting_on_role: text(search.waiting_on_role, 200),
-    overdue: typeof search.overdue === "boolean" ? search.overdue : undefined,
-    delivery_failed: search.delivery_failed === true ? true : undefined,
-    no_one_able: search.no_one_able === true ? true : undefined,
-    started_by: search.started_by === "me" ? "me" : id(search.started_by),
-    following: typeof search.following === "boolean" ? search.following : undefined,
-    party_record_id: id(search.party_record_id),
+    ...Object.fromEntries(flatKeys.map((k) => [k, flatFilters[k].read(search[k])])),
     q: searchText(search.q),
-    stage_id: text(search.stage_id),
-    requirement_id: text(search.requirement_id),
-    milestone_id: text(search.milestone_id),
-    started_from: readInstant(search.started_from),
-    started_until: readInstant(search.started_until),
     filter: isFilter(search.filter) ? search.filter : undefined,
     as_of: readInstant(search.as_of),
     insights: text(search.insights, 800),

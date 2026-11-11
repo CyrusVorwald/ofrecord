@@ -7,7 +7,7 @@ import {
   isCondition,
   type QueryCondition,
   roleOfValue,
-  roleValue,
+  shortcutConditions,
 } from "@ofrecord/schemas/query";
 import { conditionWords } from "@ofrecord/schemas/query-check";
 import { Button } from "@ofrecord/ui/components/button";
@@ -33,6 +33,7 @@ import { inGroup, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import {
   type CasesSearch,
+  type FilterKey,
   filterKeys,
   listDefaults,
   listInput,
@@ -63,7 +64,6 @@ import { type CountedField, useValueCounts } from "@/lib/value-counts";
 import { NAME_NOT_LOADED, useValueNames } from "@/lib/value-names";
 import { DISPLAY_KEY, DisplayMenu, type DisplayProps } from "./display-menu";
 
-type FilterKey = (typeof filterKeys)[number];
 /**
  * One choice the Filter menu offers, and what choosing it does: a flat filter's value, a value of an
  * Attribute's closed set (value-first, as Linear's filter search finds values), or an Attribute,
@@ -92,30 +92,16 @@ const filterNames: Record<FilterKey, string> = {
 /** A flat filter's option, as opposed to one of the case query's fields. */
 const isFlat = (o: Option): o is Extract<Option, { patch: unknown }> => "patch" in o;
 
-/** The case query's field each flat filter names. */
-const flatField: Record<FilterKey, string> = {
-  process_id: "process",
-  final_state: "state",
-  assignee_actor_id: "waiting_on",
-  waiting_on_role: "waiting_on",
-  no_one_able: "no_one_able",
-  started_by: "started_by",
-  following: "following",
-  overdue: "overdue",
-  delivery_failed: "delivery_failed",
-  party_record_id: "party",
-};
-
-/** The field and value an option's count is read by, where it names one value. */
+/**
+ * The field and value an option's count is read by, where it names one value: a flat filter's as
+ * the case query names it (a Role's pool as `role:<name>`), an any-of's first value.
+ */
 function countedOf(o: Option): [string, string] | null {
-  if (isFlat(o))
-    return [
-      flatField[o.key],
-      o.key === "waiting_on_role" ? roleValue(String(o.patch[o.key])) : String(o.patch[o.key]),
-    ];
-  if (o.condition && Array.isArray(o.condition.value))
-    return [o.condition.field, String(o.condition.value[0])];
-  return null;
+  const condition = isFlat(o) ? shortcutConditions({ [o.key]: o.patch[o.key] })[0] : o.condition;
+  if (!condition || !isCondition(condition)) return null;
+  const { field, value } = condition;
+  if (Array.isArray(value)) return [field, String(value[0])];
+  return isFlat(o) ? [field, String(value)] : null;
 }
 
 /** The fields the menu counts the values of, each once, a group's values by the field each names. */

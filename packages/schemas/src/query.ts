@@ -159,7 +159,7 @@ export interface QueryField {
 const ROLE_VALUE = "role:";
 const ACTOR_VALUE = "actor:";
 /** A Role's pool as a value of Waiting on, by the Role's name: `role:Finance` (wave 7, RL-4). */
-export const roleValue = (name: string) => `${ROLE_VALUE}${name}`;
+const roleValue = (name: string) => `${ROLE_VALUE}${name}`;
 /** The Role a value names, or null for anything else. */
 export const roleOfValue = (value: string): string | null =>
   value.startsWith(ROLE_VALUE) && value.length > ROLE_VALUE.length
