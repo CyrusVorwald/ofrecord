@@ -233,3 +233,26 @@ test("an administrator turns the check ceiling off, and a process's checks say t
     await calls.patch(SETTINGS, { checks_ceiling: before.checks_ceiling });
   }
 });
+
+test("a Slack workspaces read that fails shows the Organization page's error, with Try again", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("admin");
+  let failures = 0;
+  // Twice, since a read is tried once more by itself after a server's failure.
+  await page.route(/\/api\/v1\/chat-workspaces(\?|$)/, (route) =>
+    failures++ < 2
+      ? route.fulfill({ status: 500, contentType: "text/html", body: "<p>Down</p>" })
+      : route.continue(),
+  );
+  await page.goto("/settings/organization");
+  await expect(
+    page.getByRole("heading", { name: "The settings could not be loaded" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "The settings could not be loaded" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("heading", { level: 1, name: "Organization" })).toBeVisible();
+});

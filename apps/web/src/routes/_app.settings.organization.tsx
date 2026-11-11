@@ -2,13 +2,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { RouteLoadError } from "@/components/error-message";
 import { OrganizationPage } from "@/components/settings/organization";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
+import { chatWorkspacesOptions } from "@/lib/notifications";
 import { optionalString } from "@/lib/search-params";
-import { administers } from "@/lib/session";
+import { administers, mayRun } from "@/lib/session";
 import { documentTypeList, organizationSettingsOptions } from "@/lib/tables";
 
 /**
  * The organization's own settings: the working calendar and the check ceiling. Slack's and
- * Microsoft's returns land here with `slack` or `tenant` saying how they went (wave 7, SA-12).
+ * Microsoft's returns land here with `slack` or `tenant` saying how they went (wave 7, SA-12). Slack's
+ * workspaces are read with the page, so their section never arrives after it and a failed read
+ * says so (D-4).
  */
 export const Route = createFileRoute("/_app/settings/organization")({
   validateSearch: (search: Record<string, unknown>): { slack?: string; tenant?: string } => ({
@@ -20,6 +23,7 @@ export const Route = createFileRoute("/_app/settings/organization")({
     await Promise.all([
       queryClient.ensureQueryData(organizationSettingsOptions),
       queryClient.ensureQueryData(documentTypeList),
+      mayRun(session, "add-chat-workspace") && queryClient.ensureQueryData(chatWorkspacesOptions),
     ]);
   },
   errorComponent: ({ error }) => (

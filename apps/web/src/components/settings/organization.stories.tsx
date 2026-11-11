@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { chatWorkspacesOptions } from "@/lib/notifications";
 import { documentTypeList } from "@/lib/tables";
 import { fitsItsChoice } from "@/testing/fits";
 import { failure, json } from "@/testing/fixtures";
@@ -82,6 +83,8 @@ const queries = (settings: Settings, reader = administrator()) => [
   [keys.organizationSettings(), settings],
   [keys.session(), reader],
   [documentTypeList.queryKey, { items: types }],
+  // Read with the page for a reader who may add Slack (D-4); this deployment draws no Slack cards.
+  [chatWorkspacesOptions.queryKey, { slack: false, items: [] }],
 ];
 let sent: Record<string, unknown> | undefined;
 let moved = false;

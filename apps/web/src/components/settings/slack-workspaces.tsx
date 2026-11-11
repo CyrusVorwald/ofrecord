@@ -1,6 +1,6 @@
 import { operations } from "@ofrecord/schemas/operations";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Section } from "@/components/section";
@@ -9,7 +9,6 @@ import type { Output } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { chatWorkspacesOptions } from "@/lib/notifications";
-import { mayRun, useSession } from "@/lib/session";
 import { useWrite } from "@/lib/writes";
 import { useOfflineReason } from "./settings-layout";
 
@@ -31,11 +30,10 @@ const returnWords: Record<string, string> = {
   cancelled: "Adding to Slack was cancelled. Nothing changed.",
 };
 
+/** Drawn only for a reader who may add a workspace, as the page's loader reads them for (D-4). */
 export function SlackWorkspacesSection({ returned }: { returned?: string | undefined } = {}) {
-  const permitted = mayRun(useSession(), "add-chat-workspace");
-  const listed = useQuery({ ...chatWorkspacesOptions, enabled: permitted });
-  if (!(permitted && listed.data?.slack)) return null;
-  const { items } = listed.data;
+  const { slack, items } = useSuspenseQuery(chatWorkspacesOptions).data;
+  if (!slack) return null;
   return (
     <Section id="slack" title="Slack">
       {returned && returnWords[returned] && (

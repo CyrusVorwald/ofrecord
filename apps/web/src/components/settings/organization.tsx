@@ -67,7 +67,7 @@ export function OrganizationPage({
       <DefaultHomeViewSection stored={settings.default_home_view} manages={manages} />
       <DocumentTypesSection manages={mayRun(session, "update-document-type")} />
       <MeetingPlatformSection settings={settings} manages={manages} returned={tenant} />
-      <SlackWorkspacesSection returned={slack} />
+      {mayRun(session, "add-chat-workspace") && <SlackWorkspacesSection returned={slack} />}
     </SettingsLayout>
   );
 }
