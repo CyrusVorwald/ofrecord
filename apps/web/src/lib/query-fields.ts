@@ -2,6 +2,7 @@ import {
   attributeKind,
   builtInField,
   builtInFields,
+  conditionsOf,
   evidenceStates,
   evidenceWords,
   type QueryField,
@@ -10,9 +11,11 @@ import {
   timelinessWords,
 } from "@ofrecord/schemas/query";
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { requirementStatusLabels } from "./format";
 import { processOptions } from "./intake";
 import { namingAttribute } from "./record-display";
+import type { SubjectSearch } from "./subject-search";
 import { type Attribute, attributeList, processList } from "./tables";
 
 // The fields a filter of a list may name (docs/client/lists.md, The case list, Views, and My work, the filter bar): a subject's
@@ -150,7 +153,7 @@ export function useProcessDefinitions(projectId: string, enabled: boolean) {
  * processes by name, a status, a timeliness, how evidence was opened, and the processes; a person
  * opens its own editor. Read while `enabled`.
  */
-export function useSubjectFields(
+function useSubjectFields(
   projectId: string,
   subject: "requirements" | "decisions",
   enabled: boolean,
@@ -196,4 +199,22 @@ export function useSubjectFields(
         field("decided_by"),
         shared.process,
       ];
+}
+
+/**
+ * The Filter menu's fields for a subject's list, whose requirement and process values read every
+ * process's definition: read once the Filter control is reached for (`onReach`), or at once when the
+ * address's filter names a requirement or a process, so its chip can name it.
+ */
+export function useSubjectListFields(
+  projectId: string,
+  subject: "requirements" | "decisions",
+  search: SubjectSearch,
+) {
+  const [reached, setReached] = useState(false);
+  const named =
+    search.filter !== undefined &&
+    conditionsOf(search.filter).some((c) => c.field === "requirement" || c.field === "process");
+  const fields = useSubjectFields(projectId, subject, reached || named);
+  return { fields, onReach: () => setReached(true) };
 }

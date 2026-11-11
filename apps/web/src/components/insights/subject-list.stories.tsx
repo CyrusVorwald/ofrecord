@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { type SubjectSearch, subjectInput } from "@/lib/subject-search";
 import { json } from "@/testing/fixtures";
 import { expectRows } from "@/testing/rows";
 import {
+  GRANT_ID,
   held,
   mockApi,
   PROJECT_ID,
@@ -13,7 +14,10 @@ import {
   people,
   phone,
   processListItem,
+  processVersion,
+  purchaseDefinition,
   purchasing,
+  settled,
   wide,
   withShell,
 } from "@/testing/stories";
@@ -247,5 +251,51 @@ export const Decisions: StoryObj<typeof DecisionsList> = {
       "href",
       "/projects/purchasing/cases/0190a000-0000-7000-8000-0000000c0022?requirement=budget",
     );
+  },
+};
+
+/** What the K-8 story's mock API was asked: the process list, and each process's definition. */
+const processReads = { list: 0, each: [] as string[] };
+
+/**
+ * The page reads no process's definition on open: the Filter menu's requirement and process values
+ * are read once the Filter control is pointed at (quality web-10, K-8).
+ */
+export const OpensWithNoProcessReads: Story = {
+  globals: wide,
+  beforeEach: () => {
+    processReads.list = 0;
+    processReads.each = [];
+    const grant = processListItem({ id: GRANT_ID, name: "Sentinel grant" });
+    mockApi([
+      [
+        /GET .*\/processes\?/,
+        () => {
+          processReads.list += 1;
+          return json(200, pageOf([processListItem(), grant]));
+        },
+      ],
+      [
+        /GET .*\/processes\/[^/?]+$/,
+        (request) => {
+          const id = new URL(request.url).pathname.split("/").at(-1) ?? "";
+          processReads.each.push(id);
+          return json(200, {
+            process: id === GRANT_ID ? grant : processListItem(),
+            current_version: processVersion(2, { definition: purchaseDefinition }),
+            intake_form: null,
+            object_attributes: [],
+          });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getAllByRole("link", { name: /Sentinel case/ })).toHaveLength(4);
+    await settled();
+    await expect(processReads).toEqual({ list: 0, each: [] });
+    await userEvent.hover(canvas.getByRole("combobox", { name: "Filter" }));
+    await waitFor(() => expect(processReads.each).toHaveLength(2));
+    await expect(processReads.list).toBe(1);
   },
 };
