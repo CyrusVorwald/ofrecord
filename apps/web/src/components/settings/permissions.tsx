@@ -23,7 +23,9 @@ import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { apiFetch, type Output } from "@/lib/api";
 import { passEscapeWhenClosed } from "@/lib/combobox-keys";
+import { useFocusOn } from "@/lib/focus";
 import { keys, readFreshness } from "@/lib/keys";
+import { nextRow } from "@/lib/next-row";
 import {
   type ClientName,
   channelKindWords,
@@ -57,6 +59,8 @@ type Mode = Rules["modes"][number];
 
 const invalidates = keys.permissionRules();
 const ADD_RULE = "permissions-add-rule";
+/** A rule's Edit button, which its dialogs return focus to. */
+const editOf = (ruleId: string) => `rule-${ruleId}-edit`;
 
 /** The Projects open to rules and modes, by name. */
 const openProjects = (items: readonly (ProjectName & { archived_at: string | null })[]) =>
@@ -340,6 +344,14 @@ function RuleList({
   session: Session;
 }) {
   const [adding, setAdding] = useState(false);
+  // A removed rule's row unmounts with its dialog, so the list, which stays, places focus: on the
+  // next rule the reader may edit, else the one before, else Add rule (D-1).
+  const focusOn = useFocusOn();
+  const editable = rules.filter((r) => writes(session, r)).map((r) => ({ id: r.rule_id }));
+  const focusAfter = (ruleId: string) => {
+    const next = nextRow(editable, new Set([ruleId]));
+    return next ? editOf(next.id) : ADD_RULE;
+  };
   // One dialog, its trigger in the header once there are rules, else beside the empty sentence.
   const add = (
     <FormDialog
@@ -387,6 +399,7 @@ function RuleList({
               projects={projects}
               places={places}
               editable={writes(session, rule)}
+              onGone={() => focusOn(focusAfter(rule.rule_id))}
             />
           ))}
         </ListGroup>
@@ -398,7 +411,8 @@ function RuleList({
 /**
  * One rule: its name, then what it does as a sentence and where it is set, the Project by name.
  * Pressing it, or Edit in its menu, opens it in a dialog, saved as a new version; Remove asks first
- * in a dialog and ends it. Each returns focus to the rule, or, once it is gone, to Add rule.
+ * in a dialog and ends it. Each returns focus to the rule; once Remove takes it away, `onGone` hands
+ * focus on.
  */
 function RuleRow({
   rule,
@@ -406,18 +420,20 @@ function RuleRow({
   projects,
   places,
   editable,
+  onGone,
 }: {
   rule: Rule;
   clients: ClientName[];
   projects: ProjectName[];
   places: ChipOption[];
   editable: boolean;
+  onGone: () => void;
 }) {
   const offline = useOfflineReason();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const remove = useWrite("remove-permission-rule", { invalidates });
-  const edit = `rule-${rule.rule_id}-edit`;
+  const edit = editOf(rule.rule_id);
   const back = () => document.getElementById(edit) ?? document.getElementById(ADD_RULE);
   const lines = (
     <>
@@ -482,7 +498,13 @@ function RuleRow({
         describedBy={offline}
         finalFocus={back}
         onConfirm={() =>
-          remove.mutate({ rule_id: rule.rule_id }, { onSuccess: () => setConfirming(false) })
+          remove
+            .mutateAsync({ rule_id: rule.rule_id })
+            .then(() => {
+              setConfirming(false);
+              onGone();
+            })
+            .catch(() => {})
         }
         onCancel={() => {
           remove.reset();
