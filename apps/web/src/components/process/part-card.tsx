@@ -19,8 +19,10 @@ import {
 } from "@/components/card-stack";
 import { ChipPicker } from "@/components/chip-picker";
 import { Select, selectOptions } from "@/components/fields";
+import { counted } from "@/lib/format";
 import { marked, type Problem } from "@/lib/process-check";
 import {
+  conditionsHolding,
   movePart,
   type Part,
   type PartKind,
@@ -115,6 +117,10 @@ function CardFindings({ findings }: { findings: Finding[] }) {
   );
 }
 
+/** What removing a milestone did to the outcome conditions that held it, for its toast. */
+const movedConditions = (n: number) =>
+  n ? `moved ${counted(n, "condition")} to Closing the case` : undefined;
+
 /**
  * Give it a new id, for a part whose id an earlier version gave a different part of its kind, which
  * verification refuses: the way out when Keep my changes bases the draft on a version that removed a
@@ -198,6 +204,7 @@ export function PartCard<S extends Part>({
             name,
             order: parts.map((p) => p.id),
             fallback: stage && definition.milestones.length ? "add-stage" : "add-milestone",
+            also: stage ? undefined : movedConditions(conditionsHolding(definition, id)),
           },
           (def) => (stage ? removeStage(def, id) : removeMilestone(def, id)),
         );
