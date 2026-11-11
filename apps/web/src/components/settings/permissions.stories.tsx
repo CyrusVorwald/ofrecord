@@ -75,6 +75,7 @@ const rules: Rules = {
 };
 let sent: Record<string, unknown>[] = [];
 let asked: string[] = [];
+let removed: string[] = [];
 
 /** The explanation the server gives: the project rule decides, which the page names by its name. */
 const explained = {
@@ -93,8 +94,17 @@ const api =
   () => {
     sent = [];
     asked = [];
+    removed = [];
     mockApi([
       ...writes,
+      [
+        /POST \/api\/v1\/permission-rules\/[^/]+\/remove/,
+        (request) => {
+          const id = new URL(request.url).pathname.split("/")[4] ?? "";
+          removed.push(id);
+          return json(200, { ...rules.rules.find((r) => r.rule_id === id), removed: true });
+        },
+      ],
       [
         /POST \/api\/v1\/permission-modes/,
         (_r, body) => {
@@ -116,7 +126,10 @@ const api =
           return json(200, explained);
         },
       ],
-      [/GET \/api\/v1\/permission-rules/, () => json(200, read)],
+      [
+        /GET \/api\/v1\/permission-rules/,
+        () => json(200, { ...read, rules: read.rules.filter((r) => !removed.includes(r.rule_id)) }),
+      ],
       [/GET \/api\/v1\/oauth-clients/, () => json(200, { items: [client] })],
       [
         /GET \/api\/v1\/projects\/[^/]+\/processes/,
@@ -209,6 +222,33 @@ export const RuleMenu: Story = {
     // Opened from the menu, focus goes back to the rule.
     await waitFor(() =>
       expect(within(list).getByRole("button", { name: /Edit Sentinel rule 1/ })).toHaveFocus(),
+    );
+  },
+};
+
+/**
+ * Remove takes the rule from the list and hands focus to the next rule, so a keyboard goes on down
+ * the list (D-1).
+ */
+export const RemoveRule: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const list = canvas.getByRole("list", { name: "Rules" });
+    await userEvent.click(
+      within(list).getByRole("button", { name: "Actions for Sentinel rule 1" }),
+    );
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Remove" }));
+    const confirm = await within(document.body).findByRole("alertdialog", {
+      name: "Remove Sentinel rule 1?",
+    });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Remove rule" }));
+    await waitFor(() => expect(removed).toEqual([rule(1).rule_id]));
+    await waitFor(() =>
+      expect(within(list).queryByRole("button", { name: /Edit Sentinel rule 1/ })).toBeNull(),
+    );
+    await waitFor(() =>
+      expect(
+        within(list).getByRole("button", { name: /Edit Sentinel comments are drafted/ }),
+      ).toHaveFocus(),
     );
   },
 };
@@ -313,6 +353,10 @@ export const AddRule: Story = {
         },
       ]),
     );
+    // Added, the dialog hands focus back to Add rule (D-19).
+    await waitFor(() =>
+      expect(canvas.getAllByRole("button", { name: "Add rule" })[0]).toHaveFocus(),
+    );
   },
 };
 
@@ -380,6 +424,12 @@ export const EditRule: Story = {
           ],
         }),
       ]),
+    );
+    // Saved, focus goes back to the rule (D-19).
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("button", { name: /Edit Sentinel comments are drafted/ }),
+      ).toHaveFocus(),
     );
   },
 };
