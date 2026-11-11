@@ -178,12 +178,7 @@ export function uniqueId(base: string, taken: Iterable<string>): string {
  * one 60-character name, the id runs to 65 and add-requirement refuses it at its field.
  */
 export const stepIdOf = (name: string, taken: Iterable<string>): string =>
-  uniqueId(
-    slugOf(name, "requirement")
-      .slice(0, DEFINITION_ID_MAX - 4)
-      .replace(/-+$/, ""),
-    taken,
-  );
+  uniqueId(slugOf(name, "requirement", DEFINITION_ID_MAX - 4), taken);
 
 /**
  * Adds an empty review with the id `id`, in a stage or none, for its card to fill, decided by
