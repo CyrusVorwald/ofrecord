@@ -95,6 +95,36 @@ describe("the case list's search", () => {
     expect(validateCasesSearch(parseSearch("?q=042"))).toEqual({ q: "042" });
   });
 
+  it("reads every flat filter and drops a value it cannot read, each naming its field and value", () => {
+    const at = "2026-10-01T00:00:00.000Z";
+    // Each flat filter, a value it reads, one it drops, and the condition it names.
+    const flat: [keyof CasesSearch, unknown, unknown, string, unknown][] = [
+      ["process_id", process, "nope", "process", [process]],
+      ["final_state", "active", "asleep", "state", ["active"]],
+      ["assignee_actor_id", "me", "nope", "waiting_on", ["me"]],
+      ["waiting_on_role", "Approver", "", "waiting_on", ["role:Approver"]],
+      ["no_one_able", true, false, "no_one_able", true],
+      ["started_by", actor, "nope", "started_by", [actor]],
+      ["following", false, "yes", "following", false],
+      ["overdue", true, "yes", "overdue", true],
+      ["delivery_failed", true, false, "delivery_failed", true],
+      ["party_record_id", party, "nope", "party", [party]],
+      ["stage_id", "review", "", "stage", ["review"]],
+      ["requirement_id", "approve", "", "open_requirement", ["approve"]],
+      ["milestone_id", "funded", "", "milestone", ["funded"]],
+      ["started_until", at, "soon", "started", at],
+    ];
+    for (const [key, value, refused, field, named] of flat) {
+      expect(validateCasesSearch({ [key]: value })[key]).toBe(value);
+      expect(validateCasesSearch({ [key]: refused })[key]).toBeUndefined();
+      expect(treeOf({ [key]: value })).toEqual(expect.objectContaining({ field, value: named }));
+    }
+    expect(validateCasesSearch({ started_from: at }).started_from).toBe(at);
+    expect(treeOf({ started_from: at })).toEqual({
+      not: { field: "started", op: "before", value: at },
+    });
+  });
+
   it("names every key, so the router's merge over the raw search drops what it cannot read", () => {
     const raw = {
       sort: "x",
