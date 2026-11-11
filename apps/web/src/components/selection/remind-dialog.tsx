@@ -4,7 +4,6 @@ import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react
 import { CheckIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { DialogForm, FormDialog, LayerFooter } from "@/components/form-dialog";
-import { ApiError } from "@/lib/api";
 import { sendEach } from "@/lib/bulk";
 import { casePreviewOptions, type Preview } from "@/lib/case";
 import { commandInput } from "@/lib/command";
@@ -33,10 +32,11 @@ type Status =
 const statusOf = (query: UseQueryResult<Preview> | undefined): Status => {
   if (query?.data) return { state: "shown", confirmation: query.data.confirmation };
   const error = query?.error;
-  if (error instanceof ApiError && error.refusal)
-    return { state: "refused", message: error.message };
-  if (error) return { state: "refused", message: error instanceof Error ? error.message : "" };
-  return { state: "asking" };
+  if (!error) return { state: "asking" };
+  return {
+    state: "refused",
+    message: (error instanceof Error && error.message) || "Whom it reminds could not be read.",
+  };
 };
 
 /**
@@ -85,8 +85,8 @@ export function RemindDialog({
 
 const bodyOf = (item: RemindItem) => ({ requirement_id: item.requirementId });
 
-/** How many dry runs are asked at once, each taking its case's lock, as the sends are. */
-const PREVIEWS_AT_ONCE = 3;
+/** How many dry runs, and then reminders, are sent at once, each taking its case's lock. */
+const REMIND_AT_ONCE = 3;
 
 function Panel({
   items,
@@ -104,16 +104,19 @@ function Panel({
       commandInput("remind", bodyOf(item), { projectId: item.projectId, caseId: item.caseId }),
     ),
   );
+  const [sent, setSent] = useState<Map<string, Status> | null>(null);
   // Each answer lets the next be asked, so never more than a few are on their way; none while
-  // it is closed.
+  // it is closed, nor once sent, when a case's answer drops its dry run (`sendCommand`).
   const answered = options.filter((o) => {
     const status = queryClient.getQueryState(o.queryKey)?.status;
     return status === "success" || status === "error";
   }).length;
   const previews = useQueries({
-    queries: options.map((o, i) => ({ ...o, enabled: open && i < answered + PREVIEWS_AT_ONCE })),
+    queries: options.map((o, i) => ({
+      ...o,
+      enabled: open && sent === null && i < answered + REMIND_AT_ONCE,
+    })),
   });
-  const [sent, setSent] = useState<Map<string, Status> | null>(null);
   const why = useId();
   // Opened again after its results were shown (closed by Escape), it starts from the form.
   const finished = useRef(false);
@@ -131,8 +134,13 @@ function Panel({
     const next = new Map(items.map((item, i) => [item.id, statuses[i] as Status]));
     for (const item of sendable) next.set(item.id, { state: "sending" });
     setSent(new Map(next));
-    const answers = await sendEach(queryClient, sendable, "remind", (item) =>
-      commandInput("remind", bodyOf(item), { projectId: item.projectId, caseId: item.caseId }),
+    const answers = await sendEach(
+      queryClient,
+      sendable,
+      "remind",
+      (item) =>
+        commandInput("remind", bodyOf(item), { projectId: item.projectId, caseId: item.caseId }),
+      REMIND_AT_ONCE,
     );
     for (const answer of answers)
       next.set(
