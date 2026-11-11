@@ -209,7 +209,7 @@ function ClosedDays({
                 <Button
                   type="button"
                   variant="ghost"
-                  data-touch
+                  touch
                   aria-label={`Remove ${named}`}
                   disabled={disabled}
                   onClick={() => onChange(days.filter((d) => d !== day))}
@@ -236,13 +236,7 @@ function ClosedDays({
             add();
           }}
         />
-        <Button
-          type="button"
-          variant="outline"
-          data-touch
-          disabled={!adding || disabled}
-          onClick={add}
-        >
+        <Button type="button" variant="outline" touch disabled={!adding || disabled} onClick={add}>
           Add
         </Button>
       </div>
