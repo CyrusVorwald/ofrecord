@@ -1,15 +1,22 @@
+import { allOf, isAnd, type QueryFilter } from "@ofrecord/schemas/query";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, type Mock, screen, spyOn, waitFor, within } from "storybook/test";
+import { FilterBar } from "@/components/cases/filter-bar";
 import { ConfirmDefault } from "@/components/views/confirm-default";
-import { listDefaults } from "@/lib/case-list";
+import { type CasesSearch, listDefaults, treeOf } from "@/lib/case-list";
 import type { Reading } from "@/lib/display";
 import type { Insight } from "@/lib/insights";
 import { keys } from "@/lib/keys";
+import { fieldOf } from "@/lib/query-fields";
 import { processList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import { settled as stable } from "@/testing/stability";
 import {
+  caseListExtras,
+  caseRow,
   held,
+  listQueries,
   mockApi,
   never,
   PROJECT_ID,
@@ -70,6 +77,30 @@ const base: Pick<
   },
 };
 
+/** An answer before each mark's drill: what the stories write, the drills added as the server adds them. */
+type Undrilled = Omit<Insight, "groups"> & {
+  groups: (Omit<Insight["groups"][number], "drill" | "segments"> & {
+    segments: Omit<Insight["groups"][number]["segments"][number], "drill">[];
+  })[];
+};
+
+/** Each mark's drill, each value `is any of` its key, enough for these fixtures. */
+const drilled = (insight: Undrilled): Insight => {
+  const of = (field: { key: string } | null, key: string) =>
+    field ? [{ field: field.key, op: "any_of" as const, value: [key] }] : [];
+  return {
+    ...insight,
+    groups: insight.groups.map((g) => ({
+      ...g,
+      drill: allOf(...of(insight.slice, g.key)),
+      segments: g.segments.map((s) => ({
+        ...s,
+        drill: allOf(...of(insight.slice, g.key), ...of(insight.segment, s.key)),
+      })),
+    })),
+  };
+};
+
 const point = (id: number, group: string, value: number | null, segment: string | null = null) => ({
   id: `p${id}`,
   case_id: `c${id}`,
@@ -83,7 +114,7 @@ const point = (id: number, group: string, value: number | null, segment: string 
 });
 
 /** Time to decide by requirement: a dot per decision, the median and the 90th. */
-const durations: Insight = {
+const durations: Insight = drilled({
   ...base,
   measure: "time_to_decide",
   subject: "decisions",
@@ -137,10 +168,10 @@ const durations: Insight = {
   ],
   total: 6,
   number: 5,
-};
+});
 
 /** Requirements by timeliness: bars split in its fixed colours. */
-const counts: Insight = {
+const counts: Insight = drilled({
   ...base,
   measure: "requirements",
   subject: "requirements",
@@ -189,7 +220,7 @@ const counts: Insight = {
   total: 7,
   number: 7,
   coverage: { ...base.coverage, note: "Counted over 7 requirements you can read now." },
-};
+});
 
 const history: Insight = {
   ...counts,
@@ -232,11 +263,15 @@ const meta: Meta<Args> = {
     onDrill: fn(),
   },
   decorators: [
-    (Story) => (
-      <div className="flex w-105 flex-col gap-4 border p-4">
+    // The pane at its own width; a story of the whole list beside it (`page`) takes the window's.
+    (Story, { parameters }) =>
+      parameters.page ? (
         <Story />
-      </div>
-    ),
+      ) : (
+        <div className="flex w-105 flex-col gap-4 border p-4">
+          <Story />
+        </div>
+      ),
   ],
 };
 export default meta;
@@ -423,7 +458,7 @@ const paneOn = (
 );
 
 /** Cases by stage, counted: what the pane opens on (RL-11). */
-const byStage: Insight = {
+const byStage: Insight = drilled({
   ...counts,
   measure: "cases",
   subject: "cases",
@@ -446,7 +481,7 @@ const byStage: Insight = {
   total: 26,
   number: 26,
   coverage: { ...base.coverage, note: "Counted over 26 cases you can read now." },
-};
+});
 const stageInput = { project_id: "p", measure: "cases", slice: "stage" } as const;
 const reviewDrill = { field: "stage", op: "any_of" as const, value: ["review"] };
 
@@ -944,4 +979,374 @@ export const MenuAsksForAStage: Story = {
     await settled();
     await expect(reads).toEqual([]);
   },
+};
+
+/** Cases by the week of their last change, cut at 2,000 rows: one week holds 2,431 (R2-20). */
+const byWeek: Insight = {
+  ...byStage,
+  slice: { key: "updated", name: "Last change" },
+  bucket: "week",
+  groups: [
+    {
+      key: "2026-10-05",
+      name: "Week of 5 Oct",
+      count: 2431,
+      drill: {
+        and: [
+          { not: { field: "updated", op: "before", value: "2026-10-05T00:00:00.000Z" } },
+          { field: "updated", op: "before", value: "2026-10-12T00:00:00.000Z" },
+        ],
+      },
+      segments: [],
+      percentiles: [],
+      under: [],
+      over: 0,
+    },
+  ],
+  points: Array.from({ length: 2000 }, (_, i) => point(i + 1, "2026-10-05", null)),
+  points_truncated: true,
+  total: 2431,
+  number: 2431,
+};
+
+/** The case lists a story's drill read. */
+const listReads: string[] = [];
+
+/**
+ * A date bucket of an answer cut at 2,000 rows counts every row, as its bar does, offers Show in
+ * the list by the server's drill, and lists its first rows from the case list (R2-20).
+ */
+export const ADrilledBucketCountsEveryRow: Story = {
+  globals: wide,
+  parameters: besideParameters,
+  beforeEach: () => {
+    listReads.length = 0;
+    mockApi([
+      [/GET .*\/insight\?/, () => json(200, byWeek)],
+      [
+        /GET .*\/cases\?/,
+        held((request) => {
+          listReads.push(decodeURIComponent(request.url));
+          return json(200, {
+            ...page([caseRow(7, { title: "Sentinel listed case" })]),
+            total: null,
+            group_totals: null,
+            ...caseListExtras,
+          });
+        }),
+      ],
+    ]);
+  },
+  render: () => beside(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Week of 5 Oct/ }));
+    await expect(
+      await canvas.findByRole("heading", { name: "Week of 5 Oct: 2,431 cases" }),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Show in the list" })).toBeVisible();
+    // While the rows are read, none is drawn and none is counted as more.
+    await expect(
+      await canvas.findByRole("progressbar", { name: "Loading the cases" }),
+    ).toBeVisible();
+    await expect(canvas.queryByText(/ more/)).toBeNull();
+    release();
+    await expect(await canvas.findByRole("link", { name: /Sentinel listed case/ })).toBeVisible();
+    // One row drawn and 2,430 more: the mark's 2,431.
+    await expect(canvas.getByText("2,430 more; show them in the list.")).toBeVisible();
+    await expect(listReads).toHaveLength(1);
+    await expect(listReads[0]).toContain(byWeek.as_of);
+    await expect(listReads[0]).toContain("2026-10-12T00:00:00.000Z");
+  },
+};
+
+/** A duration past the 2,000 rows an answer lists draws its lines and no dots, and says why (R2-20). */
+export const TooManyToDraw: Story = {
+  render: (args) => (
+    <DotChart
+      insight={{ ...durations, points_truncated: true }}
+      selected={null}
+      onMark={args.onMark}
+      onOpen={args.onOpen}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Too many to draw each one. Add filters to reduce the number of cases."),
+    ).toBeVisible();
+    await expect(canvas.queryAllByTitle(/^Case /)).toHaveLength(0);
+    await expect(canvas.getByText("Median")).toBeVisible();
+  },
+};
+
+/** Time to decide, its answer cut at 2,000 rows: Budget review holds 2,431 decisions. */
+const durationsCut: Insight = {
+  ...durations,
+  groups: durations.groups.map((g) => (g.key === "budget" ? { ...g, count: 2431 } : g)),
+  points_truncated: true,
+};
+
+/** The decisions lists a story's drill read. */
+const decisionReads: string[] = [];
+
+/**
+ * A measure read from the history, cut at 2,000 rows, lists the answer's own rows behind a mark and
+ * says the rest are cut, never the decisions list's, which holds rows the reading does not count
+ * (R2-20 review, M1).
+ */
+export const ACutDurationListsItsOwnRows: Story = {
+  globals: wide,
+  parameters: besideParameters,
+  beforeEach: () => {
+    decisionReads.length = 0;
+    mockApi([
+      [/GET .*\/insight\?/, () => json(200, durationsCut)],
+      [
+        /GET .*\/decisions\?/,
+        (request) => {
+          decisionReads.push(request.url);
+          return json(200, { ...page([]), total: null, coverage: null, filter_words: null });
+        },
+      ],
+    ]);
+  },
+  render: () => beside(sharedView({ measure: "time_to_decide" })),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Budget review/ }));
+    await expect(
+      await canvas.findByRole("heading", { name: "Budget review: 2,431 decisions" }),
+    ).toBeVisible();
+    await expect(canvas.getAllByRole("link", { name: /^Case [1-4] / })).toHaveLength(4);
+    await expect(
+      canvas.getByText("2,427 more; the reading lists only its first 2,000 rows."),
+    ).toBeVisible();
+    await settled();
+    await expect(decisionReads).toEqual([]);
+  },
+};
+
+/** Where the stories' Show in the list went: the case list's next search. */
+const went = fn();
+
+/** A list with a filter of its own and a bar's drill chip, its Insights pane open beside it. */
+const filteredSearch = {
+  insights: "open",
+  filter: { field: "title", op: "contains" as const, value: "Sentinel" },
+  drill: reviewDrill,
+};
+
+/** The case list's own fields where the Project has no Attribute (`useCaseFields`). */
+const caseFields = ["number", "title", "started", "finished", "updated"].map((k) =>
+  fieldOf("cases", k),
+);
+
+/**
+ * The pane beside a list `filteredSearch` narrows, which `went` follows, and the list's filter bar,
+ * whose chips say the filter Show in the list leaves (R2-20 re-check, R1).
+ */
+function BesideFiltered() {
+  const [search, setSearch] = useState<CasesSearch>(filteredSearch);
+  return (
+    <InsightsBeside
+      project={purchasing()}
+      view={sharedView()}
+      search={search}
+      display={listDefaults}
+      fields={[]}
+      go={(next) => {
+        went(next);
+        setSearch(next);
+      }}
+    >
+      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
+        <FilterBar
+          projectId={PROJECT_ID}
+          search={search}
+          cleared={{}}
+          go={setSearch}
+          display={{
+            display: listDefaults,
+            onChange: () => {},
+            differs: false,
+            onReset: () => {},
+            fields: [],
+          }}
+          fields={caseFields}
+        />
+        <p>Sentinel the case list</p>
+      </div>
+    </InsightsBeside>
+  );
+}
+
+/** Cases by week of `field`, one week with its drill, the server's two conditions. */
+const weekOf = (field: { key: string; name: string }): Insight => ({
+  ...byStage,
+  slice: field,
+  bucket: "week",
+  groups: [
+    {
+      key: "2026-10-05",
+      name: "Week of 5 Oct",
+      count: 3,
+      drill: {
+        and: [
+          { not: { field: field.key, op: "before", value: "2026-10-05T00:00:00.000Z" } },
+          { field: field.key, op: "before", value: "2026-10-12T00:00:00.000Z" },
+        ],
+      },
+      segments: [],
+      percentiles: [],
+      under: [],
+      over: 0,
+    },
+  ],
+  points: [1, 2, 3].map((id) => point(id, "2026-10-05", null)),
+  total: 3,
+  number: 3,
+});
+
+/** "Other", the stages past the 50 shown: none of those shown, and some stage. */
+const otherDrill = {
+  and: [
+    { field: "stage", op: "none_of" as const, value: ["review", "decision"] },
+    { field: "stage", op: "is_not_empty" as const },
+  ],
+};
+const withOther: Insight = {
+  ...byStage,
+  groups: [
+    ...byStage.groups,
+    {
+      key: "\u0001other",
+      name: "Other",
+      count: 4,
+      drill: otherDrill,
+      segments: [],
+      percentiles: [],
+      under: [],
+      over: 0,
+    },
+  ],
+  points: [1, 2, 3, 4].map((id) => point(id, "\u0001other", null)),
+};
+
+/** The parts of a search's whole filter, its flat keys read back as conditions. */
+const partsOf = (search: CasesSearch) => {
+  const tree = treeOf(search);
+  return tree === undefined ? [] : isAnd(tree) ? tree.and : [tree];
+};
+
+/**
+ * In fullscreen, a mark that is not one value, pressed and then Show in the list, leaves fullscreen
+ * and adds its drill to the list's filter as ordinary chips, beside the filter already there, the
+ * bar's drill chip gone (owner question 12's default; R2-20 review, S3).
+ */
+const showsInTheList = (answer: Insight, mark: RegExp, chips: string[]): Story => ({
+  globals: { viewport: { value: "desktop" } },
+  parameters: {
+    layout: "fullscreen",
+    page: true,
+    queries: [...besideParameters.queries, ...listQueries()],
+  },
+  beforeEach: () => {
+    went.mockClear();
+    mockApi([[/GET .*\/insight\?/, () => json(200, answer)]]);
+  },
+  render: () => <BesideFiltered />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await canvas.findByRole("button", { name: mark });
+    await userEvent.click(await menuItem(canvas, userEvent, "Fullscreen"));
+    await waitFor(() => expect(canvas.getByText("Sentinel the case list")).not.toBeVisible());
+    const [bar] = canvas.getAllByRole("button", { name: mark });
+    await userEvent.click(bar as HTMLElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Show in the list" }));
+    await expect(went).toHaveBeenCalledOnce();
+    const [next] = went.mock.lastCall as [CasesSearch];
+    await expect(next.drill).toBeUndefined();
+    await expect(next.insights).toBe("open");
+    const drill = answer.groups.find((g) => mark.test(g.name))?.drill as QueryFilter;
+    await expect(partsOf(next)).toEqual(
+      expect.arrayContaining([filteredSearch.filter, ...(isAnd(drill) ? drill.and : [drill])]),
+    );
+    await expect(partsOf(next)).not.toContainEqual(reviewDrill);
+    await waitFor(() => expect(canvas.getByText("Sentinel the case list")).toBeVisible());
+    // The filter bar says the filter in ordinary chips: the list's own, then the mark's. Every
+    // chip is in the row, those out of its view too (`FilterBar`'s "+N").
+    const said = () =>
+      [...canvasElement.querySelectorAll('[data-slot="button-group"]')].map((g) => g.textContent);
+    await waitFor(() => expect(said()).toEqual(chips));
+  },
+});
+
+/**
+ * In fullscreen, a mark whose chips the case list could not name lists its rows and offers no Show
+ * in the list (R2-20 re-check): its rows are the answer's, all of them drawn.
+ */
+const listsItsRowsOnly = (answer: Insight, mark: RegExp, heading: string): Story => ({
+  globals: wide,
+  parameters: besideParameters,
+  beforeEach: () => {
+    mockApi([[/GET .*\/insight\?/, () => json(200, answer)]]);
+  },
+  render: () => beside(),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("button", { name: mark });
+    await userEvent.click(await menuItem(canvas, userEvent, "Fullscreen"));
+    const [bar] = canvas.getAllByRole("button", { name: mark });
+    await userEvent.click(bar as HTMLElement);
+    await expect(await canvas.findByRole("heading", { name: heading })).toBeVisible();
+    await expect(canvas.getAllByRole("link", { name: /^Case [1-4] Vendor/ })).toHaveLength(
+      answer.points.length,
+    );
+    await expect(canvas.queryByRole("button", { name: "Show in the list" })).toBeNull();
+    await expect(canvas.queryByText(/ more/)).toBeNull();
+  },
+});
+
+/** A week of Started, which the list carries as a View's own flat filters, no chip naming it. */
+export const AWeekOfStartedListsItsRowsOnly: Story = {
+  ...listsItsRowsOnly(
+    weekOf({ key: "started", name: "Started" }),
+    /^Week of 5 Oct/,
+    "Week of 5 Oct: 3 cases",
+  ),
+};
+
+/** Cases by week of Ended, and those not yet ended, the empty value, whose chip no range names. */
+const notEnded: Insight = {
+  ...weekOf({ key: "finished", name: "Ended" }),
+  groups: [
+    {
+      key: "",
+      name: "Not ended",
+      count: 2,
+      drill: { field: "finished", op: "is_empty" },
+      segments: [],
+      percentiles: [],
+      under: [],
+      over: 0,
+    },
+  ],
+  points: [1, 2].map((id) => point(id, "", null)),
+  total: 2,
+  number: 2,
+};
+
+/** The empty value of a time, cases not yet ended, lists its rows alone (R2-20 re-check, N-a). */
+export const NotEndedListsItsRowsOnly: Story = {
+  ...listsItsRowsOnly(notEnded, /^Not ended/, "Not ended: 2 cases"),
+};
+
+/** A week of Last change, its two conditions as they come, which its chips name. */
+export const ShowInTheListAddsAWeekOfLastChange: Story = {
+  ...showsInTheList(weekOf({ key: "updated", name: "Last change" }), /^Week of 5 Oct/, [
+    "Title contains Sentinel",
+    "Last change on or after 5 Oct",
+    "Last change before 12 Oct",
+  ]),
+};
+
+/** "Other", none of the stages shown, which the case list, offering no Stage field, cannot name. */
+export const OtherListsItsRowsOnly: Story = {
+  ...listsItsRowsOnly(withOther, /^Other/, "Other: 4 cases"),
 };

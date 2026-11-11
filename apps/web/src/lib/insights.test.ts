@@ -7,7 +7,6 @@ import {
   choicesOf,
   csvOf,
   decodeReading,
-  drillOf,
   drillWords,
   encodeReading,
   firstReading,
@@ -15,6 +14,7 @@ import {
   insightInput,
   isDateSlice,
   logScaleOf,
+  markDrillOf,
   markTone,
   measureChoices,
   pointsOf,
@@ -40,9 +40,10 @@ const insight = (patch: Partial<Insight> = {}): Insight => ({
       key: "p1",
       name: "Purchase request",
       count: 3,
+      drill: { field: "process", op: "any_of", value: ["p1"] },
       segments: [
-        { key: "active", name: "Active", count: 2 },
-        { key: "approved", name: "Approved", count: 1 },
+        { key: "active", name: "Active", count: 2, drill: { and: [] } },
+        { key: "approved", name: "Approved", count: 1, drill: { field: "state", op: "is_empty" } },
       ],
       percentiles: [],
       under: [],
@@ -262,20 +263,17 @@ describe("insights in the browser", () => {
     });
   });
 
-  it("drills with each field's own condition, and lists a mark's rows", () => {
-    expect(drillOf(insight(), { group: "p1" })).toEqual({
+  it("drills into a mark by the server's filter, and lists its rows", () => {
+    expect(markDrillOf(insight(), { group: "p1" })).toEqual({
       field: "process",
       op: "any_of",
       value: ["p1"],
     });
-    expect(drillOf(insight(), { group: "p1", segment: "active" })).toEqual({
-      and: [
-        { field: "process", op: "any_of", value: ["p1"] },
-        { field: "state", op: "any_of", value: ["active"] },
-      ],
+    expect(markDrillOf(insight(), { group: "p1", segment: "approved" })).toEqual({
+      field: "state",
+      op: "is_empty",
     });
-    expect(drillOf(insight({ bucket: "week" }), { group: "2026-10-12" })).toBeNull();
-    expect(drillOf(insight(), { group: "" })).toBeNull();
+    expect(markDrillOf(insight(), { group: "p2" })).toBeNull();
     expect(pointsOf(insight(), { group: "p1", segment: "approved" }).map((p) => p.id)).toEqual([
       "b",
     ]);

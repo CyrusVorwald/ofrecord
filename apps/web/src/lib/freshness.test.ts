@@ -166,6 +166,7 @@ const factoryReads: Record<keyof typeof readFreshness, readonly unknown[]> = {
   everyWaitingOnRoles: keys.everyWaitingOnRoles(),
   insight: keys.insight(projectId, {}),
   subjectList: keys.subjectList(projectId, "list-decisions", {}),
+  drillRows: keys.drillRows(projectId, "list-cases", {}),
   viewPreferences: keys.viewPreferences(projectId),
   viewTabs: keys.viewTabs(projectId, {}),
   notificationPreferences: keys.notificationPreferences(),

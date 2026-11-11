@@ -3,10 +3,12 @@ import {
   isCondition,
   isNot,
   isOr,
+  negations,
   type QueryCondition,
   type QueryFilter,
+  type QueryOperator,
 } from "@ofrecord/schemas/query";
-import { conditionWords } from "@ofrecord/schemas/query-check";
+import { conditionWords, type QueryWhen } from "@ofrecord/schemas/query-check";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup } from "@ofrecord/ui/components/button-group";
 import { XIcon } from "lucide-react";
@@ -39,6 +41,7 @@ export function ConditionChips({
 }) {
   const parts = partsOf(tree);
   const nameOf = useValueNames(tree ? conditionsOf(tree) : [], fieldOf);
+  const when = useQueryWhen();
   const replace = (i: number, part: QueryFilter | null) =>
     onChange(treeOfParts(parts.flatMap((p, j) => (j === i ? (part ? [part] : []) : [p]))));
   return parts.map((part, i) => {
@@ -56,12 +59,45 @@ export function ConditionChips({
       <Chip
         // biome-ignore lint/suspicious/noArrayIndexKey: a part is its place in the filter's tree, which replace() edits by place
         key={`${i}:${JSON.stringify(part)}`}
-        words={groupWords(part)}
+        words={notWords(part, fieldOf, nameOf, when) ?? groupWords(part)}
         onOpen={onAdvanced}
         onClear={() => replace(i, null)}
       />
     );
   });
+}
+
+/** Each positive operator by the negative that is exactly its negation, from `negations`. */
+const negated = Object.fromEntries(
+  Object.entries(negations).map(([negative, positive]) => [positive, negative]),
+) as Partial<Record<QueryOperator, QueryOperator>>;
+
+/** A date's bound turned over: not before a day is on or after it, not after it on or before it. */
+const notOrder: Partial<Record<QueryOperator, string>> = {
+  before: "on or after",
+  after: "on or before",
+};
+
+/**
+ * A "not" holding one condition, named by that condition turned over: "Last change on or after
+ * 5 Oct", which a drilled date bucket's start reads as (R2-20), "Stage is not Review", or else "not"
+ * before its words. Null for any other part, which `groupWords` names.
+ */
+function notWords(
+  part: QueryFilter,
+  fieldOf: (key: string) => ListField | undefined,
+  nameOf: (field: ListField, value: string) => string,
+  when: QueryWhen | undefined,
+): string | null {
+  if (!isNot(part) || !isCondition(part.not)) return null;
+  const c = part.not;
+  const field = fieldOf(c.field);
+  if (!field) return null;
+  const label = (v: string) => nameOf(field, v);
+  const opposite = negated[c.op] ?? negations[c.op];
+  const words = conditionWords(opposite ? { ...c, op: opposite } : c, field, label, when);
+  const op = opposite ? words.op : (notOrder[c.op] ?? `not ${words.op}`);
+  return [words.field, op, words.value].filter(Boolean).join(" ");
 }
 
 /** A group of conditions in words: how it joins them, and how many it holds. */

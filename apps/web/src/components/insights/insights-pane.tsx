@@ -24,12 +24,12 @@ import {
   type Choice,
   changeReading,
   choicesOf,
-  drillOf,
   type Insight,
   type InsightInput,
   isDateSlice,
   type MadeHere,
   type Mark,
+  markDrillOf,
   measureChoices,
   shownSegment,
   shownSlice,
@@ -42,6 +42,7 @@ import { BarChart } from "./bar-chart";
 import { BurnUp } from "./burn-up";
 import { DotChart } from "./dot-chart";
 import { DrillList } from "./drill-list";
+import type { RowsOf } from "./drill-rows";
 import { InsightTable } from "./insight-table";
 import { KeptRun, type RunActions } from "./kept-run";
 
@@ -51,8 +52,9 @@ import { KeptRun, type RunActions } from "./kept-run";
  * rest: the three choices (measure, slice, segment), the display (graph, table, or number), the
  * reading, and one coverage line; the rest is in its "⋯" menu, and nothing shows only on hover.
  * Pressing a bar of cases filters the list to them at once, a chip of its own, the bar marked
- * (wave 7, RL-11; Linear's); pressing it again clears it. A mark with no condition (a date bucket,
- * an empty value), or a measure of decisions or requirements, lists its rows under the reading.
+ * (wave 7, RL-11; Linear's); pressing it again clears it. Any other mark (a date bucket, an empty
+ * value, "Other", a segment's part), or a measure of decisions or requirements, lists its rows under
+ * the reading, each drilled by the server's filter (R2-20).
  */
 export interface InsightsPaneProps {
   projectSlug: string;
@@ -64,8 +66,13 @@ export interface InsightsPaneProps {
   menu: MenuAction[];
   run: RunActions;
   onOpenCase: (caseId: string) => void;
-  /** Where a mark's rows open as a list: the decisions or the requirements list. */
+  /** Where a mark's rows open as a list: the case list, or the decisions or the requirements list. */
   onOpenList: (subject: Insight["subject"], drill: QueryFilter) => void;
+  /**
+   * The read of a mark's first rows from its subject's list, for an answer cut at 2,000 rows, so
+   * the pane need not know the list's filter or search.
+   */
+  rowsOf?: RowsOf | undefined;
   /** The bar the case list is narrowed to now, by its condition, which the pane marks. */
   drill?: QueryFilter | undefined;
   /** Narrows the case list to a bar's cases, or clears it (null). */
@@ -168,6 +175,7 @@ export function InsightsPane(props: InsightsPaneProps) {
             insight={insight}
             mark={mark}
             projectSlug={props.projectSlug}
+            rowsOf={props.rowsOf}
             onOpenList={props.onOpenList}
             onClear={() => setMark(null)}
           />
@@ -202,7 +210,7 @@ function useMarks(
   const [mark, setMark] = useState<Mark | null>(null);
   const drilled = insight && drill ? markOfDrill(insight, drill) : null;
   const press = (m: Mark) => {
-    const made = onDrill && insight?.subject === "cases" ? drillOf(insight, m) : null;
+    const made = onDrill && insight?.subject === "cases" ? markDrillOf(insight, m) : null;
     // Only a bar's one value narrows the list; a segment's part lists its rows here (R2-3).
     const filter = isDrill(made) ? made : null;
     if (!insight || !onDrill || !filter) {
@@ -221,7 +229,7 @@ function markOfDrill(insight: Insight, drill: QueryFilter): Mark | null {
     { group: g.key },
     ...g.segments.map((s) => ({ group: g.key, segment: s.key })),
   ]);
-  return marks.find((m) => sameValue(drillOf(insight, m), drill)) ?? null;
+  return marks.find((m) => sameValue(markDrillOf(insight, m), drill)) ?? null;
 }
 
 /** The ways an insight shows, in the order "Show as" offers them. */

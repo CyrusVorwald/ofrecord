@@ -362,6 +362,34 @@ describe("Attribute types as query fields", () => {
     ).toBe("today · 15 Oct");
   });
 
+  // A drilled date bucket's range is two instants, its local midnights (R2-20 re-check, R1).
+  it("names an instant by its day in the Organization's zone, and its time where it is not midnight", () => {
+    const updated: QueryField = {
+      key: "updated",
+      name: "Last change",
+      kind: "instant",
+      many: false,
+    };
+    const ny = { at: new Date("2026-10-15T12:00:00Z"), timeZone: "America/New_York" };
+    const words = (value: string, when?: typeof ny) =>
+      conditionWords({ field: "updated", op: "before", value }, updated, undefined, when).value;
+    expect(words("2026-10-12T04:00:00.000Z", ny)).toBe("12 Oct");
+    expect(words("2026-10-12T00:00:00.000Z", ny)).toBe("11 Oct, 20:00");
+    expect(words("2026-10-12T00:00:00.000Z")).toBe("12 Oct");
+    expect(
+      conditionWords(
+        {
+          field: "updated",
+          op: "between",
+          value: ["2026-10-05T04:00:00.000Z", "2026-10-12T04:00:00.000Z"],
+        },
+        updated,
+        undefined,
+        ny,
+      ).value,
+    ).toBe("5 Oct and 12 Oct");
+  });
+
   it("counts a relative value from the query's instant", () => {
     const at = new Date("2026-10-15T12:00:00Z");
     expect(resolveRelative("-P30D", at)).toBe("2026-09-15");

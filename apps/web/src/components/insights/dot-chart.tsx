@@ -15,7 +15,9 @@ import { toneOf } from "./tones";
  * Insights; Linear's scatter of issues with "50%" and "95%" lines): a lane per group across a
  * shared scale of hours, the lines over every row drawn through every lane. Hovering a dot names
  * its case and hours; pressing it opens the case at its decision. A lane's name is a button that
- * drills into its rows, so the keyboard reaches every row through the list it opens.
+ * drills into its rows, so the keyboard reaches every row through the list it opens. Past the
+ * 2,000 rows an answer lists, the lanes draw only the lines, since a dot for some rows would
+ * misdraw the rest (R2-20).
  */
 export function DotChart({
   insight,
@@ -75,7 +77,7 @@ export function DotChart({
                     style={{ left: at(l.value as number) }}
                   />
                 ))}
-                {insight.points
+                {(insight.points_truncated ? [] : insight.points)
                   .filter((p) => p.groups.includes(g.key) && p.value !== null)
                   .map((p, i) => (
                     <button
@@ -98,6 +100,11 @@ export function DotChart({
           );
         })}
       </ul>
+      {insight.points_truncated && (
+        <p className="text-xs text-muted-foreground">
+          Too many to draw each one. Add filters to reduce the number of cases.
+        </p>
+      )}
       <div className="flex justify-between text-xs text-muted-foreground tabular-nums" aria-hidden>
         {scale.ticks.map((t) => (
           <span key={t}>{formatHours(t)}</span>
