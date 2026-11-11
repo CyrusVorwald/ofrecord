@@ -1,0 +1,88 @@
+language js
+
+// React's rule: a ref is written in an effect or a handler, never while a component or hook draws
+// (CLAUDE.md, Rules lint enforces; quality web-11 E-17, web-11b). A write to a ref's `current`, or
+// through it (`.current.x = v`, `.current[k] += 1`, `delete .current[k]`, `.current.push(v)` and
+// the other mutating calls), is refused in the body of a function named as a component or a hook,
+// and in a callback React runs while drawing: useMemo's, useState's initializer, and useReducer's
+// initializer. One inside any function nested there (an effect, a handler, a callback, a local
+// helper) is not. Reads are not refused: a pattern cannot tell a ref from a field named `current`,
+// such as the current View. Names decide what a component is, and only these forms of write are
+// seen, so these are not caught: a component named in lower case or exported anonymously, a named
+// default export, a write in a helper called while drawing, a render prop, a reducer, a
+// useSyncExternalStore snapshot, a mutating call through optional chaining (`r.current?.push(v)`),
+// and `Object.assign(r.current, v)`; review catches those. A plain object's `current` field written
+// in a component's body is refused too: rename the field.
+or {
+  JsFunctionDeclaration(id=$name, body=$body),
+  JsFunctionExpression(id=$name, body=$body),
+  JsVariableDeclarator(id=$name, initializer=JsInitializerClause(expression=or {
+    JsArrowFunctionExpression(body=$body),
+    JsFunctionExpression(body=$body),
+    JsCallExpression(arguments=contains or {
+      JsArrowFunctionExpression(body=$body),
+      JsFunctionExpression(body=$body)
+    } until or {
+      JsArrowFunctionExpression(),
+      JsFunctionExpression()
+    })
+  })),
+  // useReducer's initializer, its third argument, before the branch below, which would bind the
+  // reducer, its first.
+  JsCallExpression(callee=$name, arguments=JsCallArguments(args=[$_, $_, $init])) where {
+    $name <: r"^(?:React\.)?useReducer$",
+    $init <: or {
+      JsArrowFunctionExpression(body=$body),
+      JsFunctionExpression(body=$body)
+    }
+  },
+  JsCallExpression(callee= $name where {
+    $name <: r"^(?:React\.)?(?:useMemo|useState)$"
+  }, arguments=contains or {
+    JsArrowFunctionExpression(body=$body),
+    JsFunctionExpression(body=$body)
+  } until or {
+    JsArrowFunctionExpression(),
+    JsFunctionExpression()
+  })
+} where {
+  $name <: r"^(?:React\.)?(?:use[A-Z0-9]\w*|[A-Z]\w*)$",
+  $body <: contains bubble or {
+    `$ref.current = $value`,
+    `$ref.current += $value`,
+    `$ref.current -= $value`,
+    `$ref.current ??= $value`,
+    `$ref.current ||= $value`,
+    `$ref.current &&= $value`,
+    `$ref.current++`,
+    `$ref.current--`,
+    `++$ref.current`,
+    `--$ref.current`,
+    `$ref.current.$field = $value`,
+    `$ref.current.$field += $value`,
+    `$ref.current.$field -= $value`,
+    `$ref.current.$field ??= $value`,
+    `$ref.current.$field++`,
+    `++$ref.current.$field`,
+    `$ref.current.$field--`,
+    `$ref.current[$key] = $value`,
+    `$ref.current[$key] += $value`,
+    `$ref.current[$key] ??= $value`,
+    `$ref.current[$key]++`,
+    `delete $ref.current[$key]`,
+    `delete $ref.current.$field`,
+    `$ref.current.$method($args)` where {
+      $method <: r"^(?:set|delete|add|clear|push|pop|shift|unshift|splice|sort|reverse|fill)$"
+    }
+  } as $write where {
+    register_diagnostic(span=$write, message="A ref is written while this draws: write it in an effect or a handler, or keep the value in state (React's rule; ref-in-render.grit, CLAUDE.md).", severity="error")
+  } until or {
+    JsArrowFunctionExpression(),
+    JsFunctionExpression(),
+    JsFunctionDeclaration(),
+    JsMethodObjectMember(),
+    JsMethodClassMember(),
+    JsGetterObjectMember(),
+    JsSetterObjectMember()
+  }
+}

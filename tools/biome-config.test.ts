@@ -545,6 +545,98 @@ describe("a timed re-read (quality web-5b, A-5)", () => {
   });
 });
 
+describe("a ref written while drawing (quality web-11b)", () => {
+  it("refuses a ref written while a component or hook draws, in the web app and the ui package, and passes one written in an effect, a handler, a callback, a nested helper, a class, tests, stories and test support", () => {
+    // Each line that ends `// hit` is the one refused; every other line passes.
+    const hits = {
+      "apps/web/src/zz_component.tsx":
+        "export function Row(p: { r: { current: number } }) {\n  p.r.current = 1; // hit\n  return null;\n}\n",
+      "apps/web/src/zz_hook_if.ts":
+        "export function useLast(r: { current: number }, n: number) {\n  if (n > 0) {\n    r.current = n; // hit\n  }\n}\n",
+      "apps/web/src/zz_arrow.tsx":
+        "export const Count = (p: { r: { current: number } }) => {\n  p.r.current += 1; // hit\n  return null;\n};\n",
+      "apps/web/src/zz_memo.tsx":
+        'import { memo } from "react";\nexport const Row = memo(function Row(p: { r: { current: number } }) {\n  p.r.current = 2; // hit\n  return null;\n});\n',
+      "apps/web/src/zz_forward.tsx":
+        'import { forwardRef } from "react";\nexport const Field = forwardRef((p: { r: { current: number } }, _ref) => {\n  p.r.current = 3; // hit\n  return null;\n});\n',
+      "apps/web/src/zz_use_memo.ts":
+        'import { useMemo } from "react";\nexport function zz(r: { current: number }) {\n  return useMemo(() => {\n    r.current = 4; // hit\n    return 1;\n  }, [r]);\n}\n',
+      "apps/web/src/zz_use_state.ts":
+        'import { useState } from "react";\nexport function zz(r: { current: number }) {\n  return useState(() => {\n    r.current = 5; // hit\n    return 1;\n  });\n}\n',
+      "apps/web/src/zz_use_reducer.ts":
+        'import { useReducer } from "react";\nexport function zz(r: { current: number }) {\n  return useReducer((a: number) => a, 0, () => {\n    r.current = 6; // hit\n    return 0;\n  });\n}\n',
+      "apps/web/src/zz_increment.ts":
+        "export function useTick(r: { current: number }) {\n  ++r.current; // hit\n}\n",
+      "apps/web/src/zz_two.ts":
+        "export function useTwo(a: { current: number }, b: { current: number }) {\n  a.current = 1; // hit\n  b.current = 2; // hit\n}\n",
+      "apps/web/src/zz_through.ts": [
+        "export function useThrough(",
+        "  list: { current: number[] },",
+        "  seen: { current: Map<string, number> },",
+        "  box: { current: { a: number } },",
+        "  rows: { current: number[] },",
+        ") {",
+        "  list.current.push(1); // hit",
+        '  seen.current.set("a", 1); // hit',
+        "  box.current.a = 2; // hit",
+        "  box.current.a += 1; // hit",
+        "  delete rows.current[1]; // hit",
+        "  rows.current[0] = 3; // hit",
+        "}",
+        "",
+      ].join("\n"),
+      "packages/ui/src/hooks/zz_ui.ts":
+        "export function useUi(r: { current: number }) {\n  r.current = 7; // hit\n}\n",
+    };
+    const misses = {
+      "apps/web/src/zz_effects.tsx": [
+        'import { useEffect, useLayoutEffect, useMemo } from "react";',
+        "export function Row(p: { r: { current: number }; list: { current: number[] } }) {",
+        "  useLayoutEffect(() => {",
+        "    p.r.current = 1;",
+        "  });",
+        "  useEffect(() => {",
+        "    const t = setTimeout(() => {",
+        "      p.r.current = 2;",
+        "    }, 10);",
+        "    return () => clearTimeout(t);",
+        "  });",
+        "  function set() {",
+        "    p.r.current = 3;",
+        "    p.list.current.push(3);",
+        "  }",
+        "  const later = useMemo(() => () => {",
+        "    p.r.current = 4;",
+        "  }, [p.r]);",
+        "  const o = { m() { p.r.current = 5; } };",
+        '  return <button type="button" onClick={() => { p.r.current = 6; set(); later(); o.m(); }} />;',
+        "}",
+        "",
+      ].join("\n"),
+      "apps/web/src/zz_reducer.ts":
+        'import { useReducer } from "react";\nexport function useZz(r: { current: number }) {\n  return useReducer((a: number) => {\n    r.current = a;\n    return a;\n  }, 0);\n}\n',
+      "apps/web/src/zz_class.ts":
+        "export class Store {\n  r = { current: 0 };\n  bump() {\n    this.r.current = 1;\n  }\n}\n",
+      "apps/web/src/zz_helper.ts":
+        "export function helper(r: { current: number }) {\n  r.current = 1;\n}\n",
+      "apps/web/src/zz.test.tsx":
+        "export function Row(r: { current: number }) {\n  r.current = 1;\n}\n",
+      "apps/web/src/zz.stories.tsx":
+        "export function Row(r: { current: number }) {\n  r.current = 1;\n}\n",
+      "apps/web/src/testing/zz.tsx":
+        "export function Row(r: { current: number }) {\n  r.current = 1;\n}\n",
+    };
+    const refused = lintCopies({ ...hits, ...misses }).diagnostics.filter(
+      (d) => d.category === "plugin" && d.message.includes("ref-in-render"),
+    );
+    const expected = Object.entries(hits).flatMap(([path, text]) =>
+      text.split("\n").flatMap((line, i) => (line.endsWith("// hit") ? [`${path}:${i + 1}`] : [])),
+    );
+    assert.deepEqual(refused.map((d) => `${d.path}:${d.line}`).sort(), expected.sort());
+    for (const d of refused) assert.equal(d.severity, "error");
+  });
+});
+
 describe("the internal words (interaction standard CP-1)", () => {
   /** docs/glossary.md's Internal words table: each row's forms the lint refuses, and what to say. */
   const rows = () => {
