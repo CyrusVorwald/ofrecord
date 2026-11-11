@@ -54785,6 +54785,11 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "dependentRequired": {
+                  "rule_id": [
+                    "base_version"
+                  ]
+                },
                 "properties": {
                   "base_version": {
                     "minimum": 1,
