@@ -250,19 +250,15 @@ export const scopes = {
  * what a write not on a replicated model shows while it is sent, laid over what a read answered,
  * TanStack's pattern of showing a mutation's own variables, which never writes the cache. A write
  * stops pending once its `invalidates` are read again, so what it showed never flickers back
- * between its answer and that read; a refused one stops pending and the read shows again.
+ * between its answer and that read; a refused one stops pending and the read shows again. Read
+ * once, as a route's loader reads it; `usePendingValue` reads it as it changes.
  */
-export function usePendingValue<I>(scope: string): I[] {
-  const queryClient = useQueryClient();
+export function pendingValues<I>(queryClient: QueryClient, scope: string): I[] {
   // A write answered and settling outside its scope, or answered at all, shows at once.
-  useSyncExternalStore(subscribe, () => version);
-  // The mutations themselves, which TanStack compares by reference, so each input is the very one
-  // sent (a selected plain object comes back a structural copy).
-  const sending = useMutationState({
-    filters: { status: "pending", predicate: (m) => m.options.scope?.id === scope },
-    select: (m) => m,
-  });
   const answeredHere = (settling.get(queryClient)?.get(scope) ?? []) as I[];
+  const sending = queryClient
+    .getMutationCache()
+    .findAll({ status: "pending", predicate: (m) => m.options.scope?.id === scope });
   // A write an undo sends (`sendWrite`) is sent with no variables: it shows nothing while sent.
   return [
     ...answeredHere,
@@ -271,6 +267,18 @@ export function usePendingValue<I>(scope: string): I[] {
       return sent?.input === undefined || answeredHere.includes(sent.input) ? [] : [sent.input];
     }),
   ];
+}
+
+/** `pendingValues` as it changes: again as a write in `scope` is made, answered, or settles. */
+export function usePendingValue<I>(scope: string): I[] {
+  const queryClient = useQueryClient();
+  useSyncExternalStore(subscribe, () => version);
+  // Heard so a write made or ended in the scope draws again; TanStack compares them by reference.
+  useMutationState({
+    filters: { status: "pending", predicate: (m) => m.options.scope?.id === scope },
+    select: (m) => m,
+  });
+  return pendingValues<I>(queryClient, scope);
 }
 
 interface WriteOptions<N extends OperationName> {
