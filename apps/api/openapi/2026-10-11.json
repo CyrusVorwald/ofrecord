@@ -25718,8 +25718,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "save-page-revision takes merge for a change put back from an earlier revision, and refuses page-merge-conflict (quality web-11, E-7)",
-      "date": "2026-11-10"
+      "reason": "upload-transcript's body is bounded at 3 MB of UTF-8 by a refinement, so the document no longer states a maxLength (quality web-12, E-15)",
+      "date": "2026-11-11"
     }
   },
   "openapi": "3.1.0",
@@ -79359,7 +79359,6 @@
                 "additionalProperties": false,
                 "properties": {
                   "body": {
-                    "maxLength": 3000000,
                     "minLength": 1,
                     "type": "string"
                   },
