@@ -270,10 +270,15 @@ export const Rules: Story = {
       within(list).getByText("Drafts Create comment through any MCP client · Purchasing"),
     ).toBeVisible();
     await expect(canvas.queryByText(/mcp:|follow-case/)).toBeNull();
+    // The check's answer is a status, as each mode's sentence is.
     await waitFor(() =>
-      expect(canvas.getByRole("status")).toHaveTextContent(
-        "Create comment is drafted for you to send, under the rule Sentinel comments are drafted.",
-      ),
+      expect(
+        canvas
+          .getByText(
+            "Create comment is drafted for you to send, under the rule Sentinel comments are drafted.",
+          )
+          .closest('[role="status"]'),
+      ).not.toBeNull(),
     );
     await expect(asked[0]).toContain(`project_id=${PROJECT_ID}`);
   },
@@ -289,6 +294,48 @@ export const ChangeModes: Story = {
     await waitFor(() =>
       expect(sent).toEqual([{ layer: "organization", channel_kind: "mcp", modes: ["read_only"] }]),
     );
+  },
+};
+
+/** Answers a held write when the story says: a refusal of the mode. */
+let answerMode: (response: Response) => void = () => {};
+
+/**
+ * While a mode is saved, its select shows the mode picked, unchangeable, and its row says
+ * "Saving…", focus kept on the select; refused, the stored mode shows again with why (D-2).
+ */
+export const ModeWhileSaving: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/permission-modes/,
+      (_r, body) => {
+        sent.push(body);
+        return new Promise<Response>((resolve) => {
+          answerMode = resolve;
+        });
+      },
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    const select = canvas.getByRole("combobox", { name: "Loosest mode for MCP clients" });
+    const row = select.closest("li") as HTMLElement;
+    await userEvent.selectOptions(select, "read_only");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await expect(select).toHaveValue("read_only");
+    await expect(select).toHaveAttribute("aria-disabled", "true");
+    await expect(within(row).getByText("Saving…")).toBeVisible();
+    await expect(select).toHaveFocus();
+    // Another pick while it is saved changes nothing.
+    await userEvent.selectOptions(select, "draft_all");
+    await expect(sent).toHaveLength(1);
+    await expect(select).toHaveValue("read_only");
+    answerMode(json(400, failure("invalid", "Sentinel the mode was refused.")));
+    await waitFor(() => expect(select).toHaveValue("draft_all"));
+    await expect(within(row).getByText("Sentinel the mode was refused.")).toBeVisible();
+    await expect(
+      within(row).getByText("Members and projects may choose read only or draft every write."),
+    ).toBeVisible();
+    await expect(select).toHaveFocus();
   },
 };
 
