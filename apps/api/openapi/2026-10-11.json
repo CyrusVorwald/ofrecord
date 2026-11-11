@@ -11071,6 +11071,9 @@
                 "count": {
                   "type": "integer"
                 },
+                "drill": {
+                  "$ref": "#/components/schemas/QueryFilterRead"
+                },
                 "key": {
                   "type": "string"
                 },
@@ -11107,6 +11110,9 @@
                       "count": {
                         "type": "integer"
                       },
+                      "drill": {
+                        "$ref": "#/components/schemas/QueryFilterRead"
+                      },
                       "key": {
                         "type": "string"
                       },
@@ -11117,7 +11123,8 @@
                     "required": [
                       "key",
                       "name",
-                      "count"
+                      "count",
+                      "drill"
                     ],
                     "type": "object"
                   },
@@ -11146,6 +11153,7 @@
                 "key",
                 "name",
                 "count",
+                "drill",
                 "segments",
                 "percentiles",
                 "under",
@@ -25737,7 +25745,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "list rows carry the newest unread comment's instant",
+      "reason": "get-insight answers each mark's drill (quality web-8b, runtime:R2-20)",
       "date": "2026-11-11"
     }
   },
