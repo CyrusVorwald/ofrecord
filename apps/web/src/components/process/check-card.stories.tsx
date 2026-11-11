@@ -269,6 +269,14 @@ export const OpenValue: Story = {
   },
 };
 
+/** Compared with offers the form's Sentinel amount among its fields. */
+const comparesWithAmount = (compared: HTMLElement) =>
+  expect(
+    within(within(compared).getByRole("group", { name: "Fields" })).getByRole("option", {
+      name: "Sentinel amount",
+    }),
+  ).toBeInTheDocument();
+
 /**
  * A check's fields are the form's current version's, read with the form alone: every version of
  * it is never read, so a failing read of them changes nothing (quality web-14, D-13).
@@ -283,11 +291,7 @@ export const ReadsTheCurrentVersionOnly: Story = {
     await userEvent.click(requirement.getByRole("button", { name: /^Sentinel quoted amount/ }));
     const fields = opened(canvas, "Sentinel quoted amount");
     const compared = fields.getByRole("combobox", { name: "Compared with" });
-    await expect(
-      within(within(compared).getByRole("group", { name: "Fields" })).getByRole("option", {
-        name: "Sentinel amount",
-      }),
-    ).toBeInTheDocument();
+    await comparesWithAmount(compared);
   },
 };
 
@@ -348,11 +352,7 @@ export const FormReadFails: Story = {
     formFails = false;
     await userEvent.click(panel.getByRole("button", { name: "Try again" }));
     const compared = await panel.findByRole("combobox", { name: "Compared with" });
-    await expect(
-      within(within(compared).getByRole("group", { name: "Fields" })).getByRole("option", {
-        name: "Sentinel amount",
-      }),
-    ).toBeInTheDocument();
+    await comparesWithAmount(compared);
     await expect(panel.queryByRole("alert")).toBeNull();
   },
 };
