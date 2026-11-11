@@ -2,10 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { EditProcess } from "@/components/process/editor";
 import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { useDropRestore } from "@/components/version-editor";
-import { loadProcessPage } from "@/lib/processes";
+import { formsOpenedWith, loadProcessPage } from "@/lib/processes";
 import {
   attributeList,
-  bySlugProjectFirst,
   documentTypeList,
   formDetail,
   formList,
@@ -14,7 +13,7 @@ import {
   roleList,
   useProject,
 } from "@/lib/tables";
-import { draftIn, loadKeptDraft, restoreSearch, VERSION_PLACE } from "@/lib/version-drafts";
+import { loadKeptDraft, restoreSearch, VERSION_PLACE } from "@/lib/version-drafts";
 
 /** A process's editor: its draft, checked as it changes, and saved as its next version. */
 export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$processSlug/edit")({
@@ -35,16 +34,12 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$pro
       // The reader's own draft, which the editor opens with (AU-11), then the forms it names.
       (async () => {
         const kept = await loadKeptDraft(queryClient, session, "process", process);
-        const opened =
-          draftIn("process", kept?.items.find((u) => u.place === VERSION_PLACE)?.body ?? "")
-            ?.value ?? versions.find((v) => v.id === process.current_version_id)?.definition;
-        // A check reads the fields of the form it is on, or of the intake form, whichever it is.
-        const slugs = new Set([opened?.intake ?? "", ...(opened?.forms ?? []).map((f) => f.form)]);
+        const current = versions.find((v) => v.id === process.current_version_id)?.definition;
+        const body = kept?.items.find((u) => u.place === VERSION_PLACE)?.body;
         await Promise.all(
-          [...slugs].flatMap((slug) => {
-            const form = bySlugProjectFirst(forms.items, slug);
-            return form ? [queryClient.ensureQueryData(formDetail(form.id))] : [];
-          }),
+          formsOpenedWith(forms.items, body, current).map((f) =>
+            queryClient.ensureQueryData(formDetail(f.id)),
+          ),
         );
       })(),
     ]);
