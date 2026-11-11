@@ -1,4 +1,5 @@
 import type { Requirement } from "@ofrecord/schemas";
+import { isJudgement } from "@ofrecord/schemas/lists";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type ComponentProps, useState } from "react";
@@ -21,7 +22,6 @@ import { citeOptions } from "@/lib/policies";
 import { marked } from "@/lib/process-check";
 import {
   decisionsOf,
-  isJudgement,
   kindPatch,
   moveRefusal,
   moveRequirement,

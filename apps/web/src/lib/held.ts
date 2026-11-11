@@ -1,4 +1,5 @@
 import type { CheckOverrideReasonKind, HeldCheck, Issue } from "@ofrecord/schemas";
+import { isJudgement } from "@ofrecord/schemas/lists";
 import { useState } from "react";
 import { ApiError } from "./api";
 import type { Body } from "./command";
@@ -91,4 +92,4 @@ export type HeldSubmit = ReturnType<typeof useHeldSubmit>;
  * carries reasons to submit past a held Check, which a Return never does.
  */
 export const confirmsByShowing = (kind: string, held: HeldSubmit, outcome?: string) =>
-  kind === "review" || kind === "approval" || "check_overrides" in held.extra(outcome);
+  isJudgement(kind) || "check_overrides" in held.extra(outcome);

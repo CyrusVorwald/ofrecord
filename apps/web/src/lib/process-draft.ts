@@ -8,6 +8,7 @@ import type {
   Stage,
   UnaryTest,
 } from "@ofrecord/schemas";
+import { isJudgement } from "@ofrecord/schemas/lists";
 import { DEFINITION_ID_MAX, slugOf } from "@ofrecord/schemas/slug";
 import { sameValue } from "./same-value";
 
@@ -202,9 +203,6 @@ export function addRequirement(def: Definition, id: string, stageId: string | nu
   };
   return stageId ? setStageOf(added, id, stageId) : added;
 }
-
-/** A review or an approval, which separation of duties and deadlines are for. */
-export const isJudgement = (kind: Requirement["kind"]) => kind === "review" || kind === "approval";
 
 /**
  * A change of kind: a review or approval is kept from the person who submitted the case, as a new
