@@ -5,7 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
-import { Check, problemAt, Select, selectOptions, TextField } from "@/components/fields";
+import { FieldProblem } from "@/components/field-problem";
+import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { Section } from "@/components/section";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import {
@@ -98,7 +99,13 @@ export function CalendarSection({
   };
   const waiting = offline !== undefined || save.isPending;
   const days = new Set(calendar.working_days);
-  const problem = (path: string) => problemAt(save.error, `calendar.${path}`);
+  // Each part's refusal at its controls, focus going to the first on each answer (D-9).
+  const { problems, unshown } = useProblems(save.error, [
+    ["calendar.time_zone", "calendar-time-zone"],
+    ["calendar.working_days", "calendar-day-1"],
+    ["calendar.closed_days", "calendar-closed-day"],
+  ]);
+  const workingDays = problems["calendar.working_days"];
   return (
     <Section title="Working calendar">
       <p role="status">{calendarSentence(calendar)}</p>
@@ -109,7 +116,7 @@ export function CalendarSection({
               id="calendar-time-zone"
               label="Time zone"
               value={calendar.time_zone}
-              problem={problem("time_zone")}
+              problem={problems["calendar.time_zone"]}
               disabled={waiting}
               onChange={(time_zone) => set({ time_zone })}
             />
@@ -123,7 +130,11 @@ export function CalendarSection({
               {selectOptions(holidayOptions)}
             </Select>
           </div>
-          <FieldSet data-invalid={problem("working_days") ? true : undefined}>
+          {/* Focus stays on a day's box, so the group's problem is said at once and describes it. */}
+          <FieldSet
+            data-invalid={workingDays ? true : undefined}
+            aria-describedby={workingDays ? "calendar-working-days-error" : undefined}
+          >
             <FieldLegend variant="label">Working days</FieldLegend>
             <div className="flex flex-wrap gap-x-4 gap-y-2">
               {weekdays.map(([day, name]) => (
@@ -142,20 +153,15 @@ export function CalendarSection({
                 />
               ))}
             </div>
-            {problem("working_days") && (
-              <p className="text-destructive">{problem("working_days")}</p>
-            )}
+            <FieldProblem id="calendar-working-days" problem={workingDays} alert />
           </FieldSet>
           <ClosedDays
             days={calendar.closed_days}
-            problem={problem("closed_days")}
+            problem={problems["calendar.closed_days"]}
             disabled={waiting}
             onChange={(closed_days) => set({ closed_days })}
           />
-          {save.error &&
-            !problem("time_zone") &&
-            !problem("working_days") &&
-            !problem("closed_days") && <ErrorMessage error={save.error} />}
+          {unshown && <ErrorMessage error={unshown} />}
           <DeadlinesLine
             plan={preview.data}
             pending={preview.isPending}
