@@ -101,9 +101,8 @@ export interface ReadingLimits {
 const readingLimits: ReadingLimits = {
   timeoutMs: 6_000,
   historyCases: 10_000,
-  // No fold yet: the web's drill builds `is any of` the mark's key, so "Other" would list nothing.
-  // The web lane sets this to 50 in the change that drills with the engine's `markDrill`.
-  groups: null,
+  // "Other" is drilled by its own filter, none of the groups shown (R2-20).
+  groups: 50,
 };
 
 /** The list's own filter as `caseListWhere` takes it: everything but the reading. */
