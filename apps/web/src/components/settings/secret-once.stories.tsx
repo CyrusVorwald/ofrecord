@@ -61,3 +61,42 @@ export const BackAsksFirst: Story = {
     await expect(args.onDone).toHaveBeenCalled();
   },
 };
+
+/** The clipboard swapped for one that answers `answer`, put back after the story. */
+const clipboardAnswering = (answer: () => Promise<void>) => () => {
+  const writeText = navigator.clipboard.writeText;
+  navigator.clipboard.writeText = answer;
+  return () => {
+    navigator.clipboard.writeText = writeText;
+  };
+};
+
+/**
+ * A browser that refuses the clipboard is told under the value, which is selected to copy by
+ * hand; the button still offers Copy (D-18).
+ */
+export const CopyRefused: Story = {
+  beforeEach: clipboardAnswering(() => Promise.reject(new Error("Not allowed"))),
+  play: async ({ args, userEvent }) => {
+    const sheet = await layerShown("dialog", "Expense sync is installed");
+    const copy = sheet.getByRole("button", { name: "Copy the client secret" });
+    await userEvent.click(copy);
+    await expect(await sheet.findByRole("alert")).toHaveTextContent(
+      "The client secret could not be copied. Select it and copy it.",
+    );
+    await expect(window.getSelection()?.toString()).toBe(args.values?.[1]?.[1]);
+    await expect(copy).toHaveAccessibleName("Copy the client secret");
+  },
+};
+
+/** Copied, the button's own name says so, as its word does (D-18). */
+export const CopyNamesItself: Story = {
+  beforeEach: clipboardAnswering(() => Promise.resolve()),
+  play: async ({ userEvent }) => {
+    const sheet = await layerShown("dialog", "Expense sync is installed");
+    const copy = sheet.getByRole("button", { name: "Copy the client secret" });
+    await userEvent.click(copy);
+    await waitFor(() => expect(copy).toHaveAccessibleName("Copied the client secret"));
+    await expect(sheet.queryByRole("alert")).toBeNull();
+  },
+};
