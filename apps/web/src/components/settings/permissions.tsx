@@ -464,6 +464,15 @@ function RuleRow({
 }) {
   const offline = useOfflineReason();
   const [editing, setEditing] = useState(false);
+  // The rule as the edit opened on it, its content and its version together: kept with the typing
+  // through Escape, let go once saved or discarded, since the dialog stays mounted between opens, so
+  // a newer version read meanwhile never shows under an edit based on the older one (R1-6).
+  const [opened, setOpened] = useState<Rule | null>(null);
+  const openEdit = () => {
+    setOpened((kept) => kept ?? rule);
+    setEditing(true);
+  };
+  const shown = opened ?? rule;
   const [confirming, setConfirming] = useState(false);
   const remove = useWrite("remove-permission-rule", { invalidates });
   const edit = editOf(rule.rule_id);
@@ -484,7 +493,7 @@ function RuleRow({
             id={edit}
             type="button"
             className="min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
-            onClick={() => setEditing(true)}
+            onClick={openEdit}
           >
             <span className="sr-only">Edit </span>
             {lines}
@@ -497,7 +506,7 @@ function RuleRow({
             label={`Actions for ${rule.name}`}
             onRow
             actions={[
-              { label: "Edit", run: () => setEditing(true), opens: true },
+              { label: "Edit", run: openEdit, opens: true },
               { label: "Remove", run: () => setConfirming(true), opens: true, destructive: true },
             ]}
           />
@@ -507,17 +516,21 @@ function RuleRow({
         <FormDialog
           open={editing}
           onOpenChange={setEditing}
-          title={`Edit ${rule.name}`}
+          title={`Edit ${shown.name}`}
           description="Saving makes a new version. Acts the rule decided keep naming the version they used."
           size="lg"
           finalFocus={back}
         >
           <RuleForm
-            rule={rule}
+            rule={shown}
             places={places}
             clients={clients}
             projects={projects}
-            onDone={() => setEditing(false)}
+            onDone={() => {
+              setEditing(false);
+              setOpened(null);
+            }}
+            onDiscard={() => setOpened(null)}
           />
         </FormDialog>
       )}
@@ -571,12 +584,15 @@ function RuleForm({
   clients,
   projects,
   onDone,
+  onDiscard,
 }: {
   rule?: Rule;
   places: ChipOption[];
   clients: ClientName[];
   projects: ProjectName[];
   onDone: () => void;
+  /** Cancel discarded the typing. */
+  onDiscard?: () => void;
 }) {
   const id = useId();
   const save = useWrite("save-permission-rule", { invalidates });
@@ -609,7 +625,13 @@ function RuleForm({
     : places;
   return (
     <DialogForm
-      form={form}
+      form={{
+        handleSubmit: () => form.handleSubmit(),
+        reset: () => {
+          form.reset();
+          onDiscard?.();
+        },
+      }}
       label={rule ? `Edit ${rule.name}` : "Add a rule"}
       act={rule ? "Save rule" : "Add rule"}
       pending={save.isPending}

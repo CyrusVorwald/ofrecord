@@ -253,8 +253,9 @@ export const examplesOf = (draft: RuleDraft): RuleExample[] => {
 };
 
 /**
- * `save-permission-rule`'s input for a draft: a new version of `rule` when one is edited, keeping
- * what the page does not edit (its processes, fields, and judge); each example in the rule's Project.
+ * `save-permission-rule`'s input for a draft: a new version of `rule` when one is edited, based on
+ * `rule`'s own version, keeping what the page does not edit (its processes, fields, and judge);
+ * each example in the rule's Project. The editor passes the rule as it opened on it.
  */
 export function ruleInput(draft: RuleDraft, rule?: Rule): Input<"save-permission-rule"> {
   const layer =
@@ -262,7 +263,7 @@ export function ruleInput(draft: RuleDraft, rule?: Rule): Input<"save-permission
   const projectId = layer === "project" ? draft.place : undefined;
   const process = rule?.processes[0];
   return {
-    ...(rule ? { rule_id: rule.rule_id } : {}),
+    ...(rule ? { rule_id: rule.rule_id, base_version: rule.version } : {}),
     layer,
     ...(projectId ? { project_id: projectId } : {}),
     effect: draft.effect,
