@@ -254,6 +254,7 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
     findings: report?.findings ?? [],
     checkOpen,
     saved: baseVersion?.definition,
+    base,
     retired: (section, id) => retiredHere(definition, section, id, saved, baseVersion?.definition),
     renew,
     offered: (id) => check.answer?.outcomes[id],

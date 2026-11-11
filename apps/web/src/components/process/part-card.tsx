@@ -56,6 +56,8 @@ export interface Editing extends CardStack {
   findings: Finding[];
   /** The version the draft is edited from, whose Check ids a new Check does not take. */
   saved: ProcessDefinition | undefined;
+  /** That version's id: a field that keeps a choice of its own starts again when it moves. */
+  base: string | null;
   /** The Check card open, one at a time across the page's stacks of Checks, so the report can open one. */
   checkOpen: OpenState;
   /** Whether a part holds an id an earlier version gave a different part of its kind. */

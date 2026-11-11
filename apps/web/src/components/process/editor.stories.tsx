@@ -1,5 +1,6 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
@@ -24,6 +25,7 @@ import {
   sentinelOutcomes,
   sentinelSentences,
   session,
+  unfolded,
   untilAnswered,
   purchaseV2 as v2,
   withToaster,
@@ -194,6 +196,47 @@ export const EmptiedCapKeepsReminders: Story = {
         warnBeforeDays: 1,
       }),
     );
+  },
+};
+
+/**
+ * The reminders follow the draft: Undo after "Set for this process" says the organization's default
+ * again, with no fields under it (quality web-14, D-12).
+ */
+export const RemindersFollowUndo: Story = {
+  beforeEach: checkingReminders,
+  decorators: [inPalette],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Reminders" }), "own");
+    await expect(canvas.getByRole("spinbutton", { name: "At most" })).toBeVisible();
+    await openPalette(userEvent);
+    await userEvent.click(screen.getByRole("option", { name: /^Undo/ }));
+    await waitFor(() =>
+      expect(canvas.getByRole("combobox", { name: "Reminders" })).toHaveValue("default"),
+    );
+    await expect(canvas.queryByRole("spinbutton", { name: "At most" })).toBeNull();
+  },
+};
+
+/**
+ * A cap typed as 0 sends none, but the fields stay under "Set for this process" with focus in "At
+ * most" while the person types, rather than the select turning to None under them (quality
+ * web-14, D-12).
+ */
+export const CapTypedAsZero: Story = {
+  beforeEach: checkingReminders,
+  play: async ({ canvas, userEvent }) => {
+    remindersChecked.length = 0;
+    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
+    const reminders = canvas.getByRole("combobox", { name: "Reminders" });
+    await userEvent.selectOptions(reminders, "own");
+    const most = canvas.getByRole("spinbutton", { name: "At most" });
+    await userEvent.clear(most);
+    await userEvent.type(most, "0");
+    await waitFor(() => expect(remindersChecked.at(-1)?.reminders?.max).toBe(0));
+    await expect(reminders).toHaveValue("own");
+    await expect(canvas.getByRole("spinbutton", { name: "At most" })).toHaveFocus();
   },
 };
 
@@ -760,6 +803,62 @@ export const MovedDuringOwnSave: Story = {
     await expect(reads).toBe(2);
     await expect(canvas.getByRole("button", { name: "Sending" })).toBeVisible();
     await expect(canvas.queryByText(/is now current/)).toBeNull();
+  },
+};
+
+/** The story's query client, so its play can read the versions again as an event would. */
+let client: QueryClient | undefined;
+
+/** Version 3, published by someone else, takes the budget review's deadline away. */
+const noDeadline: ProcessDefinition = {
+  ...purchaseDefinition,
+  requirements: purchaseDefinition.requirements.map((r) => {
+    if (r.id !== "budget") return r;
+    const { deadlineHours: _, ...rest } = r;
+    return rest;
+  }),
+};
+const v3NoDeadline = processVersion(3, {
+  definition: noDeadline,
+  sentences: sentinelSentences(noDeadline),
+});
+
+/**
+ * A move onto a newer version, with nothing changed here, starts the deadline's own choice again:
+ * Due says what the version moved to holds, not the kind chosen before (quality web-14, D-12).
+ */
+export const MovedResetsDue: Story = {
+  beforeEach: api([
+    [/GET .*\/processes\/[^/]+\/versions/, () => json(200, page([v3NoDeadline, v2]))],
+    [
+      /GET .*\/processes\?/,
+      () =>
+        json(
+          200,
+          page([
+            processListItem({ current_version_id: v3NoDeadline.id, current_version_number: 3 }),
+          ]),
+        ),
+    ],
+  ]),
+  decorators: [
+    (Story) => {
+      client = useQueryClient();
+      return <Story />;
+    },
+  ],
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Sentinel budget review: sentinel review." }),
+    );
+    const budget = await unfolded(canvas, "Sentinel budget review");
+    await expect(budget.getByRole("combobox", { name: "Due" })).toHaveValue("hours");
+    // Someone else publishes version 3: the process and its versions are read again.
+    await client?.invalidateQueries({ queryKey: keys.lists("processes") });
+    await waitFor(() => expect(save(canvas, 4)).toBeVisible());
+    const moved = await unfolded(canvas, "Sentinel budget review");
+    await expect(moved.getByRole("combobox", { name: "Due" })).toHaveValue("");
+    await expect(moved.queryByRole("spinbutton", { name: "Due within hours" })).toBeNull();
   },
 };
 
