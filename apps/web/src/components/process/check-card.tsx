@@ -119,7 +119,6 @@ function OpenCheck({
   const id = checkCardId(place, check.id);
   const at = (field: string) => fieldId(id, field);
   const problems = marked(editing.problems, { ...place, check: check.id });
-  const inputs = useInputs(place, editing);
   const update = (patch: Partial<Check>) =>
     change((def) => updateCheck(def, place, check.id, patch));
   const remove = () =>
@@ -162,18 +161,7 @@ function OpenCheck({
       >
         {selectOptions(Object.entries(answerTypeLabels))}
       </Select>
-      <div className={row}>
-        <AnswerFields answer={check.answer} parts={parts} compared={inputs.compared} />
-      </div>
-      <ChipPicker
-        id={at("reads")}
-        label="Reads"
-        problem={problems.reads}
-        options={inputs.reads}
-        value={check.reads.map(inputKey)}
-        onChange={(keys) => update({ reads: keys.map(inputOf) })}
-        className="md:col-span-2"
-      />
+      <InputFields check={check} place={place} editing={editing} parts={parts} update={update} />
       <div className={row}>
         <Select
           id={at("setting")}
@@ -408,6 +396,40 @@ function ValueFields({
         onValue={(within) => set({ ...answer, compare: patched(compare, { within }, none) })}
         problem={problems["answer.compare.within"]}
         min={0}
+      />
+    </>
+  );
+}
+
+/**
+ * A Check's answer fields and Reads, which offer what it may read: a child of its card, so the read
+ * waits or fails inside the card where it is drawn, the side panel included (quality web-14).
+ */
+function InputFields({
+  check,
+  place,
+  editing,
+  parts,
+  update,
+}: Pick<ComponentProps<typeof CheckCard>, "check" | "place" | "editing"> & {
+  parts: Parts;
+  update: (patch: Partial<Check>) => void;
+}) {
+  const inputs = useInputs(place, editing);
+  const { at, problems } = parts;
+  return (
+    <>
+      <div className={row}>
+        <AnswerFields answer={check.answer} parts={parts} compared={inputs.compared} />
+      </div>
+      <ChipPicker
+        id={at("reads")}
+        label="Reads"
+        problem={problems.reads}
+        options={inputs.reads}
+        value={check.reads.map(inputKey)}
+        onChange={(keys) => update({ reads: keys.map(inputOf) })}
+        className="md:col-span-2"
       />
     </>
   );
