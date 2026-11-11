@@ -21,6 +21,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { type ComponentType, createElement, Fragment } from "react";
 import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { ENGINE_IDLE_MS, endPdfEngine } from "@/components/case/pdf-viewer";
+import { clearKeptAfterClose } from "@/components/pages/use-page-writing";
 import { EditProcess } from "@/components/process/editor";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { AppToaster } from "@/components/toaster";
@@ -832,8 +833,10 @@ const exchanges: { line: string; answered: Promise<void> }[] = [];
 const noop = () => {};
 
 export function mockApi(handlers: Route[]) {
-  // Each story starts with nothing typed on its way, as a page opened afresh does.
+  // Each story starts with nothing typed on its way, as a page opened afresh does, nor a page's
+  // change kept from an earlier story.
   clearOutbox();
+  clearKeptAfterClose();
   unsentSaved.length = 0;
   unsentKept = [];
   seeds = [];
