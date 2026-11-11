@@ -191,7 +191,14 @@ function OpenRequirement({
         description={askedNow(r.assignment, editing.holders)}
         onChange={(assignment) => assignment && update({ assignment })}
       />
-      <Deadline id={id} requirement={r} editing={editing} problems={problems} update={update} />
+      <Deadline
+        key={editing.base ?? ""}
+        id={id}
+        requirement={r}
+        editing={editing}
+        problems={problems}
+        update={update}
+      />
       {/* The rest folded, each row closed to what it holds (authoring A15), as ServiceNow's
           approval step keeps five inputs in view and Outcomes here is already one row. */}
       <Setting
@@ -608,14 +615,19 @@ function Opens({ id, requirement: r, editing, problems, update }: FieldsProps) {
 
 /**
  * When a requirement falls due, and whom it then escalates to (docs/client/process-editor.md, The
- * process editor). The kind is held here, so an hours field emptied to retype stays.
+ * process editor). The kind is held here, so an hours field emptied to retype stays; whenever the
+ * draft names a kind, as after Undo, it is the one held. Keyed by the version the draft is edited
+ * from, so a move onto another starts it again.
  */
 function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps) {
   const dates = useDates(editing);
   const from = r.deadlineFrom;
-  const [due, setDue] = useState(dueKindOf(r));
+  const held = dueKindOf(r);
+  const [chosen, setChosen] = useState(held);
+  if (held && held !== chosen) setChosen(held);
+  const due = held || chosen;
   const choose = (kind: string) => {
-    setDue(kind);
+    setChosen(kind);
     update({
       deadlineHours: undefined,
       deadlineBusinessDays: undefined,

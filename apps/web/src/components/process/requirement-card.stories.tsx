@@ -1,7 +1,7 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
 import { StrictMode } from "react";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { attributeList } from "@/lib/tables";
 import { fitsItsChoice } from "@/testing/fits";
 import { failure, json } from "@/testing/fixtures";
@@ -10,8 +10,10 @@ import {
   attributeRow,
   editorMeta,
   editorQueries,
+  inPalette,
   OBJECT_ID,
   opened,
+  openPalette,
   PROCESS_ID,
   page,
   people,
@@ -318,6 +320,33 @@ export const DueAfterADate: Story = {
     await expect(fields.queryByRole("combobox", { name: "Escalate to" })).toBeNull();
     await waitFor(() => expect(budget()?.escalation).toBeUndefined());
     await expect(budget()?.deadlineFrom).toBeUndefined();
+  },
+};
+
+/**
+ * Due follows the draft: Undo after choosing another kind shows the kind the draft holds again,
+ * with its hours, and that kind is the one kept when its field is then emptied to retype
+ * (quality web-14, D-12).
+ */
+export const DueFollowsUndo: Story = {
+  beforeEach: checking,
+  decorators: [inPalette],
+  play: async ({ canvas, userEvent: user }) => {
+    const fields = await openBudget(canvas);
+    const due = fields.getByRole("combobox", { name: "Due" });
+    await expect(due).toHaveValue("hours");
+    await userEvent.selectOptions(due, "business");
+    await expect(fields.getByRole("spinbutton", { name: "Due within business days" })).toHaveValue(
+      null,
+    );
+    await openPalette(user);
+    await user.click(screen.getByRole("option", { name: /^Undo/ }));
+    await waitFor(() => expect(fields.getByRole("combobox", { name: "Due" })).toHaveValue("hours"));
+    const hours = fields.getByRole("spinbutton", { name: "Due within hours" });
+    await expect(hours).toHaveValue(72);
+    await userEvent.clear(hours);
+    await expect(fields.getByRole("combobox", { name: "Due" })).toHaveValue("hours");
+    await expect(fields.getByRole("spinbutton", { name: "Due within hours" })).toHaveValue(null);
   },
 };
 
