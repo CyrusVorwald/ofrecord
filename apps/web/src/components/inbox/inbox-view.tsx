@@ -27,7 +27,6 @@ import {
   type InboxSearch,
   isReminders,
   listKeyOf,
-  nextRow,
   noFilters,
   orderInbox,
   requirementOf,
@@ -36,6 +35,7 @@ import {
 } from "@/lib/inbox";
 import { useStillOwed } from "@/lib/inbox-standings";
 import { useInboxBadge, useInboxWrites } from "@/lib/inbox-writes";
+import { nextRow } from "@/lib/next-row";
 import { projectKeys } from "@/lib/project-key";
 import { replicaOf } from "@/lib/replica";
 import { projectList } from "@/lib/tables";

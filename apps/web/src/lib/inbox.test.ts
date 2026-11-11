@@ -11,7 +11,6 @@ import {
   isReminders,
   listKeyOf,
   newestOf,
-  nextRow,
   noFilters,
   orderInbox,
   owedOf,
@@ -199,13 +198,6 @@ describe("what a row is about", () => {
         row("c", { snoozed_until: "2026-10-11T09:00:00.000Z" }),
       ]),
     ).toBe(1);
-  });
-
-  it("goes on to the next row, else the one before", () => {
-    const rows = [row("a"), row("b"), row("c")];
-    expect(nextRow(rows, new Set(["b"]))?.id).toBe("c");
-    expect(nextRow(rows, new Set(["c"]))?.id).toBe("b");
-    expect(nextRow(rows, new Set(["a", "b", "c"]))).toBeUndefined();
   });
 });
 
