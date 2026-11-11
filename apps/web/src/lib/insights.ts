@@ -23,7 +23,7 @@ import {
 import { conditionWords } from "@ofrecord/schemas/query-check";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
-import { type CasesSearch, caseQuery, type ListDisplay, listInput } from "./case-list";
+import { type CasesSearch, caseQuery, type ListDisplay, listFilter } from "./case-list";
 import type { Reading } from "./display";
 import { keys } from "./keys";
 import { useProcessDefinitions } from "./query-fields";
@@ -163,28 +163,17 @@ export function decodeReading(text: string | undefined): Reading | undefined {
   }
 }
 
-/** `get-insight`'s input: the list's filter as `list-cases` reads it, less its display, and the reading. */
+/** `get-insight`'s input: the list's filter, as `list-cases` reads it, and the reading. */
 export function insightInput(
   projectId: string,
   search: CasesSearch,
   display: ListDisplay,
   reading: Reading,
 ): InsightInput {
-  const {
-    sort: _s,
-    sort_attribute: _sa,
-    direction: _d,
-    group: _g,
-    group_attribute: _ga,
-    sub_group: _sg,
-    sub_group_attribute: _sga,
-    columns: _c,
-    limit: _l,
-    ...list
-    // A bar pressed narrows the list, never the reading, so every bar stays (RL-11).
-  } = listInput(projectId, { ...search, drill: undefined }, display) as Record<string, unknown>;
+  // A bar pressed narrows the list, never the reading, so every bar stays (RL-11).
+  const list = listFilter(projectId, { ...search, drill: undefined }, display);
   const { display: _shown, log: _log, ...spec } = reading;
-  return { ...list, ...spec } as InsightInput;
+  return { ...list, ...spec };
 }
 
 /** The answer to a reading, the last one kept on screen while a changed one is read (Linear's background refresh). */

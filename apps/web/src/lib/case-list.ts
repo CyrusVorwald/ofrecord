@@ -368,27 +368,46 @@ const displayInput = (display: ListDisplay) =>
     linkedDisplay.flatMap((key) => (display[key] === undefined ? [] : [[key, display[key]]])),
   );
 
-/** `list-cases`'s input: the search's filter and the display, with the defaults it leaves out. */
+/** The filter half of `list-cases`' input, which `count-case-values` takes too. */
+type ListFilter = Omit<Input<"count-case-values">, "field" | "values">;
+
+/**
+ * The list's filter as `list-cases` and `count-case-values` both read it: the flat filters, the rest
+ * of the tree with the finished Cases the display keeps and a bar's drill, the search, and the
+ * instant; never its order, groups, columns, or page.
+ */
+export function listFilter(
+  projectId: string,
+  search: CasesSearch,
+  display: ListDisplay = displayOf(search),
+): ListFilter {
+  const { flat, rest } = splitFlat(treeOf(search));
+  const filter = allOf(
+    ...[rest, finishedFilter(display.finished), search.drill].filter((f) => f !== undefined),
+  );
+  return {
+    project_id: projectId,
+    // splitFlat's values are the flat filters' own, read loosely from the tree.
+    ...(flat as Omit<ListFilter, "project_id">),
+    ...(isAnd(filter) && filter.and.length === 0 ? {} : { filter }),
+    ...(search.q ? { q: caseQuery(search.q) } : {}),
+    ...(search.as_of ? { as_of: search.as_of } : {}),
+  };
+}
+
+/** `list-cases`'s input: the list's filter and the display, with the defaults it leaves out. */
 export function listInput(
   projectId: string,
   search: CasesSearch,
   display: ListDisplay = displayOf(search),
 ): Omit<Input<"list-cases">, "cursor"> {
-  const { flat, rest } = splitFlat(treeOf(search));
-  const filter = allOf(
-    ...[rest, finishedFilter(display.finished), search.drill].filter((f) => f !== undefined),
-  );
   const columns = display.columns.filter(isAttributeKey);
   return {
-    project_id: projectId,
-    ...flat,
-    ...(isAnd(filter) && filter.and.length === 0 ? {} : { filter }),
-    ...(search.q ? { q: caseQuery(search.q) } : {}),
-    ...(search.as_of ? { as_of: search.as_of } : {}),
+    ...listFilter(projectId, search, display),
     ...displayInput(display),
     ...(columns.length ? { columns } : {}),
     limit: search.limit ?? PAGE,
-  } as Omit<Input<"list-cases">, "cursor">;
+  };
 }
 
 /** The list's filter and search as a package of these cases takes them, while any is in force. */
