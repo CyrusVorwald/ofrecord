@@ -54758,7 +54758,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Saves a permission rule as a new version: the organization's under org.manage, a project's under project.manage there, or the caller's own. A lower layer may only tighten, so a rule that would loosen what the layer above set is refused, naming it. Each example must get the effect it expects from the whole set with this rule in it, or the rule is refused. A removed rule is not saved again, and with `base_version`, a save is refused when another version was saved since.",
+        "description": "Saves a permission rule as a new version: the organization's under org.manage, a project's under project.manage there, or the caller's own. A lower layer may only tighten, so a rule that would loosen what the layer above set is refused, naming it. Each example must get the effect it expects from the whole set with this rule in it, or the rule is refused. A removed rule is not saved again. An edit, with `rule_id`, names `base_version`, the version it was made from, and is refused when another version was saved since. A rule changes who may act, so its edit must name its base, where a policy, form or process version's `base_version_id` stays optional.",
         "operationId": "save-permission-rule",
         "parameters": [
           {
