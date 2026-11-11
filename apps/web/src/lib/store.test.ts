@@ -63,9 +63,18 @@ describe("createStore", () => {
 
   it("counts a case's comments read once the reader marked it, until a newer row replaces it", () => {
     const store = createStore();
-    store.put("list", "case", asRows({ ...one, unread_comments: 3 }), "10");
+    store.put(
+      "list",
+      "case",
+      asRows({ ...one, unread_comments: 3, last_comment_at: "2026-09-26T08:00:00.000Z" }),
+      "10",
+    );
     store.markRead(one.id);
-    expect(store.collections.case.get(one.id)?.data).toMatchObject({ unread_comments: 0 });
+    // Nothing unread, so no newest unread comment for Mark as read to read through (K-4).
+    expect(store.collections.case.get(one.id)?.data).toMatchObject({
+      unread_comments: 0,
+      last_comment_at: null,
+    });
     store.apply(
       delta("12", { rows: [{ model: "case", id: one.id, data: { ...one, unread_comments: 1 } }] }),
     );

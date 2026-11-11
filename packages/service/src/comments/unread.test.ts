@@ -117,6 +117,39 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
     expect(await readThrough("requester", caseId)).toBe(read.read_through);
   });
 
+  it("a case list row carries the newest unread comment's instant, and none once read", async () => {
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "Newest" })).case.id;
+    const rowOf = async (person: Person, asOf?: string) =>
+      (
+        await h.run<{
+          items: { id: string; unread_comments: number; last_comment_at: string | null }[];
+        }>("list-cases", person, {
+          project_id: project_id(),
+          limit: 200,
+          ...(asOf ? { as_of: asOf } : {}),
+        })
+      ).items.find((c) => c.id === caseId);
+    expect(await rowOf("requester")).toMatchObject({ unread_comments: 0, last_comment_at: null });
+    h.clock.advance(1000);
+    await comment("admin", caseId, "One.");
+    h.clock.advance(1000);
+    const newest = await comment("reviewer", caseId, "Two.");
+    h.clock.advance(1000);
+    // The requester's own comment is not unread, so it is not the newest unread.
+    await comment("requester", caseId, "Mine.");
+    expect(await rowOf("requester")).toMatchObject({
+      unread_comments: 2,
+      last_comment_at: newest.created_at,
+    });
+    // As of an earlier instant no one follows, so nothing is unread.
+    expect(await rowOf("requester", newest.created_at)).toMatchObject({
+      unread_comments: 0,
+      last_comment_at: null,
+    });
+    await markRead("requester", caseId, newest.created_at);
+    expect(await rowOf("requester")).toMatchObject({ unread_comments: 0, last_comment_at: null });
+  });
+
   it("marks a case read and back, as Mark as read and its Undo do (CL-3)", async () => {
     const caseId = (await h.startPurchase({ amount: "10", vendor: "Undone" })).case.id;
     h.clock.advance(1000);

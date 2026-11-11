@@ -454,6 +454,12 @@ export const CaseListItem = CaseRow.extend({
   summary: CaseListSummary,
   /** How many comments on the case the caller has not read; 0 unless they follow it. */
   unread_comments: z.int(),
+  /**
+   * The newest comment on the case the caller has not read, as `list-unread-cases` names it: null
+   * when none is, when they do not follow the case, and as of an earlier instant. Mark as read
+   * reads through it.
+   */
+  last_comment_at: answeredInstant.nullable(),
 }).meta({ id: "CaseListItem" });
 export type CaseListItem = z.infer<typeof CaseListItem>;
 

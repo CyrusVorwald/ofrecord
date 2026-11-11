@@ -18,7 +18,7 @@ import type { Action } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import type { ListDisplay } from "@/lib/case-list";
 import { mayRun, type Session, useSession } from "@/lib/session";
-import { remindable, remindItem, useCaseActs } from "./case-acts";
+import { hasUnread, remindable, remindItem, useCaseActs } from "./case-acts";
 import { CaseRow } from "./case-row";
 import { CaseSelection } from "./case-selection";
 
@@ -122,7 +122,7 @@ function moreActions(row: CaseListItem, { acts, session }: RowActs): Action[] {
     row.summary.following
       ? menu("unfollow", "Unfollow", () => acts.follow([row], false))
       : menu("follow", "Follow", () => acts.follow([row], true)),
-    ...(row.unread_comments > 0 ? [menu("read", "Mark as read", () => acts.markRead([row]))] : []),
+    ...(hasUnread(row) ? [menu("read", "Mark as read", () => acts.markRead([row]))] : []),
     ...reassignable.map((r) =>
       menu(`reassign:${r.id}`, `Reassign ${r.name}…`, () => acts.reassign(row, r.id), "focus"),
     ),

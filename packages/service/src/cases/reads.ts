@@ -32,7 +32,7 @@ import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
 import { caseChecks } from "../checks/case-checks.ts";
 import { decideNotes } from "../checks/views.ts";
-import { unreadCount } from "../comments/unread.ts";
+import { unreadCount, unreadOf } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
 import { actorNames, participantParties } from "../members.ts";
 import { followedCases } from "../notifications/follow.ts";
@@ -211,6 +211,7 @@ interface ListedCase {
   }[];
   overdue: boolean;
   unread_comments: number;
+  last_comment_at: Date | null;
   following: boolean;
 }
 
@@ -262,13 +263,15 @@ export const caseListRows = (
              COALESCE(s.active_stages, '[]'::jsonb) AS active_stages,
              COALESCE(o.open_requirements, '[]'::jsonb) AS open_requirements,
              ${overdueAt(env)} AS overdue,
-             ${env.asOf ? sql`0` : unreadCount(ctx.actor.id, sql`c.id`)} AS unread_comments,
+             ${env.asOf ? sql`0` : sql`un.unread`} AS unread_comments,
+             ${env.asOf ? sql`NULL::timestamptz` : sql`un.last_comment_at`} AS last_comment_at,
              ${env.asOf ? sql`false` : sql`(c.id IN ${followedCases(ctx.actor.id)})`} AS following
         FROM cases c
         JOIN processes pr ON pr.id = c.process_id
         ${lastEntryJoin(env)}
         ${activeStages(env)}
         ${joins}
+        ${env.asOf ? sql`` : sql`CROSS JOIN LATERAL ${unreadOf(ctx.actor.id, sql`c.id`)} un`}
         LEFT JOIN LATERAL (
           SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles, 'name', q.name, 'no_one_able', q.no_one_able, 'cause', q.cause, 'decided', q.decided)) AS open_requirements
             FROM (
@@ -384,7 +387,15 @@ export async function caseListItems(
       : actors;
   };
   return found.map(
-    ({ process_name, active_stages, open_requirements, overdue, following, ...row }) => {
+    ({
+      process_name,
+      active_stages,
+      open_requirements,
+      overdue,
+      following,
+      last_comment_at,
+      ...row
+    }) => {
       const definition = definitions.get(row.process_version_id);
       const order = new Map(definition?.requirements.map((r, n) => [r.id, n]));
       const held = heldAsks(
@@ -409,6 +420,7 @@ export async function caseListItems(
       return {
         ...row,
         process_name,
+        last_comment_at: last_comment_at?.toISOString() ?? null,
         summary: {
           active_stages,
           open_requirements: requirements,
