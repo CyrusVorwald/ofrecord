@@ -291,6 +291,7 @@ Show the inferred value on the result with one-press correction: a chip with a m
 - *Evidence:*
   - Slack syncs a composer's draft after 1000 ms;
   - Linear batches saves, four for about 140 characters.
+- *Behind:* a page's save turned back after the page closed is kept in the tab's memory only, so a reload before the page is opened again loses it with no question (`use-page-writing.ts`, `keptAfterClose`); keeping the outbox across reloads closes it ([Pages](client/pages.md)).
 - *Check:* e2e (type, reload, see the text). *Enforced by:* test.
 
 **IN-3. A draft never reports a false conflict.**
