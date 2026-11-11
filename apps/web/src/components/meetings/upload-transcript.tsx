@@ -48,14 +48,15 @@ export function UploadTranscript({ at }: { at: OnMeeting }) {
         variant="ghost"
         touch
         className="self-start"
+        aria-describedby={`${id}-limits`}
         disabled={upload.isPending}
         onClick={() => input.current?.click()}
       >
         <UploadIcon aria-hidden />
         {upload.isPending ? "Uploading…" : "Upload transcript"}
       </Button>
-      <p className="text-xs text-muted-foreground">
-        A WebVTT file (.vtt), from Teams, Zoom, Meet, or another tool.
+      <p id={`${id}-limits`} className="text-xs text-muted-foreground">
+        A WebVTT file (.vtt) from Teams, Zoom, Meet, or another tool, up to 3 MB.
       </p>
       {problem ? (
         <p role="alert" className="text-sm text-destructive">
