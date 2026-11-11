@@ -3044,6 +3044,9 @@
           "following": {
             "type": "boolean"
           },
+          "may_remind": {
+            "type": "boolean"
+          },
           "open_requirements": {
             "items": {
               "properties": {
@@ -3133,7 +3136,8 @@
           "active_stages",
           "open_requirements",
           "overdue",
-          "following"
+          "following",
+          "may_remind"
         ],
         "type": "object"
       },
