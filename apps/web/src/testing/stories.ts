@@ -965,6 +965,27 @@ export const previews: Route = [
 /** A request that never answers, to hold a control in its pending state. */
 export const never = () => new Promise<Response>(() => {});
 
+/**
+ * A write on its way, by its "Sending" button: busy, and pressing it again, with Cmd or Ctrl and
+ * Enter too where `form` says a form sends it, sends nothing more, by `count`, the writes the story
+ * counted (quality web-14, D-22).
+ */
+export async function sentOnce(
+  sending: HTMLElement,
+  count: () => number,
+  user: {
+    click: (element: Element) => Promise<unknown>;
+    keyboard: (text: string) => Promise<unknown>;
+  },
+  form = false,
+) {
+  await expect(sending).toHaveAttribute("aria-busy", "true");
+  await user.click(sending);
+  if (form) await user.keyboard(apple ? "{Meta>}{Enter}{/Meta}" : "{Control>}{Enter}{/Control}");
+  await settled();
+  await expect(count()).toBe(1);
+}
+
 /** Every dry run and command a story sent, by body, since its `commandApi` was set up. */
 export const sent: Record<string, unknown>[] = [];
 /** The dry runs alone, and the commands alone. */

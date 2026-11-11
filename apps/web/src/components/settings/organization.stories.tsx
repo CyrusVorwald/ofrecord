@@ -583,6 +583,19 @@ export const CalendarReadOnly: Story = {
   },
 };
 
+/** Opens the reminders' dialog with Change and empties At most: the form and the field. */
+async function clearedCap(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (e: Element) => Promise<unknown>; clear: (e: Element) => Promise<unknown> },
+) {
+  const section = within(canvas.getByRole("region", { name: "Reminders" }));
+  await userEvent.click(section.getByRole("button", { name: "Change the reminders" }));
+  const form = within(await body.findByRole("form", { name: "Reminders" }));
+  const max = form.getByRole("spinbutton", { name: "At most" });
+  await userEvent.clear(max);
+  return { form, max };
+}
+
 /**
  * The default reminders read as one sentence, the deployment's until set; Change opens the three
  * numbers and the cap in a dialog, Save sends them, and the sentence reads them back.
@@ -594,11 +607,7 @@ export const RemindersChange: Story = {
         "Reminders come first after 1 business day, then every 2 business days, with a warning 1 business day before the deadline, at most 5 to each assignment. A process may set its own.",
       ),
     ).toBeVisible();
-    const section = within(canvas.getByRole("region", { name: "Reminders" }));
-    await userEvent.click(section.getByRole("button", { name: "Change the reminders" }));
-    const form = within(await body.findByRole("form", { name: "Reminders" }));
-    const max = form.getByRole("spinbutton", { name: "At most" });
-    await userEvent.clear(max);
+    const { form, max } = await clearedCap(canvas, userEvent);
     await userEvent.type(max, "3");
     await userEvent.click(form.getByRole("button", { name: "Save reminders" }));
     await waitFor(() =>
@@ -627,11 +636,7 @@ export const RemindersEmptied: Story = {
       (i) => i.path.join(".") === "reminders.max",
     )?.message;
     if (!sentence) throw new Error("The contract takes reminders with no cap.");
-    const section = within(canvas.getByRole("region", { name: "Reminders" }));
-    await userEvent.click(section.getByRole("button", { name: "Change the reminders" }));
-    const form = within(await body.findByRole("form", { name: "Reminders" }));
-    const max = form.getByRole("spinbutton", { name: "At most" });
-    await userEvent.clear(max);
+    const { form, max } = await clearedCap(canvas, userEvent);
     await expect(max).toHaveValue(null);
     await userEvent.click(form.getByRole("button", { name: "Save reminders" }));
     await waitFor(() => expect(max).toHaveAccessibleDescription(sentence));

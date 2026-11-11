@@ -12,7 +12,7 @@ import {
   policyVersion,
   purchasing,
   type Route,
-  settled,
+  sentOnce,
   withShell,
 } from "@/testing/stories";
 import { EditPolicy } from "./policy-editor";
@@ -277,11 +277,7 @@ export const Pending: Story = {
   play: async ({ canvas }) => {
     await edit(canvas);
     await userEvent.click(save(canvas));
-    const sending = canvas.getByRole("button", { name: "Sending" });
-    await expect(sending).toHaveAttribute("aria-busy", "true");
-    await userEvent.click(sending);
-    await settled();
-    await expect(saves).toBe(1);
+    await sentOnce(canvas.getByRole("button", { name: "Sending" }), () => saves, userEvent);
   },
 };
 

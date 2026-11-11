@@ -12,8 +12,8 @@ import {
   offline,
   PROJECT_ID,
   pack,
+  sentOnce,
   session,
-  settled,
   storyCase,
 } from "@/testing/stories";
 import { AuditPackages } from "./audit-packages";
@@ -107,11 +107,8 @@ export const Generating: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Generate audit package" }));
     const button = await canvas.findByRole("button", { name: "Sending" });
-    await expect(button).toHaveAttribute("aria-busy", "true");
     await expect(button).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(button);
-    await settled();
-    await expect(generations).toBe(1);
+    await sentOnce(button, () => generations, userEvent);
     release();
     await expect(await canvas.findByText("Generating")).toBeVisible();
     await expect(canvas.getByRole("status")).toHaveTextContent("Generating the audit package.");

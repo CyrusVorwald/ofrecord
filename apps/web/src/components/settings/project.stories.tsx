@@ -18,7 +18,6 @@ import { rowStandardStories } from "@/testing/rows";
 import { settled } from "@/testing/stability";
 import {
   administrator,
-  settled as answered,
   definitionManager,
   directoryQuery,
   GRANT_ID,
@@ -36,6 +35,7 @@ import {
   purchasing,
   type Route,
   recorded,
+  sentOnce,
   template,
   withShell,
   withToaster,
@@ -576,11 +576,7 @@ export const CreatingProcess: Story = {
     await userEvent.keyboard("Travel request");
     await userEvent.click(within(document.body).getByRole("button", { name: "Create process" }));
     const sending = within(document.body).getByRole("button", { name: "Sending" });
-    await expect(sending).toHaveAttribute("aria-busy", "true");
-    await userEvent.click(sending);
-    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
-    await answered();
-    await expect(writes).toHaveLength(1);
+    await sentOnce(sending, () => writes.length, userEvent, true);
   },
 };
 
@@ -809,10 +805,7 @@ export const Enabling: Story = {
     const purchase = (await templates(canvas, userEvent))("Purchase request");
     await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
     const sending = purchase.getByRole("button", { name: "Sending" });
-    await expect(sending).toHaveAttribute("aria-busy", "true");
-    await userEvent.click(sending);
-    await answered();
-    await expect(writes).toHaveLength(1);
+    await sentOnce(sending, () => writes.length, userEvent);
   },
 };
 
