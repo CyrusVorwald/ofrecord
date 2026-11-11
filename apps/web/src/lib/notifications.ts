@@ -9,7 +9,7 @@ import { useEffect } from "react";
 import { apiFetch } from "./api";
 import { clockWords } from "./format";
 import { keys, readFreshness } from "./keys";
-import type { Session } from "./session";
+import { administersOrganization, type Session } from "./session";
 
 // Notification settings (docs/client/settings.md, Settings): how the reader hears of each kind
 // of notice they may change, the kinds always sent at once, and the time zone their daily summary
@@ -75,8 +75,7 @@ export const heldKindLabels: Record<HeldNoticeKind, { label: string; description
  */
 export const kindsFor = (session: Session): HeldNoticeKind[] =>
   heldNoticeKinds.filter(
-    (kind) =>
-      kind !== "checks_ceiling_raised" || session.permissions.organization.includes("org.manage"),
+    (kind) => kind !== "checks_ceiling_raised" || administersOrganization(session),
   );
 
 export const modeLabels: Record<NotificationMode, string> = {

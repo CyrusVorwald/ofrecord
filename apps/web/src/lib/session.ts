@@ -119,7 +119,7 @@ export const mayUndoImport = (
   job.created_by_actor_id === session.actor.id ||
   (job.project_id
     ? heldIn(session, job.project_id).has("project.manage")
-    : session.permissions.organization.includes("org.manage"));
+    : administersOrganization(session));
 
 /** Whether the reader grants roles somewhere: `project.manage` across the Organization or in a Project. */
 export const mayGrant = (session: Session): boolean => holdsAnywhere(session, "project.manage");
