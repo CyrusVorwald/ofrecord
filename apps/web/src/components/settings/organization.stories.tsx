@@ -520,7 +520,10 @@ export const CalendarTwoChangesInARow: Story = {
   },
 };
 
-/** A refused change shows at its part, the server's sentence. */
+/**
+ * A refused change shows at its part, the server's sentence: the working days' problem said at
+ * once and tied to their group, which describes it (D-9).
+ */
 export const CalendarRefused: Story = {
   beforeEach: () =>
     mockApi([
@@ -544,6 +547,10 @@ export const CalendarRefused: Story = {
     const section = calendar(canvas);
     await userEvent.click(section.getByRole("checkbox", { name: "Monday" }));
     await expect(await section.findByText("Choose at least one working day.")).toBeVisible();
+    await expect(section.getByRole("group", { name: "Working days" })).toHaveAccessibleDescription(
+      "Choose at least one working day.",
+    );
+    await expect(section.getByRole("alert")).toHaveTextContent("Choose at least one working day.");
   },
 };
 
