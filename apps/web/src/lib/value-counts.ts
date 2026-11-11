@@ -1,7 +1,7 @@
 import { isCondition, type QueryFilter } from "@ofrecord/schemas/query";
 import { useQueries } from "@tanstack/react-query";
 import { apiFetch, type Input } from "./api";
-import { type CasesSearch, type ListDisplay, listInput, treeOf, withTree } from "./case-list";
+import { type CasesSearch, type ListDisplay, listFilter, treeOf, withTree } from "./case-list";
 import { partsOf, treeOfParts } from "./filter-groups";
 import { keys, tableFreshness } from "./keys";
 
@@ -27,29 +27,17 @@ const treeWithout = (tree: QueryFilter | undefined, field: string) =>
 const withoutField = (search: CasesSearch, field: string): CasesSearch =>
   withTree(search, treeWithout(treeOf(search), field));
 
-/** `count-case-values`'s input for one field: the list's filters but the field's, and its values. */
-function countInput(
+/** `count-case-values`'s input for one field: the list's filter but the field's, and its values. */
+const countInput = (
   projectId: string,
   search: CasesSearch,
   display: ListDisplay,
   counted: CountedField,
-): Input<"count-case-values"> {
-  const listed = listInput(projectId, withoutField(search, counted.field), display) as Record<
-    string,
-    unknown
-  >;
-  // The list's order, groups, columns, and page are not filters.
-  const shown = ["limit", "columns", "sort", "direction", "group", "sub_group"];
-  const filters = Object.fromEntries(
-    Object.entries(listed).filter(([k]) => !shown.includes(k) && !k.endsWith("_attribute")),
-  );
-  return {
-    ...filters,
-    project_id: projectId,
-    field: counted.field,
-    values: counted.values.slice(0, MOST),
-  } as Input<"count-case-values">;
-}
+): Input<"count-case-values"> => ({
+  ...listFilter(projectId, withoutField(search, counted.field), display),
+  field: counted.field,
+  values: counted.values.slice(0, MOST),
+});
 
 /** `count-record-values`'s input for one field of a records list. */
 const recordCountInput = (
@@ -71,7 +59,10 @@ type Counted = { items: { value: string; count: number }[] };
 /** The counts read for each field asked about, as `countOf(field, value)`. */
 function useCounts(
   asked: CountedField[],
-  read: (f: CountedField) => { queryKey: readonly unknown[]; queryFn: () => Promise<Counted> },
+  read: (f: CountedField) => {
+    queryKey: readonly unknown[];
+    queryFn: (context: { signal: AbortSignal }) => Promise<Counted>;
+  },
   enabled: boolean,
 ) {
   const counts = useQueries({
@@ -104,7 +95,8 @@ export function useValueCounts(
       return {
         queryKey: keys.list("case-values", input, "all"),
         staleTime: tableFreshness["case-values"].ms,
-        queryFn: () => apiFetch("count-case-values", input),
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          apiFetch("count-case-values", input, { signal }),
       };
     },
     enabled,
@@ -125,7 +117,8 @@ export function useRecordValueCounts(
       return {
         queryKey: keys.list("record-values", input, "all"),
         staleTime: tableFreshness["record-values"].ms,
-        queryFn: () => apiFetch("count-record-values", input),
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          apiFetch("count-record-values", input, { signal }),
       };
     },
     enabled,
