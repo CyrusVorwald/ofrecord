@@ -8,7 +8,7 @@ import { textLink } from "@/components/tab-link";
 import type { Output } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { chatWorkspacesOptions } from "@/lib/notifications";
+import { chatWorkspacesOptions, type SlackInstallReturn } from "@/lib/notifications";
 import { useWrite } from "@/lib/writes";
 import { useOfflineReason } from "./settings-layout";
 
@@ -24,21 +24,27 @@ const ADD_TO_SLACK = "/chat/slack/install";
  * where the deployment draws cards in Slack. A removal shows once the server answers.
  */
 /** What Add to Slack's return said, by the address it came back to (SA-12). */
-const returnWords: Record<string, string> = {
+const returnWords: Record<SlackInstallReturn, string> = {
   added:
     "OfRecord is in your Slack workspace. Members connect their own accounts in Notifications.",
   cancelled: "Adding to Slack was cancelled. Nothing changed.",
+  expired: "You were signed out before Slack sent you back. Nothing changed.",
 };
 
 /** Drawn only for a reader who may add a workspace, as the page's loader reads them for (D-4). */
-export function SlackWorkspacesSection({ returned }: { returned?: string | undefined } = {}) {
+export function SlackWorkspacesSection({
+  returned,
+}: {
+  returned?: SlackInstallReturn | undefined;
+} = {}) {
   const { slack, items } = useSuspenseQuery(chatWorkspacesOptions).data;
   if (!slack) return null;
+  const said = returned && returnWords[returned];
   return (
     <Section id="slack" title="Slack">
-      {returned && returnWords[returned] && (
+      {said && (
         <p role="status" className="text-sm">
-          {returnWords[returned]}
+          {said}
         </p>
       )}
       <p className="text-muted-foreground">

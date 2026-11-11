@@ -1,7 +1,7 @@
 import { SEARCH_QUERY_MAX } from "@ofrecord/schemas/limits";
 import { defaultStringifySearch } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
-import { optionalString, parseSearch, searchText } from "./search-params";
+import { optionalOneOf, optionalString, parseSearch, searchText } from "./search-params";
 
 describe("an optional param of an address", () => {
   it("is read when it is text and left out when empty or not text", () => {
@@ -9,6 +9,14 @@ describe("an optional param of an address", () => {
     expect(optionalString({ slack: "" }, "slack")).toEqual({});
     expect(optionalString({ slack: 1 }, "slack")).toEqual({});
     expect(optionalString({}, "slack")).toEqual({});
+  });
+  it("is read only when it names one of the values asked for", () => {
+    const outcomes = ["added", "expired"] as const;
+    expect(optionalOneOf({ slack: "expired" }, "slack", outcomes)).toEqual({ slack: "expired" });
+    expect(optionalOneOf({ slack: "nonsense" }, "slack", outcomes)).toEqual({});
+    // A name every object inherits is no value.
+    expect(optionalOneOf({ slack: "toString" }, "slack", outcomes)).toEqual({});
+    expect(optionalOneOf({ slack: 1 }, "slack", outcomes)).toEqual({});
   });
 });
 

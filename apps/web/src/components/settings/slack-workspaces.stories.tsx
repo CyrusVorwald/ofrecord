@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import type { SlackInstallReturn } from "@/lib/notifications";
 import { failure, json } from "@/testing/fixtures";
 import { layerShown } from "@/testing/stability";
 import { administrator, mockApi, session, untilAnswered } from "@/testing/stories";
@@ -83,17 +84,27 @@ export const ReturnedAdded: Story = {
   },
 };
 
-/** Back from Slack after Cancel, the section says nothing changed. */
-export const ReturnedCancelled: Story = {
-  args: { returned: "cancelled" },
+/** Back from Slack with nothing added, the section's line for how it came back. */
+const returnedEmpty = (returned: SlackInstallReturn, said: string): Story => ({
+  args: { returned },
   beforeEach: () =>
     mockApi([[/GET \/api\/v1\/chat-workspaces$/, () => json(200, { slack: true, items: [] })]]),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("status")).toHaveTextContent(
-      "Adding to Slack was cancelled. Nothing changed.",
-    );
+    await expect((await canvas.findByRole("status")).textContent).toBe(said);
   },
-};
+});
+
+/** Back from Slack after Cancel, the section says nothing changed. */
+export const ReturnedCancelled: Story = returnedEmpty(
+  "cancelled",
+  "Adding to Slack was cancelled. Nothing changed.",
+);
+
+/** Back from Slack after the session ended, the section says nothing changed, as Cancel does. */
+export const ReturnedExpired: Story = returnedEmpty(
+  "expired",
+  "You were signed out before Slack sent you back. Nothing changed.",
+);
 
 /** A refused removal shows under the confirmation, and the workspace stays. */
 export const Refused: Story = {

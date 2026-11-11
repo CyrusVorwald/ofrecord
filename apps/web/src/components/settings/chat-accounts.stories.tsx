@@ -179,6 +179,17 @@ export const SlackNoneConnected: Story = {
   },
 };
 
+/** Back from Slack after the session ended, the section says nothing changed, as Cancel does. */
+export const SlackReturnedExpired: Story = {
+  args: { platform: "slack", returned: "expired" },
+  parameters: { queries: queries({ teams: false, teams_tab: false, slack: true, items: [] }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("status").textContent).toBe(
+      "You were signed out before Slack sent you back. Nothing changed.",
+    );
+  },
+};
+
 /** An organization that added no Slack workspace shows no Slack section. */
 export const NoSlackWorkspace: Story = {
   args: { platform: "slack" },

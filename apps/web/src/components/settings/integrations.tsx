@@ -5,7 +5,12 @@ import { ListGroup, ListRow } from "@/components/list-rows";
 import { textLink } from "@/components/tab-link";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { type IntegrationRow, integrationRows } from "@/lib/integrations";
-import { chatIdentitiesOptions, chatWorkspacesOptions } from "@/lib/notifications";
+import {
+  chatIdentitiesOptions,
+  chatWorkspacesOptions,
+  type SlackInstallReturn,
+  type SlackSignInReturn,
+} from "@/lib/notifications";
 import { contextAccounts, oauthClientList } from "@/lib/settings";
 import { installationList, organizationSettingsOptions, webhookList } from "@/lib/tables";
 import { SettingsLayout } from "./settings-layout";
@@ -13,10 +18,12 @@ import { SettingsLayout } from "./settings-layout";
 const rowId = (id: string) => `integration-${id}`;
 
 /** What Slack's returns to the directory said, by the address they came back to (wave 7, slice C). */
-const returnWords: Record<string, string> = {
+const returnWords: Record<SlackInstallReturn | SlackSignInReturn, string> = {
   added: "OfRecord is in your Slack workspace.",
   connected: "Your Slack account is connected. Cards that need you now come to Slack.",
   cancelled: "Cancelled in Slack. Nothing changed.",
+  // Either trip may have come back: the directory cannot tell which.
+  expired: "You were signed out before Slack sent you back. Nothing changed.",
 };
 
 /**
@@ -28,8 +35,8 @@ const returnWords: Record<string, string> = {
 export function IntegrationsPage({
   slack: returned,
 }: {
-  /** How a Slack trip started here came back: `added`, `connected`, or `cancelled`. */
-  slack?: string | undefined;
+  /** How a Slack trip started here came back: `added`, `connected`, `cancelled`, or `expired`. */
+  slack?: SlackInstallReturn | SlackSignInReturn | undefined;
 }) {
   const rows = integrationRows({
     identities: useQuery(chatIdentitiesOptions).data,
@@ -46,11 +53,12 @@ export function IntegrationsPage({
     false,
     { primary: true },
   );
+  const said = returned && returnWords[returned];
   return (
     <SettingsLayout section="Integrations">
-      {returned && returnWords[returned] && (
+      {said && (
         <p role="status" className="text-sm">
-          {returnWords[returned]}
+          {said}
         </p>
       )}
       <ListGroup name="Integrations" layout="plain">

@@ -19,6 +19,7 @@ import {
   kindsFor,
   modeLabels,
   notificationPreferencesOptions,
+  type SlackSignInReturn,
   summaryLine,
 } from "@/lib/notifications";
 import { useSession } from "@/lib/session";
@@ -45,7 +46,7 @@ export function NotificationsPage({
   slack,
 }: {
   /** How Sign in with Slack came back: `connected` or `cancelled` (SA-12). */
-  slack?: string | undefined;
+  slack?: SlackSignInReturn | undefined;
 }) {
   const stored = useSuspenseQuery(notificationPreferencesOptions).data;
   // The choices still being sent, laid over what was read in the order made; a refusal ends its

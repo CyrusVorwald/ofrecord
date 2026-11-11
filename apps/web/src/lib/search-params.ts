@@ -16,6 +16,21 @@ export const optionalString = <K extends string>(
 };
 
 /**
+ * An optional param that names one of `values`, as `optionalString` reads it: any other text is
+ * left out, so a page indexes its words by it directly.
+ */
+export const optionalOneOf = <K extends string, V extends string>(
+  search: Record<string, unknown>,
+  key: K,
+  values: readonly V[],
+): { [P in K]?: V } => {
+  const value = search[key];
+  return typeof value === "string" && (values as readonly string[]).includes(value)
+    ? ({ [key]: value } as { [P in K]?: V })
+    : {};
+};
+
+/**
  * An address's params as the router reads them, each as JSON, but for the search (`q`), kept as the
  * text written: read as JSON, `?q=1e3` would be the number 1000, `?q=1.50` 1.5, a 20-digit number
  * rounded and `?q=null` dropped. The router writes a `q` that would read as JSON quoted

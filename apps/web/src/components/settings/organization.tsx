@@ -6,6 +6,7 @@ import { Section } from "@/components/section";
 import type { Output } from "@/lib/api";
 import { ceilingLabels } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import type { SlackInstallReturn } from "@/lib/notifications";
 import { ceilingLine, ceilingSentences, ceilingWith, loosens } from "@/lib/organization-settings";
 import { mayRun, useSession } from "@/lib/session";
 import { organizationSettingsOptions } from "@/lib/tables";
@@ -34,8 +35,8 @@ export function OrganizationPage({
   slack,
   tenant,
 }: {
-  /** How Add to Slack came back: `added` or `cancelled` (SA-12). */
-  slack?: string | undefined;
+  /** How Add to Slack came back: `added`, `cancelled` or `expired` (SA-12). */
+  slack?: SlackInstallReturn | undefined;
   /** How connecting the Microsoft tenant came back. */
   tenant?: string | undefined;
 }) {
