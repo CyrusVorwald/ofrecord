@@ -260,13 +260,16 @@ const editor = {
   } as PageEditorHandle & { text: PageDoc },
 };
 
+/** The page's own address, which the toast after close offers to open. */
+const openPage = vi.fn();
+
 function useHarness() {
   const page = useQuery({
     queryKey: keys.page(at.case_id, at.page_id),
     queryFn: () => apiFetch("get-page", at),
     staleTime: Number.POSITIVE_INFINITY,
   }).data as PageDetail;
-  return usePageWriting(at, page, ME, editor);
+  return usePageWriting(at, page, ME, editor, openPage);
 }
 
 const wrap = (children: ReactNode) => (
@@ -637,11 +640,17 @@ describe("a save turned back after the page closed (quality web-11b, Q3)", () =>
     expect(again.result.current.writing.state).toBe("saved");
   });
 
-  it("the toast after close names the page and says to open it", async () => {
+  it("the toast after close names the page and offers to open it", async () => {
+    openPage.mockClear();
     await closedOnConflict();
     expect(vi.mocked(say).mock.calls).toEqual([
-      ["Someone saved Risk determination before your change. Open it to put your change back."],
+      [
+        "Someone saved Risk determination before your change. Open it to put your change back.",
+        { action: { label: "Open page", run: expect.any(Function) } },
+      ],
     ]);
+    vi.mocked(say).mock.calls[0]?.[1]?.action?.run();
+    expect(openPage).toHaveBeenCalledOnce();
   });
 
   it("a page gone by the time its newer head is read keeps nothing to open", async () => {

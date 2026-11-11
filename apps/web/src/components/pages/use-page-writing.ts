@@ -1,6 +1,14 @@
 import type { PageDoc } from "@ofrecord/schemas";
 import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import {
@@ -115,6 +123,8 @@ export function usePageWriting(
   page: PageDetail,
   me: string,
   editor: RefObject<PageEditorHandle | null>,
+  /** Opens this page again, which the toast after close offers as Open page; none without a route. */
+  open?: () => void,
 ) {
   const queryClient = useQueryClient();
   const id = slotIdOf(at.page_id);
@@ -221,9 +231,11 @@ export function usePageWriting(
    * change kept to put back, a suggestion while someone else writes, or the failure said. Once the
    * page has closed, a change turned back because someone saved first is kept for the page opened
    * again, the newer head read for it now, and said in a toast that names the page; any other
-   * refusal is the server's sentence in a toast (client-architecture.md, Toasts and undo).
+   * refusal is the server's sentence in a toast (client-architecture.md, Toasts and undo). The
+   * toast offers Open page, straight to the page, where `open` is given.
    */
   const title = page.title;
+  const reopen = useMemo(() => (open ? { action: { label: "Open page", run: open } } : {}), [open]);
   const turnedBack = useCallback(
     async (error: unknown, entry: PageEntry) => {
       const mine = keptChange(entry);
@@ -237,7 +249,10 @@ export function usePageWriting(
           if (failed instanceof ApiError && (failed.status === 403 || failed.status === 404))
             keptAfterClose.delete(id);
         });
-        return say(`Someone saved ${title} before your change. Open it to put your change back.`);
+        return say(
+          `Someone saved ${title} before your change. Open it to put your change back.`,
+          reopen,
+        );
       }
       if (error instanceof ApiError && error.refusal?.code === "page-merge-conflict") {
         await showNewer();
@@ -255,7 +270,7 @@ export function usePageWriting(
       }
       setWriting({ state: "failed", what: NOT_SAVED, error });
     },
-    [queryClient, pageKey, shown, showNewer, readNewer, keptChange, id, title],
+    [queryClient, pageKey, shown, showNewer, readNewer, keptChange, id, title, reopen],
   );
 
   // The slot's callbacks read this page's latest, and once it has closed, its last.
