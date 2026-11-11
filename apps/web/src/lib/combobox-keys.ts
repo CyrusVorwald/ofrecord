@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from "react";
 
 /** A key event as Base UI hands it to a part's own handler, which may skip Base UI's. */
-type BaseUIKeyEvent = KeyboardEvent<HTMLElement> & { preventBaseUIHandler: () => void };
+export type BaseUIKeyEvent = KeyboardEvent<HTMLElement> & { preventBaseUIHandler: () => void };
 
 /**
  * A combobox field's key handler that passes Escape on while its list is closed. Base UI's

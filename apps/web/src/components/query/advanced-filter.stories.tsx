@@ -3,7 +3,7 @@ import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { apple } from "@/lib/platform";
 import type { ListField } from "@/lib/query-fields";
-import { caseQueries, phone, wide } from "@/testing/stories";
+import { caseQueries, phone, settled, wide } from "@/testing/stories";
 import { AdvancedFilter } from "./advanced-filter";
 
 const amount: ListField = {
@@ -94,9 +94,12 @@ export const Keys: Story = {
     await expect(d.getByRole("button", { name: "Condition 1 of 2 in the group" })).toBeVisible();
     handle.focus();
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
-    await waitFor(() =>
-      expect(d.getByRole("button", { name: "Group 1 of 2" })).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(d.getByRole("button", { name: "Condition 2 of 2" })).toHaveFocus());
+    await expect(d.getByRole("button", { name: "Group 1 of 2" })).toBeInTheDocument();
+    // The move alone: the row's menu does not open over it as well.
+    await settled();
+    await expect(screen.queryByRole("menu")).toBeNull();
+    await expect(d.getByRole("button", { name: "Condition 2 of 2" })).toHaveFocus();
     d.getByRole("button", { name: "Condition 2 of 2" }).focus();
     // ⌘D on a Mac, Ctrl D elsewhere; ⌃D on a Mac does nothing here, as the key registry reads it.
     await userEvent.keyboard(apple ? "{Control>}d{/Control}" : "{Meta>}d{/Meta}");
@@ -122,6 +125,59 @@ export const Keys: Story = {
           ],
         },
         { field: "attribute:amount", op: "more_than", value: 10000 },
+      ],
+    });
+  },
+};
+
+/**
+ * A row as deep as a filter nests announces only the keys it takes: no Mod G, which would nest it
+ * deeper, and Backspace beside Delete, which both remove it (quality web-10, f-28).
+ */
+export const RowThatCannotNestDoesNotOfferModG: Story = {
+  args: {
+    tree: {
+      and: [
+        { field: "attribute:amount", op: "more_than", value: 10000 },
+        {
+          or: [
+            { field: "state", op: "any_of", value: ["active"] },
+            {
+              and: [
+                { field: "attribute:amount", op: "less_than", value: 100 },
+                { field: "state", op: "any_of", value: ["rejected"] },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  play: async ({ args, userEvent }) => {
+    const d = await dialog();
+    const rows = d.getAllByRole("button", { name: "Condition 1 of 2 in the group" });
+    const [shallow, deepest] = [rows[0] as HTMLElement, rows.at(-1) as HTMLElement];
+    const keys = (handle: HTMLElement) => handle.getAttribute("aria-keyshortcuts")?.split(" ");
+    await expect(keys(shallow)).toEqual(expect.arrayContaining(["Backspace"]));
+    await expect(keys(shallow)?.some((k) => /^(Control|Meta)\+G$/.test(k))).toBe(true);
+    await expect(keys(deepest)).toEqual(expect.arrayContaining(["Delete", "Backspace"]));
+    await expect(keys(deepest)?.some((k) => /^(Control|Meta)\+G$/.test(k))).toBe(false);
+    // Backspace removes it.
+    deepest.focus();
+    await userEvent.keyboard("{Backspace}");
+    await waitFor(() =>
+      expect(d.getAllByRole("button", { name: /in the group$/ })).toHaveLength(3),
+    );
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await expect(args.onApply).toHaveBeenCalledWith({
+      and: [
+        { field: "attribute:amount", op: "more_than", value: 10000 },
+        {
+          or: [
+            { field: "state", op: "any_of", value: ["active"] },
+            { field: "state", op: "any_of", value: ["rejected"] },
+          ],
+        },
       ],
     });
   },
