@@ -24259,6 +24259,12 @@
           "channel": {
             "$ref": "#/components/schemas/Channel"
           },
+          "client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_by_actor_id": {
             "type": "string"
           },
@@ -24323,6 +24329,7 @@
           "active_from",
           "active_until",
           "channel",
+          "client_name",
           "history_id",
           "created_by_actor_id",
           "case_id",
@@ -25718,14 +25725,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "save-permission-rule's request body publishes rule_id requiring base_version as dependentRequired (quality web-13c)",
-      "date": "2026-11-11",
-      "allowed_breaking": {
-        "reason": "the refinement already refused rule_id without base_version; the schema now says it, before the public API ships",
-        "changes": [
-          "request-body-dependent-required-added"
-        ]
-      }
+      "reason": "get-record-history's rows name the connected client a value came through, client_name (quality web-12b)",
+      "date": "2026-11-11"
     }
   },
   "openapi": "3.1.0",
