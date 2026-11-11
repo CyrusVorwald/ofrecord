@@ -25718,8 +25718,14 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "save-permission-rule requires base_version with rule_id, which its description says, since the JSON Schema zod writes for a refinement does not carry it (quality web-13, R1-6)",
-      "date": "2026-11-11"
+      "reason": "save-permission-rule's request body publishes rule_id requiring base_version as dependentRequired (quality web-13c)",
+      "date": "2026-11-11",
+      "allowed_breaking": {
+        "reason": "the refinement already refused rule_id without base_version; the schema now says it, before the public API ships",
+        "changes": [
+          "request-body-dependent-required-added"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -54789,6 +54795,11 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
+                "dependentRequired": {
+                  "rule_id": [
+                    "base_version"
+                  ]
+                },
                 "properties": {
                   "base_version": {
                     "minimum": 1,
