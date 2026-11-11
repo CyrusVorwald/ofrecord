@@ -18,7 +18,8 @@ import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native
 import { GripVerticalIcon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
-import { bind, pressed } from "@/lib/actions";
+import { type ActionKey, bind, pressed } from "@/lib/actions";
+import type { BaseUIKeyEvent } from "@/lib/combobox-keys";
 import {
   edits,
   type FilterNode,
@@ -32,14 +33,19 @@ import {
 import type { ListField } from "@/lib/query-fields";
 import { OperatorSelect, ValueInput } from "./condition-editor";
 
-/** A row handle's keys, shown and announced as the page shows keys. */
+/** A row handle's keys for each of its acts, the first shown in its menu, all announced. */
 const ROW_KEYS = {
-  up: bind("ArrowUp", { alt: true }),
-  down: bind("ArrowDown", { alt: true }),
-  duplicate: bind("d", { mod: true }),
-  group: bind("g", { mod: true }),
-  remove: bind("Delete"),
-};
+  up: [bind("ArrowUp", { alt: true })],
+  down: [bind("ArrowDown", { alt: true })],
+  duplicate: [bind("d", { mod: true })],
+  wrap: [bind("g", { mod: true })],
+  remove: [bind("Delete"), bind("Backspace")],
+} satisfies Record<string, [ActionKey, ...ActionKey[]]>;
+type RowAct = keyof typeof ROW_KEYS;
+
+/** The acts a row's keys take: putting it in a group only where it may nest. */
+const rowActs = (nest: boolean) =>
+  (Object.keys(ROW_KEYS) as RowAct[]).filter((act) => nest || act !== "wrap");
 
 /**
  * The Advanced filter (docs/client/lists.md, Advanced filter), as Linear's and Attio's
@@ -344,18 +350,17 @@ const handleIn = (root: Element | null | undefined, which: (row: string) => bool
     (b) => b.dataset.rowHandle !== undefined && which(b.dataset.rowHandle),
   );
 
-/** What a key pressed on a row's handle does, if anything. */
+/**
+ * What a key pressed on a row's handle does, if anything, read as the key registry reads keys: Cmd
+ * on a Mac and Ctrl elsewhere (⌃D is not ⌘D on a Mac), and Alt with an arrow by the key.
+ */
 function keyed(
   event: KeyboardEvent,
-  actions: Record<"remove" | "up" | "down" | "duplicate" | "wrap", () => void>,
+  actions: Record<RowAct, () => void>,
   nest: boolean,
 ): (() => void) | null {
-  if (event.key === "Delete" || event.key === "Backspace") return actions.remove;
-  if (event.altKey && event.key === "ArrowUp") return actions.up;
-  if (event.altKey && event.key === "ArrowDown") return actions.down;
-  // Cmd on a Mac and Ctrl elsewhere, read as the key registry reads them (⌃D is not ⌘D on a Mac).
-  if (pressed(ROW_KEYS.duplicate, event.nativeEvent)) return actions.duplicate;
-  return nest && pressed(ROW_KEYS.group, event.nativeEvent) ? actions.wrap : null;
+  const act = rowActs(nest).find((a) => ROW_KEYS[a].some((k) => pressed(k, event.nativeEvent)));
+  return act ? actions[act] : null;
 }
 
 /** A row's handle: its menu, and the keys that move, copy, group, or remove it. */
@@ -378,10 +383,13 @@ function RowHandle({
     duplicate: () => edit.change((r) => edits.duplicate(r, row.id)),
     wrap: () => edit.change((r) => edits.wrap(r, row.id)),
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+  // On the trigger, so an act's key skips Base UI's own handler, which opens the menu on an arrow
+  // whatever is held with it.
+  const onKeyDown = (event: BaseUIKeyEvent) => {
     const run = keyed(event, actions, nest);
     if (!run) return;
     event.preventDefault();
+    event.preventBaseUIHandler();
     // Focus stays on the row as it moves, and goes to a neighbour's handle when it is removed.
     const row = event.currentTarget.closest("li");
     const neighbour = row?.nextElementSibling ?? row?.previousElementSibling;
@@ -393,6 +401,7 @@ function RowHandle({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        onKeyDown={onKeyDown}
         render={
           <Button
             type="button"
@@ -401,10 +410,9 @@ function RowHandle({
             touch
             aria-label={`${what} ${position}`}
             data-row-handle={row.id}
-            aria-keyshortcuts={Object.values(ROW_KEYS)
-              .map((k) => k.aria)
+            aria-keyshortcuts={rowActs(nest)
+              .flatMap((act) => ROW_KEYS[act].map((k) => k.aria))
               .join(" ")}
-            onKeyDown={onKeyDown}
             className="shrink-0 text-muted-foreground"
           >
             <GripVerticalIcon aria-hidden />
@@ -413,21 +421,21 @@ function RowHandle({
       />
       <DropdownMenuContent align="end" className="min-w-48">
         <DropdownMenuItem onClick={actions.up}>
-          Move up <DropdownMenuShortcut>{ROW_KEYS.up.display}</DropdownMenuShortcut>
+          Move up <DropdownMenuShortcut>{ROW_KEYS.up[0].display}</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem onClick={actions.down}>
-          Move down <DropdownMenuShortcut>{ROW_KEYS.down.display}</DropdownMenuShortcut>
+          Move down <DropdownMenuShortcut>{ROW_KEYS.down[0].display}</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem onClick={actions.duplicate}>
-          Duplicate <DropdownMenuShortcut>{ROW_KEYS.duplicate.display}</DropdownMenuShortcut>
+          Duplicate <DropdownMenuShortcut>{ROW_KEYS.duplicate[0].display}</DropdownMenuShortcut>
         </DropdownMenuItem>
         {nest && (
           <DropdownMenuItem onClick={actions.wrap}>
-            Put in a group <DropdownMenuShortcut>{ROW_KEYS.group.display}</DropdownMenuShortcut>
+            Put in a group <DropdownMenuShortcut>{ROW_KEYS.wrap[0].display}</DropdownMenuShortcut>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem variant="destructive" onClick={actions.remove}>
-          Remove <DropdownMenuShortcut>{ROW_KEYS.remove.display}</DropdownMenuShortcut>
+          Remove <DropdownMenuShortcut>{ROW_KEYS.remove[0].display}</DropdownMenuShortcut>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
