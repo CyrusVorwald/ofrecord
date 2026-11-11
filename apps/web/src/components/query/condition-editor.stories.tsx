@@ -30,6 +30,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+type Play = Parameters<NonNullable<Story["play"]>>[0];
+
+/** A span between two relative days, as Between and Relative choose it: its How many field. */
+async function relativeSpan({ canvas, userEvent }: Pick<Play, "canvas" | "userEvent">) {
+  await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Operator" }), "between");
+  await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Date" }), "relative");
+  return canvas.getByRole("spinbutton", { name: "How many" });
+}
+
 /** A number's operators, closed by its kind; between asks for two values. */
 export const ANumber: Story = {
   name: "A number",
@@ -154,9 +163,7 @@ export const RelativeDates: Story = {
     ),
   ],
   play: async ({ canvas, args, userEvent }) => {
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Operator" }), "between");
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Date" }), "relative");
-    const many = canvas.getByRole("spinbutton", { name: "How many" });
+    const many = await relativeSpan({ canvas, userEvent });
     await userEvent.clear(many);
     await userEvent.type(many, "4");
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Unit" }), "W");
@@ -195,6 +202,43 @@ export const RelativeOneDay: Story = {
       op: "after",
       value: "P30D",
     });
+  },
+};
+
+/**
+ * How many emptied is no count, not 0: the field stays empty, and Apply says the editor's own
+ * refusal, as every other empty value does (quality web-10).
+ */
+export const RelativeHowManyEmptied: Story = {
+  name: "Relative, How many emptied",
+  args: {
+    field: { key: "started", name: "Started", kind: "instant", many: false },
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    const many = await relativeSpan({ canvas, userEvent });
+    await expect(many).toHaveValue(null);
+    await userEvent.type(many, "4");
+    await userEvent.clear(many);
+    await expect(many).toHaveValue(null);
+    await userEvent.click(canvas.getByRole("button", { name: "Apply" }));
+    await expect(canvas.getByRole("alert")).toHaveTextContent("Started between needs a value.");
+    await expect(args.onApply).not.toHaveBeenCalled();
+  },
+};
+
+/**
+ * A span with one end relative reaches the relative editor; an end outside the relative grammar
+ * (more than four digits) is read as no count, as the server reads it (quality web-10, f-30).
+ */
+export const RelativeSpanOutOfGrammar: Story = {
+  name: "Relative, a span outside the grammar",
+  args: {
+    field: { key: "started", name: "Started", kind: "instant", many: false },
+    initial: { field: "started", op: "between", value: ["-P99999D", "P0D"] },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("combobox", { name: "Date" })).toHaveValue("relative");
+    await expect(canvas.getByRole("spinbutton", { name: "How many" })).toHaveValue(null);
   },
 };
 
