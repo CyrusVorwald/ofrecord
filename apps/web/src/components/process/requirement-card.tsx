@@ -34,7 +34,7 @@ import {
   stepAbove,
   updateRequirement,
 } from "@/lib/process-draft";
-import { useSession } from "@/lib/session";
+import { administersOrganization, useSession } from "@/lib/session";
 import {
   checksSummary,
   decidersSummary,
@@ -488,7 +488,7 @@ function Separation({
   saved,
   update,
 }: Pick<FieldsProps, "id" | "requirement" | "update"> & { saved: Requirement | undefined }) {
-  const owner = useSession().permissions.organization.includes("org.manage");
+  const owner = administersOrganization(useSession());
   if (!isJudgement(r.kind)) return null;
   const on = r.distinctFromSubmitter === true;
   const turnsOff =
