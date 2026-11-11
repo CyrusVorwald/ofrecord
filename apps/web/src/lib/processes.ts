@@ -2,11 +2,20 @@
  * What a process's pages read before they show, kept out of the page's module so a route loader's
  * import never takes the page into every first load (quality web.md G-1).
  */
+import type { ProcessDefinition } from "@ofrecord/schemas";
 import type { QueryClient } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
 import type { Session } from "./session";
-import { attributeList, objectList, type Project, processList, versionList } from "./tables";
-import { loadKeptDraft } from "./version-drafts";
+import {
+  attributeList,
+  bySlugProjectFirst,
+  type FormRow,
+  objectList,
+  type Project,
+  processList,
+  versionList,
+} from "./tables";
+import { draftIn, loadKeptDraft } from "./version-drafts";
 
 /**
  * What a process's pages read, found by its slug among the Project's processes: its versions, the
@@ -18,6 +27,22 @@ export async function loadProcessPage(queryClient: QueryClient, projectId: strin
   if (!process) throw notFound();
   const versions = await queryClient.ensureQueryData(versionList(projectId, process.id));
   return { process, versions: versions.items };
+}
+
+/**
+ * The forms a process's editor reads for its Checks' fields: the intake form and each form with
+ * Checks, of the definition it opens with, the reader's kept draft (`kept`, its text) when there is
+ * one, else the current version. A form chosen later is read when its card first needs it.
+ */
+export function formsOpenedWith(
+  forms: FormRow[],
+  kept: string | undefined,
+  current: ProcessDefinition | undefined,
+): FormRow[] {
+  const opened = draftIn("process", kept ?? "")?.value ?? current;
+  if (!opened) return [];
+  const slugs = new Set([opened.intake, ...(opened.forms ?? []).map((f) => f.form)]);
+  return [...slugs].flatMap((slug) => bySlugProjectFirst(forms, slug) ?? []);
 }
 
 /** The process page reads its own attributes too, and the objects a record attribute may be of. */
