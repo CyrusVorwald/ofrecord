@@ -1,4 +1,3 @@
-import { IMPORT_BYTES_MAX } from "@ofrecord/schemas/limits";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { UploadIcon } from "lucide-react";
@@ -17,8 +16,9 @@ const CHOOSE_FILE = "import-choose";
 /**
  * The first step of an import (wave 7, OR-7), as Attio's Upload file: a CSV dropped on the area or
  * chosen, read as text in the browser and sent whole; the server reads it, matches its columns, and
- * the import's page opens on its plan. What is wrong with the file is the server's sentence, shown
- * under the area, so the browser holds no rule of its own about it.
+ * the import's page opens on its plan. What is wrong with the file is the contract's sentence,
+ * shown under the area, so the browser holds no rule of its own about it: a file over the
+ * contract's size is refused by its check in the browser before it is sent, as a transcript's is.
  */
 export function ImportUpload({ project, object }: { project: Project; object: DataObject }) {
   const id = useId();
@@ -27,11 +27,7 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
   const [over, setOver] = useState(false);
   const create = useWrite("create-import", { invalidates: [keys.lists("imports")] });
   useEffect(() => focusShown(document.getElementById(CHOOSE_FILE)), []);
-  const [tooLarge, setTooLarge] = useState(false);
   const send = async (file: File) => {
-    // A file over the import's size is said before it is read into memory (review S6).
-    setTooLarge(file.size > IMPORT_BYTES_MAX);
-    if (file.size > IMPORT_BYTES_MAX) return;
     const text = decodeSpreadsheet(await file.arrayBuffer());
     create.mutate(
       { object_id: object.id, file_name: file.name, text },
@@ -50,9 +46,7 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
     const file = event.dataTransfer.files[0];
     if (file && !create.isPending) void send(file);
   };
-  const problem = tooLarge
-    ? "A file to import is at most 2 MB. Split it and import each part."
-    : problemAt(create.error, "text");
+  const problem = problemAt(create.error, "text");
   return (
     <section
       aria-labelledby={`${id}-heading`}
@@ -105,7 +99,7 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
           {problem}
         </p>
       ) : (
-        create.error && !tooLarge && <ErrorMessage error={create.error} />
+        create.error && <ErrorMessage error={create.error} />
       )}
     </section>
   );
