@@ -450,6 +450,19 @@ export const CalendarClosedDay: Story = {
   },
 };
 
+/** Under a coarse pointer, a closed day's Remove and Add are as tall as the date field (D-10). */
+export const CalendarClosedDayTouch: Story = {
+  tags: ["touch"],
+  parameters: {
+    queries: queries({ ...unset, calendar: { ...newYork, closed_days: ["2026-11-27"] } }),
+  },
+  play: async ({ canvas }) => {
+    const section = calendar(canvas);
+    for (const name of ["Remove 27 November 2026", "Add"])
+      await expect(section.getByRole("button", { name }).getBoundingClientRect().height).toBe(44);
+  },
+};
+
 let calendarSends: { bodies: Record<string, unknown>[]; release: () => void } | undefined;
 
 /**
