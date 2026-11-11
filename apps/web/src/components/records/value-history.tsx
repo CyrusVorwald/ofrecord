@@ -22,9 +22,12 @@ import { useHeld } from "@/lib/pending";
 import { projectList, recordHistory } from "@/lib/tables";
 import { RecordLink } from "./record-table";
 
-/** How a value came, after a space, as a history line ends; nothing through the web app. */
+/**
+ * How a value came, after a space, as a history line ends: a client by the name the server sends,
+ * and nothing where `channelWords` says nothing (the web app, the System, a Check, an App).
+ */
 const how = (v: HistoryRow | undefined) => {
-  const words = v ? channelWords(v.channel) : "";
+  const words = v ? channelWords(v.channel, v.client_name) : "";
   return words && ` ${words}`;
 };
 
