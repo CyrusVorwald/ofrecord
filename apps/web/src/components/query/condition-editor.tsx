@@ -2,6 +2,7 @@ import {
   isRelative,
   operatorsOf,
   operatorWords,
+  parseRelative,
   type QueryCondition,
   type QueryOperator,
   valuelessOperators,
@@ -273,13 +274,16 @@ const units = [
   ["W", "weeks"],
   ["M", "months"],
 ] as const;
-/** A relative value's parts: how many, of what, and which way; today when none is set. */
+/**
+ * A relative value's parts, read by the query's own grammar (`parseRelative`): how many, of what,
+ * and which way; no count when none is set or the value is not one, so the field shows empty.
+ */
 const partsOfRelative = (value: unknown) => {
-  const match = typeof value === "string" ? /^([-+]?)P(\d+)([DWM])$/.exec(value) : null;
+  const parsed = parseRelative(value);
   return {
-    count: match ? Number(match[2]) : 0,
-    unit: (match?.[3] ?? "D") as "D" | "W" | "M",
-    ago: match ? match[1] === "-" : true,
+    count: parsed?.count,
+    unit: parsed?.unit ?? "D",
+    ago: parsed ? parsed.sign === "-" : true,
   };
 };
 
@@ -291,10 +295,14 @@ function Relative({ op, value, onChange }: ValueProps) {
   const span = op === "between";
   const held = partsOfRelative(span && Array.isArray(value) ? value[0] : value);
   const [parts, setParts] = useState(held);
+  // No count is no value, so Apply refuses it in the editor's own sentence.
   const send = (next: typeof parts) => {
     setParts(next);
-    const one = `${next.ago && next.count > 0 ? "-" : ""}P${next.count}${next.unit}`;
-    onChange(span ? [`-P${next.count}${next.unit}`, "P0D"] : one);
+    const { count, unit, ago } = next;
+    if (count === undefined) return onChange(undefined);
+    onChange(
+      span ? [`-P${count}${unit}`, "P0D"] : `${ago && count > 0 ? "-" : ""}P${count}${unit}`,
+    );
   };
   return (
     <div className="flex items-center gap-2 text-sm">
@@ -303,10 +311,18 @@ function Relative({ op, value, onChange }: ValueProps) {
         {...valueMark}
         aria-label="How many"
         type="number"
+        inputMode="numeric"
+        step={1}
         min={span ? 1 : 0}
         max={9999}
-        value={parts.count}
-        onChange={(event) => send({ ...parts, count: Math.max(0, Number(event.target.value)) })}
+        value={parts.count ?? ""}
+        // Emptied is no count, never 0, as NumberField reads it.
+        onChange={(event) =>
+          send({
+            ...parts,
+            count: event.target.value === "" ? undefined : Number(event.target.value),
+          })
+        }
         className="h-8 w-20 pointer-coarse:h-11"
       />
       <NativeSelect
