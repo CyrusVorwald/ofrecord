@@ -347,7 +347,7 @@ describe.skipIf(!hasDatabase())("readings", () => {
       }
     });
 
-    it("keeps every group with no cap, as a reading does until the web drills by filter", async () => {
+    it("keeps every group with no cap", async () => {
       const got = await both("admin", { measure: "cases", slice: `attribute:${category}` }, null);
       expect(got.sql).toEqual(got.engine);
       expect(got.sql.groups.some((g) => g.key === OTHER_GROUP)).toBe(false);
@@ -819,6 +819,8 @@ describe.skipIf(!hasDatabase())("readings of many cases", () => {
         number: "c.number + g",
         started_at: "c.started_at - make_interval(days => g)",
         created_at: "c.created_at - make_interval(days => g)",
+        // Sixty stages of their own, more than a slice keeps, so the rest fold into Other.
+        stage_ids: "ARRAY['sentinel-stage-' || (g % 60)]",
       };
       const value = (name: string) => sql.raw(copied[name] ?? `c.${name}`);
       await tx.execute(
@@ -833,30 +835,30 @@ describe.skipIf(!hasDatabase())("readings of many cases", () => {
     await h?.close();
   });
 
+  const reading = (input: Record<string, unknown>, limits: Partial<ReadingLimits> = {}) =>
+    h.sql("admin", (tx) =>
+      computeInsight(
+        {
+          tx,
+          actor: { id: h.people.admin.id },
+          session: { organizationId: h.organization.organizationId },
+          now: h.clock.now(),
+          release: "test",
+          permissions: {
+            organization: new Set([readAllCases]),
+            project: () => new Set([readAllCases]),
+          },
+        } as unknown as OperationContext,
+        { project_id: projectId, ...input } as InsightInput,
+        null,
+        { limits },
+      ),
+    );
   const compute = (input: Record<string, unknown>, limits: Partial<ReadingLimits> = {}) =>
-    h
-      .sql("admin", (tx) =>
-        computeInsight(
-          {
-            tx,
-            actor: { id: h.people.admin.id },
-            session: { organizationId: h.organization.organizationId },
-            now: h.clock.now(),
-            release: "test",
-            permissions: {
-              organization: new Set([readAllCases]),
-              project: () => new Set([readAllCases]),
-            },
-          } as unknown as OperationContext,
-          { project_id: projectId, ...input } as InsightInput,
-          null,
-          { limits },
-        ),
-      )
-      .then(
-        () => "answered",
-        (e: unknown) => (isServiceError(e) ? e.message : String(e)),
-      );
+    reading(input, limits).then(
+      () => "answered",
+      (e: unknown) => (isServiceError(e) ? e.message : String(e)),
+    );
 
   it("refuses a reading past its statement limit with a sentence", async () => {
     const started = performance.now();
@@ -876,5 +878,19 @@ describe.skipIf(!hasDatabase())("readings of many cases", () => {
       "This reading has more than 400 days. Count it by week or month.",
     );
     expect(await compute({ measure: "cases", slice: "started", bucket: "year" })).toBe("answered");
+  });
+
+  it("folds a slice of more than 50 values into Other, whose drill keeps exactly its rows", async () => {
+    const { insight } = await reading({ measure: "cases", slice: "stage" }, { timeoutMs: 120_000 });
+    const keys = insight.groups.map((g) => g.key);
+    expect(keys).toHaveLength(51);
+    expect(keys.at(-1)).toBe(OTHER_GROUP);
+    const other = insight.groups.find((g) => g.key === OTHER_GROUP);
+    expect(other?.count).toBeGreaterThan(0);
+    const drilled = await reading(
+      { measure: "cases", slice: "none", drill: other?.drill },
+      { timeoutMs: 120_000 },
+    );
+    expect(drilled.insight.total).toBe(other?.count);
   });
 });
