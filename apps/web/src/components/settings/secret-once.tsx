@@ -1,8 +1,9 @@
 import { Button } from "@ofrecord/ui/components/button";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ReadDialog } from "@/components/layers";
 import { useKept } from "@/hooks/use-kept";
+import { copyText } from "@/lib/copy-link";
 import type { FinalFocus } from "@/lib/layer-focus";
 
 type Values = [label: string, value: string][];
@@ -66,7 +67,11 @@ export function SecretDialog({
   );
 }
 
-/** The values, each with Copy, the line that they are not shown again, and Done. */
+/**
+ * The values, each with Copy, the line that they are not shown again, and Done. A copy says so in
+ * a toast and in the button's own name; a refused one says so under its value, which it selects
+ * for the reader to copy by hand (D-18).
+ */
 function SecretValues({
   values,
   onCopied,
@@ -77,40 +82,62 @@ function SecretValues({
   onDone: () => void;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ label: string; problem: string } | null>(null);
+  const id = useId();
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus(), []);
   return (
     <div className="flex min-w-0 flex-col gap-3 text-sm">
       <p className="text-muted-foreground">Copy these now. They are not shown again.</p>
       <dl className="flex min-w-0 flex-col gap-3">
-        {values.map(([label, value], i) => (
-          <div key={label} className="flex min-w-0 flex-col gap-1">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="flex min-w-0 items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1.5 font-mono text-xs">
-                {value}
-              </code>
-              <Button
-                ref={i === 0 ? first : undefined}
-                variant="outline"
-                size="sm"
-                touch
-                aria-label={`Copy the ${label.toLowerCase()}`}
-                onClick={() =>
-                  navigator.clipboard
-                    .writeText(value)
-                    .then(() => {
-                      setCopied(label);
-                      onCopied();
-                    })
-                    .catch(() => {})
-                }
-              >
-                {copied === label ? "Copied" : "Copy"}
-              </Button>
-            </dd>
-          </div>
-        ))}
+        {values.map(([label, value], i) => {
+          const named = label.toLowerCase();
+          const code = `${id}-value-${i}`;
+          return (
+            <div key={label} className="flex min-w-0 flex-col gap-1">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="flex min-w-0 flex-col gap-1">
+                <span className="flex min-w-0 items-center gap-2">
+                  <code
+                    id={code}
+                    className="min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1.5 font-mono text-xs"
+                  >
+                    {value}
+                  </code>
+                  <Button
+                    ref={i === 0 ? first : undefined}
+                    variant="outline"
+                    size="sm"
+                    touch
+                    onClick={() => {
+                      setRefused(null);
+                      void copyText(value, `Copied the ${named}.`, {
+                        refused: `The ${named} could not be copied. Select it and copy it.`,
+                        onRefused: (problem) => {
+                          setRefused({ label, problem });
+                          const shown = document.getElementById(code);
+                          if (shown) window.getSelection()?.selectAllChildren(shown);
+                        },
+                      }).then((done) => {
+                        if (!done) return;
+                        setCopied(label);
+                        onCopied();
+                      });
+                    }}
+                  >
+                    {copied === label ? "Copied" : "Copy"}
+                    <span className="sr-only"> the {named}</span>
+                  </Button>
+                </span>
+                {refused?.label === label && (
+                  <p role="alert" className="text-destructive">
+                    {refused.problem}
+                  </p>
+                )}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
       <div>
         <Button touch onClick={onDone}>
