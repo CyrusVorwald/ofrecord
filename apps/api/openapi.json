@@ -24259,6 +24259,12 @@
           "channel": {
             "$ref": "#/components/schemas/Channel"
           },
+          "client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_by_actor_id": {
             "type": "string"
           },
@@ -24323,6 +24329,7 @@
           "active_from",
           "active_until",
           "channel",
+          "client_name",
           "history_id",
           "created_by_actor_id",
           "case_id",
