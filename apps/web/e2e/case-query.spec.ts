@@ -83,6 +83,42 @@ test("reads the list as of an instant, which says what it counted and goes back 
   await expect(page.getByRole("list", { name: "Cases" }).getByRole("link")).toHaveCount(1);
 });
 
+test("reads the list with a relative Started condition, from a link and from a saved View", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  // The condition stays a condition of the list's read, never a flat start date list-cases refuses
+  // (quality web-16 review M1).
+  const run = marker();
+  const requester = await person("requester");
+  const started = await startPurchase({ requester: requester.ctx, marker: run });
+  const admin = await signedIn("admin");
+  const failed: string[] = [];
+  page.on("response", (r) => {
+    if (r.status() === 400 && /\/cases(-values)?\b|\/case-values/.test(r.url()))
+      failed.push(r.url());
+  });
+  const before = { field: "started", op: "before", value: "-P30D" };
+  await page.goto(`${list}?q=${run}&filter=${encodeURIComponent(JSON.stringify(before))}`);
+  await expect(page.getByRole("button", { name: /^Started before 30 days ago/ })).toBeVisible();
+  await expect(page.getByText("No cases match this search")).toBeVisible();
+  const view = await sharedView(admin.ctx, `Recent ${run}`, {
+    not: { field: "started", op: "before", value: "-P30D" },
+  });
+  try {
+    await page.goto(`${list}?view=${view.id}&q=${run}`);
+    const rows = page.getByRole("list", { name: "Cases" }).getByRole("link");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(`Case ${started.caseNumber}`);
+    expect(failed).toEqual([]);
+  } finally {
+    await admin.ctx.delete(`/api/v1/projects/${view.project}/views/${view.id}`, {
+      headers: { "content-type": "application/json" },
+    });
+  }
+});
+
 test("keeps a reader's display of a View their own, and the owner's default for everyone", {
   tag: "@desktop",
 }, async ({ page, browser, person, signedIn }) => {
