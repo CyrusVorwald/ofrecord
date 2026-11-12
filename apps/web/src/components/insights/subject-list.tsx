@@ -1,6 +1,5 @@
 import type { QueryCondition, QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
-import { cn } from "@ofrecord/ui/lib/utils";
 import {
   type InfiniteData,
   keepPreviousData,
@@ -12,7 +11,7 @@ import type { ReactNode } from "react";
 import { requirementSearch } from "@/components/case/requirement-detail";
 import { NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
-import { rowLink } from "@/components/list-rows";
+import { rowClasses } from "@/components/list-rows";
 import { ListLoading } from "@/components/page-loading";
 import { ConditionChips } from "@/components/query/condition-chips";
 import { fieldGroups, joined, QueryFilterMenu } from "@/components/query/query-filter-menu";
@@ -213,13 +212,3 @@ const rowActions = (
   href: string,
   navigate: (options: { href: string }) => Promise<unknown>,
 ): Action[] => [openLinkAction(href, navigate), copyLinkAction(href)];
-
-/**
- * One row: what it is about first, then quieter, at its end, its case, "Case 12 Harbor Office
- * Supply", so a case's title no longer leads four rows in a row (CL-6).
- */
-export const rowClasses = cn(
-  rowLink,
-  // The row standard (VS-1, VS-2): 44 px, a 16 px line centred from 768 px; the meta 12 px.
-  "flex min-h-11 min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs md:flex-nowrap md:items-center md:py-3.5",
-);

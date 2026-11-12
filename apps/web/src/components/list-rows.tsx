@@ -22,6 +22,16 @@ export const rowLink =
   "rounded-none px-4 py-2 outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-active:bg-muted";
 
 /**
+ * One row: what it is about first, then quieter, at its end, its case, "Case 12 Harbor Office
+ * Supply", so a case's title no longer leads four rows in a row (CL-6).
+ */
+export const rowClasses = cn(
+  rowLink,
+  // The row standard (VS-1, VS-2): 44 px, a 16 px line centred from 768 px; the meta 12 px.
+  "flex min-h-11 min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs md:flex-nowrap md:items-center md:py-3.5",
+);
+
+/**
  * A row as `ListRow` draws it, over shadcn's `Item`, whose border and hover it replaces here rather
  * than in `item.tsx`, as `layout` lays it out. `inset`, as Linear's Inbox and My issues rows: two
  * lines, 12 px above and below, the title's line at 13 px (16 px on a phone) and the line that says why
