@@ -426,6 +426,20 @@ describe("the process draft", () => {
     expect(removed.stages?.[0]?.completesAt).toBe("");
   });
 
+  it("keeps every part no id in it maps elsewhere", () => {
+    for (const moved of [
+      removeMilestone(purchase, "approved"),
+      renewId(purchase, "milestones", "approved", "done"),
+    ]) {
+      expect(moved.requirements[1]).toBe(purchase.requirements[1]);
+      expect(moved.requirements[2]).toBe(purchase.requirements[2]);
+      expect(moved.requirements[3]).toBe(purchase.requirements[3]);
+      expect(moved.stages?.[0]).toBe(purchase.stages?.[0]);
+      expect(moved.stages?.[1]).not.toBe(purchase.stages?.[1]);
+      expect(moved.stages?.[1]?.completesAt).not.toBe("approved");
+    }
+  });
+
   it("removing a milestone moves an Outcome condition that blocks it to closing the case", () => {
     const held = updateRequirement(purchase, "approval", {
       outcomes: [
