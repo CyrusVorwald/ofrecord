@@ -525,38 +525,42 @@ export function removeStage(def: Definition, id: string): Definition {
  * `def` with each place that names a milestone mapped by `to`: each requirement's `dependsOn`, each
  * outcome condition's `blocks`, and each stage's start and end. `null` takes the milestone away: a
  * wait or a start is dropped, a condition holds the case's closing instead, and a stage's end is
- * left empty for the check to mark "Choose a milestone.".
+ * left empty for the check to mark "Choose a milestone.". A part no id in which maps elsewhere is
+ * returned as it was.
  */
 function withMilestoneRefs(def: Definition, to: (id: string) => string | null): Definition {
+  const moved = (id: string) => to(id) !== id;
   const requirement = (r: Requirement): Requirement => {
     const patch: Partial<Requirement> = {};
-    if (r.dependsOn) patch.dependsOn = r.dependsOn.flatMap((x) => to(x) ?? []);
-    if (r.outcomes)
-      patch.outcomes = r.outcomes.map((o) => {
-        const blocks = o.condition?.blocks;
-        if (!o.condition || !blocks || !("milestone" in blocks)) return o;
-        const milestone = to(blocks.milestone);
-        return {
-          ...o,
-          condition: {
-            ...o.condition,
-            blocks: milestone === null ? { closure: true as const } : { milestone },
-          },
-        };
-      });
+    if (r.dependsOn?.some(moved)) patch.dependsOn = r.dependsOn.flatMap((x) => to(x) ?? []);
+    const outcomes = r.outcomes?.map((o) => {
+      const blocks = o.condition?.blocks;
+      if (!o.condition || !blocks || !("milestone" in blocks) || !moved(blocks.milestone)) return o;
+      const milestone = to(blocks.milestone);
+      return {
+        ...o,
+        condition: {
+          ...o.condition,
+          blocks: milestone === null ? { closure: true as const } : { milestone },
+        },
+      };
+    });
+    if (outcomes?.some((o, i) => o !== r.outcomes?.[i])) patch.outcomes = outcomes;
     return Object.keys(patch).length ? patched(r, patch) : r;
   };
   const out: Definition = { ...def, requirements: def.requirements.map(requirement) };
   if (def.stages)
     out.stages = def.stages.map((s) =>
-      patched(
-        s,
-        {
-          entersWhen: s.entersWhen === undefined ? undefined : (to(s.entersWhen) ?? undefined),
-          completesAt: to(s.completesAt) ?? "",
-        },
-        partKeys.stages,
-      ),
+      moved(s.completesAt) || (s.entersWhen !== undefined && moved(s.entersWhen))
+        ? patched(
+            s,
+            {
+              entersWhen: s.entersWhen === undefined ? undefined : (to(s.entersWhen) ?? undefined),
+              completesAt: to(s.completesAt) ?? "",
+            },
+            partKeys.stages,
+          )
+        : s,
     );
   return out;
 }
