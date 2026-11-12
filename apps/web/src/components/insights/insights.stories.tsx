@@ -22,6 +22,7 @@ import {
   PROJECT_ID,
   page,
   processListItem,
+  purchaseDefinition,
   purchaseProcessQuery,
   purchasing,
   type Route,
@@ -1143,12 +1144,12 @@ const caseFields = ["number", "title", "started", "finished", "updated"].map((k)
  * The pane beside a list `filteredSearch` narrows, which `went` follows, and the list's filter bar,
  * whose chips say the filter Show in the list leaves (R2-20 re-check, R1).
  */
-function BesideFiltered() {
+function BesideFiltered({ reading }: { reading?: Reading }) {
   const [search, setSearch] = useState<CasesSearch>(filteredSearch);
   return (
     <InsightsBeside
       project={purchasing()}
-      view={sharedView()}
+      view={sharedView(reading)}
       search={search}
       display={listDefaults}
       fields={[]}
@@ -1252,7 +1253,16 @@ const showsInTheList = (answer: Insight, mark: RegExp, chips: string[]): Story =
     went.mockClear();
     mockApi([[/GET .*\/insight\?/, () => json(200, answer)]]);
   },
-  render: () => <BesideFiltered />,
+  // The reading the answer is of, so its Slice says what the chart shows.
+  render: () => (
+    <BesideFiltered
+      reading={{
+        measure: "cases",
+        slice: answer.slice?.key,
+        ...(answer.bucket ? { bucket: answer.bucket } : {}),
+      }}
+    />
+  ),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole("button", { name: mark });
     await userEvent.click(await menuItem(canvas, userEvent, "Fullscreen"));
@@ -1273,7 +1283,10 @@ const showsInTheList = (answer: Insight, mark: RegExp, chips: string[]): Story =
     // The filter bar says the filter in ordinary chips: the list's own, then the mark's. Every
     // chip is in the row, those out of its view too (`FilterBar`'s "+N").
     const said = () =>
-      [...canvasElement.querySelectorAll('[data-slot="button-group"]')].map((g) => g.textContent);
+      // Trimmed: a condition with no value ("Stage is not empty") ends with its space.
+      [...canvasElement.querySelectorAll('[data-slot="button-group"]')].map((g) =>
+        g.textContent?.trim(),
+      );
     await waitFor(() => expect(said()).toEqual(chips));
   },
 });
@@ -1303,13 +1316,13 @@ const listsItsRowsOnly = (answer: Insight, mark: RegExp, heading: string): Story
   },
 });
 
-/** A week of Started, which the list carries as a View's own flat filters, no chip naming it. */
-export const AWeekOfStartedListsItsRowsOnly: Story = {
-  ...listsItsRowsOnly(
-    weekOf({ key: "started", name: "Started" }),
-    /^Week of 5 Oct/,
-    "Week of 5 Oct: 3 cases",
-  ),
+/** A week of Started, its two ends as the list's chips name them (web-16). */
+export const ShowInTheListAddsAWeekOfStarted: Story = {
+  ...showsInTheList(weekOf({ key: "started", name: "Started" }), /^Week of 5 Oct/, [
+    "Title contains Sentinel",
+    "Started on or after 5 Oct",
+    "Started before 12 Oct",
+  ]),
 };
 
 /** Cases by week of Ended, and those not yet ended, the empty value, whose chip no range names. */
@@ -1346,7 +1359,35 @@ export const ShowInTheListAddsAWeekOfLastChange: Story = {
   ]),
 };
 
-/** "Other", none of the stages shown, which the case list, offering no Stage field, cannot name. */
-export const OtherListsItsRowsOnly: Story = {
-  ...listsItsRowsOnly(withOther, /^Other/, "Other: 4 cases"),
+/** The purchase process with the two stages the reading shows, each named. */
+const [processKey, processAnswer] = purchaseProcessQuery();
+const namedStages = [
+  processKey,
+  {
+    ...processAnswer,
+    current_version: {
+      ...processAnswer.current_version,
+      definition: {
+        ...purchaseDefinition,
+        stages: [
+          { id: "review", name: "Review", requirements: ["documents"], completesAt: "submitted" },
+          { id: "decision", name: "Decision", requirements: ["budget"], completesAt: "approved" },
+        ],
+      },
+    },
+  },
+] as const;
+
+/** "Other", none of the stages shown and some stage, as the list's Stage chips name it (web-16). */
+const otherInTheList = showsInTheList(withOther, /^Other/, [
+  "Title contains Sentinel",
+  "Stage is none of Review or Decision",
+  "Stage is not empty",
+]);
+export const ShowInTheListAddsOther: Story = {
+  ...otherInTheList,
+  parameters: {
+    ...otherInTheList.parameters,
+    queries: [...besideParameters.queries, ...listQueries(), namedStages],
+  },
 };
