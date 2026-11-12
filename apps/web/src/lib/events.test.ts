@@ -193,10 +193,9 @@ const expected: Record<
     misses: [theCase, keys.lists("members")],
   },
   // A Role's permissions changed: its holders' session, the Roles, and what a grant explains.
-  // And the case lists, whose rows say whether the reader may remind (engine:K-1).
   "role.changed": {
-    reaches: [keys.lists("roles"), keys.session(), keys.everyExplain(), caseListPages],
-    misses: [keys.lists("members"), keys.lists("permission-rules")],
+    reaches: [keys.lists("roles"), keys.session(), keys.everyExplain()],
+    misses: [keys.lists("members"), keys.lists("permission-rules"), caseListPages],
   },
   "installation.changed": { reaches: [keys.lists("installations")], misses: [keys.session()] },
   "webhook.changed": {
@@ -633,7 +632,7 @@ describe("subscribeToEvents", () => {
   );
 
   it.each(["member.changed", "role_grant.changed"] as const)(
-    "%s, a grant given or taken, reads the case lists again, whose rows say who may remind",
+    "%s leaves the case lists to the store's check, which reads them again for the reader's own grant",
     async (type) => {
       vi.useFakeTimers();
       vi.stubGlobal("EventSource", FakeSource);
@@ -643,7 +642,7 @@ describe("subscribeToEvents", () => {
       const first = FakeSource.opened[0] as FakeSource;
       first.send(message(type, false), "50");
       await vi.advanceTimersByTimeAsync(FLUSH_MS);
-      expect(queryClient.getQueryState(caseListPages)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(caseListPages)?.isInvalidated).toBe(false);
       close();
     },
   );

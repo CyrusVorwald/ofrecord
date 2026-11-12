@@ -23,6 +23,9 @@ type DeltaEvent = Delta["events"][number];
  * case, docs/tenancy-and-authorization.md), so `delegation.changed` reads only the lists it changes.
  * Nor does a Role's change today: `update-role` switches only `project.export`, so `role.changed`
  * reads the session again and is not here; a switchable permission that changes reading adds it.
+ * This check is also what reads a case list's `summary.may_remind` again, which only the reader's
+ * own grants and membership change; a switchable permission that changes who may remind would have
+ * to add `role.changed` here too.
  */
 function changesReads(event: DeltaEvent, reader: string | undefined): boolean {
   const targeted: EventType[] = ["role_grant.changed", "member.changed"];

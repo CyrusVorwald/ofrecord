@@ -3,7 +3,8 @@ import { act, createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json } from "@/testing/fixtures";
 import { renderHook } from "@/testing/render-hook";
-import { assignmentRow, caseRow, comment, PROJECT_ID } from "@/testing/stories";
+import { assignmentRow, caseRow, comment, PROJECT_ID, people, session } from "@/testing/stories";
+import { keys } from "./keys";
 import { caseMeets, hold, keeps, needsRead, overlay, replicaOf, useStoredRows } from "./replica";
 import type { Held } from "./store";
 import { PULL_MS } from "./sync";
@@ -351,6 +352,43 @@ describe("replicaOf", () => {
     await vi.advanceTimersByTimeAsync(PULL_MS);
     expect(queryClient.getQueryState(here.queryKey)?.isInvalidated).toBe(false);
     // A grant in this one: its list is read again.
+    sync.notify("12");
+    await vi.advanceTimersByTimeAsync(PULL_MS);
+    expect(queryClient.getQueryState(here.queryKey)?.isInvalidated).toBe(true);
+    stop();
+  });
+
+  it("reads a case list again for the reader's own grant in its Project, not another member's", async () => {
+    // A row's summary.may_remind follows the reader's own grants alone, so only those read it again.
+    queryClient.setQueryData(keys.session(), session());
+    const here = cases.infiniteListOptions(params);
+    seed(here, [one]);
+    const observer = new QueryObserver(queryClient, {
+      ...here,
+      queryFn: () => new Promise<never>(() => {}),
+      staleTime: Number.POSITIVE_INFINITY,
+    });
+    const stop = observer.subscribe(() => {});
+    const granted = (sync_id: string, actor_id: string) => ({
+      id: `e${sync_id}`,
+      sync_id,
+      type: "role_grant.changed",
+      subject_id: "s",
+      project_id: null,
+      case_id: null,
+      occurred_at: "2026-10-10T10:00:00.000Z",
+      payload: { actor_id, project_id: PROJECT_ID },
+    });
+    deltas(
+      delta("11", { events: [granted("11", "someone")] }),
+      delta("12", { events: [granted("12", people.ada.id)] }),
+    );
+    const { sync } = replicaOf(queryClient);
+    // Another member's grant in this Project changes nothing in the reader's list.
+    sync.notify("11");
+    await vi.advanceTimersByTimeAsync(PULL_MS);
+    expect(queryClient.getQueryState(here.queryKey)?.isInvalidated).toBe(false);
+    // The reader's own grant here may change who may remind: the list is read again.
     sync.notify("12");
     await vi.advanceTimersByTimeAsync(PULL_MS);
     expect(queryClient.getQueryState(here.queryKey)?.isInvalidated).toBe(true);
