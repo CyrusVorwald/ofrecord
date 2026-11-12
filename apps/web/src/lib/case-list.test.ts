@@ -196,6 +196,18 @@ describe("a View and the list", () => {
     });
   });
 
+  it("keeps a Started condition the flat name cannot carry in the filter", () => {
+    // Relative, or a day: the flat name holds an instant alone, so the condition stays whole.
+    const relative = { field: "started", op: "before", value: "-P30D" } as const;
+    expect(withTree({}, relative).filter).toEqual(relative);
+    const day = { not: { field: "started", op: "before", value: "2026-10-05" } } as const;
+    expect(withTree({}, day).filter).toEqual(day);
+    // An instant is still the flat name.
+    expect(
+      withTree({}, { field: "started", op: "before", value: "2026-10-12T04:00:00.000Z" }),
+    ).toMatchObject({ started_until: "2026-10-12T04:00:00.000Z", filter: undefined });
+  });
+
   it("keeps finished cases as the display says, joined to the filter", () => {
     expect(finishedFilter("all")).toBeUndefined();
     expect(finishedFilter("none")).toEqual({ field: "state", op: "any_of", value: ["active"] });

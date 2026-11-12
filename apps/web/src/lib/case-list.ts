@@ -254,9 +254,15 @@ export function treeOf(search: CasesSearch): QueryFilter | undefined {
   return parts.length === 0 ? undefined : allOf(...parts);
 }
 
-/** A search holding `tree` as its filter, carried as flat names where it can be. */
+/**
+ * A search holding `tree` as its filter, carried as flat names where it can be: a condition whose
+ * value its flat name cannot read (a relative or day-only Started) stays in `filter`, never dropped.
+ */
 export function withTree(search: CasesSearch, tree: QueryFilter | undefined): CasesSearch {
-  const { flat, rest } = splitFlat(tree);
+  const { flat, rest } = splitFlat(
+    tree,
+    (key, value) => key in flatFilters && flatFilters[key as FlatKey].read(value) !== undefined,
+  );
   const kept = Object.fromEntries(
     Object.entries(search).filter(
       ([key]) => key !== "filter" && !(flatKeys as readonly string[]).includes(key),

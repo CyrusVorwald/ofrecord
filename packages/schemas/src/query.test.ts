@@ -275,6 +275,20 @@ describe("an address carries the tree as flat filters and the rest", () => {
     ).toEqual({});
   });
 
+  it("leaves a part whose value the flat name refuses in the rest, with keeps", () => {
+    const relative: Filter = { field: "started", op: "before", value: "-P30D" };
+    const instant: Filter = { field: "started", op: "before", value: "2026-10-05T04:00:00.000Z" };
+    const keeps = (_key: string, value: string | boolean) =>
+      typeof value !== "string" || !value.startsWith("-P");
+    expect(
+      splitFlat({ and: [relative, { field: "overdue", op: "is", value: true }] }, keeps),
+    ).toEqual({ flat: { overdue: true }, rest: relative });
+    expect(splitFlat(instant, keeps)).toEqual({
+      flat: { started_until: "2026-10-05T04:00:00.000Z" },
+      rest: undefined,
+    });
+  });
+
   it("keeps a second condition on one flat name in the rest", () => {
     const tree: Filter = {
       and: [
