@@ -199,9 +199,10 @@ function ListInsights({
           if (subject === "cases") {
             // From fullscreen, the list beside it narrowed as a bar does, never its View (S4).
             onFullscreen(false);
-            // A bar's one value narrows the list as its drill chip (R2-3); a date bucket of a time
-            // other than Started joins the list's filter as chips that name its range, as Linear's
-            // drill filters its list (R2-20). No other case mark offers it (`opensTheList`).
+            // A bar's one value narrows the list as its drill chip (R2-3); a date bucket of a
+            // built-in time and "Other" of Stage join the list's filter as chips that name them,
+            // as Linear's drill filters its list (R2-20, web-16). No other case mark offers it
+            // (`opensTheList`).
             if (isDrill(drill)) onDrill(drill);
             else onFilter(drill);
             return;
