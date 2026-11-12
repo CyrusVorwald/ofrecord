@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { oauthClientList } from "@/lib/settings";
 import { memberList, projectList } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
 import { rowStandardStories } from "@/testing/rows";
@@ -22,6 +23,32 @@ import {
 import { AuditLogPage } from "./audit-log";
 
 type Event = Output<"list-audit-events">["items"][number];
+
+/** The Organization's one allowed client, Claude Code on `mcp:claude-code`. */
+const claudeCode: Output<"list-oauth-clients">["items"][number] = {
+  id: "0190a000-0000-7000-8000-0000000000c1",
+  client_id: "https://claude.example/client.json",
+  kind: "metadata_document",
+  name: "Claude Code",
+  channel: "mcp:claude-code",
+  redirect_uris: ["http://127.0.0.1:43123/callback"],
+  access: "write",
+  api_version: "2026-10-11",
+  allowed_by_actor_id: people.ada.id,
+  created_at: "2026-10-12T09:00:00.000Z",
+  revoked_at: null,
+};
+/**
+ * A second allowed client whose name is as long as a name may be, 120 characters
+ * (`oauth/clients.ts`), where a slug has at most 40.
+ */
+const longNamed: typeof claudeCode = {
+  ...claudeCode,
+  id: "0190a000-0000-7000-8000-0000000000c2",
+  client_id: "https://grants.example/client.json",
+  name: "Regional grants office intake assistant for subrecipient monitoring and single audit follow-up across the western states",
+  channel: "mcp:grants-intake",
+};
 const event = (n: number, over: Partial<Event>): Event => ({
   id: `0190a000-0000-7000-8000-00000000060${n}`,
   kind: "role.granted",
@@ -94,18 +121,19 @@ const sharedView = {
   may_change: true,
 };
 
+/** The page's reads, with the Organization's client list holding `clients`. */
+const queries = (clients: (typeof claudeCode)[]) => [
+  [memberList.queryKey, page([])],
+  [projectList.queryKey, page([purchasing()])],
+  [oauthClientList.queryKey, page(clients)],
+  directoryQuery,
+  [keys.session(), auditor()],
+];
+
 const meta = {
   title: "Settings/Audit log",
   component: AuditLogPage,
-  parameters: {
-    layout: "fullscreen",
-    queries: [
-      [memberList.queryKey, page([])],
-      [projectList.queryKey, page([purchasing()])],
-      directoryQuery,
-      [keys.session(), auditor()],
-    ],
-  },
+  parameters: { layout: "fullscreen", queries: queries([claudeCode]) },
   beforeEach: () => {
     asked.length = 0;
     served = events;
@@ -201,12 +229,25 @@ export const OnWhatOnAPhone: Story = {
 
 /**
  * How each act came, by the channel's name in the shared table: an import as Import, a connected
- * client by its slug in words, an App as App (the Who column names which), never an id.
+ * client by its name on the Organization's list, its slug in words when the list does not hold it,
+ * an App as App (the Who column names which), never an id. A name of 120 characters keeps its row
+ * one line at 1280 px, cut short with the whole name in its title.
  */
-const cameBy: Channel[] = ["web", "import", "mcp:claude-code", "app:expense-sync", "api"];
+const cameBy: Channel[] = [
+  "web",
+  "import",
+  "mcp:claude-code",
+  "mcp:old-tool",
+  "mcp:grants-intake",
+  "app:expense-sync",
+  "api",
+];
+const listedClients = [claudeCode, longNamed];
 
 export const HowItCame: Story = {
   name: "How it came",
+  parameters: { queries: queries(listedClients) },
+  globals: { viewport: { value: "wide" } },
   beforeEach: () => {
     served = cameBy.map((channel, i) =>
       event(i + 1, { channel, affected_actor_id: null, text: `Sentinel act ${i + 1}.` }),
@@ -214,10 +255,22 @@ export const HowItCame: Story = {
   },
   play: async ({ canvas }) => {
     const list = within(await canvas.findByRole("list", { name: "Audit events" }));
+    const how = new Map<Channel, HTMLElement>();
     for (const [i, channel] of cameBy.entries()) {
       const row = list.getByText(`Sentinel act ${i + 1}.`).closest("[aria-expanded]");
-      await expect(within(row as HTMLElement).getByText(channelName(channel))).toBeVisible();
+      const listed = listedClients.find((c) => c.channel === channel)?.name ?? null;
+      const cell = within(row as HTMLElement).getByText(channelName(channel, listed));
+      await expect(cell).toBeVisible();
+      how.set(channel, cell);
     }
+    const long = how.get(longNamed.channel) as HTMLElement;
+    await expect(long.getBoundingClientRect().height).toBe(
+      how.get("web")?.getBoundingClientRect().height,
+    );
+    await expect(long).toHaveAttribute("title", longNamed.name);
+    await expect(list.getByText("Claude Code")).toBeVisible();
+    await expect(list.getByText("old tool")).toBeVisible();
+    await expect(list.queryByText("claude code")).toBeNull();
     await expect(list.queryByText(/MCP client|Portal|mcp:|app:/)).toBeNull();
   },
 };

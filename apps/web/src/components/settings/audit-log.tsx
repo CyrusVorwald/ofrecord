@@ -35,6 +35,7 @@ import { keys } from "@/lib/keys";
 import { watchExport } from "@/lib/package-toast";
 import { useHeld } from "@/lib/pending";
 import { mayRun, useSession } from "@/lib/session";
+import { oauthClientList } from "@/lib/settings";
 import { auditEventList, memberList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { AuditViews } from "./audit-views";
@@ -59,7 +60,7 @@ const col = {
   when: "md:w-24 md:shrink-0",
   who: "md:w-32 md:shrink-0 md:truncate",
   what: "max-md:order-last max-md:basis-full md:min-w-0 md:flex-1",
-  how: "max-md:ml-auto md:w-20 md:shrink-0 md:text-right",
+  how: "max-md:ml-auto md:w-20 md:shrink-0 md:truncate md:text-right",
   on: "max-md:px-3 max-md:pb-2 md:w-32 md:shrink-0 md:truncate md:pr-3",
 };
 
@@ -80,6 +81,8 @@ export function AuditLogPage() {
   const nameOf = useActorNames();
   const members = useSuspenseQuery(memberList).data.items;
   const projects = useSuspenseQuery(projectList).data.items;
+  // Newest first, so a channel a client was allowed on twice takes its newest name, as the server's.
+  const clients = useSuspenseQuery(oauthClientList).data.items;
   const slugOf = (id: string) => projects.find((p) => p.id === id)?.slug;
   const [minute] = useState(thisMinute);
   const filter = auditFilter(search, new Date(minute));
@@ -213,6 +216,10 @@ export function AuditLogPage() {
                 key={e.id}
                 event={e}
                 who={whoActed(e.actor_id, nameOf)}
+                how={channelName(
+                  e.channel,
+                  clients.find((c) => c.channel === e.channel)?.name ?? null,
+                )}
                 on={onWhat(e, slugOf, session.actor.id)}
                 open={open === e.id}
                 onToggle={() => toggle(e.id)}
@@ -231,6 +238,7 @@ export function AuditLogPage() {
 function EventRow({
   event,
   who,
+  how,
   on,
   open,
   onToggle,
@@ -238,6 +246,8 @@ function EventRow({
 }: {
   event: Event;
   who: string;
+  /** How it came: the channel's name, a connected client by its name on the Organization's list. */
+  how: string;
   /** What it is about, a link where that is shown (final review SA-3). */
   on: ReturnType<typeof onWhat>;
   open: boolean;
@@ -279,7 +289,9 @@ function EventRow({
               </Badge>
             )}
           </span>
-          <span className={`${rowStandard.meta} ${col.how}`}>{channelName(event.channel)}</span>
+          <span className={`${rowStandard.meta} ${col.how}`} title={how}>
+            {how}
+          </span>
         </CollapsibleTrigger>
         {/* Beside the row's button, never in it, so the link is its own press (SA-3). */}
         <span className={`${rowStandard.meta} ${col.on}`}>
