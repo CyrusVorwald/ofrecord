@@ -902,6 +902,45 @@ export const CountedValues: Story = {
 };
 
 /**
+ * Stage is a field of the Filter menu after State, its values the stages of the Project's
+ * processes, each with its count; one chosen is a condition's chip (web-16).
+ */
+export const StageInTheFilterMenu: Story = {
+  name: "Stage in the Filter menu",
+  globals: wide,
+  parameters: { queries: [...listQueries(), purchaseProcessQuery()] },
+  beforeEach: () => {
+    mockApi([
+      [
+        /GET \/api\/v1\/projects\/[^/]+\/case-values\?/,
+        (request) => {
+          const query = new URL(request.url).searchParams;
+          return json(200, {
+            field: query.get("field"),
+            items: query.getAll("values").map((value) => ({ value, count: 3 })),
+            empty: 0,
+            coverage: { counted: 9, as_of: null, time_zone: "UTC", note: "Counted." },
+          });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    const trigger = await openFilter(canvas, userEvent);
+    await userEvent.keyboard("rev");
+    const review = await screen.findByRole("option", { name: "Sentinel review" });
+    await expect(review).toHaveTextContent("Stage › Sentinel review");
+    await waitFor(() => expect(review).toHaveAccessibleDescription("3 cases"));
+    await userEvent.keyboard("{Enter}");
+    await expect(args.go).toHaveBeenLastCalledWith({ stage_id: "review" }, undefined);
+    await expect(
+      await canvas.findByRole("button", { name: "Stage is Sentinel review" }),
+    ).toBeVisible();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/**
  * A bar of Insights pressed narrows the list as a chip of its own, named from its condition, an
  * icon saying where it came from (RL-11, review S3 and S7), cleared on its own.
  */
