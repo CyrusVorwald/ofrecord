@@ -1,5 +1,6 @@
 import { historyLabels } from "@ofrecord/engine";
-import type { AuditBundle, AuditCase } from "@ofrecord/schemas";
+import type { AuditBundle, AuditCase, Channel } from "@ofrecord/schemas";
+import { channelName } from "@ofrecord/schemas/channel-words";
 import { RequirementCatalog } from "../cases/catalog.ts";
 
 type Actor = { id: string; display_name: string; kind: string };
@@ -8,9 +9,9 @@ type PolicyVersion = AuditBundle["policy_versions"][number];
 
 /**
  * The lookups every renderer of a bundle makes, by id, built once: an Actor's name and kind, a
- * Process version and its name ("Purchase request version 2"), a Policy version, and a Requirement's
- * name on a Case. Each answers undefined for an id the bundle does not hold; the caller says what
- * the page shows instead.
+ * Process version and its name ("Purchase request version 2"), a Policy version, a Requirement's
+ * name on a Case, and a channel's name. Each id lookup answers undefined for an id the bundle does
+ * not hold; the caller says what the page shows instead.
  */
 export interface BundleIndex {
   actorName(id: string | null | undefined): string | undefined;
@@ -23,16 +24,23 @@ export interface BundleIndex {
    * named it, else in the definition the Case runs under with the Requirements added to it.
    */
   requirementName(c: AuditCase, id: string): string | undefined;
+  /**
+   * A channel's name in a Channel cell: a connected client by the name the bundle's `clients` gives
+   * it, its slug in words for one it does not hold, and any other channel by the shared table's name.
+   */
+  channelName(channel: Channel): string;
 }
 
 export function bundleIndex(bundle: {
   actors: readonly Actor[];
   process_versions?: readonly ProcessVersion[];
   policy_versions?: readonly PolicyVersion[];
+  clients?: readonly { channel: string; name: string }[];
 }): BundleIndex {
   const actors = new Map(bundle.actors.map((a) => [a.id, a]));
   const versions = new Map((bundle.process_versions ?? []).map((v) => [v.id, v]));
   const policies = new Map((bundle.policy_versions ?? []).map((p) => [p.id, p]));
+  const clients = new Map((bundle.clients ?? []).map((c) => [c.channel, c.name]));
   const requirementNames = new WeakMap<AuditCase, (id: string) => string | undefined>();
   const namerOf = (c: AuditCase) => {
     const known = requirementNames.get(c);
@@ -66,5 +74,6 @@ export function bundleIndex(bundle: {
     },
     policyVersion: (id) => policies.get(id),
     requirementName: (c, id) => namerOf(c)(id),
+    channelName: (channel) => channelName(channel, clients.get(channel) ?? null),
   };
 }
