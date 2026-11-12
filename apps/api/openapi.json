@@ -9559,6 +9559,12 @@
             },
             "type": "array"
           },
+          "client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "command": {
             "enum": [
               "start_case",
@@ -9774,6 +9780,7 @@
           "authority",
           "on_behalf_of_actor_id",
           "channel",
+          "client_name",
           "reason",
           "enforcement",
           "requirement_statuses_before",
