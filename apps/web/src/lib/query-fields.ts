@@ -2,20 +2,12 @@ import {
   attributeKind,
   builtInField,
   builtInFields,
-  conditionsOf,
-  evidenceStates,
-  evidenceWords,
   type QueryField,
   type QuerySubject,
-  timelinessValues,
-  timelinessWords,
 } from "@ofrecord/schemas/query";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { requirementStatusLabels } from "./format";
 import { processOptions } from "./intake";
 import { namingAttribute } from "./record-display";
-import type { SubjectSearch } from "./subject-search";
 import { type Attribute, attributeList, processList } from "./tables";
 
 // The fields a filter of a list may name (docs/client/lists.md, The case list, Views, and My work, the filter bar): a subject's
@@ -145,76 +137,4 @@ export function useProcessDefinitions(projectId: string, enabled: boolean) {
     return definition ? [definition] : [];
   });
   return { processes, definitions };
-}
-
-/**
- * The fields the Decisions and Requirements lists filter by (wave 7, CL-6), each a built-in field of
- * the subject with its values where they are a closed set: the requirements of the Project's
- * processes by name, a status, a timeliness, how evidence was opened, and the processes; a person
- * opens its own editor. Read while `enabled`.
- */
-function useSubjectFields(
-  projectId: string,
-  subject: "requirements" | "decisions",
-  enabled: boolean,
-): ListField[] {
-  const { processes, definitions } = useProcessDefinitions(projectId, enabled);
-  const requirements = new Map<string, string>();
-  for (const d of definitions)
-    for (const r of d.requirements) if (!requirements.has(r.id)) requirements.set(r.id, r.name);
-  const field = (key: string, options?: { id: string; label: string }[]): ListField => ({
-    ...fieldOf(subject, key),
-    ...(options ? { options } : {}),
-  });
-  const shared = {
-    requirement: field(
-      "requirement",
-      [...requirements].map(([id, label]) => ({ id, label })),
-    ),
-    process: field(
-      "process",
-      processes.map((p) => ({ id: p.id, label: p.name })),
-    ),
-  };
-  return subject === "requirements"
-    ? [
-        shared.requirement,
-        field(
-          "status",
-          Object.entries(requirementStatusLabels).map(([id, label]) => ({ id, label })),
-        ),
-        field(
-          "timeliness",
-          timelinessValues.map((id) => ({ id, label: timelinessWords[id] })),
-        ),
-        field("waiting_on"),
-        shared.process,
-      ]
-    : [
-        shared.requirement,
-        field(
-          "evidence",
-          evidenceStates.map((id) => ({ id, label: evidenceWords[id] })),
-        ),
-        field("decided_by"),
-        shared.process,
-      ];
-}
-
-/**
- * The Filter menu's fields for a subject's list, whose requirement and process values read every
- * process's definition: read once the Filter control is reached for (`onReach`), or at once when the
- * address's filter names a requirement or a process, so its chip can name it.
- */
-export function useSubjectListFields(
-  projectId: string,
-  subject: "requirements" | "decisions",
-  search: SubjectSearch,
-) {
-  const [reached, setReached] = useState(false);
-  const named =
-    search.filter !== undefined &&
-    conditionsOf(search.filter).some((c) => c.field === "requirement" || c.field === "process");
-  const fields = useSubjectFields(projectId, subject, reached || named);
-  return { fields, onReach: () => setReached(true) };
 }
