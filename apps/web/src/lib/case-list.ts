@@ -269,14 +269,17 @@ export function treeOf(search: CasesSearch): QueryFilter | undefined {
 }
 
 /**
- * A search holding `tree` as its filter, carried as flat names where it can be: a condition whose
- * value its flat name cannot read (a relative or day-only Started) stays in `filter`, never dropped.
+ * Whether a flat name can hold a condition's value, read as the address reads it: a relative or
+ * day-only Started cannot (`list-cases` takes the start dates as instants alone), nor can a value a
+ * flat filter's reader refuses ("No one" false), nor a name the list has no flat filter for (a
+ * record). Every such condition stays a condition, in the address, the list's read and a package.
  */
+const flatCanHold = (key: string, value: string | boolean) =>
+  key in flatFilters && flatFilters[key as FlatKey].read(value) !== undefined;
+
+/** A search holding `tree` as its filter, carried as flat names where they can hold it. */
 export function withTree(search: CasesSearch, tree: QueryFilter | undefined): CasesSearch {
-  const { flat, rest } = splitFlat(
-    tree,
-    (key, value) => key in flatFilters && flatFilters[key as FlatKey].read(value) !== undefined,
-  );
+  const { flat, rest } = splitFlat(tree, flatCanHold);
   const kept = Object.fromEntries(
     Object.entries(search).filter(
       ([key]) => key !== "filter" && !(flatKeys as readonly string[]).includes(key),
@@ -420,7 +423,7 @@ export function listFilter(
   search: CasesSearch,
   display: ListDisplay = displayOf(search),
 ): ListFilter {
-  const { flat, rest } = splitFlat(treeOf(search));
+  const { flat, rest } = splitFlat(treeOf(search), flatCanHold);
   const filter = allOf(
     ...[rest, finishedFilter(display.finished), search.drill].filter((f) => f !== undefined),
   );
@@ -453,7 +456,7 @@ export function listInput(
 export function packageFilter(
   search: CasesSearch,
 ): Input<"generate-cases-audit-package">["filter"] {
-  const { flat, rest } = splitFlat(treeOf(search));
+  const { flat, rest } = splitFlat(treeOf(search), flatCanHold);
   const q = search.q ? caseQuery(search.q) : undefined;
   // A bar's drill narrows the package as it narrows the list.
   const tree = rest && search.drill ? allOf(rest, search.drill) : (rest ?? search.drill);

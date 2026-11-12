@@ -12,6 +12,7 @@ import {
   emptyTitle,
   finishedFilter,
   listDefaults,
+  listFilter,
   listInput,
   openView,
   outsideInput,
@@ -210,6 +211,31 @@ describe("a View and the list", () => {
     expect(
       withTree({}, { field: "started", op: "before", value: "2026-10-12T04:00:00.000Z" }),
     ).toMatchObject({ started_until: "2026-10-12T04:00:00.000Z", filter: undefined });
+  });
+
+  // list-cases takes started_from and started_until as instants alone (quality web-16 review M1).
+  const relative = { field: "started", op: "before", value: "-P30D" } as const;
+  const day = { not: { field: "started", op: "before", value: "2026-10-05" } } as const;
+
+  it("reads a Started condition the flat name cannot carry as a condition of the list", () => {
+    for (const condition of [relative, day]) {
+      const read = listFilter(project, withTree({}, condition));
+      expect(read).not.toHaveProperty("started_until");
+      expect(read).not.toHaveProperty("started_from");
+      expect(read.filter).toEqual(condition);
+    }
+  });
+
+  it("packages a Started condition the flat name cannot carry as a condition", () => {
+    for (const condition of [relative, day])
+      expect(packageFilter(withTree({}, condition))).toEqual({ filter: condition });
+  });
+
+  it("keeps any condition whose flat name cannot read its value, a record's among them", () => {
+    const record = { field: "record", op: "any_of", value: [party] } as const;
+    expect(withTree({}, record).filter).toEqual(record);
+    const noOneIsFalse = { field: "no_one_able", op: "is", value: false } as const;
+    expect(withTree({}, noOneIsFalse).filter).toEqual(noOneIsFalse);
   });
 
   it("names the start dates and the stage by condition chips; only the requirement and milestone are saved-only", () => {
