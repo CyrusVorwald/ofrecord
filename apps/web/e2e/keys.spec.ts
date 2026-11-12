@@ -19,7 +19,7 @@ test("G then W goes to My work, G then C to the cases, and ? lists the keys", as
   await page.keyboard.press("g");
   await page.keyboard.press("c");
   await expect(page).toHaveURL(/\/projects\/purchasing\/cases\?/);
-  await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeAttached();
   // The list's own keys are offered once it has loaded, not while its frame shows the loader.
   await expect(page.getByRole("progressbar", { name: "Loading the page" })).toHaveCount(0);
 
@@ -80,7 +80,7 @@ test("the palette leads with what was chosen last, under Recent", async ({ page,
   await openPalette(page);
   await page.getByRole("option", { name: "Cases in Purchasing" }).click();
   await expect(page).toHaveURL(/\/projects\/purchasing\/cases\?/);
-  await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeAttached();
   await openPalette(page);
   await page.getByRole("option", { name: "My work" }).click();
   await expect(page).toHaveURL(/\/work$/);
