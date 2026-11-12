@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { savedDefinition } from "./support/drafts.ts";
 import { choose, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
@@ -107,3 +107,75 @@ test("each requirement setting is edited in its card and saved: whom it asks by 
     await cleanUp(admin.ctx, undefined, slug);
   }
 });
+
+/**
+ * Opens the process settings in a project of the test's own, chooses own reminders and types 0 in
+ * At most, then runs `then` with the Reminders select and At most.
+ */
+async function withCapZero(
+  page: Page,
+  admin: { ctx: APIRequestContext },
+  then: (reminders: Locator, most: Locator) => Promise<void>,
+) {
+  const { slug } = await projectWithTemplate(admin.ctx, `Reminders ${marker()}`);
+  try {
+    await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
+    await page.getByRole("button", { name: /^Process settings: / }).click();
+    const reminders = page.getByRole("combobox", { name: "Reminders" });
+    await reminders.selectOption("own");
+    const most = page.getByRole("spinbutton", { name: "At most" });
+    await most.fill("0");
+    await expect(reminders).toHaveValue("own");
+    await then(reminders, most);
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
+}
+
+test("a 0 typed in At most, then one press on When a case changes, opens it and says None (quality web-17, a)", async ({
+  page,
+  signedIn,
+}) => {
+  await withCapZero(page, await signedIn("admin"), async (reminders, most) => {
+    // One real press, hit-tested where the disclosure stands while the fields are still open.
+    const disclosure = page.getByRole("button", { name: /^When a case changes/ });
+    await disclosure.click();
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect(reminders).toHaveValue("none");
+    await expect(most).toHaveCount(0);
+  });
+});
+
+/**
+ * A press on a field's label after a typed 0 moves focus into that field, and the four fields stay:
+ * the label cannot take focus, so focus passes through the page on its way (quality web-17, a).
+ */
+const labelKeepsTheFields =
+  (press: (label: Locator) => Promise<void>) =>
+  async ({
+    page,
+    signedIn,
+  }: {
+    page: Page;
+    signedIn: (username: string) => Promise<{ ctx: APIRequestContext }>;
+  }) => {
+    await withCapZero(page, await signedIn("admin"), async (reminders, most) => {
+      await press(page.getByText("Warn business days before", { exact: true }));
+      await expect(
+        page.getByRole("spinbutton", { name: "Warn business days before" }),
+      ).toBeFocused();
+      await expect(reminders).toHaveValue("own");
+      await expect(most).toBeVisible();
+    });
+  };
+
+test(
+  "a 0 typed in At most, then a press on Warn business days before's label, moves into that field and keeps the four (quality web-17, a)",
+  labelKeepsTheFields((label) => label.click()),
+);
+
+test(
+  "a 0 typed in At most, then a tap on Warn business days before's label, moves into that field and keeps the four (quality web-17, a)",
+  { tag: "@phone" },
+  labelKeepsTheFields((label) => label.tap()),
+);

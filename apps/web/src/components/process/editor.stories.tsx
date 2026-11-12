@@ -155,6 +155,18 @@ const setOwnReminders = async (canvas: ReturnType<typeof within>) => {
   await userEvent.selectOptions(reminders, "own");
   return reminders;
 };
+/** Sets the process's own reminders and types 0 in At most, once the check has been sent it. */
+const typeCapZero = async (
+  canvas: ReturnType<typeof within>,
+  user: Pick<typeof userEvent, "clear" | "type">,
+) => {
+  const reminders = await setOwnReminders(canvas);
+  const most = canvas.getByRole("spinbutton", { name: "At most" });
+  await user.clear(most);
+  await user.type(most, "0");
+  await waitFor(() => expect(remindersChecked.at(-1)?.reminders?.max).toBe(0));
+  return reminders;
+};
 /** Waits for the check to be sent `reminders` as the draft's. */
 const remindersCheckedAs = (reminders: ProcessDefinition["reminders"]) =>
   waitFor(() => expect(remindersChecked.at(-1)?.reminders).toEqual(reminders));
@@ -240,11 +252,49 @@ export const RemindersFollowUndo: Story = {
 export const CapTypedAsZero: Story = {
   beforeEach: checkingReminders,
   play: async ({ canvas, userEvent }) => {
-    const reminders = await setOwnReminders(canvas);
+    const reminders = await typeCapZero(canvas, userEvent);
+    await expect(reminders).toHaveValue("own");
+    await expect(canvas.getByRole("spinbutton", { name: "At most" })).toHaveFocus();
+  },
+};
+
+/**
+ * A cap typed as 0 keeps the four fields while focus moves among them; once focus has left them,
+ * the select says None and the fields go (quality web-17, a).
+ */
+export const CapZeroLeftIsNone: Story = {
+  beforeEach: checkingReminders,
+  play: async ({ canvas, userEvent }) => {
+    const reminders = await typeCapZero(canvas, userEvent);
+    await userEvent.tab({ shift: true });
+    await expect(
+      canvas.getByRole("spinbutton", { name: "Warn business days before" }),
+    ).toHaveFocus();
+    await expect(reminders).toHaveValue("own");
+    await userEvent.tab();
+    await expect(canvas.getByRole("spinbutton", { name: "At most" })).toHaveFocus();
+    await userEvent.tab();
+    await waitFor(() => expect(reminders).toHaveValue("none"));
+    await expect(canvas.queryByRole("spinbutton", { name: "At most" })).toBeNull();
+    await expect(remindersChecked.at(-1)?.reminders?.max).toBe(0);
+  },
+};
+
+/**
+ * Focus coming back into the four fields after a typed 0 cancels the clear: a window switch blurs
+ * At most with nothing focused, and once back, a key, or a press outside the fields that leaves
+ * focus where it is, keeps them (quality web-17, a).
+ */
+export const CapZeroFocusBackKeeps: Story = {
+  beforeEach: checkingReminders,
+  play: async ({ canvas, userEvent }) => {
+    const reminders = await typeCapZero(canvas, userEvent);
     const most = canvas.getByRole("spinbutton", { name: "At most" });
-    await userEvent.clear(most);
-    await userEvent.type(most, "0");
-    await waitFor(() => expect(remindersChecked.at(-1)?.reminders?.max).toBe(0));
+    most.blur();
+    most.focus();
+    await userEvent.keyboard("{Shift}");
+    // A click outside the fields with no focus change, as on a control that keeps focus on press.
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await expect(reminders).toHaveValue("own");
     await expect(canvas.getByRole("spinbutton", { name: "At most" })).toHaveFocus();
   },
