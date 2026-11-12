@@ -38,7 +38,7 @@ import {
   withoutFilters,
 } from "@/lib/case-list";
 import { shownDisplay, useListDisplay, useSetDefault, viewPreferences } from "@/lib/display";
-import { restoreOnArrival, useFilterMemory } from "@/lib/filter-memory";
+import { arrives, restoreOnArrival, useFilterMemory } from "@/lib/filter-memory";
 import { counted, formatInstant, grouped, noun } from "@/lib/format";
 import { hiddenCount, useListCount } from "@/lib/hidden";
 import { startableProcesses } from "@/lib/intake";
@@ -64,28 +64,32 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
       queryClient.ensureQueryData(viewList(project.id)),
       queryClient.ensureQueryData(viewPreferences(project.id)),
     ]);
-    // A bare link to a View opens the View's list (CL-7).
-    const bare = cause === "enter" ? bareViewLink(deps, views.items) : null;
-    if (bare)
+    const view = viewFrom(deps, views.items);
+    // A bare link to a View, a favorite's, opens the View's list on arriving (CL-7): entering the
+    // page, or pressed on it while another View shows (web-16). A preload reads the list its
+    // click would show, and redirects nothing.
+    const bare = arrives(project.id, view, cause) ? bareViewLink(deps, views.items) : null;
+    if (bare && cause !== "preload")
       throw redirect({
         to: "/projects/$projectSlug/cases",
         params: { projectSlug: params.projectSlug },
         search: bare,
         replace: true,
       });
-    const view = viewFrom(deps, views.items);
-    // The View's remembered filter comes back before the list is read (A-6).
-    const restored =
-      cause === "preload" ? null : restoreOnArrival(queryClient, project.id, deps, view, cause);
-    if (restored)
+    const linked = bare ?? deps;
+    // The View's remembered filter comes back before the list is read (A-6); a preload reads the
+    // list that arrival shows, and redirects nothing.
+    const restored = restoreOnArrival(queryClient, project.id, linked, view, cause);
+    if (restored && cause !== "preload")
       throw redirect({
         to: "/projects/$projectSlug/cases",
         params: { projectSlug: params.projectSlug },
         search: restored,
         replace: true,
       });
+    const shown = restored ?? linked;
     const list = cases.infiniteListOptions(
-      listInput(project.id, deps, shownDisplay(deps, view, preferences)),
+      listInput(project.id, shown, shownDisplay(shown, view, preferences)),
     );
     if (cause === "stay") return void queryClient.prefetchInfiniteQuery(list);
     await Promise.all([

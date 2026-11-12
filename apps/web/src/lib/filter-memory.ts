@@ -46,27 +46,38 @@ export function rememberStep(
   return same ? undefined : wanted;
 }
 
-/** The View each Project's case list last showed in this tab, which a switch on the page leaves. */
+/**
+ * The View each Project's case list shows in this tab, kept while the page is shown, which a switch
+ * on the page leaves; entering the page is always an arrival, so it matters only meanwhile.
+ */
 const lastShown = new Map<string, string>();
 forgetOnSignOut(() => lastShown.clear());
 
 /**
+ * Whether a load of the case list arrives at `view`: entering the page always does; on the page, a
+ * View other than the one it shows does. A preload asks what its click would be.
+ */
+export const arrives = (projectId: string, view: View, cause: "enter" | "stay" | "preload") =>
+  cause === "enter" || lastShown.get(projectId) !== viewKeyOf(view);
+
+/**
  * The search the case list's loader shows in place of `search`, or null: the remembered filter
  * brought back on arriving at a View, before the list is read, so the unfiltered list never shows
- * first. Entering the page is always an arrival; on the page, a View other than the one it last
- * showed is (a tab, the palette, a favorite), and a filter changed on the same View is not. A
- * remembered filter that changed on another page of the reader's changes nothing shown here.
+ * first. Entering the page is always an arrival; on the page, a View other than the one it shows
+ * is (a tab, the palette, a favorite), and a filter changed on the same View is not. A remembered
+ * filter that changed on another page of the reader's changes nothing shown here. A preload, a
+ * pointer resting on a link, reads the arrival its click would make and remembers nothing.
  */
 export function restoreOnArrival(
   queryClient: QueryClient,
   projectId: string,
   search: CasesSearch,
   view: View,
-  cause: "enter" | "stay",
+  cause: "enter" | "stay" | "preload",
 ): CasesSearch | null {
   const key = viewKeyOf(view);
-  const arriving = cause === "enter" || lastShown.get(projectId) !== key;
-  lastShown.set(projectId, key);
+  const arriving = arrives(projectId, view, cause);
+  if (cause !== "preload") lastShown.set(projectId, key);
   return arriving ? restoreStep(search, view, rememberedFilter(queryClient, projectId, key)) : null;
 }
 
@@ -91,4 +102,12 @@ export function useFilterMemory(projectId: string, view: View, search: CasesSear
     last.current = { key, shown: shownKey };
     if (was?.key === key && was.shown !== shownKey) take();
   }, [key, shownKey]);
+  // The View shown, exactly while the page shows it, so a hover from another page reads what
+  // entering it shows (quality web-16).
+  useEffect(() => {
+    lastShown.set(projectId, key);
+    return () => {
+      lastShown.delete(projectId);
+    };
+  }, [projectId, key]);
 }
