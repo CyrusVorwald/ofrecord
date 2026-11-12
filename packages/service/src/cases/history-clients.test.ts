@@ -2,6 +2,7 @@ import type { AuditBundle } from "@ofrecord/schemas";
 import { channelWords } from "@ofrecord/schemas/channel-words";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildBundle, packageBundle } from "../audit-package/bundle.ts";
+import { timelineSentences } from "../audit-package/html.ts";
 import { register } from "../oauth/clients.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
@@ -68,5 +69,20 @@ describe.skipIf(!hasDatabase())("the case history's connected client", () => {
     expect(a.clients).toEqual(named);
     expect(packageBundle([a, b], null).clients).toEqual(named);
     expect(packageBundle([b, a], null).clients).toEqual(named);
+  });
+
+  it("the package's timeline says the client as get-case-history does", async () => {
+    const caseId = await claimed();
+    const bundle = await bundleOf(caseId);
+    const { items } = await h.run<{ items: { id: string; channel: string; sentence: string }[] }>(
+      "get-case-history",
+      "admin",
+      { project_id: h.organization.projectId, case_id: caseId, as_of: bundle.as_of },
+    );
+    const entry = items.find((e) => e.channel === channel);
+    const said = timelineSentences(bundle).get(entry?.id ?? "")?.sentence;
+    expect(said).toBe(entry?.sentence);
+    const after = ` ${channelWords(channel, "Claude Code")}.`;
+    expect(said?.slice(-after.length)).toBe(after);
   });
 });

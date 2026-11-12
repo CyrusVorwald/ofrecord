@@ -24,12 +24,11 @@ import {
   type AuditLegalHold,
   type AuditMeeting,
   type AuditOpen,
-  type channels,
   defaultEnforcement,
   type HistoryCommand,
 } from "@ofrecord/schemas";
+import { channelName } from "@ofrecord/schemas/channel-words";
 import { identificationDetail } from "@ofrecord/schemas/identification";
-import { chatPlatformNames } from "@ofrecord/schemas/lists";
 import { citationsIn, citationText, withoutCiteLinks } from "@ofrecord/schemas/page-text";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyValueText } from "../cases/history-names.ts";
@@ -87,20 +86,6 @@ function fileIncluded(d: NonNullable<AuditEvidence["document"]>): string {
     ? `Yes, ${code(d.bytes_path)}`
     : e("No. The package was asked for without files.");
 }
-
-/** Every channel's name, a channel the list adds failing the typecheck until it is named. */
-const channelNames: Record<(typeof channels)[number], string> = {
-  web: "Web",
-  assistant: "Assistant",
-  email: "Email",
-  api: "API",
-  system: "System",
-  import: "Import",
-  check: "Check",
-  fac: "FAC",
-  ...chatPlatformNames,
-};
-const channel = (c: string): string => channelNames[c as keyof typeof channelNames] ?? c;
 
 /** Fonts a print host has; single quotes, since the bands put it inside a double-quoted attribute. */
 const FONT = "'Liberation Sans', 'DejaVu Sans', Arial, Helvetica, sans-serif";
@@ -191,10 +176,9 @@ type Entry = AuditCase["history"][number];
  * entry, named by the specs added by it or before; called once per entry, in history order.
  */
 function sentenceNames(bundle: AuditBundle, c: AuditCase, index: BundleIndex) {
-  // The package's bundle carries no client names, so a client is its slug in words (web-12b, owner
-  // question 4).
   const base: Omit<HistoryNames, "requirements" | "milestones"> = {
     actors: Object.fromEntries(bundle.actors.map((a) => [a.id, a.display_name])),
+    clients: Object.fromEntries(bundle.clients.map((c) => [c.channel, c.name])),
     attributes: Object.fromEntries(c.attributes.map((a) => [a.slug, a.name])),
     outcomes: Object.fromEntries(c.decisions.map((d) => [d.id, d.outcome])),
     evidence: Object.fromEntries(
@@ -483,7 +467,7 @@ ${pairs([
       `${humanizeKey(d.authority)}${d.on_behalf_of_actor_id ? `, on behalf of ${actorName(d.on_behalf_of_actor_id)}` : ""}`,
     ),
   ],
-  ["Channel", e(channel(d.channel))],
+  ["Channel", e(index.channelName(d.channel))],
   ["Identified by", e(identificationDetail(d))],
   ["Decision id", `<span class="hash">${e(d.id)}</span>`],
   ["Time", e(when(d.occurred_at))],
@@ -556,7 +540,10 @@ ${c.decisions.length ? c.decisions.map((d) => decisionBlock(view, d)).join("\n")
 </section>`;
 }
 
-function evidenceBlock({ c, actorName, evidenceOf, entryAt }: CaseView, x: AuditEvidence): string {
+function evidenceBlock(
+  { c, index, actorName, evidenceOf, entryAt }: CaseView,
+  x: AuditEvidence,
+): string {
   const superseded = x.supersedes_evidence_id ? evidenceOf(x.supersedes_evidence_id) : undefined;
   const common: [string, string][] = [
     ["Step", e(x.requirement_name ?? "")],
@@ -564,7 +551,7 @@ function evidenceBlock({ c, actorName, evidenceOf, entryAt }: CaseView, x: Audit
     ["Kind", e(humanizeKey(x.kind))],
     ["Supersedes", e(superseded ? evidenceLabel(c, superseded) : "Nothing")],
     ["Added by", e(actorName(x.created_by_actor_id))],
-    ["Channel", e(channel(x.channel))],
+    ["Channel", e(index.channelName(x.channel))],
     ["When", e(when(entryAt(x.sequence)?.occurred_at ?? x.created_at))],
   ];
   if (x.document) {
@@ -730,7 +717,7 @@ function disposalsBlock(disposals: AuditDisposal[]): string {
   )}`;
 }
 
-function attributesSection({ c, actorName, asOf }: CaseView): string {
+function attributesSection({ c, index, actorName, asOf }: CaseView): string {
   const byAttribute = new Map<string, typeof c.attribute_history>();
   for (const v of c.attribute_history) {
     const list = byAttribute.get(v.attribute_id) ?? [];
@@ -749,7 +736,7 @@ function attributesSection({ c, actorName, asOf }: CaseView): string {
               e(v.active_until ? when(v.active_until) : "Still active"),
               e(v.value_text),
               e(actorName(v.created_by_actor_id)),
-              e(channel(v.channel)),
+              e(index.channelName(v.channel)),
               e(v.history_sequence === null ? "" : String(v.history_sequence)),
             ]),
           ),
@@ -1020,7 +1007,7 @@ function askedCell(l: CertificateLine): string {
   const asked = e(l.askedAt ? instant(l.askedAt) : "Not asked");
   const n = l.notified;
   if (!n) return asked;
-  const how = n.channel === "email" ? "email" : channel(n.channel);
+  const how = n.channel === "email" ? "email" : channelName(n.channel);
   return `${asked}<br><span class="muted">${e(`${n.pool ? "Role notified" : "Notified"} ${instant(n.sent_at)}, ${how}`)}</span>`;
 }
 
@@ -1033,7 +1020,7 @@ function certificateLine({ c, index, asOf }: CaseView, l: CertificateLine): stri
     e(l.opened ? openedText(l.opened) : `Not opened by ${asOf}`),
     e(
       d
-        ? `${d.outcome}, ${instant(d.occurred_at)}, ${channel(d.channel)}`
+        ? `${d.outcome}, ${instant(d.occurred_at)}, ${index.channelName(d.channel)}`
         : `Not decided by ${asOf}`,
     ),
     d

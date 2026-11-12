@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { type HistorySentenceEntry, historySentence, overrideSentence } from "@ofrecord/engine";
 import { htmlText } from "@ofrecord/ports/testing";
 import { AuditBundle } from "@ofrecord/schemas";
+import { channelWords } from "@ofrecord/schemas/channel-words";
 import { describe, expect, it } from "vitest";
 import { palette } from "../palette.ts";
 import { unresolvedIds } from "../testing/audit-scenario.ts";
@@ -464,6 +465,54 @@ describe("the package HTML", () => {
     expect(
       read.match(/Signed in through Okta, multi-factor, 4 minutes before deciding/g)?.length,
     ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("names a client, an App and the System by name in every Channel cell, and no channel by its id", () => {
+    const base = syntheticBundle();
+    const [c] = base.cases;
+    if (!c) throw new Error("no case");
+    const client = "mcp:claude-code" as const;
+    const value = (n: number, channel: "mcp:claude-code" | "app:expense-sync") => ({
+      id: id(50 + n),
+      attribute_id: id(49),
+      attribute: "note",
+      value: `Note ${n}`,
+      ordinal: 0,
+      active_from: "2026-05-02T14:05:00.000Z",
+      active_until: null,
+      channel,
+      history_id: null,
+      created_by_actor_id: ANA,
+      case_id: CASE,
+      attribute_name: "Note",
+      value_text: `Note ${n}`,
+      history_sequence: null,
+    });
+    const named = AuditBundle.parse({
+      ...base,
+      clients: [{ channel: client, name: "Claude Code" }],
+      cases: [
+        {
+          ...c,
+          history: c.history.map((h) => (h.id === H2 ? { ...h, channel: client } : h)),
+          decisions: [
+            decisionOf({ channel: client }),
+            decisionOf({ id: id(42), history_id: H4, channel: "system", sequence: 4 }),
+          ],
+          attributes: [
+            { id: id(49), slug: "note", name: "Note", type: "text", owner_kind: "object" },
+          ],
+          attribute_history: [value(1, client), value(2, "app:expense-sync")],
+        },
+      ],
+    });
+    const html = renderPackageHtml(named, metaOf(named));
+    const shown = htmlText(html).join("\n");
+    expect(shown).toContain(` ${channelWords(client, "Claude Code")}: Covered by`);
+    expect(html).toContain("<dt>Channel</dt><dd>Claude Code</dd>");
+    expect(html).toContain("<dt>Channel</dt><dd>OfRecord</dd>");
+    expect(html).toContain("<td>App</td>");
+    expect(shown).not.toMatch(/mcp:|app:/);
   });
 
   it("names the package hash one way, says what it hashes once, and speaks of no later phase", () => {
