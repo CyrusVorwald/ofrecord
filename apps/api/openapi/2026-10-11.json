@@ -9559,6 +9559,12 @@
             },
             "type": "array"
           },
+          "client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "command": {
             "enum": [
               "start_case",
@@ -9774,6 +9780,7 @@
           "authority",
           "on_behalf_of_actor_id",
           "channel",
+          "client_name",
           "reason",
           "enforcement",
           "requirement_statuses_before",
@@ -25745,8 +25752,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "get-insight answers each mark's drill (quality web-8b, runtime:R2-20)",
-      "date": "2026-11-11"
+      "reason": "get-case-history's entries and the case.command_applied payload name the connected client an entry came through, client_name (quality web-17)",
+      "date": "2026-11-12"
     }
   },
   "openapi": "3.1.0",
