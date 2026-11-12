@@ -4,6 +4,7 @@ import { AuditLogPage } from "@/components/settings/audit-log";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { validateAuditSearch } from "@/lib/audit-log";
 import { mayRun } from "@/lib/session";
+import { oauthClientList } from "@/lib/settings";
 import { actorDirectory, memberList } from "@/lib/tables";
 
 /** Who did what across the organization, for auditors (wave 7, SA-3). */
@@ -15,6 +16,8 @@ export const Route = createFileRoute("/_app/settings/audit-log")({
     await Promise.all([
       queryClient.ensureQueryData(memberList),
       queryClient.ensureQueryData(actorDirectory),
+      // The How column names a connected client by its name on the list, never its slug first.
+      queryClient.ensureQueryData(oauthClientList),
     ]);
   },
   errorComponent: ({ error }) => (
