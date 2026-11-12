@@ -3,7 +3,7 @@ import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { type CasesSearch, listDefaults } from "@/lib/case-list";
-import type { ListField } from "@/lib/query-fields";
+import { fieldOf, type ListField } from "@/lib/query-fields";
 import { objectList, recordOptions } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
 import {
@@ -839,5 +839,150 @@ export const FromInsights: Story = {
     await expect(canvas.getByText(", from Insights")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Clear the insight's filter" }));
     await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
+  },
+};
+
+const titleField: ListField = fieldOf("cases", "title");
+/** A title condition 300 characters long, wider than any row. */
+const longTitle = (word: string) => ({
+  field: "title",
+  op: "contains" as const,
+  value: `${word} `.repeat(300 / (word.length + 1) + 1).slice(0, 300),
+});
+
+/** The bar as the page renders it, in a `<main>` `width` px wide, as beside the Insights pane. */
+const inMain = (width: number): NonNullable<Story["render"]> =>
+  function Render(args) {
+    const [search, setSearch] = useState<CasesSearch>(args.search);
+    return (
+      <main className="flex flex-col" style={{ width }}>
+        <FilterBar
+          {...args}
+          search={search}
+          go={(next, options) => {
+            args.go(next, options);
+            setSearch(next);
+          }}
+        />
+      </main>
+    );
+  };
+
+/** The chip row, which holds `inside`. */
+const rowOf = (inside: Element) => inside.closest(".overflow-x-auto") as HTMLElement;
+
+/**
+ * The first chip in the row is wholly in view at scroll 0, its words cut before its clear, and in
+ * the tab order, so the row always has a control in reach (axe: scrollable-region-focusable).
+ */
+async function firstChipInReach(
+  canvas: ReturnType<typeof within>,
+  userEvent: { tab: () => Promise<void> },
+  clearName: string | RegExp,
+  trigger: HTMLElement,
+) {
+  const clear = canvas.getByRole("button", { name: clearName });
+  const row = rowOf(clear);
+  await waitFor(() => expect(row.getBoundingClientRect().width).toBeGreaterThanOrEqual(112));
+  row.scrollLeft = 0;
+  await waitFor(() => {
+    const box = row.getBoundingClientRect();
+    const at = clear.getBoundingClientRect();
+    expect(at.left).toBeGreaterThanOrEqual(box.left - 1);
+    expect(at.right).toBeLessThanOrEqual(box.right + 1);
+  });
+  // The words are cut: the span that truncates holds more than it shows.
+  const words = trigger.querySelector(".truncate") as HTMLElement;
+  await expect(words.scrollWidth).toBeGreaterThan(words.clientWidth);
+  await expect(clear.closest("[inert]")).toBeNull();
+  canvas.getByRole("combobox", { name: "Filter" }).focus();
+  for (let i = 0; i < 4 && document.activeElement !== clear; i += 1) await userEvent.tab();
+  await expect(clear).toHaveFocus();
+}
+
+/** A title condition wider than the row: the chip is capped at the row's width, its words cut. */
+export const FirstChipWiderThanTheRow: Story = {
+  name: "First chip wider than the row",
+  globals: wide,
+  args: { fields: [titleField], search: { filter: longTitle("Sentinel") } },
+  render: inMain(560),
+  play: async ({ canvas, userEvent }) => {
+    const trigger = canvas.getByRole("button", { name: /^Title contains Sentinel/ });
+    await firstChipInReach(canvas, userEvent, "Clear Title", trigger);
+    await expect(canvas.queryByRole("button", { name: /more filter/ })).toBeNull();
+  },
+};
+
+/** A group of conditions first, wider than the row: its button gives way and cuts its words. */
+export const FirstGroupWiderThanTheRow: Story = {
+  name: "First group wider than the row",
+  globals: wide,
+  args: {
+    fields: [titleField],
+    search: { filter: { or: [longTitle("Sentinel"), longTitle("Pinecrest")] } },
+  },
+  render: inMain(560),
+  play: async ({ canvas, userEvent }) => {
+    const trigger = canvas.getByRole("button", { name: /^Any of 2 conditions/ });
+    await firstChipInReach(canvas, userEvent, "Clear any of 2 conditions", trigger);
+    await expect(canvas.queryByRole("button", { name: /more filter/ })).toBeNull();
+  },
+};
+
+/** A View's own filter the bar cannot show comes last, so the title chip before it stays in reach. */
+export const SavedOnlyWithACondition: Story = {
+  name: "Saved-only filter with a condition",
+  globals: wide,
+  args: {
+    fields: [titleField],
+    search: { started_from: "2026-10-01T00:00:00.000Z", filter: longTitle("Sentinel") },
+  },
+  render: inMain(560),
+  play: async ({ canvas, userEvent }) => {
+    const trigger = canvas.getByRole("button", { name: /^Title contains Sentinel/ });
+    await firstChipInReach(canvas, userEvent, "Clear Title", trigger);
+    const row = rowOf(trigger);
+    await expect(row.lastElementChild).toHaveTextContent("More filters in this view");
+  },
+};
+
+const MASK = "md:mask-r-from-80%";
+
+/** Three flat filters in a narrow row, the second cut at its end: the end fades over the cut chip. */
+export const CutChipFades: Story = {
+  name: "A cut chip fades",
+  globals: wide,
+  args: { search: { final_state: "active", overdue: true, following: true } },
+  render: inMain(640),
+  play: async ({ canvas }) => {
+    const row = rowOf(canvas.getByRole("button", { name: "Clear state" }));
+    const second = canvas.getByRole("button", { name: "Clear following" });
+    // The second chip starts in view and ends past the row's end.
+    await waitFor(() => {
+      const end = row.getBoundingClientRect().right;
+      const chip = (second.parentElement as HTMLElement).getBoundingClientRect();
+      expect(chip.left).toBeLessThan(end - 1);
+      expect(chip.right).toBeGreaterThan(end + 1);
+    });
+    await waitFor(() => expect(row).toHaveClass(MASK));
+  },
+};
+
+/**
+ * A first chip capped at the row's width and a second wholly past its end: nothing is cut in view,
+ * so the end does not fade over the first chip's clear, and "+1" opens the second.
+ */
+export const WholeChipPastTheEnd: Story = {
+  name: "A whole chip past the end",
+  globals: wide,
+  args: {
+    fields: [titleField],
+    search: { filter: { and: [longTitle("Sentinel"), longTitle("Pinecrest")] } },
+  },
+  render: inMain(560),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "1 more filter" })).toBeVisible();
+    const row = rowOf(canvas.getAllByRole("button", { name: "Clear Title" })[0] as HTMLElement);
+    await expect(row).not.toHaveClass(MASK);
   },
 };

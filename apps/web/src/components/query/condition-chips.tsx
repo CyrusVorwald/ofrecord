@@ -129,12 +129,14 @@ function ConditionChip({
     .some((v) => typeof v === "string" && (v === "me" ? false : nameOf(field, v) === ""));
   const words = conditionWords(condition, field, (v) => nameOf(field, v), when);
   return (
-    <ButtonGroup className="max-w-80 shrink-0">
+    // Never wider than the row it sits in, its trigger giving way so its words are cut before its
+    // clear; they stop at 18rem, about 20rem with the clear (web-18).
+    <ButtonGroup className="max-w-full shrink-0">
       <AnchoredLayer
         open={open}
         onOpenChange={setOpen}
         trigger={
-          <Button variant="outline" size="sm" className="min-w-0 font-normal">
+          <Button variant="outline" size="sm" className="min-w-0 max-w-72 shrink font-normal">
             <span className="truncate">
               {words.field} <span className="text-muted-foreground">{words.op}</span>{" "}
               {reading ? <span aria-hidden className="inline-block w-16" /> : words.value}
@@ -179,16 +181,16 @@ function Chip({
   onClear: () => void;
 }) {
   return (
-    <ButtonGroup className="shrink-0">
+    <ButtonGroup className="max-w-full shrink-0">
       <Button
         variant="outline"
         size="sm"
-        className="font-normal"
+        className="min-w-0 max-w-72 shrink font-normal"
         disabled={!onOpen}
         onClick={onOpen}
         aria-label={onOpen ? `${words}, edit in the advanced filter` : undefined}
       >
-        {words}
+        <span className="truncate">{words}</span>
       </Button>
       <Button
         variant="outline"
