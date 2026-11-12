@@ -205,24 +205,53 @@ export const RelativeOneDay: Story = {
   },
 };
 
+/** When a case started, the date the relative stories edit. */
+const started: ListField = { key: "started", name: "Started", kind: "instant", many: false };
+
+/** Apply on a span with no count: the editor's own refusal, and nothing applied. */
+async function refusedForNoCount({
+  canvas,
+  args,
+  userEvent,
+}: Pick<Play, "canvas" | "args" | "userEvent">) {
+  await userEvent.click(canvas.getByRole("button", { name: "Apply" }));
+  await expect(canvas.getByRole("alert")).toHaveTextContent("Started between needs a value.");
+  await expect(args.onApply).not.toHaveBeenCalled();
+}
+
 /**
  * How many emptied is no count, not 0: the field stays empty, and Apply says the editor's own
  * refusal, as every other empty value does (quality web-10).
  */
 export const RelativeHowManyEmptied: Story = {
   name: "Relative, How many emptied",
-  args: {
-    field: { key: "started", name: "Started", kind: "instant", many: false },
-  },
+  args: { field: started },
   play: async ({ canvas, args, userEvent }) => {
     const many = await relativeSpan({ canvas, userEvent });
     await expect(many).toHaveValue(null);
     await userEvent.type(many, "4");
     await userEvent.clear(many);
     await expect(many).toHaveValue(null);
-    await userEvent.click(canvas.getByRole("button", { name: "Apply" }));
-    await expect(canvas.getByRole("alert")).toHaveTextContent("Started between needs a value.");
-    await expect(args.onApply).not.toHaveBeenCalled();
+    await refusedForNoCount({ canvas, args, userEvent });
+  },
+};
+
+/**
+ * A How many that is not a whole count in range is no count: Apply says the editor's own refusal,
+ * as an emptied field does, on every browser, and the field keeps what was typed (quality web-16).
+ */
+export const RelativeHowManyNotWhole: Story = {
+  name: "Relative, How many not a whole count",
+  args: { field: started },
+  play: async ({ canvas, args, userEvent }) => {
+    const many = await relativeSpan({ canvas, userEvent });
+    for (const typed of ["-3", "1.5", "0"]) {
+      await userEvent.clear(many);
+      await userEvent.type(many, typed);
+      await refusedForNoCount({ canvas, args, userEvent });
+      // What was typed stays in the field.
+      await expect(many).toHaveValue(Number(typed));
+    }
   },
 };
 

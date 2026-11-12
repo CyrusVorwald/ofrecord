@@ -124,8 +124,10 @@ export function ConditionEditor({
     void editor.handleSubmit();
   };
   return (
+    // The editor's own refusal is the one shown, never the browser's bubble (quality web-16).
     <form
       ref={form}
+      noValidate
       onSubmit={apply}
       aria-label={`Filter by ${field.name}`}
       className="flex w-72 flex-col gap-3 p-1 max-md:w-full"
@@ -275,16 +277,25 @@ const units = [
   ["M", "months"],
 ] as const;
 /**
- * A relative value's parts, read by the query's own grammar (`parseRelative`): how many, of what,
- * and which way; no count when none is set or the value is not one, so the field shows empty.
+ * A relative value's parts, read by the query's own grammar (`parseRelative`): how many as typed,
+ * of what, and which way; empty when none is set or the value is not one.
  */
 const partsOfRelative = (value: unknown) => {
   const parsed = parseRelative(value);
   return {
-    count: parsed?.count,
+    typed: parsed ? String(parsed.count) : "",
     unit: parsed?.unit ?? "D",
     ago: parsed ? parsed.sign === "-" : true,
   };
+};
+
+/**
+ * How many, as typed: a whole number from `least` to 9,999, or none. Emptied is no count, never 0,
+ * as NumberField reads it; so is a negative, a decimal or one out of range (quality web-16).
+ */
+const countOf = (typed: string, least: number) => {
+  const n = Number(typed);
+  return typed !== "" && Number.isInteger(n) && n >= least && n <= 9999 ? n : undefined;
 };
 
 /**
@@ -298,7 +309,8 @@ function Relative({ op, value, onChange }: ValueProps) {
   // No count is no value, so Apply refuses it in the editor's own sentence.
   const send = (next: typeof parts) => {
     setParts(next);
-    const { count, unit, ago } = next;
+    const { typed, unit, ago } = next;
+    const count = countOf(typed, span ? 1 : 0);
     if (count === undefined) return onChange(undefined);
     onChange(
       span ? [`-P${count}${unit}`, "P0D"] : `${ago && count > 0 ? "-" : ""}P${count}${unit}`,
@@ -315,14 +327,9 @@ function Relative({ op, value, onChange }: ValueProps) {
         step={1}
         min={span ? 1 : 0}
         max={9999}
-        value={parts.count ?? ""}
-        // Emptied is no count, never 0, as NumberField reads it.
-        onChange={(event) =>
-          send({
-            ...parts,
-            count: event.target.value === "" ? undefined : Number(event.target.value),
-          })
-        }
+        // What was typed, so a value that is no count stays in the field as Apply refuses it.
+        value={parts.typed}
+        onChange={(event) => send({ ...parts, typed: event.target.value })}
         className="h-8 w-20 pointer-coarse:h-11"
       />
       <NativeSelect
