@@ -322,6 +322,8 @@ function ChoiceFields({
 }
 
 function ScoreFields({ answer, set, at, problems }: Parts & { answer: Answer<"score"> }) {
+  // The number keyboard, not the decimal keypad: a bound may be negative, and that keypad has no
+  // minus sign.
   const field = (key: "min" | "max" | "expectAtLeast", label: string) => (
     <NumberField
       id={at(`answer.${key}`)}
@@ -396,6 +398,7 @@ function ValueFields({
         onValue={(within) => set({ ...answer, compare: patched(compare, { within }, none) })}
         problem={problems["answer.compare.within"]}
         min={0}
+        inputMode="decimal"
       />
     </>
   );

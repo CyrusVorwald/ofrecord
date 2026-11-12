@@ -556,6 +556,33 @@ export const SwitchAnswerType: Story = {
   },
 };
 
+/**
+ * A share and a margin, never negative, open the decimal keypad on a phone; a score's bounds keep
+ * the number keyboard, since a bound may be negative and the decimal keypad has no minus sign.
+ */
+export const NumberKeypads: Story = {
+  play: async ({ canvas }) => {
+    const fields = await openReasonNamed(canvas);
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Setting" }), "decide");
+    for (const name of ["Threshold, 0 to 1", "Sample, share 0 to 1"])
+      await expect(fields.getByRole("spinbutton", { name })).toHaveAttribute(
+        "inputmode",
+        "decimal",
+      );
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Answer type" }), "score");
+    for (const name of ["Minimum", "Maximum", "Least with no concern"])
+      await expect(fields.getByRole("spinbutton", { name })).not.toHaveAttribute("inputmode");
+    await userEvent.keyboard("{Escape}");
+    const requirement = await budget(canvas);
+    await userEvent.click(requirement.getByRole("button", { name: /^Sentinel quoted amount/ }));
+    await expect(
+      opened(canvas, "Sentinel quoted amount").getByRole("spinbutton", {
+        name: "Within, in the value's unit",
+      }),
+    ).toHaveAttribute("inputmode", "decimal");
+  },
+};
+
 const formFinding = {
   code: "check-reads",
   level: "warning",

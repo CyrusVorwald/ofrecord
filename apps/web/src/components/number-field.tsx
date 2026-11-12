@@ -7,7 +7,8 @@ import { TextField } from "@/components/fields";
 /**
  * A labelled number input whose value is a number or none: emptied, it is empty, never 0, so a
  * number cleared to retype stays clear and an optional one is left out. With `fraction`, a share
- * from 0 to 1 by twentieths; otherwise any step unless the caller gives one.
+ * from 0 to 1 by twentieths, with the decimal keypad; otherwise any step unless the caller gives
+ * one.
  */
 export function NumberField({
   value,
@@ -22,7 +23,9 @@ export function NumberField({
   return (
     <TextField
       type="number"
-      {...(fraction ? { min: 0, max: 1, step: 0.05 } : { step: "any" })}
+      {...(fraction
+        ? { min: 0, max: 1, step: 0.05, inputMode: "decimal" as const }
+        : { step: "any" })}
       {...field}
       value={value ?? ""}
       onChange={(event) =>
