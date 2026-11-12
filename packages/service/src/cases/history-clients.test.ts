@@ -1,4 +1,4 @@
-import type { AuditBundle } from "@ofrecord/schemas";
+import { AuditBundle } from "@ofrecord/schemas";
 import { channelWords } from "@ofrecord/schemas/channel-words";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -6,6 +6,7 @@ import { buildBundle, packageBundle } from "../audit-package/bundle.ts";
 import { timelineSentences } from "../audit-package/html.ts";
 import { register } from "../oauth/clients.ts";
 import { rows } from "../session/index.ts";
+import { storedPackage, zipText } from "../testing/audit-scenario.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
 /**
@@ -105,5 +106,25 @@ describe.skipIf(!hasDatabase())("the case history's connected client", () => {
     expect(payloads.find((p) => p.payload.id === entry?.id)?.payload.client_name).toBe(
       "Claude Code",
     );
+  });
+
+  it("a package made by the job lists the client", async () => {
+    const caseId = await claimed();
+    const project_id = h.organization.projectId;
+    const asked = await h.run<{ id: string }>("generate-audit-package", "admin", {
+      project_id,
+      case_id: caseId,
+      formats: ["json"],
+    });
+    await h.drain();
+    const ready = await h.run<{ status: string; file_id: string | null }>(
+      "get-audit-package",
+      "admin",
+      { project_id, audit_package_id: asked.id },
+    );
+    expect(ready.status).toBe("ready");
+    const files = zipText(await storedPackage(h, ready.file_id));
+    const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
+    expect(bundle.clients).toEqual([{ channel, name: "Claude Code" }]);
   });
 });
