@@ -11,7 +11,7 @@ const casePage = (caseId: string) => `/projects/purchasing/cases/${caseId}`;
 
 test("finds a case by part of its vendor and opens it", async ({ page, atApproval }) => {
   await page.goto("/projects/purchasing/cases");
-  await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeAttached();
   const field = await openPalette(page);
   // The list's "/" does not take the key from the palette's field.
   await field.press("/");
@@ -84,7 +84,7 @@ test("leaves out the page already shown and marks the view in force", async ({
   }
 
   await page.goto("/projects/purchasing/cases?view=active&final_state=active");
-  await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeAttached();
   await openPalette(page);
   await expect(page.getByRole("option", { name: "My work" })).toBeVisible();
   await expect(page.getByRole("option", { name: "Cases in Purchasing" })).toHaveCount(0);

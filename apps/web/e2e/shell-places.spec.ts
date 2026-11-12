@@ -85,7 +85,7 @@ test("a read that failed offers Try again, which reads it again", async ({ page,
   await expect(page.getByText("The server sent an answer the app could not read.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "The cases could not be loaded" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeAttached();
 });
 
 test("the palette finds a case in another Project and searches every case", async ({

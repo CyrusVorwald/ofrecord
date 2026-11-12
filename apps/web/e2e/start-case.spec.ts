@@ -192,7 +192,7 @@ test("the client hides the ways to start a case when whoami says the reader may 
     await route.fulfill({ response, json: body });
   });
   await page.goto(list);
-  await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeAttached();
   await expect(page.getByRole("link", { name: "New case" })).toHaveCount(0);
 
   await page.goto(`${list}/new`);
