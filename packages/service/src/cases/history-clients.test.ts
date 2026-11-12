@@ -1,5 +1,7 @@
+import type { AuditBundle } from "@ofrecord/schemas";
 import { channelWords } from "@ofrecord/schemas/channel-words";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildBundle, packageBundle } from "../audit-package/bundle.ts";
 import { register } from "../oauth/clients.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
@@ -17,7 +19,23 @@ describe.skipIf(!hasDatabase())("the case history's connected client", () => {
   });
   afterAll(() => h?.close());
 
-  it("get-case-history says the client by its name", async () => {
+  let channel: `mcp:${string}`;
+  /** A case at its Approval, claimed through the allowed client. */
+  const claimed = async () => {
+    const c = await h.purchaseToApproval();
+    await h.runFull(
+      "claim-assignment",
+      "approver",
+      { project_id: h.organization.projectId, case_id: c.case.id, requirement_id: "approval" },
+      { channel },
+    );
+    return c.case.id;
+  };
+  const bundleOf = (caseId: string) =>
+    h.sql("admin", (tx) =>
+      buildBundle(tx, { caseId, projectId: h.organization.projectId, asOf: new Date() }),
+    );
+  beforeAll(async () => {
     const r = register({
       client_name: "Claude Code",
       redirect_uris: ["http://127.0.0.1:43999/cb45201"],
@@ -26,20 +44,29 @@ describe.skipIf(!hasDatabase())("the case history's connected client", () => {
     const client = await h.run<{ channel: `mcp:${string}` }>("allow-oauth-client", "admin", {
       client_id: r.client.clientId,
     });
-    const c = await h.purchaseToApproval();
-    await h.runFull(
-      "claim-assignment",
-      "approver",
-      { project_id: h.organization.projectId, case_id: c.case.id, requirement_id: "approval" },
-      { channel: client.channel },
-    );
+    channel = client.channel;
+  });
+
+  it("get-case-history says the client by its name", async () => {
+    const caseId = await claimed();
     const { items } = await h.run<{ items: { channel: string; sentence: string }[] }>(
       "get-case-history",
       "admin",
-      { project_id: h.organization.projectId, case_id: c.case.id },
+      { project_id: h.organization.projectId, case_id: caseId },
     );
-    const claimed = items.find((e) => e.channel === client.channel);
-    const after = ` ${channelWords(client.channel, "Claude Code")}.`;
-    expect(claimed?.sentence.slice(-after.length)).toBe(after);
+    const entry = items.find((e) => e.channel === channel);
+    const after = ` ${channelWords(channel, "Claude Code")}.`;
+    expect(entry?.sentence.slice(-after.length)).toBe(after);
+  });
+
+  it("the bundle names each client a channel came through, once", async () => {
+    const [a, b] = [await bundleOf(await claimed()), await bundleOf(await claimed())] as [
+      AuditBundle,
+      AuditBundle,
+    ];
+    const named = [{ channel, name: "Claude Code" }];
+    expect(a.clients).toEqual(named);
+    expect(packageBundle([a, b], null).clients).toEqual(named);
+    expect(packageBundle([b, a], null).clients).toEqual(named);
   });
 });
