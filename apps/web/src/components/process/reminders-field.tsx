@@ -1,7 +1,7 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type FocusEvent, useEffect, useRef, useState } from "react";
 import { Select } from "@/components/fields";
 import { NumberField } from "@/components/number-field";
 import type { RemindersSetting } from "@/lib/calendar";
@@ -39,10 +39,33 @@ export function RemindersField({
   const start = fromSetting(settings.reminders ?? settings.reminders_default);
   const deployment = settings.reminders_default.max;
   // The reminders typed into the fields here last, so a cap typed as 0 keeps them open under "Set
-  // for this process" while the person types, though 0 sends none. Anything else the draft holds,
-  // after Undo or a move onto another version, says the choice.
+  // for this process" while the person types, though 0 sends none, until focus has left the
+  // fields. Anything else the draft holds, after Undo or a move onto another version, says the
+  // choice: the check is by identity on purpose, so only the very object typed here holds it.
   const [typed, setTyped] = useState<Reminders>();
   const choice = !own ? "default" : own.max === 0 && own !== typed ? "none" : "own";
+  // Leaving the fields clears `typed` once the press or key that moved focus has ended: cleared at
+  // the blur, the fields would close under a mouse press before its click, and the control below
+  // them would move up and miss it (quality web-17, a). Focus coming back cancels the clear.
+  const pending = useRef<() => void>(undefined);
+  const cancel = () => pending.current?.();
+  useEffect(() => () => pending.current?.(), []);
+  const leave = (event: FocusEvent<HTMLDivElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    cancel();
+    const grid = event.currentTarget;
+    const off = new AbortController();
+    // A press that began inside the fields, on a label or the gap between them, keeps them: the
+    // label then focuses its input, and the grid's onFocus cancels.
+    const clear = (e: Event) => {
+      if (grid.contains(e.target as Node)) return;
+      off.abort();
+      setTyped(undefined);
+    };
+    for (const type of ["click", "keyup"])
+      window.addEventListener(type, clear, { capture: true, signal: off.signal });
+    pending.current = () => off.abort();
+  };
   const set = (reminders: Reminders | undefined) => change((def) => setReminders(def, reminders));
   const choose = (value: string) => {
     setTyped(undefined);
@@ -83,7 +106,8 @@ export function RemindersField({
         <NativeSelectOption value="none">None</NativeSelectOption>
       </Select>
       {choice === "own" && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        // biome-ignore lint/a11y/noStaticElementInteractions: focus leaving or coming back to the four fields, which take it themselves.
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4" onBlur={leave} onFocus={cancel}>
           {count("firstAfterDays", "First after business days", 1)}
           {count("everyDays", "Then every business days", 1)}
           {count("warnBeforeDays", "Warn business days before", 0)}
