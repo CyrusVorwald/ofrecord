@@ -723,7 +723,7 @@ const getCaseHistory = implement(contracts.getCaseHistory, {
   async handler(ctx, input) {
     const c = await caseIn(ctx.tx, input);
     const found = await idPage<
-      Omit<z.input<typeof HistoryEntryPublic>, keyof HistoryNameFields | "sentence">
+      Omit<z.input<typeof HistoryEntryPublic>, keyof HistoryNameFields | "client_name" | "sentence">
     >(
       ctx.tx,
       input,

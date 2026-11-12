@@ -601,8 +601,9 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
         schema.parse(picked);
       }
     };
-    // The package prints each entry's sentence in its timeline, not beside the entry.
-    drift(HistoryEntryPublic.omit({ sentence: true }), c.history);
+    // The package prints each entry's sentence in its timeline, not beside the entry, and names each
+    // client once, in `clients`.
+    drift(HistoryEntryPublic.omit({ sentence: true, client_name: true }), c.history);
     // The package prints a value's text as `value_text` and names each Case once, in `cases`; a
     // reference's link, the import that wrote a value, and the connected client's name it came
     // through are the reader's (wave 7, web-12b), not part of what the package keeps.

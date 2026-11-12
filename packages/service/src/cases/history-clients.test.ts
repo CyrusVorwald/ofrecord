@@ -1,9 +1,11 @@
 import type { AuditBundle } from "@ofrecord/schemas";
 import { channelWords } from "@ofrecord/schemas/channel-words";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildBundle, packageBundle } from "../audit-package/bundle.ts";
 import { timelineSentences } from "../audit-package/html.ts";
 import { register } from "../oauth/clients.ts";
+import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
 /**
@@ -84,5 +86,24 @@ describe.skipIf(!hasDatabase())("the case history's connected client", () => {
     expect(said).toBe(entry?.sentence);
     const after = ` ${channelWords(channel, "Claude Code")}.`;
     expect(said?.slice(-after.length)).toBe(after);
+  });
+
+  it("get-case-history names the client an entry came through, and its event too", async () => {
+    const caseId = await claimed();
+    const { items } = await h.run<{
+      items: { id: string; channel: string; client_name?: string | null }[];
+    }>("get-case-history", "admin", { project_id: h.organization.projectId, case_id: caseId });
+    const entry = items.find((e) => e.channel === channel);
+    expect(entry?.client_name).toBe("Claude Code");
+    expect(items[0]?.client_name).toBeNull();
+    const payloads = await h.sql("admin", (tx) =>
+      rows<{ payload: { id: string; client_name?: string | null } }>(
+        tx,
+        sql`SELECT payload FROM events WHERE type = 'case.command_applied' AND case_id = ${caseId} ORDER BY id`,
+      ),
+    );
+    expect(payloads.find((p) => p.payload.id === entry?.id)?.payload.client_name).toBe(
+      "Claude Code",
+    );
   });
 });

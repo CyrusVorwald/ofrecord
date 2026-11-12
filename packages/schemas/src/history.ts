@@ -80,6 +80,12 @@ export const HistoryEntryPublic = z
      */
     on_behalf_of_actor_id: z.string().nullable(),
     channel: Channel,
+    /**
+     * The connected client's name for an entry recorded through one (`mcp:<client>` or
+     * `api:<client>`), as the Organization's list names it now, revoked or not; null for any other
+     * channel, and for a client the list does not hold.
+     */
+    client_name: z.string().nullable(),
     reason: z.string().nullable(),
     enforcement: z.enum(enforcements).nullable(),
     requirement_statuses_before: z.record(z.string(), z.enum(requirementStatuses)),

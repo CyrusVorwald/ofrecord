@@ -342,7 +342,8 @@ export const AuditCase = z.strictObject({
   requirements_as_of: z.array(AuditRequirement),
   milestones_as_of: z.array(MilestoneEvaluation),
   stages_as_of: z.array(StageEvaluation),
-  history: z.array(HistoryEntryPublic.omit({ sentence: true })),
+  // The bundle names each client once, in `clients`.
+  history: z.array(HistoryEntryPublic.omit({ sentence: true, client_name: true })),
   decisions: z.array(AuditDecision),
   evidence: z.array(AuditEvidence),
   form_responses: z.array(AuditFormResponse),
