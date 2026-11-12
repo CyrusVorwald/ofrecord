@@ -1,12 +1,14 @@
 import type { QueryFilter } from "@ofrecord/schemas/query";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { isRedirect } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/_app.projects.$projectSlug.cases.index";
 import { json } from "../testing/fixtures";
+import { renderHook } from "../testing/render-hook";
 import { caseListExtras } from "../testing/stories";
-import { type CasesSearch, validateCasesSearch } from "./case-list";
+import { builtInViews, type CasesSearch, validateCasesSearch } from "./case-list";
 import { viewPreferences } from "./display";
+import { useFilterMemory } from "./filter-memory";
 import { viewList } from "./views";
 import { scopes } from "./writes";
 
@@ -46,13 +48,35 @@ beforeEach(() => {
   fetch = vi.fn(() => Promise.resolve(json(200, empty)));
   vi.stubGlobal("fetch", fetch);
 });
+let rendered: (() => void) | undefined;
 afterEach(() => {
+  rendered?.();
+  rendered = undefined;
   queryClient.clear();
   vi.unstubAllGlobals();
 });
 
+/**
+ * The case list's page showing `search` on its View, as far as the memory sees it: mounted until
+ * the returned function, or the test's end, unmounts it (the page left).
+ */
+function showPage(search: CasesSearch) {
+  const view = builtInViews.find((v) => v.id === search.view);
+  if (!view) throw new Error(`No built-in View ${search.view}.`);
+  const { unmount } = renderHook(
+    (shown: CasesSearch) => useFilterMemory(project.id, view, shown),
+    search,
+    (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+  );
+  rendered = unmount;
+  return () => {
+    unmount();
+    rendered = undefined;
+  };
+}
+
 /** Runs the loader for an address, answering the redirect it throws, or none. */
-async function load(search: CasesSearch, cause: "enter" | "stay") {
+async function load(search: CasesSearch, cause: "enter" | "stay" | "preload") {
   const loader = Route.options.loader as (context: unknown) => Promise<unknown>;
   try {
     await loader({
@@ -70,6 +94,8 @@ async function load(search: CasesSearch, cause: "enter" | "stay") {
 const listReads = () =>
   (fetch.mock.calls as [string][]).filter(([url]) => /\/projects\/[^/]+\/cases\b/.test(url));
 const filterOf = (search: CasesSearch | null) => search?.filter;
+/** Whether each list read asked for `big`, the remembered filter's own condition. */
+const readsBig = () => listReads().map(([url]) => decodeURIComponent(url).includes("attribute:a1"));
 
 describe("the case list's loader and the remembered filter", () => {
   it("arriving at a View's plain address with a remembered filter reads the list once, filtered", async () => {
@@ -102,5 +128,45 @@ describe("the case list's loader and the remembered filter", () => {
     expect(filterOf(await load({ view: "active", final_state: "active" }, "enter"))).toEqual(
       bigger,
     );
+  });
+
+  it("hovering a View's tab from another View preloads the list its arrival shows, filtered", async () => {
+    showPage({ view: "overdue", overdue: true, final_state: "active" });
+    expect(await load({ view: "active", final_state: "active" }, "preload")).toBeNull();
+    expect(readsBig()).toEqual([true]);
+  });
+
+  it("hovering the View shown preloads the list a click there shows", async () => {
+    // A click on the View shown, its filter changed on the page, is a stay: its own list shows.
+    showPage({ view: "active", final_state: "active", filter: big });
+    expect(await load({ view: "active", final_state: "active" }, "preload")).toBeNull();
+    expect(readsBig()).toEqual([false]);
+  });
+
+  it("hovering from another page preloads the restored list", async () => {
+    await load({ view: "active", final_state: "active" }, "enter");
+    // The page shown on Active, then left for a case: a favorite or the sidebar enters it again.
+    showPage({ view: "active", final_state: "active", filter: big })();
+    fetch.mockClear();
+    expect(await load({ view: "active", final_state: "active" }, "preload")).toBeNull();
+    expect(readsBig()).toEqual([true]);
+  });
+
+  it("hovering a favorite from another page preloads its View's restored list", async () => {
+    // A favorite links to its View alone (`favorite-views.tsx`); its click enters the View's own
+    // list and restores (quality web-16 review S1).
+    showPage({ view: "active", final_state: "active" })();
+    expect(await load({ view: "active" }, "preload")).toBeNull();
+    expect(readsBig()).toEqual([true]);
+    expect(decodeURIComponent((listReads()[0] as [string])[0])).toContain("final_state=active");
+  });
+
+  it("a favorite pressed on the list opens its View's own list, its filter restored", async () => {
+    // On the page another View shows: the click is a stay, to a link naming the View alone.
+    await load({ view: "overdue", overdue: true, final_state: "active" }, "enter");
+    const opened = await load({ view: "active" }, "stay");
+    expect(opened).toMatchObject({ view: "active", final_state: "active" });
+    // The View's own list, still arriving, then brings its remembered filter back.
+    expect(filterOf(await load(opened ?? {}, "stay"))).toEqual(big);
   });
 });
