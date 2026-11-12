@@ -170,7 +170,7 @@ export function FilterBar({
   };
   const when = useQueryWhen();
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows);
-  const { strip, hiddenChips, measureStrip } = useChipStrip();
+  const { strip, hiddenChips, cut, measureStrip } = useChipStrip();
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
@@ -406,7 +406,6 @@ export function FilterBar({
           }}
         />
       ))}
-      {savedOnly && <Chip label="More filters in this view" />}
       <ConditionChips
         tree={search.filter}
         fieldOf={(key) => fields.find((f) => f.key === key)}
@@ -417,6 +416,8 @@ export function FilterBar({
         }}
         onAdvanced={() => setAdvanced(true)}
       />
+      {/* Last, so the chip before it, which has a control, is the one in reach (web-18). */}
+      {savedOnly && <Chip label="More filters in this view" />}
     </>
   );
   return (
@@ -473,8 +474,8 @@ export function FilterBar({
         onScroll={measureStrip}
         // On a phone, a row of its own under the toolbar, scrolled sideways, as Linear's chips.
         className={cn(
-          "flex items-center gap-1 overflow-x-auto py-0.5 empty:hidden max-md:order-last max-md:w-full md:min-w-0 md:grow md:basis-48",
-          hiddenChips > 0 && "md:mask-r-from-80%",
+          "flex items-center gap-1 overflow-x-auto py-0.5 empty:hidden max-md:order-last max-md:w-full md:min-w-28 md:grow md:basis-48",
+          cut && "md:mask-r-from-80%",
         )}
       >
         {chips}
@@ -642,24 +643,31 @@ function useAskedRoles(
 
 /**
  * The chip row's overflow (review R2-2): how many chips lie wholly or partly past its visible end,
- * measured as it resizes, scrolls, or its chips change.
+ * and whether one is cut there, which its fade marks, measured as it resizes, scrolls, or its
+ * chips change.
  */
 function useChipStrip() {
   const strip = useRef<HTMLDivElement>(null);
   const [hiddenChips, setHidden] = useState(0);
+  const [cut, setCut] = useState(false);
   const measureStrip = useCallback(() => {
     const row = strip.current;
     if (!row) return;
     const end = row.getBoundingClientRect().right;
     let past = 0;
+    let across = false;
     for (const chip of row.children) {
+      const { left, right } = chip.getBoundingClientRect();
       // A chip out of view leaves the tab order, so focus never lands where it cannot be seen;
       // "+N" opens it (review R3-3).
-      const hidden = chip.getBoundingClientRect().right > end + 1;
+      const hidden = right > end + 1;
       chip.toggleAttribute("inert", hidden);
       if (hidden) past += 1;
+      // One that starts in view and ends past it is cut there; a chip wholly past it is not.
+      if (left < end - 1 && hidden) across = true;
     }
     setHidden(past);
+    setCut(across);
   }, []);
   useEffect(() => {
     const row = strip.current;
@@ -674,7 +682,7 @@ function useChipStrip() {
       changes.disconnect();
     };
   }, [measureStrip]);
-  return { strip, hiddenChips, measureStrip };
+  return { strip, hiddenChips, cut, measureStrip };
 }
 
 /**
@@ -787,8 +795,10 @@ function Chip({
 }) {
   return (
     // The drill's chip gives way after the search box, its words cut before its clear (R3-3).
-    <ButtonGroup className={cn("max-w-64", from ? "min-w-28 shrink" : "shrink-0")}>
-      <ButtonGroupText className="min-w-0 text-xs font-normal">
+    // No chip is wider than the row it sits in, so the first is always wholly in view; its words
+    // stop at 14rem, about 16rem with its clear (web-18).
+    <ButtonGroup className={cn("max-w-full", from ? "min-w-28 shrink" : "shrink-0")}>
+      <ButtonGroupText className="min-w-0 max-w-56 text-xs font-normal">
         {from && <ChartColumnIcon aria-hidden className="size-3.5 text-muted-foreground" />}
         <span className="truncate">{label}</span>
         {from && <span className="sr-only">, {from}</span>}
