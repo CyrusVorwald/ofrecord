@@ -51,7 +51,13 @@ import { grouped, noun } from "@/lib/format";
 import { drillWords } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { byName } from "@/lib/order";
-import { fieldOf, type ListField, partNames, useProcessDefinitions } from "@/lib/query-fields";
+import {
+  fieldOf,
+  type ListField,
+  partNames,
+  prefetchDefinitions,
+  useProcessDefinitions,
+} from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
 import { useRecordSearch } from "@/lib/record-search";
 import { useSession } from "@/lib/session";
@@ -166,9 +172,11 @@ export function FilterBar({
     choosing,
     search.waiting_on_role,
   );
+  const client = useQueryClient();
   const reach = () => {
     prefetchRoles();
     prefetchParties();
+    prefetchDefinitions(client, projectId);
   };
   const when = useQueryWhen();
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows);
@@ -176,7 +184,9 @@ export function FilterBar({
   const chipTree = chipTreeOf(search);
   const stage = useStageField(
     projectId,
-    search.drill !== undefined ||
+    choosing ||
+      advanced ||
+      search.drill !== undefined ||
       (chipTree !== undefined && conditionsOf(chipTree).some((c) => c.field === "stage")),
   );
   const chipFields = useMemo(() => [stage, ...fields], [stage, fields]);
@@ -206,6 +216,8 @@ export function FilterBar({
           patch: { final_state: s },
         })),
       },
+      // Stage after State, value-first ("Stage › Review"), while the processes name any (web-16).
+      ...(stage.options?.length ? fieldGroups([stage]) : []),
       {
         key: "assignee_actor_id",
         name: filterNames.assignee_actor_id,
@@ -270,6 +282,7 @@ export function FilterBar({
       search.started_by,
       roles,
       parties,
+      stage,
       fields,
     ],
   );
@@ -285,6 +298,7 @@ export function FilterBar({
   const advancedFields = useAdvancedFields(fields, tree, {
     processes: processRows,
     partyObjectId,
+    stage,
   });
   /** Joins a condition to the list's filter. */
   const add = (condition: QueryCondition) =>
@@ -553,6 +567,7 @@ function useAdvancedFields(
   known: {
     processes: { id: string; name: string }[];
     partyObjectId: string | undefined;
+    stage: ListField;
   },
 ): ListField[] {
   // The fields the filter names, as one key, so the memo reads them again only when they change.
@@ -570,6 +585,7 @@ function useAdvancedFields(
     const base = [
       named("process", { options: known.processes.map((p) => ({ id: p.id, label: p.name })) }),
       named("state", { options: caseStates.map((s) => ({ id: s, label: caseStateWords[s] })) }),
+      known.stage,
       named("waiting_on"),
       named("no_one_able"),
       named("started_by"),
@@ -584,7 +600,7 @@ function useAdvancedFields(
       (f) => used.includes(f.key) && !base.some((b) => b.key === f.key),
     );
     return [...base, ...extra];
-  }, [fields, known.processes, known.partyObjectId, usedKey]);
+  }, [fields, known.processes, known.partyObjectId, known.stage, usedKey]);
 }
 
 /** Me, then each enabled member but the reader, and the one chosen, as a person filter's values. */

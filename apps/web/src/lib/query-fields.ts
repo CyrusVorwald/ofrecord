@@ -5,7 +5,7 @@ import {
   type QueryField,
   type QuerySubject,
 } from "@ofrecord/schemas/query";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { type QueryClient, useQueries, useQuery } from "@tanstack/react-query";
 import { processOptions } from "./intake";
 import { namingAttribute } from "./record-display";
 import { type Attribute, attributeList, processList } from "./tables";
@@ -159,4 +159,19 @@ export function useProcessDefinitions(projectId: string, enabled: boolean) {
     return definition ? [definition] : [];
   });
   return { processes, definitions };
+}
+
+/**
+ * Warms what `useProcessDefinitions` reads, the processes and their current versions, drawing
+ * nothing: as the reader reaches for Filter, so the Stage values do not land under the pointer
+ * (RL-9, ST-1).
+ */
+export function prefetchDefinitions(client: QueryClient, projectId: string) {
+  void client.fetchQuery(processList(projectId)).then(
+    (processes) =>
+      Promise.all(
+        processes.items.map((p) => client.prefetchQuery(processOptions(projectId, p.id))),
+      ),
+    () => {},
+  );
 }
