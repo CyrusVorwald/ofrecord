@@ -97,7 +97,7 @@ export async function withHistorySentences<T extends SentenceRow>(
   entries: T[],
   reader: string | undefined,
   options: { asOf?: Date | null; known?: Known } = {},
-): Promise<(T & HistoryNameFields & { sentence: string })[]> {
+): Promise<(T & HistoryNameFields & { client_name: string | null; sentence: string })[]> {
   if (entries.length === 0) return [];
   const at = await catalogs(ctx.tx, caseId, entries, options.known);
   const names = await sentenceNames(ctx, caseId, entries, options.asOf ?? null, options.known);
@@ -116,7 +116,7 @@ export async function withHistorySentences<T extends SentenceRow>(
       },
       reader,
     );
-    return { ...entry, ...fields, sentence };
+    return { ...entry, ...fields, client_name: names.clients?.[entry.channel] ?? null, sentence };
   });
 }
 

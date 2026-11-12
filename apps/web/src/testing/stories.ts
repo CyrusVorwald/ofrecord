@@ -678,6 +678,7 @@ export function historyEntry(fields: Partial<HistoryEntryPublic> = {}): HistoryE
     authority: "eligibility",
     on_behalf_of_actor_id: null,
     channel: "web",
+    client_name: null,
     reason: null,
     enforcement: null,
     requirement_statuses_before: {},

@@ -154,7 +154,7 @@ async function lockForRead(tx: Tx, input: BuildInput): Promise<void> {
   );
 }
 
-type History = Omit<HistoryEntryPublic, "sentence">[];
+type History = Omit<HistoryEntryPublic, "sentence" | "client_name">[];
 type Details = { entry: History[number]; detail: HistoryDetail }[];
 
 /** The names the cover and every section print: the Organization, Project, Process, and Object. */
@@ -186,7 +186,11 @@ async function bundleHistory(tx: Tx, loaded: LoadedCase) {
   // Loaded `withHistory`, so each row carries every column a public entry has.
   const historyRows = loaded.history as Omit<
     HistoryEntryPublic,
-    "requirement_name" | "open_requirements_after" | "milestone_names_after" | "sentence"
+    | "requirement_name"
+    | "open_requirements_after"
+    | "milestone_names_after"
+    | "client_name"
+    | "sentence"
   >[];
   const versionIds = [
     ...new Set([...historyRows.map((h) => h.process_version_id), row.process_version_id]),
