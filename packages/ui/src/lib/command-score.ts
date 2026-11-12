@@ -137,8 +137,9 @@ const KEYWORD_WEIGHT = 0.85;
  * 0 for no match, up to 1 for the whole string typed in order; a keyword's score counts 0.85 of a
  * label's, but a keyword typed whole scores 1, so "start" finds New case above an order that holds
  * the word. Items tied on it rank by their label's own score (`rankGroups`). Linear joins the label
- * and its keywords in one string; scored apart, a query never spans a label and its keyword (review
- * ruling 2).
+ * and its keywords in one string; scored apart, scattered letters never span a label and its keyword
+ * (review ruling 2), but words typed whole, in order, that each start a word of either are also
+ * scored on them joined (`rankGroups`), as Linear's `scoreAction` scores its secondary string.
  */
 export function commandScore(
   string: string,
@@ -221,8 +222,8 @@ const LEAST = 0.24;
  * substring of its label or a keyword once three characters are typed, or by each typed word inside
  * one of its words, as Linear's fuzzy fallback finds "apr" in "Approve".
  */
-function rescued(item: Scored, query: string): boolean {
-  if (startsWords(item, query) || withinWords(item, query)) return true;
+function rescued(item: Scored, query: string, starts: boolean): boolean {
+  if (starts || withinWords(item, query)) return true;
   const typed = formatInput(query);
   return (
     typed.length >= 3 &&
@@ -253,12 +254,23 @@ export function rankGroups<Item extends Scored, Group extends RankedGroup<Item>>
   const typed = query.trim();
   if (typed === "") return groups.filter((group) => group.items.length > 0 || group.unfiltered);
   const scoreOf = (item: Item) => {
-    const score = commandScore(item.label, typed, item.keywords);
+    const parts = commandScore(item.label, typed, item.keywords);
+    const starts = startsWords(item, typed);
+    // Words typed whole, in order, may span the label and a keyword ("Purchase request Catalog"):
+    // the better of the parts and the two joined at a keyword's weight, as Linear's scoreAction
+    // takes. A strict item gains it too. Words in another order score only by letters scattered
+    // across the joined text, if at all, so they rank low or not at all.
+    const score = starts
+      ? Math.max(
+          parts,
+          commandScore([item.label, ...(item.keywords ?? [])].join(" "), typed) * KEYWORD_WEIGHT,
+        )
+      : parts;
     if (item.strict) {
-      if (startsWords(item, typed)) return score;
+      if (starts) return score;
       return withinWords(item, typed) ? score * INSIDE_WORD : 0;
     }
-    return score >= LEAST || rescued(item, typed) ? score : 0;
+    return score >= LEAST || rescued(item, typed, starts) ? score : 0;
   };
   const ranked = groups
     .filter((group) => !group.unfiltered)

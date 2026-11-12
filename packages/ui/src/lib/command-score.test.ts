@@ -158,10 +158,60 @@ describe("what rankGroups drops", () => {
     expect(labels(rankGroups([go], "dec"))).toEqual(["Decide on Finance"]);
   });
 
-  it("matches a label and a keyword each alone, never a query spanning the two (A-12)", () => {
+  it("matches a label and a keyword each alone, never scattered letters spanning the two (A-12)", () => {
     const go = { value: "Go to", items: [{ label: "Budget", keywords: ["finance"] }] };
     expect(rankGroups([go], "getfin")).toEqual([]);
     expect(labels(rankGroups([go], "fin"))).toEqual(["Budget"]);
+    expect(labels(rankGroups([go], "budget fin"))).toEqual(["Budget"]);
+  });
+
+  it("finds an item by words, in order, that each start a word of its label or a keyword, spanning the two", () => {
+    // The palette's New <process> items, one per Project, as command-palette.tsx builds them.
+    const begin = ["new", "start", "create", "case"];
+    const catalog = { label: "New Purchase request", keywords: [...begin, "Catalog 7f3a"] };
+    const purchasing = { label: "New Purchase request", keywords: [...begin, "Purchasing"] };
+    const start = { value: "Start", items: [catalog, purchasing] };
+    expect(rankGroups([start], "Purchase request Catalog 7f3a").map((g) => g.items)).toEqual([
+      [catalog],
+    ]);
+    expect(rankGroups([start], "purchase req cat").map((g) => g.items)).toEqual([[catalog]]);
+    // Reversed, these words hold no letters of the joined text in order, so nothing is found.
+    expect(rankGroups([start], "Catalog purchase request")).toEqual([]);
+  });
+
+  it("ranks words in another order low, by letters scattered across the label and keywords", () => {
+    const begin = ["new", "start", "create", "case"];
+    const catalog = { label: "New Purchase request", keywords: [...begin, "Catalog 7f3a"] };
+    const newCase = { label: "New case", keywords: ["new", "start", "create"] };
+    // "case new" finds New case by its words in order, and New Purchase request only by "c" and
+    // "a" inside "purchase", ranked below it.
+    expect(labels(rankGroups([{ value: "Start", items: [catalog, newCase] }], "case new"))).toEqual(
+      ["New case", "New Purchase request"],
+    );
+  });
+
+  it("finds a strict item by words, in order, spanning its label and a keyword", () => {
+    const filters = {
+      value: "Filter and display",
+      items: [{ label: "Status: Overdue", keywords: ["filter"], strict: true }],
+    };
+    expect(labels(rankGroups([filters], "overdue filter"))).toEqual(["Status: Overdue"]);
+  });
+
+  it('lists every "New <process>" under "start case", and not New case', () => {
+    const begin = ["new", "start", "create", "case"];
+    const start = {
+      value: "Start",
+      items: [
+        { label: "New case", keywords: ["new", "start", "create"] },
+        { label: "New Purchase request", keywords: [...begin, "Purchasing"] },
+        { label: "New Travel request", keywords: [...begin, "Purchasing"] },
+      ],
+    };
+    expect(labels(rankGroups([start], "start case")).sort()).toEqual([
+      "New Purchase request",
+      "New Travel request",
+    ]);
   });
 
   it("breaks a tie on the label's own score, so the action named by the word typed leads (A-12)", () => {
