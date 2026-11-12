@@ -289,6 +289,26 @@ export const caseListRows = (
             ) q
         ) o ON true`;
 
+/**
+ * The list rows of the cases `ids`, by id: a page's rows once it is cut to its ids by its keys alone,
+ * so its summaries are built for the rows answered, not for every row before the limit (`list-cases`,
+ * `search-cases`, `list-record-cases`).
+ */
+export async function listedRowsById(
+  ctx: OperationContext,
+  ids: readonly string[],
+  env: ListEnv = nowEnv(ctx),
+): Promise<Map<string, ListedRow>> {
+  const unique = [...new Set(ids)];
+  const built = unique.length
+    ? await rows<ListedRow>(
+        ctx.tx,
+        sql`${caseListRows(ctx, sql``, sql``, env)} WHERE c.id = ANY(${uuidArray(unique)})`,
+      )
+    : [];
+  return new Map(built.map((row) => [row.id, row]));
+}
+
 /** Whether a Requirement's deadline is a day: counted from a fact or in business days. */
 const endsDay = (spec: Pick<Requirement, "deadlineFrom" | "deadlineBusinessDays"> | undefined) =>
   spec?.deadlineFrom !== undefined || spec?.deadlineBusinessDays !== undefined;
@@ -607,14 +627,11 @@ export async function readCaseList(
       sql`SELECT c.id${p.keys}${groupColumns} FROM cases c JOIN processes pr ON pr.id = c.process_id
            ${lastEntryJoin(env)} ${display.joins} WHERE ${where} AND ${p.after} ${p.tail}`,
   );
-  const ids = [...new Set(paged.items.map((row) => row.id))];
-  const built = ids.length
-    ? await rows<ListedRow>(
-        ctx.tx,
-        sql`${caseListRows(ctx, sql``, sql``, env)} WHERE c.id = ANY(${uuidArray(ids)})`,
-      )
-    : [];
-  const byId = new Map(built.map((row) => [row.id, row]));
+  const byId = await listedRowsById(
+    ctx,
+    paged.items.map((row) => row.id),
+    env,
+  );
   const found = {
     ...paged,
     items: paged.items.flatMap((row) => {
@@ -1114,13 +1131,7 @@ const searchCases = implement(contracts.searchCases, {
            LIMIT ${input.limit}`,
     );
     const ids = best.map((b) => b.id);
-    const found = ids.length
-      ? await rows<ListedRow>(
-          ctx.tx,
-          sql`${caseListRows(ctx, sql``)} WHERE c.id = ANY(${uuidArray(ids)})`,
-        )
-      : [];
-    const byId = new Map(found.map((row) => [row.id, row]));
+    const byId = await listedRowsById(ctx, ids);
     const counted = await one<{ total: number }>(
       ctx.tx,
       sql`SELECT count(*)::int AS total FROM cases c WHERE ${where}`,
