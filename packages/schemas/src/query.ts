@@ -572,9 +572,13 @@ const singleValue = (c: QueryCondition): string | boolean | undefined =>
 /**
  * A filter split into the flat filters its top-level conditions name, each at most once, and the
  * rest of the tree: how an address carries the case query readably (`final_state=active`), with
- * `shortcutConditions` reading it back to the same tree.
+ * `shortcutConditions` reading it back to the same tree. A part becomes a flat filter only where
+ * `keeps` takes its value, so one the flat name cannot hold (a relative Started) stays in the rest.
  */
-export function splitFlat(filter: QueryFilter | undefined): {
+export function splitFlat(
+  filter: QueryFilter | undefined,
+  keeps: (key: keyof CaseFilterShortcuts, value: string | boolean) => boolean = () => true,
+): {
   flat: Partial<Record<keyof CaseFilterShortcuts, string | boolean>>;
   rest: QueryFilter | undefined;
 } {
@@ -584,7 +588,8 @@ export function splitFlat(filter: QueryFilter | undefined): {
   const rest: QueryFilter[] = [];
   for (const part of parts) {
     const alias = aliasOf(part);
-    if (alias && flat[alias[0]] === undefined) flat[alias[0]] = alias[1];
+    if (alias && flat[alias[0]] === undefined && keeps(alias[0], alias[1]))
+      flat[alias[0]] = alias[1];
     else rest.push(part);
   }
   return { flat, rest: rest.length === 0 ? undefined : allOf(...rest) };
