@@ -32,6 +32,11 @@ describe("channelWords", () => {
     expect(channelName("mcp:claude-code")).toBe("claude code");
     expect(channelName("api:zapier")).toBe("zapier");
     expect(channelName("app:expense-sync")).toBe("App");
+    expect(channelName("mcp:claude-code", "Claude Code")).toBe("Claude Code");
+    expect(channelName("api:zapier", "Zapier")).toBe("Zapier");
+    // A listed channel and an App ignore a client's name.
+    expect(channelName("web", "Claude Code")).toBe("Web");
+    expect(channelName("app:expense-sync", "X")).toBe("App");
   });
 
   it("says a channel the list does not hold as it is, so none is hidden", () => {
