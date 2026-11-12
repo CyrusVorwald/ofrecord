@@ -99,9 +99,12 @@ export const tableFreshness = {
     "a list's value counts follow every case's change, and no event names them",
   ),
   "case-search": timer(MINUTE, "a search by words, which no case's event names"),
+  // A grant or membership of the reader's own (`member.changed`, `role_grant.changed` in events.ts)
+  // reads its lists again through the store's check (`changesReads` in sync.ts), since a row says
+  // whether they may remind; `role.changed` cannot change that, so it reads no case list.
   cases: {
     kind: "store",
-    why: "a process's try-it list read under it is asked afresh as it shows (staleTime 0 there); a grant or membership of the reader's own reads its lists again through the store's check, since a row says whether they may remind",
+    why: "a process's try-it list read under it is asked afresh as it shows (staleTime 0 there)",
   },
   // Everything citing one target, apart from any case: a page's head and a comment move it.
   "cited-by": event(
