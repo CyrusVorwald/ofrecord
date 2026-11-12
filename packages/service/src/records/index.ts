@@ -14,7 +14,7 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { nameKeys, naturalKeys, numberKey, recordValueOrder } from "../cases/list-display.ts";
-import { caseListItems, caseListRows, type ListedRow } from "../cases/reads.ts";
+import { caseListItems, caseListRows, type ListedRow, listedRowsById } from "../cases/reads.ts";
 import {
   databaseCode,
   invalid,
@@ -1246,7 +1246,9 @@ const listRecordCases = implement(contracts.listRecordCases, {
     });
     const where = sql`${naming} AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}`;
     const projects = sql`JOIN projects pj ON pj.id = c.project_id`;
-    const found = await pagedRowsBy<ListedRow>(
+    // The page by its keys alone, then its own cases' rows, as `list-cases` reads: the summaries'
+    // laterals run for the page, not for every case of the Record before the limit.
+    const paged = await pagedRowsBy<{ id: string }>(
       ctx.tx,
       input,
       {
@@ -1254,7 +1256,12 @@ const listRecordCases = implement(contracts.listRecordCases, {
         direction: "desc",
         keys: [...nameKeys(sql`pj.name`, sql`pj.id`), numberKey],
       },
-      (p) => sql`${caseListRows(ctx, p.keys, projects)} WHERE ${where} AND ${p.after} ${p.tail}`,
+      (p) =>
+        sql`SELECT c.id${p.keys} FROM cases c ${projects} WHERE ${where} AND ${p.after} ${p.tail}`,
+    );
+    const byId = await listedRowsById(
+      ctx,
+      paged.items.map((row) => row.id),
     );
     const counts =
       input.cursor === undefined
@@ -1266,11 +1273,14 @@ const listRecordCases = implement(contracts.listRecordCases, {
         : null;
     const rechecks = input.cursor === undefined ? await rechecksOf(ctx, [input.record_id]) : null;
     return {
-      ...found,
+      next_cursor: paged.next_cursor,
       total: counts ? counts.reduce((sum, g) => sum + g.total, 0) : null,
       rechecks,
       projects: counts,
-      items: await caseListItems(ctx, found.items),
+      items: await caseListItems(
+        ctx,
+        paged.items.flatMap((row) => byId.get(row.id) ?? []),
+      ),
     };
   },
 });

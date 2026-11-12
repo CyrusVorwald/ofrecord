@@ -185,6 +185,44 @@ describe.skipIf(!hasDatabase())("a party's cases", () => {
     expect((await byParty(acme, "reviewer")).items.map((c) => c.id)).toContain(adminCase.case.id);
   });
 
+  it("a record's case row is the case list's row, its unread comments, follow and summary read", async () => {
+    // The requester follows it; the administrator's comment is unread to them, and its first step
+    // waits on a reviewer (quality web-16 d, review S4).
+    const started = await h.startPurchase({
+      amount: "1200",
+      vendor: "Shelf Co",
+      reason: "Storage",
+    });
+    await supply(started.case.record_id, acme);
+    await h.run("follow-case", "requester", { project_id: projectId, case_id: started.case.id });
+    h.clock.advance(1000);
+    await h.run("create-comment", "admin", { case_id: started.case.id, body: "Which shelf?" });
+    type Row = {
+      id: string;
+      unread_comments: number;
+      last_comment_at: string | null;
+      summary: { open_requirements: unknown[]; following: boolean };
+    };
+    const rowIn = (listed: { items: Row[] }) => listed.items.find((c) => c.id === started.case.id);
+    const fromList = rowIn(
+      await h.run<{ items: Row[] }>("list-cases", "requester", {
+        project_id: projectId,
+        party_record_id: acme,
+        limit: 200,
+      }),
+    );
+    const fromRecord = rowIn(
+      await h.run<{ items: Row[] }>("list-record-cases", "requester", {
+        record_id: acme,
+        limit: 200,
+      }),
+    );
+    expect(fromList).toMatchObject({ unread_comments: 1, summary: { following: true } });
+    expect(fromList?.last_comment_at).not.toBeNull();
+    expect(fromList?.summary.open_requirements.length).toBeGreaterThan(0);
+    expect(fromRecord).toEqual(fromList);
+  });
+
   it("a value of an archived attribute names nothing", async () => {
     const supplied = await h.startPurchase({ amount: "900", vendor: "Cup Co" });
     await supply(supplied.case.record_id, acme);
