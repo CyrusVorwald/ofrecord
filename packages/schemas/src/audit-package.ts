@@ -447,6 +447,12 @@ export const AuditBundle = z.strictObject({
   }),
   cases: z.array(AuditCase),
   actors: z.array(AuditActor),
+  /**
+   * Each connected client a channel in the bundle came through (`mcp:<client>`), by the name the
+   * Organization's list gives it now, revoked or not; a channel no client holds is absent, and the
+   * package says its slug in words. By channel.
+   */
+  clients: z.array(z.strictObject({ channel: Channel, name: z.string() })),
   policy_versions: z.array(AuditPolicyVersion),
   process_versions: z.array(AuditProcessVersion),
 });

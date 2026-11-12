@@ -35,6 +35,7 @@ import {
 import { commentResolutionsAsOf, commentsAsOf, commentVersionsAsOf } from "../comments/reads.ts";
 import { notFound } from "../errors.ts";
 import { participantParties } from "../members.ts";
+import { clientNames } from "../oauth/client-names.ts";
 import { grantsInForce } from "../permissions.ts";
 import { citedVersions } from "../policies/cited.ts";
 import { recordNames } from "../records/display-name.ts";
@@ -87,11 +88,14 @@ function compareBy<T>(...keys: ((item: T) => Key | undefined)[]) {
   };
 }
 
-/** The orders a bundle keeps its Actors, Policy versions, and Process versions in. */
+/**
+ * The orders a bundle keeps its Actors, connected clients, Policy versions, and Process versions in.
+ */
 const byActorName = compareBy<{ display_name: string; id: string }>(
   (a) => a.display_name,
   (a) => a.id,
 );
+const byChannel = compareBy<{ channel: string }>((c) => c.channel);
 const byPolicyVersion = compareBy<{ policy: { name: string }; version_number: number; id: string }>(
   (v) => v.policy.name,
   (v) => v.version_number,
@@ -251,6 +255,7 @@ async function bundleEvidence(
       requirement_id: string | null;
       form_response_id: string | null;
       created_by_actor_id: string;
+      channel: string;
       sequence: number;
       document: Document | null;
     }
@@ -979,6 +984,20 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     ...(retention.disposals.length ? { disposals: retention.disposals } : {}),
   };
 
+  // Each connected client a channel came through, named once, as each Actor is.
+  const clients = await clientNames(
+    tx,
+    [
+      ...caseItem.history,
+      ...caseItem.decisions,
+      ...caseItem.evidence,
+      ...caseItem.form_responses,
+      ...caseItem.attribute_history,
+      ...caseItem.comments,
+      ...(caseItem.check_runs ?? []),
+    ].map((x) => x.channel),
+  );
+
   const bundle = {
     schema_version: AUDIT_BUNDLE_SCHEMA_VERSION,
     as_of: asOf,
@@ -987,6 +1006,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     filter: { case_ids: [row.id] },
     cases: [caseItem],
     actors,
+    clients: [...clients].map(([channel, name]) => ({ channel, name })).sort(byChannel),
     policy_versions: policyVersions
       .map(({ policy_name, policy_slug, policy_citation, ...v }) => ({
         ...v,
@@ -1009,9 +1029,10 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
 
 /**
  * The bundle of a package of several Cases from each Case's own (docs/audit-package.md, JSON): the
- * Cases in the order given, which is id order, and each Actor, Policy version, and Process version
- * once, in the orders one Case's bundle keeps them in, an Actor with every name its Decisions
- * recorded. One Case asked for by id is its own bundle, unchanged.
+ * Cases in the order given, which is id order, and each Actor, connected client, Policy version, and
+ * Process version once, in the orders one Case's bundle keeps them in, an Actor with every name its
+ * Decisions recorded, a client by the last Case's name. One Case asked for by id is its own bundle,
+ * unchanged.
  */
 export function packageBundle(
   bundles: AuditBundle[],
@@ -1041,6 +1062,10 @@ export function packageBundle(
         display_name_snapshots: [...(snapshots.get(a.id) ?? [])].sort(byCodeUnit),
       }))
       .sort(byActorName),
+    // A channel two Cases name differently takes the last Case's name, as an Actor does.
+    clients: [
+      ...new Map(bundles.flatMap((b) => b.clients).map((c) => [c.channel, c])).values(),
+    ].sort(byChannel),
     policy_versions: once((b) => b.policy_versions).sort(byPolicyVersion),
     process_versions: once((b) => b.process_versions).sort(byVersion),
   };

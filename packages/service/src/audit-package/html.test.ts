@@ -294,6 +294,7 @@ const syntheticBundle = (): AuditBundle =>
         email: "sam@example.test",
       },
     ],
+    clients: [],
     policy_versions: [],
     process_versions: [
       versionRow(V1, 1),
