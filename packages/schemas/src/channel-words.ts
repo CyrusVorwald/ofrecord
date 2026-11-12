@@ -49,14 +49,19 @@ export function channelWords(
 }
 
 /**
- * A channel's name in a column, such as the audit log's How: "Web", "Email", "Import", "App" for an
- * App (the Who column names which), and a connected client by its slug in words. A channel it does
- * not know is said as it is, so none is hidden.
+ * A channel's name in a column, such as the audit log's How or the Audit package's Channel: "Web",
+ * "Email", "Import", "App" for an App (the Who column names which), and a connected client by
+ * `client`, the name its caller holds (the audit log's client list, or the package's `clients`),
+ * its slug in words when that is null. A channel it does not know is said as it is, so none is
+ * hidden.
  */
-export function channelName(channel: Channel | ApiClientChannel): string {
+export function channelName(
+  channel: Channel | ApiClientChannel,
+  client: string | null = null,
+): string {
   if (isListed(channel)) return said[channel].name;
   if (channel.startsWith("app:")) return "App";
   const slug = clientSlug(channel);
-  if (slug !== null) return slugWords(slug);
+  if (slug !== null) return client ?? slugWords(slug);
   return channel;
 }
