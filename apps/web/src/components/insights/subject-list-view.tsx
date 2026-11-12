@@ -8,7 +8,7 @@ import {
 } from "@ofrecord/schemas/query";
 import { type ReactNode, useState } from "react";
 import { requirementStatusLabels } from "@/lib/format";
-import { fieldOf, type ListField, useProcessDefinitions } from "@/lib/query-fields";
+import { fieldOf, type ListField, partNames, useProcessDefinitions } from "@/lib/query-fields";
 import type { SubjectOperation, SubjectPage, SubjectSearch } from "@/lib/subject-search";
 import type { Project } from "@/lib/tables";
 import { SubjectListPage, useCaseRows, useSubjectList } from "./subject-list";
@@ -78,9 +78,7 @@ function useSubjectFields(
   enabled: boolean,
 ): ListField[] {
   const { processes, definitions } = useProcessDefinitions(projectId, enabled);
-  const requirements = new Map<string, string>();
-  for (const d of definitions)
-    for (const r of d.requirements) if (!requirements.has(r.id)) requirements.set(r.id, r.name);
+  const requirements = partNames(definitions, "requirements");
   const field = (key: string, options?: { id: string; label: string }[]): ListField => ({
     ...fieldOf(subject, key),
     ...(options ? { options } : {}),

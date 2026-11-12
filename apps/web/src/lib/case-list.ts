@@ -133,8 +133,10 @@ const yes = (value: unknown) => (value === true ? true : undefined);
 const yesOrNo = (value: unknown) => (typeof value === "boolean" ? value : undefined);
 
 /**
- * Each flat filter: how an address's value is read, dropped where it cannot be, and whether only a
- * saved View carries it. The filter bar's controls set the rest, in this order.
+ * Each flat filter: how an address's value is read, dropped where it cannot be, and whether it is
+ * named by a condition chip (`chip`: the stage and the start dates, set from the Filter menu or
+ * Insights) or only a saved View carries it (`savedOnly`). The filter bar's controls set the rest,
+ * in this order.
  */
 const flatFilters = {
   process_id: { read: id },
@@ -147,23 +149,31 @@ const flatFilters = {
   overdue: { read: yesOrNo },
   delivery_failed: { read: yes },
   party_record_id: { read: id },
-  stage_id: { read: text, savedOnly: true },
+  stage_id: { read: text, chip: true },
   requirement_id: { read: text, savedOnly: true },
   milestone_id: { read: text, savedOnly: true },
-  started_from: { read: readInstant, savedOnly: true },
-  started_until: { read: readInstant, savedOnly: true },
-} satisfies { [K in FlatKey]-?: { read: (value: unknown) => FlatKeys[K]; savedOnly?: true } };
+  started_from: { read: readInstant, chip: true },
+  started_until: { read: readInstant, chip: true },
+} satisfies {
+  [K in FlatKey]-?: { read: (value: unknown) => FlatKeys[K]; savedOnly?: true; chip?: true };
+};
 
 type SavedOnlyKey = {
   [K in FlatKey]: (typeof flatFilters)[K] extends { savedOnly: true } ? K : never;
 }[FlatKey];
+type ChipKey = {
+  [K in FlatKey]: (typeof flatFilters)[K] extends { chip: true } ? K : never;
+}[FlatKey];
 /** A flat filter a control sets. */
-export type FilterKey = Exclude<FlatKey, SavedOnlyKey>;
+export type FilterKey = Exclude<FlatKey, SavedOnlyKey | ChipKey>;
 
 const flatKeys = Object.keys(flatFilters) as FlatKey[];
+const chipKeys = flatKeys.filter((k): k is ChipKey => "chip" in flatFilters[k]);
 /** The flat filters a control sets. */
-export const filterKeys = flatKeys.filter((k): k is FilterKey => !("savedOnly" in flatFilters[k]));
-/** The flat filters only a saved View carries. */
+export const filterKeys = flatKeys.filter(
+  (k): k is FilterKey => !("savedOnly" in flatFilters[k] || "chip" in flatFilters[k]),
+);
+/** The flat filters only a saved View carries, which no control or chip names. */
 export const savedOnlyKeys = flatKeys.filter((k) => "savedOnly" in flatFilters[k]);
 
 /**
@@ -244,13 +254,17 @@ function readLinkedDisplay(search: Record<string, unknown>): LinkedDisplay {
   };
 }
 
-/** The flat filters a search holds, in `list-cases`'s names. */
-const flatOf = (search: CasesSearch): FlatKeys =>
-  Object.fromEntries(flatKeys.flatMap((k) => (search[k] === undefined ? [] : [[k, search[k]]])));
+/** The flat filters of `keys` a search holds, in `list-cases`'s names, as conditions. */
+const conditionsOfKeys = (search: CasesSearch, keys: readonly FlatKey[]) =>
+  shortcutConditions(
+    Object.fromEntries(
+      keys.flatMap((k) => (search[k] === undefined ? [] : [[k, search[k]]])),
+    ) as FlatKeys,
+  );
 
 /** The one case query a search holds: its flat filters as conditions, and its `filter`. */
 export function treeOf(search: CasesSearch): QueryFilter | undefined {
-  const parts = [...shortcutConditions(flatOf(search)), ...(search.filter ? [search.filter] : [])];
+  const parts = [...conditionsOfKeys(search, flatKeys), ...(search.filter ? [search.filter] : [])];
   return parts.length === 0 ? undefined : allOf(...parts);
 }
 
@@ -269,6 +283,25 @@ export function withTree(search: CasesSearch, tree: QueryFilter | undefined): Ca
     ),
   );
   return validateCasesSearch({ ...kept, ...flat, ...(rest ? { filter: rest } : {}) });
+}
+
+/**
+ * What the condition chips name: the search's `filter`, then the flat filters a chip names (a
+ * stage, the start dates) as conditions, so a week of Started joined from Insights comes after the
+ * list's own conditions, as a drill's other chips do.
+ */
+export function chipTreeOf(search: CasesSearch): QueryFilter | undefined {
+  const parts = [...(search.filter ? [search.filter] : []), ...conditionsOfKeys(search, chipKeys)];
+  return parts.length === 0 ? undefined : allOf(...parts);
+}
+
+/**
+ * A search whose condition chips hold `tree`, every other flat filter kept, a control's and a saved
+ * View's alike, and written back as flat names where it can be (`withTree`).
+ */
+export function withChipTree(search: CasesSearch, tree: QueryFilter | undefined): CasesSearch {
+  const others = flatKeys.filter((k) => !(chipKeys as readonly FlatKey[]).includes(k));
+  return withTree(search, allOf(...conditionsOfKeys(search, others), tree));
 }
 
 /** A value's JSON with every object's keys in order, as the database's jsonb reorders them. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { attributeRow } from "@/testing/stories";
-import { attributeField, type ListField, withoutBuiltInName } from "./query-fields";
+import { attributeField, type ListField, partNames, withoutBuiltInName } from "./query-fields";
 import type { Attribute } from "./tables";
 
 const builtIn = { key: "title", name: "Name" } as ListField;
@@ -54,5 +54,24 @@ describe("an Attribute as a field of the filter", () => {
     expect(attributeField(attribute({ type: "currency" }))).toMatchObject({ kind: "number" });
     expect(attributeField(attribute({ type: "location" }))).toBeNull();
     expect(attributeField(attribute({ archived_at: "2026-10-01T00:00:00Z" }))).toBeNull();
+  });
+});
+
+describe("the names of a process's parts", () => {
+  const part = (id: string, name: string) => ({ id, name });
+  it("names each id once, by the first definition to name it, for its own kind alone", () => {
+    const first = {
+      stages: [part("review", "Review"), part("shared", "A stage")],
+      requirements: [part("shared", "A requirement")],
+      milestones: [part("done", "Done")],
+    };
+    const second = { stages: [part("review", "Second look")], requirements: [] };
+    expect([...partNames([first, second], "stages")]).toEqual([
+      ["review", "Review"],
+      ["shared", "A stage"],
+    ]);
+    // A stage and a requirement sharing an id keep their own names.
+    expect(partNames([first, second], "requirements").get("shared")).toBe("A requirement");
+    expect([...partNames([first, second], "milestones")]).toEqual([["done", "Done"]]);
   });
 });

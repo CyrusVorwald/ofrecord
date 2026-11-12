@@ -26,13 +26,14 @@ import {
 } from "react";
 import { AnchoredLayer } from "@/components/anchored-form";
 import { AdvancedFilter } from "@/components/query/advanced-filter";
-import { ConditionChips } from "@/components/query/condition-chips";
+import { ConditionChips, notWords } from "@/components/query/condition-chips";
 import { fieldGroups, joined, QueryFilterMenu } from "@/components/query/query-filter-menu";
 import { SearchField } from "@/components/search-field";
 import { inGroup, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import {
   type CasesSearch,
+  chipTreeOf,
   type FilterKey,
   filterKeys,
   listDefaults,
@@ -41,6 +42,7 @@ import {
   sameList,
   savedOnlyKeys,
   treeOf,
+  withChipTree,
   withTree,
 } from "@/lib/case-list";
 import { partsOf } from "@/lib/filter-groups";
@@ -49,7 +51,7 @@ import { grouped, noun } from "@/lib/format";
 import { drillWords } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { byName } from "@/lib/order";
-import { fieldOf, type ListField, useProcessDefinitions } from "@/lib/query-fields";
+import { fieldOf, type ListField, partNames, useProcessDefinitions } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
 import { useRecordSearch } from "@/lib/record-search";
 import { useSession } from "@/lib/session";
@@ -170,6 +172,14 @@ export function FilterBar({
   };
   const when = useQueryWhen();
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows);
+  // What the condition chips name: the stage and the start dates, then the filter (web-16).
+  const chipTree = chipTreeOf(search);
+  const stage = useStageField(
+    projectId,
+    search.drill !== undefined ||
+      (chipTree !== undefined && conditionsOf(chipTree).some((c) => c.field === "stage")),
+  );
+  const chipFields = useMemo(() => [stage, ...fields], [stage, fields]);
   const { strip, hiddenChips, cut, measureStrip } = useChipStrip();
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
@@ -296,7 +306,7 @@ export function FilterBar({
     return value === filterNames[key] ? value : `${filterNames[key]}: ${value}`;
   };
   const nameOf = useValueNames(tree ? conditionsOf(tree) : [], (key) =>
-    fields.find((f) => f.key === key),
+    chipFields.find((f) => f.key === key),
   );
   const setKeys = filterKeys.filter((key) => search[key] !== undefined);
   useAddedWords(
@@ -307,7 +317,7 @@ export function FilterBar({
         .map((key) =>
           key === "final_state" ? chipOf(key).replace(/^.*: /, "") : chipOf(key).replace(": ", " "),
         ),
-      ...addedConditions(search, cleared, fields, nameOf, when),
+      ...addedConditions(search, cleared, chipFields, nameOf, when),
     ],
     onWords,
   );
@@ -407,11 +417,11 @@ export function FilterBar({
         />
       ))}
       <ConditionChips
-        tree={search.filter}
-        fieldOf={(key) => fields.find((f) => f.key === key)}
+        tree={chipTree}
+        fieldOf={(key) => chipFields.find((f) => f.key === key)}
         onChange={(rest) => {
-          const { filter: _gone, ...others } = search;
-          go(rest ? { ...others, filter: rest } : others);
+          // Every other flat filter kept, a saved View's included (review M2).
+          go(withChipTree(search, rest));
           focusFilter();
         }}
         onAdvanced={() => setAdvanced(true)}
@@ -685,6 +695,31 @@ function useChipStrip() {
   return { strip, hiddenChips, cut, measureStrip };
 }
 
+/** The kind of a process's parts each field's values are. */
+const partKinds = {
+  stage: "stages",
+  open_requirement: "requirements",
+  milestone: "milestones",
+} as const;
+
+/**
+ * The case query's Stage as the list offers it (web-16): its values each Stage of the Project's
+ * processes' current versions, by id, each once, named as the first process names it, read while
+ * `enabled`. Until they are read, a stage is named by its id.
+ */
+function useStageField(projectId: string, enabled: boolean): ListField {
+  const { definitions } = useProcessDefinitions(projectId, enabled);
+  // The names as one key, so the field is new only when they change.
+  const named = JSON.stringify([...partNames(definitions, "stages")]);
+  return useMemo(
+    () => ({
+      ...fieldOf("cases", "stage"),
+      options: (JSON.parse(named) as [string, string][]).map(([id, label]) => ({ id, label })),
+    }),
+    [named],
+  );
+}
+
 /**
  * A bar of Insights' condition said as its chip says it, from the condition alone (review S3):
  * each value by the name the list knows it by, a process's, a stage's or requirement's, a
@@ -700,10 +735,9 @@ function useDrillLabel(
   const fieldOf = (key: string) => fields.find((f) => f.key === key) ?? builtInField("cases", key);
   const nameOf = useValueNames(drill ? [drill] : [], fieldOf);
   if (!drill) return "";
-  const parts = new Map<string, string>();
-  for (const d of definitions)
-    for (const p of [...(d.stages ?? []), ...d.requirements, ...(d.milestones ?? [])])
-      if (!parts.has(p.id)) parts.set(p.id, p.name);
+  // Only the kind its field names, so a stage and a requirement sharing an id keep their names.
+  const kind = partKinds[drill.field as keyof typeof partKinds];
+  const parts = kind ? partNames(definitions, kind) : new Map<string, string>();
   const field = fieldOf(drill.field);
   const label = (v: string) =>
     parts.get(v) ??
@@ -812,7 +846,10 @@ function Chip({
   );
 }
 
-/** The conditions `search` adds to the View's, each in the words its chip says. */
+/**
+ * The conditions `search` adds to the View's, each in the words its chip says: a stage and the start
+ * dates too, and a "not" of one condition turned over, "Started on or after 5 Oct" (review S3).
+ */
 function addedConditions(
   search: CasesSearch,
   cleared: CasesSearch,
@@ -820,10 +857,14 @@ function addedConditions(
   nameOf: (field: ListField, value: string) => string,
   when: ReturnType<typeof useQueryWhen>,
 ): string[] {
-  const own = new Set(partsOf(cleared.filter).map((part) => JSON.stringify(part)));
-  return partsOf(search.filter).flatMap((part) => {
-    const field = isCondition(part) ? fields.find((f) => f.key === part.field) : undefined;
-    if (!field || !isCondition(part) || own.has(JSON.stringify(part))) return [];
+  const fieldOf = (key: string) => fields.find((f) => f.key === key);
+  const own = new Set(partsOf(chipTreeOf(cleared)).map((part) => JSON.stringify(part)));
+  return partsOf(chipTreeOf(search)).flatMap((part) => {
+    if (own.has(JSON.stringify(part))) return [];
+    const turned = notWords(part, fieldOf, nameOf, when);
+    if (turned) return [turned];
+    const field = isCondition(part) ? fieldOf(part.field) : undefined;
+    if (!field || !isCondition(part)) return [];
     const words = conditionWords(part, field, (v) => nameOf(field, v), when);
     return [`${words.field} ${words.op} ${words.value}`];
   });

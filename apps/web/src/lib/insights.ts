@@ -26,7 +26,7 @@ import { apiFetch, type Input, type Output } from "./api";
 import { type CasesSearch, caseQuery, type ListDisplay, listFilter } from "./case-list";
 import type { Reading } from "./display";
 import { keys } from "./keys";
-import { useProcessDefinitions } from "./query-fields";
+import { partNames, useProcessDefinitions } from "./query-fields";
 import { saveText } from "./save-file";
 
 // Insights on a list (docs/client/lists.md, Insights; wave 6): the list's own filter is the
@@ -193,10 +193,7 @@ export function useInsight(input: InsightInput, enabled = true) {
  */
 export function useStageChoices(projectId: string, enabled: boolean): Choice[] {
   const { definitions } = useProcessDefinitions(projectId, enabled);
-  const named = new Map<string, string>();
-  for (const d of definitions)
-    for (const st of d.stages ?? []) if (!named.has(st.id)) named.set(st.id, st.name);
-  return [...named].map(([key, name]) => ({ key, name }));
+  return [...partNames(definitions, "stages")].map(([key, name]) => ({ key, name }));
 }
 
 /** A choice of a select: a field by key and name, or none, and the group it is listed under. */
