@@ -1,10 +1,12 @@
 import type { ViewRow } from "@ofrecord/schemas";
+import type { QueryFilter } from "@ofrecord/schemas/query";
 import { builtinViewIds } from "@ofrecord/schemas/view-keys";
 import { describe, expect, it } from "vitest";
 import {
   bareViewLink,
   builtInViews,
   type CasesSearch,
+  chipTreeOf,
   displayOf,
   draftViewName,
   emptyTitle,
@@ -15,6 +17,7 @@ import {
   outsideInput,
   packageFilter,
   sameList,
+  savedOnlyKeys,
   searchEverywhere,
   searchOf,
   treeOf,
@@ -23,6 +26,7 @@ import {
   viewFrom,
   viewKeyOf,
   viewOf,
+  withChipTree,
   withoutFilters,
   withTree,
 } from "./case-list";
@@ -206,6 +210,34 @@ describe("a View and the list", () => {
     expect(
       withTree({}, { field: "started", op: "before", value: "2026-10-12T04:00:00.000Z" }),
     ).toMatchObject({ started_until: "2026-10-12T04:00:00.000Z", filter: undefined });
+  });
+
+  it("names the start dates and the stage by condition chips; only the requirement and milestone are saved-only", () => {
+    expect(savedOnlyKeys).toEqual(["requirement_id", "milestone_id"]);
+    const search: CasesSearch = {
+      view: "x",
+      process_id: process,
+      requirement_id: "budget",
+      stage_id: "review",
+      started_from: "2026-10-05T04:00:00.000Z",
+      filter: { field: "title", op: "contains", value: "Desk" },
+    };
+    const tree = chipTreeOf(search);
+    const stage = { field: "stage", op: "any_of", value: ["review"] } as const;
+    expect(tree).toEqual({
+      and: [
+        { field: "title", op: "contains", value: "Desk" },
+        stage,
+        { not: { field: "started", op: "before", value: "2026-10-05T04:00:00.000Z" } },
+      ],
+    });
+    // The chips' tree written back is the search as it was.
+    expect(withChipTree(search, tree)).toEqual(validateCasesSearch({ ...search }));
+    // Clearing the stage's chip keeps every other filter, a control's and a saved View's alike.
+    const [title, , started] = (tree as { and: QueryFilter[] }).and;
+    const less: QueryFilter = { and: [title as QueryFilter, started as QueryFilter] };
+    const { stage_id: _stage, ...rest } = search;
+    expect(withChipTree(search, less)).toEqual(validateCasesSearch({ ...rest }));
   });
 
   it("keeps finished cases as the display says, joined to the filter", () => {

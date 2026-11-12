@@ -4,6 +4,7 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { type CasesSearch, listDefaults } from "@/lib/case-list";
 import { fieldOf, type ListField } from "@/lib/query-fields";
+import { QueryWhenContext } from "@/lib/query-when";
 import { objectList, recordOptions } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
 import {
@@ -21,6 +22,7 @@ import {
   pagedRecords,
   partyObject,
   people,
+  purchaseProcessQuery,
   recordRow,
   refused,
   setDefaultRefused,
@@ -191,7 +193,10 @@ export const WaitingOnARole: Story = {
   },
 };
 
-/** Each set filter is a chip that clears on its own; a View's own filter is named, not edited. */
+/**
+ * Each set filter is a chip that clears on its own; a stage, from Insights or a View, is a
+ * condition's chip named from the process's stages (web-16).
+ */
 export const EachFilterSet: Story = {
   name: "Each filter set and cleared",
   globals: wide,
@@ -204,16 +209,29 @@ export const EachFilterSet: Story = {
       stage_id: "review",
     },
   },
+  parameters: { queries: [...listQueries(), purchaseProcessQuery()] },
   play: async ({ canvas, args, userEvent }) => {
     for (const chip of [
       "Process: Sentinel purchase",
       "State: Active",
       "Waiting on: Sam Lee",
       "Overdue",
-      "More filters in this view",
     ]) {
       await expect(canvas.getByText(chip)).toBeVisible();
     }
+    const stage = await canvas.findByRole("button", { name: "Stage is Sentinel review" });
+    await expect(stage).toBeVisible();
+    await expect(canvas.queryByText("More filters in this view")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Clear Stage" }));
+    await expect(args.go).toHaveBeenLastCalledWith(
+      {
+        process_id: PROCESS_ID,
+        final_state: "active",
+        assignee_actor_id: people.sam.id,
+        overdue: true,
+      },
+      undefined,
+    );
     await userEvent.click(canvas.getByRole("button", { name: "Clear state" }));
     await expect(canvas.queryByText("State: Active")).toBeNull();
     await expect(canvas.getByRole("combobox", { name: "Filter" })).toHaveFocus();
@@ -422,6 +440,63 @@ export const TypingAFieldNameListsItsValues: Story = {
     await userEvent.keyboard("{Enter}");
     await expect(args.go).toHaveBeenLastCalledWith({ final_state: "active" }, undefined);
     await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/** Started's range, from a week of Insights or a View, in the Organization's zone. */
+const inNewYork: NonNullable<Story["decorators"]> = [
+  (Story) => (
+    <QueryWhenContext
+      value={{ at: new Date("2026-10-15T12:00:00Z"), timeZone: "America/New_York" }}
+    >
+      <Story />
+    </QueryWhenContext>
+  ),
+];
+const startedWeek = {
+  started_from: "2026-10-05T04:00:00.000Z",
+  started_until: "2026-10-12T04:00:00.000Z",
+};
+
+/** A start date is a condition's chip, each end in words, cleared on its own (web-16). */
+export const StartedRangeChips: Story = {
+  name: "Started's range as chips",
+  globals: wide,
+  args: { fields: [fieldOf("cases", "started")], search: startedWeek },
+  decorators: inNewYork,
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByRole("button", { name: /^Started on or after 5 Oct/ })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Started before 12 Oct" })).toBeVisible();
+    await expect(canvas.queryByText("More filters in this view")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Clear Started" }));
+    await expect(args.go).toHaveBeenLastCalledWith(
+      { started_from: startedWeek.started_from },
+      undefined,
+    );
+  },
+};
+
+/**
+ * A View drafted from a week of Started is named by both its ends, as its chips say them; the
+ * View's own stage is not what the filter adds (review S3).
+ */
+export const DraftNameSaysTheStartedWeek: Story = {
+  name: "A draft's name says the week of Started",
+  globals: wide,
+  args: {
+    fields: [fieldOf("cases", "started")],
+    cleared: { stage_id: "review" },
+    search: { stage_id: "review", ...startedWeek },
+    onWords: fn(),
+  },
+  decorators: inNewYork,
+  play: async ({ args }) => {
+    await waitFor(() =>
+      expect(args.onWords).toHaveBeenLastCalledWith([
+        "Started on or after 5 Oct",
+        "Started before 12 Oct",
+      ]),
+    );
   },
 };
 
@@ -935,7 +1010,7 @@ export const SavedOnlyWithACondition: Story = {
   globals: wide,
   args: {
     fields: [titleField],
-    search: { started_from: "2026-10-01T00:00:00.000Z", filter: longTitle("Sentinel") },
+    search: { requirement_id: "budget", filter: longTitle("Sentinel") },
   },
   render: inMain(560),
   play: async ({ canvas, userEvent }) => {

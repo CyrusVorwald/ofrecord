@@ -123,6 +123,28 @@ function useFields(subject: QuerySubject, attributes: Attribute[]) {
   return { fields, fieldOf: (key: string) => fields.find((f) => f.key === key) };
 }
 
+/** A process definition's parts by kind, each with its id and name. */
+type Parts = readonly { id: string; name: string }[];
+
+/**
+ * The names of the definitions' parts of one kind (stages, requirements or milestones), by id, each
+ * once, named as the first definition to hold it names it: how the Filter menu, Insights and the
+ * drill's chip name a stage, a requirement or a milestone, by one rule.
+ */
+export function partNames(
+  definitions: readonly {
+    stages?: Parts | undefined;
+    requirements: Parts;
+    milestones?: Parts | undefined;
+  }[],
+  kind: "stages" | "requirements" | "milestones",
+): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const d of definitions)
+    for (const p of d[kind] ?? []) if (!names.has(p.id)) names.set(p.id, p.name);
+  return names;
+}
+
 /**
  * The Project's processes and the definitions of their current versions, read while `enabled`:
  * where a list names their requirements, and Insights their stages.

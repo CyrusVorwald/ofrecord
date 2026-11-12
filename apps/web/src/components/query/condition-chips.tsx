@@ -83,7 +83,7 @@ const notOrder: Partial<Record<QueryOperator, string>> = {
  * 5 Oct", which a drilled date bucket's start reads as (R2-20), "Stage is not Review", or else "not"
  * before its words. Null for any other part, which `groupWords` names.
  */
-function notWords(
+export function notWords(
   part: QueryFilter,
   fieldOf: (key: string) => ListField | undefined,
   nameOf: (field: ListField, value: string) => string,
