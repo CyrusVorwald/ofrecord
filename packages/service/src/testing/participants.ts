@@ -41,14 +41,33 @@ export const REVIEW = "exclusion";
 const usd = (amount: string) => ({ amount, currency: "USD" });
 const choice = (option_id: string) => ({ option_id });
 
-/** A Subaward monitoring intake for the Party at low risk, its budget period from 1 July 2026. */
-export const subawardIntake = (partyId: string) => ({
+/**
+ * The day `months` calendar months and then `days` days from `now`, as a date fact holds it: the
+ * day of the month is kept, clamped to the target month's last, as the e2e suite's subaward does
+ * (apps/web/e2e/support/subaward.ts).
+ */
+const dayFrom = (now: Date, months: number, days = 0) => {
+  const y = now.getUTCFullYear();
+  const m = now.getUTCMonth() + months;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(now.getUTCDate(), last) + days))
+    .toISOString()
+    .slice(0, 10);
+};
+
+/**
+ * A Subaward monitoring intake for the Party at low risk, its budget period from 3 months and a day
+ * before `now`, so whatever day the test runs Quarter 1 has just ended and is asked: it opened 1 to
+ * 4 days back, as a month's end clamps the day, so it is due in 25 to 28 days; and Quarter 2 is not
+ * yet asked. A test reads the harness clock's day, never a fixed one, so its periods do not drift.
+ */
+export const subawardIntake = (partyId: string, now: Date) => ({
   party: { record_id: partyId },
-  federal_award_date: "2026-06-01",
-  period_of_performance_start: "2026-07-01",
-  period_of_performance_end: "2027-06-30",
-  budget_period_start: "2026-07-01",
-  budget_period_end: "2027-06-30",
+  federal_award_date: dayFrom(now, -4),
+  period_of_performance_start: dayFrom(now, -3, -1),
+  period_of_performance_end: dayFrom(now, 9, -2),
+  budget_period_start: dayFrom(now, -3, -1),
+  budget_period_end: dayFrom(now, 9, -2),
   amount_obligated: usd("120000"),
   total_obligated: usd("120000"),
   total_committed: usd("240000"),
@@ -192,7 +211,7 @@ export async function partyFixture(
           {
             project_id: projectId,
             process_id: processId,
-            intake_values: subawardIntake(partyId),
+            intake_values: subawardIntake(partyId, h.clock.now()),
           },
         )
       ).case,

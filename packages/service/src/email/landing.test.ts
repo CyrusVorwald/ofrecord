@@ -16,6 +16,7 @@ import {
   partyFixture,
   REPORTS,
   REVIEW,
+  subawardIntake,
   submitReports,
 } from "../testing/participants.ts";
 import { blockedBy, shownChecklist } from "./landing.ts";
@@ -83,8 +84,7 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
     // Facts of the subaward.
     "120,000",
     "240,000",
-    "30 June 2027",
-    "1 June 2026",
+    // Its dates, added once the case starts from the clock's day, each as written and as stored.
     // A comment.
     "the board meets on Thursday",
     // Other Requirements, and the asks she cannot answer: a field and a Check.
@@ -134,7 +134,17 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
       },
     });
     await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+    const intake = subawardIntake(f.ferncliff, h.clock.now());
     caseId = (await f.start(f.ferncliff)).id;
+    for (const day of [intake.period_of_performance_end, intake.federal_award_date]) {
+      const written = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+      forbidden.push(written, day);
+    }
     await h.run("create-comment", "reviewer", {
       case_id: caseId,
       body: "Remember the board meets on Thursday.",
