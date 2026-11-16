@@ -1,5 +1,4 @@
 import type { ViewRow } from "@ofrecord/schemas";
-import type { QueryFilter } from "@ofrecord/schemas/query";
 import { builtinViewIds } from "@ofrecord/schemas/view-keys";
 import { describe, expect, it } from "vitest";
 import {
@@ -18,7 +17,6 @@ import {
   outsideInput,
   packageFilter,
   sameList,
-  savedOnlyKeys,
   searchEverywhere,
   searchOf,
   treeOf,
@@ -238,32 +236,47 @@ describe("a View and the list", () => {
     expect(withTree({}, noOneIsFalse).filter).toEqual(noOneIsFalse);
   });
 
-  it("names the start dates and the stage by condition chips; only the requirement and milestone are saved-only", () => {
-    expect(savedOnlyKeys).toEqual(["requirement_id", "milestone_id"]);
+  it("carries the open step and the milestone as flat names to the list and a package", () => {
+    const search: CasesSearch = { requirement_id: "budget", milestone_id: "approved" };
+    expect(listInput(project, search)).toMatchObject({
+      requirement_id: "budget",
+      milestone_id: "approved",
+    });
+    expect(packageFilter(search)).toEqual({ requirement_id: "budget", milestone_id: "approved" });
+  });
+
+  it("names the stage, the open step, the milestone and the start dates by condition chips", () => {
+    expect(chipTreeOf({ requirement_id: "budget", milestone_id: "approved" })).toEqual({
+      and: [
+        { field: "open_requirement", op: "any_of", value: ["budget"] },
+        { field: "milestone", op: "any_of", value: ["approved"] },
+      ],
+    });
     const search: CasesSearch = {
       view: "x",
       process_id: process,
-      requirement_id: "budget",
       stage_id: "review",
+      requirement_id: "budget",
+      milestone_id: "approved",
       started_from: "2026-10-05T04:00:00.000Z",
       filter: { field: "title", op: "contains", value: "Desk" },
     };
     const tree = chipTreeOf(search);
     const stage = { field: "stage", op: "any_of", value: ["review"] } as const;
-    expect(tree).toEqual({
-      and: [
-        { field: "title", op: "contains", value: "Desk" },
-        stage,
-        { not: { field: "started", op: "before", value: "2026-10-05T04:00:00.000Z" } },
-      ],
-    });
+    const step = { field: "open_requirement", op: "any_of", value: ["budget"] } as const;
+    const milestone = { field: "milestone", op: "any_of", value: ["approved"] } as const;
+    const started = {
+      not: { field: "started", op: "before", value: "2026-10-05T04:00:00.000Z" },
+    } as const;
+    const title = { field: "title", op: "contains", value: "Desk" } as const;
+    expect(tree).toEqual({ and: [title, stage, step, milestone, started] });
     // The chips' tree written back is the search as it was.
     expect(withChipTree(search, tree)).toEqual(validateCasesSearch({ ...search }));
-    // Clearing the stage's chip keeps every other filter, a control's and a saved View's alike.
-    const [title, , started] = (tree as { and: QueryFilter[] }).and;
-    const less: QueryFilter = { and: [title as QueryFilter, started as QueryFilter] };
-    const { stage_id: _stage, ...rest } = search;
-    expect(withChipTree(search, less)).toEqual(validateCasesSearch({ ...rest }));
+    // Clearing the open step's chip keeps every other filter, a control's and a chip's alike.
+    const { requirement_id: _step, ...rest } = search;
+    expect(withChipTree(search, { and: [title, stage, milestone, started] })).toEqual(
+      validateCasesSearch({ ...rest }),
+    );
   });
 
   it("keeps finished cases as the display says, joined to the filter", () => {
