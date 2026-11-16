@@ -12,6 +12,8 @@ import {
 import { conditionWords } from "@ofrecord/schemas/query-check";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup, ButtonGroupText } from "@ofrecord/ui/components/button-group";
+import { md } from "@ofrecord/ui/hooks/use-media-query";
+import { itemInView } from "@ofrecord/ui/lib/scroll-strip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ChartColumnIcon, XIcon } from "lucide-react";
@@ -678,13 +680,16 @@ function useChipStrip() {
     const row = strip.current;
     if (!row) return;
     const end = row.getBoundingClientRect().right;
+    // From 768 px, where "+N" opens them; on a phone every chip stays in the tab order, and Tab
+    // scrolls the row to the one it reaches (web-19).
+    const wide = window.matchMedia(md).matches;
     let past = 0;
     let across = false;
     for (const chip of row.children) {
       const { left, right } = chip.getBoundingClientRect();
       // A chip out of view leaves the tab order, so focus never lands where it cannot be seen;
       // "+N" opens it (review R3-3).
-      const hidden = right > end + 1;
+      const hidden = wide && right > end + 1;
       chip.toggleAttribute("inert", hidden);
       if (hidden) past += 1;
       // One that starts in view and ends past it is cut there; a chip wholly past it is not.
@@ -700,10 +705,19 @@ function useChipStrip() {
     watch.observe(row);
     const changes = new MutationObserver(measureStrip);
     changes.observe(row, { childList: true, subtree: true });
+    // Reached by the keyboard, a chip comes into view whole, as a ScrollStrip's item does; the
+    // browser's own scroll on focus can leave it cut at the edge (web-19).
+    const reach = (event: FocusEvent) => {
+      const chip = [...row.children].find((c) => c.contains(event.target as Node));
+      if (chip instanceof HTMLElement && (event.target as Element).matches(":focus-visible"))
+        itemInView(row, chip, true);
+    };
+    row.addEventListener("focusin", reach);
     measureStrip();
     return () => {
       watch.disconnect();
       changes.disconnect();
+      row.removeEventListener("focusin", reach);
     };
   }, [measureStrip]);
   return { strip, hiddenChips, cut, measureStrip };

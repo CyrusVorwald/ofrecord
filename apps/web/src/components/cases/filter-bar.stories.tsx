@@ -855,6 +855,40 @@ export const PhoneFilter: Story = {
   },
 };
 
+/**
+ * On a phone, chips past the screen's edge stay in the tab order: Tab reaches the last one's clear
+ * and the row scrolls to show it, as the phone's other strips do (quality web-19, 6).
+ */
+export const PhoneChipsByKeyboard: Story = {
+  name: "Chips past the edge by keyboard, phone",
+  globals: { viewport: { value: "phone" } },
+  args: {
+    search: {
+      process_id: PROCESS_ID,
+      final_state: "active",
+      assignee_actor_id: people.sam.id,
+      following: true,
+      overdue: true,
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    const last = canvas.getByRole("button", { name: "Clear overdue" });
+    const row = rowOf(last);
+    // The row holds more than the screen shows.
+    await waitFor(() => expect(row.scrollWidth).toBeGreaterThan(row.clientWidth));
+    await waitFor(() => expect(last.closest("[inert]")).toBeNull());
+    canvas.getByRole("combobox", { name: /^Filter$/ }).focus();
+    for (let i = 0; i < 8 && document.activeElement !== last; i += 1) await userEvent.tab();
+    await expect(last).toHaveFocus();
+    await waitFor(() => {
+      const box = row.getBoundingClientRect();
+      const at = last.getBoundingClientRect();
+      expect(at.left).toBeGreaterThanOrEqual(box.left - 1);
+      expect(at.right).toBeLessThanOrEqual(box.right + 1);
+    });
+  },
+};
+
 /** Values asked about by each count, by field, as the stories' API answered them. */
 const countedValues: Record<string, string[]> = {};
 
