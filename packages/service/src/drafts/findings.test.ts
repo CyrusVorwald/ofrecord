@@ -157,7 +157,7 @@ describe.skipIf(!hasDatabase())("findings about a client's write", () => {
       h.run("start-case", app, {
         project_id: f.projectId,
         process_id: f.processId,
-        intake_values: subawardIntake(f.ferncliff),
+        intake_values: subawardIntake(f.ferncliff, h.clock.now()),
       }),
     );
     expect(refused.message).toBe(

@@ -105,9 +105,9 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       process_id: process[template],
       intake_values: values,
     });
-  /** A subaward of the Party at low risk, its budget period from 1 July 2026. */
+  /** A subaward of the Party at low risk, its Quarter 1 reports asked 1 to 4 days before the clock's day. */
   const subaward = (values: Values = {}) =>
-    start("subaward-monitoring", { ...subawardIntake(party), ...values });
+    start("subaward-monitoring", { ...subawardIntake(party, h.clock.now()), ...values });
   const bind = async (caseId: string, requirementId: string, typeSlug: string) => {
     const { versionIds } = await h.seedDocument({ name: typeSlug, typeSlug, projectId });
     await h.run("add-evidence", "reviewer", {
@@ -512,21 +512,34 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
   });
 
   it("the single audit is due 9 months after the fiscal year end, at the month's end, and escalated 30 days after with one notice", async () => {
+    // The latest 30 April, 30 June or 30 November before the clock's day: nine months on is a
+    // month of 31 days, so the due day shows the month's end, and it is 4 to 9 months ahead. The
+    // due rule moves to the next business day; it is the 31st here because the harness calendar
+    // counts every day as a working day. Last year's 30 November is always before the clock's day,
+    // so a year end is always found.
+    const now = h.clock.now();
+    const yearEnd = [-1, 0]
+      .flatMap((y) => [3, 5, 10].map((m) => new Date(Date.UTC(now.getUTCFullYear() + y, m, 30))))
+      .filter((d) => d < now)
+      .at(-1) as Date;
+    const due = new Date(Date.UTC(yearEnd.getUTCFullYear(), yearEnd.getUTCMonth() + 10, 0));
+    const day = (d: Date) => d.toISOString().slice(0, 10);
     const { case: c } = await start("single-audit-follow-up", {
       party: { record_id: party },
       entity_type: choice("nonprofit"),
-      fiscal_year_end: "2026-06-30",
+      fiscal_year_end: day(yearEnd),
       assistance_listings: "93.568",
     });
-    expect((await requirement(c.id, "audit-obtained"))?.dueOn).toBe("2027-03-31");
+    expect((await requirement(c.id, "audit-obtained"))?.dueOn).toBe(day(due));
+    expect(due.getUTCDate()).toBe(31);
     const leads = async () =>
       (await h.mailTo("approver"))
         .map((m) => m.text.split("\n")[0])
         .filter((l) => l === escalatedLead("Single audit obtained"));
     const told = (await leads()).length;
-    // Due at midnight UTC after 31 March 2027: no notice 29 days on, one after 30.
+    // Due at midnight UTC after the due day: no notice 29 days on, one after 30.
     const after = async (ms: number) => {
-      h.clock.set(new Date(Date.UTC(2027, 3, 1) + ms));
+      h.clock.set(new Date(due.getTime() + 86_400_000 + ms));
       await h.drain();
       await h.drain();
       return (await leads()).length - told;
