@@ -1340,15 +1340,16 @@ export const ShowInTheListAddsAWeekOfStarted: Story = {
   ]),
 };
 
-/** Cases by week of Ended, and those not yet ended, the empty value, whose chip no range names. */
-const notEnded: Insight = {
-  ...weekOf({ key: "finished", name: "Ended" }),
+/** Cases by `field`, and those with no value, the empty value, its drill "is empty". */
+const emptyOf = (field: { key: string; name: string }, name: string): Insight => ({
+  ...byStage,
+  slice: field,
   groups: [
     {
       key: "",
-      name: "Not ended",
+      name,
       count: 2,
-      drill: { field: "finished", op: "is_empty" },
+      drill: { field: field.key, op: "is_empty" },
       segments: [],
       percentiles: [],
       under: [],
@@ -1358,6 +1359,12 @@ const notEnded: Insight = {
   points: [1, 2].map((id) => point(id, "", null)),
   total: 2,
   number: 2,
+});
+
+/** Cases by week of Ended, and those not yet ended, the empty value, whose chip no range names. */
+const notEnded: Insight = {
+  ...emptyOf({ key: "finished", name: "Ended" }, "Not ended"),
+  bucket: "week",
 };
 
 /** The empty value of a time, cases not yet ended, lists its rows alone (R2-20 re-check, N-a). */
@@ -1500,27 +1507,6 @@ export const OtherOfProcessListsItsRowsOnly: Story = {
     "Other: 4 cases",
   ),
 };
-
-/** Cases by `field`, and those with no value, the empty value, its drill "is empty". */
-const emptyOf = (field: { key: string; name: string }, name: string): Insight => ({
-  ...byStage,
-  slice: field,
-  groups: [
-    {
-      key: "",
-      name,
-      count: 2,
-      drill: { field: field.key, op: "is_empty" },
-      segments: [],
-      percentiles: [],
-      under: [],
-      over: 0,
-    },
-  ],
-  points: [1, 2].map((id) => point(id, "", null)),
-  total: 2,
-  number: 2,
-});
 
 const noStageInTheList = showsInTheList(
   emptyOf({ key: "stage", name: "Stage" }, "No stage"),

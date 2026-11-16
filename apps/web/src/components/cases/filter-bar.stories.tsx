@@ -934,43 +934,56 @@ export const CountedValues: Story = {
   },
 };
 
+/** Every value the Filter menu counts held by 3 cases, as `count-case-values` answers. */
+const countsThreeEach = () =>
+  mockApi([
+    [
+      /GET \/api\/v1\/projects\/[^/]+\/case-values\?/,
+      (request) => {
+        const query = new URL(request.url).searchParams;
+        return json(200, {
+          field: query.get("field"),
+          items: query.getAll("values").map((value) => ({ value, count: 3 })),
+          empty: 0,
+          coverage: { counted: 9, as_of: null, time_zone: "UTC", note: "Counted." },
+        });
+      },
+    ],
+  ]);
+
+/**
+ * A process's part found in the Filter menu by `typed`, under its field `name` with its count, and
+ * chosen: `patch` sent, its condition's chip shown, focus back on Filter.
+ */
+const partInTheFilterMenu = (
+  typed: string,
+  name: string,
+  value: string,
+  patch: Partial<CasesSearch>,
+): Story => ({
+  globals: wide,
+  parameters: { queries: [...listQueries(), purchaseProcessQuery()] },
+  beforeEach: () => countsThreeEach(),
+  play: async ({ canvas, args, userEvent }) => {
+    const trigger = await openFilter(canvas, userEvent);
+    await userEvent.keyboard(typed);
+    const option = await screen.findByRole("option", { name: value });
+    await expect(option).toHaveTextContent(`${name} › ${value}`);
+    await waitFor(() => expect(option).toHaveAccessibleDescription("3 cases"));
+    await userEvent.keyboard("{Enter}");
+    await expect(args.go).toHaveBeenLastCalledWith(patch, undefined);
+    await expect(await canvas.findByRole("button", { name: `${name} is ${value}` })).toBeVisible();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+});
+
 /**
  * Stage is a field of the Filter menu after State, its values the stages of the Project's
  * processes, each with its count; one chosen is a condition's chip (web-16).
  */
 export const StageInTheFilterMenu: Story = {
   name: "Stage in the Filter menu",
-  globals: wide,
-  parameters: { queries: [...listQueries(), purchaseProcessQuery()] },
-  beforeEach: () => {
-    mockApi([
-      [
-        /GET \/api\/v1\/projects\/[^/]+\/case-values\?/,
-        (request) => {
-          const query = new URL(request.url).searchParams;
-          return json(200, {
-            field: query.get("field"),
-            items: query.getAll("values").map((value) => ({ value, count: 3 })),
-            empty: 0,
-            coverage: { counted: 9, as_of: null, time_zone: "UTC", note: "Counted." },
-          });
-        },
-      ],
-    ]);
-  },
-  play: async ({ canvas, args, userEvent }) => {
-    const trigger = await openFilter(canvas, userEvent);
-    await userEvent.keyboard("rev");
-    const review = await screen.findByRole("option", { name: "Sentinel review" });
-    await expect(review).toHaveTextContent("Stage › Sentinel review");
-    await waitFor(() => expect(review).toHaveAccessibleDescription("3 cases"));
-    await userEvent.keyboard("{Enter}");
-    await expect(args.go).toHaveBeenLastCalledWith({ stage_id: "review" }, undefined);
-    await expect(
-      await canvas.findByRole("button", { name: "Stage is Sentinel review" }),
-    ).toBeVisible();
-    await waitFor(() => expect(trigger).toHaveFocus());
-  },
+  ...partInTheFilterMenu("rev", "Stage", "Sentinel review", { stage_id: "review" }),
 };
 
 /**
@@ -1022,37 +1035,9 @@ export const ClearingAViewsOpenStep: Story = {
  */
 export const OpenStepInTheFilterMenu: Story = {
   name: "Open step in the Filter menu",
-  globals: wide,
-  parameters: { queries: [...listQueries(), purchaseProcessQuery()] },
-  beforeEach: () => {
-    mockApi([
-      [
-        /GET \/api\/v1\/projects\/[^/]+\/case-values\?/,
-        (request) => {
-          const query = new URL(request.url).searchParams;
-          return json(200, {
-            field: query.get("field"),
-            items: query.getAll("values").map((value) => ({ value, count: 3 })),
-            empty: 0,
-            coverage: { counted: 9, as_of: null, time_zone: "UTC", note: "Counted." },
-          });
-        },
-      ],
-    ]);
-  },
-  play: async ({ canvas, args, userEvent }) => {
-    const trigger = await openFilter(canvas, userEvent);
-    await userEvent.keyboard("budg");
-    const budget = await screen.findByRole("option", { name: "Sentinel budget review" });
-    await expect(budget).toHaveTextContent("Open step › Sentinel budget review");
-    await waitFor(() => expect(budget).toHaveAccessibleDescription("3 cases"));
-    await userEvent.keyboard("{Enter}");
-    await expect(args.go).toHaveBeenLastCalledWith({ requirement_id: "budget" }, undefined);
-    await expect(
-      await canvas.findByRole("button", { name: "Open step is Sentinel budget review" }),
-    ).toBeVisible();
-    await waitFor(() => expect(trigger).toHaveFocus());
-  },
+  ...partInTheFilterMenu("budg", "Open step", "Sentinel budget review", {
+    requirement_id: "budget",
+  }),
 };
 
 /**
@@ -1290,10 +1275,8 @@ const twoAdded = {
  * whole chip and the older ones folding into "+N" first (quality web-19, 7).
  */
 export const AddedChipsComeIntoView: Story = {
+  ...twoAdded,
   name: "Added chips come into view",
-  globals: wide,
-  args: { fields: [titleField], search: three },
-  render: inMain(BESIDE, adding(titleOf("Delta"), titleOf("Echo"))),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await waitFor(() => expect(rowState(canvasElement).drawn.length).toBeLessThan(3));
     await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
@@ -1365,10 +1348,8 @@ export const AddedChipsWiderThanTheRow: Story = {
  * was hidden, and "+N" counts the rest (quality web-19, 7, review M2).
  */
 export const ClearingAnAddedChipLeavesNoGap: Story = {
+  ...twoAdded,
   name: "Clearing an added chip leaves no gap",
-  globals: wide,
-  args: { fields: [titleField], search: three },
-  render: inMain(BESIDE, adding(titleOf("Delta"), titleOf("Echo"))),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Add from outside" }));
     await wholeInTheRow(canvasElement, (chips) => chips.slice(3));
