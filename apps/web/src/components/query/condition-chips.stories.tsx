@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import type { ListField } from "@/lib/query-fields";
 import {
   attributeRow,
@@ -127,5 +127,35 @@ export const NamesANotOfOneCondition: Story = {
     await expect(await canvas.findByText("Reviewer is not Sam Lee")).toBeVisible();
     await expect(canvas.getByText("Last change on or after 5 Oct")).toBeVisible();
     await expect(canvas.queryByText(/None of/)).toBeNull();
+  },
+};
+
+/** A group's chip cut in a narrow row shows its words whole in a tooltip on hover (quality web-19, 5). */
+export const CutGroupNamesItsWords: Story = {
+  name: "A cut group names its words",
+  args: {
+    tree: {
+      or: [
+        { field: reviewer.key, op: "is_empty" },
+        { field: reviewer.key, op: "any_of", value: [people.sam.id] },
+      ],
+    },
+    onAdvanced: fn(),
+  },
+  decorators: [
+    (Story) => (
+      <div className="flex w-24">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const trigger = canvas.getByRole("button", { name: /^Any of 2 conditions/ });
+    await userEvent.hover(trigger);
+    await waitFor(() =>
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        "Any of 2 conditions",
+      ),
+    );
   },
 };

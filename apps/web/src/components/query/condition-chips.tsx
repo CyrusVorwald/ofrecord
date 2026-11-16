@@ -11,8 +11,9 @@ import {
 import { conditionWords, type QueryWhen } from "@ofrecord/schemas/query-check";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup } from "@ofrecord/ui/components/button-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ofrecord/ui/components/tooltip";
 import { XIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { AnchoredLayer } from "@/components/anchored-form";
 import { partsOf, treeOfParts } from "@/lib/filter-groups";
 import { counted } from "@/lib/format";
@@ -130,44 +131,117 @@ function ConditionChip({
   const words = conditionWords(condition, field, (v) => nameOf(field, v), when);
   return (
     // Never wider than the row it sits in, its trigger giving way so its words are cut before its
-    // clear; they stop at 18rem, about 20rem with the clear (web-18).
-    <ButtonGroup className="max-w-full shrink-0">
-      <AnchoredLayer
-        open={open}
-        onOpenChange={setOpen}
-        trigger={
-          <Button variant="outline" size="sm" className="min-w-0 max-w-72 shrink font-normal">
-            <span className="truncate">
-              {words.field} <span className="text-muted-foreground">{words.op}</span>{" "}
-              {reading ? <span aria-hidden className="inline-block w-16" /> : words.value}
-            </span>
-          </Button>
-        }
-        title={`Filter by ${field.name}`}
-        titleHidden
-        initialFocus={valueFocus.initialFocus}
-        className="w-auto"
-      >
-        <ConditionEditor
-          formRef={valueFocus.form}
-          field={field}
-          initial={condition}
-          onApply={(next) => {
-            setOpen(false);
-            onChange(next);
-          }}
-          onCancel={() => setOpen(false)}
-        />
-      </AnchoredLayer>
-      <Button
-        variant="outline"
-        size="icon-sm"
-        aria-label={`Clear ${field.name}`}
-        onClick={() => onChange(null)}
-      >
-        <XIcon aria-hidden />
-      </Button>
-    </ButtonGroup>
+    // clear; they stop at 18rem, about 20rem with the clear (web-18), and a tooltip says them
+    // whole, but over its open editor (web-19).
+    <CutTip words={[words.field, words.op, words.value].filter(Boolean).join(" ")} disabled={open}>
+      <ButtonGroup className="max-w-full shrink-0">
+        <AnchoredLayer
+          open={open}
+          onOpenChange={setOpen}
+          trigger={
+            <Button variant="outline" size="sm" className="min-w-0 max-w-72 shrink font-normal">
+              <span className="truncate">
+                {words.field} <span className="text-muted-foreground">{words.op}</span>{" "}
+                {reading ? <span aria-hidden className="inline-block w-16" /> : words.value}
+              </span>
+            </Button>
+          }
+          title={`Filter by ${field.name}`}
+          titleHidden
+          initialFocus={valueFocus.initialFocus}
+          className="w-auto"
+        >
+          <ConditionEditor
+            formRef={valueFocus.form}
+            field={field}
+            initial={condition}
+            onApply={(next) => {
+              setOpen(false);
+              onChange(next);
+            }}
+            onCancel={() => setOpen(false)}
+          />
+        </AnchoredLayer>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          aria-label={`Clear ${field.name}`}
+          onClick={() => onChange(null)}
+        >
+          <XIcon aria-hidden />
+        </Button>
+      </ButtonGroup>
+    </CutTip>
+  );
+}
+
+/**
+ * Whether the reader's last input was a touch: a tap's press, ended by a mouse's press or move or
+ * by any key, the Tab that brings focus to a chip included (re-check R2). Read across the page, as
+ * a touch screen's tap also fires the mouse events a hover reads.
+ */
+let touching = false;
+let watched = false;
+function watchTouch() {
+  if (watched) return;
+  watched = true;
+  const pointer = (event: PointerEvent) => {
+    if (event.type === "pointerdown" || event.pointerType !== "touch")
+      touching = event.pointerType === "touch";
+  };
+  document.addEventListener("pointerdown", pointer, true);
+  document.addEventListener("pointermove", pointer, true);
+  document.addEventListener(
+    "keydown",
+    () => {
+      touching = false;
+    },
+    true,
+  );
+}
+
+/**
+ * A chip's whole words in a tooltip under it, `children`, its button group (quality web-19, 5):
+ * shown on hover or on focus of its trigger or its clear, as `TimeTip` shows, only while its words
+ * are cut, read as it would open so nothing is measured as it draws; never while `disabled`, and
+ * never after a touch, which the editor serves: a closed editor gives focus back to the chip as
+ * if by the keyboard, and the browser adds a hover to every tap (review S3).
+ */
+export function CutTip({
+  words,
+  disabled = false,
+  children,
+}: {
+  words: string;
+  disabled?: boolean;
+  children: ReactElement;
+}) {
+  const [open, setOpen] = useState(false);
+  const chip = useRef<HTMLElement | null>(null);
+  useEffect(watchTouch, []);
+  const cut = () =>
+    [...(chip.current?.querySelectorAll(".truncate") ?? [])].some(
+      (span) => span.scrollWidth > span.clientWidth,
+    );
+  return (
+    <Tooltip
+      open={open && !disabled}
+      disabled={disabled}
+      onOpenChange={(next) => setOpen(next && !touching && cut())}
+    >
+      <TooltipTrigger
+        // The trigger is the chip's group, not a button, so its ref is typed by what it is, and it
+        // keeps the group's slot, which its buttons' corners read.
+        ref={(element: HTMLElement | null) => {
+          chip.current = element;
+        }}
+        data-slot="button-group"
+        render={children}
+      />
+      <TooltipContent side="bottom" className="max-w-sm wrap-break-word">
+        {words}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -181,25 +255,27 @@ function Chip({
   onClear: () => void;
 }) {
   return (
-    <ButtonGroup className="max-w-full shrink-0">
-      <Button
-        variant="outline"
-        size="sm"
-        className="min-w-0 max-w-72 shrink font-normal"
-        disabled={!onOpen}
-        onClick={onOpen}
-        aria-label={onOpen ? `${words}, edit in the advanced filter` : undefined}
-      >
-        <span className="truncate">{words}</span>
-      </Button>
-      <Button
-        variant="outline"
-        size="icon-sm"
-        aria-label={`Clear ${words.toLowerCase()}`}
-        onClick={onClear}
-      >
-        <XIcon aria-hidden />
-      </Button>
-    </ButtonGroup>
+    <CutTip words={words}>
+      <ButtonGroup className="max-w-full shrink-0">
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-0 max-w-72 shrink font-normal"
+          disabled={!onOpen}
+          onClick={onOpen}
+          aria-label={onOpen ? `${words}, edit in the advanced filter` : undefined}
+        >
+          <span className="truncate">{words}</span>
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          aria-label={`Clear ${words.toLowerCase()}`}
+          onClick={onClear}
+        >
+          <XIcon aria-hidden />
+        </Button>
+      </ButtonGroup>
+    </CutTip>
   );
 }
