@@ -133,14 +133,14 @@ test("the audit log's filters are saved as a view and opened again", async ({ pa
   const run = marker();
   await signedIn("admin");
   await page.goto("/settings/audit-log?kind=role.granted&own=true");
-  await page.getByRole("button", { name: "Views" }).click();
+  await page.getByRole("button", { name: "Views", exact: true }).click();
   await page.getByRole("menuitem", { name: "Save as view" }).click();
   const form = page.getByRole("form", { name: "Save as view" });
   await form.getByRole("textbox", { name: "Name" }).fill(`Own grants ${run}`);
   await form.getByRole("button", { name: "Save view" }).click();
   await expect(page).toHaveURL(/view=/);
   await page.goto("/settings/audit-log");
-  await page.getByRole("button", { name: "Views" }).click();
+  await page.getByRole("button", { name: "Views", exact: true }).click();
   await page.getByRole("menuitem", { name: `Own grants ${run}` }).click();
   await expect(page).toHaveURL(/kind=role\.granted/);
   await expect(page).toHaveURL(/own=true/);
