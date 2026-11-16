@@ -503,6 +503,104 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
     expect(await rechecks("reviewer")).toEqual({ any: true, count: 2 });
   });
 
+  it("a records list's case is the case list's row, its unread comments, follow and open step", async () => {
+    // The requester follows it; the administrator's comment is unread to them, and its open steps
+    // wait on reviewers (quality web-19, 8).
+    const purchase = await h.installPurchaseRequest();
+    const started = await h.submittedPurchase({ vendor: "Row Co" });
+    await h.run("follow-case", "requester", {
+      project_id: purchase.projectId,
+      case_id: started.id,
+    });
+    h.clock.advance(1000);
+    await h.run("create-comment", "admin", { case_id: started.id, body: "Which rows?" });
+    type CaseRow = {
+      id: string;
+      unread_comments: number;
+      summary: { open_requirements: unknown[]; following: boolean };
+    };
+    const fromList = (
+      await h.run<{ items: CaseRow[] }>("list-cases", "requester", {
+        project_id: purchase.projectId,
+        limit: 200,
+      })
+    ).items.find((c) => c.id === started.id);
+    const fromRecords = (
+      await h.run<{ cases: { record_id: string; case: CaseRow }[] }>("list-records", "requester", {
+        object_id: purchase.objectId,
+        cases: true,
+      })
+    ).cases.find((c) => c.record_id === started.record_id)?.case;
+    expect(fromList).toMatchObject({ unread_comments: 1, summary: { following: true } });
+    expect(fromList?.summary.open_requirements.length).toBeGreaterThan(0);
+    expect(fromRecords).toEqual(fromList);
+  });
+
+  it("shows each record's latest open case, else its latest, and counts the rest it can read", async () => {
+    const purchase = await h.installPurchaseRequest();
+    const close = (caseId: string) =>
+      h.run("close-case", "admin", {
+        project_id: purchase.projectId,
+        case_id: caseId,
+        reason: "Bought elsewhere.",
+      });
+    // A Record with an ended case, an older open case of the requester's, and a newer open case
+    // of the administrator's, which the requester cannot read.
+    const ended = await h.startPurchase<{ case: { id: string; record_id: string } }>({
+      amount: "100",
+      vendor: "Shown Co",
+    });
+    const busy = ended.case.record_id;
+    await close(ended.case.id);
+    h.clock.advance(1000);
+    const older = await h.startPurchase<{ case: { id: string } }>({
+      amount: "100",
+      vendor: "Shown Co",
+      recordId: busy,
+    });
+    h.clock.advance(1000);
+    const newer = await h.startPurchase<{ case: { id: string } }>({
+      amount: "100",
+      vendor: "Shown Co",
+      by: "admin",
+      recordId: busy,
+    });
+    // A Record whose cases have all ended: the latest shows.
+    const first = await h.startPurchase<{ case: { id: string; record_id: string } }>({
+      amount: "100",
+      vendor: "Ended Co",
+    });
+    const done = first.case.record_id;
+    h.clock.advance(1000);
+    const last = await h.startPurchase<{ case: { id: string } }>({
+      amount: "100",
+      vendor: "Ended Co",
+      recordId: done,
+    });
+    await close(first.case.id);
+    await close(last.case.id);
+    const shown = async (person: "requester" | "reviewer") =>
+      Object.fromEntries(
+        (
+          await h.run<{ cases: { record_id: string; case: { id: string }; more: number }[] }>(
+            "list-records",
+            person,
+            { object_id: purchase.objectId, cases: true },
+          )
+        ).cases
+          .filter((c) => c.record_id === busy || c.record_id === done)
+          .map((c) => [c.record_id, { id: c.case.id, more: c.more }]),
+      );
+    expect(await shown("reviewer")).toEqual({
+      [busy]: { id: newer.case.id, more: 2 },
+      [done]: { id: last.case.id, more: 1 },
+    });
+    expect(await shown("requester")).toEqual({
+      [busy]: { id: older.case.id, more: 1 },
+      [done]: { id: last.case.id, more: 1 },
+    });
+  });
+
   it("leaves out of search and links the records the reader cannot read", async () => {
     const parent = await h.run<{ id: string }>("create-attribute", "admin", {
       object_id: objectId,

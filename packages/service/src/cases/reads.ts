@@ -253,7 +253,7 @@ const caseColumnsAt = (env: ListEnv) => {
  * for what is waited on and by whom. `keys` follows the title in the SELECT list, and `joins` adds
  * what a list's order or filter reads.
  */
-export const caseListRows = (
+const caseListRows = (
   ctx: OperationContext,
   keys: SQL,
   joins: SQL = sql``,

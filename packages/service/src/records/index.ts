@@ -14,7 +14,7 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { nameKeys, naturalKeys, numberKey, recordValueOrder } from "../cases/list-display.ts";
-import { caseListItems, caseListRows, type ListedRow, listedRowsById } from "../cases/reads.ts";
+import { caseListItems, listedRowsById } from "../cases/reads.ts";
 import {
   databaseCode,
   invalid,
@@ -1062,25 +1062,42 @@ async function recordOrder(
 
 /**
  * The case a records list shows beside each Record (wave 7): its latest open case the caller can
- * read, else its latest, as the case list's row, and how many more it has.
+ * read, else its latest, as the case list's row, and how many more it has. The shown case is picked
+ * by its keys alone, then only those cases' rows are read, as `list-record-cases` reads: the
+ * summaries' laterals run for the cases shown, not for every case of every Record (quality web-19).
  */
 async function casesShown(ctx: OperationContext, recordIds: string[]) {
   if (!recordIds.length) return [];
-  const extra = sql`, pj.slug AS project_slug,
-    row_number() OVER (PARTITION BY c.record_id ORDER BY (c.final_state IS NULL) DESC, c.created_at DESC, c.id DESC)::int AS place,
-    count(*) OVER (PARTITION BY c.record_id)::int AS of_record`;
-  const found = await rows<ListedRow & { project_slug: string; place: number; of_record: number }>(
+  const found = await rows<{
+    id: string;
+    record_id: string;
+    project_slug: string;
+    of_record: number;
+  }>(
     ctx.tx,
-    sql`SELECT * FROM (${caseListRows(ctx, extra, sql`JOIN projects pj ON pj.id = c.project_id`)}
-          WHERE c.record_id = ANY(${uuidArray(recordIds)})
-            AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}) shown
+    sql`SELECT id, record_id, project_slug, of_record FROM (
+          SELECT c.id, c.record_id, pj.slug AS project_slug,
+                 row_number() OVER (PARTITION BY c.record_id ORDER BY (c.final_state IS NULL) DESC, c.created_at DESC, c.id DESC)::int AS place,
+                 count(*) OVER (PARTITION BY c.record_id)::int AS of_record
+            FROM cases c JOIN projects pj ON pj.id = c.project_id
+           WHERE c.record_id = ANY(${uuidArray(recordIds)})
+             AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}) ranked
         WHERE place = 1`,
   );
+  const byId = await listedRowsById(
+    ctx,
+    found.map((row) => row.id),
+  );
+  // Paired by id: a row read under the same row-level security as the ids it was picked from.
+  const shown = found.flatMap((row) => {
+    const listed = byId.get(row.id);
+    return listed ? [{ ...row, listed }] : [];
+  });
   const listed = await caseListItems(
     ctx,
-    found.map(({ project_slug, place, of_record, ...row }) => row),
+    shown.map((row) => row.listed),
   );
-  return found.map((row, i) => ({
+  return shown.map((row, i) => ({
     record_id: row.record_id,
     case: listed[i] as (typeof listed)[number],
     project_slug: row.project_slug,
