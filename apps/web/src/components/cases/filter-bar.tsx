@@ -192,7 +192,7 @@ export function FilterBar({
       (chipTree !== undefined && conditionsOf(chipTree).some((c) => c.field in partKinds)),
   );
   const chipFields = useMemo(() => [...parts, ...fields], [parts, fields]);
-  const { strip, hiddenChips, cut, measureStrip } = useChipStrip();
+  const { strip, hiddenChips, measureStrip } = useChipStrip();
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
@@ -488,19 +488,18 @@ export function FilterBar({
         />
       )}
       {/*
-       * The other chips on one row of their own, which scrolls sideways when they do not fit, so
-       * the toolbar never wraps and the list never moves as one is added (review S7; RL-13's
-       * strip). It keeps room for a chip while the search box gives way first, its end fades, and
-       * the chips out of view leave the tab order for "+N", which opens them all (R2-2, R3-3).
+       * The other chips on one row of their own, so the toolbar never wraps and the list never
+       * moves as one is added (review S7; RL-13's strip). Below 768 px it scrolls sideways. From
+       * 768 px it shows whole chips only and does not scroll: a chip wholly or partly out of view
+       * is not drawn and leaves the tab order for "+N", which opens them all, as Mercury's bar
+       * ends in "+ 1 more" (R2-2, R3-3, web-19). It keeps room for a chip while the search box
+       * gives way first.
        */}
       <div
         ref={strip}
         onScroll={measureStrip}
         // On a phone, a row of its own under the toolbar, scrolled sideways, as Linear's chips.
-        className={cn(
-          "flex items-center gap-1 overflow-x-auto py-0.5 empty:hidden max-md:order-last max-md:w-full md:min-w-28 md:grow md:basis-48",
-          cut && "md:mask-r-from-80%",
-        )}
+        className="flex items-center gap-1 overflow-x-auto py-0.5 empty:hidden max-md:order-last max-md:w-full md:min-w-28 md:grow md:basis-48 md:overflow-x-hidden md:[&>[inert]]:invisible"
       >
         {chips}
       </div>
@@ -669,13 +668,12 @@ function useAskedRoles(
 
 /**
  * The chip row's overflow (review R2-2): how many chips lie wholly or partly past its visible end,
- * and whether one is cut there, which its fade marks, measured as it resizes, scrolls, or its
- * chips change.
+ * each made inert, which from 768 px also leaves it undrawn (web-19), measured as the row resizes,
+ * scrolls, or its chips change.
  */
 function useChipStrip() {
   const strip = useRef<HTMLDivElement>(null);
   const [hiddenChips, setHidden] = useState(0);
-  const [cut, setCut] = useState(false);
   const measureStrip = useCallback(() => {
     const row = strip.current;
     if (!row) return;
@@ -684,19 +682,15 @@ function useChipStrip() {
     // scrolls the row to the one it reaches (web-19).
     const wide = window.matchMedia(md).matches;
     let past = 0;
-    let across = false;
     for (const chip of row.children) {
-      const { left, right } = chip.getBoundingClientRect();
+      const { right } = chip.getBoundingClientRect();
       // A chip out of view leaves the tab order, so focus never lands where it cannot be seen;
       // "+N" opens it (review R3-3).
       const hidden = wide && right > end + 1;
       chip.toggleAttribute("inert", hidden);
       if (hidden) past += 1;
-      // One that starts in view and ends past it is cut there; a chip wholly past it is not.
-      if (left < end - 1 && hidden) across = true;
     }
     setHidden(past);
-    setCut(across);
   }, []);
   useEffect(() => {
     const row = strip.current;
@@ -720,7 +714,7 @@ function useChipStrip() {
       row.removeEventListener("focusin", reach);
     };
   }, [measureStrip]);
-  return { strip, hiddenChips, cut, measureStrip };
+  return { strip, hiddenChips, measureStrip };
 }
 
 /** The kind of a process's parts each field's values are. */
