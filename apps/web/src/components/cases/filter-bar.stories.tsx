@@ -195,7 +195,8 @@ export const WaitingOnARole: Story = {
 
 /**
  * Each set filter is a chip that clears on its own; a stage, from Insights or a View, is a
- * condition's chip named from the process's stages (web-16).
+ * condition's chip named from the process's stages (web-16). At 1280 the row shows the first
+ * three whole, and "+2" opens the other two (web-19).
  */
 export const EachFilterSet: Story = {
   name: "Each filter set and cleared",
@@ -211,17 +212,16 @@ export const EachFilterSet: Story = {
   },
   parameters: { queries: [...listQueries(), purchaseProcessQuery()] },
   play: async ({ canvas, args, userEvent }) => {
-    for (const chip of [
-      "Process: Sentinel purchase",
-      "State: Active",
-      "Waiting on: Sam Lee",
-      "Overdue",
-    ]) {
+    for (const chip of ["Process: Sentinel purchase", "State: Active", "Waiting on: Sam Lee"]) {
       await expect(canvas.getByText(chip)).toBeVisible();
     }
-    const stage = await canvas.findByRole("button", { name: "Stage is Sentinel review" });
+    await userEvent.click(await canvas.findByRole("button", { name: "2 more filters" }));
+    const more = await screen.findByRole("dialog", { name: "Filters" });
+    // Once its opening has run.
+    await waitFor(() => expect(within(more).getByText("Overdue")).toBeVisible());
+    const stage = await within(more).findByRole("button", { name: "Stage is Sentinel review" });
     await expect(stage).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Clear Stage" }));
+    await userEvent.click(within(more).getByRole("button", { name: "Clear Stage" }));
     await expect(args.go).toHaveBeenLastCalledWith(
       {
         process_id: PROCESS_ID,
@@ -1157,31 +1157,36 @@ export const FirstGroupWiderThanTheRow: Story = {
   },
 };
 
-const MASK = "md:mask-r-from-80%";
-
-/** Three flat filters in a narrow row, the second cut at its end: the end fades over the cut chip. */
-export const CutChipFades: Story = {
-  name: "A cut chip fades",
+/**
+ * Three flat filters in a narrow row, the second across its end: it is not drawn, so no sliver of
+ * it shows, and "+2" counts it with the third; the row has no fade (quality web-19, 4).
+ */
+export const CutChipFoldsIntoMore: Story = {
+  name: "A cut chip folds into +N",
   globals: wide,
   args: { search: { final_state: "active", overdue: true, following: true } },
   render: inMain(640),
   play: async ({ canvas }) => {
     const row = rowOf(canvas.getByRole("button", { name: "Clear state" }));
-    const second = canvas.getByRole("button", { name: "Clear following" });
+    // Not drawn, so found by its label: a hidden button has no accessible name.
+    const second = row.querySelector('[aria-label="Clear following"]') as HTMLElement;
+    const chip = second.parentElement as HTMLElement;
     // The second chip starts in view and ends past the row's end.
     await waitFor(() => {
       const end = row.getBoundingClientRect().right;
-      const chip = (second.parentElement as HTMLElement).getBoundingClientRect();
-      expect(chip.left).toBeLessThan(end - 1);
-      expect(chip.right).toBeGreaterThan(end + 1);
+      const box = chip.getBoundingClientRect();
+      expect(box.left).toBeLessThan(end - 1);
+      expect(box.right).toBeGreaterThan(end + 1);
     });
-    await waitFor(() => expect(row).toHaveClass(MASK));
+    await waitFor(() => expect(getComputedStyle(chip).visibility).toBe("hidden"));
+    await expect(canvas.getByRole("button", { name: "2 more filters" })).toBeVisible();
+    await expect(row.className).not.toMatch(/mask/);
   },
 };
 
 /**
- * A first chip capped at the row's width and a second wholly past its end: nothing is cut in view,
- * so the end does not fade over the first chip's clear, and "+1" opens the second.
+ * A first chip capped at the row's width and a second wholly past its end: the second is not drawn,
+ * and "+1" opens it.
  */
 export const WholeChipPastTheEnd: Story = {
   name: "A whole chip past the end",
@@ -1193,7 +1198,13 @@ export const WholeChipPastTheEnd: Story = {
   render: inMain(560),
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("button", { name: "1 more filter" })).toBeVisible();
-    const row = rowOf(canvas.getAllByRole("button", { name: "Clear Title" })[0] as HTMLElement);
-    await expect(row).not.toHaveClass(MASK);
+    const first = canvas.getByRole("button", { name: "Clear Title" });
+    await expect(first).toBeVisible();
+    const second = rowOf(first).querySelectorAll('[aria-label="Clear Title"]')[1];
+    await waitFor(() =>
+      expect(
+        getComputedStyle((second as HTMLElement).parentElement as HTMLElement).visibility,
+      ).toBe("hidden"),
+    );
   },
 };

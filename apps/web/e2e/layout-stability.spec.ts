@@ -913,6 +913,8 @@ test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the 
       await expect(list.getByRole("button", { name: "Clear overdue" })).toBeVisible();
       await page.keyboard.press("Escape");
     }
+    // A full row beside the pane, its hidden chips out of the tab order, passes axe (web-19, 4).
+    await expectNoAxeViolations(page);
     // The changed View's actions lie over no tab.
     const reset = page.getByRole("button", { name: "Reset", exact: true });
     await expect(reset).toBeVisible();
