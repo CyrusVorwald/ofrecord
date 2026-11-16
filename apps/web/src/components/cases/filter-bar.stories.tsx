@@ -221,7 +221,6 @@ export const EachFilterSet: Story = {
     }
     const stage = await canvas.findByRole("button", { name: "Stage is Sentinel review" });
     await expect(stage).toBeVisible();
-    await expect(canvas.queryByText("More filters in this view")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Clear Stage" }));
     await expect(args.go).toHaveBeenLastCalledWith(
       {
@@ -467,7 +466,6 @@ export const StartedRangeChips: Story = {
   play: async ({ canvas, args, userEvent }) => {
     await expect(canvas.getByRole("button", { name: /^Started on or after 5 Oct/ })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Started before 12 Oct" })).toBeVisible();
-    await expect(canvas.queryByText("More filters in this view")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Clear Started" }));
     await expect(args.go).toHaveBeenLastCalledWith(
       { started_from: startedWeek.started_from },
@@ -941,6 +939,88 @@ export const StageInTheFilterMenu: Story = {
 };
 
 /**
+ * The open step and the milestone, from a View or a link, are condition chips named from the
+ * process, each cleared on its own, and a draft's name says them (quality web-19, X1).
+ */
+export const OpenStepAndMilestoneChips: Story = {
+  name: "Open step and milestone chips",
+  globals: wide,
+  args: { search: { requirement_id: "budget", milestone_id: "approved" }, onWords: fn() },
+  parameters: { queries: [...listQueries(), purchaseProcessQuery()] },
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(
+      await canvas.findByRole("button", { name: "Open step is Sentinel budget review" }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Milestone is Sentinel approved" }),
+    ).toBeVisible();
+    await expect(canvas.queryByText("More filters in this view")).toBeNull();
+    await waitFor(() =>
+      expect(args.onWords).toHaveBeenLastCalledWith([
+        "Open step is Sentinel budget review",
+        "Milestone is Sentinel approved",
+      ]),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Clear Open step" }));
+    await expect(args.go).toHaveBeenLastCalledWith({ milestone_id: "approved" }, undefined);
+    await expect(canvas.getByRole("combobox", { name: "Filter" })).toHaveFocus();
+  },
+};
+
+/** A View's own open step, once cleared, is a change of the View's filter: Clear filters shows. */
+export const ClearingAViewsOpenStep: Story = {
+  name: "Clearing a View's open step",
+  globals: wide,
+  args: { search: { requirement_id: "budget" }, cleared: { requirement_id: "budget" } },
+  parameters: { queries: [...listQueries(), purchaseProcessQuery()] },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("button", { name: "Open step is Sentinel budget review" });
+    await expect(canvas.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Clear Open step" }));
+    await expect(canvas.getByRole("button", { name: "Clear filters" })).toBeVisible();
+  },
+};
+
+/**
+ * Open step is a field of the Filter menu after Stage, its values the steps of the Project's
+ * processes, each with its count; one chosen is a condition's chip (quality web-19, X1).
+ */
+export const OpenStepInTheFilterMenu: Story = {
+  name: "Open step in the Filter menu",
+  globals: wide,
+  parameters: { queries: [...listQueries(), purchaseProcessQuery()] },
+  beforeEach: () => {
+    mockApi([
+      [
+        /GET \/api\/v1\/projects\/[^/]+\/case-values\?/,
+        (request) => {
+          const query = new URL(request.url).searchParams;
+          return json(200, {
+            field: query.get("field"),
+            items: query.getAll("values").map((value) => ({ value, count: 3 })),
+            empty: 0,
+            coverage: { counted: 9, as_of: null, time_zone: "UTC", note: "Counted." },
+          });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    const trigger = await openFilter(canvas, userEvent);
+    await userEvent.keyboard("budg");
+    const budget = await screen.findByRole("option", { name: "Sentinel budget review" });
+    await expect(budget).toHaveTextContent("Open step › Sentinel budget review");
+    await waitFor(() => expect(budget).toHaveAccessibleDescription("3 cases"));
+    await userEvent.keyboard("{Enter}");
+    await expect(args.go).toHaveBeenLastCalledWith({ requirement_id: "budget" }, undefined);
+    await expect(
+      await canvas.findByRole("button", { name: "Open step is Sentinel budget review" }),
+    ).toBeVisible();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/**
  * A bar of Insights pressed narrows the list as a chip of its own, named from its condition, an
  * icon saying where it came from (RL-11, review S3 and S7), cleared on its own.
  */
@@ -1040,23 +1120,6 @@ export const FirstGroupWiderThanTheRow: Story = {
     const trigger = canvas.getByRole("button", { name: /^Any of 2 conditions/ });
     await firstChipInReach(canvas, userEvent, "Clear any of 2 conditions", trigger);
     await expect(canvas.queryByRole("button", { name: /more filter/ })).toBeNull();
-  },
-};
-
-/** A View's own filter the bar cannot show comes last, so the title chip before it stays in reach. */
-export const SavedOnlyWithACondition: Story = {
-  name: "Saved-only filter with a condition",
-  globals: wide,
-  args: {
-    fields: [titleField],
-    search: { requirement_id: "budget", filter: longTitle("Sentinel") },
-  },
-  render: inMain(560),
-  play: async ({ canvas, userEvent }) => {
-    const trigger = canvas.getByRole("button", { name: /^Title contains Sentinel/ });
-    await firstChipInReach(canvas, userEvent, "Clear Title", trigger);
-    const row = rowOf(trigger);
-    await expect(row.lastElementChild).toHaveTextContent("More filters in this view");
   },
 };
 

@@ -40,7 +40,6 @@ import {
   listInput,
   orders,
   sameList,
-  savedOnlyKeys,
   treeOf,
   withChipTree,
   withTree,
@@ -180,16 +179,17 @@ export function FilterBar({
   };
   const when = useQueryWhen();
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows);
-  // What the condition chips name: the stage and the start dates, then the filter (web-16).
+  // What the condition chips name: the filter, then the stage, the open step, the milestone and the
+  // start dates (web-16, web-19).
   const chipTree = chipTreeOf(search);
-  const stage = useStageField(
+  const parts = usePartFields(
     projectId,
     choosing ||
       advanced ||
       search.drill !== undefined ||
-      (chipTree !== undefined && conditionsOf(chipTree).some((c) => c.field === "stage")),
+      (chipTree !== undefined && conditionsOf(chipTree).some((c) => c.field in partKinds)),
   );
-  const chipFields = useMemo(() => [stage, ...fields], [stage, fields]);
+  const chipFields = useMemo(() => [...parts, ...fields], [parts, fields]);
   const { strip, hiddenChips, cut, measureStrip } = useChipStrip();
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
@@ -216,8 +216,9 @@ export function FilterBar({
           patch: { final_state: s },
         })),
       },
-      // Stage after State, value-first ("Stage › Review"), while the processes name any (web-16).
-      ...(stage.options?.length ? fieldGroups([stage]) : []),
+      // Stage, Open step and Milestone after State, value-first ("Stage › Review"), each while
+      // the processes name any (web-16, web-19).
+      ...fieldGroups(parts.filter((f) => f.options?.length)),
       {
         key: "assignee_actor_id",
         name: filterNames.assignee_actor_id,
@@ -282,7 +283,7 @@ export function FilterBar({
       search.started_by,
       roles,
       parties,
-      stage,
+      parts,
       fields,
     ],
   );
@@ -298,7 +299,7 @@ export function FilterBar({
   const advancedFields = useAdvancedFields(fields, tree, {
     processes: processRows,
     partyObjectId,
-    stage,
+    parts,
   });
   /** Joins a condition to the list's filter. */
   const add = (condition: QueryCondition) =>
@@ -335,7 +336,6 @@ export function FilterBar({
     ],
     onWords,
   );
-  const savedOnly = savedOnlyKeys.some((key) => search[key] !== undefined);
   // Back to the View's own filter, which forgets the reader's (src/lib/filter-memory.ts).
   // A bar of Insights pressed is a filter too: Clear filters shows for it and takes it away (N12, R2-10).
   const changed = !sameList(search, cleared) || search.drill !== undefined;
@@ -434,14 +434,12 @@ export function FilterBar({
         tree={chipTree}
         fieldOf={(key) => chipFields.find((f) => f.key === key)}
         onChange={(rest) => {
-          // Every other flat filter kept, a saved View's included (review M2).
+          // Every flat filter a control sets kept (review M2).
           go(withChipTree(search, rest));
           focusFilter();
         }}
         onAdvanced={() => setAdvanced(true)}
       />
-      {/* Last, so the chip before it, which has a control, is the one in reach (web-18). */}
-      {savedOnly && <Chip label="More filters in this view" />}
     </>
   );
   return (
@@ -567,7 +565,7 @@ function useAdvancedFields(
   known: {
     processes: { id: string; name: string }[];
     partyObjectId: string | undefined;
-    stage: ListField;
+    parts: ListField[];
   },
 ): ListField[] {
   // The fields the filter names, as one key, so the memo reads them again only when they change.
@@ -585,7 +583,7 @@ function useAdvancedFields(
     const base = [
       named("process", { options: known.processes.map((p) => ({ id: p.id, label: p.name })) }),
       named("state", { options: caseStates.map((s) => ({ id: s, label: caseStateWords[s] })) }),
-      known.stage,
+      ...known.parts,
       named("waiting_on"),
       named("no_one_able"),
       named("started_by"),
@@ -600,7 +598,7 @@ function useAdvancedFields(
       (f) => used.includes(f.key) && !base.some((b) => b.key === f.key),
     );
     return [...base, ...extra];
-  }, [fields, known.processes, known.partyObjectId, known.stage, usedKey]);
+  }, [fields, known.processes, known.partyObjectId, known.parts, usedKey]);
 }
 
 /** Me, then each enabled member but the reader, and the one chosen, as a person filter's values. */
@@ -717,21 +715,26 @@ const partKinds = {
   open_requirement: "requirements",
   milestone: "milestones",
 } as const;
+const partFields = Object.keys(partKinds) as (keyof typeof partKinds)[];
 
 /**
- * The case query's Stage as the list offers it (web-16): its values each Stage of the Project's
- * processes' current versions, by id, each once, named as the first process names it, read while
- * `enabled`. Until they are read, a stage is named by its id.
+ * The case query's Stage, Open step and Milestone as the list offers them (web-16, web-19): each
+ * one's values the parts of that kind in the Project's processes' current versions, by id, each
+ * once, named as the first process names it, read while `enabled`. Until they are read, a part is
+ * named by its id.
  */
-function useStageField(projectId: string, enabled: boolean): ListField {
+function usePartFields(projectId: string, enabled: boolean): ListField[] {
   const { definitions } = useProcessDefinitions(projectId, enabled);
-  // The names as one key, so the field is new only when they change.
-  const named = JSON.stringify([...partNames(definitions, "stages")]);
+  // The names as one key, so the fields are new only when they change.
+  const named = JSON.stringify(
+    partFields.map((key) => [...partNames(definitions, partKinds[key])]),
+  );
   return useMemo(
-    () => ({
-      ...fieldOf("cases", "stage"),
-      options: (JSON.parse(named) as [string, string][]).map(([id, label]) => ({ id, label })),
-    }),
+    () =>
+      (JSON.parse(named) as [string, string][][]).map((names, i) => ({
+        ...fieldOf("cases", partFields[i] as string),
+        options: names.map(([id, label]) => ({ id, label })),
+      })),
     [named],
   );
 }
@@ -830,7 +833,7 @@ function useParties(
 /** Puts focus on the Filter control, where a cleared filter leaves the reader. */
 export const focusFilter = () => focusShown(document.getElementById("filter"));
 
-/** A set filter: its name and value, and a control that clears it; a View's own is only named. */
+/** A set filter: its name and value, and a control that clears it. */
 function Chip({
   label,
   from,
@@ -840,8 +843,8 @@ function Chip({
   label: string;
   /** Where a chip came from, said by an icon and heard in words: Insights' (review S7). */
   from?: string;
-  clear?: string;
-  onClear?: () => void;
+  clear: string;
+  onClear: () => void;
 }) {
   return (
     // The drill's chip gives way after the search box, its words cut before its clear (R3-3).
@@ -853,11 +856,9 @@ function Chip({
         <span className="truncate">{label}</span>
         {from && <span className="sr-only">, {from}</span>}
       </ButtonGroupText>
-      {onClear && (
-        <Button variant="outline" size="icon-sm" aria-label={clear} onClick={onClear}>
-          <XIcon aria-hidden />
-        </Button>
-      )}
+      <Button variant="outline" size="icon-sm" aria-label={clear} onClick={onClear}>
+        <XIcon aria-hidden />
+      </Button>
     </ButtonGroup>
   );
 }
