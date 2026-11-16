@@ -8,7 +8,7 @@ import { type CasesSearch, listDefaults, treeOf } from "@/lib/case-list";
 import type { Reading } from "@/lib/display";
 import type { Insight } from "@/lib/insights";
 import { keys } from "@/lib/keys";
-import { fieldOf } from "@/lib/query-fields";
+import { fieldOf, type ListField } from "@/lib/query-fields";
 import { processList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import { settled as stable } from "@/testing/stability";
@@ -21,6 +21,7 @@ import {
   never,
   PROJECT_ID,
   page,
+  people,
   processListItem,
   purchaseDefinition,
   purchaseProcessQuery,
@@ -1144,7 +1145,7 @@ const caseFields = ["number", "title", "started", "finished", "updated"].map((k)
  * The pane beside a list `filteredSearch` narrows, which `went` follows, and the list's filter bar,
  * whose chips say the filter Show in the list leaves (R2-20 re-check, R1).
  */
-function BesideFiltered({ reading }: { reading?: Reading }) {
+function BesideFiltered({ reading, fields = [] }: { reading?: Reading; fields?: ListField[] }) {
   const [search, setSearch] = useState<CasesSearch>(filteredSearch);
   return (
     <InsightsBeside
@@ -1171,7 +1172,7 @@ function BesideFiltered({ reading }: { reading?: Reading }) {
             onReset: () => {},
             fields: [],
           }}
-          fields={caseFields}
+          fields={[...caseFields, ...fields]}
         />
         <p>Sentinel the case list</p>
       </div>
@@ -1242,7 +1243,12 @@ const partsOf = (search: CasesSearch) => {
  * and adds its drill to the list's filter as ordinary chips, beside the filter already there, the
  * bar's drill chip gone (owner question 12's default; R2-20 review, S3).
  */
-const showsInTheList = (answer: Insight, mark: RegExp, chips: string[]): Story => ({
+const showsInTheList = (
+  answer: Insight,
+  mark: RegExp,
+  chips: string[],
+  fields: ListField[] = [],
+): Story => ({
   globals: { viewport: { value: "desktop" } },
   parameters: {
     layout: "fullscreen",
@@ -1261,6 +1267,7 @@ const showsInTheList = (answer: Insight, mark: RegExp, chips: string[]): Story =
         slice: answer.slice?.key,
         ...(answer.bucket ? { bucket: answer.bucket } : {}),
       }}
+      fields={fields}
     />
   ),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -1390,4 +1397,132 @@ export const ShowInTheListAddsOther: Story = {
     ...otherInTheList.parameters,
     queries: [...besideParameters.queries, ...listQueries(), namedStages],
   },
+};
+
+/** A choice Attribute of the list's cases, Region, its two values the reading shows (web-19). */
+const region: ListField = {
+  key: "attribute:01a14000-0000-7000-8000-00000000b001",
+  name: "Region",
+  kind: "choice",
+  many: true,
+  options: [
+    { id: "north", label: "North" },
+    { id: "south", label: "South" },
+    { id: "east", label: "East" },
+  ],
+};
+/** A person Attribute of the list's cases, Reviewer, named from the directory (web-19). */
+const reviewer: ListField = {
+  key: "attribute:01a14000-0000-7000-8000-00000000b002",
+  name: "Reviewer",
+  kind: "person",
+  many: false,
+};
+
+/** Cases by `field`, two values shown and "Other", the rest: none of those, and some value. */
+const otherOf = (field: ListField, shown: [string, string][]): Insight => {
+  const of = (key: string, name: string, count: number, drill: QueryFilter) => ({
+    key,
+    name,
+    count,
+    drill,
+    segments: [],
+    percentiles: [],
+    under: [],
+    over: 0,
+  });
+  return {
+    ...byStage,
+    slice: { key: field.key, name: field.name },
+    groups: [
+      ...shown.map(([key, name]) =>
+        of(key, name, 5, { field: field.key, op: "any_of", value: [key] }),
+      ),
+      of("\u0001other", "Other", 4, {
+        and: [
+          { field: field.key, op: "none_of", value: shown.map(([key]) => key) },
+          { field: field.key, op: "is_not_empty" },
+        ],
+      }),
+    ],
+    points: [1, 2, 3, 4].map((id) => point(id, "\u0001other", null)),
+    total: 14,
+    number: 14,
+  };
+};
+
+/** "Other" of a choice Attribute, as the list's chips name it (web-19, X2). */
+export const ShowInTheListAddsOtherOfAnAttribute: Story = {
+  ...showsInTheList(
+    otherOf(region, [
+      ["north", "North"],
+      ["south", "South"],
+    ]),
+    /^Other/,
+    ["Title contains Sentinel", "Region is none of North or South", "Region is not empty"],
+    [region],
+  ),
+};
+
+/** "Other" of a person Attribute, each person named from the directory (web-19, X2). */
+export const ShowInTheListAddsOtherOfAPerson: Story = {
+  ...showsInTheList(
+    otherOf(reviewer, [
+      [people.ada.id, people.ada.name],
+      [people.sam.id, people.sam.name],
+    ]),
+    /^Other/,
+    [
+      "Title contains Sentinel",
+      "Reviewer is none of Ada Approver or Sam Lee",
+      "Reviewer is not empty",
+    ],
+    [reviewer],
+  ),
+};
+
+/** "Other" of a built-in slice but Stage lists its rows alone, as before (web-19, X2's scope). */
+export const OtherOfProcessListsItsRowsOnly: Story = {
+  ...listsItsRowsOnly(
+    otherOf({ key: "process", name: "Process", kind: "choice", many: false }, [
+      ["p1", "Purchase"],
+      ["p2", "Grant"],
+    ]),
+    /^Other/,
+    "Other: 4 cases",
+  ),
+};
+
+/** Cases by `field`, and those with no value, the empty value, its drill "is empty". */
+const emptyOf = (field: { key: string; name: string }, name: string): Insight => ({
+  ...byStage,
+  slice: field,
+  groups: [
+    {
+      key: "",
+      name,
+      count: 2,
+      drill: { field: field.key, op: "is_empty" },
+      segments: [],
+      percentiles: [],
+      under: [],
+      over: 0,
+    },
+  ],
+  points: [1, 2].map((id) => point(id, "", null)),
+  total: 2,
+  number: 2,
+});
+
+/** "No stage", the cases with none, as the list's Stage chip names it (web-19, X3). */
+export const ShowInTheListAddsNoStage: Story = {
+  ...showsInTheList(emptyOf({ key: "stage", name: "Stage" }, "No stage"), /^No stage/, [
+    "Title contains Sentinel",
+    "Stage is empty",
+  ]),
+};
+
+/** The empty value of an Attribute lists its rows alone, as before (web-19, X3's scope). */
+export const NoRegionListsItsRowsOnly: Story = {
+  ...listsItsRowsOnly(emptyOf(region, "No region"), /^No region/, "No region: 2 cases"),
 };

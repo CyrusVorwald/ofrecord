@@ -1,5 +1,5 @@
 import { measures, OTHER_GROUP } from "@ofrecord/schemas/insights";
-import { builtInField, type QueryFilter } from "@ofrecord/schemas/query";
+import { builtInField, isAttributeKey, type QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -30,11 +30,20 @@ const namedRange = (insight: Insight, mark: Mark) =>
   builtInField("cases", insight.slice.key)?.kind === "instant";
 
 /**
- * Whether a case mark is "Other" of Stage, which the case list's Stage chips name ("Stage is none
- * of Review or Decision", "Stage is not empty"); "Other" of any other slice is not (web-16).
+ * Whether a case mark is "Other" of Stage or of an Attribute, which the case list's chips name
+ * ("Stage is none of Review or Decision", "Region is not empty"); "Other" of any other built-in
+ * slice is not (web-16, web-19). An Attribute's date never folds into "Other", since a slice with a
+ * bucket never does, nor does a yes or no; so the "none of" goes only to a field that takes it.
  */
 const namedOther = (insight: Insight, mark: Mark) =>
-  mark.segment === undefined && mark.group === OTHER_GROUP && insight.slice?.key === "stage";
+  mark.segment === undefined &&
+  mark.group === OTHER_GROUP &&
+  insight.slice !== null &&
+  (insight.slice.key === "stage" || isAttributeKey(insight.slice.key));
+
+/** Whether a case mark is "No stage", the empty value of Stage, which its chip names ("Stage is empty"). */
+const namedEmpty = (insight: Insight, mark: Mark) =>
+  mark.segment === undefined && mark.group === "" && insight.slice?.key === "stage";
 
 /**
  * A mark's drill, which reads its rows from its subject's list: none for a part of a measure's own
@@ -45,15 +54,17 @@ const drillOf = (insight: Insight, mark: Mark) =>
 
 /**
  * Whether a drill opens its subject's list: a case mark only as one value, as a bar narrows the
- * list, as a named range or as "Other" of Stage, never where the list could not name its chips,
- * the empty value, a segment's part, a bucket of an Attribute's date, "Other" of any other slice
- * (R2-20 re-check); there its rows list here alone.
+ * list, as a named range, as "Other" of Stage or of an Attribute, or as "No stage", never where the
+ * list could not name its chips, the empty value of anything but Stage, a segment's part, a bucket
+ * of an Attribute's date, "Other" of a built-in slice but Stage (R2-20 re-check); there its rows
+ * list here alone.
  */
 const opensTheList = (insight: Insight, mark: Mark, drill: QueryFilter) =>
   insight.subject !== "cases" ||
   isDrill(drill) ||
   namedRange(insight, mark) ||
-  namedOther(insight, mark);
+  namedOther(insight, mark) ||
+  namedEmpty(insight, mark);
 
 /**
  * Whether the subject's list holds the measure's rows, so its first rows behind a mark are the
